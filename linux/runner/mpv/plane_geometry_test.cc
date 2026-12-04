@@ -247,6 +247,47 @@ void TestNonPositiveScaleIsTreatedAsOne() {
   EXPECT(mpv::PlaneSurfacePosition(-641, -4, 7) == -634);
 }
 
+// Steady-state Wayland geometry: when Dart's View.devicePixelRatio matches
+// GTK's integer widget scale factor, integer physical bounds pass through
+// untouched.
+void TestResolvePlaneRectPassthroughWhenScalesMatch() {
+  const auto s1 = mpv::ResolvePlaneRect(0, 0, 2560, 1440, 1.0, 1);
+  EXPECT(s1.x == 0 && s1.y == 0 && s1.width == 2560 && s1.height == 1440 && s1.scale == 1);
+
+  const auto s2 = mpv::ResolvePlaneRect(13, 27, 5120, 2880, 2.0, 2);
+  EXPECT(s2.x == 13 && s2.y == 27 && s2.width == 5107 && s2.height == 2853 && s2.scale == 2);
+
+  // Before a widget exists (surface_scale == 0), reported_dpr supplies scale.
+  const auto fallback = mpv::ResolvePlaneRect(0, 0, 3840, 2160, 2.0, 0);
+  EXPECT(fallback.width == 3840 && fallback.height == 2160 && fallback.scale == 2);
+}
+
+// Cross-monitor Wayland transition: GTK's notify::scale-factor updates the
+// FlView scale immediately when moving between a 2560x1440@1x output and a
+// 2560x1440-logical@2x output, before Flutter's next frame delivers a new
+// setVideoRect. Re-resolving the pending rect keeps the subsurface covering the
+// full 2560x1440 surface-local window instead of shrinking to a 50%x50% corner.
+void TestResolvePlaneRectRescalesAcrossMonitorScaleChanges() {
+  const auto up = mpv::ResolvePlaneRect(0, 0, 2560, 1440, 1.0, 2);
+  EXPECT(up.x == 0 && up.y == 0 && up.width == 5120 && up.height == 2880 && up.scale == 2);
+
+  const auto down = mpv::ResolvePlaneRect(0, 0, 5120, 2880, 2.0, 1);
+  EXPECT(down.x == 0 && down.y == 0 && down.width == 2560 && down.height == 1440 && down.scale == 1);
+
+  // Non-origin fractional rescaling biases outward, never inward, while
+  // preserving empty 0x0 initial layouts so has_size() stays false.
+  const auto empty = mpv::ResolvePlaneRect(100, 100, 100, 100, 3.0, 1);
+  EXPECT(empty.width == 0 && empty.height == 0 && empty.scale == 1);
+
+  const auto subpixel = mpv::ResolvePlaneRect(1, 1, 100, 100, 2.0, 1);
+  EXPECT(subpixel.x == 0 && subpixel.y == 0 && subpixel.width == 50 && subpixel.height == 50 && subpixel.scale == 1);
+
+  // Hostile channel arguments clamp cleanly without signed/float-cast UB.
+  const int64_t huge = static_cast<int64_t>(kInt32Max) * 4;
+  const auto clamped = mpv::ResolvePlaneRect(-huge, -huge, huge, huge, std::numeric_limits<double>::quiet_NaN(), 2);
+  EXPECT(clamped.scale == 2 && clamped.width == kInt32Max && clamped.height == kInt32Max);
+}
+
 }  // namespace
 
 int main() {
@@ -264,5 +305,7 @@ int main() {
   TestViewOffsetIsAddedInSurfaceLocalUnits();
   TestZeroViewOffsetChangesNothing();
   TestNonPositiveScaleIsTreatedAsOne();
+  TestResolvePlaneRectPassthroughWhenScalesMatch();
+  TestResolvePlaneRectRescalesAcrossMonitorScaleChanges();
   return failures == 0 ? 0 : 1;
 }

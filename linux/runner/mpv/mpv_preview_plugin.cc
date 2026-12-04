@@ -1,4 +1,5 @@
 #include "mpv_preview_plugin.h"
+#include "preview_start_position.h"
 
 #include <mpv/client.h>
 #include <mpv/render.h>
@@ -233,9 +234,8 @@ void RunPreviewWorker(std::shared_ptr<PreviewSession> session,
   mpv_set_option_string(mpv, "loop-file", "inf");
 
   if (start_ms > 0) {
-    char start_buf[64];
-    g_ascii_formatd(start_buf, sizeof(start_buf), "+%.3f", static_cast<double>(start_ms) / 1000.0);
-    mpv_set_option_string(mpv, "start", start_buf);
+    const std::string start = PreviewStartPosition(start_ms);
+    mpv_set_option_string(mpv, "start", start.c_str());
   }
 
   if (!headers.empty()) {

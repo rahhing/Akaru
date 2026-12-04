@@ -1,6 +1,7 @@
 #ifndef SATRA_LINUX_MPV_PLANE_GEOMETRY_H_
 #define SATRA_LINUX_MPV_PLANE_GEOMETRY_H_
 
+#include <cmath>
 #include <cstdint>
 #include <limits>
 
@@ -17,12 +18,94 @@
 
 namespace mpv {
 
+struct ResolvedPlaneRect {
+  int32_t x = 0;
+  int32_t y = 0;
+  int32_t width = 0;
+  int32_t height = 0;
+  int32_t scale = 1;
+};
+
 // The buffer scale to actually divide and round by. Scale arrives as an int32
 // cast of an unvalidated channel argument, and anything below 1 is not a scale:
 // 0 would divide by zero and a negative would inflate the plane instead of
 // shrinking it. One physical pixel per logical one is the identity, so it is
 // also the safe floor.
 inline int32_t NormalizePlaneScale(int32_t scale) { return scale < 1 ? 1 : scale; }
+
+// Resolves a setVideoRect payload (physical bounds computed at `reported_dpr`)
+// into the physical pixel frame of a Wayland surface whose GTK integer scale
+// factor is `surface_scale` (<= 0 when no realized widget is available yet).
+//
+// On GTK3 Wayland, the parent toplevel's surface-local coordinate frame is
+// defined strictly by `gtk_widget_get_scale_factor(view)`. Using a mismatched
+// `reported_dpr` as the child's `wl_surface_set_buffer_scale` - either because
+// a synthetic UI scale leaked into `reported_dpr`, or because GTK's scale
+// factor changed across monitors before Dart's next frame arrived - shrinks or
+// balloons the video plane relative to the transparent Flutter view.
+//
+// When `reported_dpr` already matches `scale`, the caller's integer bounds pass
+// through untouched. Otherwise the logical interval `[edge / reported_dpr]` is
+// re-projected to `scale` with outward rounding, preserving non-positive spans
+// so a 0x0 initial layout never becomes a visible rect.
+inline ResolvedPlaneRect ResolvePlaneRect(
+    int64_t left, int64_t top, int64_t right, int64_t bottom, double reported_dpr, int32_t surface_scale) {
+  if (!(reported_dpr >= 1.0)) reported_dpr = 1.0;
+  if (reported_dpr > 16.0) reported_dpr = 16.0;
+
+  const int32_t scale =
+      surface_scale >= 1 ? (surface_scale > 16 ? 16 : surface_scale) : static_cast<int32_t>(reported_dpr + 0.5);
+
+  constexpr int64_t kMin = std::numeric_limits<int32_t>::min();
+  constexpr int64_t kMax = std::numeric_limits<int32_t>::max();
+  auto clamp32 = [](int64_t value) -> int64_t { return value < kMin ? kMin : (value > kMax ? kMax : value); };
+
+  left = clamp32(left);
+  top = clamp32(top);
+  right = clamp32(right);
+  bottom = clamp32(bottom);
+
+  if (std::abs(reported_dpr - static_cast<double>(scale)) < 1e-3) {
+    return {
+        static_cast<int32_t>(left),
+        static_cast<int32_t>(top),
+        static_cast<int32_t>(clamp32(right - left)),
+        static_cast<int32_t>(clamp32(bottom - top)),
+        scale,
+    };
+  }
+
+  constexpr double kMinD = static_cast<double>(kMin);
+  constexpr double kMaxD = static_cast<double>(kMax);
+  constexpr double kSnapEpsilon = 1e-6;
+  const double ratio = static_cast<double>(scale) / reported_dpr;
+
+  auto scale_floor = [ratio](int64_t edge) -> int64_t {
+    const double scaled = std::floor(static_cast<double>(edge) * ratio + kSnapEpsilon);
+    if (!(scaled > kMinD)) return kMin;
+    if (scaled >= kMaxD) return kMax;
+    return static_cast<int64_t>(scaled);
+  };
+  auto scale_ceil = [ratio](int64_t edge) -> int64_t {
+    const double scaled = std::ceil(static_cast<double>(edge) * ratio - kSnapEpsilon);
+    if (!(scaled > kMinD)) return kMin;
+    if (scaled >= kMaxD) return kMax;
+    return static_cast<int64_t>(scaled);
+  };
+
+  const int64_t scaled_left = scale_floor(left);
+  const int64_t scaled_top = scale_floor(top);
+  const int64_t width = right <= left ? clamp32(right - left) : clamp32(scale_ceil(right) - scaled_left);
+  const int64_t height = bottom <= top ? clamp32(bottom - top) : clamp32(scale_ceil(bottom) - scaled_top);
+
+  return {
+      static_cast<int32_t>(scaled_left),
+      static_cast<int32_t>(scaled_top),
+      static_cast<int32_t>(width),
+      static_cast<int32_t>(height),
+      scale,
+  };
+}
 
 // Where one axis of the plane starts, in whole surface-local units.
 //

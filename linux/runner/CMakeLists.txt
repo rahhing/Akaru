@@ -209,6 +209,12 @@ if(SATRA_BUILD_MPV_PROPERTY_CONTRACT_TESTS OR SATRA_BUILD_MPV_RELIABILITY_TESTS)
 endif()
 
 if(SATRA_BUILD_MPV_RELIABILITY_TESTS)
+  add_executable(preview_start_position_test "mpv/preview_start_position_test.cc")
+  apply_standard_settings(preview_start_position_test)
+  target_compile_features(preview_start_position_test PRIVATE cxx_std_14)
+  target_link_libraries(preview_start_position_test PRIVATE PkgConfig::GTK PkgConfig::MPV)
+  add_test(NAME preview_start_position_test COMMAND preview_start_position_test)
+
   add_executable(hdr_metadata_test
     "mpv/hdr_metadata_test.cc"
   )

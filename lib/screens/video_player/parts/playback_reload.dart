@@ -719,13 +719,20 @@ extension _VideoPlayerReloadMethods on VideoPlayerScreenState {
             // previews are per source, so a reset would re-download
             // identical bytes.
             final reusesScrubPreview =
+                _scrubPreviewSource is! MpvScrubPreviewSource &&
                 previousMetadata.globalKey == metadata.globalKey &&
                 previousMediaInfo != null &&
                 scrubPreviewServes(previousMediaInfo, result.mediaInfo);
             if (reusesScrubPreview) {
               _setPlayerState(() {});
             } else {
-              _resetScrubPreviewForNewItem(metadata: metadata, mediaInfo: result.mediaInfo, mediaClient: mediaClient);
+              _resetScrubPreviewForNewItem(
+                metadata: metadata,
+                mediaInfo: result.mediaInfo,
+                mediaClient: mediaClient,
+                result: result,
+                headers: result.usesLocalMedia ? null : streamHeaders,
+              );
             }
             _clearEpisodeLoadingFlags();
             if (isItemChange) _showChromeForSwappedItem();

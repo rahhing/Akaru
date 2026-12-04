@@ -66,7 +66,7 @@ void main() {
         expect(clients.first.initializeCalls, 1);
 
         clients.first.emitReady();
-        async.elapse(const Duration(milliseconds: 200)); // onReady stabilization delay
+        async.elapse(const Duration(milliseconds: 200));
 
         clients.first.emitDisconnected();
         async.flushMicrotasks();
@@ -180,6 +180,51 @@ void main() {
     });
   });
 
+  test('publishes to both clients and recovers a disconnected client independently', () {
+    fakeAsync((async) {
+      final stable = FakeDiscordRPC();
+      final canary = FakeDiscordRPC();
+      final replacement = FakeDiscordRPC();
+      final endpoints = <String, DiscordRPC Function()>{'stable': () => stable};
+      final service = DiscordRPCService.forTesting(discoverClients: () => endpoints);
+
+      unawaited(service.setEnabled(true));
+      stable.emitReady();
+      unawaited(service.startPlayback(testMediaItem(kind: MediaKind.movie, title: 'Heat'), _NoopClient()));
+      async.flushMicrotasks();
+      expect(stable.presences.single.details, 'Heat');
+
+      endpoints['canary'] = () => canary;
+      async.elapse(const Duration(seconds: 30));
+      canary.emitReady();
+      async.flushMicrotasks();
+      expect(canary.presences.single.details, 'Heat');
+      expect(stable.presences, hasLength(1));
+
+      stable.emitDisconnected();
+      async.flushMicrotasks();
+      expect(service.isConnected, isTrue);
+      unawaited(service.pausePlayback(position: const Duration(seconds: 42)));
+      async.flushMicrotasks();
+      expect(canary.presences.last.state, 'Paused at 0:42');
+      expect(stable.disposeCalls, 1);
+
+      endpoints['stable'] = () => replacement;
+      async.elapse(const Duration(seconds: 30));
+      replacement.emitReady();
+      async.flushMicrotasks();
+      expect(replacement.presences.single.state, 'Paused at 0:42');
+      expect(canary.presences, hasLength(2));
+
+      unawaited(service.stopPlayback());
+      async.flushMicrotasks();
+      expect(canary.clearPresenceCalls, 1);
+      expect(replacement.clearPresenceCalls, 1);
+      unawaited(service.dispose());
+      async.flushMicrotasks();
+    });
+  });
+
   group('DiscordRPCService presence', () {
     late List<FakeDiscordRPC> clients;
 
@@ -239,6 +284,22 @@ void main() {
         expect(presence.state, 'Warner Bros.');
 
         unawaited(rpcService.dispose());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('omits short optional fields and truncates long fields at a character boundary', () {
+      fakeAsync((async) {
+        final service = connectedService(async);
+        final title = '${'a' * 127}🎬';
+        unawaited(
+          service.startPlayback(testMediaItem(kind: MediaKind.movie, title: title, studio: 'X'), _NoopClient()),
+        );
+        async.flushMicrotasks();
+        final presence = clients.single.presences.single;
+        expect(presence.details, 'a' * 127);
+        expect(presence.state, isNull);
+        unawaited(service.dispose());
         async.flushMicrotasks();
       });
     });

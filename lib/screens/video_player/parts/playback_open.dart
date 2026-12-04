@@ -753,9 +753,28 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     required MediaItem metadata,
     required MediaSourceInfo? mediaInfo,
     required MediaServerClient? mediaClient,
+    required PlaybackInitializationResult result,
+    required Map<String, String>? headers,
   }) {
     _scrubPreviewSource?.dispose();
-    _setPlayerState(() => _scrubPreviewSource = null);
+    ScrubPreviewSource? fallback;
+    final url = result.videoUrl;
+    if (!widget.isLive &&
+        !result.isTranscoding &&
+        url != null &&
+        (Platform.isLinux || Platform.isMacOS || Platform.isWindows)) {
+      fallback = MpvScrubPreviewSource(
+        uri: url,
+        headers: headers ?? const {},
+        timeline: mediaInfo?.partTimeline,
+        duration: metadata.durationMs != null ? Duration(milliseconds: metadata.durationMs!) : null,
+        aspectRatio: (mediaInfo?.videoAspectRatio ?? 0) > 0 ? mediaInfo!.videoAspectRatio! : 16 / 9,
+        onFrame: () {
+          if (mounted && identical(_scrubPreviewSource, fallback)) _setPlayerState(() {});
+        },
+      );
+    }
+    _setPlayerState(() => _scrubPreviewSource = fallback);
     _queueScrubPreviewLoad(metadata: metadata, mediaInfo: mediaInfo, mediaClient: mediaClient);
   }
 

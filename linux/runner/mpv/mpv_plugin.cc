@@ -79,15 +79,23 @@ struct _MpvPlugin {
   // The last geometry Dart sent, kept whether or not a plane existed to take
   // it. Dart sends a rect only when its numbers change, so one arriving before
   // start_video_plane is the only one the plane may ever be offered.
+  //
+  // Kept in Dart's raw channel representation (bounds + reported DPR) so
+  // apply_pending_rect can always re-resolve it against the FlView's live GTK
+  // scale factor, including when notify::scale-factor fires on a Wayland
+  // monitor move ahead of Dart's next frame.
   struct PendingRect {
-    int32_t x = 0;
-    int32_t y = 0;
-    int32_t width = 0;
-    int32_t height = 0;
-    int32_t scale = 1;
+    int64_t left = 0;
+    int64_t top = 0;
+    int64_t right = 0;
+    int64_t bottom = 0;
+    double dpr = 1.0;
   };
   PendingRect pending_rect;
+  mpv::ResolvedPlaneRect applied_rect;
   gboolean has_pending_rect;
+  GtkWidget* scale_observed_view;
+  gulong scale_changed_handler_id;
   // Bumped on every teardown so an async HDR callback that outlived its plane
   // can tell it is answering for a generation that no longer exists.
   guint64 generation;
@@ -302,6 +310,13 @@ static void release_video_resources(MpvPlugin* self) {
   // After the player is gone: disposal hands the render context to the
   // process-lifetime teardown queue, which releases it surfacelessly, so the
   // plane's EGL surface does not have to outlive it.
+  if (self->scale_observed_view != nullptr) {
+    if (self->scale_changed_handler_id != 0) {
+      g_signal_handler_disconnect(self->scale_observed_view, self->scale_changed_handler_id);
+      self->scale_changed_handler_id = 0;
+    }
+    g_clear_object(&self->scale_observed_view);
+  }
   if (self->video_surface) {
     self->video_surface->Destroy();
     self->video_surface.reset();
@@ -338,14 +353,24 @@ static void release_video_resources(MpvPlugin* self) {
   self->hdr_wanted = FALSE;
 }
 
-// Hands the plane the last geometry Dart sent. Called both when a rect arrives
-// and when a plane is created after one already had, which is the case that
-// would otherwise leave the plane sizeless: render_video_plane bails while
-// has_size() is false, and Dart re-sends only when its numbers change.
+static int32_t current_view_scale(MpvPlugin* self) {
+  if (self->registrar == nullptr) return 0;
+  FlView* view = fl_plugin_registrar_get_view(self->registrar);
+  if (view == nullptr) return 0;
+  return gtk_widget_get_scale_factor(GTK_WIDGET(view));
+}
+
+// Hands the plane the last geometry Dart sent, resolved against GTK's current
+// integer buffer scale for the FlView. Called when a rect arrives, when a plane
+// is created after one already had, and when GTK notifies us that the view's
+// scale-factor changed across Wayland monitors.
 static void apply_pending_rect(MpvPlugin* self) {
   if (!self->has_pending_rect || self->video_surface == nullptr) return;
-  const auto& rect = self->pending_rect;
-  self->video_surface->SetRect(rect.x, rect.y, rect.width, rect.height, rect.scale);
+  const auto& pending = self->pending_rect;
+  const mpv::ResolvedPlaneRect resolved = mpv::ResolvePlaneRect(
+      pending.left, pending.top, pending.right, pending.bottom, pending.dpr, current_view_scale(self));
+  self->applied_rect = resolved;
+  self->video_surface->SetRect(resolved.x, resolved.y, resolved.width, resolved.height, resolved.scale);
 }
 
 // Runs |job| on the plane render thread and |completion| back on the main
@@ -440,9 +465,9 @@ static void render_video_plane(MpvPlugin* self, gboolean force) {
   const int width = self->video_surface->width();
   const int height = self->video_surface->height();
   // The plane's origin is rounded down to whole surface units at HiDPI.
-  const int scale = self->pending_rect.scale;
-  const double left = double(mpv::PlaneOriginUnits(self->pending_rect.x, scale)) * scale;
-  const double top = double(mpv::PlaneOriginUnits(self->pending_rect.y, scale)) * scale;
+  const int scale = mpv::NormalizePlaneScale(self->applied_rect.scale);
+  const double left = double(mpv::PlaneOriginUnits(self->applied_rect.x, scale)) * scale;
+  const double top = double(mpv::PlaneOriginUnits(self->applied_rect.y, scale)) * scale;
   const guint64 forced_render_serial = self->forced_render_serial;
   const guint64 generation = self->generation;
   self->render_in_flight = TRUE;
@@ -1038,6 +1063,21 @@ static gboolean start_video_plane(MpvPlugin* self, FlView* view, std::string* er
   if (GdkWindow* window = toplevel != nullptr ? gtk_widget_get_window(toplevel) : nullptr) {
     apply_display_fps(self, gdk_display_get_monitor_at_window(gtk_widget_get_display(widget), window));
   }
+  self->scale_observed_view = GTK_WIDGET(g_object_ref(widget));
+  self->scale_changed_handler_id = g_signal_connect(
+      self->scale_observed_view, "notify::scale-factor",
+      G_CALLBACK(+[](GObject*, GParamSpec*, gpointer data) {
+        MpvPlugin* self = static_cast<MpvPlugin*>(data);
+        if (!self->has_pending_rect || !self->video_surface) return;
+        if (self->render_in_flight) {
+          self->rect_apply_deferred = TRUE;
+          self->plane_needs_render = TRUE;
+        } else {
+          apply_pending_rect(self);
+          render_video_plane(self, TRUE);
+        }
+      }),
+      self);
   self->player->SetRedrawCallback([self]() { render_video_plane(self, FALSE); });
   // playback-restart is not ordered against the video reconfigure that gives the
   // source its colour space, so the re-apply observe_event_for_hdr asks for can
@@ -1562,46 +1602,27 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
       } else {
         FlValue* dpr_value = fl_value_lookup_string(args, "devicePixelRatio");
         double dpr = 1.0;
-        if (dpr_value != nullptr && fl_value_get_type(dpr_value) == FL_VALUE_TYPE_FLOAT) {
-          dpr = fl_value_get_float(dpr_value);
+        if (dpr_value != nullptr) {
+          if (fl_value_get_type(dpr_value) == FL_VALUE_TYPE_FLOAT) {
+            dpr = fl_value_get_float(dpr_value);
+          } else if (fl_value_get_type(dpr_value) == FL_VALUE_TYPE_INT) {
+            dpr = static_cast<double>(fl_value_get_int(dpr_value));
+          }
         }
-        // GTK3 only ever reports integer scale factors, and the rect already
-        // arrives in physical pixels, so the scale is purely how many buffer
-        // pixels make up one surface-local unit.
-        //
-        // Clamped before the cast, not after: a double->int32 conversion whose
-        // truncated value does not fit is undefined, and the two architectures
-        // disagree about what falls out - x86-64 gives INT32_MIN, which the
-        // lower bound below would catch, while AArch64 saturates to INT32_MAX,
-        // which it would not. That value then becomes SetRect's rounding block
-        // and would be sent as the buffer scale. NaN fails both comparisons and
-        // takes the default.
-        if (!(dpr >= 1.0)) dpr = 1.0;
-        if (dpr > 16.0) dpr = 16.0;
-        const int32_t scale = static_cast<int32_t>(dpr + 0.5);
-        // Same reasoning as the scale above, applied to the bounds: these are
-        // int64 channel arguments, so `right - left` can overflow before the
-        // narrowing, and the narrowing itself is implementation-defined before
-        // C++20. Clamp into int32 first and take the width in 64 bits, so a
-        // hostile rect becomes a large plane rather than undefined behaviour.
-        constexpr int64_t kMin = std::numeric_limits<int32_t>::min();
-        constexpr int64_t kMax = std::numeric_limits<int32_t>::max();
-        auto clamp32 = [](int64_t value) -> int64_t { return value < kMin ? kMin : (value > kMax ? kMax : value); };
-        left = clamp32(left);
-        top = clamp32(top);
-        const int64_t width = clamp32(clamp32(right) - left);
-        const int64_t height = clamp32(clamp32(bottom) - top);
         // Remembered rather than dropped when there is no plane yet. A video
         // session is legitimately asked for geometry between construction and
         // start_video_plane, and Dart only re-sends a rect whose numbers
         // changed - so a rect discarded here is one the plane may never hear
         // again, leaving it sizeless and blank. The audio-only core keeps this
         // too and simply never reads it.
-        self->pending_rect.x = static_cast<int32_t>(left);
-        self->pending_rect.y = static_cast<int32_t>(top);
-        self->pending_rect.width = static_cast<int32_t>(width);
-        self->pending_rect.height = static_cast<int32_t>(height);
-        self->pending_rect.scale = scale;
+        //
+        // Stored as the raw channel payload and resolved against the FlView's
+        // live GTK integer scale in apply_pending_rect (see ResolvePlaneRect).
+        self->pending_rect.left = left;
+        self->pending_rect.top = top;
+        self->pending_rect.right = right;
+        self->pending_rect.bottom = bottom;
+        self->pending_rect.dpr = dpr;
         self->has_pending_rect = TRUE;
         if (self->video_surface) {
           if (self->render_in_flight) {

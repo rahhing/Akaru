@@ -88,7 +88,7 @@ class _TimelineSliderState extends State<TimelineSlider> {
   // Must match the slider track inset: max(overlayRadius, thumbRadius)
   static const _sliderPadding = 0.0;
 
-  static const _thumbWidth = 160.0;
+  static const _thumbWidth = 208.0;
 
   @override
   void dispose() {
@@ -221,7 +221,9 @@ class _TimelineSliderState extends State<TimelineSlider> {
 
     if (_mousePosition != null) {
       final time = Duration(milliseconds: _hoverTimeMs ?? 0);
-      return _buildTooltip(sliderWidth, _mousePosition!, time, frame: _hoverFrame);
+      // Resolve again on rebuild: the source can change under the same
+      // callback while the pointer is stationary.
+      return _buildTooltip(sliderWidth, _mousePosition!, time);
     }
 
     if (widget.showKeyRepeatThumbnail && widget.thumbnailDataBuilder != null) {
@@ -233,13 +235,14 @@ class _TimelineSliderState extends State<TimelineSlider> {
     return null;
   }
 
-  Widget _buildTooltip(double sliderWidth, double pixelX, Duration time, {ScrubFrame? frame}) {
-    final resolvedFrame = frame ?? widget.thumbnailDataBuilder?.call(time);
+  Widget _buildTooltip(double sliderWidth, double pixelX, Duration time) {
+    final resolvedFrame = widget.thumbnailDataBuilder?.call(time);
     final hasThumbnail = resolvedFrame != null;
 
-    final tooltipWidth = hasThumbnail ? _thumbWidth : 64.0;
-    final tooltipHeight = hasThumbnail ? _thumbWidth / resolvedFrame.aspectRatio : 26.0;
-    final tooltipTop = -(tooltipHeight + 2.0);
+    final tooltipWidth = hasThumbnail ? _thumbWidth.clamp(0.0, sliderWidth) : 64.0;
+    final imageHeight = hasThumbnail ? tooltipWidth / resolvedFrame.aspectRatio : 0.0;
+    final tooltipHeight = hasThumbnail ? imageHeight + 30.0 : 26.0;
+    final tooltipTop = -(tooltipHeight + (hasThumbnail ? 7.0 : 10.0));
 
     // Center tooltip on cursor, clamped so it stays within the slider bounds
     final left = (pixelX - tooltipWidth / 2).clamp(0.0, (sliderWidth - tooltipWidth).clamp(0.0, double.infinity));
@@ -266,20 +269,43 @@ class _TimelineSliderState extends State<TimelineSlider> {
       top: tooltipTop,
       child: IgnorePointer(
         child: hasThumbnail
-            ? Container(
+            ? SizedBox(
                 width: tooltipWidth,
                 height: tooltipHeight,
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                  borderRadius: const BorderRadius.all(Radius.circular(6)),
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 8, spreadRadius: 1)],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  fit: StackFit.expand,
+                child: Column(
                   children: [
-                    _ScrubFrameView(frame: resolvedFrame),
-                    Positioned(bottom: 4, left: 0, right: 0, child: Center(child: timeLabel)),
+                    Container(
+                      width: tooltipWidth,
+                      height: imageHeight,
+                      padding: const EdgeInsets.all(1.5),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(9),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            blurRadius: 14,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(7.5),
+                        child: _ScrubFrameView(frame: resolvedFrame),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      formatDurationTimestamp(time),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.0,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                        shadows: [Shadow(color: Colors.black, blurRadius: 5)],
+                      ),
+                    ),
                   ],
                 ),
               )

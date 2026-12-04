@@ -13,6 +13,7 @@ import '../utils/formatters.dart';
 import '../utils/media_image_helper.dart';
 import '../utils/platform_detector.dart';
 import '../utils/media_server_http_client.dart';
+import 'discord_unix_rpc.dart';
 import 'satra_server.dart';
 import 'settings_service.dart';
 
@@ -75,33 +76,34 @@ class DiscordRPCService {
     _testingInstance = service;
   }
 
-  DiscordRPC? _rpc;
-  bool _isConnected = false;
+  final _clients = <String, DiscordRPC>{};
+  final _readyClients = <DiscordRPC>{};
+  final _subscriptions = <DiscordRPC, List<StreamSubscription<DiscordEvent>>>{};
   bool _isEnabled = false;
   bool _isInitialized = false;
   bool get isEnabled => _isEnabled;
-  bool get isConnected => _isConnected;
+  bool get isConnected => _readyClients.isNotEmpty;
   MediaItem? _currentMetadata;
   MediaServerClient? _currentClient;
   String? _cachedThumbnailUrl;
+  Future<void>? _thumbnailUpload;
   bool _isPlaying = false;
   final PlaybackTimeline _timeline = PlaybackTimeline();
   double _playbackSpeed = 1.0;
   int _playbackRevision = 0;
-  Timer? _reconnectTimer;
+  Timer? _discoveryTimer;
   DateTime? _lastPresenceUpdate;
-  StreamSubscription<void>? _readySubscription;
-  StreamSubscription<void>? _disconnectedSubscription;
-  StreamSubscription<dynamic>? _errorSubscription;
 
-  DiscordRPCService._() : _rpcFactory = DiscordRPC.new;
+  DiscordRPCService._() : _discoverClients = discoverDiscordClients;
 
-  /// Standalone instance for tests; [rpcFactory] supplies fake clients so no
-  /// IPC connection is attempted.
   @visibleForTesting
-  DiscordRPCService.forTesting({required this._rpcFactory});
+  DiscordRPCService.forTesting({
+    DiscordRPC Function()? rpcFactory,
+    Map<String, DiscordRPC Function()> Function()? discoverClients,
+  }) : _discoverClients = discoverClients ?? (() => {'test': rpcFactory!}),
+       _isInitialized = true;
 
-  final DiscordRPC Function() _rpcFactory;
+  final Map<String, DiscordRPC Function()> Function() _discoverClients;
 
   static bool get isAvailable {
     if (!PlatformDetector.isDesktopOS()) {
@@ -118,29 +120,22 @@ class DiscordRPCService {
     }
 
     if (_isInitialized) return;
-    _isInitialized = true;
-
     final settings = await SettingsService.getInstance();
-    _isEnabled = settings.read(SettingsService.enableDiscordRPC);
-
-    if (_isEnabled) {
-      await _connect();
-    }
+    if (_isInitialized) return;
+    _isInitialized = true;
+    await setEnabled(settings.read(SettingsService.enableDiscordRPC));
   }
 
   Future<void> setEnabled(bool enabled) async {
-    if (_isEnabled == enabled) return;
+    // Startup reads the latest stored value, including any earlier mutations.
+    if (!_isInitialized || _isEnabled == enabled) return;
 
     _isEnabled = enabled;
 
     if (enabled) {
-      await _connect();
-      // Restore presence if we have active playback
-      if (_currentMetadata != null) {
-        await _updatePresence();
-      }
+      _startDiscovery();
     } else {
-      _disconnect();
+      await _disconnect();
     }
   }
 
@@ -148,17 +143,21 @@ class DiscordRPCService {
   /// thumbnail upload uses the neutral [MediaServerClient.thumbnailUrl] /
   /// [MediaServerClient.streamHeaders] surface.
   Future<void> startPlayback(MediaItem metadata, MediaServerClient client) async {
-    final revision = ++_playbackRevision;
+    ++_playbackRevision;
     _currentMetadata = metadata;
     _currentClient = client;
     _isPlaying = true;
     _timeline.reset(duration: metadata.durationMs != null ? Duration(milliseconds: metadata.durationMs!) : null);
     _cachedThumbnailUrl = null;
+    _thumbnailUpload = null;
     _playbackSpeed = 1.0;
     _lastPresenceUpdate = null;
 
-    if (_isEnabled && _isConnected) {
-      unawaited(_uploadThumbnailAndUpdatePresence(revision, metadata, client));
+    if (isConnected) {
+      // A caller restoring a paused track can pause it before the first publish.
+      final revision = _playbackRevision;
+      await Future<void>.value();
+      if (revision == _playbackRevision && isConnected) await _publishPlayback();
     }
   }
 
@@ -167,11 +166,11 @@ class DiscordRPCService {
     final secondsChanged = position.inSeconds != _timeline.position.inSeconds;
     final isSeek = _timeline.updatePosition(position);
     if (!_isPlaying && _currentMetadata != null && _currentMetadata!.kind != MediaKind.track && secondsChanged) {
-      if (_isEnabled && _isConnected) unawaited(_updatePresence());
+      if (isConnected) unawaited(_updatePresence());
       return;
     }
 
-    if (_isEnabled && _isConnected && _isPlaying && isSeek) {
+    if (isConnected && _isPlaying && isSeek) {
       final now = clock.now();
       if (_lastPresenceUpdate == null || now.difference(_lastPresenceUpdate!) > const Duration(seconds: 1)) {
         _lastPresenceUpdate = now;
@@ -184,7 +183,7 @@ class DiscordRPCService {
   void updatePlaybackSpeed(double speed) {
     if (!speed.isFinite || speed <= 0 || _playbackSpeed == speed) return;
     _playbackSpeed = speed;
-    if (_isEnabled && _isConnected && _isPlaying) {
+    if (isConnected && _isPlaying) {
       _updatePresence();
     }
   }
@@ -195,9 +194,7 @@ class DiscordRPCService {
     if (position != null) _timeline.updatePosition(position);
     _isPlaying = true;
 
-    if (_isEnabled && _isConnected) {
-      await _updatePresence();
-    }
+    if (isConnected) await _publishPlayback();
   }
 
   /// Videos retain a static paused status; music keeps its existing withdraw
@@ -206,7 +203,7 @@ class DiscordRPCService {
     if (position != null) _timeline.updatePosition(position);
     _isPlaying = false;
 
-    if (_isEnabled && _isConnected) {
+    if (isConnected) {
       await _updatePresence();
     }
   }
@@ -217,134 +214,108 @@ class DiscordRPCService {
     _currentClient = null;
     _isPlaying = false;
     _cachedThumbnailUrl = null;
+    _thumbnailUpload = null;
     _playbackSpeed = 1.0;
     _lastPresenceUpdate = null;
 
-    if (_isEnabled && _isConnected) {
+    if (isConnected) {
       await clearPresence();
     }
   }
 
-  Future<void> clearPresence() async {
-    try {
-      unawaited(_rpc?.clearPresence());
-    } catch (e) {
-      appLogger.d('Failed to clear Discord presence', error: e);
-    }
-  }
+  Future<void> clearPresence() => _sendToClients((rpc) => rpc.clearPresence());
 
-  /// Dispose the service (call on app shutdown)
-  Future<void> dispose() async {
-    _reconnectTimer?.cancel();
-    _disconnect();
+  /// Dispose the service (call on app shutdown).
+  Future<void> dispose() => _disconnect();
+
+  void _startDiscovery() {
+    _discoveryTimer ??= Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_connect()));
+    unawaited(_connect());
   }
 
   Future<void> _connect() async {
-    if (_rpc != null) return;
+    final endpoints = _discoverClients();
+    await Future.wait([
+      for (final entry in endpoints.entries)
+        if (!_clients.containsKey(entry.key)) _connectClient(entry.key, entry.value()),
+    ]);
+  }
 
-    // Bound to this attempt's client so deferred continuations (the initialize
-    // await and the ready/disconnected listeners) can detect that a
-    // disable/enable cycle replaced the client and stand down instead of
-    // acting on — or tearing down — the successor.
-    DiscordRPC? rpc;
+  Future<void> _connectClient(String endpoint, DiscordRPC rpc) async {
+    _clients[endpoint] = rpc;
+
+    _subscriptions[rpc] = [
+      rpc.onReady.listen((_) {
+        if (!identical(_clients[endpoint], rpc)) return;
+        _readyClients.add(rpc);
+        appLogger.i('Discord RPC connected ($endpoint)');
+        unawaited(_publishPlayback(target: rpc));
+      }),
+      rpc.onDisconnected.listen((_) {
+        if (!identical(_clients[endpoint], rpc)) return;
+        appLogger.i('Discord RPC disconnected ($endpoint)');
+        unawaited(_removeClient(endpoint, rpc));
+      }),
+      rpc.onError.listen((error) {
+        appLogger.w('Discord RPC error ($endpoint): ${error.message}');
+      }),
+    ];
+
     try {
-      rpc = _rpcFactory();
-      _rpc = rpc;
-
-      _readySubscription = rpc.onReady.listen((_) async {
-        if (!identical(_rpc, rpc)) return; // stale event from a replaced client
-        _isConnected = true;
-        appLogger.i('Discord RPC connected');
-
-        // Small delay to let Discord stabilize after connection
-        await Future.delayed(const Duration(milliseconds: 200));
-        // The client may have been replaced while we waited; don't publish
-        // presence on the successor's behalf.
-        if (!identical(_rpc, rpc)) return;
-
-        // Update presence if we have active playback
-        final metadata = _currentMetadata;
-        final client = _currentClient;
-        if (metadata != null && client != null) {
-          await _uploadThumbnailAndUpdatePresence(_playbackRevision, metadata, client);
-        }
-      });
-
-      _disconnectedSubscription = rpc.onDisconnected.listen((_) {
-        if (!identical(_rpc, rpc)) return; // stale event from a replaced client
-        appLogger.i('Discord RPC disconnected');
-        // A disposed/lost DiscordRPC cannot be re-initialized and _connect
-        // no-ops while _rpc is set — tear the dead client down before arming
-        // the reconnect timer so its _connect builds a fresh client.
-        _teardownRpc();
-        _scheduleReconnect();
-      });
-
-      _errorSubscription = rpc.onError.listen((error) {
-        appLogger.w('Discord RPC error: $error');
-      });
-
       await rpc.initialize(_applicationId);
-    } catch (e) {
-      appLogger.w('Failed to initialize Discord RPC', error: e);
-      // Only clean up when this attempt's client is still current. A stale
-      // failure's client was already torn down by whoever replaced it, and
-      // _teardownRpc disposes whatever _rpc holds now — the successor.
-      if (identical(_rpc, rpc)) {
-        _teardownRpc();
-        _scheduleReconnect();
-      }
+    } catch (error) {
+      if (!identical(_clients[endpoint], rpc)) return;
+      appLogger.d('Failed to connect to Discord RPC ($endpoint)', error: error);
+      await _removeClient(endpoint, rpc);
     }
   }
 
-  void _disconnect() {
-    _reconnectTimer?.cancel();
-    _teardownRpc();
+  Future<void> _disconnect() async {
+    _discoveryTimer?.cancel();
+    _discoveryTimer = null;
+    await Future.wait([for (final entry in _clients.entries.toList()) _removeClient(entry.key, entry.value)]);
   }
 
-  /// Tear down the current client synchronously: cancel the event
-  /// subscriptions and dispose the captured client. `_rpc` is nulled at once
-  /// so a concurrently armed `_connect` (the reconnect timer's callback)
-  /// builds a fresh client instead of bailing on the dead one. The cancel and
-  /// dispose futures carry no work this class depends on.
-  void _teardownRpc() {
-    final rpc = _rpc;
-    _rpc = null;
-    _isConnected = false;
-
-    unawaited(_readySubscription?.cancel());
-    unawaited(_disconnectedSubscription?.cancel());
-    unawaited(_errorSubscription?.cancel());
-    _readySubscription = null;
-    _disconnectedSubscription = null;
-    _errorSubscription = null;
-
-    if (rpc == null) return;
+  Future<void> _removeClient(String endpoint, DiscordRPC rpc) async {
+    _clients.remove(endpoint);
+    _readyClients.remove(rpc);
+    final subscriptions = _subscriptions.remove(rpc)!;
     try {
-      unawaited(rpc.dispose());
-    } catch (e) {
-      appLogger.d('Error disposing Discord RPC', error: e);
+      await Future.wait([...subscriptions.map((subscription) => subscription.cancel()), rpc.dispose()]);
+    } catch (error) {
+      appLogger.d('Error disposing Discord RPC ($endpoint)', error: error);
     }
   }
 
-  void _scheduleReconnect() {
-    if (!_isEnabled) return;
+  Future<void> _publishPlayback({DiscordRPC? target}) async {
+    final metadata = _currentMetadata;
+    final client = _currentClient;
+    if (metadata == null || client == null) return;
 
-    _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(const Duration(seconds: 30), () {
-      if (_isEnabled && !_isConnected) {
-        _connect();
-      }
-    });
+    final revision = _playbackRevision;
+    final publish = _updatePresence(target: target);
+    if (_cachedThumbnailUrl == null && (_isPlaying || metadata.kind != MediaKind.track)) {
+      _thumbnailUpload ??= _publishThumbnail(revision, metadata, client);
+    }
+    await publish;
   }
 
-  Future<void> _uploadThumbnailAndUpdatePresence(int revision, MediaItem metadata, MediaServerClient client) async {
+  Future<void> _publishThumbnail(int revision, MediaItem metadata, MediaServerClient client) async {
     final thumbnailUrl = await _uploadThumbnail(metadata, client);
-    if (revision != _playbackRevision || !identical(_currentMetadata, metadata) || !identical(_currentClient, client)) {
-      return;
-    }
+    if (revision != _playbackRevision || thumbnailUrl == null) return;
+
     _cachedThumbnailUrl = thumbnailUrl;
     await _updatePresence();
+  }
+
+  Future<void> _sendToClients(Future<void> Function(DiscordRPC) send, {DiscordRPC? target}) async {
+    await Future.wait([
+      for (final rpc in _readyClients)
+        if (target == null || identical(target, rpc))
+          send(rpc).catchError((Object error) {
+            appLogger.d('Failed to update Discord presence', error: error);
+          }),
+    ]);
   }
 
   Future<String?> _uploadThumbnail(MediaItem metadata, MediaServerClient client) async {
@@ -441,34 +412,37 @@ class DiscordRPCService {
     return Uri.parse(_posterUploadUrl).resolve(url).toString();
   }
 
-  Future<void> _updatePresence() async {
-    if (_rpc == null || !_isConnected || _currentMetadata == null) return;
+  Future<void> _updatePresence({DiscordRPC? target}) async {
+    final metadata = _currentMetadata;
+    if (!isConnected || metadata == null) return;
 
-    if (!_isPlaying && _currentMetadata!.kind == MediaKind.track) {
-      await clearPresence();
+    if (!_isPlaying && metadata.kind == MediaKind.track) {
+      await _sendToClients((rpc) => rpc.clearPresence(), target: target);
       return;
     }
 
-    try {
-      final metadata = _currentMetadata!;
-      final details = _buildDetails(metadata);
-      final state = _isPlaying ? _buildState(metadata) : _buildPausedState(metadata);
+    final details = _activityText(_buildDetails(metadata));
+    final presence = DiscordPresence(
+      type: metadata.kind == MediaKind.track ? DiscordActivityType.listening : DiscordActivityType.watching,
+      details: details,
+      state: _activityText(_isPlaying ? _buildState(metadata) : _buildPausedState(metadata)),
+      timestamps: _buildTimestamps(),
+      statusDisplayType: details == null ? null : DiscordStatusDisplayType.details,
+      largeAsset: _cachedThumbnailUrl != null
+          ? DiscordAsset(url: _cachedThumbnailUrl!, text: _activityText(_buildLargeImageText(metadata)))
+          : null,
+    );
+    await _sendToClients((rpc) => rpc.setPresence(presence), target: target);
+  }
 
-      await _rpc!.setPresence(
-        DiscordPresence(
-          type: metadata.kind == MediaKind.track ? DiscordActivityType.listening : DiscordActivityType.watching,
-          details: details,
-          state: state,
-          timestamps: _buildTimestamps(),
-          statusDisplayType: DiscordStatusDisplayType.details,
-          largeAsset: _cachedThumbnailUrl != null
-              ? DiscordAsset(url: _cachedThumbnailUrl!, text: _buildLargeImageText(metadata))
-              : null,
-        ),
-      );
-    } catch (e) {
-      appLogger.d('Failed to update Discord presence', error: e);
-    }
+  // Discord rejects the entire activity if an optional text field is outside
+  // its 2–128 character range. Keep surrogate pairs intact when truncating.
+  String? _activityText(String? value) {
+    final text = value?.trim();
+    if (text == null || text.length < 2) return null;
+    if (text.length <= 128) return text;
+    final lastUnit = text.codeUnitAt(127);
+    return text.substring(0, lastUnit >= 0xD800 && lastUnit <= 0xDBFF ? 127 : 128);
   }
 
   Duration get _boundedPosition {
@@ -498,9 +472,7 @@ class DiscordRPCService {
         ? '$position / ${formatDurationTimestamp(duration)}'
         : position;
     final episode = metadata.kind == MediaKind.episode ? _buildState(metadata) : null;
-    final state = 'Paused at $progress${episode == null || episode.isEmpty ? '' : ' · $episode'}';
-    // Keep the pause indicator first even for an unusually long episode title.
-    return String.fromCharCodes(state.runes.take(128));
+    return 'Paused at $progress${episode == null || episode.isEmpty ? '' : ' · $episode'}';
   }
 
   /// Build the main "details" line (first line of presence)

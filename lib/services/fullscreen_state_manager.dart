@@ -14,7 +14,6 @@ class FullscreenStateManager extends ChangeNotifier with WindowListener {
 
   bool _isFullscreen = false;
   bool _isListening = false;
-  bool _wasMaximized = false;
   int _scopeDepth = 0;
   bool _scopeOwnsFullscreen = false;
 
@@ -115,18 +114,13 @@ class FullscreenStateManager extends ChangeNotifier with WindowListener {
       // on multi-monitor setups — see issue #880). The native code also
       // preserves maximized state internally, so no unmaximize dance here.
       await NativeWindowService.setFullScreen(value);
-    } else if (value) {
-      _wasMaximized = await windowManager.isMaximized();
-      if (_wasMaximized) {
-        await windowManager.unmaximize();
-      }
-      await windowManager.setFullScreen(true);
     } else {
-      await windowManager.setFullScreen(false);
-      if (_wasMaximized) {
-        await windowManager.maximize();
-        _wasMaximized = false;
-      }
+      // On Linux (GTK3 Wayland / X11), gtk_window_fullscreen and
+      // gtk_window_unfullscreen track maximized and fullscreen states
+      // independently and restore onto the same output. Unmaximizing first
+      // strips maximized state and makes Wayland compositors such as KWin jump
+      // the window to whichever monitor held its old floating geometry.
+      await windowManager.setFullScreen(value);
     }
   }
 

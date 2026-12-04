@@ -141,4 +141,50 @@ void main() {
     await tester.pump();
     expect(calls.last.arguments, {'id': id});
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('does not double-scale native blur bounds under synthetic MediaQuery devicePixelRatio', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(2560, 1440);
+    addTearDown(tester.view.reset);
+
+    // Emulate FormFactorScale's 2x Transform.scale + doubled MediaQuery DPR on
+    // a 1x hardware view: a 100x50 pane at (15, 20) occupies (30, 40, 200, 100)
+    // in physical window pixels, not (60, 80, 400, 200).
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Transform.scale(
+          scale: 2,
+          alignment: Alignment.topLeft,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 1280,
+              height: 720,
+              child: MediaQuery(
+                data: const MediaQueryData(size: Size(1280, 720), devicePixelRatio: 2),
+                child: Stack(
+                  children: const [
+                    Positioned(
+                      left: 15,
+                      top: 20,
+                      width: 100,
+                      height: 50,
+                      child: GlassSurface(
+                        blurNativeVideo: true,
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                        child: SizedBox.expand(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(calls.last.method, 'setVideoBlurRegion');
+    expect(calls.last.arguments['rect'], [30.0, 40.0, 200.0, 100.0, 56.0, 20.0, 20.0, 20.0, 20.0]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

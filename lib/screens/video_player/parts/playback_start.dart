@@ -335,6 +335,8 @@ extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
             metadata: _currentMetadata,
             mediaInfo: result.mediaInfo,
             mediaClient: mediaClient,
+            result: result,
+            headers: _isOfflinePlayback ? null : streamHeaders,
           );
 
           await _initVideoFilterAndPip();

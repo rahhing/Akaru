@@ -13,16 +13,25 @@ class LinuxVideoBlur extends SingleChildRenderObjectWidget {
   final BorderRadius borderRadius;
   final double sigma;
 
+  static double _viewDevicePixelRatio(BuildContext context) {
+    // Subscribe to MediaQuery so window metric changes rebuild this widget,
+    // while reading the root FlutterView's hardware DPR rather than
+    // FormFactorScale's synthetic MediaQuery DPR (getTransformTo(null) already
+    // accounts for FormFactorScale's Transform.scale).
+    MediaQuery.devicePixelRatioOf(context);
+    return View.of(context).devicePixelRatio;
+  }
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderLinuxVideoBlur(borderRadius, sigma, MediaQuery.devicePixelRatioOf(context));
+      _RenderLinuxVideoBlur(borderRadius, sigma, _viewDevicePixelRatio(context));
 
   @override
   void updateRenderObject(BuildContext context, covariant RenderProxyBox renderObject) {
     (renderObject as _RenderLinuxVideoBlur)
       ..borderRadius = borderRadius
       ..sigma = sigma
-      ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
+      ..devicePixelRatio = _viewDevicePixelRatio(context)
       ..markNeedsPaint();
   }
 }

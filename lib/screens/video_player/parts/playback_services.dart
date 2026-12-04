@@ -31,8 +31,14 @@ extension _VideoPlayerPlaybackServiceMethods on VideoPlayerScreenState {
           })
           .then((service) {
             if (service == null) return;
+            if (!service.isAvailable) {
+              service.dispose();
+              return;
+            }
             if (stillWanted()) {
+              final previous = _scrubPreviewSource;
               _setPlayerState(() => _scrubPreviewSource = service);
+              previous?.dispose();
             } else {
               service.dispose();
             }

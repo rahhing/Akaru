@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
@@ -17,6 +18,7 @@ import 'package:satra/mpv/mpv.dart';
 import 'package:satra/services/playback_subtitle_resolver.dart';
 import 'package:satra/providers/playback_state_provider.dart';
 import 'package:satra/services/settings_service.dart';
+import 'package:satra/services/scrub_preview_source.dart';
 import 'package:satra/services/video_volume_controller.dart';
 import 'package:satra/widgets/video_controls/widgets/player_toast_indicator.dart';
 import 'package:satra/widgets/video_controls/desktop_video_controls.dart';
@@ -1642,6 +1644,44 @@ void main() {
 
       final slider = tester.widget<Slider>(find.byType(Slider));
       expect(slider.value, const Duration(minutes: 4).inMilliseconds.toDouble());
+    });
+
+    testWidgets('stationary hover shows a preview when its frame becomes available', (tester) async {
+      ScrubFrame? frame;
+      ScrubFrame? lookup(Duration _) => frame;
+      Widget buildSlider() => MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 400,
+              child: TimelineSlider(
+                position: Duration.zero,
+                duration: const Duration(minutes: 10),
+                chapters: const [],
+                chaptersLoaded: true,
+                onSeek: (_) {},
+                onSeekEnd: (_) {},
+                thumbnailDataBuilder: lookup,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildSlider());
+      final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(find.byType(TimelineSlider)));
+      await mouse.moveBy(const Offset(1, 0));
+      await tester.pump();
+      expect(find.byType(Image), findsNothing);
+
+      frame = BytesScrubFrame(
+        base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='),
+      );
+      await tester.pumpWidget(buildSlider());
+      await tester.pump();
+      expect(find.byType(Image), findsOneWidget);
+      await mouse.removePointer();
     });
 
     Future<void> pumpScrubSlider(

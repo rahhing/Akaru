@@ -39,7 +39,14 @@ class Video extends StatefulWidget {
   State<Video> createState() => _VideoState();
 }
 
-class _VideoState extends State<Video> {
+class _VideoState extends State<Video> with WidgetsBindingObserver {
+  // Small tolerance to absorb IEEE-754 ULP drift from ancestor Transform.scale
+  // divisions/multiplications (e.g. (2560 / 1.75) * 1.75 == 2560.0000000000005)
+  // without changing outward rounding on genuine fractional layout positions.
+  static const double _kIntegralSnapEpsilon = 1e-6;
+
+  final GlobalKey _surfaceKey = GlobalKey();
+
   // The integer physical bounds last handed to the native side, and the scale
   // that went with them. Cached as what was *sent*, not as the logical rect it
   // was derived from, because the rounding in _updateVideoRect is what decides
@@ -50,12 +57,14 @@ class _VideoState extends State<Video> {
   int _sentRight = 0;
   int _sentBottom = 0;
   double _sentDevicePixelRatio = 0;
+  bool _rectUpdateScheduled = false;
   bool _hasFirstFrame = false;
   StreamSubscription<void>? _playbackRestartSubscription;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _hasFirstFrame = widget.hasFirstFrame?.value ?? false;
     widget.hasFirstFrame?.addListener(_syncExternalFirstFrame);
     _listenForPlaybackRestart();
@@ -78,11 +87,22 @@ class _VideoState extends State<Video> {
       // replacement surface stays sizeless — invisible, with no Texture
       // fallback left to cover for it.
       _hasSentRect = false;
+      _scheduleVideoRectUpdate();
     }
   }
 
   @override
+  void didChangeMetrics() {
+    // Moving between outputs with identical logical bounds (for example a
+    // 2560x1440@1x monitor and a 3840x2160@1.5x / 2x-buffer Wayland monitor)
+    // leaves LayoutBuilder constraints unchanged while the view's physical size
+    // and devicePixelRatio change.
+    _scheduleVideoRectUpdate();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.hasFirstFrame?.removeListener(_syncExternalFirstFrame);
     _playbackRestartSubscription?.cancel();
     super.dispose();
@@ -115,6 +135,14 @@ class _VideoState extends State<Video> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.player is VideoRectSupport) {
+      // Subscribe to ancestor MediaQuery size/DPR changes (including
+      // FormFactorScale UI scale updates) so geometry is re-evaluated even when
+      // inner LayoutBuilder constraints happen to match.
+      MediaQuery.sizeOf(context);
+      MediaQuery.devicePixelRatioOf(context);
+      _scheduleVideoRectUpdate();
+    }
     return ColoredBox(
       color: _hasFirstFrame ? Colors.transparent : widget.backgroundColor,
       child: Stack(
@@ -133,24 +161,41 @@ class _VideoState extends State<Video> {
   Widget _buildVideoSurface() {
     if (widget.player is VideoRectSupport) {
       return LayoutBuilder(
-        builder: (context, constraints) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _updateVideoRect(context, constraints);
-          });
-          return const SizedBox.expand();
+        builder: (context, _) {
+          _scheduleVideoRectUpdate();
+          return SizedBox.expand(key: _surfaceKey);
         },
       );
     }
     return const SizedBox.expand();
   }
 
-  void _updateVideoRect(BuildContext context, BoxConstraints _) {
-    final renderBox = context.findRenderObject() as RenderBox?;
-    if (renderBox == null || !renderBox.hasSize) return;
+  void _scheduleVideoRectUpdate() {
+    if (_rectUpdateScheduled || widget.player is! VideoRectSupport) return;
+    _rectUpdateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rectUpdateScheduled = false;
+      _updateVideoRect();
+    });
+  }
 
-    final position = renderBox.localToGlobal(Offset.zero);
-    final size = renderBox.size;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
+  void _updateVideoRect() {
+    if (!mounted || widget.player is! VideoRectSupport) return;
+    final surfaceContext = _surfaceKey.currentContext;
+    if (surfaceContext == null) return;
+    final renderBox = surfaceContext.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.attached || !renderBox.hasSize) return;
+
+    // Map the box through the entire render tree (including FormFactorScale's
+    // Transform.scale) into the root FlutterView's logical coordinate space,
+    // then convert to physical pixels with the view's hardware DPR. Reading
+    // MediaQuery.devicePixelRatioOf here would pick up FormFactorScale's
+    // synthetic UI scale, inflating devicePixelRatio on 1x/HiDPI desktop
+    // monitors and making the native Wayland subsurface apply a larger
+    // buffer_scale than the window surface uses (shrinking video into the
+    // top-left corner).
+    final rect = MatrixUtils.transformRect(renderBox.getTransformTo(null), Offset.zero & renderBox.size);
+    final dpr = View.of(context).devicePixelRatio;
 
     // Rounded outward, the same way the native SetRect biases: it floors the
     // position and rounds the buffer size up so the plane always covers at
@@ -160,10 +205,10 @@ class _VideoState extends State<Video> {
     // seam, where the point of the plane is that the seam is black. Ceil and
     // floor are identity on an already-integral value, so an integral layout
     // sends exactly the numbers it sent before.
-    final left = (position.dx * dpr).floor();
-    final top = (position.dy * dpr).floor();
-    final right = ((position.dx + size.width) * dpr).ceil();
-    final bottom = ((position.dy + size.height) * dpr).ceil();
+    final left = (rect.left * dpr + _kIntegralSnapEpsilon).floor();
+    final top = (rect.top * dpr + _kIntegralSnapEpsilon).floor();
+    final right = (rect.right * dpr - _kIntegralSnapEpsilon).ceil();
+    final bottom = (rect.bottom * dpr - _kIntegralSnapEpsilon).ceil();
 
     // Keyed on the four integers actually sent rather than on a logical-pixel
     // tolerance. A sub-logical-pixel move is a real move at scale 2 or 3 -

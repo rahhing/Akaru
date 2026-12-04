@@ -15,6 +15,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   clock: ^1.1.2
+  ffi: ^2.2.0
   intl: ^0.20.2
   json_annotation: ^4.12.0
   shared_preferences: ^2.5.4
@@ -57,8 +58,8 @@ dependencies:
   saf_stream: ^3.1.0
   material_symbols_icons: ^4.2951.0
   web_socket_channel: ^3.0.1
-  # 1.2.1: Windows IPC no longer blocks the UI isolate while Discord stalls (#2518).
-  dart_discord_presence: ^1.2.1
+  # Pin the wire format helpers used by discord_unix_rpc.dart.
+  dart_discord_presence: 1.2.1
   flutter_svg: ^2.2.3
   # Fork 54a34a0 fixes upstream #649's missing desktop temp parent; 7ee4588
   # survives a host with no documents directory (Linux without xdg-user-dirs);

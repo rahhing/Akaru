@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:satra/services/fullscreen_state_manager.dart';
 
@@ -78,4 +81,29 @@ void main() {
       expect(manager.scopeOwnsFullscreen, isFalse);
     });
   });
+
+  test('Linux fullscreen transitions do not unmaximize or re-maximize around setFullScreen', () async {
+    const channel = MethodChannel('window_manager');
+    final methods = <String>[];
+    var fullScreen = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      methods.add(call.method);
+      if (call.method == 'isFullScreen') return fullScreen;
+      if (call.method == 'isMaximized') return true;
+      if (call.method == 'setFullScreen') {
+        fullScreen = (call.arguments as Map)['isFullScreen'] as bool;
+      }
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    });
+
+    await manager.enterFullscreen();
+    await manager.exitFullscreenIfActive();
+
+    expect(methods, ['setFullScreen', 'isFullScreen', 'setFullScreen']);
+    expect(methods, isNot(contains('unmaximize')));
+    expect(methods, isNot(contains('maximize')));
+  }, skip: !Platform.isLinux);
 }
