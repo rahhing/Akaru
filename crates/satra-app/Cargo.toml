@@ -1,0 +1,43 @@
+[package]
+name = "satra-app"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+satra-anilist.path = "../satra-anilist"
+satra-core.workspace = true
+satra-ids.workspace = true
+satra-images.workspace = true
+satra-library.workspace = true
+satra-mediabrowser.path = "../satra-mediabrowser"
+satra-metadata.workspace = true
+satra-net.workspace = true
+satra-plex.path = "../satra-plex"
+satra-secrets.workspace = true
+satra-servers.workspace = true
+satra-store.workspace = true
+satra-trackers.workspace = true
+satra-types.workspace = true
+eyeball-im = { version = "0.9.1", default-features = false }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+parking_lot = { version = "0.13.0", default-features = false }
+percent-encoding = { version = "2.3.2", default-features = false, features = ["alloc"] }
+postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
+serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+thiserror.workspace = true
+time = { version = "0.3.55", default-features = false, features = ["parsing"] }
+tokio = {
+    version = "1.54.1",
+    default-features = false,
+    features = ["sync", "time", "macros", "rt"]
+}
+url = { version = "2.5.9", default-features = false }
+uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

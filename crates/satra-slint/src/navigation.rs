@@ -1,0 +1,470 @@
+use std::path::PathBuf;
+
+use satra_app::{
+    Availability, EpisodeCard, LibraryId, LibraryTab, MatchInboxTab, PlayLink, Route, ServerId,
+    SettingsTab, TitleKey, TitleTab,
+};
+
+use crate::PageKind;
+
+pub const SYNTHETIC_SERVER: &str = "synthetic";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlayRequest {
+    Local(PathBuf),
+    Catalog {
+        episode: Box<EpisodeCard>,
+        chosen: Option<Availability>,
+        series: String,
+    },
+    Title {
+        key: TitleKey,
+        series: Option<String>,
+        episode: Option<String>,
+    },
+    Link(PlayLink),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Page {
+    Home,
+    Libraries,
+    FirstLibrary(LibraryId),
+    ServerTitle(String),
+    Library {
+        server: ServerId,
+        library: LibraryId,
+    },
+    Discover,
+    Title(TitleKey),
+    MatchInbox(MatchInboxTab),
+    Player(PlayRequest),
+    SignIn,
+    Accounts,
+    MyLists(satra_app::MyListsTab),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Destination {
+    LiveTv,
+    Music,
+    Schedule,
+    Manga,
+    MyLists,
+    Search,
+    Person,
+    Torrents,
+    Debrid,
+    AutoDownloader,
+    Downloads,
+    Extensions,
+    PluginPage,
+    Settings,
+    ExternalPlayer,
+    Refresh,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Unroutable {
+    #[error("{0:?} is not part of this build yet")]
+    NotBuilt(Destination),
+    #[error("live playback is not part of this build yet")]
+    LivePlayback,
+}
+
+pub const RAIL_HOME: i32 = 0;
+pub const RAIL_LIBRARIES: i32 = 1;
+pub const RAIL_LIVE_TV: i32 = 2;
+pub const RAIL_MUSIC: i32 = 3;
+pub const RAIL_SCHEDULE: i32 = 4;
+pub const RAIL_LISTS: i32 = 5;
+pub const RAIL_DISCOVER: i32 = 6;
+pub const RAIL_SEARCH: i32 = 7;
+pub const RAIL_REFRESH: i32 = 8;
+pub const RAIL_EXTENSIONS: i32 = 20;
+pub const RAIL_DOWNLOADS: i32 = 21;
+pub const RAIL_SETTINGS: i32 = 22;
+pub const RAIL_MATCH_INBOX: i32 = 23;
+
+const MENU_RAIL_KEYS: [i32; 7] = [
+    RAIL_HOME,
+    RAIL_LIBRARIES,
+    RAIL_LIVE_TV,
+    RAIL_MUSIC,
+    RAIL_SCHEDULE,
+    RAIL_LISTS,
+    RAIL_DISCOVER,
+];
+
+impl Page {
+    pub fn from_route(route: Route) -> Result<Self, Unroutable> {
+        match route {
+            Route::Home | Route::Open { .. } => Ok(Self::Home),
+            Route::Libraries => Ok(Self::Libraries),
+            Route::Library {
+                server, library, ..
+            } => Ok(Self::Library { server, library }),
+            Route::Discover { .. } => Ok(Self::Discover),
+            Route::Title { key, .. } => Ok(Self::Title(key)),
+            Route::MatchInbox { tab } => Ok(Self::MatchInbox(tab)),
+            Route::Settings {
+                tab: SettingsTab::MediaServers,
+            } => Ok(Self::SignIn),
+            Route::Settings {
+                tab: SettingsTab::ProfilesAndAccounts,
+            } => Ok(Self::Accounts),
+            Route::MyLists { tab } => Ok(Self::MyLists(tab)),
+            Route::Play { link } => Ok(Self::Player(PlayRequest::Link(link))),
+            Route::Tune { .. } => Err(Unroutable::LivePlayback),
+            other => Err(Unroutable::NotBuilt(Destination::of(&other))),
+        }
+    }
+
+    pub fn from_rail(key: i32) -> Result<Self, Unroutable> {
+        let route = match key {
+            RAIL_HOME => Route::Home,
+            RAIL_LIBRARIES => Route::Libraries,
+            RAIL_DISCOVER => Route::Discover {
+                tab: Default::default(),
+            },
+            RAIL_SETTINGS => Route::Settings {
+                tab: SettingsTab::ProfilesAndAccounts,
+            },
+            RAIL_LIVE_TV => Route::LiveTv {
+                tab: Default::default(),
+            },
+            RAIL_SCHEDULE => Route::Schedule,
+            RAIL_LISTS => Route::MyLists {
+                tab: Default::default(),
+            },
+            RAIL_MATCH_INBOX => Route::MatchInbox {
+                tab: MatchInboxTab::ToReview,
+            },
+            RAIL_SEARCH => Route::Search {
+                filters: Default::default(),
+            },
+            RAIL_EXTENSIONS => Route::Extensions {
+                tab: Default::default(),
+            },
+            RAIL_DOWNLOADS => Route::Downloads {
+                tab: Default::default(),
+            },
+            RAIL_MUSIC => return Err(Unroutable::NotBuilt(Destination::Music)),
+            _ => return Err(Unroutable::NotBuilt(Destination::Refresh)),
+        };
+
+        Self::from_route(route)
+    }
+
+    pub fn from_menu(index: i32) -> Result<Self, Unroutable> {
+        let key = usize::try_from(index)
+            .ok()
+            .and_then(|index| MENU_RAIL_KEYS.get(index))
+            .copied()
+            .unwrap_or(RAIL_REFRESH);
+
+        Self::from_rail(key)
+    }
+
+    pub fn title(key: TitleKey) -> Self {
+        Route::Title {
+            key,
+            tab: TitleTab::Library,
+        }
+        .try_into()
+        .unwrap_or(Self::Home)
+    }
+
+    pub fn resume(key: TitleKey, series: Option<String>) -> Self {
+        Self::Player(PlayRequest::Title {
+            key,
+            series,
+            episode: None,
+        })
+    }
+
+    pub fn library(library: &str) -> Self {
+        Route::Library {
+            server: ServerId::new(SYNTHETIC_SERVER),
+            library: LibraryId::new(library),
+            tab: LibraryTab::Library,
+        }
+        .try_into()
+        .unwrap_or(Self::Libraries)
+    }
+
+    pub fn kind(&self) -> PageKind {
+        match self {
+            Self::Home => PageKind::Home,
+            Self::Libraries => PageKind::Libraries,
+            Self::Library { .. } | Self::FirstLibrary(_) => PageKind::Library,
+            Self::Discover => PageKind::Discover,
+            Self::Title(_) | Self::ServerTitle(_) => PageKind::Title,
+            Self::MatchInbox(_) => PageKind::MatchInbox,
+            Self::Player(_) => PageKind::Player,
+            Self::SignIn => PageKind::SignIn,
+            Self::Accounts => PageKind::Accounts,
+            Self::MyLists(_) => PageKind::MyLists,
+        }
+    }
+
+    pub fn rail_key(&self) -> i32 {
+        match self {
+            Self::Home => RAIL_HOME,
+            Self::Libraries | Self::Library { .. } | Self::FirstLibrary(_) => RAIL_LIBRARIES,
+            Self::Discover => RAIL_DISCOVER,
+            Self::SignIn | Self::Accounts => RAIL_SETTINGS,
+            Self::MyLists(_) => RAIL_LISTS,
+            Self::MatchInbox(_) => RAIL_MATCH_INBOX,
+            Self::Title(_) | Self::ServerTitle(_) | Self::Player(_) => -1,
+        }
+    }
+
+    pub fn menu_index(&self) -> i32 {
+        let rail = self.rail_key();
+
+        MENU_RAIL_KEYS
+            .iter()
+            .position(|key| *key == rail)
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(-1)
+    }
+}
+
+impl TryFrom<Route> for Page {
+    type Error = Unroutable;
+
+    fn try_from(route: Route) -> Result<Self, Unroutable> {
+        Self::from_route(route)
+    }
+}
+
+impl Destination {
+    fn of(route: &Route) -> Self {
+        match route {
+            Route::LiveTv { .. } => Self::LiveTv,
+            Route::Album { .. } | Route::Artist { .. } => Self::Music,
+            Route::Schedule => Self::Schedule,
+            Route::Manga | Route::MangaTitle { .. } => Self::Manga,
+            Route::MyLists { .. } => Self::MyLists,
+            Route::Search { .. } => Self::Search,
+            Route::Person { .. } => Self::Person,
+            Route::Torrents => Self::Torrents,
+            Route::Debrid => Self::Debrid,
+            Route::AutoDownloader { .. } => Self::AutoDownloader,
+            Route::Downloads { .. } => Self::Downloads,
+            Route::Extensions { .. } => Self::Extensions,
+            Route::PluginPage { .. } => Self::PluginPage,
+            Route::ExternalPlayerReturn { .. } => Self::ExternalPlayer,
+            _ => Self::Settings,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Entry<S> {
+    pub page: Page,
+    pub state: S,
+}
+
+#[derive(Clone, Debug)]
+pub struct History<S> {
+    back: Vec<Entry<S>>,
+    current: Entry<S>,
+    forward: Vec<Entry<S>>,
+}
+
+impl<S: Default> History<S> {
+    pub fn new(page: Page) -> Self {
+        Self {
+            back: Vec::new(),
+            current: Entry {
+                page,
+                state: S::default(),
+            },
+            forward: Vec::new(),
+        }
+    }
+
+    pub fn current(&self) -> &Page {
+        &self.current.page
+    }
+
+    pub fn push(&mut self, page: Page, leaving: S) {
+        let previous = std::mem::replace(
+            &mut self.current,
+            Entry {
+                page,
+                state: S::default(),
+            },
+        );
+
+        self.back.push(Entry {
+            page: previous.page,
+            state: leaving,
+        });
+        self.forward.clear();
+    }
+
+    pub fn replace(&mut self, page: Page) {
+        self.current = Entry {
+            page,
+            state: S::default(),
+        };
+    }
+
+    pub fn back(&mut self, leaving: S) -> Option<S> {
+        let restored = self.back.pop()?;
+
+        Some(self.swap(restored, leaving, Side::Forward))
+    }
+
+    pub fn forward(&mut self, leaving: S) -> Option<S> {
+        let restored = self.forward.pop()?;
+
+        Some(self.swap(restored, leaving, Side::Back))
+    }
+
+    fn swap(&mut self, restored: Entry<S>, leaving: S, keep_on: Side) -> S {
+        let previous = std::mem::replace(
+            &mut self.current,
+            Entry {
+                page: restored.page,
+                state: S::default(),
+            },
+        );
+        let kept = Entry {
+            page: previous.page,
+            state: leaving,
+        };
+
+        match keep_on {
+            Side::Back => self.back.push(kept),
+            Side::Forward => self.forward.push(kept),
+        }
+
+        restored.state
+    }
+}
+
+enum Side {
+    Back,
+    Forward,
+}
+
+#[cfg(test)]
+mod tests {
+    use satra_app::{CustomItemId, ExtensionId};
+
+    use super::*;
+
+    fn title(item: &str) -> Page {
+        Page::title(TitleKey::Custom {
+            source: ExtensionId::new("satra-synthetic"),
+            item: CustomItemId::new(item),
+        })
+    }
+
+    #[test]
+    fn rail_items_resolve_through_routes() {
+        assert_eq!(Page::from_rail(RAIL_HOME), Ok(Page::Home));
+        assert_eq!(Page::from_rail(RAIL_LIBRARIES), Ok(Page::Libraries));
+        assert_eq!(Page::from_rail(RAIL_DISCOVER), Ok(Page::Discover));
+        assert_eq!(Page::from_rail(RAIL_SETTINGS), Ok(Page::Accounts));
+        assert_eq!(
+            Page::from_rail(RAIL_LISTS),
+            Ok(Page::MyLists(Default::default()))
+        );
+        assert_eq!(
+            Page::from_rail(RAIL_SCHEDULE),
+            Err(Unroutable::NotBuilt(Destination::Schedule))
+        );
+    }
+
+    #[test]
+    fn the_top_menu_follows_rail_order() {
+        assert_eq!(Page::from_menu(0), Ok(Page::Home));
+        assert_eq!(Page::from_menu(1), Ok(Page::Libraries));
+        assert_eq!(Page::from_menu(6), Ok(Page::Discover));
+        assert_eq!(Page::Discover.menu_index(), 6);
+        assert_eq!(title("1").menu_index(), -1);
+    }
+
+    #[test]
+    fn live_links_are_unavailable() {
+        let route = Route::Tune {
+            link: satra_app::LiveLink {
+                channel: "1".to_owned(),
+                server: None,
+                start: satra_app::LiveStartPosition::Live,
+                profile: None,
+            },
+        };
+
+        assert_eq!(Page::from_route(route), Err(Unroutable::LivePlayback));
+    }
+
+    #[test]
+    fn library_routes_keep_their_identity() {
+        let page = Page::library("movies");
+
+        assert_eq!(
+            page,
+            Page::Library {
+                server: ServerId::new(SYNTHETIC_SERVER),
+                library: LibraryId::new("movies"),
+            }
+        );
+        assert_eq!(page.rail_key(), RAIL_LIBRARIES);
+    }
+
+    #[test]
+    fn back_restores_the_state_saved_when_leaving() {
+        let mut history: History<u32> = History::new(Page::Home);
+
+        history.push(Page::Libraries, 10);
+        history.push(title("4"), 20);
+
+        assert_eq!(history.back(30), Some(20));
+        assert_eq!(history.current(), &Page::Libraries);
+        assert_eq!(history.back(40), Some(10));
+        assert_eq!(history.current(), &Page::Home);
+        assert_eq!(history.back(50), None);
+        assert_eq!(history.current(), &Page::Home);
+    }
+
+    #[test]
+    fn forward_returns_to_pages_left_by_back() {
+        let mut history: History<u32> = History::new(Page::Home);
+
+        history.push(Page::Discover, 1);
+        history.back(2);
+
+        assert_eq!(history.forward(3), Some(2));
+        assert_eq!(history.current(), &Page::Discover);
+        assert_eq!(history.back(4), Some(3));
+    }
+
+    #[test]
+    fn a_new_page_clears_the_forward_stack() {
+        let mut history: History<u32> = History::new(Page::Home);
+
+        history.push(Page::Discover, 1);
+        history.back(2);
+        history.push(Page::Libraries, 3);
+
+        assert_eq!(history.forward(4), None);
+        assert_eq!(history.current(), &Page::Libraries);
+    }
+
+    #[test]
+    fn replacing_keeps_the_stack_below() {
+        let mut history: History<u32> = History::new(Page::Home);
+
+        history.push(title("1"), 5);
+        history.replace(title("2"));
+
+        assert_eq!(history.current(), &title("2"));
+        assert_eq!(history.back(0), Some(5));
+    }
+}

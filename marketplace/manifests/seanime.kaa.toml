@@ -1,0 +1,28 @@
+id = "seanime.kaa"
+name = "KickAssAnime"
+version = "1.0.8"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Thekingcrusher"]
+
+[permissions.network]
+domains = [
+    "kaa.lt",
+    "kaa.to",
+    "krussdomi.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "kaa"
+version = "1.0.8"
+manifest = "https://raw.githubusercontent.com/Thekingcrusher/online-stream-providers/refs/heads/main/kaa/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "d4893968da819a3053e834a8947ecab5833e0eee7a732d17ffabc095cd5bd118"

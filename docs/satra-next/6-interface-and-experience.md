@@ -1,0 +1,2264 @@
+# Part 6: Interface and experience
+
+[Back to the blueprint index](README.md)
+
+- [6.1 Direction](#61-direction)
+- [6.2 Information architecture](#62-information-architecture)
+- [6.3 Shell per form factor](#63-shell-per-form-factor)
+- [6.4 Visual language](#64-visual-language)
+- [6.5 Components](#65-components)
+- [6.6 Pages](#66-pages)
+- [6.7 Player chrome](#67-player-chrome)
+- [6.8 Interaction](#68-interaction)
+- [6.9 Satra's own concepts inside the Seanime frame](#69-satras-own-concepts-inside-the-seanime-frame)
+- [6.10 Fidelity and verification](#610-fidelity-and-verification)
+- [6.11 Interface settings](#611-interface-settings)
+- [6.12 Decisions](#612-decisions)
+- [6.13 The Slint frontend as built](#613-the-slint-frontend-as-built)
+
+## 6.1 Direction
+
+Satra 3's interface is based on Seanime's web interface (version 3.10.5, `seanime-web` at
+`d4d58b22`). The information architecture, shell layout, visual language, component vocabulary,
+motion and interaction model follow Seanime. Someone who knows Seanime should find every page
+where they expect it and recognize how it looks and behaves.
+
+What "based on" means in practice:
+
+- **Redrawn natively.** Principle 1 still holds: no web view anywhere. Slint and SwiftUI draw
+  Seanime's design; nothing of Seanime's React code ships. Numbers in this part (sizes, colours,
+  timings) come from Seanime's source so the native versions can match them.
+- **Satra's identity stays.** The Satra name and mark replace Seanime's in the rail and on every
+  surface. Seanime's name, logo and artwork are never shown as Satra's.
+- **Licensing.** Seanime and Satra are both GPL-3.0, so reusing Seanime's design and, where
+  useful, its assets is compatible. Each reused asset is listed in `assets/licenses` with its
+  origin.
+- **One design across form factors.** Seanime is a desktop-first web app with a responsive
+  mobile layout. Satra extends the same design to phones, tablets and TVs with the adaptations in
+  [6.3](#63-shell-per-form-factor), rather than inventing a different app per platform.
+- **Satra's extra domains fit Seanime's patterns.** Media servers, live TV, music and downloads
+  have no counterpart in Seanime. They get pages built from Seanime's components and slots in its
+  navigation, never a second navigation system ([6.2](#62-information-architecture)).
+
+Where Satra deliberately departs from Seanime, the reason is one of these: accessibility (focus
+rings, contrast, reduced motion, screen readers), TV and remote input, native text input and menus
+on Apple platforms, and the performance budgets in [part 1, section 1.10](1-architecture-and-ffi.md#110-performance-budgets).
+Each departure is listed where it occurs.
+
+Conventions for the rest of this part:
+
+- **Seanime source paths** are relative to `seanime-web/src`; `features/` stands for
+  `app/(main)/_features/`.
+- **Units.** Sizes are logical pixels in Slint and points on Apple platforms, and 1 rem is 16 px.
+- **Breakpoints.** "From 1024 px" means a content window at least that wide. Seanime's
+  breakpoints are 640, 768, 1024, 1280 and 1536 px, plus 1600, 1800, 2000, 2200 and 2400 px for
+  wide screens.
+- **Seanime Denshi** is Seanime's Electron desktop build. It is cited where it solves a
+  native-app problem that the web build leaves to the browser.
+
+## 6.2 Information architecture
+
+Satra keeps Seanime's destinations, their order and their grouping. Satra's own destinations take
+slots in the same structure. Each one appears only when the user has something behind it, the
+way Seanime shows Manga only when manga is enabled.
+
+Every destination is a `Route` variant ([part 1, section 1.4](1-architecture-and-ffi.md#14-state-commands-and-views)).
+Detail pages take parameters instead of nesting, as Seanime's routes do.
+
+### 6.2.1 Rail
+
+The rail is one column, with a top group and a bottom group pushed to opposite ends
+(`features/navigation/main-sidebar.tsx`).
+
+**Top group**, in order:
+
+| Item | Icon | Shown when | Badge |
+|---|---|---|---|
+| Satra mark | `assets/satra.svg` | always | — |
+| Home | `IoHomeOutline` | always | — |
+| Libraries (Satra) | Lucide `library-big` | a media server is connected | — |
+| Live TV (Satra) | Lucide `tv` | a connected server offers `LiveTv` | red dot while recording |
+| Music (Satra) | Lucide `music` | a connected server has a music library | — |
+| Schedule | `LuCalendar` | always | missing episodes, red |
+| Manga | `LuBookOpen` | manga is enabled (Satra 3.1, decision D10) | — |
+| My lists | `RiListCheck3` | a tracker is linked | — |
+| Discover | `LuCompass` | always | — |
+| Search | `FiSearch` | always | — |
+| Torrent list | the torrent client's own icon | a torrent provider and client are set | active torrents, green |
+| Debrid | `HiOutlineServerStack` | debrid is enabled | — |
+| Match Inbox | `TbReportSearch` | a local library folder is set | items to review, red |
+| Auto Downloader | `LuRss` | a provider and library folder are set | queued items, red |
+| Plugin pages | the plugin's icon | a plugin registers one | — |
+| More | `BiChevronRight` | an item is unpinned or does not fit | — |
+| Refresh | `LuRefreshCw` | always | — |
+| Back and forward | `MdArrowBack` | desktop shells | — |
+| Plugin tray | `LuComponent` | a plugin has a tray | plugin count |
+
+Notes on the top group:
+
+- **Match Inbox** takes the Scan summaries slot.
+- **Refresh** re-syncs trackers and servers, where Seanime's refreshes AniList only.
+- **Overflow** follows Seanime: when the rail is too short, the last plugin item moves into More
+  first, then the last pinned item.
+
+**Bottom group**, in order:
+
+| Item | Icon | Shown when | Badge |
+|---|---|---|---|
+| Update | — | an update is available | — |
+| Satra Link | `MdOutlineConnectWithoutContact` (Seanime's Nakama slot) | Link is enabled | peer count, or a green dot when connected |
+| Extensions | `BiExtension` | always | updates and problems, red, pulsing |
+| Downloads | Lucide `download` (Seanime's Offline slot) | always | active downloads, blue |
+| Settings | `LuSettings` | always | — |
+| Profile | avatar, 32 px | always | — |
+
+**Notifications.** The red "2" in the reference screenshot is the Extensions badge. Seanime has
+no notification centre, and neither does Satra. Notices arrive as:
+
+- toasts;
+- system notifications ([part 1, section 1.9.1](1-architecture-and-ffi.md#191-apple-swiftui-with-appkit-and-uikit));
+- rail badges.
+
+**Profile menu.** Seanime's avatar menu signs in to or out of AniList. Satra's menu:
+
+- lists the profiles to switch to (a protected profile asks for its PIN);
+- lists the linked accounts;
+- ends with "Sign out".
+
+### 6.2.2 Top navigation
+
+The text menu over the banner lists the rail's browsing destinations from Home through Discover,
+in rail order: **Home · Libraries · Live TV · Music · Schedule · Manga · My lists · Discover**.
+Each item appears only when its rail item does. With only anime sources it reads exactly like
+Seanime's: Home · Schedule · Manga · My lists · Discover.
+
+Two matching rules come from `features/navigation/top-menu.tsx`:
+
+- Discover is also highlighted on Search.
+- Schedule, Manga and My lists are highlighted on any page under them.
+
+### 6.2.3 Inside pages
+
+Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
+
+**In-page tabs**
+
+| Page | Tabs |
+|---|---|
+| Discover | Anime, Schedule, Manga; plus Movies & TV when a movie and TV catalog or Seerr is configured |
+| Title page | Library, Torrent streaming, Debrid streaming, Online streaming, plugin tabs; a season row when the title has server seasons |
+| My lists | Anime, Manga, Stats; plus Movies & TV when Trakt or Simkl is linked |
+| A server library | Library, Collections, Playlists, Folders |
+| Live TV | Guide, Channels, Recordings, Rules |
+| Downloads | Queue, Saved, Rules |
+| Match Inbox | To review, Scan summaries, Ignored, Hidden |
+| Extensions | Installed, Marketplace |
+| Auto Downloader | Rules, Profiles, Queue, Settings |
+| Settings | a left-hand tab list ([6.6.15](#6615-settings)) |
+
+**Overlays, not routes**, as in Seanime:
+
+- the player and its mini-player;
+- the manga reader;
+- torrent search (a bottom sheet);
+- the title preview (a modal);
+- Library Explorer (a bottom sheet);
+- the "Play from" source drawer;
+- Spotlight;
+- Satra Link (a modal);
+- music's Now Playing (a sheet).
+
+### 6.2.4 Routes
+
+| `Route` | Seanime path | Page |
+|---|---|---|
+| `Home` | `/` | Home |
+| `Libraries` | — | Libraries |
+| `Library { server, library, tab }` | — | One server library |
+| `LiveTv { tab }` | — | Live TV |
+| `Album { .. }`, `Artist { .. }` | — | Music |
+| `Schedule` | `/schedule` | Schedule |
+| `Manga` | `/manga` | Manga home |
+| `MyLists { tab }` | `/lists` | My lists |
+| `Discover { tab }` | `/discover?type=` | Discover |
+| `Search { filters }` | `/search?…` | Advanced search |
+| `Title { key, tab }` | `/entry?id=&tab=` | Title page (anime, show or movie) |
+| `MangaTitle { id }` | `/manga/entry?id=` | Manga title |
+| `Person { key }` | — | Person |
+| `Torrents` | `/torrent-list`, `/torrent-client` | Torrent list |
+| `Debrid` | `/debrid` | Debrid |
+| `MatchInbox { tab }` | `/scan-summaries` | Match Inbox |
+| `AutoDownloader { tab }` | `/auto-downloader` | Auto Downloader |
+| `Downloads { tab }` | `/sync` | Downloads |
+| `Extensions { tab }` | `/extensions?tab=` | Extensions |
+| `PluginPage { plugin, page }` | `/webview?id=` | A plugin page, drawn natively |
+| `Settings { tab }` | `/settings?tab=` | Settings |
+
+How routes are reached:
+
+- **Plugins.** The Seanime path column is how plugin `navigateTo` calls resolve
+  ([part 3, section 3.4](3-extensions-and-marketplace.md#34-host-api-and-the-seanime-compatibility-layer)).
+- **Deep links.** `satra://play` and `satra://live` keep their grammar and open the player over
+  the current page. The facade represents these intents as `Route::Play` and `Route::Tune`,
+  with typed targets and the optional legacy profile reference. Open and external player
+  callbacks also have dedicated variants.
+- **Satra 2 tabs** map to Satra 3 like this:
+
+  | Satra 2 tab | Satra 3 destination |
+  |---|---|
+  | Discover | Home |
+  | Explore | Discover |
+  | Libraries | Libraries |
+  | Live TV | Live TV |
+  | Downloads | Downloads, in the bottom group |
+  | Settings | Settings, in the bottom group |
+
+## 6.3 Shell per form factor
+
+Seanime has one responsive web layout: the rail and top menu from 1024 px, and a hamburger menu
+with a drawer below that. Satra uses that layout wherever a pointer is the main input, and adapts
+it for touch phones and TVs.
+
+| Form factor | Slint | Apple | Shell |
+|---|---|---|---|
+| Desktop | Linux, Windows | macOS | [6.3.1](#631-desktop) |
+| Tablet | Android tablets | iPadOS | [6.3.2](#632-tablet) |
+| Phone | Android phones | iPhone | [6.3.3](#633-phone) |
+| TV | Android TV | tvOS | [6.3.4](#634-tv) |
+
+Seanime's layout is used on every form factor except phones (decision D14). The device class
+decides the shell, not the window: iPhone on Apple; on Android, a device whose smallest screen
+width is under 600 dp. Window width only changes the layout inside a shell.
+
+### 6.3.1 Desktop
+
+**Rail**
+- Fixed and full height, 80 px wide. Transparent by default; opaque `background` when "Disable
+  sidebar transparency" is on.
+- The content column starts 80 px in. Every banner extends 80 px left under the rail, so artwork
+  runs to the window edge.
+- Items are 48 × 40 px, centred, with tooltips to the right.
+- "Expand sidebar on hover" (off by default) widens the panel to 260 px over the content in
+  300 ms and shows labels.
+
+**Top bar**
+- 80 px tall, with 16 px side padding and 12 px gaps.
+- Drawn above the banner and **not sticky**: it scrolls away with the page.
+- Contents, left to right:
+  1. the top menu;
+  2. the playback-tracking buttons for external players;
+  3. a spacer;
+  4. the plugin tray (its top-bar placement);
+  5. page-specific buttons, such as manga downloads.
+- "Hide top navbar" removes the bar and leaves the rail as the only navigation.
+
+**Scrolling.** Each page has one vertical scroll, in the content column. Banners sit behind it,
+fixed, and read its offset for the dimming in [6.5.4](#654-banners).
+
+**Window frame**
+- **macOS:**
+  - A transparent title bar with full-size content.
+  - The traffic lights sit above the rail. The Satra mark moves down 16 px to clear them, as in
+    Seanime Denshi.
+- **Windows and Linux:**
+  - There is no system frame, and the top bar is the drag area.
+  - Window buttons sit at the bar's trailing end, following Seanime Denshi's title bar:
+    - 44 px slots with 32 px hit boxes, rounded 8 px;
+    - close turns red-500 on hover.
+  - On Windows, the maximize button reports itself to the system so that Snap Layouts work.
+  - On Linux, the buttons follow the desktop's button layout when the settings portal provides
+    it.
+  - With the top bar hidden, a 40 px strip at the top carries the drag area and the buttons.
+
+**Back and forward**
+- A round button in the rail; Forward appears beside it on hover (Seanime Denshi).
+- Mouse buttons 4 and 5.
+- The keys in [6.8.1](#681-keyboard).
+
+**Narrow windows.** Below 1024 px, as in Seanime:
+- the rail and the top menu hide;
+- the top bar shows a hamburger button;
+- the button opens the rail's content as a labelled drawer from the left (at most 448 px wide,
+  `paper`, 24 px padding).
+
+**Player.** The rail hides during full-window and full-screen playback.
+
+### 6.3.2 Tablet
+
+Tablets use the desktop shell at every width, with the touch rules of [6.8.2](#682-pointer-and-touch):
+- no hover popups;
+- a long press opens the context menu;
+- hover effects return when a trackpad or mouse is attached.
+
+Narrow windows depart from Seanime's below-1024 px behaviour:
+- **640–1023 px** (a portrait tablet, or half of a split screen): the rail stays and only the top
+  menu hides. Seanime would hide the rail too, leaving a portrait tablet with nothing but a menu
+  button.
+- **Below 640 px** (a narrow split-screen or Slide Over window): Seanime's menu button and
+  drawer.
+
+### 6.3.3 Phone
+
+Seanime has no phone shell: below 1024 px it shows the top bar with a hamburger and the left
+drawer. Satra keeps the rest of that layout, but uses a bottom bar for the main destinations. A
+top-left hamburger is out of thumb reach and hides where you are (decision D15).
+
+**Bottom bar**
+
+| Platform | Drawn by | Look |
+|---|---|---|
+| Android | Slint | 64 px tall plus the gesture inset, on `paper`, with a `border` line on top. Icons are 24 px in `muted`; the current one is white on a 56 × 32 px `subtle` pill. Labels are 12 px. |
+| iPhone | the native tab bar (D15) | the same icons, as template images |
+
+- **Slots:** Home, Libraries (Schedule when no server is connected), My lists, Discover, More.
+- **More** opens the drawer, which lists every other rail item in rail order, then the bottom
+  group.
+
+**Top bar**
+- Transparent over the banner: 56 px tall plus the status bar inset.
+- The Satra mark at the left; Spotlight and the profile avatar at the right.
+- This replaces Seanime's 80 px bar with its hamburger.
+
+**Pages** follow Seanime's layout below 1024 px:
+- poster grids have two columns;
+- below 768 px, rails show one episode card at a time and have no dots;
+- there are no hover popups;
+- the Discover hero is hidden, and Home's Continue Watching hero becomes the plain Continue
+  Watching rail;
+- the title page banner is 320 px tall under a 70 % dim, with a centred 150 px cover and a
+  centred title;
+- the list editor is a sheet instead of a popover.
+
+**Touch**
+- Tap opens an item.
+- A long press opens the context menu; on iOS this is the native preview menu.
+- Rails scroll with momentum.
+
+### 6.3.4 TV
+
+TV keeps the desktop layout and adapts it for viewing distance and the D-pad.
+
+**Canvas**
+- Pages are laid out on a 1280 × 720 canvas and scaled to the screen: 1.5× at 1080p, 3× at 2160p.
+- That canvas is at Seanime's 1280 px breakpoint, so TV gets the desktop layout at desktop
+  proportions.
+- Content stays inside a 5 % safe area (64 × 36 px); banners run to the screen edges.
+
+**Navigation.** Android TV and tvOS both use the Seanime rail (decision D14):
+- Moving focus into the rail expands it to 260 px with labels (Seanime's expanded panel: opaque
+  `background`, rounded trailing corners, 300 ms).
+- Moving focus out collapses it.
+- The top menu is hidden, as with "Hide top navbar": a second row of destinations would cost a
+  focus stop on every page.
+- On tvOS the rail is a focus section (`.focusSection()`) of the system focus engine, so the
+  remote's swipes and clicks move through it like any tvOS list.
+
+**Focus replaces hover**
+- A focused card scales to 1.08, with a 3 px white ring that follows the card's corner radius.
+  Seanime has no TV focus style, so this is a departure.
+- Card hover popups are off. Instead:
+  - after Seanime's 600 ms banner delay, the focused card's artwork becomes the page banner;
+  - a hero block at the top left describes the focused title, using the Discover hero's
+    metadata: title, genres, scores, the episode line and a two-line synopsis.
+
+**Rails** have no dots or arrows. Focus moves item by item, and each row remembers its focused
+item (`satra-focus`, [part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-linux-windows-android-android-tv)).
+
+**Back**, step by step:
+1. closes the player overlay;
+2. moves focus from the content to the rail;
+3. goes to Home;
+4. asks before exiting.
+
+**Trailers** in the banner start only after focus has rested on one card for 3 s, and only when
+trailers are enabled.
+
+## 6.4 Visual language
+
+All values come from Seanime's `app/globals.css`, `tailwind.config.ts` and `lib/theme/`. The
+token source file ([6.10](#610-fidelity-and-verification)) holds them. The core derives a theme
+from a background and an accent ([6.4.2](#642-themes)), and the frontends bind to the result, so
+a theme change needs no rebuild.
+
+### 6.4.1 Colour tokens
+
+Default theme:
+
+| Token | Value | Use |
+|---|---|---|
+| `background` | `#070707` | Window and page background |
+| `foreground` | `rgb(209 209 209)` (gray-200) | Body text |
+| `paper` | `rgb(11 11 11)` | Cards, modals, popovers, drawers |
+| `paper-lighter` | `rgb(13 13 13)` | Dropdown and context menus |
+| `popup` | `rgb(11 11 11)` (gray-950) | Card hover popup |
+| `ink` | `#ffffff` in the dark scheme | Emphasised and current text; the colour the tiers below are made from |
+| `border` | `ink` at 10 % (8 % in a custom theme) | Every border |
+| `muted` / `muted-highlight` | `ink` at 40 % / 60 % | Secondary text, inactive icons |
+| `subtle` / `subtle-highlight` | `ink` at 6 % / 8 % | Hover and current-item fills |
+| `brand` | brand-300 `#c7c2ff` | Brand-coloured text |
+| `ring` | brand-200 | Focus ring on brand controls |
+| `media-accent` | `#ffffff` | Player seek bar and thumb |
+| `red`, `orange`, `green`, `blue`, … | the hue's 300 shade | Status text |
+
+Hierarchy comes from white at 6, 10 and 40 % over near-black, not from grey surfaces. The accent
+is the only colour that is neither status nor artwork.
+
+In this part, "white" on page surfaces means `ink`. Over video and over artwork scrims, white
+stays literal white, because those backgrounds are dark in every scheme.
+
+**Gray scale**, as one value per RGB channel:
+
+| 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 | 950 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 230 | 225 | 209 | 202 | 143 | 90 | 72 | 40 | 20 | 16 | 11 |
+
+**Brand scale**, for the default accent `#6152df` (500):
+
+| 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 | 950 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 242 240 255 | 238 235 255 | 212 208 255 | 199 194 255 | 159 146 255 | 97 82 223 | 82 67 203 | 63 46 178 | 49 40 135 | 35 28 107 | 26 20 79 |
+
+**Status hues.** Seanime replaces several Tailwind hues with desaturated scales:
+
+| Hue | 300 | 400 | 500 | 600 | 800 |
+|---|---|---|---|---|---|
+| red | `#e48181` | `#d14747` | `#8a2e2e` | `#672222` | `#2e0f0f` |
+| orange | `#e4ad81` | `#d18547` | `#8a572e` | — | `#2e1d0f` |
+| green | `#8adab0` | `#53c688` | `#2e8a59` | `#226743` | `#0f2e1e` |
+| blue | `#8aacda` | `#5382c6` | `#2e548a` | — | `#0f1c2e` |
+| purple | `#c08ada` | `#9f53c6` | `#6b2e8a` | — | — |
+| yellow | `#dacd8a` | — | `#8a7a2e` | — | — |
+| lime | `#b5da8a` | — | `#5f8a2e` | — | — |
+| emerald | `#8adace` | — | `#2e8a7d` | — | — |
+
+Indigo, amber, pink, zinc and rose keep Tailwind's default values.
+
+### 6.4.2 Themes
+
+A theme is a scheme, a background colour and an accent colour. Everything else is derived from
+them. The dark scheme uses the formula Seanime applies when a theme is saved
+(`components/shared/custom-theme-provider.tsx`):
+
+| Derived token | How it is derived |
+|---|---|
+| `paper`, `popup`, `paper-lighter` | The background mixed 3, 4 and 5 % toward a light tint. |
+| Grays 950 → 50 | The background mixed 2, 5, 10, 18, 32, 48, 64, 78, 88, 94 and 98 % toward `#f8fafc`, which is itself tinted 15 % toward the background. |
+| Brand 50–400 | The accent mixed 90, 75, 55, 35 and 15 % with white. |
+| Brand 600–950 | The accent mixed with black, from 15 % (600) to 75 % (950). |
+| `brand` | The accent mixed 35 % with white. |
+
+Seanime's live preview uses a different formula (lighten and darken), so its preview does not
+match the saved theme. Satra uses the one formula for both.
+
+The presets are listed in [6.11](#611-interface-settings).
+
+**Schemes.** Satra 3.0 ships the dark scheme only, but nothing hard-codes it (decision D16):
+- The scheme is a field of the theme, and the derivation takes it as an input. The dark scheme's
+  constants are the ones above: `ink` is white, and grays and `paper` mix toward light tints.
+- Components use semantic tokens only (`ink`, `muted`, `paper`, …), never literal white or black
+  on page surfaces. The token lint of [part 1, section 1.9.3](1-architecture-and-ffi.md#193-shared-design-language)
+  enforces this.
+- A light scheme later means adding its derivation constants and its review captures, with no
+  component changes.
+- Profiles store the scheme with the theme, so a choice made later survives updates
+  ([6.11.4](#6114-presets)).
+
+### 6.4.3 Scores
+
+**User score badge** (`lib/helpers/score.ts`):
+
+| Score | Fill | Text |
+|---|---|---|
+| below 40 | red-600 at 90 % | inherited |
+| 40–59 | amber-800 at 90 % | inherited |
+| 60–69 | lime-600 at 90 % | inherited |
+| 70–81 | green-600 at 90 % (`#226743`) | white |
+| 82 and up | indigo-600 at 80 % | white |
+
+- **On a card:** 56 × 28 px, bold, with only the top-left corner rounded (8 px).
+- **Elsewhere:** a full pill with a border.
+- **Icon:** a filled star from 90, an outline star below.
+- **Text:** the score out of 10, such as "8.5".
+
+**Audience score**: a heart icon on a large badge filled black at 20 %, with the text coloured by
+score:
+
+| Score | Text colour |
+|---|---|
+| below 40 | `#b45d5d` |
+| 40–59 | `#9d8741` |
+| 60–69 | `#a0b974` |
+| 70–81 | `#57a181` |
+| 82 and up | indigo-300 |
+
+- This is the green "7.9" on the Discover hero in the reference screenshot.
+- "Hide audience score" puts it behind a reveal toggle.
+- Titles scored by TMDB or a server use the same badges, with the score scaled to 100.
+
+### 6.4.4 Typography
+
+**Typeface: Inter** (variable, SIL OFL 1.1).
+- Embedded in both frontends and used on every Satra surface, Apple platforms included.
+- Native controls keep the system font: text fields, menus and the iPhone tab bar.
+- Fallbacks follow the platform's UI font.
+
+| Role | Size and weight | Notes |
+|---|---|---|
+| h1 | 36 px (48 px from 1024) / 800 | −0.025 em tracking |
+| h2 | 30 px / 700 | −0.025 em tracking; every section header |
+| h3 | 24 px / 600 | |
+| h4 | 20 px / 600 | |
+| h5 | 18 px / 600 | |
+| h6 | 16 px / 600 | |
+| Title page title | 24 px; 32 px from 1024; 41.6 px from 1536 | white at 95 %, shadow `0 1px 10px` black at 20 % |
+| Hero title | 30 px, 32 px line height | revealed word by word |
+| Top menu | 18.4 px / 600, line height 1 | |
+| Card title | 14 px, 16 px from 1024 / 500 | two lines; 18 px / 600 from 2000 |
+| Meta text | 14 px | `muted` |
+| Field label | 14 px / 600 | |
+| Help text | 13.3 px | `muted` |
+| Badge | 12 px / 600 | wide tracking |
+
+**Text size** (a departure; Seanime has no setting):
+- On phones and TVs, text follows the system text size setting, limited to 0.85–1.5×.
+- On desktop, interface zoom does this job ([6.11](#611-interface-settings)).
+
+### 6.4.5 Shape, depth and effects
+
+**Corner radii**
+
+| Radius | Used for |
+|---|---|
+| 8 px | buttons, poster cards |
+| 11.2 px | the card hover popup |
+| 12 px | episode cards, popovers, menus, tooltips, toasts, tabs |
+| 16 px | rail items, modals, the top corners of bottom sheets |
+| full | segmented controls, chips, badges, round buttons |
+
+**Shadows**
+
+| Shadow | Used for |
+|---|---|
+| small | cards |
+| `md`, redefined as `0 1px 3px` black at 10 % plus `0 1px 2px` black at 6 % | covers |
+| extra large | modals |
+| 2xl | floating pills |
+
+**Gradients**
+- Every banner fades into `background` through a stack of gradients ([6.5.4](#654-banners)).
+- Posters fade to `#0c0c0c` at 90 % over their bottom half.
+- Episode cards fade to `#0c0c0c` at 50 % over their bottom 70 %.
+
+**Halo.** Floating call-to-action pills carry Seanime's multi-colour radial glow (`#fd3a67`,
+`#9772fe`, `#fc5ab0`, `#e4c795`, `#8ca8e8`), blurred 100 px at 10 % opacity. Satra draws it from
+a pre-blurred image.
+
+**Blur (a departure).** Seanime blurs live behind badges, toasts, player menus and some optional
+overlays. Satra computes no blur per frame ([part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-linux-windows-android-android-tv)):
+- Badges and menus keep their translucent fills. At 80–90 % opacity they look the same without
+  the blur.
+- The optional blurred backgrounds use the core's pre-blurred artwork.
+- On Apple platforms, system materials may stand in where Seanime blurs, and they follow Reduce
+  Transparency.
+
+**Scrollbars**
+- On Windows and Linux: 8 px wide, with a fully rounded thumb in white at 20 % (30 % on hover)
+  and no track. The rail has no scrollbar.
+- On macOS and touch platforms: the system's overlay scrollbars.
+
+### 6.4.6 Icons
+
+Each slot uses the icon Seanime uses there.
+- **Families:** mostly Lucide and BoxIcons, then Material, Feather, Ant Design, Tabler, Remix,
+  Font Awesome, Ionicons, Phosphor and Heroicons, with Simple Icons for torrent client logos.
+- **Satra's added slots** use Lucide.
+- **Packaging:** the icons actually used are exported once as SVG and compiled into the Slint
+  design-system module and the `SatraUI` asset catalog.
+- **Licences:** each family's licence (ISC, MIT, Apache-2.0, CC BY 4.0 or CC0) is recorded in
+  `assets/licenses`.
+
+| Where | Size |
+|---|---|
+| Rail | 20 px |
+| Page actions | 24 px |
+| Player | 30 px |
+
+### 6.4.7 Motion
+
+| Token | Value | Used for | Source |
+|---|---|---|---|
+| `spring-pill` | stiffness 500, damping 38, mass 1 (settles in about 300 ms) | the pill of segmented controls and tabs | `components/ui/tabs/static-tabs.tsx` |
+| `spring-page` | stiffness 260, damping 28, mass 0.7 (about 420 ms) | page enter: opacity 0 → 1, y 6 → 0 px | `components/shared/page-transition.ts` |
+| `spring-hero` | stiffness 100, damping 20, mass 1 (about 750 ms) | hero metadata sliding in from x −40 px | `app/(main)/discover/_components/discover-page-header.tsx` |
+| `press` | 150 ms, `cubic-bezier(0.25, 1, 0.5, 1)` | buttons: hover 1.01 (icon buttons 1.04), press 0.98 (0.96) | `components/ui/button/button.tsx` |
+| `fade-fast` | 150 ms ease-in-out | card hover popup | `features/media/_components/media-entry-card-components.tsx` |
+| `zoom` | 200 ms ease-out | poster zoom to 1.1 on hover; image load from 0.95 with a fade | same |
+| `modal` | 200 ms | modal fade and zoom from 0.95; toasts | `components/ui/modal/modal.tsx` |
+| `menu` | 250 ms | popovers, hover cards and menus in and out | `tailwind.config.ts` |
+| `tab-panel` | 350 ms | Discover and Lists panels enter with opacity 0 → 1 and y 60 → 0, and leave with opacity 0 and scale 0.99 | `app/(main)/discover/page.tsx` |
+| `rail` | 300 ms | rail width; carousel dots | `features/navigation/main-sidebar.tsx` |
+| `drawer` | 500 ms | drawers, the reader and the player sliding in | `components/ui/drawer/drawer.tsx` |
+| `banner` | 500 ms fade, after a 600 ms wait | home banner image changes | `features/anime-library/_components/library-header.tsx` |
+| `hero` | see the breakdown below | Discover hero | `discover-page-header.tsx` |
+| `title-reveal` | words fade in with a 200 ms stagger, 2 s each | hero and Continue Watching titles | `components/shared/text-generate-effect.tsx` |
+| `icon-tilt` | scale 1.05, rotate −2° | rail icons on hover | `components/ui/vertical-menu/vertical-menu.tsx` |
+
+The `hero` token's parts:
+- the container fades in over 1.2 s;
+- a slide change takes 900 ms under a 70 % dim;
+- the cover goes from scale 0.7 and skew 5° to normal over 500 ms;
+- the text slides in from x 10 px over 500 ms, after a 600–700 ms delay.
+
+**Springs per frontend**
+- SwiftUI uses the springs as given (`.interpolatingSpring(mass:stiffness:damping:)`).
+- Slint has no spring easing. The token generator (`satra-theme`) fits each spring to a
+  `cubic-bezier` and duration at build time. The duration is when the spring stays within 0.5 %
+  of its target; the curve stays within 2 % of the simulated spring, which a test checks.
+
+**Reduced motion** (the system setting, or the setting in [6.11](#611-interface-settings)):
+- springs and slides become 150 ms fades;
+- heroes and banners stop rotating and zooming;
+- trailers do not autoplay.
+
+## 6.5 Components
+
+Each component lists its Seanime source and the numbers to match. They live in each frontend's
+shared component library: the `satra-slint` design-system module and `SatraUI`.
+
+### 6.5.1 Rail and top menu
+
+**Rail item** (`components/ui/vertical-menu/vertical-menu.tsx`)
+- **Shape:** a 40 px row with 12 px padding and a 16 px radius; 14 px / 500 label; 20 px icon.
+- **States:**
+
+  | State | Look |
+  |---|---|
+  | Rest | `muted` text and icon |
+  | Hover | text and icon turn `foreground`, and the icon tilts (`icon-tilt`) |
+  | Current | `subtle` fill, `foreground` text |
+  | Keyboard focus | the same fill as current |
+
+- **Badges:** at the item's top-right corner, 19.2 px tall, 12 px text.
+
+**Collapsed-rail tooltip** (`components/ui/tooltip/tooltip.tsx`)
+- Appears to the right after 50 ms.
+- Gray-900 with a border, 12 px radius, 12 × 6 px padding, 14 px text.
+
+**Plugin tray**
+- In the rail, a 40 px wide vertical pill; in the top bar, a horizontal row.
+- Its launcher opens a 300 px list where plugins are pinned and unpinned.
+- Each pinned plugin's 32 px round icon opens a popover: gray-950, 12 px radius, 480 px wide by
+  default, at most 560 px tall.
+
+**Top menu item** (`components/ui/navigation-menu/navigation-menu.tsx`)
+- 18.4 px / 600 text, 8 px horizontal padding, no gap between items.
+- `muted` at rest, `foreground` on hover, white when current.
+- Only the colour changes: no underline, no pill.
+
+### 6.5.2 Segmented controls and tabs
+
+**Segmented control** (`components/ui/tabs/static-tabs.tsx` inside a fully rounded, bordered
+container)
+- Triggers have 16 × 8 px padding.
+- The current trigger sits under a `subtle` pill that moves with `spring-pill`.
+- Used by:
+  - Discover's Anime | Schedule | Manga;
+  - My lists;
+  - Extensions;
+  - every Satra in-page tab set in [6.2.3](#623-inside-pages).
+- On Discover it is centred and overlaps the hero's bottom edge by 40 px
+  (`app/(main)/discover/page.tsx`).
+
+**Chip tabs**
+- 40 px tall, 16 px padding, 12 px radius, 14 px / 500.
+- The current chip is `subtle` with a gray-700 border.
+
+**Pill tabs** (`components/ui/tabs/tabs.tsx`)
+- A `paper` bar with 4 px padding, a border and a 12 px radius.
+- Triggers: 16 px text, 24 × 8 px padding, 8 px radius.
+- The current trigger is `subtle` with white text.
+
+**Underline tabs.** A 48 px bar with a 2 px `brand` indicator.
+
+**Title page view tabs**
+- 17.6 px text.
+- The icon shows only on the current tab.
+- Below 1024 px, inactive tabs scale to 0.95.
+
+### 6.5.3 Genre chips
+
+`features/media/_components/media-genre-selector.tsx`
+
+- **Options:** "All" plus the genres.
+- **Look:** chip tabs with 16 px text, centred in a horizontally draggable row with 8 px gaps and
+  16 px vertical padding.
+- **Current chip:** `subtle` fill, gray-700 border, 600 weight, white text.
+- **Placement:** on Discover's trending rail, between the header and the cards; in libraries,
+  after the first list.
+- **Satra:** the chips come from the page's source: AniList genres for anime, the server's genres
+  for a server library.
+
+### 6.5.4 Banners
+
+Every major page sits on a banner that fades into `background`.
+
+| Banner | Height | Placement | Source |
+|---|---|---|---|
+| Home, dynamic | 400 px | fixed at the top, behind the content | `features/anime-library/_components/library-header.tsx` |
+| Home, custom image | 480 px | fixed; at 20 % in its "discrete" variant | `features/anime-library/_containers/custom-library-banner.tsx` |
+| Discover hero | 560 px image (480 px small) in a 448 px container | scrolls with the page | `app/(main)/discover/_components/discover-page-header.tsx` |
+| Title page | 480 px (416 px "Smaller"); 320 px below 1024 | fixed | `features/media/_components/media-page-header-components.tsx` |
+
+**Gradient stacks**
+
+| Banner | Top | Leading edge | Bottom | Spill below |
+|---|---|---|---|---|
+| Home, dynamic | 80 px at 50 % | 20 % of the width at 70 % | 240 px (320 px below 1024) | 160 px |
+| Home, custom image | 80 px at 40 % | 320 px at 70 % | 320 px | — |
+| Discover hero | 160 px at 50 % | up to 1280 px, from 20 %, at 70 % | 320 px | 160 px |
+| Title page | 128 px at 40 % | two masks that widen on hover over 500 ms | 70 % of the height, from `background` through 80 % at 30 % | — |
+
+Below 1024 px the title page banner also has a 70 % dim over the whole image.
+
+**Behaviour**
+- **Home banner dimming:**
+  - the banner dims to 5 % once the page scrolls past 100 px (700 ms);
+  - it scales from 1.01 with the scroll (y × 0.0002) up to 1.03, the only parallax-like effect.
+- **Title page banner dimming:**
+  - 15 % past 100 px of scroll and 5 % past 300 px (300 ms);
+  - with "Title page blurred background", it fades out and a fixed blurred copy at 10 % fades in.
+- **Home banner image choice:**
+  1. When cards scroll into view (half visible, 500 ms debounce), a random visible series is
+     chosen, avoiding repeats.
+  2. Hovering an episode card picks that card's artwork instead.
+  3. Image changes wait 600 ms and fade in over 500 ms.
+- **Clearing the banner:**
+  - on Home, a 112 px spacer (160 px without the top bar) separates the banner from the content;
+  - the home toolbar is pulled up 64 px under hero-style headers;
+  - hero text starts at x 8 px, y 80 px, below the top bar.
+
+**Satra's pages**
+- Libraries and Live TV use the dynamic Home banner, fed by their own items.
+- A server library uses the custom-image banner, with the library's artwork.
+- Album and artist pages use the title page banner.
+
+### 6.5.5 Hero
+
+**Discover hero.** Shows one trending title at a time.
+
+**Rotation**
+- Every 12 s, with a 900 ms dimmed swap.
+- Paused while hovered; restarted when a dash is clicked.
+
+**Dashes**
+- Up to 12, under the top menu; hidden below 1024 px.
+- 6 px tall, 2 px radius, 8 px apart.
+- The current dash is 24 px wide in `muted`; the others are 12 px in `subtle` (gray-300 on hover).
+- Changes take 300 ms.
+
+**Metadata** (24 px padding and gaps), in order:
+1. A 180 × 280 px cover (8 px radius, `md` shadow) that links to the title.
+2. The title: revealed word by word, 30 px, at most two lines, at most 448 px wide.
+3. Up to three genres (14 px / 600, gray-300).
+4. A row with:
+   - the audience score;
+   - "Releasing now" with a signal-tower icon, in brand-200;
+   - "N episodes released" or "N total episodes".
+5. The synopsis: 14 px, in a 77 px scroll area at most 512 px wide.
+6. A small rounded "Preview" button (gray outline) that opens the preview modal.
+
+**Trailer.** After 1 s of hover, the banner becomes the muted trailer, scaled 1.8× (2.5× from
+1536 px) to fill.
+
+**Small windows.** Below 1024 px the hero is hidden.
+
+**Continue Watching hero.** When it is Home's first item:
+- The same metadata block, plus an overlay episode card on the right: 300, 400 or 500 px wide from
+  1024, 1280 and 1536 px.
+- It rotates every 8 s, with dots.
+
+**Source.** Each Discover tab feeds the hero from its own catalog: AniList trending for Anime,
+the movie and TV catalog for Movies & TV.
+
+### 6.5.6 Poster card
+
+`features/media/_components/media-entry-card.tsx` and `media-entry-card-components.tsx`
+
+**Body**
+- 3:4, 8 px radius; the image fills it and zooms to 1.1 on hover.
+- **In rails:** each card is 200 px wide (250 px from 768), 8 px from its neighbours and 32 px
+  below the rail's top.
+- **In grids:** the column sets the width.
+
+**Badges on the body**
+
+| Position | Badge | Look |
+|---|---|---|
+| Top edge | progress strip | 4 px; gray-700 track; brand-400 fill while watching, gray-400 otherwise; absent when completed |
+| Top left | library badge | amber-600 at 80 % with an amber-950 icon, 32 px tall; shown when the title has a local or server copy |
+| Top right | airing badge | 28 px, signal-tower icon; indigo-500 while releasing, zinc before release |
+| Bottom left | progress, "10/12" | the total in `muted`, on zinc-950 at 40 %, 28 px tall, outer corners square |
+| Bottom left, above progress | unwatched or unread count | optional |
+| Bottom right | user score | [6.4.3](#643-scores) |
+| Bottom centre | missing episodes | pulsing |
+
+**Below the body** (8 px top padding, 4 px gaps):
+- the title, in two lines;
+- a "Season Year" line in `muted`.
+
+**Adult titles** are veiled (radial purple and blue with a 12 px grid) when blurring adult content
+is on.
+
+**Skeleton.** 250 × 350 px, gray-900, 8 px radius.
+
+**Hover popup** (from 1024 px, pointer only)
+- Grows over the card to 103 % × 105 % (offset −1.5 % and −5 %): 11.2 px radius, `popup` fill,
+  white 5 % border, drawn above the neighbouring cards.
+- Fades in over 150 ms. It exists only while hovered, with a 35 ms close delay.
+- Contents, top to bottom:
+  1. A 2:1 banner, with:
+     - the progress strip, the airing badge (with a tooltip) and the progress badge;
+     - after 1 s of hover, the muted trailer playing over it, cropped to fill;
+     - underneath, an 80 % fade into the popup colour.
+  2. The title, centred: 14 px (16 px from 1024), two lines, brand-100 on hover.
+  3. The alternative title: 12 px, `muted`.
+  4. A calendar line, "Season Year - FORMAT": 14 px, `muted`.
+  5. A full-width small gray-subtle button: "Watch", "Continue" or "Start reading".
+  6. A next-episode line, such as "Episode N in 3 days": 12 px.
+  7. The list status when the user is not watching it: 12 px, `muted`.
+  8. A footer: lock files (library titles only), the list editor and the audience score.
+- **Satra adds** one line when the title has copies: the sources it can play from, such as
+  "Local · Plex · Link: Desktop" (12 px, `muted`).
+
+**Context menu** (right-click or long press)
+- Built from the title's `MediaAction`s ([part 1, section 1.4](1-architecture-and-ffi.md#14-state-commands-and-views)).
+- Order: "Preview", "Add to playlist", "Open in Library Explorer", then plugin items.
+
+### 6.5.7 Grids
+
+`features/media/_components/media-card-grid.tsx`
+
+**Columns**
+
+| Width | Columns |
+|---|---|
+| default | 2 |
+| from 768 px | 3 |
+| from 1080 px | 4 |
+| from 1320 px | 5 |
+| from 1750 px | 6 |
+| from 1850 px | 7 |
+| from 2000 px | 8 |
+
+- Gaps are 16 px. Pages have no maximum width, so wide screens reach 8 columns.
+- Grids are virtualized by row in both frontends; Seanime starts virtualizing above 48 items.
+- An empty grid shows the empty state ([6.5.14](#6514-empty-loading-and-error-states)) with
+  "Nothing to see".
+
+### 6.5.8 Episode card and episode row
+
+**Episode card** (`features/anime/_components/episode-card.tsx`)
+
+**Image and overlays**
+- **Image:** 2:1, 12 px radius; scales to 1.02 on hover.
+- **Hover veil:** from 768 px, gray-950 at 60 % with a play glyph at 50 %.
+- **Top-left availability badge:**
+  - for torrents: "Torrent available", "Checking torrents", "Waiting for torrent" or
+    "Availability unknown";
+  - Satra uses the same badge for its other sources, such as "On Plex" or "Downloaded".
+- **Bottom edge:**
+  - a 4 px resume bar (`brand` on `subtle`);
+  - "{N}m left" in `muted` at the bottom right.
+
+**Below the image**
+- The episode title: one line, 18 px / 600 from 768, 80 % of the width.
+- An episode line:
+  - "Episode 10" (20 px / 500 from 768);
+  - " / 12" at 40 %;
+  - "- Title" in `muted`;
+  - the length, such as "24m", at the right.
+- The "10/12" on episode cards is this text, not a badge.
+
+**Variants**
+- **Legacy layout** (a setting): the text sits over the image with 12 px padding.
+- **Spoiler mode:** the image is blurred or replaced by the cover, and the title is hidden.
+
+**Episode row on the title page** (`features/anime/_components/episode-grid-item.tsx`)
+
+**Row**
+- 8 px radius, 12 px vertical padding, 48 px of space at the trailing end.
+- Watched rows sit at 25 % opacity until hovered.
+- The selected row has a `brand` border.
+
+**Thumbnail**
+- 144 × 112 px (176 × 128 from 1024), 8 px radius.
+- Scales to 1.05 on hover, with a play overlay.
+
+**Text**
+- A "Filler" tag in orange-800 where it applies.
+- The title: 18 px / 500, gray-300, two lines.
+- The summary: 14 px, `muted`, two lines.
+- The file name: 12 px at 75 %.
+
+**Actions** at the top right: lock, a "more" menu and an info popover.
+
+**Satra** adds source badges ([6.5.17](#6517-components-satra-adds)).
+
+### 6.5.9 Rails
+
+Built on Seanime's carousel (`components/ui/carousel/carousel.tsx`).
+
+**Layout**
+- Aligned to the start. Media rails drag freely, with momentum.
+- Spacing: 16 px between episode cards; 32 px between posters, with 24 px side padding.
+- Episode card widths:
+
+  | Width | Normal | Smaller (setting) |
+  |---|---|---|
+  | from 768 px | half the rail | half |
+  | from 1024 px | half | a third |
+  | from 1536 px | a third | a quarter |
+  | from 2000 px | a quarter | a fifth |
+
+**Autoplay**
+- Advances every 5 s, or 8 s for Continue Watching.
+- Pauses on hover, including hovering the dots.
+- "Disable carousel auto-scroll" turns it off.
+
+**Dots** (from 768 px)
+- At the top right, 32 px above the rail.
+- 20 px hit areas around bars that are 8 px tall, growing to 12 px on hover.
+- Gray-600 at 50 %; the current dot is white; changes take 300 ms.
+- Above 30 positions, round gray-outline arrow buttons replace the dots.
+
+**Input**
+- Horizontal wheel or trackpad movement (or Alt with the wheel) steps one position, with an 80 ms
+  cooldown.
+- ← and → step when the rail has focus.
+
+**Windowing.** Rails are windowed in both frontends ([part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-linux-windows-android-android-tv)).
+
+### 6.5.10 Section headers
+
+From left to right:
+1. a 30 px / 700 heading;
+2. optionally, a count in `muted`, 12 px after it;
+3. a spacer;
+4. actions: a gray menu button, or extra-small links such as "Show all".
+
+### 6.5.11 Buttons and badges
+
+`components/ui/button/button.tsx`, `components/ui/badge/badge.tsx`
+
+| Size | Button height, padding, text | Icon button |
+|---|---|---|
+| xs | 24 px, 8 px, 12 px | 24 px |
+| sm | 32 px, 10 px, 12 px | 32 px |
+| md | 36 px, 12 px, 14 px | 36 px |
+| lg | 40 px, 16 px, 14 px | 40 px |
+| xl | 48 px, 24 px, 16 px | 48 px |
+
+**Buttons**
+- **Base:** 8 px radius (fully rounded when `rounded`), 500 weight, `press` motion.
+- **States:** a 1 px focus ring in white at 40 %; disabled buttons at 50 %.
+- **Intents:** primary, warning, success, alert, gray and white. Each comes plain, outline,
+  subtle (a 10 % tint, 20 % on hover), link and basic.
+- **The ones used most:**
+
+  | Intent | Look |
+  |---|---|
+  | white | black text on white |
+  | white-subtle | white at 15 % |
+  | gray-subtle | — |
+  | gray-outline | a gray-400 border at 20 % |
+  | primary-subtle | `brand` text on brand-50 at 10 % |
+
+**Badges**
+- Full pills; 600 weight; wide tracking.
+- Heights: 19.2, 24, 28 and 32 px.
+- **Soft intents:** the hue's 300 shade as text, on a 10 % fill, with a border in the 500 shade at
+  40 %.
+- **Solid intents:** indigo, green, orange, blue, red-400, gray-700 and zinc.
+
+### 6.5.12 Overlays
+
+| Overlay | Spec | Source |
+|---|---|---|
+| Modal | <ul><li>Scrim: black at 80 %.</li><li>Panel: `paper`, 512 px wide by default, 24 px padding, 16 px radius, white 5 % border, extra-large shadow.</li><li>Close button: at the top right, 16 px in.</li><li>Title: 20 px / 600.</li></ul> | `components/ui/modal/modal.tsx` |
+| Drawer | <ul><li>Panel: `paper` with 24 px padding.</li><li>From 1024 px it floats 10 px inside the window, with a 12 px radius.</li><li>Widths: 384, 448, 672 or 1024 px, or full.</li><li>Slides in over 500 ms, from the right by default.</li></ul> | `components/ui/drawer/drawer.tsx` |
+| Bottom sheet | `background`, 16 px top radius, a border on every side except the bottom, 96 px from the top | `components/vaul/index.tsx` |
+| Popover | 288 px, 12 px radius, border, `paper`, 16 px padding | `components/ui/popover/popover.tsx` |
+| Hover card | 256 px, 12 px radius, `paper`, 16 px padding, 8 px offset | `components/ui/hover-card/hover-card.tsx` |
+| Menu | <ul><li>Panel: at least 192 px wide, 12 px radius, border, `paper-lighter`, 8 px padding.</li><li>Items: 8 × 6 px padding, 8 px radius, 14 px text, `subtle` when focused; 18 px icons with an 8 px gap.</li><li>Group labels: 14 px / 600, `muted`.</li><li>Separators: 1 px, `border`.</li></ul> | `components/ui/dropdown-menu/` |
+
+**Apple platforms**
+- Menus and context menus are native.
+- Sheets use native detents.
+- The drawer and bottom-sheet shapes above apply on macOS and iPadOS.
+
+**Title preview modal** (`features/media/_containers/media-preview-modal.tsx`)
+- 1280 px wide, on `background`.
+- Contains the title page header, masks included.
+- "Open page" and external links.
+- Round back and close buttons at the top right.
+
+### 6.5.13 Toasts and status
+
+**Toasts** (`components/ui/toaster/toaster.tsx`)
+- Top right, at most four at a time.
+- 12 × 16 px padding, 12 px radius, a border, 14 px / 500 text.
+- One fill per kind, each with that hue's 100 shade as text and a border in its 700 shade at 50 %:
+
+  | Kind | Fill |
+  |---|---|
+  | success | green-800 |
+  | warning | orange-800 |
+  | error | red-800 |
+  | info | blue-800 |
+
+- Action buttons sit on `subtle`, with an 8 px radius.
+- Toasts animate over 200 ms.
+- The core pushes toasts as events.
+
+**Announcements** take one of three forms:
+- a banner along the bottom;
+- a dialog;
+- a toast that stays until dismissed.
+
+**Background tasks**
+- A status card at the bottom right: 16 px in, at most 400 px wide, reading "{p}% - {status}".
+- A 4 px progress bar along the top of the window.
+- For work with no known length, an indeterminate 4 px bar.
+- Satra uses these for scans, syncs, downloads starting and extension installs.
+
+### 6.5.14 Empty, loading and error states
+
+**Empty and error states**
+- An illustration at 128 px.
+- A 24 px / 600 title ("Oops!" by default).
+- The message.
+- An optional warning-subtle "Retry" button.
+- Seanime's illustration is a One Piece character, which Seanime has no right to license. Satra
+  uses its own illustration.
+
+**Skeletons.** Pulsing `subtle` blocks with an 8 px radius that match the real layout, such as:
+- Home: a 48 px title bar, then 352 px poster blocks in grid columns;
+- the title page: the 480 px banner, the cover and title bars.
+
+**App start and route loading**
+- Seanime's pulsing 100 px logo, over an animated gradient with a word-by-word reveal, becomes the
+  Satra mark with "S a t r a".
+- It appears only after 200 ms, so cached pages never flash it.
+
+### 6.5.15 Spotlight
+
+Seanime's command palette (`features/sea-command/`).
+
+**Dialog**
+- 672 px wide on `paper`, with a 16 px radius, over a black 30 % scrim.
+- A 48 px input ("Type a command or input...") above a 300 px list.
+
+**Rows**
+- 8 px padding, 8 px radius, 14 px text; `subtle` when selected.
+- Titles show a 48 px cover and a "Preview" button.
+
+**Contents**
+- With an empty input: items from the current page (Continue Watching, Next episode, …), then
+  navigation.
+- Typing "/" lists commands: `/anime`, `/manga`, `/library`, `/search`, `/magnet`, `/logs`,
+  `/reload`, `/spoilers` and Seanime's others, plus "Go to" jumps.
+- Satra adds ([6.9](#69-satras-own-concepts-inside-the-seanime-frame)):
+  - server results;
+  - people;
+  - settings;
+  - `MediaAction`s;
+  - plugin commands.
+
+### 6.5.16 Settings rows
+
+`app/(main)/settings/_components/settings-card.tsx`
+
+**Section header**
+- A brand-tinted icon box (from brand-500 at 10 %) with a 24 px brand-400 icon.
+- A 20 px / 600 title and a `muted` description.
+
+**Cards**
+- `paper` from 1024 px, with a 12 px radius.
+- 2 px dividers in gray-700 at 40 %.
+- Rows have 12 px padding and turn gray-900 on hover.
+
+**Saving**
+- A white rounded "Save" button that pulses while there are unsaved changes.
+- From 1024 px, a floating "You have unsaved changes." card at the top right.
+
+### 6.5.17 Components Satra adds
+
+Built from the parts above, for domains Seanime does not have:
+
+| Component | Built from | Spec |
+|---|---|---|
+| Source badge | soft badge | One per copy of an episode: "Local", the server's name, or a Link device's name. The default source comes first. |
+| Source row | torrent result card | One row per source in the "Play from" drawer. The selected row has a brand-200 border. Contents:<ul><li>the source kind's icon in a 96 px box;</li><li>quality badges: resolution, HDR, codec, audio;</li><li>size;</li><li>server or provider;</li><li>availability.</li></ul> |
+| Library tile | episode card | 2:1, with the library's artwork, its name and item count, and the server's name in `muted`. |
+| Square card | poster card | 1:1, for albums, artists and playlists, with the title and artist below. |
+| Track row | episode row | 48 px tall: number, title, artists in `muted`, duration. The playing track is in `brand` with an animated level icon. |
+| Guide cell | Schedule day cell | `paper`, 6 px radius; the title at 14 px / 600 and the time at 12 px in `muted`. The programme on air uses `subtle-highlight` with a 4 px elapsed bar. |
+| Channel tile | poster card | A 16:9 logo plate on `paper`, a number badge at the bottom left, and a "Now" line below. |
+| Download row | torrent list row | Title, part, a 4 px progress bar, speed and time left. A state tint, such as green-900 at 20 % while downloading. |
+
+## 6.6 Pages
+
+Pages with a Seanime counterpart keep its anatomy. Each entry below gives that anatomy briefly
+and then what Satra changes.
+
+Unless noted, a page has:
+- 16 px padding, or 32 px from 640 px;
+- 32–40 px between sections.
+
+### 6.6.1 Home
+
+Home is a list of items that the user arranges (`features/home/home-screen.tsx`). Satra stores
+the list per profile, in the core. `HomeLayout` is an ordered list of typed `HomeItem` values
+with a library-source choice. Configurable entries carry their filters, title identity, or
+server hub identity. The synthetic home facade exposes the layout alongside its available rails.
+
+**Item types**
+
+| Kind | Items |
+|---|---|
+| Seanime's | <ul><li>Continue Watching</li><li>Continue Watching hero</li><li>Anime Library, as a grid or a rail, by status</li><li>My Lists</li><li>Local Anime Library</li><li>Upcoming Library Episodes</li><li>Aired Recently</li><li>Missed Sequels</li><li>Schedule calendar</li><li>Library stats</li><li>Discover hero</li><li>Anime and manga rails with filters</li><li>Continue Reading</li><li>Manga Library</li><li>Centred title</li></ul> |
+| Satra's | <ul><li>**Server hub:** any server hub, such as Next up, Recently added in a library, recommendations or collections.</li><li>**On now:** Live TV channels as channel tiles.</li><li>**Recently played:** music, as square cards.</li><li>**Downloaded:** titles available offline.</li></ul> |
+
+**Continue Watching** merges every source into one card per title:
+- local files;
+- server progress;
+- Link devices;
+- tracker progress for streamed titles.
+
+**Default layout**
+1. Continue Watching.
+2. Anime Library, as a grid of watching, paused, planning, completed and dropped titles, when
+   AniList or a local library is linked.
+3. Next up and Recently added for each server library, when servers are connected.
+
+**Header.** The first item picks it:
+
+| First item | Header |
+|---|---|
+| Continue Watching | the dynamic banner |
+| Discover hero | the Discover hero |
+| Continue Watching hero | the Continue Watching hero |
+
+**Toolbar.** Right-aligned, with 16 px padding and 4 px gaps:
+- view switch;
+- Library Explorer;
+- playlists;
+- Refresh or Scan;
+- "Review matches (N)", which is Seanime's bouncing "Resolve unmatched" and opens Match Inbox;
+- Home settings;
+- more.
+
+**Spacing and lists**
+- Items are 32 px apart.
+- Library lists are headed "Currently watching", "Paused", "Planning", "Completed" and "Dropped".
+- Genre chips follow the first list.
+
+**Home layout editor.** A 1024 px modal with a 24 px radius, containing:
+- the choice of library source;
+- the reorderable item list (rows in gray-800 at 50 %, 12 px radius). Seanime allows dragging
+  only on desktop. Satra allows reordering on every form factor, with move-up and move-down
+  buttons on TV and touch;
+- available items, each with "Add";
+- a "Configure" modal for each item.
+
+**Empty Home**
+- "Your home screen is empty".
+- The next step: connect a server, link AniList, or add a library folder.
+- "Trending Right Now" below.
+
+### 6.6.2 Libraries and library pages
+
+Seanime has no counterpart.
+
+**Libraries**
+- The dynamic banner, fed by recently added items.
+- One section per server:
+  - an h2 with the server's name and a health dot:
+
+    | Dot | Meaning |
+    |---|---|
+    | green-400 | reachable |
+    | orange-400 | relayed |
+    | red-400 | unreachable |
+
+  - its library tiles, in a grid of 2 to 4 columns.
+- Local folders form one more section, "This device".
+
+**A server library**
+1. The custom-image banner, with the library's artwork.
+2. A segmented control: Library | Collections | Playlists | Folders.
+3. My lists' filter rows:
+   - search, with a 500 ms debounce;
+   - Genre, Sorting, Type, Watched state, Year and Resolution, as icon-labelled selects whose icon
+     turns indigo-300 when the filter is active.
+4. A virtualized poster grid; music libraries use square cards.
+
+The sorts and filters come from the server's `Browse` capability.
+
+**Server titles** open the title page ([6.6.4](#664-title-page)). There is no server-specific
+page.
+
+### 6.6.3 Discover
+
+**Layout**
+1. The hero.
+2. The segmented control.
+3. The content: 16 px padding (32 px from 640 px) and 40 px between sections. It fades in over
+   500 ms after a 600 ms delay.
+
+**Tabs**
+
+| Tab | Content |
+|---|---|
+| Anime | <ul><li>Trending Right Now: genre chips over a poster rail.</li><li>Aired Recently: episode cards.</li><li>Top of the Season</li><li>Best of Last Season</li><li>You Might Have Missed</li><li>Coming Soon</li><li>Trending Movies</li></ul> |
+| Schedule | <ul><li>14 days, each with a date heading ("Today" in `muted` for the current day).</li><li>Under each day, 1 to 4 columns of cards on `background` with 8 px padding.</li><li>Each card has an 80 px square image, the title, and "Ep N airing at 7:30 PM".</li></ul> |
+| Manga (3.1) | Trending Manga, Trending Manhwa, Trending Manhua |
+| Movies & TV (Satra) | <ul><li>Shown when a movie and TV catalog or Seerr is configured.</li><li>Trending, Popular, Upcoming, and Seerr's requests.</li><li>Cards carry "Requested" or "Available" badges.</li><li>The title page offers "Request".</li></ul> |
+
+### 6.6.4 Title page
+
+One page for any title (anime, show or movie), whatever its sources (`app/(main)/entry/`).
+
+**Order**
+1. Banner and info box.
+2. Links row.
+3. Details row.
+4. Actions, with the view tabs.
+5. The current view.
+6. Characters or cast.
+7. Extras.
+8. Relations and recommendations.
+
+**Info box**
+- **Layout:** 24 px padding (32 px from 640 px). From 1024 px the cover and text sit side by side
+  with a 32 px gap.
+- **Cover:** 3:4, at 150, 200 or 270 px.
+- **Title** and alternative titles.
+- **Status row:** the score badge, "progress/total" (20 px / 700), the list editor, the status,
+  the date and season, and the airing badge.
+- **Synopsis:** three lines, 14 px, `muted`. Clicking it opens a 640 px popover.
+- **Scrolling** (from 1024 px):
+  - past 400 px, the box fades, down to 10 %;
+  - past 200 px, it lifts, by up to 40 px;
+  - the cover scales up to 1.05.
+
+**Links and details rows**
+- External links: AniList, TMDB, IMDb, and the server's web page.
+- "Trailer". It opens Seanime's trailer modal (1024 px wide, 16:9, 12 px radius) with Satra's own
+  player and controls inside, never YouTube's embedded player (decision D17).
+- The audience score.
+- The studio, which opens a studio drawer.
+- Genres, which link to Search.
+- Rankings, from 768 px.
+
+**Actions**, in order:
+1. **More** menu: open folder, Library Explorer, external IDs, metadata, bulk actions, Fix match.
+2. **Auto-downloader rule.**
+3. **Keep offline:** Seanime's offline save. It opens this title's sync rule.
+4. **New-episode notifications**, on or off.
+5. **Lock files.**
+6. **Download:** white when episodes are missing ("Download next 3 episodes").
+7. **Request** (Seerr): shown when nothing owns the title.
+8. **Watch together.**
+9. Plugin buttons.
+
+Below the actions: "Episode N in X days".
+
+**View tabs**
+
+| Tab | Content |
+|---|---|
+| Library | Everything the user owns: local files, server copies and Link devices. |
+| Torrent streaming | Torrent sources. |
+| Debrid streaming | Debrid sources. |
+| Online streaming | Online sources. |
+| Plugin tabs | Added by plugins. |
+
+- **Default tab:** the first available of Library, Debrid, Torrent and Online. `?tab=` and the
+  default playback source setting override it.
+- Switching views cross-fades in 180 ms.
+
+**Library view**
+1. An up-next episode rail.
+2. The episode grid: 1 column; 2 from 1024 px, 3 from 1536 px and 4 from 2000 px. Above 28
+   episodes, it is paged 24 at a time.
+3. Missing episodes, specials and others.
+
+Each row carries its source badges.
+- **Play** uses the default policy ([part 2, section 2.6.1](2-core-subsystems.md#261-source-resolution)).
+- **Play from…** in the row menu opens the source drawer of
+  [6.5.17](#6517-components-satra-adds).
+
+**Seasons and movies**
+- **Seasons:** a title with several server seasons shows a segmented season row above the
+  episodes. AniList titles are one season each and link to the others through relations, as in
+  Seanime.
+- **Movies:** the episode grid becomes a list of versions, as source rows, and the info box has a
+  single Play button.
+
+**Other views**
+- **Torrent and debrid:**
+  - "Auto-select" switches above the same rail and grid;
+  - choosing an episode either streams it or opens torrent search.
+- **Online streaming:**
+  - The inline player and the episode list sit side by side from 1536 px (the list 450 px wide),
+    stacked below.
+  - The list can switch to 40 px episode pills: the current one in brand-500, filler in orange.
+
+**Lower sections**
+- **Characters:** the first 10 main and supporting characters, in 1–5 columns, with 80 px images
+  and 18 px / 600 names. Live-action titles show the cast from the server or TMDB instead, linking
+  to person pages.
+- **Extras** (Satra): trailers and featurettes from servers, as an episode-card rail.
+- **Relations and recommendations:** poster grids. Relation labels such as "Sequel (Movie)" sit on
+  gray-950 at 90 %. Satra adds "More like this" from the server's related hub.
+
+**Person page** (Satra)
+- The title page header, with the person's photo.
+- A short biography.
+- A poster grid of their titles, those in the user's libraries first.
+
+### 6.6.5 Torrent search
+
+A bottom sheet in gray-950 at 90 %: 90 % of the window's height, or 80 % from 1024 px
+(`app/(main)/entry/_containers/torrent-search/`).
+
+**Controls**
+- Provider.
+- Smart search: episode, batches, resolution, best releases, title refinement.
+- Search across providers.
+- Filters and sort toggles.
+- Typing is debounced 500 ms.
+
+**Result cards**
+- The release group's box, with a resolution badge.
+- "Episode N" or "Batch".
+- The torrent's name.
+- "Highest quality", for the best releases.
+- Seeders, with a battery icon in indigo, green, orange or red.
+- Size, date and provider.
+- Language and codec badges.
+
+**Confirming.** A floating white "Download (N)" or "Stream" pill with the halo glow opens the
+destination sheet.
+
+### 6.6.6 Schedule
+
+**Sections**, in order:
+1. "Missing from your library", a rail.
+2. "Silenced episodes".
+3. The release calendar.
+4. "Upcoming episodes".
+
+**Calendar**
+- **Grid:** a month of 7 × 6 day cells with 8 px gaps, in a bordered box with a 12 px radius.
+- **Header:** month arrows and a settings popover, with week start, statuses, watched marks and
+  still images.
+- **Day cells:** 160 px tall from 1024 px, with a 6 px radius.
+  - Background: one of the day's episodes, rotating every 5 s, at 20 % (30 % on hover). Today is
+    at 80 %, with its date in a white circle.
+  - Contents: up to four "Title — Ep. N" lines, then "+ N more".
+  - Marks: a blue flag on season finales and a check on watched episodes.
+  - Clicking a day opens a modal.
+- **Below 1024 px:** a list of days, with 40 × 56 px posters.
+
+**Satra** adds scheduled Live TV recordings, marked with a record icon.
+
+### 6.6.7 My lists
+
+**Tabs.** A segmented control: Anime | Manga | Stats, plus Movies & TV when Trakt or Simkl is
+linked.
+
+**Filters**
+- A row with the list, a search field (500 ms debounce) and reset.
+- A grid of icon-labelled filters, 2 or 7 columns wide: Genre, Tags, Sorting, Format, Status,
+  Season and Year. Sorting has 16 options and defaults to highest score.
+
+**Sections.** Current, Repeating, Planning, Paused, Completed, Dropped, then custom lists, each
+with a count in `muted`.
+
+**List editor**
+- A popover from 1024 px, a modal below.
+- Edits status, score, progress, dates and rewatches.
+- Saves to AniList or to whichever tracker owns the list.
+
+### 6.6.8 Search
+
+**Top of the page**
+- Two buttons: "Discover series" and "Custom sources".
+- A heading built from the filters, such as "Trending Action shows from Spring 2025".
+
+**Layout.** From 1280 px, a 6-column grid: filters in one column, results in five. Below that,
+the filters stack above the results.
+
+**Filters**
+- Title: autofocused, debounced 500 ms.
+- Type.
+- Sort: Trending, Release date, Highest score (the default), Most popular, Number of episodes.
+- Genre and tags.
+- Format, country, season and year.
+- Status and minimum score.
+- Adult.
+- Reset.
+
+**Results.** 48 at a time, with a "Load more" button.
+
+**Satra** adds a **Source** filter: AniList, the movie and TV catalog, or one server.
+
+### 6.6.9 Live TV
+
+Seanime has no counterpart. The page is built from the Schedule and Auto Downloader parts.
+
+**Layout**
+- The dynamic banner, fed by what is on now.
+- A segmented control: Guide | Channels | Recordings | Rules.
+
+**Guide**
+1. A "What's on" rail of episode cards with elapsed bars.
+2. The guide itself:
+   - a 200 px channel column (logo, number, favourite star) and a time header, both sticky;
+   - 30-minute columns, 240 px wide, of guide cells ([6.5.17](#6517-components-satra-adds));
+   - a 2 px `brand` line at the current time;
+   - a day selector, as chip tabs.
+
+   The guide is virtualized on both axes ([part 2, section 2.11](2-core-subsystems.md#211-music-live-tv-seerr-discord-manga)).
+
+**Other tabs**
+
+| Tab | Content |
+|---|---|
+| Channels | A grid of channel tiles, favourites first. |
+| Recordings | Episode-card grids by show, with a badge for each recording's state. |
+| Rules | Recording rules, using Auto Downloader's rule rows and rule editor (fieldsets with uppercase legends). |
+
+**Playback.** Playing a channel opens the player with the live seek bar ([6.7](#67-player-chrome)).
+
+### 6.6.10 Music
+
+Seanime has no counterpart.
+
+**Music library**
+- Square cards.
+- A segmented control: Artists | Albums | Playlists | Songs.
+
+**Album and artist pages**
+- The title page header, with a square cover.
+- An album lists its tracks as track rows.
+- An artist shows an albums grid and their top tracks.
+- "Instant mix" (white) and "Shuffle" (gray) buttons.
+
+**Mini-player**
+- Takes the video mini-player's place and drag behaviour ([6.7](#67-player-chrome)).
+- 400 × 88 px, with:
+  - 64 px artwork;
+  - the title and artist;
+  - previous, play and next;
+  - a 2 px progress line along the bottom.
+
+**Now Playing**
+- A full-height sheet, with the blurred album art behind it.
+- A 360 px cover.
+- Controls and a seek bar in the player's style.
+- Synced lyrics in a column: the current line white, the others `muted`.
+- The queue opens in a 448 px drawer.
+
+### 6.6.11 Downloads
+
+Seanime's Offline slot and `/sync` page, extended to Satra's download engine ([part 2, section 2.9](2-core-subsystems.md#29-downloads-and-offline)).
+
+**Header**
+- The offline mode switch.
+- "Sync now", which pushes local changes and then pulls.
+
+**Tabs.** A segmented control: Queue | Saved | Rules.
+
+| Tab | Content |
+|---|---|
+| Queue | Download rows with pause, resume and cancel. Per-server limits show as "Waiting for Plex". |
+| Saved | <ul><li>Poster grids of offline titles, like Seanime's "Saved anime" and "Saved manga".</li><li>Seanime's tile picker ("Select media to save") for AniList titles.</li></ul> |
+| Rules | <ul><li>One row per sync rule: the title, and whether to keep N unwatched or all, with or without specials.</li><li>Each rule is edited in a modal.</li></ul> |
+
+Torrent and debrid transfers stay on their own pages.
+
+### 6.6.12 Match Inbox
+
+Seanime's unmatched-files drawer and its scan summaries, combined into one page ([6.9](#69-satras-own-concepts-inside-the-seanime-frame)).
+
+**Tabs.** A segmented control: To review (N) | Scan summaries | Ignored | Hidden.
+
+**To review.** One group per folder, containing:
+- the folder chip;
+- the file checklist;
+- suggestion cards:
+  - 112 px covers; the selected card has a `brand` border;
+  - the reason for each guess, such as "title 0.94, year 2024, 12 of 12 episodes";
+- "Match selection";
+- an AniList or TMDB ID field;
+- "Ignore selection".
+
+Keys:
+
+| Key | Action |
+|---|---|
+| Enter | Accept the top suggestion |
+| F | Focus the search field |
+| I | Ignore |
+| J / K | Next / previous group |
+
+**Scan summaries**
+- A date select and a file search.
+- One card per scan, with its log: info in blue-300, warnings in orange-300, errors in red-300.
+
+**From Seanime, unchanged**
+- **Scanner modal** (672 px): skip locked files, skip ignored files, the matching source, and a
+  full-width "Scan" button.
+- **Library Explorer**, a bottom sheet:
+  - a virtualized file tree, with 40 px rows and 20 px indents;
+  - unmatched files in orange-300;
+  - a 320 px info panel.
+
+### 6.6.13 Torrents, debrid and auto-downloader
+
+These pages are as in Seanime:
+
+| Page | Anatomy | Refresh in Seanime |
+|---|---|---|
+| Torrent list | rows tinted by state, 4 px progress bars | every 1.5 s |
+| Built-in client | a 192 px filter column, a toolbar, and a wide table with an inspector | — |
+| Debrid | the same rows | every 30 s, or 5 s while active |
+| Auto Downloader | <ul><li>Tabs: Rules, Profiles, Queue, Settings.</li><li>Rule rows on gray-900, with a 40 px round cover and an RSS icon that is green when the rule is on.</li><li>An 896 px rule editor in fieldsets.</li><li>"Run simulation".</li></ul> | — |
+
+Where the client supports it, Satra replaces the periodic refresh with events from the core.
+
+### 6.6.14 Extensions and plugins
+
+**Extensions**
+- A segmented control: Installed | Marketplace.
+- **Installed** is grouped into:
+  - needs permissions;
+  - invalid;
+  - disabled;
+  - plugins;
+  - custom sources;
+  - torrent;
+  - manga;
+  - online streaming.
+- **Extension card**, in grids of 3 or 4 columns:
+  - gray-900, 12 px radius;
+  - a 48 px icon, the name, and a 12 px description at 30 %;
+  - badges;
+  - Preferences, Info, Docs and Code buttons;
+  - a green border when an update exists, orange on an error.
+- **"Add extensions"** installs from a URL or a repository.
+- **Marketplace** shows the Satra marketplace with its compatibility labels ([part 3, section 3.7](3-extensions-and-marketplace.md#37-marketplace-client)).
+
+**Plugins** appear in:
+- the tray ([6.5.1](#651-rail-and-top-menu));
+- plugin pages in the rail;
+- context-menu items;
+- plugin commands in Spotlight.
+
+Plugin UI is the declarative tree, drawn with these components ([part 3, section 3.5.2](3-extensions-and-marketplace.md#352-native-ui-from-a-declarative-tree)).
+Seanime's webview slots are not available, because Satra has no web view.
+
+### 6.6.15 Settings
+
+**Layout**
+- A 300 px sticky tab list beside the cards.
+- Tabs are 36 px rows, 8 px radius, 16 px text; the current tab is `subtle` with white text.
+
+**Tabs**, with Seanime's order and Satra's additions marked:
+1. App
+2. User interface ([6.11](#611-interface-settings))
+3. Profiles and accounts (Satra): profiles, PINs, AniList and the other trackers
+4. Media servers (Satra)
+5. Local library
+6. Playback
+7. Player: mpv options, subtitles, audio and video
+8. External players
+9. Torrent provider
+10. Torrent client
+11. Torrent streaming
+12. Debrid
+13. Online streaming
+14. Manga
+15. Downloads and offline (Satra)
+16. Live TV (Satra)
+17. Satra Link and Watch Together
+18. Remote control (Satra): Companion Remote v2
+19. Discord
+20. Logs and cache
+
+**Seanime tabs that change**
+
+| Seanime tab | In Satra |
+|---|---|
+| Desktop Media Player, External Player Link | Fold into External players. |
+| Transcoding / Direct Play | No counterpart: servers transcode, and local files play directly. |
+| Denshi | Its options fold into App. |
+
+### 6.6.16 Satra Link, profiles and first run
+
+**Satra Link** uses Seanime's Nakama modal: 768 px, gray-950 at 90 %, 24 px radius. It holds:
+- paired devices;
+- "Pair a device", by QR code or short code;
+- shared libraries;
+- watch parties.
+
+The watch party chat floats at the bottom left: 16 px up, 80 px in, 400 × 500 px.
+
+**Profile picker** (no Seanime counterpart)
+- The app-loading background.
+- "Who's watching?" as an h1.
+- 120 px round avatars.
+- A protected profile asks for its PIN in a modal.
+
+**First run.** A sequence of modals over the loading background:
+1. Connect a server.
+2. Link AniList or another tracker.
+3. Add a library folder.
+
+Each step can be skipped. The sequence ends on Home.
+
+### 6.6.17 Offline layout
+
+**When it applies**
+- No server or tracker can be reached, or offline mode is on.
+- Seanime enters this layout only when the user turns offline mode on; Satra also enters it on its
+  own.
+
+**The layout** is Seanime's offline layout:
+- The rail holds:
+  - Home, with downloaded titles;
+  - Libraries, with "This device";
+  - Manga;
+  - Downloads;
+  - Settings.
+- The profile avatar reads "Offline".
+- Other routes redirect to Home.
+- Title pages show only the header and the downloaded episodes.
+
+**Coming back online.** When the network returns, a toast offers to switch back.
+
+## 6.7 Player chrome
+
+Seanime's player (`features/video-core/`) is the model on every platform. mpv draws the video
+underneath ([part 2, section 2.12](2-core-subsystems.md#212-mpv-integration)).
+
+### 6.7.1 Containers
+
+**Full player**
+- Playback opens as a full-height layer that slides up over the page in 500 ms. The rail hides.
+- **Esc**, step by step:
+  1. leaves full screen;
+  2. shrinks the player to the mini-player;
+  3. asks whether to stop.
+
+**Mini-player**
+- 400 px wide (300 px below 1024 px), 16:9, 8 px radius, extra-large shadow.
+- Sits 20 px from the bottom-right corner.
+- It can be dragged, and snaps to the nearest corner when released.
+- Dragging it more than halfway past the right edge parks it, with a brand-300 ring.
+- Switching between full and mini animates over 320 ms, `cubic-bezier(0.22, 1, 0.36, 1)`.
+
+**Platforms**
+- On macOS, full screen is a native space.
+- On phones and TV, playback is always full screen.
+
+### 6.7.2 Controls
+
+**Control bar**
+- A 48 px row of controls, in a 112 px zone over a black 40 % gradient.
+- Appears when the pointer moves 15 px.
+- Hides, together with the cursor, after 1 s without movement.
+- Controls, left to right:
+  1. play;
+  2. previous and next episode;
+  3. volume, which opens a 96 px slider on hover;
+  4. time;
+  5. a spacer;
+  6. stream info;
+  7. Watch Together chat;
+  8. settings;
+  9. versions;
+  10. subtitles;
+  11. audio;
+  12. Play on: Link devices, and AirPlay on Apple platforms;
+  13. picture in picture;
+  14. full screen.
+- Icons are 30 px; when an icon changes, the new one slides up 10 px in 150 ms.
+
+**Seek bar**
+- One segment per chapter, 3 px apart, 4 px tall (8 px on hover).
+- Layers:
+
+  | Layer | Colour |
+  |---|---|
+  | played | white |
+  | hover target | white at 30 % |
+  | buffered | white at 10 % |
+  | track | white at 20 % |
+
+- Hovering shows a 200 px preview from the thumbnailer.
+- When the file has no chapters, server markers (intro, credits, recap) become chapters.
+
+**Overlays**
+- **Top left:** the series title (white at 50 %) above the episode (white, bold).
+- **Skip buttons:** Seanime's, 112 px above the bottom, labelled from the markers: "Skip intro",
+  "Skip recap", "Skip credits".
+- **Centre:** a play and pause flash.
+- **Feedback toasts:** black at 60 %, 8 px radius.
+
+**Up next** (Satra)
+- Appears at the credits marker, or 30 s before the end.
+- The next episode shows as the overlay episode card at the bottom right: 300 px wide, 400 px from
+  1280 px.
+- A 10 s countdown, with "Play now" and "Cancel".
+- The next episode has already been resolved at 80 % ([6.9](#69-satras-own-concepts-inside-the-seanime-frame)).
+
+**Menus**
+- Black at 85 %, 12 px radius, 12 px padding, 320 px wide.
+- Rows are 40 px, with an 8 px radius and white at 10 % on hover.
+- Settings add:
+  - speed;
+  - subtitle style and delay;
+  - audio delay;
+  - video adjustments;
+  - "Play from…", listing the title's sources.
+
+### 6.7.3 Special playback
+
+- **Watch Together:** the chat panel of [6.6.16](#6616-satra-link-profiles-and-first-run), plus a
+  participants strip at the top right while a party runs.
+- **Live TV:**
+  - the seek bar spans the current programme, with a marker at the live edge;
+  - a red-400 "Live" badge jumps back to live.
+
+### 6.7.4 Per-platform input
+
+**Touch**
+- A tap toggles the controls; they hide again after 3 s.
+- A horizontal swipe seeks, as in Seanime.
+- A pinch switches between fitting and filling the screen.
+
+**TV**
+- Controls hide after 4 s.
+- D-pad and remote keys:
+
+  | Key | Action |
+  |---|---|
+  | Select | Play and pause |
+  | Left / Right | Seek 10 s; hold to scrub with previews |
+  | Up | Focus the control row |
+  | Down | Open the chapters and episodes strip |
+  | Back | Hide the controls, then stop |
+
+**Apple**
+- The same chrome, in SwiftUI above the video layer ([part 1, section 1.9.1](1-architecture-and-ffi.md#191-apple-swiftui-with-appkit-and-uikit)).
+- System picture in picture and Now Playing.
+
+**Departures.** The touch and TV timings, the TV key map, and Up next are Satra's; everything
+else is Seanime's.
+
+## 6.8 Interaction
+
+### 6.8.1 Keyboard
+
+**Global**
+
+| Keys | Action |
+|---|---|
+| ⌘J on macOS, Ctrl+J elsewhere; Q | Spotlight |
+| S | Spotlight, starting with "/search " |
+| Paste a magnet link outside a text field | Magnet flow |
+| U, Space | With an external player past 70 %: sync progress, play next |
+| Alt+← / Alt+→; on macOS also ⌘[ / ⌘] and ⌘← / ⌘→; mouse back and forward | History back, forward |
+| ← / → in a focused rail | Previous, next position |
+| Ctrl or ⌘ with = / − / 0 | Interface zoom ([6.11](#611-interface-settings)) |
+
+**Player**, Seanime's defaults (`features/video-core/video-core.atoms.ts`):
+
+| Keys | Action |
+|---|---|
+| Space, Enter | Play, pause |
+| ← / → | Seek 2 s |
+| A / D | Seek 30 s (D skips an opening or ending while inside one) |
+| Q / E | Previous, next chapter |
+| ↑ / ↓ | Volume ±5 % |
+| Shift+↑ / Shift+↓ | Volume boost |
+| M | Mute |
+| J / K | Cycle subtitle, audio track |
+| B / N | Previous, next episode |
+| F | Full screen |
+| P | Picture in picture |
+| [ / ] | Speed ±0.1 |
+| I | Screenshot |
+| H | Character strip |
+| Z | Statistics |
+| Home / End | Start, end |
+| 0–9 | Jump to 0–90 % |
+| , / . | Step one frame |
+| Esc | The Esc steps in [6.7.1](#671-containers) |
+
+**Manga reader** (3.1), Seanime's defaults (`app/(main)/manga/_lib/handle-chapter-reader.ts`):
+
+| Keys | Action |
+|---|---|
+| [ / ] | Previous, next chapter |
+| ← / → | Previous, next page |
+| ↑ / ↓ | Scroll 100 px |
+| U | Update progress and go to the next chapter |
+| B | Show or hide the bottom bar |
+| M | Cycle reading mode |
+| D | Cycle direction |
+| F | Cycle page fit |
+| S | Cycle page stretch |
+| Shift+← / Shift+→ | Double-page offset |
+| Ctrl or ⌘ with + / − / 0 | Zoom |
+
+**Rebinding**
+- Every binding can be changed in Settings → App → Keyboard shortcuts.
+- The key router scopes bindings by surface: player, reader, page and global.
+- An inner surface's binding overrides an outer one only while the inner surface is open. Seanime's
+  reader instead removes the palette's S binding when it closes; Satra does not copy that.
+
+**macOS menu bar.** Every global command also appears in the menu bar ([part 1, section 1.9.1](1-architecture-and-ffi.md#191-apple-swiftui-with-appkit-and-uikit)).
+
+### 6.8.2 Pointer and touch
+
+**Hover**
+
+| Hover target | Effect |
+|---|---|
+| Poster card | the card popup (from 1024 px), then its trailer after 1 s |
+| Episode card | sets the Home banner, after 600 ms |
+| Discover hero | pauses rotation, and plays the trailer after 1 s |
+| Rail icon | tilts |
+| Collapsed rail item | tooltip after 50 ms |
+| Button | scales (`press`) |
+
+**Right-click**
+- Opens the `MediaAction` context menu on cards, rows and episodes.
+- Suppressed in the player, as in Seanime.
+
+**Touch**
+- No hover effects.
+- A tap opens an item; a long press opens the context menu.
+- Rails scroll with momentum and snap on release.
+- Player gestures: [6.7.4](#674-per-platform-input).
+
+**Double-click** in the player toggles full screen; the second click must come within 300 ms.
+
+### 6.8.3 Focus
+
+**Keyboard focus**
+
+| Element | Focus style |
+|---|---|
+| Button | a 1 px ring in white at 40 %, with an offset; 2 px with Increase Contrast |
+| Card | a 2 px `brand` ring; the card's popup opens, as on hover |
+
+**TV and gamepad focus**: [6.3.4](#634-tv), handled by `satra-focus`.
+
+**Screen readers** (a departure; Seanime does neither):
+- After navigation, focus moves to the page's first heading.
+- Skip links jump past the rail and the top menu.
+
+### 6.8.4 Transitions and scroll
+
+**Transitions**
+- Pages enter with `spring-page`. The rail, top bar and banners do not move.
+- Tab panels use `tab-panel`: the old panel leaves before the new one enters.
+
+**Scroll position**
+- New pages open at the top.
+- Back restores the previous scroll position and focus. Seanime Denshi restores scroll; Seanime's
+  web build does not.
+
+**Scroll-linked effects**: the banners in [6.5.4](#654-banners) and the title page info box in
+[6.6.4](#664-title-page).
+
+### 6.8.5 Preloading and instant play
+
+**Warming title data**
+- **Seanime's rule:**
+  - fetch a title's data after 350 ms of hover, or 100 ms in its faster mode;
+  - a budget of 10 requests, refilling every 6 s;
+  - at most 24 requests queued;
+  - data counts as stale after 10 s.
+- **In Satra**, a cached title opens in the next frame from the local store
+  ([part 1, section 1.10](1-architecture-and-ffi.md#110-performance-budgets)). Warming fetches only
+  what the store lacks, under Seanime's budget, to respect AniList's rate limit.
+
+**Instant play** (a separate rule): 160 ms of hover or focus on a playable card pre-resolves its
+default source ([6.9](#69-satras-own-concepts-inside-the-seanime-frame)).
+
+**Images**
+1. A gradient placeholder.
+2. The image fades in and scales from 0.95 over 200 ms.
+3. It is decoded at display size, off the main thread.
+
+## 6.9 Satra's own concepts inside the Seanime frame
+
+The UX concepts from the original blueprint keep their substance and take Seanime's form:
+
+1. **One title, every source.** Seanime's entry page already gathers library files, torrent
+   search, debrid and online streaming for one anime. Satra adds server copies and Satra Link
+   devices to the same page, in its Library view tab: each episode row carries a badge per copy,
+   Play picks the best source by policy, and "Play from…" opens the source drawer
+   ([6.6.4](#664-title-page)).
+2. **Today.** Seanime's home shows what you are watching and what airs next. Satra's home keeps
+   that layout and adds server rows (continue watching across servers, next up, recently added)
+   as home items the user can reorder or hide, through Seanime's home customization.
+3. **Instant play.** When a card keeps focus or hover for 160 ms, the core pre-resolves its
+   default source. Nothing visible changes; Play simply starts faster.
+4. **Seamless binge.** Next-episode resolution at 80 %, intro and outro skipping from server
+   markers, Jellyfin media segments and AniSkip, shown with Seanime's skip buttons.
+5. **Spotlight.** Seanime's command palette is the model: one overlay for titles, people,
+   libraries, settings, actions and plugin commands.
+6. **Match Inbox.** Seanime's unmatched-files and scan-summary pages are the model; Satra adds
+   the reason for each guess and one-key accept or fix.
+7. **Hover previews.** Continue-watching cards show preview frames on hover on every desktop.
+8. **Calm by default.** Banner trailers, autoplay and ambient artwork follow Seanime's settings
+   and are easy to turn off; spoiler-safe mode blurs unwatched episode images and hides titles.
+
+## 6.10 Fidelity and verification
+
+Matching another product's feel needs references, not adjectives.
+
+- **Reference captures.** Seanime 3.10.5 is run locally with a test AniList account and a
+  fixture library. Every page in [6.6](#66-pages) that has a Seanime counterpart is captured at
+  1280×800, 1920×1080 and 390×844, in its default theme, and stored under `design/reference/`
+  with the Seanime version. Satra's own pages (Libraries, Live TV, Music, Downloads, profiles)
+  have no reference page; they are reviewed against the reference captures of the components
+  they are built from ([6.5.17](#6517-components-satra-adds)).
+- **Side-by-side review.** Each Satra page is captured with the same data at the same sizes and
+  reviewed against its reference on layout (positions and sizes within 2 px at 1×), tokens
+  (exact colours, type sizes, radii), motion (timings and curves from [6.8](#68-interaction)) and
+  behaviour (hover, focus, scroll). Differences are either fixed or recorded as a departure with
+  its reason.
+- **Screenshot tests.** Slint renders headlessly with its software renderer in CI; SwiftUI views
+  are snapshot-tested. Both compare against approved Satra captures, so a regression is caught
+  after the first review.
+- **Token parity.** The tokens in [6.4](#64-visual-language) live in one generated module per
+  frontend (`satra-slint` design-system globals and `SatraUI` constants) produced from one source
+  file, so Slint and SwiftUI cannot drift.
+- **Upstream changes.** When Seanime's interface changes in a way worth following, the reference
+  captures are refreshed and the review repeated for the affected pages; Satra does not track
+  Seanime release by release.
+
+## 6.11 Interface settings
+
+Seanime's User Interface tab and its defaults carry over. Settings are per profile and stored in
+the core. `ProfileSettings` stores interface and home layout together. It checks banner
+opacity and interface zoom ranges before saving. The top-nav setting preserves a per-profile
+override and defaults to hidden on TV and visible elsewhere.
+
+### 6.11.1 Seanime's settings
+
+**Theme**
+- **Default:** background `#070707`, accent `#6152df`.
+- **Satra:** a preset ([6.11.4](#6114-presets)), or Custom with background and accent pickers.
+  The preview and the saved theme use the same formula ([6.4.2](#642-themes)).
+
+**Sorting**
+
+| Setting | Default | Satra |
+|---|---|---|
+| Continue watching sorting | Air date, newest first | adds "Last watched" |
+| Anime library sorting | Title | |
+| Manga library sorting | Title | |
+
+**Banners**
+
+| Setting | Default | Options or Satra changes |
+|---|---|---|
+| Home screen banner type | Dynamic | Custom, None |
+| Background image | none | a file picker instead of a path |
+| Background image opacity | 10 % | |
+| Banner image | none | a file picker instead of a path |
+| Banner position | centre | |
+| Banner opacity | 100 % | |
+| Title page banner | Default | Blur when unavailable, Dim if unavailable, Hide if unavailable, Dim, Blur, Hide |
+| Title page banner size | Large | Smaller |
+
+**Tweaks**
+
+| Setting | Default | Satra |
+|---|---|---|
+| Remove genre selector | off | |
+| Enable blurring effects | off | uses pre-blurred artwork |
+| Title page blurred background | off | |
+| Anime card unwatched count | off | |
+| Manga card unread count | on | |
+| Card glassy background | off | |
+| Episode cards: legacy layout | off | |
+| Episode items: hide summary | off | |
+| Episode items: hide file name | off | |
+| Disable carousel auto-scroll | off | |
+| Smaller carousel episode cards | off | |
+
+**Navigation**
+
+| Setting | Default | Satra |
+|---|---|---|
+| Expand sidebar on hover | off | |
+| Disable sidebar transparency | off | |
+| Hide top navbar | off | on for TV |
+| Unpinned menu items | none | Satra's items can be unpinned too |
+| Navigation preloading | Intent | the other options are Disabled, Faster intent and Viewport; it drives [6.8.5](#685-preloading-and-instant-play) |
+
+**App tab**
+
+| Setting | Default |
+|---|---|
+| Hide spoilers | off; its sub-options (thumbnails, titles, descriptions) on |
+| Skip next episode (a spoiler sub-option) | off |
+| Hide audience score | off |
+| Adult content | off |
+| Blur adult content | off |
+| Disable card trailers | off |
+
+### 6.11.2 Satra's additions
+
+| Setting | Default |
+|---|---|
+| Reduce motion ([6.4.7](#647-motion)) | follows the system |
+| Interface zoom on desktop: 80–150 %, Ctrl or ⌘ with = / − / 0 | 100 % |
+| Text size on phones and TV ([6.4.4](#644-typography)) | follows the system |
+| Trailers on TV | off |
+| Hero rotation | on |
+
+Interface zoom replaces the browser zoom that Seanime users rely on.
+
+### 6.11.3 What is dropped
+
+- **Custom CSS** and **Mobile custom CSS.** Satra has no CSS, and the theme and layout settings
+  cover what these are mostly used for.
+- **Seanime's stored settings that have no effect:** `animeEntryScreenLayout`,
+  `sidebarBackgroundColor` and the custom background blur.
+
+### 6.11.4 Presets
+
+Each preset is a background and accent pair.
+
+**Seanime's eight**, with Seanime's own preset renamed Default:
+
+| Preset | Background | Accent |
+|---|---|---|
+| Default | `#070707` | `#6152df` |
+| Midnight | `#000000` | `#5649bb` |
+| Deep purple | `#0a050d` | `#8659c9` |
+| Desert flower | `#090e11` | `#c08b57` |
+| Pink | `#0f060c` | `#bb5889` |
+| Sun | `#0b0803` | `#c17e21` |
+| JJK | `#0c0d10` | `#8c1d1d` |
+| Rainforest | `#050d0c` | `#1d975a` |
+
+**Satra 2's dark palettes:**
+
+| Preset | Background | Accent |
+|---|---|---|
+| Mono (Satra 2's Dark) | `#000000` | `#f3f4f7` |
+| OLED | `#000000` | `#ededed` |
+| Ember | `#14110f` | `#ff7e57` |
+| Glacier | `#0e1319` | `#7cc4ff` |
+| Forest | `#0e1411` | `#6bd6a0` |
+| Plum | `#151118` | `#e29bf0` |
+
+**Migration from Satra 2**
+- A custom Satra 2 palette becomes Custom, keeping its `bg` and `accent`.
+- Light, Paper and custom palettes with a light background have no scheme yet (decision D16).
+  Their users start on Default. The original palette is kept in the profile's settings, so that a
+  later light scheme can restore it.
+
+## 6.12 Decisions
+
+| # | Decision | Recommendation | Alternatives |
+|---|---|---|---|
+| D14 | Shell on Apple platforms | **Decided:** Seanime's layout on every form factor except phones. macOS, iPadOS and tvOS use the rail; iPhone uses the bottom bar of D15 ([6.3](#63-shell-per-form-factor)) | Native chrome on iPhone and Apple TV with Seanime styling inside; native chrome everywhere |
+| D15 | Phone navigation | **Decided:** a bottom bar on phones: Home, Libraries (or Schedule), My lists, Discover and More, with More opening Seanime's drawer. The native tab bar on iPhone; drawn in Slint on Android ([6.3.3](#633-phone)) | Seanime's own layout below 1024 px: an 80 px top bar with a hamburger that opens the left drawer |
+| D16 | Themes | **Decided:** dark only for now, without hard-coding it. The scheme is a theme parameter and components use semantic tokens, so a light scheme can be added later ([6.4.2](#642-themes)) | Ship a light scheme in 3.0; hard-code dark |
+| D17 | Trailers without a web view | **Decided:** never YouTube's embedded player. <ul><li>Server trailers first.</li><li>YouTube trailers come from a resolver script that Satra maintains. It runs on the extension runtime (Boa) and updates through the marketplace without an app release.</li><li>Banner and card previews play muted in one low-resolution mpv instance shared by every banner and popup. The Trailer button plays in Satra's own player.</li><li>If resolution fails, the artwork stays still and "Open on YouTube" is offered as an explicit link to the browser.</li><li>The resolver is off in store builds (D13).</li></ul> | <ul><li>`rustypipe`: GPL-3.0, but it links QuickJS, a C library.</li><li>Server trailers only.</li><li>YouTube's embedded player.</li></ul> |
+
+## 6.13 The Slint frontend as built
+
+`crates/satra-slint` is the Linux desktop shell of [6.3.1](#631-desktop) on top of the `satra-app`
+facade. It builds Home, Libraries, a library page, Discover, the title page, the player and
+sign-in. The other rail entries (Live TV, Music, Schedule, Lists, Search, Refresh, Extensions,
+Downloads and Settings) show a toast that names the missing page.
+
+### 6.13.1 Router and back stack
+
+- **Pages.** A satra-app `Route` maps to a Slint page through `Page::from_route`. Home merges
+  hubs from connected servers. Libraries enumerates the available shelves, and each library and
+  title route preserves its server identity. Remote browse and playback calls run off the UI
+  thread and return through the Slint event loop. Leaving or replacing a pending transition
+  cancels its UI task, and a late response is discarded. `Route::Play` resolves through
+  `App::prepare_play_link`. Routes for pages outside this build show a toast and keep the
+  current page.
+- **Controllers.** Each page except Discover has one controller (`pages::Controller`) that owns
+  its models, its `satra-focus` graph and its subscriptions. The router drops the previous
+  controller when it shows a page, which cancels that page's view subscriptions.
+- **History.** `History<Saved>` is a back stack with forward entries. Leaving a page, forward or
+  back, records its scroll offset and focused item, and returning restores both, as
+  [6.8.4](#684-transitions-and-scroll) requires. Escape (Back on a remote) asks the page first
+  (close a menu, leave fullscreen, step back inside sign-in) and pops the stack only if the page
+  does not consume it. Alt+Left and Alt+Right move through history from any page.
+- **Deferred navigation.** Pages request navigation through `Context::open` and
+  `Context::back`. These run on a zero-delay timer, so a controller is never replaced inside one of
+  its own callbacks.
+- **Discover** is the spike's AniList page. It keeps its own shell (`shell.rs`) and focus graph,
+  and the router delegates keys to it while it is active. AniList cards do not open title pages
+  yet: the catalog facade does not serve AniList titles.
+
+### 6.13.2 Focus
+
+Every page builds its graph through `focus::PageFocus`: the rail and top-menu sections are shared
+chrome, and the page adds content rows (rails, a grid with its column count, tabs, chips, action
+rows). The first arrow key reveals focus without moving it, as in
+[6.8.3](#683-focus). Arrows then move through the graph, with per-row memory. Left from the first
+item reaches the rail, and Up from the first row reaches the top menu. A text field (library
+search, sign-in fields) claims the keyboard while it has focus; arrows leave it only at its row
+boundary. The player builds a bare graph over its controls row and its open menu, with no chrome.
+
+### 6.13.3 Models and artwork
+
+- **DiffModel.** Every collection on screen is a `DiffModel` bound to a satra-app view (part 1,
+  section 1.8.5). Home rails, the library grid and the title page's episode list therefore update
+  row by row. Pages observe the row changes and rebuild their focus rows only when the structure
+  changes.
+- **Artwork store.** Server artwork uses `App::artwork` and the profile-scoped satra-images
+  disk cache. Offline and Discover artwork use the loader's HTTP client and cache.
+  `artwork_store.rs` limits concurrent requests to eight and keeps decoded images in a
+  384 MiB LRU. A server artwork key identifies the server, path and slot type. When a request
+  finishes, only rows that use its key receive an image update.
+
+### 6.13.4 Library grid virtualization
+
+- **Windowing.** The library page is a `VirtualGrid` with Seanime's breakpoints from
+  [6.5.7](#657-grids) (2 to 8 columns, 16 px gaps). It instantiates a fixed pool of card slots,
+  the rows in view plus two, and recycles them by index as the page scrolls. It reports the first
+  and last items of that pool (`window-changed`) whenever they change.
+- **Viewport.** The controller passes those to `CollectionView::set_viewport`. It calls
+  `load_more` itself as soon as its fetch window (the visible rows plus two) reaches the loaded
+  end. The section header reads `CollectionView::total_count()` directly. A request failure
+  leaves the loaded cards in place and the next viewport update can retry the failed page.
+  Server libraries offer catalog order, title and newest sort. The offline catalog also
+  offers name search and score sort.
+- **Artwork.** Posters in the fetch window are requested. Images more than four rows outside the
+  window are released, so memory stays bounded however far the grid is scrolled.
+- **Measured.** On the synthetic 1,000-title collection, scrolling at a constant 3,000 px/s
+  through 36,000 px took per-frame work (events, timers, layout, model updates and a full
+  software render) of median 6.4 ms and maximum 8.3 ms at 1440×900, and median 9.2 ms and
+  maximum 12.6 ms at 1920×1080. No frame went over the 16.7 ms budget, and no artwork request was
+  still pending at the end. The GPU renderer only lowers the render share.
+
+### 6.13.5 Title page
+
+The title page follows [6.6.4](#664-title-page):
+
+- a custom banner with its gradients behind a cover sized by breakpoint (150, 200 and 270 px);
+- the title, metadata and progress ("3/12");
+- the play button labelled with the next episode;
+- action buttons from `App::actions`, including their disabled reasons;
+- season and tab segments;
+- an "Up next" row of the next four unwatched episodes;
+- the episode grid (1 to 4 columns by breakpoint), with watched episodes dimmed.
+
+Actions run through `App::perform` and update the page in place. Season selection binds the
+corresponding episode view, and each episode retains its server item key. Play resolves that
+item or the movie through the media facade. Continue Watching uses the same path and resumes
+from the server bookmark. Offline titles open the clip supplied with `--clip` or `--play`.
+
+
+### 6.13.6 Player
+
+- **Presenter.** One `PlayerHost` lives for the life of the window. A window takes one rendering
+  notifier and presenter frame hooks cannot be removed, so the host attaches the satra-present
+  OpenGL underlay once, the first time the player opens. Its single frame hook drives whichever
+  player page is current. Outside the player the underlay is hidden
+  (`GlUnderlayPresenter::set_visible(false)`), so a stale frame never shows behind other pages.
+- **Window.** The window background switches to the `Overlay.dark` token on the player page.
+- **Chrome.** The chrome follows [6.7.2](#672-controls):
+  - back, the series and episode title;
+  - play and pause, previous and next, volume, and the time;
+  - subtitle and audio menus listing the session's tracks, with codec and channels;
+  - fullscreen;
+  - a seek bar split at the marker segments (intro, credits), with a buffered range and
+    local-file thumbnail previews from the satra-player thumbnailer while scrubbing.
+- **Behaviour.** The chrome hides after one second without input, and moving the pointer 15 px
+  reveals it. Keys go through the satra-player keymap while no menu is open and focus is hidden;
+  otherwise arrows move focus through the controls.
+- **Server media.** The player uses the selected delivery method, source, start time, tracks
+  and markers returned by `App::prepare_playback`. For remote media mpv gets opaque loopback
+  URLs. A per-playback relay forwards ranges and supplies the facade's request headers only
+  after checking the server scope. It validates each redirect and rewrites HLS segments, keys
+  and child playlists to loopback URLs. Subtitle requests take the same path. The frontend
+  passes the whole-title position to a serial reporter, including the offset of the current
+  part. Start, pause, resume, seek and stop are immediate. Steady reports run every ten seconds.
+  EOF or stopping at 90 percent completes the item, with backend-specific watch handling.
+- **Command line.** `--play PATH` opens a local file straight into the player.
+- **Measured.** A 60 s 1080p 23.976 fps H.264 test clip played in the real window on KDE Wayland
+  (Radeon RX 9070 XT, VA-API copy decoding): 462 of 462 expected frames presented, with no output,
+  decoder or delayed drops, and a slowest interface render of 21.4 ms. The Phase 1 Linux
+  dev build presented all 270 expected frames of a 720p24 local fixture after warm-up.
+  VA-API copy decoding reported zero output, decoder or delayed drops. The compositor stops
+  sending frame callbacks while the session is locked, so measurements need an unlocked session.
+
+### 6.13.7 Sign-in
+
+- **Flows.** The sign-in page runs the satra-app account flows:
+  - a Plex PIN shown with its link, polled every 2 s; the first owned server is selected, or the
+    first shared one when the account owns none;
+  - Jellyfin or Emby by address, username and password;
+  - Jellyfin Quick Connect, showing the code while it is polled.
+- **Validation.** An address must start with `http://` or `https://` and is rejected before any
+  request otherwise.
+- **Accounts store.** Slint opens one `App` at
+  `$XDG_DATA_HOME/satra-next/interface/accounts.redb`, defaulting to
+  `~/.local/share/satra-next/interface/accounts.redb`. Tokens stay in the desktop keyring
+  through `DesktopSecretStore`. Startup restores servers for the active profile, and a first
+  launch goes to sign-in. Success opens the connected Home page. `--offline` and ordinary
+  screenshots use a temporary profile database and an in-memory secret store.
+
+
+### 6.13.8 Tokens
+
+Colours come from the generated `Theme`, `Tokens`, `Hues` and `Overlay` globals. `Overlay` (light
+white, dark black and the `#0c0c0c` fade) carries the player and modal scrims; satra-theme
+generates it for Slint only so far.
+
+### 6.13.9 Screenshot mode and benchmarks
+
+- **Headless capture.** `satra-slint --screenshot PATH --size WxH --route ROUTE [--keys
+  down,right,enter,...] [--clip PATH]` renders headlessly with the software renderer on a fake
+  clock.
+  - **Routes:** `home`, `libraries`, `library[:id]`, `discover`, `title[:index]`, `player` and
+    `sign-in`.
+  - **Readiness:** the capture renders every frame and waits until artwork and the player's
+    still frame are ready.
+  - **Keys** are sent with 400 ms gaps, so focus states and menus can be captured.
+  - **Loopback regression.** The Slint integration test replays a Jellyfin password login,
+    Home, library paging and artwork, title playback and the reported timeline against a
+    loopback server. Set `SATRA_SKELETON_SCREENSHOTS` to an output directory to capture
+    its Home, Library, Title and Player at 1440 × 900. The fixture generates a test clip
+    with FFmpeg during the run.
+  - **Player page:** the capture shows a still decoded by the thumbnailer instead of live video.
+- **Scroll benchmark.** `--scroll-bench SECONDS` on a library route scrolls the grid at
+  3,000 px/s.
+  - **In the real window,** it reports frame intervals and render times from the rendering
+    notifier. The Phase 1 dev build rendered 319 frames over 12 seconds at 1920 × 1080.
+    The median interval was 36.84 ms and seven intervals exceeded 1.5 times the median.
+  - **With `--screenshot`,** it reports per-frame work under the software renderer and captures
+    the final position.

@@ -1,0 +1,129 @@
+id = "seanime.animetosho-new"
+name = "AnimeTosho (NEW)"
+version = "2.5.3"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Faddix, Island"]
+
+[permissions.network]
+domains = ["feed.animetosho.net"]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "jsonURL"
+label = "Feed URL"
+type = "text"
+default = "https://feed.animetosho.net/feed/json"
+
+[[config]]
+key = "fallbackJsonURL"
+label = "Fallback feed URL (optional)"
+type = "text"
+
+[[config]]
+key = "maxPages"
+label = "Max pages to fetch"
+type = "text"
+default = "3"
+
+[[config]]
+key = "searchOrder"
+label = "Search fetch order"
+type = "select"
+default = "size-d"
+
+[[config.options]]
+value = "size-a"
+label = "Size (smallest first)"
+
+[[config.options]]
+value = "size-d"
+label = "Size (largest first)"
+
+[[config.options]]
+value = "date-a"
+label = "Date (oldest first)"
+
+[[config.options]]
+value = "date-d"
+label = "Date (newest first)"
+
+[[config]]
+key = "batchSearchOrder"
+label = "Batch fetch order"
+type = "select"
+default = "size-d"
+
+[[config.options]]
+value = "size-a"
+label = "Size (smallest first)"
+
+[[config.options]]
+value = "size-d"
+label = "Size (largest first)"
+
+[[config.options]]
+value = "date-a"
+label = "Date (oldest first)"
+
+[[config.options]]
+value = "date-d"
+label = "Date (newest first)"
+
+[[config]]
+key = "singleEpisodeSearchOrder"
+label = "Single episode fetch order"
+type = "select"
+default = "size-d"
+
+[[config.options]]
+value = "size-a"
+label = "Size (smallest first)"
+
+[[config.options]]
+value = "size-d"
+label = "Size (largest first)"
+
+[[config.options]]
+value = "date-a"
+label = "Date (oldest first)"
+
+[[config.options]]
+value = "date-d"
+label = "Date (newest first)"
+
+[[config]]
+key = "latestTorrentsOrder"
+label = "Latest torrents fetch order"
+type = "select"
+default = "date-d"
+
+[[config.options]]
+value = "size-a"
+label = "Size (smallest first)"
+
+[[config.options]]
+value = "size-d"
+label = "Size (largest first)"
+
+[[config.options]]
+value = "date-a"
+label = "Date (oldest first)"
+
+[[config.options]]
+value = "date-d"
+label = "Date (newest first)"
+
+[compat.seanime]
+id = "animetosho-new"
+version = "2.5.3"
+manifest = "https://raw.githubusercontent.com/faddix/seanime-animetosho-new/main/animetosho-new.json"
+payload = "https://raw.githubusercontent.com/faddix/seanime-animetosho-new/main/animetosho-new.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "352ae9a3693c159f082d22f39c2b86bf9fd31e85af20bb18b26fe2fc1f6b6866"

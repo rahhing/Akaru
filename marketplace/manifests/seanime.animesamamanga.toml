@@ -1,0 +1,27 @@
+id = "seanime.animesamamanga"
+name = "AnimeSama (Manga)"
+version = "2.2.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["fr"]
+authors = ["pal & Rafou376"]
+
+[permissions.network]
+domains = [
+    "anime-sama.to",
+    "raw.githubusercontent.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animesamamanga"
+version = "2.2.0"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/animesama/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/animesama/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "b7777f79460e38549a76de52911b6bd05dc4e05df797bc96de6a0b88e2164d34"

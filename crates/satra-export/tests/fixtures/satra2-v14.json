@@ -1,0 +1,47 @@
+{
+  "formatVersion": 1,
+  "sourceSchema": 14,
+  "data": {
+    "profiles": [
+      {
+        "id": "fixture-local",
+        "displayName": "Local",
+        "createdAt": 1715000000000,
+        "config": {
+          "kind": "local",
+          "hasLocalPin": true
+        }
+      }
+    ],
+    "downloads": [
+      {
+        "id": 14,
+        "serverId": "server-fixture",
+        "ratingKey": "80",
+        "globalKey": "server-fixture:80",
+        "type": "episode",
+        "parentRatingKey": "8",
+        "grandparentRatingKey": "4",
+        "status": 3,
+        "progress": 100,
+        "totalBytes": 2048,
+        "downloadedBytes": 2048,
+        "videoFilePath": "TV Shows/Fixture/Fixture S01E01 [e0e57311].mp4",
+        "downloadedAt": 1715000000000,
+        "mediaIndex": 1,
+        "mediaSourceId": "source-1"
+      }
+    ],
+    "offlineProgressQueue": [
+      {
+        "id": 1,
+        "serverId": "server-fixture",
+        "ratingKey": "80",
+        "globalKey": "server-fixture:80",
+        "actionType": "watched",
+        "createdAt": 1715000000000,
+        "updatedAt": 1715000000000
+      }
+    ]
+  }
+}

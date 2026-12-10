@@ -1,0 +1,25 @@
+id = "seanime.westmanga"
+name = "WestManga"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["id"]
+authors = ["Rafou376"]
+homepage = "https://v1.westmanga.my"
+
+[permissions.network]
+domains = ["v1.westmanga.my"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "westmanga"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/rafou376/seanime-pl/main/src/manga/westmanga/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "20876ad455c6bad63a35a9a87758ce39c4861c44fd79462b1342fbc78dc430c3"

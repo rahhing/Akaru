@@ -1,0 +1,30 @@
+id = "seanime.megaplay"
+name = "Megaplay"
+version = "1.0.1"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Pal"]
+homepage = "https://megaplay.buzz/"
+
+[permissions.network]
+domains = [
+    "anilist.co",
+    "enc-dec.app",
+    "graphql.anilist.co",
+    "megaplay.buzz"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "megaplay"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/megaplay/manifest.json"
+payload = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/megaplay/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "5ed155ed04a73ac802e5c4d5b2df04a656aa0e701a0becc457c6b0363e1fba31"

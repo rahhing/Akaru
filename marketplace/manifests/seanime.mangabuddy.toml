@@ -1,0 +1,27 @@
+id = "seanime.mangabuddy"
+name = "MangaBuddy"
+version = "2.4.2"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "api.mangak.io",
+    "mangak.io"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangabuddy"
+version = "2.4.2"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/mangabuddy/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/mangabuddy/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "dc27171769b9c47e6bc4da07704c33fc4aaa16d1d11045b4575c9d2548496d97"

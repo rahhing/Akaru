@@ -1,0 +1,33 @@
+id = "seanime.olympusscanlation"
+name = "Olympus Scanlation"
+version = "1.2.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["branrgx"]
+
+[permissions.network]
+domains = [
+    "olympusbiblioteca.com",
+    "panel.olympusbiblioteca.com"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "webUrl"
+label = "Web url"
+type = "text"
+default = "https://olympusxyz.com"
+
+[compat.seanime]
+id = "olympusscanlation"
+version = "1.2.1"
+manifest = "https://raw.githubusercontent.com/branrgx/seanime-extensions/master/src/OlympusScanlation/manifest.json"
+payload = "https://raw.githubusercontent.com/branrgx/seanime-extensions/master/src/OlympusScanlation/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "56a300e12fdb7f2de5e083348c1ab61215af24c0e7581db080742b990ed1af8f"

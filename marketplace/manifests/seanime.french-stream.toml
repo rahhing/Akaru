@@ -1,0 +1,25 @@
+id = "seanime.french-stream"
+name = "French Stream"
+version = "1.2.5"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["fr"]
+authors = ["Rafou376"]
+homepage = "https://french-stream.net"
+
+[permissions.network]
+domains = ["french-stream.net"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "french-stream"
+version = "1.2.5"
+manifest = "https://raw.githubusercontent.com/rafou376/seanime-pl/main/src/onlinestream/french-stream/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "260a2b27d81784645b15900cc64eb708b1ca2d23a02df01b6a996710d05978ff"

@@ -1,0 +1,17 @@
+[
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"method":"GET","path":"/library/sections","response":{"MediaContainer":{"Directory":[{"key":"1","title":"Movies","type":"movie"}]}}},
+  {"method":"GET","path":"/library/sections/1/categories","response":{"MediaContainer":{"Directory":[{"key":"/library/sections/1/all?genre=123","title":"Adventure"}]}}},
+  {"method":"GET","path":"/library/sections/1/all","query":{"genre":"123","X-Plex-Container-Start":"0","X-Plex-Container-Size":"50"},"response":{"MediaContainer":{"totalSize":70,"Metadata":[{"ratingKey":"42","title":"Fixture Movie","type":"movie"}]}}},
+  {"method":"GET","path":"/library/sections/1/all","query":{"genre":"123","X-Plex-Container-Start":"50","X-Plex-Container-Size":"50"},"response":{"MediaContainer":{"totalSize":70,"Metadata":[{"ratingKey":"43","title":"Fixture Sequel","type":"movie"}]}}},
+  {"method":"GET","path":"/library/sections/1/folder","query":{"includeCollections":"0"},"response":{"MediaContainer":{"Directory":[{"key":"/library/sections/1/folder?parent=42&X-Plex-Token=test-token","title":"Folder"}]}}},
+  {"method":"GET","path":"/library/sections/1/folder","query":{"parent":"42"},"query_absent":["X-Plex-Token"],"status":500},
+  {"method":"GET","path":"/library/search","query":{"query":"Sample","searchTypes":"people"},"response":{"MediaContainer":{"SearchResult":[{"Directory":{"id":3,"tag":"Sample Actor","type":"tag","tagType":6}},{"Directory":{"id":3,"tag":"Sample Actor","type":"tag","tagType":6}},{"Directory":{"id":4,"tag":"Sample Genre","type":"tag","tagType":1}}]}}},
+  {"method":"GET","path":"/hubs/sections/1","query":{"count":"3"},"response":{"MediaContainer":{"Hub":[{"hubIdentifier":"movie.recentlyAdded","title":"Recently Added","Metadata":[{"ratingKey":"42","title":"Fixture Movie","type":"movie"}]}]}}},
+  {"method":"GET","path":"/library/metadata/42","response":{"MediaContainer":{"Metadata":[{"ratingKey":"42","title":"Cached Movie","type":"movie"}]}}},
+  {"method":"GET","path":"/library/metadata/42","drop":true},
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"method":"GET","path":"/library/metadata/42","drop":true},
+  {"method":"GET","path":"/library/metadata/42","status":404},
+  {"method":"GET","path":"/library/metadata/42","raw":"invalid-json"}
+]

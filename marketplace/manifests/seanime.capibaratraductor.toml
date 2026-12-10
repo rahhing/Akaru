@@ -1,0 +1,24 @@
+id = "seanime.capibaratraductor"
+name = "CapibaraTraductor"
+version = "1.0.2"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["mohaisreal"]
+
+[permissions.network]
+domains = ["capibaratraductor.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "capibaratraductor"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/mohaisreal/seanime-ext/main/src/CapibaraTraductor/manifest.json"
+payload = "https://raw.githubusercontent.com/mohaisreal/seanime-ext/main/src/CapibaraTraductor/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "f6b50b75cd7f9793bf792a44e1ccde86247d6e524c9695091978cce1deee2dfc"

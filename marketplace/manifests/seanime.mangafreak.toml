@@ -1,0 +1,27 @@
+id = "seanime.mangafreak"
+name = "MangaFreak"
+version = "1.0.3"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "images.weserv.nl",
+    "ww2.mangafreak.me"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangafreak"
+version = "1.0.3"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/mangafreak/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/mangafreak/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "cd548c38cf6fa4d0c0b94951a7170fa49273b09c2f5891350788c5e9a359ab56"

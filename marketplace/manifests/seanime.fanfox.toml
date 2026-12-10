@@ -1,0 +1,24 @@
+id = "seanime.fanfox"
+name = "FanFox"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["m.fanfox.net"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "fanfox"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/fanfox/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/fanfox/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "00a0f1a41debbf91beacc9f6714129ab042eef666b3a1c60aa3b5002ad991af2"

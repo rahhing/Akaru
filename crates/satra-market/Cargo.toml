@@ -1,0 +1,15 @@
+[package]
+name = "satra-market"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+minisign-verify = "0.3.2"
+satra-ext-seanime.workspace = true
+semver = "1.0.28"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml = "1.2.3"

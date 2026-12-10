@@ -1,0 +1,24 @@
+id = "seanime.manhuaplus"
+name = "ManhuaPlus"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["manhuaplus.top"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "manhuaplus"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/manhuaplus/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/manhuaplus/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "bb9863043bd610728da068ac7a0880d818ea49105a34ac0125584ea8009f6c0f"

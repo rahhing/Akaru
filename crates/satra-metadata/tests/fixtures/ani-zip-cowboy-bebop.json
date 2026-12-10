@@ -1,0 +1,57 @@
+{
+  "titles": {
+    "en": "Cowboy Bebop",
+    "ja": "カウボーイビバップ"
+  },
+  "episodes": {
+    "1": {
+      "title": {
+        "ja": "アステロイド・ブルース",
+        "en": "Asteroid Blues",
+        "de": "Der tödliche Deal",
+        "es": "Canción Triste para un Asteroide",
+        "pl": "Asteroidalny blues",
+        "es-CA": "El Blues de l`Asteroide",
+        "hu": "Bolygóközi blues",
+        "x-jat": "Asteroid Blues"
+      },
+      "absoluteEpisodeNumber": 2,
+      "image": "https://artworks.thetvdb.com/banners/episodes/76885/219121.jpg",
+      "airDate": "1998-04-03",
+      "runtime": 25,
+      "anidbEid": 881,
+      "episodeNumber": 1,
+      "seasonNumber": 1,
+      "tvdbId": 219121
+    },
+    "S1": {
+      "title": {
+        "ja": "よせあつめブルース",
+        "en": "Session XX: Mish-Mash Blues",
+        "x-jat": "Yoseatsume Blues"
+      },
+      "airDate": "1998-06-26",
+      "runtime": 26,
+      "anidbEid": 7274,
+      "episodeNumber": 1,
+      "seasonNumber": 0,
+      "tvdbId": 7987639
+    }
+  },
+  "episodeCount": 26,
+  "specialCount": 14,
+  "images": [
+    {
+      "coverType": "Banner",
+      "url": "https://artworks.thetvdb.com/banners/v4/series/76885/banners/688bfe4e8451b.jpg"
+    }
+  ],
+  "mappings": {
+    "anilist_id": 1,
+    "mal_id": 1,
+    "anidb_id": 23,
+    "thetvdb_id": 76885,
+    "themoviedb_id": "30991",
+    "imdb_id": "tt0213338"
+  }
+}

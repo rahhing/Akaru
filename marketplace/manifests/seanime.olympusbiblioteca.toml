@@ -1,0 +1,27 @@
+id = "seanime.olympusbiblioteca"
+name = "Olympus Biblioteca"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["Faddix"]
+
+[permissions.network]
+domains = [
+    "dashboard.olympusbiblioteca.com",
+    "olympusbiblioteca.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "olympusbiblioteca"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/faddix/olympusbiblioteca/main/olympusbiblioteca.json"
+payload = "https://raw.githubusercontent.com/faddix/olympusbiblioteca/main/olympusbiblioteca.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "e28aeb20a099454ca9f733d818572312f114f481446c2459e167ab5d6e6926be"

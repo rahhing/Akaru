@@ -1,0 +1,12 @@
+{
+  "messages": {
+    "library.items": {
+      "one": "${n} item",
+      "other": "${n} items"
+    },
+    "player.progress": "${name}: ${percent}%\nReady"
+  },
+  "comments": {
+    "library.items": "Number of results in this library."
+  }
+}

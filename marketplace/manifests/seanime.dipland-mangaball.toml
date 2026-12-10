@@ -1,0 +1,28 @@
+id = "seanime.dipland-mangaball"
+name = "MangaBall"
+version = "2.0.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["dip-land"]
+homepage = "https://mangaball.net/"
+
+[permissions.network]
+domains = [
+    "api.mangaball.com",
+    "mangaball.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "dipland-mangaball"
+version = "2.0.1"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/mangaball/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/mangaball/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "b0f91837bc9d54634381dc92fdae0ce084dff2689f6ee68f48ced814005749e7"

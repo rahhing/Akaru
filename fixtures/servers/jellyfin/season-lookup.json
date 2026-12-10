@@ -1,0 +1,6 @@
+[
+  {"method":"GET","path":"/System/Info/Public","headers":{"x-emby-token":null},"response":{"Id":"jellyfin-server","ProductName":"Jellyfin Server","Version":"10.11.0"}},
+  {"method":"GET","path":"/Items","query":{"IncludeItemTypes":"Series","SearchTerm":"Fixture Sequel"},"query_absent":["Years","AnyProviderIdEquals"],"response":{"Items":[{"Id":"first","Name":"Fixture Series","Type":"Series","ProviderIds":{"Tvdb":"42"}}]}},
+  {"method":"GET","path":"/Items","query":{"IncludeItemTypes":"Series","SearchTerm":"Fixture Alias"},"query_absent":["Years","AnyProviderIdEquals"],"response":{"Items":[{"Id":"alias","Name":"Fixture Alias","Type":"Series","ProviderIds":{"Tvdb":"42"}}]}},
+  {"method":"GET","path":"/Items","query":{"IncludeItemTypes":"Season","MinIndexNumber":"2","EnableTotalRecordCount":"true"},"response":{"TotalRecordCount":2,"Items":[{"Id":"season1","SeriesId":"first","IndexNumber":3,"Type":"Season"},{"Id":"season2","SeriesId":"alias","IndexNumber":2,"Type":"Season"}]}}
+]

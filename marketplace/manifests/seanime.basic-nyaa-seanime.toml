@@ -1,0 +1,24 @@
+id = "seanime.basic-nyaa-seanime"
+name = "Basic Nyaa"
+version = "1.0.2"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Island"]
+
+[permissions.network]
+domains = ["nyaa.si"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "basic-nyaa-seanime"
+version = "1.0.2"
+manifest = "https://island.clap.ing/api/extensions/anime-torrent-providers/basic-nyaa/basic-nyaa.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "280b437f722f773b380b07453327aea11444f02c0cbc9b99bf33791ecfb703c0"

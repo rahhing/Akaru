@@ -1,0 +1,10 @@
+{
+  "messages": {
+    "library.items": {
+      "one": "${n} pozycja",
+      "few": "${n} pozycje",
+      "many": "${n} pozycji",
+      "other": "${n} pozycji (inne)"
+    }
+  }
+}

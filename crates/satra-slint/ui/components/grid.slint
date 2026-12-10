@@ -1,0 +1,94 @@
+import { Tokens } from "../generated/tokens.slint";
+import { Poster } from "../data.slint";
+import { FocusState } from "../state.slint";
+import { PosterCard, PosterMetrics } from "poster.slint";
+
+export global GridMetrics {
+    out property <length> gap: 16px;
+
+    public pure function columns(width: length) -> int {
+        if width >= 2000px {
+            return 8;
+        }
+        if width >= 1850px {
+            return 7;
+        }
+        if width >= 1750px {
+            return 6;
+        }
+        if width >= 1320px {
+            return 5;
+        }
+        if width >= 1080px {
+            return 4;
+        }
+        if width >= 768px {
+            return 3;
+        }
+        return 2;
+    }
+
+    public pure function card-width(width: length, columns: int) -> length {
+        return (width - (columns - 1) * self.gap) / columns;
+    }
+
+    public pure function pitch(width: length, columns: int) -> length {
+        return PosterMetrics.card-height(self.card-width(width, columns)) + self.gap;
+    }
+}
+
+export component VirtualGrid inherits Rectangle {
+    in property <[Poster]> posters;
+    in property <int> columns: 5;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    in property <int> section-id;
+    in property <int> row-id;
+    out property <length> pitch: GridMetrics.pitch(root.width, root.columns);
+    out property <int> first-row: max(0, floor(root.viewport-top / root.pitch) - 1);
+    out property <int> slots: (ceil(root.viewport-height / root.pitch) + 2) * root.columns;
+    callback open(int);
+    callback window-changed(int, int);
+    callback reveal(length, length);
+
+    property <length> card-width: GridMetrics.card-width(root.width, root.columns);
+    property <int> rows: ceil(root.posters.length / root.columns);
+    property <int> first: root.first-row * root.columns;
+    property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
+
+    height: max(0px, root.rows * root.pitch - GridMetrics.gap);
+
+    changed first => {
+        root.window-changed(root.first, root.first + root.slots - 1);
+    }
+    changed slots => {
+        root.window-changed(root.first, root.first + root.slots - 1);
+    }
+    changed focused-index => {
+        if self.focused-index >= 0 {
+            root.reveal(floor(self.focused-index / root.columns) * root.pitch, PosterMetrics.card-height(root.card-width));
+        }
+    }
+    init => {
+        root.window-changed(root.first, root.first + root.slots - 1);
+    }
+
+    for slot[index] in root.slots: Rectangle {
+        property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
+
+        x: mod(self.item, root.columns) * (root.card-width + GridMetrics.gap);
+        y: floor(self.item / root.columns) * root.pitch;
+        width: root.card-width;
+        height: PosterMetrics.card-height(root.card-width);
+        visible: self.item < root.posters.length;
+
+        PosterCard {
+            width: parent.width;
+            poster: root.posters[parent.item];
+            focused: parent.item == root.focused-index;
+            open(id) => {
+                root.open(id);
+            }
+        }
+    }
+}

@@ -1,0 +1,27 @@
+{
+  "data": {
+    "Viewer": {
+      "id": 41,
+      "name": "fixture-profile",
+      "avatar": null,
+      "bannerImage": null,
+      "mediaListOptions": {
+        "scoreFormat": "POINT_10_DECIMAL",
+        "animeList": {
+          "sectionOrder": ["Watching", "Completed"],
+          "customLists": ["Seasonal", "Favorites"],
+          "advancedScoring": ["Visuals", "Story"],
+          "advancedScoringEnabled": true,
+          "splitCompletedSectionByFormat": false
+        },
+        "mangaList": {
+          "sectionOrder": ["Reading"],
+          "customLists": ["Reading Room"],
+          "advancedScoring": [],
+          "advancedScoringEnabled": false,
+          "splitCompletedSectionByFormat": false
+        }
+      }
+    }
+  }
+}

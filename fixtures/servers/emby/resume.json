@@ -1,0 +1,8 @@
+[
+  {"method":"GET","path":"/System/Info/Public","headers":{"x-emby-token":null},"response":{"Id":"emby-server","Version":"4.9.5","RemoteAddresses":["https://emby.example.com"]}},
+  {"method":"GET","path":"/Users/viewer/Items/Resume","headers":{"x-emby-token":"test-token"},"response":{"Items":[{"Id":"stale","Name":"Finished","Type":"Episode","SeriesId":"stale-series","RunTimeTicks":1000000000,"UserData":{"PlaybackPositionTicks":990000000,"Played":true}},{"Id":"resume","Name":"In progress","Type":"Movie","UserData":{"PlaybackPositionTicks":200000000}},{"Id":"next","Name":"Next episode","Type":"Episode","SeriesId":"series","UserData":{"PlaybackPositionTicks":0}}]}},
+  {"method":"GET","path":"/Items","query":{"SortBy":"DatePlayed"},"response":{"Items":[{"Id":"previous","Name":"Previous episode","SeriesId":"series","Type":"Episode","UserData":{"LastPlayedDate":"2020-01-02T00:00:00Z","Played":true}}]}},
+  {"method":"GET","path":"/Users/viewer/Items/Latest","response":[]},
+  {"method":"POST","path":"/Users/viewer/Items/next/HideFromResume","query":{"Hide":"true"},"status":204},
+  {"method":"POST","path":"/Sessions/Playing/Progress","body":{"ItemId":"next","PlaySessionId":"satra-replay-next","PositionTicks":70000000},"status":204}
+]

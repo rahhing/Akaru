@@ -1,0 +1,5 @@
+[
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"method":"GET","path":"/library/all","query":{"type":"2","guid":"plex://show/test-edition"},"response":{"MediaContainer":{"Metadata":[{"ratingKey":"42","title":"Fixture Series","type":"show","guid":"plex://show/test-edition"},{"ratingKey":"43","title":"Fixture Series (HD)","type":"show","guid":"plex://show/test-edition"}]}}},
+  {"method":"GET","path":"/library/all","query":{"type":"3","show.id":"42,43","season.index":"2"},"response":{"MediaContainer":{"Metadata":[{"ratingKey":"44","parentRatingKey":"43","type":"season","index":"2"}]}}}
+]

@@ -1,0 +1,27 @@
+id = "seanime.animeworld"
+name = "AnimeWorld"
+version = "1.0.3"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["it"]
+authors = ["kRYstall9"]
+
+[permissions.network]
+domains = [
+    "graphql.anilist.co",
+    "www.animeworld.ac"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animeworld"
+version = "1.0.3"
+manifest = "https://raw.githubusercontent.com/kRYstall9/Seanime-streaming-providers/refs/heads/main/src/AnimeWorld/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "8a8d7a01f4d73e4e3ea1f0281677599f578ec98b417c4fdb445c38f64a3a8be4"

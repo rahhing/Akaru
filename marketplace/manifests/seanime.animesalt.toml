@@ -1,0 +1,24 @@
+id = "seanime.animesalt"
+name = "AnimeSalt"
+version = "1.0.3"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["mohaisreal"]
+
+[permissions.network]
+domains = ["animesalt.cx"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animesalt"
+version = "1.0.3"
+manifest = "https://raw.githubusercontent.com/mohaisreal/seanime-ext/main/src/AnimeSalt/manifest.json"
+payload = "https://raw.githubusercontent.com/mohaisreal/seanime-ext/main/src/AnimeSalt/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "c8c15a124dd9c83de50d6f4f5ec13fe192373cd5f24bb444cafa5072266904f7"

@@ -1,0 +1,27 @@
+id = "seanime.animotvslash"
+name = "AnimoTVSlash"
+version = "1.0.0"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "animotvslash.org",
+    "animotvslash.ru"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animotvslash"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/animotvslash/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/animotvslash/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "84749b298b6ca7aca8e4ed24885e43ada150e80e544732a5726afd13d4da9e8a"

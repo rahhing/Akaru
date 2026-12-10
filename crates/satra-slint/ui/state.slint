@@ -1,0 +1,96 @@
+import { Poster } from "data.slint";
+
+export global FocusState {
+    in-out property <bool> visible;
+    in-out property <int> section: -1;
+    in-out property <int> row: -1;
+    in-out property <int> item: -1;
+    in-out property <int> index: -1;
+
+    public pure function is(section: int, row: int, item: int) -> bool {
+        return self.visible && self.section == section && self.row == row && self.item == item;
+    }
+
+    public pure function index-in(section: int, row: int) -> int {
+        return self.visible && self.section == section && self.row == row ? self.index : -1;
+    }
+
+    public pure function row-in(section: int) -> int {
+        return self.visible && self.section == section ? self.row : -1;
+    }
+}
+
+export global Ids {
+    out property <int> rail: 1;
+    out property <int> content: 2;
+    out property <int> top: 3;
+    out property <int> rail-row: 0;
+    out property <int> menu-row: 0;
+    out property <int> tabs-row: 1;
+    out property <int> chips-row: 2;
+    out property <int> trending-row: 3;
+    out property <int> aired-row: 4;
+    out property <int> home: 10;
+    out property <int> libraries: 11;
+    out property <int> library: 12;
+    out property <int> title: 13;
+    out property <int> player: 14;
+    out property <int> sign-in: 15;
+    out property <int> match-inbox: 16;
+    out property <int> home-continue-row: 1;
+    out property <int> home-rail-row: 2;
+    out property <int> home-aired-row: 40;
+    out property <int> libraries-tiles-row: 1;
+    out property <int> library-tabs-row: 1;
+    out property <int> library-sorts-row: 2;
+    out property <int> library-grid-row: 3;
+    out property <int> title-actions-row: 1;
+    out property <int> title-tabs-row: 2;
+    out property <int> title-seasons-row: 3;
+    out property <int> title-up-next-row: 4;
+    out property <int> title-episodes-row: 5;
+    out property <int> player-controls-row: 1;
+    out property <int> player-menu-row: 2;
+    out property <int> sign-in-form-row: 1;
+}
+
+export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists }
+
+export global FieldFocus {
+    in-out property <bool> editing;
+}
+
+export global Toast {
+    in-out property <string> text;
+}
+
+export global HoverCard {
+    in-out property <bool> open;
+    in-out property <bool> closing;
+    in-out property <Poster> poster;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> width;
+    in-out property <length> height;
+    callback load-banner(string);
+
+    public function show(poster: Poster, x: length, y: length, width: length, height: length) {
+        self.poster = poster;
+        self.x = x;
+        self.y = y;
+        self.width = width;
+        self.height = height;
+        self.closing = false;
+        self.open = true;
+        if poster.has-banner && poster.banner.width == 0 {
+            self.load-banner(poster.banner-url);
+        }
+    }
+}
+
+export global Tip {
+    in-out property <bool> open;
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+}

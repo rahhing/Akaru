@@ -1,0 +1,46 @@
+{
+  "data": {
+    "Media": {
+      "id": 87395,
+      "idMal": 70345,
+      "title": {
+        "romaji": "Grand Blue",
+        "english": "Grand Blue Dreaming",
+        "native": "ぐらんぶる",
+        "userPreferred": "Grand Blue"
+      },
+      "type": "MANGA",
+      "format": "MANGA",
+      "status": "RELEASING",
+      "coverImage": {
+        "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx87395-axsA49kSZp72.jpg",
+        "large": "https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx87395-axsA49kSZp72.jpg",
+        "medium": "https://s4.anilist.co/file/anilistcdn/media/manga/cover/small/bx87395-axsA49kSZp72.jpg",
+        "color": "#e4a15d"
+      },
+      "bannerImage": "https://s4.anilist.co/file/anilistcdn/media/manga/banner/87395-oSAhMYznMKAE.jpg",
+      "episodes": null,
+      "duration": null,
+      "chapters": null,
+      "volumes": null,
+      "genres": [
+        "Comedy",
+        "Romance",
+        "Slice of Life",
+        "Sports"
+      ],
+      "season": null,
+      "seasonYear": null,
+      "startDate": {
+        "year": 2014,
+        "month": 4,
+        "day": 7
+      },
+      "weightedScore": 89,
+      "popularity": 69947,
+      "isAdult": false,
+      "isFavourite": false,
+      "nextAiringEpisode": null
+    }
+  }
+}

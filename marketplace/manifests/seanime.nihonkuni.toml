@@ -1,0 +1,25 @@
+id = "seanime.nihonkuni"
+name = "NihonKuni"
+version = "1.0.2"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["ja"]
+authors = ["Rafou376"]
+homepage = "https://nihonkuni.com"
+
+[permissions.network]
+domains = ["nihonkuni.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "nihonkuni"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/rafou376/seanime-pl/main/src/manga/nihonkuni/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "cb805cf23816f9da26dfb69d2222357108307c1b3643c0726e01530e94e0106e"

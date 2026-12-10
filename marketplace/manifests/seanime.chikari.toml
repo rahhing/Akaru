@@ -1,0 +1,24 @@
+id = "seanime.chikari"
+name = "Chikari"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["chikari.moe"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "chikari"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/manga/chikari/manifest.json"
+payload = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/manga/chikari/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "2f72d67139f9a445acdb84fbf643761de1d8d6a084fde348b73354f6a3f84473"

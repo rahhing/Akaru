@@ -1,0 +1,27 @@
+id = "seanime.hentaiworld"
+name = "HentaiWorld"
+version = "1.1.2"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["it"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "graphql.anilist.co",
+    "www.hentaiworld.me"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "hentaiworld"
+version = "1.1.2"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/hentaiworld/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/hentaiworld/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "81b48705da903f087bca75428f5f2cee51c3eb90cca966be17ee941d18e4df36"

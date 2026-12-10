@@ -1,0 +1,24 @@
+id = "seanime.thepiratebay"
+name = "ThePiratebay"
+version = "1.0.2"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["jabifx"]
+
+[permissions.network]
+domains = ["apibay.org"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "thepiratebay"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/dot-fx/seanime-extensions/master/src/TPB/manifest.json"
+payload = "https://raw.githubusercontent.com/dot-fx/seanime-extensions/master/src/TPB/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "8919651cebea8e15bcb3a6ee819a22752bbe3b09d0028e90e5f029c1f2bff334"

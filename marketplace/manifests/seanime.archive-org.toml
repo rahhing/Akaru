@@ -1,0 +1,31 @@
+id = "seanime.archive-org"
+name = "Internet Archive"
+version = "1.0.0"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Lampe332"]
+homepage = "https://github.com/Lampe332/seanime-archive-org"
+
+[permissions.network]
+domains = [
+    "api.ani.zip",
+    "archive.org",
+    "bt1.archive.org",
+    "bt2.archive.org",
+    "graphql.anilist.co"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "archive-org"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Lampe332/seanime-archive-org/main/manifest.json"
+payload = "https://raw.githubusercontent.com/Lampe332/seanime-archive-org/main/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "8bfafe976372ea2e2ce616b2bd7b5f51284378126b29681932045f7b694e759f"

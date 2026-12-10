@@ -1,0 +1,24 @@
+id = "seanime.weebcentral"
+name = "WeebCentral"
+version = "1.0.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Island"]
+
+[permissions.network]
+domains = ["weebcentral.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "weebcentral"
+version = "1.0.1"
+manifest = "https://island.clap.ing/api/extensions/manga-providers/weebcentral/weebcentral.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "b77f2db735a5abe967068e85054930d0ca75bcf990f973edf04aea65daaece62"

@@ -1,0 +1,27 @@
+id = "seanime.webtoons"
+name = "WebToons"
+version = "1.0.0"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["eepyboba"]
+
+[permissions.network]
+domains = [
+    "m.webtoons.com",
+    "www.webtoons.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "webtoons"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/ASleepyDrink/Seanime-Stuff/refs/heads/main/extensions/webtoons.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "e69a7dafd07a28bec8d586edc6f9400a9216582d5ed7caaacfdf10f4d0f3ff01"

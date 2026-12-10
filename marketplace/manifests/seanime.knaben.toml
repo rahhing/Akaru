@@ -1,0 +1,24 @@
+id = "seanime.knaben"
+name = "Knaben"
+version = "1.1.0"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["aor-rex"]
+
+[permissions.network]
+domains = ["knaben.org"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "knaben"
+version = "1.1.0"
+manifest = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/Knaben/manifest.json"
+payload = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/Knaben/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "b5a0e696f51fa0fd53559ab146810d30a038e211432f9c3440f8f403ea1c85c3"

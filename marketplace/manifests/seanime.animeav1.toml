@@ -1,0 +1,29 @@
+id = "seanime.animeav1"
+name = "AnimeAV1"
+version = "1.3.0"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["jabifx & yerasuu"]
+
+[permissions.network]
+domains = [
+    "animeav1.com",
+    "edge1-frankfurt-sprintcdn.owphbf24.com",
+    "player.zilla-networks.com",
+    "www.mp4upload.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animeav1"
+version = "1.3.0"
+manifest = "https://raw.githubusercontent.com/pal-droid/seanime-providers/main/src/anime/AnimeAV1/manifest.json"
+payload = "https://raw.githubusercontent.com/pal-droid/seanime-providers/main/src/anime/AnimeAV1/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "969cec9ff8f244fbb47ddebc5248f7129a7f39f8c8073f535f51919adb765d3b"

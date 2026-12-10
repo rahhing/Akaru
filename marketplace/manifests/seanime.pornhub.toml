@@ -1,0 +1,24 @@
+id = "seanime.pornhub"
+name = "PornHub (18+)"
+version = "1.0.1"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["eepyboba"]
+
+[permissions.network]
+domains = ["www.pornhub.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "pornhub"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/ASleepyDrink/Seanime-Stuff/refs/heads/main/extensions/pornhub.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "98b88768156a8d0f9b3b8b81e27cbe3c179b517a4110257e1742b66338ba5dc8"

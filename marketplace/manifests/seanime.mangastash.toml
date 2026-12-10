@@ -1,0 +1,25 @@
+id = "seanime.mangastash"
+name = "MangaStash"
+version = "1.0.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+homepage = "https://mangastash.org"
+
+[permissions.network]
+domains = ["mangastash.org"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangastash"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/manga/mangastash/manifest.json"
+payload = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/manga/mangastash/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "73fd874fb692fab26b9c3bada621384e77e1d5b35469a6be837ed0d1502df4ad"

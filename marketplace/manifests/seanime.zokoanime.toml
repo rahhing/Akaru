@@ -1,0 +1,28 @@
+id = "seanime.zokoanime"
+name = "ZokoAnime"
+version = "1.0.0"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Pal"]
+homepage = "https://zokoanime.video/"
+
+[permissions.network]
+domains = [
+    "graphql.anilist.co",
+    "zokoanime.video"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "zokoanime"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/zokoanime/manifest.json"
+payload = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/zokoanime/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "093fff976a56c32fed669b84834be847754748c53299f8c49979248dfaac75ce"

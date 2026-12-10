@@ -1,0 +1,27 @@
+id = "seanime.mangaflix-ptbr"
+name = "MangaFlix"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["pt"]
+authors = ["Skrapt"]
+
+[permissions.network]
+domains = [
+    "api.mangaflix.net",
+    "mangaflix.net"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangaflix-ptbr"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/SKRAPT/MangaFlix/refs/heads/main/mangaflix.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "481d5c30fe9bfafc6cedec2fb901290d26670c6bb2387838b3643aa65e99e82e"

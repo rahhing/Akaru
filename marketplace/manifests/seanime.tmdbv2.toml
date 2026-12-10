@@ -1,0 +1,34 @@
+id = "seanime.tmdbv2"
+name = "TMDB V2"
+version = "1.1.6"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["aor-rex"]
+homepage = "https://github.com/aor-rex/seanime-extensions"
+
+[permissions.network]
+domains = [
+    "api.themoviedb.org",
+    "image.tmdb.org",
+    "www.themoviedb.org"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "api-key"
+label = "TMDB API Key"
+type = "text"
+
+[compat.seanime]
+id = "tmdbv2"
+version = "1.1.6"
+manifest = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/TMDB/manifest.json"
+payload = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/TMDB/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "74169ea2c7d4871c60639d0dc826a7ac653223d99089aaab1d9c6146885a86a1"

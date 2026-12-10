@@ -1,0 +1,35 @@
+id = "seanime.Anime-Garden"
+name = "Anime Garden"
+version = "1.0.4"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["zh"]
+authors = ["Elisoar"]
+
+[permissions.network]
+domains = [
+    "api.animes.garden",
+    "api.bangumi.lol",
+    "api.bgm.tv",
+    "github.com"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "baseUrl"
+label = "API 地址"
+type = "text"
+default = "https://api.animes.garden"
+
+[compat.seanime]
+id = "Anime-Garden"
+version = "1.0.4"
+manifest = "https://raw.githubusercontent.com/Elisoar111/seanime-extensions/main/Anime-Garden/manifest.json"
+payload = "https://raw.githubusercontent.com/Elisoar111/seanime-extensions/main/Anime-Garden/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "80bbe4dedf05816eceef4740dc6f01f29a3db8bc23e4ef63cf64cc2c37184116"

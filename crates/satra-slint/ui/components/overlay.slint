@@ -1,0 +1,216 @@
+import { Theme } from "../generated/theme.slint";
+import { Hues, Overlay, Tokens } from "../generated/tokens.slint";
+import { MenuRow } from "../data.slint";
+import { IconButton } from "buttons.slint";
+
+export component Modal inherits Rectangle {
+    in property <string> title;
+    in property <length> panel-width: 512px;
+    in property <bool> closable: true;
+    callback close();
+
+    background: Overlay.dark.with-alpha(0.8);
+
+    TouchArea { }
+
+    property <bool> shown;
+
+    init => {
+        self.shown = true;
+    }
+
+    panel := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: max(24px, (parent.height - self.height) / 2);
+        width: min(root.panel-width, parent.width - 32px);
+        height: body.preferred-height;
+        background: Theme.paper;
+        border-radius: Tokens.radius-xl;
+        border-width: 1px;
+        border-color: Overlay.light.with-alpha(0.05);
+        drop-shadow-blur: 25px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: Overlay.dark.with-alpha(0.25);
+        opacity: root.shown ? 1 : 0;
+        transform-scale: root.shown ? 1 : 0.95;
+
+        animate opacity, transform-scale { duration: Tokens.modal; }
+
+        body := VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+
+            Text {
+                text: root.title;
+                color: Theme.ink;
+                font-size: Tokens.text-xl;
+                font-weight: Tokens.weight-semibold;
+                wrap: word-wrap;
+            }
+
+            @children
+        }
+
+        if root.closable: IconButton {
+            x: parent.width - self.width - 16px;
+            y: 16px;
+            size: Tokens.button-sm;
+            icon: @image-url("../assets/icons/close.svg");
+            clicked => {
+                root.close();
+            }
+        }
+    }
+}
+
+export component Drawer inherits Rectangle {
+    in property <string> title;
+    in property <length> panel-width: 448px;
+    callback close();
+
+    property <bool> shown;
+    property <length> inset: root.width >= 1024px ? 10px : 0px;
+
+    background: Overlay.dark.with-alpha(root.shown ? 0.8 : 0);
+
+    animate background { duration: Tokens.drawer; }
+
+    init => {
+        self.shown = true;
+    }
+
+    TouchArea {
+        clicked => {
+            root.close();
+        }
+    }
+
+    panel := Rectangle {
+        width: min(root.panel-width, root.width - 2 * root.inset);
+        height: root.height - 2 * root.inset;
+        x: root.shown ? root.width - self.width - root.inset : root.width;
+        y: root.inset;
+        background: Theme.paper;
+        border-radius: root.inset > 0 ? Tokens.radius-lg : 0;
+        border-width: 1px;
+        border-color: Overlay.light.with-alpha(0.05);
+        drop-shadow-blur: 25px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: Overlay.dark.with-alpha(0.25);
+        clip: true;
+
+        animate x { duration: Tokens.drawer; easing: ease-out-quint; }
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            alignment: start;
+
+            Text {
+                text: root.title;
+                color: Theme.ink;
+                font-size: Tokens.text-xl;
+                font-weight: Tokens.weight-semibold;
+                wrap: word-wrap;
+            }
+
+            @children
+        }
+
+        IconButton {
+            x: parent.width - self.width - 16px;
+            y: 16px;
+            size: Tokens.button-sm;
+            icon: @image-url("../assets/icons/close.svg");
+            clicked => {
+                root.close();
+            }
+        }
+    }
+}
+
+export component VideoMenu inherits Rectangle {
+    in property <[MenuRow]> rows;
+    in property <int> focused-index: -1;
+    callback picked(int);
+
+    width: 320px;
+    height: list.preferred-height;
+    border-radius: Tokens.radius-lg;
+    background: Overlay.dark.with-alpha(0.85);
+
+    TouchArea { }
+
+    list := VerticalLayout {
+        padding: 12px;
+        spacing: 0;
+
+        for row[index] in root.rows: Rectangle {
+            height: row.heading ? 32px : 40px;
+            border-radius: Tokens.radius;
+            background: !row.heading && (touch.has-hover || index == root.focused-index) ? Overlay.light.with-alpha(0.1) : transparent;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+
+                Text {
+                    text: row.label;
+                    color: row.heading ? Overlay.light.with-alpha(0.5) : Overlay.light;
+                    font-size: row.heading ? Tokens.text-xs : Tokens.text-sm;
+                    font-weight: row.heading || row.selected ? Tokens.weight-semibold : Tokens.weight-regular;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+
+                if row.detail != "": Text {
+                    text: row.detail;
+                    color: Overlay.light.with-alpha(0.5);
+                    font-size: Tokens.text-xs;
+                    vertical-alignment: center;
+                }
+
+                if row.selected: Text {
+                    text: "●";
+                    color: Overlay.light;
+                    font-size: Tokens.text-xs;
+                    vertical-alignment: center;
+                }
+            }
+
+            touch := TouchArea {
+                enabled: !row.heading;
+                mouse-cursor: pointer;
+                clicked => {
+                    root.picked(row.key);
+                }
+            }
+        }
+    }
+}
+
+export component ToastCard inherits Rectangle {
+    in property <string> text;
+
+    width: label.preferred-width + 32px;
+    height: label.preferred-height + 24px;
+    border-radius: Tokens.radius-lg;
+    background: Hues.blue-800;
+    border-width: 1px;
+    border-color: Hues.blue-700.with-alpha(0.5);
+    drop-shadow-blur: 16px;
+    drop-shadow-color: Overlay.dark.with-alpha(0.4);
+
+    label := Text {
+        text: root.text;
+        color: Hues.blue-100;
+        font-size: Tokens.text-sm;
+        font-weight: Tokens.weight-medium;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

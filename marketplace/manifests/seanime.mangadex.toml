@@ -1,0 +1,90 @@
+id = "seanime.mangadex"
+name = "MangaDex"
+version = "1.0.3"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Faddix"]
+
+[permissions.network]
+domains = [
+    "api.mangadex.org",
+    "mangadex.org",
+    "uploads.mangadex.org"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "apiURL"
+label = "MangaDex API URL"
+type = "text"
+default = "https://api.mangadex.org"
+
+[[config]]
+key = "includeAdultContent"
+label = "Include adult content"
+type = "switch"
+default = "true"
+
+[[config]]
+key = "chapterLanguage"
+label = "Chapter language"
+type = "select"
+default = "all"
+
+[[config.options]]
+value = "all"
+label = "All languages"
+
+[[config.options]]
+value = "en"
+label = "English"
+
+[[config.options]]
+value = "es"
+label = "Spanish"
+
+[[config.options]]
+value = "es-la"
+label = "Spanish (Latin America)"
+
+[[config.options]]
+value = "pt-br"
+label = "Portuguese (Brazil)"
+
+[[config.options]]
+value = "fr"
+label = "French"
+
+[[config.options]]
+value = "de"
+label = "German"
+
+[[config.options]]
+value = "it"
+label = "Italian"
+
+[[config.options]]
+value = "ja"
+label = "Japanese"
+
+[[config.options]]
+value = "ko"
+label = "Korean"
+
+[[config.options]]
+value = "zh"
+label = "Chinese"
+
+[compat.seanime]
+id = "mangadex"
+version = "1.0.3"
+manifest = "https://raw.githubusercontent.com/faddix/seanime-mangadex/main/mangadex.json"
+payload = "https://raw.githubusercontent.com/faddix/seanime-mangadex/main/mangadex.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "79cb13582bb13e5de0e3c4f1da5062638fc7cbce98e97f3cb38fba27710fb4c1"

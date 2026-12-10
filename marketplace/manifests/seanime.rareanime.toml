@@ -1,0 +1,30 @@
+id = "seanime.rareanime"
+name = "RareAnime by Jae"
+version = "0.3.11"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Jae"]
+
+[permissions.network]
+domains = [
+    "argon.razorshell.space",
+    "codedew.com",
+    "graphql.anilist.co",
+    "pixeldrain.net",
+    "www.rareanimes.mov"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "rareanime"
+version = "0.3.11"
+manifest = "https://raw.githubusercontent.com/DefnoJae/RareAnime/main/Manifest.json"
+payload = "https://raw.githubusercontent.com/DefnoJae/RareAnime/main/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "21e837515e6f4ac29cfb81d9713b5ec8915b23e7b1d9d98cbebf4f8220e2adc2"

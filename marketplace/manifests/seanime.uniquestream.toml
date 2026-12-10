@@ -1,0 +1,36 @@
+id = "seanime.uniquestream"
+name = "UniqueStream"
+version = "1.1.1"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Sharky"]
+homepage = "https://anime.uniquestream.net"
+
+[permissions.network]
+domains = ["uniquestream.sharky.systems"]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "proxyUrl"
+label = "Restream proxy URL"
+type = "text"
+default = "https://uniquestream.sharky.systems"
+
+[[config]]
+key = "apiKey"
+label = "API key (only if the proxy set API_KEY)"
+type = "text"
+
+[compat.seanime]
+id = "uniquestream"
+version = "1.1.1"
+manifest = "https://uniquestream.sharky.systems/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "6c0845d7e5cb5e5de6f709132b7f725524a53b6a5dd7d375bc5c69a380ede9c9"

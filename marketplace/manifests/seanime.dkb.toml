@@ -1,0 +1,29 @@
+id = "seanime.dkb"
+name = "DKB"
+version = "1.0.0"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Lampe332"]
+homepage = "https://github.com/Lampe332/seanime-dkb"
+
+[permissions.network]
+domains = [
+    "api.ani.zip",
+    "dkb.lowpolyfire.com",
+    "nyaa.si"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "dkb"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Lampe332/seanime-dkb/main/manifest.json"
+payload = "https://raw.githubusercontent.com/Lampe332/seanime-dkb/main/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "5300a7afc45169548f7a5c10859d9dc1eebadb7ee9463a6e8941231c3d5a2e4b"

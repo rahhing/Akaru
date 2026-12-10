@@ -1,0 +1,27 @@
+id = "seanime.mangaworldadult"
+name = "MangaWorldAdult"
+version = "1.0.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["it"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "graphql.anilist.co",
+    "www.mangaworldadult.net"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangaworldadult"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/MangaWorldAdult/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/MangaWorldAdult/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "11d0daa03080d0f168dac9ef49085d1d5e751d87df338e11483dad74cdb0fb93"

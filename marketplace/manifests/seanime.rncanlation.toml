@@ -1,0 +1,24 @@
+id = "seanime.rncanlation"
+name = "RNcanlation"
+version = "1.0.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["branrgx"]
+
+[permissions.network]
+domains = ["rncalation.online"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "rncanlation"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/branrgx/seanime-extensions/master/src/RNcalation/manifest.json"
+payload = "https://raw.githubusercontent.com/branrgx/seanime-extensions/master/src/RNcalation/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "0314b2053e28c67414f740c37c5e2c412e774d0d178835b3d2f36be854db5e34"

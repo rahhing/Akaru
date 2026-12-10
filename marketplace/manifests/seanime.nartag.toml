@@ -1,0 +1,24 @@
+id = "seanime.nartag"
+name = "Nartag (Discontinued)"
+version = "1.1.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["branrgx"]
+
+[permissions.network]
+domains = ["nartag.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "nartag"
+version = "1.1.0"
+manifest = "https://raw.githubusercontent.com/branrgx/seanime-extensions/main/src/Nartag/manifest.json"
+payload = "https://raw.githubusercontent.com/branrgx/seanime-extensions/main/src/Nartag/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "69385ff775d87f8a3680de1c7b4e4d6477e9eeb621fd49f62fe63b3c9e952e71"

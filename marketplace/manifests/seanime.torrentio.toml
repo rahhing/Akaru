@@ -1,0 +1,33 @@
+id = "seanime.torrentio"
+name = "Torrentio"
+version = "0.1.2"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Crashdaemon"]
+
+[permissions.network]
+domains = [
+    "arm.haglund.dev",
+    "relations.yuna.moe",
+    "torrentio.strem.fun"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "torrentioConfig"
+label = "Torrentio options (advanced, optional)"
+type = "text"
+
+[compat.seanime]
+id = "torrentio"
+version = "0.1.2"
+manifest = "https://raw.githubusercontent.com/Crashdaemon/Seanime-Torrentio/main/torrentio.json"
+payload = "https://raw.githubusercontent.com/Crashdaemon/Seanime-Torrentio/main/torrentio.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "bf00f85782bd552060ea4ced2475fc31f40a98f1c47450616357f0c0e92bfcc3"

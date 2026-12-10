@@ -1,0 +1,30 @@
+[package]
+name = "satra-torrent"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
+librqbit = { version = "9.1.0", default-features = false }
+librqbit-core = { version = "9.1.0", default-features = false, features = ["sha1-crypto-hash"] }
+parking_lot = { version = "0.13.0", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rustls-rustcrypto = {
+    version = "0.1.0-pre.0",
+    default-features = false,
+    features = ["std", "tls12", "zeroize"]
+}
+satra-player.workspace = true
+thiserror = { version = "2.0.21", default-features = false }
+tokio = {
+    version = "1.54.1",
+    default-features = false,
+    features = ["io-util", "macros", "rt-multi-thread", "time"]
+}
+tokio-util = { version = "0.7.20", default-features = false, features = ["rt"] }
+
+[dev-dependencies]
+tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
+tokio = { version = "1.54.1", default-features = false, features = ["net"] }

@@ -1,0 +1,24 @@
+id = "seanime.mh-scans"
+name = "MH Scans"
+version = "1.1.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["branrgx"]
+
+[permissions.network]
+domains = ["mhscans.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mh-scans"
+version = "1.1.1"
+manifest = "https://raw.githubusercontent.com/branrgx/seanime-extensions/main/src/MhScans/manifest.json"
+payload = "https://raw.githubusercontent.com/branrgx/seanime-extensions/main/src/MhScans/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "d5236c60eb31ad6181e83c053dcc8edb4e2ed1bcc4ff00c1639a2917df2b0dda"

@@ -1,0 +1,25 @@
+id = "seanime.anibt"
+name = "AniBT"
+version = "1.1.1"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["zh"]
+authors = ["Elisoar"]
+homepage = "https://anibt.net/"
+
+[permissions.network]
+domains = ["anibt.net"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "anibt"
+version = "1.1.1"
+manifest = "https://raw.githubusercontent.com/Elisoar111/seanime-extensions/main/anibt/manifest.json"
+payload = "https://raw.githubusercontent.com/Elisoar111/seanime-extensions/main/anibt/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "a5432b71a1914be14dbf511da42325cc39b0ba02fa2129b6157e8cf280ad808a"

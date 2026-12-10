@@ -1,0 +1,24 @@
+id = "seanime.al-3asq"
+name = "3asq"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["ar"]
+authors = ["Bruuhim"]
+
+[permissions.network]
+domains = ["3asq.org"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "al-3asq"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/bruuhim/3asq-extension/main/src/3asq.json"
+payload = "https://raw.githubusercontent.com/bruuhim/3asq-extension/main/src/index.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "615e9651941c353a80e0602b68f26cf1dc53120c639164e5893b26cb5ab845a5"

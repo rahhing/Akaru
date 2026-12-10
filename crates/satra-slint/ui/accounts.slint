@@ -1,0 +1,322 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { TextField } from "components/field.slint";
+import { Checkbox } from "components/basics.slint";
+
+export enum TrackerMark { myanimelist, trakt, simkl, mdblist }
+
+export struct TrackerCard {
+    mark: TrackerMark,
+    title: string,
+    state: string,
+    connected: bool,
+}
+
+export global AccountsData {
+    in-out property <string> account-state;
+    in-out property <bool> signed-in;
+    in-out property <string> client-id;
+    in-out property <string> pin-client-id;
+    in-out property <string> credential;
+    in-out property <int> flow;
+    in-out property <bool> busy;
+    in-out property <bool> automatic-rewatch;
+    in-out property <string> notice;
+    in-out property <[TrackerCard]> trackers;
+    callback save-settings();
+    callback start(int);
+    callback submit();
+    callback sign-out();
+    callback open-servers();
+    callback open-lists();
+    callback push-local();
+}
+
+export component AccountsPage inherits Rectangle {
+    background: Theme.background;
+
+    ScrollView {
+        x: Tokens.rail-width;
+        width: parent.width - self.x;
+        y: Tokens.top-bar-height;
+        height: parent.height - self.y;
+        content-width: self.width;
+
+        VerticalLayout {
+            padding-left: 46px;
+            padding-right: 46px;
+            padding-top: 40px;
+            padding-bottom: 48px;
+            spacing: 20px;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Profiles & accounts";
+                    color: Theme.ink;
+                    font-size: 40px;
+                    font-weight: Tokens.weight-bold;
+                }
+
+                Button {
+                    text: "Media servers";
+                    intent: ButtonIntent.gray-outline;
+                    clicked => { AccountsData.open-servers(); }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+
+            Rectangle {
+                background: Theme.paper;
+                border-radius: 12px;
+                border-color: Theme.border;
+                border-width: 1px;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Image {
+                                width: 40px;
+                                height: 40px;
+                                source: @image-url("assets/brands/anilist.svg");
+                                image-fit: contain;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+
+                            Text {
+                                text: "AniList";
+                                color: Theme.ink;
+                                font-size: Tokens.text-xl;
+                                font-weight: Tokens.weight-semibold;
+                            }
+                            Text {
+                                text: AccountsData.account-state;
+                                color: Theme.muted-highlight;
+                                font-size: Tokens.text-sm;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Button {
+                                text: "My lists";
+                                clicked => { AccountsData.open-lists(); }
+                            }
+                        }
+                    }
+
+                    if !AccountsData.signed-in && AccountsData.flow == 0: Text {
+                        text: "Connect AniList to sync your lists and watch progress. Until then, My lists stays on this device.";
+                        color: Theme.foreground;
+                        font-size: Tokens.text-sm;
+                        wrap: word-wrap;
+                    }
+
+                    if !AccountsData.signed-in && AccountsData.flow == 0: HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        TextField {
+                            width: 280px;
+                            label: "AniList client ID";
+                            placeholder: "For example 12345";
+                            text <=> AccountsData.client-id;
+                            accepted => { AccountsData.save-settings(); }
+                        }
+
+                        VerticalLayout {
+                            alignment: end;
+
+                            Button {
+                                text: "Sign in with AniList";
+                                size: Tokens.button-lg;
+                                intent: ButtonIntent.white;
+                                enabled: !AccountsData.busy && AccountsData.client-id != "";
+                                clicked => { AccountsData.start(2); }
+                            }
+                        }
+                    }
+
+                    if !AccountsData.signed-in && AccountsData.flow == 0: Text {
+                        text: "Create a client at anilist.co/settings/developer with the redirect URL https://anilist.co/api/v2/oauth/pin, then paste its ID here.";
+                        color: Theme.muted;
+                        font-size: Tokens.text-xs;
+                        wrap: word-wrap;
+                    }
+
+                    if !AccountsData.signed-in && AccountsData.flow > 0: VerticalLayout {
+                        spacing: 12px;
+
+                        Text {
+                            text: "AniList opened in your browser. Approve Satra there, then paste the code AniList shows you.";
+                            color: Theme.foreground;
+                            font-size: Tokens.text-sm;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            max-width: 560px;
+
+                            TextField {
+                                horizontal-stretch: 1;
+                                label: "Code from AniList";
+                                placeholder: "Paste the code";
+                                password: true;
+                                text <=> AccountsData.credential;
+                                accepted => { AccountsData.submit(); }
+                            }
+
+                            VerticalLayout {
+                                alignment: end;
+
+                                Button {
+                                    text: AccountsData.busy ? "Connecting…" : "Connect";
+                                    size: Tokens.button-lg;
+                                    intent: ButtonIntent.white;
+                                    enabled: !AccountsData.busy && AccountsData.credential != "";
+                                    clicked => { AccountsData.submit(); }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: end;
+
+                                Button {
+                                    text: "Cancel";
+                                    size: Tokens.button-lg;
+                                    intent: ButtonIntent.gray-subtle;
+                                    enabled: !AccountsData.busy;
+                                    clicked => {
+                                        AccountsData.flow = 0;
+                                        AccountsData.credential = "";
+                                        AccountsData.notice = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if AccountsData.signed-in: HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        Button {
+                            text: "Upload local lists";
+                            enabled: !AccountsData.busy;
+                            clicked => { AccountsData.push-local(); }
+                        }
+
+                        Button {
+                            text: "Sign out";
+                            intent: ButtonIntent.gray-outline;
+                            enabled: !AccountsData.busy;
+                            clicked => { AccountsData.sign-out(); }
+                        }
+                    }
+
+                    Checkbox {
+                        text: "Record rewatches automatically instead of asking";
+                        checked <=> AccountsData.automatic-rewatch;
+                        toggled => { AccountsData.save-settings(); }
+                    }
+                }
+            }
+
+            if AccountsData.notice != "": Text {
+                text: AccountsData.notice;
+                color: Theme.brand-text;
+                wrap: word-wrap;
+                font-size: Tokens.text-sm;
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                Text {
+                    text: "Trackers";
+                    color: Theme.ink;
+                    font-size: Tokens.text-xl;
+                    font-weight: Tokens.weight-semibold;
+                }
+
+                Text {
+                    text: "Signing in to MyAnimeList, Trakt, Simkl and MDBList comes in a later build.";
+                    color: Theme.muted;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                }
+            }
+
+            for tracker in AccountsData.trackers: Rectangle {
+                height: 52px;
+                background: Theme.paper;
+                border-radius: Tokens.radius;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 17px;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        Rectangle {
+                            width: 30px;
+                            height: 30px;
+                            border-radius: Tokens.radius;
+                            background: Theme.subtle;
+
+                            Image {
+                                width: 18px;
+                                height: 18px;
+                                source: tracker.mark == TrackerMark.myanimelist ? @image-url("assets/brands/myanimelist.svg") : tracker.mark == TrackerMark.trakt ? @image-url("assets/brands/trakt.svg") : tracker.mark == TrackerMark.simkl ? @image-url("assets/brands/simkl.svg") : @image-url("assets/brands/mdblist.svg");
+                                image-fit: contain;
+                            }
+                        }
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: tracker.title;
+                        color: Theme.foreground;
+                        vertical-alignment: center;
+                        font-weight: Tokens.weight-medium;
+                    }
+
+                    Text {
+                        text: tracker.state;
+                        color: tracker.connected ? Theme.brand-text : Theme.muted-highlight;
+                        vertical-alignment: center;
+                        font-size: Tokens.text-sm;
+                    }
+                }
+            }
+        }
+    }
+}

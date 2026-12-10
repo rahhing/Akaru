@@ -1,0 +1,73 @@
+id = "seanime.nhentai-cs"
+name = "nhentai"
+version = "1.0.2"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["nnotwen"]
+
+[permissions.network]
+domains = [
+    "nhentai.net",
+    "t.nhentai.net"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "api-key"
+label = "API KEY"
+type = "text"
+
+[[config]]
+key = "language"
+label = "Default language"
+type = "text"
+
+[[config]]
+key = "tags"
+label = "Included tags (separated by comma)"
+type = "text"
+
+[[config]]
+key = "-tags"
+label = "Excluded tags (separated by comma)"
+type = "text"
+
+[[config]]
+key = "sort"
+label = "Sort by"
+type = "select"
+default = "date"
+
+[[config.options]]
+value = "date"
+label = "Date uploaded"
+
+[[config.options]]
+value = "popular"
+label = "Popularity (All time)"
+
+[[config.options]]
+value = "popular-today"
+label = "Popularity (Today)"
+
+[[config.options]]
+value = "popular-week"
+label = "Popularity (This week)"
+
+[[config.options]]
+value = "popular-month"
+label = "Popularity (This month)"
+
+[compat.seanime]
+id = "nhentai-cs"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/nnotwen/n-seanime-extensions/master/custom-source/nhentai/nhentai-cs.json"
+payload = "https://raw.githubusercontent.com/nnotwen/n-seanime-extensions/master/custom-source/nhentai/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "a1a038dce0f2fccff6edd65685b1991544694cc0dcb57b0c42d62efa440dbb8c"

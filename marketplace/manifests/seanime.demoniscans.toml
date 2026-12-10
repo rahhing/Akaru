@@ -1,0 +1,24 @@
+id = "seanime.demoniscans"
+name = "Demonic Scans"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Faddix"]
+
+[permissions.network]
+domains = ["demonicscans.org"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "demoniscans"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/faddix/demonicscans/main/demonicscans.json"
+payload = "https://raw.githubusercontent.com/faddix/demonicscans/main/demonicscans.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "15cc462939b495f44227cc8d4fe384e1642411955fa73cfa2571e07abfdccbdc"

@@ -1,0 +1,42 @@
+id = "seanime.aq-mkissa"
+name = "MKissa"
+version = "0.1.5"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["aquaryuo"]
+homepage = "https://mkissa.to"
+
+[permissions.network]
+domains = [
+    "api.mkissa.net",
+    "filelotion.fyi",
+    "mkissa.to",
+    "ok.ru",
+    "www.mp4upload.com"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "baseUrl"
+label = "Site domain"
+type = "text"
+default = "https://mkissa.to"
+
+[[config]]
+key = "captchaRelay"
+label = "Captcha relay — address of captcha-relay.mjs, keep its page open in a browser on this machine (empty = off)"
+type = "text"
+
+[compat.seanime]
+id = "aq-mkissa"
+version = "0.1.5"
+manifest = "https://raw.githubusercontent.com/aquaryuo/seanime/main/extensions/mkissa/manifest.json"
+payload = "https://raw.githubusercontent.com/aquaryuo/seanime/main/extensions/mkissa/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "915434c600da63a8dafaf1dba0e414deeffd4c3b8ab96fb85e52cf4885b4585a"

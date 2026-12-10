@@ -1,0 +1,60 @@
+id = "seanime.tsukihime"
+name = "Tsukihime"
+version = "0.1.2"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Crashdaemon"]
+
+[permissions.network]
+domains = [
+    "api.tsukihime.org",
+    "nekobt.to",
+    "nyaa.si",
+    "sukebei.nyaa.si",
+    "tsukihime.org"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "apiUrl"
+label = "Tsukihime API base URL"
+type = "text"
+default = "https://api.tsukihime.org/v1"
+
+[[config]]
+key = "includeAdult"
+label = "Include adult (sukebei) results"
+type = "switch"
+default = "false"
+
+[[config]]
+key = "fetchSeeders"
+label = "Fetch seeders (slower; most Tsukihime torrents have none)"
+type = "switch"
+default = "false"
+
+[[config]]
+key = "maxResults"
+label = "Max results returned per search"
+type = "text"
+default = "50"
+
+[[config]]
+key = "searchDepth"
+label = "Smart-search scan depth (candidates per search)"
+type = "text"
+default = "100"
+
+[compat.seanime]
+id = "tsukihime"
+version = "0.1.2"
+manifest = "https://raw.githubusercontent.com/Crashdaemon/Seanime-Tsukihime/main/tsukihime.json"
+payload = "https://raw.githubusercontent.com/Crashdaemon/Seanime-Tsukihime/main/tsukihime.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "bd674a14dccee1d00c8c9f4e3a431eecc9c29ca0e8d7746fe2641d754593b04e"

@@ -1,0 +1,27 @@
+id = "seanime.hipercool-provider-v3"
+name = "HiperCool"
+version = "1.0.2"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["pt"]
+authors = ["Skrapt"]
+
+[permissions.network]
+domains = [
+    "graphql.anilist.co",
+    "lerhentais.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "hipercool-provider-v3"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/SKRAPT/Hipercool-Seanime/main/hipercool-provider.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "b86503664eab4902465c300fc2024754fd3c65f64166a5692e899647e6dccae3"

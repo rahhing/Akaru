@@ -1,0 +1,28 @@
+id = "seanime.donghuastream"
+name = "DonghuaStream"
+version = "1.0.1"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "donghuastream.org",
+    "geo.dailymotion.com",
+    "rumble.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "donghuastream"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/donghuastream/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/anime/donghuastream/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "9b16c9f75ef9aec40ce7efa4835586cb2cae006ffe5b327e1c4698512e8b7764"

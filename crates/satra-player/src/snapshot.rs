@@ -1,0 +1,635 @@
+use std::{sync::Arc, time::Duration};
+
+use arc_swap::ArcSwap;
+
+use crate::{
+    display::DynamicRange,
+    markers::{Chapter, Marker, SeekSegment, parse_chapters, seek_segments},
+    mpv::NodeValue,
+    tracks::{Track, TrackId, TrackKind, parse_track_list},
+};
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SessionId(pub u64);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaybackPhase {
+    Idle,
+    Loading,
+    Ready,
+    Ended,
+    Failed,
+    Condemned,
+    Closed,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SnapshotChanges(u32);
+
+impl SnapshotChanges {
+    pub const PHASE: Self = Self(1);
+    pub const POSITION: Self = Self(1 << 1);
+    pub const DURATION: Self = Self(1 << 2);
+    pub const PAUSE: Self = Self(1 << 3);
+    pub const BUFFERING: Self = Self(1 << 4);
+    pub const VOLUME: Self = Self(1 << 5);
+    pub const SPEED: Self = Self(1 << 6);
+    pub const TRACKS: Self = Self(1 << 7);
+    pub const CHAPTERS: Self = Self(1 << 8);
+    pub const MARKERS: Self = Self(1 << 9);
+    pub const VIDEO: Self = Self(1 << 10);
+    pub const AUDIO_OUTPUT: Self = Self(1 << 11);
+    pub const DELAYS: Self = Self(1 << 12);
+    pub const STATISTICS: Self = Self(1 << 13);
+    pub const TITLE: Self = Self(1 << 14);
+    pub const SEEKING: Self = Self(1 << 15);
+
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub const fn intersects(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn insert(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+}
+
+impl std::ops::BitOr for SnapshotChanges {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VideoParams {
+    pub width: u32,
+    pub height: u32,
+    pub display_width: u32,
+    pub display_height: u32,
+    pub pixel_format: Option<String>,
+    pub primaries: Option<String>,
+    pub transfer: Option<String>,
+    pub peak_nits: Option<f64>,
+    pub dynamic_range: DynamicRange,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlaybackStatistics {
+    pub dropped_frames: u64,
+    pub decoder_dropped_frames: u64,
+    pub delayed_frames: u64,
+    pub mistimed_frames: u64,
+    pub container_fps: Option<f64>,
+    pub estimated_display_fps: Option<f64>,
+    pub video_bitrate: Option<f64>,
+    pub audio_bitrate: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlayerSnapshot {
+    pub session: SessionId,
+    pub revision: u64,
+    pub changes: SnapshotChanges,
+    pub phase: PlaybackPhase,
+    pub playlist_entry_id: Option<i64>,
+    pub title: Option<String>,
+    pub path: Option<String>,
+    pub position: Duration,
+    pub duration: Option<Duration>,
+    pub buffered_until: Option<Duration>,
+    pub paused: bool,
+    pub buffering: bool,
+    pub buffering_percent: Option<u8>,
+    pub seeking: bool,
+    pub end_reached: bool,
+    pub volume: f64,
+    pub muted: bool,
+    pub speed: f64,
+    pub subtitle_delay: f64,
+    pub audio_delay: f64,
+    pub tracks: Arc<[Track]>,
+    pub chapters: Arc<[Chapter]>,
+    pub current_chapter: Option<usize>,
+    pub markers: Arc<[Marker]>,
+    pub segments: Arc<[SeekSegment]>,
+    pub video: Option<VideoParams>,
+    pub audio_output: Option<String>,
+    pub hardware_decoder: Option<String>,
+    pub statistics: PlaybackStatistics,
+}
+
+impl PlayerSnapshot {
+    pub(crate) fn new(session: SessionId) -> Self {
+        Self {
+            session,
+            revision: 0,
+            changes: SnapshotChanges::empty(),
+            phase: PlaybackPhase::Idle,
+            playlist_entry_id: None,
+            title: None,
+            path: None,
+            position: Duration::ZERO,
+            duration: None,
+            buffered_until: None,
+            paused: false,
+            buffering: false,
+            buffering_percent: None,
+            seeking: false,
+            end_reached: false,
+            volume: 100.0,
+            muted: false,
+            speed: 1.0,
+            subtitle_delay: 0.0,
+            audio_delay: 0.0,
+            tracks: Arc::from(Vec::new()),
+            chapters: Arc::from(Vec::new()),
+            current_chapter: None,
+            markers: Arc::from(Vec::new()),
+            segments: Arc::from(Vec::new()),
+            video: None,
+            audio_output: None,
+            hardware_decoder: None,
+            statistics: PlaybackStatistics::default(),
+        }
+    }
+
+    pub fn selected_track(&self, kind: TrackKind) -> Option<&Track> {
+        self.tracks
+            .iter()
+            .find(|track| track.kind == kind && track.is_selected)
+    }
+
+    pub fn tracks_of(&self, kind: TrackKind) -> impl Iterator<Item = &Track> {
+        self.tracks.iter().filter(move |track| track.kind == kind)
+    }
+
+    pub fn track(&self, id: TrackId, kind: TrackKind) -> Option<&Track> {
+        self.tracks
+            .iter()
+            .find(|track| track.id == id && track.kind == kind)
+    }
+
+    pub fn progress(&self) -> Option<f64> {
+        let duration = self.duration?.as_secs_f64();
+        (duration > 0.0).then(|| (self.position.as_secs_f64() / duration).clamp(0.0, 1.0))
+    }
+
+    pub(crate) fn rebuild_segments(&mut self) {
+        self.segments = Arc::from(seek_segments(
+            self.duration.unwrap_or_default(),
+            &self.chapters,
+            &self.markers,
+        ));
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ObservedProperty {
+    Pause,
+    TimePos,
+    Duration,
+    DemuxerCacheTime,
+    PausedForCache,
+    CacheBufferingState,
+    Seeking,
+    EofReached,
+    Volume,
+    Mute,
+    Speed,
+    TrackList,
+    ChapterList,
+    Chapter,
+    CurrentAo,
+    AudioDeviceList,
+    VideoParams,
+    ContainerFps,
+    EstimatedDisplayFps,
+    HwdecCurrent,
+    MediaTitle,
+    Path,
+    SubDelay,
+    AudioDelay,
+    FrameDropCount,
+    DecoderFrameDropCount,
+    DelayedFrameCount,
+    MistimedFrameCount,
+    VideoBitrate,
+    AudioBitrate,
+}
+
+impl ObservedProperty {
+    pub(crate) const ALL: [Self; 30] = [
+        Self::Pause,
+        Self::TimePos,
+        Self::Duration,
+        Self::DemuxerCacheTime,
+        Self::PausedForCache,
+        Self::CacheBufferingState,
+        Self::Seeking,
+        Self::EofReached,
+        Self::Volume,
+        Self::Mute,
+        Self::Speed,
+        Self::TrackList,
+        Self::ChapterList,
+        Self::Chapter,
+        Self::CurrentAo,
+        Self::AudioDeviceList,
+        Self::VideoParams,
+        Self::ContainerFps,
+        Self::EstimatedDisplayFps,
+        Self::HwdecCurrent,
+        Self::MediaTitle,
+        Self::Path,
+        Self::SubDelay,
+        Self::AudioDelay,
+        Self::FrameDropCount,
+        Self::DecoderFrameDropCount,
+        Self::DelayedFrameCount,
+        Self::MistimedFrameCount,
+        Self::VideoBitrate,
+        Self::AudioBitrate,
+    ];
+
+    pub(crate) const USERDATA_BASE: u64 = 1 << 62;
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Pause => "pause",
+            Self::TimePos => "time-pos",
+            Self::Duration => "duration",
+            Self::DemuxerCacheTime => "demuxer-cache-time",
+            Self::PausedForCache => "paused-for-cache",
+            Self::CacheBufferingState => "cache-buffering-state",
+            Self::Seeking => "seeking",
+            Self::EofReached => "eof-reached",
+            Self::Volume => "volume",
+            Self::Mute => "mute",
+            Self::Speed => "speed",
+            Self::TrackList => "track-list",
+            Self::ChapterList => "chapter-list",
+            Self::Chapter => "chapter",
+            Self::CurrentAo => "current-ao",
+            Self::AudioDeviceList => "audio-device-list",
+            Self::VideoParams => "video-params",
+            Self::ContainerFps => "container-fps",
+            Self::EstimatedDisplayFps => "estimated-display-fps",
+            Self::HwdecCurrent => "hwdec-current",
+            Self::MediaTitle => "media-title",
+            Self::Path => "path",
+            Self::SubDelay => "sub-delay",
+            Self::AudioDelay => "audio-delay",
+            Self::FrameDropCount => "frame-drop-count",
+            Self::DecoderFrameDropCount => "decoder-frame-drop-count",
+            Self::DelayedFrameCount => "vo-delayed-frame-count",
+            Self::MistimedFrameCount => "mistimed-frame-count",
+            Self::VideoBitrate => "video-bitrate",
+            Self::AudioBitrate => "audio-bitrate",
+        }
+    }
+
+    pub(crate) fn userdata(self) -> u64 {
+        Self::USERDATA_BASE
+            + Self::ALL
+                .iter()
+                .position(|candidate| *candidate == self)
+                .unwrap_or_default() as u64
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|property| property.name() == name)
+    }
+
+    pub(crate) fn from_userdata(userdata: u64) -> Option<Self> {
+        let index = userdata.checked_sub(Self::USERDATA_BASE)?;
+        Self::ALL.get(usize::try_from(index).ok()?).copied()
+    }
+}
+
+fn seconds(value: &NodeValue) -> Option<Duration> {
+    value
+        .as_f64()
+        .filter(|seconds| seconds.is_finite())
+        .map(|seconds| Duration::from_secs_f64(seconds.max(0.0)))
+}
+
+fn counter(value: &NodeValue) -> u64 {
+    value
+        .as_i64()
+        .and_then(|count| u64::try_from(count).ok())
+        .unwrap_or(0)
+}
+
+fn optional_text(value: &NodeValue) -> Option<String> {
+    value
+        .as_str()
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+fn parse_video_params(value: &NodeValue) -> Option<VideoParams> {
+    let dimension = |key: &str| {
+        value
+            .get(key)
+            .and_then(NodeValue::as_i64)
+            .and_then(|size| u32::try_from(size).ok())
+    };
+    let text = |key: &str| {
+        value
+            .get(key)
+            .and_then(NodeValue::as_str)
+            .map(str::to_owned)
+    };
+
+    let width = dimension("w")?;
+    let height = dimension("h")?;
+    let transfer = text("gamma");
+    let dolby_vision_profile = value
+        .get("dolby-vision-profile")
+        .and_then(NodeValue::as_i64)
+        .and_then(|profile| u8::try_from(profile).ok())
+        .filter(|profile| *profile > 0);
+    Some(VideoParams {
+        width,
+        height,
+        display_width: dimension("dw").unwrap_or(width),
+        display_height: dimension("dh").unwrap_or(height),
+        pixel_format: text("pixelformat"),
+        primaries: text("primaries"),
+        dynamic_range: DynamicRange::from_mpv(transfer.as_deref(), dolby_vision_profile),
+        transfer,
+        peak_nits: value.get("max-luma").and_then(NodeValue::as_f64),
+    })
+}
+
+pub(crate) fn fold_property(
+    snapshot: &mut PlayerSnapshot,
+    property: ObservedProperty,
+    value: &NodeValue,
+) -> SnapshotChanges {
+    match property {
+        ObservedProperty::Pause => {
+            snapshot.paused = value.as_bool().unwrap_or(false);
+            SnapshotChanges::PAUSE
+        }
+        ObservedProperty::TimePos => {
+            snapshot.position = seconds(value).unwrap_or(Duration::ZERO);
+
+            let chapter_from_markers = snapshot.chapters.is_empty();
+
+            if chapter_from_markers {
+                snapshot.current_chapter = snapshot
+                    .segments
+                    .iter()
+                    .rposition(|segment| segment.start <= snapshot.position);
+            }
+            SnapshotChanges::POSITION
+        }
+        ObservedProperty::Duration => {
+            snapshot.duration = seconds(value);
+            snapshot.rebuild_segments();
+            SnapshotChanges::DURATION | SnapshotChanges::CHAPTERS
+        }
+        ObservedProperty::DemuxerCacheTime => {
+            snapshot.buffered_until = seconds(value);
+            SnapshotChanges::BUFFERING
+        }
+        ObservedProperty::PausedForCache => {
+            snapshot.buffering = value.as_bool().unwrap_or(false);
+            SnapshotChanges::BUFFERING
+        }
+        ObservedProperty::CacheBufferingState => {
+            snapshot.buffering_percent = value
+                .as_i64()
+                .and_then(|percent| u8::try_from(percent.clamp(0, 100)).ok());
+            SnapshotChanges::BUFFERING
+        }
+        ObservedProperty::Seeking => {
+            snapshot.seeking = value.as_bool().unwrap_or(false);
+            SnapshotChanges::SEEKING
+        }
+        ObservedProperty::EofReached => {
+            snapshot.end_reached = value.as_bool().unwrap_or(false);
+            if snapshot.end_reached && snapshot.phase == PlaybackPhase::Ready {
+                snapshot.phase = PlaybackPhase::Ended;
+                return SnapshotChanges::PHASE;
+            }
+            if !snapshot.end_reached && snapshot.phase == PlaybackPhase::Ended {
+                snapshot.phase = PlaybackPhase::Ready;
+                return SnapshotChanges::PHASE;
+            }
+            SnapshotChanges::empty()
+        }
+        ObservedProperty::Volume => {
+            snapshot.volume = value.as_f64().unwrap_or(snapshot.volume);
+            SnapshotChanges::VOLUME
+        }
+        ObservedProperty::Mute => {
+            snapshot.muted = value.as_bool().unwrap_or(false);
+            SnapshotChanges::VOLUME
+        }
+        ObservedProperty::Speed => {
+            snapshot.speed = value.as_f64().unwrap_or(1.0);
+            SnapshotChanges::SPEED
+        }
+        ObservedProperty::TrackList => {
+            snapshot.tracks = Arc::from(parse_track_list(value));
+            SnapshotChanges::TRACKS
+        }
+        ObservedProperty::ChapterList => {
+            snapshot.chapters = Arc::from(parse_chapters(value));
+            snapshot.rebuild_segments();
+            SnapshotChanges::CHAPTERS
+        }
+        ObservedProperty::Chapter => {
+            if !snapshot.chapters.is_empty() {
+                snapshot.current_chapter =
+                    value.as_i64().and_then(|index| usize::try_from(index).ok());
+            }
+            SnapshotChanges::CHAPTERS
+        }
+        ObservedProperty::CurrentAo => {
+            snapshot.audio_output = optional_text(value);
+            SnapshotChanges::AUDIO_OUTPUT
+        }
+        ObservedProperty::AudioDeviceList => SnapshotChanges::AUDIO_OUTPUT,
+        ObservedProperty::VideoParams => {
+            snapshot.video = parse_video_params(value);
+            SnapshotChanges::VIDEO
+        }
+        ObservedProperty::ContainerFps => {
+            snapshot.statistics.container_fps = value.as_f64();
+            SnapshotChanges::STATISTICS
+        }
+        ObservedProperty::EstimatedDisplayFps => {
+            snapshot.statistics.estimated_display_fps = value.as_f64();
+            SnapshotChanges::STATISTICS
+        }
+        ObservedProperty::HwdecCurrent => {
+            snapshot.hardware_decoder = optional_text(value).filter(|name| name != "no");
+            SnapshotChanges::VIDEO
+        }
+        ObservedProperty::MediaTitle => {
+            snapshot.title = optional_text(value);
+            SnapshotChanges::TITLE
+        }
+        ObservedProperty::Path => {
+            snapshot.path = optional_text(value);
+            SnapshotChanges::TITLE
+        }
+        ObservedProperty::SubDelay => {
+            snapshot.subtitle_delay = value.as_f64().unwrap_or(0.0);
+            SnapshotChanges::DELAYS
+        }
+        ObservedProperty::AudioDelay => {
+            snapshot.audio_delay = value.as_f64().unwrap_or(0.0);
+            SnapshotChanges::DELAYS
+        }
+        ObservedProperty::FrameDropCount => {
+            snapshot.statistics.dropped_frames = counter(value);
+            SnapshotChanges::STATISTICS
+        }
+        ObservedProperty::DecoderFrameDropCount => {
+            snapshot.statistics.decoder_dropped_frames = counter(value);
+            SnapshotChanges::STATISTICS
+        }
+        ObservedProperty::DelayedFrameCount => {
+            snapshot.statistics.delayed_frames = counter(value);
+            SnapshotChanges::STATISTICS
+        }
+        ObservedProperty::MistimedFrameCount => {
+            snapshot.statistics.mistimed_frames = counter(value);
+            SnapshotChanges::STATISTICS
+        }
+        ObservedProperty::VideoBitrate => {
+            snapshot.statistics.video_bitrate = value.as_f64();
+            SnapshotChanges::STATISTICS
+        }
+        ObservedProperty::AudioBitrate => {
+            snapshot.statistics.audio_bitrate = value.as_f64();
+            SnapshotChanges::STATISTICS
+        }
+    }
+}
+
+pub struct SnapshotCell {
+    current: ArcSwap<PlayerSnapshot>,
+}
+
+impl SnapshotCell {
+    pub(crate) fn new(initial: PlayerSnapshot) -> Self {
+        Self {
+            current: ArcSwap::from_pointee(initial),
+        }
+    }
+
+    pub fn load(&self) -> Arc<PlayerSnapshot> {
+        self.current.load_full()
+    }
+
+    pub(crate) fn publish(&self, snapshot: PlayerSnapshot) {
+        self.current.store(Arc::new(snapshot));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn userdata_round_trips_for_every_property() {
+        for property in ObservedProperty::ALL {
+            assert_eq!(
+                ObservedProperty::from_userdata(property.userdata()),
+                Some(property)
+            );
+        }
+
+        assert_eq!(ObservedProperty::from_userdata(5), None);
+    }
+
+    #[test]
+    fn eof_moves_between_ready_and_ended() {
+        let mut snapshot = PlayerSnapshot::new(SessionId(1));
+
+        snapshot.phase = PlaybackPhase::Ready;
+
+        let ended = fold_property(
+            &mut snapshot,
+            ObservedProperty::EofReached,
+            &NodeValue::Flag(true),
+        );
+        let phase_after_end = snapshot.phase;
+        let resumed = fold_property(
+            &mut snapshot,
+            ObservedProperty::EofReached,
+            &NodeValue::Flag(false),
+        );
+
+        assert_eq!(ended, SnapshotChanges::PHASE);
+        assert_eq!(phase_after_end, PlaybackPhase::Ended);
+        assert_eq!(resumed, SnapshotChanges::PHASE);
+        assert_eq!(snapshot.phase, PlaybackPhase::Ready);
+    }
+
+    #[test]
+    fn negative_and_missing_times_clamp_to_zero() {
+        let mut snapshot = PlayerSnapshot::new(SessionId(1));
+
+        fold_property(
+            &mut snapshot,
+            ObservedProperty::TimePos,
+            &NodeValue::Double(-0.04),
+        );
+
+        let clamped = snapshot.position;
+
+        fold_property(&mut snapshot, ObservedProperty::Duration, &NodeValue::None);
+
+        assert_eq!(clamped, Duration::ZERO);
+        assert_eq!(snapshot.duration, None);
+    }
+
+    #[test]
+    fn video_params_detect_hdr_transfer() {
+        let mut snapshot = PlayerSnapshot::new(SessionId(1));
+        let params = NodeValue::Map(vec![
+            ("w".into(), NodeValue::Int(3840)),
+            ("h".into(), NodeValue::Int(2160)),
+            ("gamma".into(), NodeValue::String("pq".into())),
+        ]);
+
+        fold_property(&mut snapshot, ObservedProperty::VideoParams, &params);
+
+        let video = snapshot.video.unwrap();
+
+        assert_eq!((video.width, video.height), (3840, 2160));
+        assert_eq!(video.dynamic_range, DynamicRange::Hdr10);
+    }
+
+    #[test]
+    fn change_sets_combine() {
+        let mut changes = SnapshotChanges::empty();
+
+        changes.insert(SnapshotChanges::POSITION | SnapshotChanges::PAUSE);
+
+        assert!(changes.contains(SnapshotChanges::PAUSE));
+        assert!(changes.intersects(SnapshotChanges::POSITION | SnapshotChanges::TRACKS));
+        assert!(!changes.contains(SnapshotChanges::TRACKS));
+    }
+}

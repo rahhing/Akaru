@@ -1,0 +1,28 @@
+id = "seanime.AniToast"
+name = "AniToast"
+version = "1.0.2"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["de"]
+authors = ["Meo"]
+
+[permissions.network]
+domains = [
+    "voe.sx",
+    "www.animetoast.cc",
+    "www.mp4upload.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "AniToast"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/meowmingo/AniToast/main/manifest.json"
+payload = "https://raw.githubusercontent.com/meowmingo/AniToast/main/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "5cd5cfe768f60520fe9c96f30cfeb26486360cafd7640a8cd2d2ebf45f3c1997"

@@ -1,0 +1,9 @@
+[
+  {"method":"GET","path":"/emby/System/Info/Public","headers":{"x-emby-token":null,"authorization":null},"response":{"Id":"emby-server","Version":"4.9.5","RemoteAddresses":["https://emby.example.com"]}},
+  {"method":"POST","path":"/emby/Users/AuthenticateByName","headers":{"x-emby-token":null},"body":{"Username":"test-user","Pw":"test-password"},"response":{"AccessToken":"test-token","User":{"Id":"viewer","Policy":{"IsAdministrator":false}}}},
+  {"method":"GET","path":"/emby/Users/viewer/Views","headers":{"x-emby-token":"test-token"},"response":{"Items":[{"Id":"library","Name":"Before scan","CollectionType":"movies"}]}},
+  {"method":"POST","path":"/emby/Sessions/Capabilities/Full","headers":{"x-emby-token":"test-token"},"body":{"PlayableMediaTypes":["Video","Audio"],"SupportsSync":false},"status":204},
+  {"method":"GET","path":"/emby/System/Info/Public","headers":{"x-emby-token":null,"authorization":null},"response":{"Id":"emby-server","Version":"4.9.5","RemoteAddresses":["https://emby.example.com"]}},
+  {"path":"/emby/embywebsocket","query":{"api_key":"test-token"},"socket":[{"MessageType":"ForceKeepAlive","Data":30},{"MessageType":"LibraryChanged","Data":{"CollectionFolders":["library"],"ItemsRemoved":["42"]}}],"client_frame":{"MessageType":"KeepAlive"}},
+  {"method":"GET","path":"/emby/Users/viewer/Views","headers":{"x-emby-token":"test-token"},"response":{"Items":[{"Id":"library","Name":"After scan","CollectionType":"movies"}]}}
+]

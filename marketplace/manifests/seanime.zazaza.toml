@@ -1,0 +1,25 @@
+id = "seanime.zazaza"
+name = "ZazaZa"
+version = "1.0.5"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["ru"]
+authors = ["Rafou376"]
+homepage = "https://b.zazaza.me"
+
+[permissions.network]
+domains = ["b.zazaza.me"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "zazaza"
+version = "1.0.5"
+manifest = "https://raw.githubusercontent.com/rafou376/seanime-pl/main/src/manga/zazaza/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "0c5348e8b1c57d9ed3af101be1a94b4c6f6e5359f14f7de4472cb7c150aa9a57"

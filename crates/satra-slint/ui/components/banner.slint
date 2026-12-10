@@ -1,0 +1,131 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+
+export component HomeBanner inherits Rectangle {
+    in property <image> source;
+    in property <length> scroll;
+
+    property <bool> dimmed: root.scroll > 100px;
+
+    height: Tokens.banner-home;
+    clip: true;
+
+    art := Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: cover;
+        opacity: root.dimmed ? 0.05 : 1;
+        transform-scale: min(1.03, 1.01 + root.scroll / 1px * 0.0002);
+
+        animate opacity { duration: Tokens.home-banner-dim; }
+    }
+
+    Rectangle {
+        y: 0;
+        height: 80px;
+        background: @linear-gradient(180deg, Theme.background.with-alpha(0.5) 0%, transparent 100%);
+    }
+
+    Rectangle {
+        x: 0;
+        width: parent.width * 0.2;
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.7) 0%, transparent 100%);
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: 240px;
+        background: @linear-gradient(0deg, Theme.background 0%, transparent 100%);
+    }
+}
+
+export component CustomBanner inherits Rectangle {
+    in property <image> source;
+    in property <length> scroll;
+
+    height: Tokens.banner-custom;
+    clip: true;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: cover;
+        opacity: root.scroll > 100px ? 0.2 : 1;
+
+        animate opacity { duration: Tokens.home-banner-dim; }
+    }
+
+    Rectangle {
+        y: 0;
+        height: 80px;
+        background: @linear-gradient(180deg, Theme.background.with-alpha(0.4) 0%, transparent 100%);
+    }
+
+    Rectangle {
+        x: 0;
+        width: 320px;
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.7) 0%, transparent 100%);
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: 320px;
+        background: @linear-gradient(0deg, Theme.background 0%, transparent 100%);
+    }
+}
+
+export component TitleBanner inherits Rectangle {
+    in property <image> source;
+    in property <length> scroll;
+    in property <bool> compact;
+    in property <bool> widened;
+
+    property <float> dim: root.scroll > 300px ? 0.05 : root.scroll > 100px ? 0.15 : 1;
+
+    height: root.compact ? Tokens.banner-title-compact : Tokens.banner-title;
+    clip: true;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: cover;
+        opacity: root.dim;
+
+        animate opacity { duration: Tokens.title-banner-dim; }
+    }
+
+    if root.compact: Rectangle {
+        background: Theme.background.with-alpha(0.7);
+    }
+
+    Rectangle {
+        y: 0;
+        height: 128px;
+        background: @linear-gradient(180deg, Theme.background.with-alpha(0.4) 0%, transparent 100%);
+    }
+
+    Rectangle {
+        x: 0;
+        width: parent.width * (root.widened ? 0.6 : 0.45);
+        background: @linear-gradient(90deg, Theme.background 0%, Theme.background.with-alpha(0.8) 30%, transparent 100%);
+
+        animate width { duration: Tokens.drawer; }
+    }
+
+    Rectangle {
+        x: 0;
+        width: parent.width * (root.widened ? 0.35 : 0.2);
+        background: @linear-gradient(90deg, Theme.background 0%, transparent 100%);
+
+        animate width { duration: Tokens.drawer; }
+    }
+
+    Rectangle {
+        y: parent.height * 0.3;
+        height: parent.height * 0.7;
+        background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.8) 30%, transparent 100%);
+    }
+}

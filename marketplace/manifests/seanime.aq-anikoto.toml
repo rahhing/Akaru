@@ -1,0 +1,94 @@
+id = "seanime.aq-anikoto"
+name = "Anikoto"
+version = "1.4.16"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["aquaryuo"]
+homepage = "https://anikototv.to"
+
+[permissions.network]
+domains = [
+    "anikoto.cz",
+    "anikoto.me",
+    "anikoto.net",
+    "anikototv.se",
+    "anikototv.to",
+    "graphql.anilist.co",
+    "megaplay.buzz",
+    "vidtube.site"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "baseUrl"
+label = "Site / mirror domain"
+type = "select"
+default = "https://anikototv.to"
+
+[[config.options]]
+value = "https://anikototv.to"
+label = "anikototv.to"
+
+[[config.options]]
+value = "https://anikoto.cz"
+label = "anikoto.cz"
+
+[[config.options]]
+value = "https://anikoto.me"
+label = "anikoto.me"
+
+[[config.options]]
+value = "https://anikoto.net"
+label = "anikoto.net"
+
+[[config.options]]
+value = "https://anikototv.se"
+label = "anikototv.se"
+
+[[config]]
+key = "loadSubtitles"
+label = "Subtitles"
+type = "select"
+default = "enabled"
+
+[[config.options]]
+value = "enabled"
+label = "Enabled"
+
+[[config.options]]
+value = "disabled"
+label = "Disabled"
+
+[[config]]
+key = "useCustomSolver"
+label = "Use custom solver (route Cloudflare-hardened sources through a solver)"
+type = "select"
+default = "off"
+
+[[config.options]]
+value = "off"
+label = "Off"
+
+[[config.options]]
+value = "on"
+label = "On"
+
+[[config]]
+key = "solverUrl"
+label = "[!] Solver endpoint — a FlareSolverr-compatible solver"
+type = "text"
+default = "http://127.0.0.1:8191/v1"
+
+[compat.seanime]
+id = "aq-anikoto"
+version = "1.4.16"
+manifest = "https://raw.githubusercontent.com/aquaryuo/seanime/main/extensions/anikoto/manifest.json"
+payload = "https://raw.githubusercontent.com/aquaryuo/seanime/main/extensions/anikoto/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "d0459c23927b9cb1f836557b45aa5a64dc37ff1888b23183ca7be4a097192938"

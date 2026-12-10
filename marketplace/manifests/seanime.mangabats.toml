@@ -1,0 +1,24 @@
+id = "seanime.mangabats"
+name = "MangaBats"
+version = "1.2.3"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["www.mangabats.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangabats"
+version = "1.2.3"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/manganato/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/manganato/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "188397f8e18d5f3b79c773ecd155436cdc7513e4e37189347a1963cafc641653"

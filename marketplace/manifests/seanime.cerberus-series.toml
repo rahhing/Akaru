@@ -1,0 +1,24 @@
+id = "seanime.cerberus-series"
+name = "Cerberus Series (LegionScans)"
+version = "1.0.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["branrgx"]
+
+[permissions.network]
+domains = ["legionscans.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "cerberus-series"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/branrgx/seanime-extensions/main/src/CerberusSeries/manifest.json"
+payload = "https://raw.githubusercontent.com/branrgx/seanime-extensions/main/src/CerberusSeries/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "7303776d4e8801d803fa0ebe62a68f592ae05c4b1c1ee60fb7f5e44a99706446"

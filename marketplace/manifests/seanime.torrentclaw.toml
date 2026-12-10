@@ -1,0 +1,143 @@
+id = "seanime.torrentclaw"
+name = "TorrentClaw (anime)"
+version = "1.0.5"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["jhoorodr"]
+
+[permissions.network]
+domains = ["torrentclaw.com"]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "apiKey"
+label = "TorrentClaw API Key (Optional)"
+type = "text"
+
+[[config]]
+key = "audioLang"
+label = "Audio Language"
+type = "select"
+default = "any"
+
+[[config.options]]
+value = "any"
+label = "Any (Default)"
+
+[[config.options]]
+value = "ja"
+label = "Japanese (ja)"
+
+[[config.options]]
+value = "en"
+label = "English (en)"
+
+[[config.options]]
+value = "pt"
+label = "Portuguese (pt)"
+
+[[config.options]]
+value = "es"
+label = "Spanish (es)"
+
+[[config.options]]
+value = "es-419"
+label = "Latin American Spanish (es-419)"
+
+[[config.options]]
+value = "fr"
+label = "French (fr)"
+
+[[config.options]]
+value = "de"
+label = "German (de)"
+
+[[config.options]]
+value = "it"
+label = "Italian (it)"
+
+[[config.options]]
+value = "ru"
+label = "Russian (ru)"
+
+[[config.options]]
+value = "zh"
+label = "Chinese (zh)"
+
+[[config.options]]
+value = "ko"
+label = "Korean (ko)"
+
+[[config.options]]
+value = "ar"
+label = "Arabic (ar)"
+
+[[config]]
+key = "subsLang"
+label = "Subtitle Language"
+type = "select"
+default = "any"
+
+[[config.options]]
+value = "any"
+label = "Any (Default)"
+
+[[config.options]]
+value = "en"
+label = "English (en)"
+
+[[config.options]]
+value = "pt"
+label = "Portuguese (pt)"
+
+[[config.options]]
+value = "es"
+label = "Spanish (es)"
+
+[[config.options]]
+value = "es-419"
+label = "Latin American Spanish (es-419)"
+
+[[config.options]]
+value = "fr"
+label = "French (fr)"
+
+[[config.options]]
+value = "de"
+label = "German (de)"
+
+[[config.options]]
+value = "it"
+label = "Italian (it)"
+
+[[config.options]]
+value = "ru"
+label = "Russian (ru)"
+
+[[config.options]]
+value = "zh"
+label = "Chinese (zh)"
+
+[[config.options]]
+value = "ar"
+label = "Arabic (ar)"
+
+[[config]]
+key = "verifiedOnly"
+label = "Only Verified Torrents (TrueSpec)"
+type = "switch"
+default = "false"
+
+[compat.seanime]
+id = "torrentclaw"
+version = "1.0.5"
+manifest = "https://raw.githubusercontent.com/Jhoorodre/seanime-provider/refs/heads/master/src/torrentclaw/torrentclaw-provider.json"
+payload = "https://raw.githubusercontent.com/Jhoorodre/seanime-provider/master/src/torrentclaw/torrentclaw-provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "36c8d0a5edbeb857924e8cec76ad37179241a16642cb2948d56ac09c76ceecbc"

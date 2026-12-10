@@ -1,0 +1,24 @@
+id = "seanime.lelmanga"
+name = "LelManga"
+version = "1.0.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["fr"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["www.lelmanga.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "lelmanga"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/lelmanga/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/lelmanga/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "820508642ffae5afdfef4087ff2c6162d9eb9e78ec2345cf887cf8179e12e7e4"

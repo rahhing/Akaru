@@ -1,0 +1,15 @@
+[package]
+name = "librqbit-sha1-wrapper"
+version = "9.1.0"
+edition.workspace = true
+license = "Apache-2.0"
+publish.workspace = true
+
+[features]
+default = []
+sha1-crypto-hash = []
+sha1-ring = []
+
+[dependencies]
+sha1 = { version = "0.11.0", default-features = false }
+sha2 = { version = "0.11.3", default-features = false }

@@ -1,0 +1,14 @@
+{
+  "messages": {
+    "library.items": {
+      "zero": "${n} عناصر (صفر)",
+      "one": {
+        "implicit_count": "عنصر واحد"
+      },
+      "two": "${n} عنصران",
+      "few": "${n} عناصر",
+      "many": "${n} عنصرًا",
+      "other": "${n} عنصر"
+    }
+  }
+}

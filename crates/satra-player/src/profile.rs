@@ -1,0 +1,288 @@
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VideoOutput {
+    Disabled,
+    Null,
+    RenderApi,
+    Named(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AudioOutput {
+    Disabled,
+    Null,
+    Auto,
+    Named(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HardwareDecoding {
+    Off,
+    AutoSafe,
+    AutoCopy,
+    Named(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LogLevel {
+    Error,
+    Warn,
+    Info,
+    Verbose,
+}
+
+impl LogLevel {
+    pub fn as_mpv(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Verbose => "v",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CacheProfile {
+    pub demuxer_max_bytes: u64,
+    pub demuxer_back_bytes: u64,
+    pub readahead_seconds: u32,
+}
+
+impl CacheProfile {
+    pub const STREAMING: Self = Self {
+        demuxer_max_bytes: 150 * 1024 * 1024,
+        demuxer_back_bytes: 50 * 1024 * 1024,
+        readahead_seconds: 60,
+    };
+    pub const MINIMAL: Self = Self {
+        demuxer_max_bytes: 8 * 1024 * 1024,
+        demuxer_back_bytes: 0,
+        readahead_seconds: 2,
+    };
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StartupProfile {
+    pub name: &'static str,
+    pub video_output: VideoOutput,
+    pub audio_output: AudioOutput,
+    pub hardware_decoding: HardwareDecoding,
+    pub cache: CacheProfile,
+    pub log_level: LogLevel,
+    pub precise_seeks: bool,
+    pub start_paused: bool,
+    pub extra: Vec<(String, String)>,
+}
+
+pub const COMMON_OPTIONS: &[(&str, &str)] = &[
+    ("ytdl", "no"),
+    ("config", "no"),
+    ("load-scripts", "no"),
+    ("terminal", "no"),
+    ("input-default-bindings", "no"),
+    ("input-vo-keyboard", "no"),
+    ("osc", "no"),
+    ("idle", "yes"),
+    ("keep-open", "yes"),
+    ("audio-fallback-to-null", "yes"),
+    ("screenshot-format", "png"),
+    ("volume-max", "200"),
+];
+
+impl StartupProfile {
+    pub fn headless() -> Self {
+        Self {
+            name: "headless",
+            video_output: VideoOutput::Null,
+            audio_output: AudioOutput::Null,
+            hardware_decoding: HardwareDecoding::Off,
+            cache: CacheProfile::MINIMAL,
+            log_level: LogLevel::Info,
+            precise_seeks: true,
+            start_paused: false,
+            extra: Vec::new(),
+        }
+    }
+
+    pub fn render_api() -> Self {
+        Self {
+            name: "render-api",
+            video_output: VideoOutput::RenderApi,
+            audio_output: AudioOutput::Auto,
+            hardware_decoding: HardwareDecoding::AutoSafe,
+            cache: CacheProfile::STREAMING,
+            log_level: LogLevel::Info,
+            precise_seeks: true,
+            start_paused: false,
+            extra: vec![("video-timing-offset".into(), "0".into())],
+        }
+    }
+
+    pub fn audio_only() -> Self {
+        Self {
+            name: "audio-only",
+            video_output: VideoOutput::Disabled,
+            audio_output: AudioOutput::Auto,
+            hardware_decoding: HardwareDecoding::Off,
+            cache: CacheProfile::STREAMING,
+            log_level: LogLevel::Info,
+            precise_seeks: true,
+            start_paused: false,
+            extra: vec![
+                ("force-window".into(), "no".into()),
+                ("audio-display".into(), "no".into()),
+                ("gapless-audio".into(), "weak".into()),
+            ],
+        }
+    }
+
+    pub fn thumbnail() -> Self {
+        Self {
+            name: "thumbnail",
+            video_output: VideoOutput::RenderApi,
+            audio_output: AudioOutput::Disabled,
+            hardware_decoding: HardwareDecoding::Off,
+            cache: CacheProfile::MINIMAL,
+            log_level: LogLevel::Warn,
+            precise_seeks: false,
+            start_paused: true,
+            extra: vec![
+                ("sid".into(), "no".into()),
+                ("sub-auto".into(), "no".into()),
+                ("audio-file-auto".into(), "no".into()),
+                ("vd-lavc-skiploopfilter".into(), "all".into()),
+                ("vd-lavc-fast".into(), "yes".into()),
+            ],
+        }
+    }
+
+    pub fn with_option(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.extra.push((name.into(), value.into()));
+        self
+    }
+
+    pub fn options(&self) -> Vec<(String, String)> {
+        let mut options: Vec<(String, String)> = COMMON_OPTIONS
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+
+        match &self.video_output {
+            VideoOutput::Disabled => {
+                options.push(("vid".into(), "no".into()));
+                options.push(("vo".into(), "null".into()));
+            }
+            VideoOutput::Null => options.push(("vo".into(), "null".into())),
+            VideoOutput::RenderApi => options.push(("vo".into(), "libmpv".into())),
+            VideoOutput::Named(name) => options.push(("vo".into(), name.clone())),
+        }
+        match &self.audio_output {
+            AudioOutput::Disabled => options.push(("aid".into(), "no".into())),
+            AudioOutput::Null => options.push(("ao".into(), "null".into())),
+            AudioOutput::Auto => {}
+            AudioOutput::Named(name) => options.push(("ao".into(), name.clone())),
+        }
+
+        let hwdec = match &self.hardware_decoding {
+            HardwareDecoding::Off => "no",
+            HardwareDecoding::AutoSafe => "auto-safe",
+            HardwareDecoding::AutoCopy => "auto-copy",
+            HardwareDecoding::Named(name) => name.as_str(),
+        };
+
+        options.push(("hwdec".into(), hwdec.into()));
+        options.push((
+            "demuxer-max-bytes".into(),
+            self.cache.demuxer_max_bytes.to_string(),
+        ));
+        options.push((
+            "demuxer-max-back-bytes".into(),
+            self.cache.demuxer_back_bytes.to_string(),
+        ));
+        options.push((
+            "demuxer-readahead-secs".into(),
+            self.cache.readahead_seconds.to_string(),
+        ));
+        options.push((
+            "hr-seek".into(),
+            if self.precise_seeks { "yes" } else { "no" }.into(),
+        ));
+        options.push((
+            "pause".into(),
+            if self.start_paused { "yes" } else { "no" }.into(),
+        ));
+        options.extend(self.extra.iter().cloned());
+        options
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn value<'a>(options: &'a [(String, String)], name: &str) -> Option<&'a str> {
+        options
+            .iter()
+            .rev()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    #[test]
+    fn every_profile_disables_ytdl_and_keeps_files_open() {
+        for profile in [
+            StartupProfile::headless(),
+            StartupProfile::render_api(),
+            StartupProfile::audio_only(),
+            StartupProfile::thumbnail(),
+        ] {
+            let options = profile.options();
+
+            assert_eq!(value(&options, "ytdl"), Some("no"), "{}", profile.name);
+            assert_eq!(
+                value(&options, "keep-open"),
+                Some("yes"),
+                "{}",
+                profile.name
+            );
+            assert_eq!(
+                value(&options, "audio-fallback-to-null"),
+                Some("yes"),
+                "{}",
+                profile.name
+            );
+            assert_eq!(
+                value(&options, "input-default-bindings"),
+                Some("no"),
+                "{}",
+                profile.name
+            );
+        }
+    }
+
+    #[test]
+    fn render_api_profile_never_blocks_the_render_thread() {
+        let options = StartupProfile::render_api().options();
+
+        assert_eq!(value(&options, "vo"), Some("libmpv"));
+        assert_eq!(value(&options, "video-timing-offset"), Some("0"));
+    }
+
+    #[test]
+    fn thumbnail_profile_seeks_to_keyframes_without_audio() {
+        let options = StartupProfile::thumbnail().options();
+
+        assert_eq!(value(&options, "hr-seek"), Some("no"));
+        assert_eq!(value(&options, "aid"), Some("no"));
+        assert_eq!(value(&options, "pause"), Some("yes"));
+    }
+
+    #[test]
+    fn extra_options_win_over_defaults() {
+        let options = StartupProfile::headless()
+            .with_option("keep-open", "always")
+            .options();
+
+        assert_eq!(value(&options, "keep-open"), Some("always"));
+    }
+}

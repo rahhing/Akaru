@@ -1,0 +1,605 @@
+use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
+
+use satra_app::{Availability, Card, EpisodeCard, EpisodeRef, MediaDuration, TitleKey, TitleKind};
+use slint::{Image, ModelRc, SharedString, VecModel};
+
+use crate::{
+    Episode, EpisodeRow, Poster, TitleHeader, artwork::Kind, artwork_store::ArtworkStore,
+    diff_model::DiffModel, frames::Frames, text,
+};
+
+const FIRST_ID: i32 = 1 << 24;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fetch {
+    Now,
+    Later,
+}
+
+#[derive(Debug, Default)]
+pub struct Registry {
+    ids: HashMap<TitleKey, i32>,
+    keys: Vec<TitleKey>,
+}
+
+impl Registry {
+    pub fn id(&mut self, key: &TitleKey) -> i32 {
+        if let Some(id) = self.ids.get(key) {
+            return *id;
+        }
+
+        let id = FIRST_ID.saturating_add(i32::try_from(self.keys.len()).unwrap_or(i32::MAX));
+
+        self.ids.insert(key.clone(), id);
+        self.keys.push(key.clone());
+        id
+    }
+
+    pub fn key(&self, id: i32) -> Option<&TitleKey> {
+        let index = usize::try_from(id.checked_sub(FIRST_ID)?).ok()?;
+
+        self.keys.get(index)
+    }
+}
+
+pub struct Cards {
+    pub registry: RefCell<Registry>,
+    pub artwork: Rc<ArtworkStore>,
+    pub frames: Frames,
+}
+
+impl Cards {
+    pub fn new(artwork: Rc<ArtworkStore>, frames: Frames) -> Rc<Self> {
+        Rc::new(Self {
+            registry: RefCell::new(Registry::default()),
+            artwork,
+            frames,
+        })
+    }
+
+    pub fn id(&self, key: &TitleKey) -> i32 {
+        self.registry.borrow_mut().id(key)
+    }
+
+    pub fn key(&self, id: i32) -> Option<TitleKey> {
+        self.registry.borrow().key(id).cloned()
+    }
+
+    fn image(&self, url: &str, kind: Kind, fetch: Fetch) -> Image {
+        match fetch {
+            Fetch::Now => self.artwork.image(url, kind),
+            Fetch::Later => self.artwork.cached(url),
+        }
+    }
+
+    pub fn banner(&self, card: &Card) -> String {
+        self.artwork
+            .key(&card.key, card.artwork.backdrop.as_deref(), Kind::Banner)
+    }
+
+    pub fn poster(&self, card: &Card, fetch: Fetch) -> Poster {
+        let cover_url = self
+            .artwork
+            .key(&card.key, card.artwork.poster.as_deref(), Kind::Cover);
+        let banner_url = self.banner(card);
+        let progress = card.progress.as_ref().map_or(0.0, |progress| {
+            fraction(progress.position, progress.duration)
+        });
+
+        Poster {
+            id: self.id(&card.key),
+            title: card.title.as_str().into(),
+            alt_title: SharedString::new(),
+            season: card.year.to_string().into(),
+            format_line: format_line(card).into(),
+            cover: self.image(&cover_url, Kind::Cover, fetch),
+            banner: self.artwork.cached(&banner_url),
+            has_banner: !banner_url.is_empty(),
+            score: card.score.map_or(0, i32::from),
+            score_text: card.score.map(text::score_text).unwrap_or_default().into(),
+            releasing: false,
+            next_episode: SharedString::new(),
+            action: play_label(card).into(),
+            cover_url: cover_url.into(),
+            banner_url: banner_url.into(),
+            progress,
+            progress_text: poster_counter(card).into(),
+            library: !card.playable_sources.is_empty(),
+        }
+    }
+
+    pub fn wide(&self, card: &Card) -> Episode {
+        let thumbnail_url = card
+            .progress
+            .as_ref()
+            .and_then(|progress| {
+                let position = Duration::from_millis(progress.position.as_millis());
+
+                self.frames.resume_frame(&card.key, position)
+            })
+            .unwrap_or_else(|| self.wide_cover(card));
+        let (progress, left) = card
+            .progress
+            .as_ref()
+            .map_or((0.0, String::new()), |progress| {
+                (
+                    fraction(progress.position, progress.duration),
+                    minutes_left(progress.position, progress.duration),
+                )
+            });
+        let caption = wide_caption(card);
+        let id = self.id(&card.key);
+
+        Episode {
+            key: id,
+            id,
+            series: caption.series.into(),
+            season: caption.season,
+            episode: caption.episode,
+            total: total_text(card).into(),
+            length: SharedString::new(),
+            badge: SharedString::new(),
+            thumbnail: self.image(&thumbnail_url, Kind::Banner, Fetch::Now),
+            progress,
+            left: left.into(),
+            title: caption.title.into(),
+            thumbnail_url: thumbnail_url.into(),
+        }
+    }
+
+    fn wide_cover(&self, card: &Card) -> String {
+        let backdrop = self.banner(card);
+
+        if backdrop.is_empty() {
+            self.artwork
+                .key(&card.key, card.artwork.poster.as_deref(), Kind::Banner)
+        } else {
+            backdrop
+        }
+    }
+
+    pub fn aired(&self, episode: &EpisodeCard, series: &str) -> Episode {
+        let thumbnail_url = self.artwork.key(
+            &episode.title_key,
+            episode.thumbnail.as_deref(),
+            Kind::Banner,
+        );
+        let id = self.id(&episode.title_key);
+
+        Episode {
+            key: id,
+            id,
+            series: series.into(),
+            season: 0,
+            episode: episode_number(&episode.reference),
+            total: SharedString::new(),
+            length: episode.duration.map(length_text).unwrap_or_default().into(),
+            badge: SharedString::new(),
+            thumbnail: self.image(&thumbnail_url, Kind::Banner, Fetch::Now),
+            progress: 0.0,
+            left: SharedString::new(),
+            title: episode.title.as_str().into(),
+            thumbnail_url: thumbnail_url.into(),
+        }
+    }
+
+    pub fn episode_row(&self, episode: &EpisodeCard, watched: bool) -> EpisodeRow {
+        let thumbnail_url = self.artwork.key(
+            &episode.title_key,
+            episode.thumbnail.as_deref(),
+            Kind::Banner,
+        );
+        let number = episode_number(&episode.reference);
+        let sources: Vec<SharedString> = episode
+            .availability
+            .iter()
+            .map(|source| source_name(source).into())
+            .collect();
+        let title = match episode.reference {
+            EpisodeRef::Movie => episode.title.clone(),
+            _ => format!("Episode {number} - {}", episode.title),
+        };
+
+        EpisodeRow {
+            key: number,
+            number,
+            title: title.into(),
+            summary: episode.overview.as_str().into(),
+            file: episode
+                .availability
+                .iter()
+                .find_map(|source| match source {
+                    Availability::LocalFile(file) => Some(format!("{}.mkv", file.as_str())),
+                    _ => None,
+                })
+                .unwrap_or_default()
+                .into(),
+            thumbnail: self.image(&thumbnail_url, Kind::Banner, Fetch::Now),
+            thumbnail_url: thumbnail_url.into(),
+            length: episode.duration.map(length_text).unwrap_or_default().into(),
+            progress: 0.0,
+            watched,
+            playable: !episode.availability.is_empty(),
+            sources: ModelRc::from(Rc::new(VecModel::from(sources))),
+        }
+    }
+
+    pub fn header(&self, card: &Card, overview: &str) -> TitleHeader {
+        let cover_url = self
+            .artwork
+            .key(&card.key, card.artwork.poster.as_deref(), Kind::Cover);
+        let banner_url = self.banner(card);
+        let genres: Vec<SharedString> = card
+            .genres
+            .iter()
+            .map(|genre| genre.as_str().into())
+            .collect();
+        let seasons: Vec<SharedString> = if card.kind == TitleKind::Movie {
+            Vec::new()
+        } else {
+            vec!["Season 1".into()]
+        };
+        let (watched_count, total) = episode_counter(card);
+
+        TitleHeader {
+            id: self.id(&card.key),
+            title: card.title.as_str().into(),
+            alt_title: SharedString::new(),
+            kind: kind_name(card.kind).into(),
+            format_line: format_line(card).into(),
+            score: card.score.map_or(0, i32::from),
+            score_text: card.score.map(text::score_text).unwrap_or_default().into(),
+            genres: ModelRc::from(Rc::new(VecModel::from(genres))),
+            synopsis: overview.into(),
+            cover: self.artwork.image(&cover_url, Kind::Cover),
+            banner: self.artwork.image(&banner_url, Kind::Banner),
+            cover_url: cover_url.into(),
+            banner_url: banner_url.into(),
+            progress_text: watched_count.into(),
+            total_text: total.into(),
+            watched: card.watched,
+            playable: !card.playable_sources.is_empty(),
+            play_label: play_label(card).into(),
+            next_line: card
+                .progress
+                .as_ref()
+                .map(|progress| {
+                    format!(
+                        "{} · {}",
+                        episode_label(&progress.episode),
+                        minutes_left(progress.position, progress.duration)
+                    )
+                })
+                .unwrap_or_default()
+                .into(),
+            seasons: ModelRc::from(Rc::new(VecModel::from(seasons))),
+        }
+    }
+}
+
+pub fn install_poster_art(model: &DiffModel<Poster>, url: &str, image: &Image) -> usize {
+    model.patch(|poster| {
+        let mut changed = false;
+
+        if poster.cover_url == url {
+            poster.cover = image.clone();
+            changed = true;
+        }
+
+        if poster.banner_url == url {
+            poster.banner = image.clone();
+            changed = true;
+        }
+
+        changed
+    })
+}
+
+pub fn install_episode_art(model: &DiffModel<Episode>, url: &str, image: &Image) -> usize {
+    model.patch(|episode| {
+        let matches = episode.thumbnail_url == url;
+
+        if matches {
+            episode.thumbnail = image.clone();
+        }
+
+        matches
+    })
+}
+
+pub fn kind_name(kind: TitleKind) -> &'static str {
+    match kind {
+        TitleKind::Anime => "Anime",
+        TitleKind::Show => "Show",
+        TitleKind::Movie => "Movie",
+        TitleKind::Manga => "Manga",
+    }
+}
+
+pub fn episode_number(reference: &EpisodeRef) -> i32 {
+    match reference {
+        EpisodeRef::Main { number } => i32::try_from(*number).unwrap_or(i32::MAX),
+        EpisodeRef::Creditless { index, .. } => i32::try_from(*index).unwrap_or(i32::MAX),
+        EpisodeRef::Special { .. } | EpisodeRef::Movie => 1,
+    }
+}
+
+pub fn episode_label(reference: &EpisodeRef) -> String {
+    match reference {
+        EpisodeRef::Main { number } => format!("Episode {number}"),
+        EpisodeRef::Special { .. } => "Special".to_owned(),
+        EpisodeRef::Creditless { index, .. } => format!("Creditless {index}"),
+        EpisodeRef::Movie => "Movie".to_owned(),
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct WideCaption {
+    series: String,
+    season: i32,
+    episode: i32,
+    title: String,
+}
+
+fn wide_caption(card: &Card) -> WideCaption {
+    let count =
+        |value: Option<u32>| value.map_or(0, |value| i32::try_from(value).unwrap_or(i32::MAX));
+
+    if let Some(episode) = &card.episode {
+        let generic = episode
+            .number
+            .is_some_and(|number| card.title == format!("Episode {number}"));
+
+        return WideCaption {
+            series: episode.series.clone().unwrap_or_else(|| card.title.clone()),
+            season: count(episode.season),
+            episode: count(episode.number),
+            title: if generic {
+                String::new()
+            } else {
+                card.title.clone()
+            },
+        };
+    }
+
+    if card.kind == TitleKind::Movie {
+        return WideCaption {
+            series: card.title.clone(),
+            season: 0,
+            episode: 0,
+            title: if card.year == 0 {
+                kind_name(card.kind).to_owned()
+            } else {
+                card.year.to_string()
+            },
+        };
+    }
+
+    WideCaption {
+        series: card.title.clone(),
+        season: 0,
+        episode: card
+            .progress
+            .as_ref()
+            .map_or(0, |progress| episode_number(&progress.episode)),
+        title: String::new(),
+    }
+}
+
+pub fn play_label(card: &Card) -> String {
+    match (&card.progress, card.kind) {
+        (Some(_), TitleKind::Movie) => "Resume".to_owned(),
+        (Some(progress), _) => format!("Resume {}", episode_label(&progress.episode)),
+        (None, TitleKind::Movie) => "Play".to_owned(),
+        (None, _) => "Play Episode 1".to_owned(),
+    }
+}
+
+fn poster_counter(card: &Card) -> String {
+    let (watched, total) = episode_counter(card);
+
+    if total.is_empty() {
+        String::new()
+    } else {
+        format!("{watched}/{total}")
+    }
+}
+
+fn episode_counter(card: &Card) -> (String, String) {
+    let total = total_text(card);
+
+    if total.is_empty() {
+        return (String::new(), total);
+    }
+
+    let watched = card
+        .progress
+        .as_ref()
+        .map_or(0, |progress| episode_number(&progress.episode));
+
+    (watched.to_string(), total)
+}
+
+fn total_text(card: &Card) -> String {
+    if card.episode_count == 0 || card.kind == TitleKind::Movie {
+        String::new()
+    } else {
+        card.episode_count.to_string()
+    }
+}
+
+fn format_line(card: &Card) -> String {
+    if card.year == 0 {
+        kind_name(card.kind).to_owned()
+    } else {
+        format!("{} - {}", card.year, kind_name(card.kind))
+    }
+}
+
+fn source_name(source: &Availability) -> &'static str {
+    match source {
+        Availability::LocalFile(_) => "Local",
+        Availability::ServerItem { .. } => "Server",
+        Availability::DebridCached { .. } => "Debrid",
+        Availability::TorrentCandidate(_) => "Torrent",
+        Availability::Online { .. } => "Online",
+        Availability::Peer { .. } => "Peer",
+    }
+}
+
+pub fn fraction(position: MediaDuration, duration: MediaDuration) -> f32 {
+    let total = duration.as_millis();
+
+    if total == 0 {
+        return 0.0;
+    }
+
+    (position.as_millis() as f64 / total as f64).clamp(0.0, 1.0) as f32
+}
+
+fn minutes_left(position: MediaDuration, duration: MediaDuration) -> String {
+    let left = Duration::from_millis(duration.as_millis().saturating_sub(position.as_millis()));
+
+    format!("{}m left", left.as_secs().div_ceil(60))
+}
+
+fn length_text(duration: MediaDuration) -> String {
+    format!(
+        "{}m",
+        Duration::from_millis(duration.as_millis()).as_secs() / 60
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use satra_app::{ArtworkSet, CustomItemId, ExtensionId, Progress, SeriesEpisode};
+
+    use super::*;
+
+    fn synthetic(item: &str) -> TitleKey {
+        TitleKey::Custom {
+            source: ExtensionId::new("satra-synthetic"),
+            item: CustomItemId::new(item),
+        }
+    }
+
+    #[test]
+    fn registry_ids_are_stable_and_clear_of_anilist_ids() {
+        let mut registry = Registry::default();
+
+        let first = registry.id(&synthetic("1"));
+        let second = registry.id(&synthetic("2"));
+
+        assert_eq!(registry.id(&synthetic("1")), first);
+        assert_ne!(first, second);
+        assert!(first >= FIRST_ID);
+        assert_eq!(registry.key(second), Some(&synthetic("2")));
+        assert_eq!(registry.key(171_018), None);
+    }
+
+    #[test]
+    fn progress_is_a_clamped_fraction() {
+        let half = fraction(
+            MediaDuration::from_millis(500),
+            MediaDuration::from_millis(1000),
+        );
+        let over = fraction(
+            MediaDuration::from_millis(1500),
+            MediaDuration::from_millis(1000),
+        );
+
+        assert!((half - 0.5).abs() < f32::EPSILON);
+        assert!((over - 1.0).abs() < f32::EPSILON);
+        assert_eq!(
+            fraction(MediaDuration::from_millis(1), MediaDuration::from_millis(0)),
+            0.0
+        );
+    }
+
+    #[test]
+    fn remaining_time_rounds_up_to_minutes() {
+        let left = minutes_left(
+            MediaDuration::from_millis(60_000),
+            MediaDuration::from_millis(150_000),
+        );
+
+        assert_eq!(left, "2m left");
+    }
+
+    #[test]
+    fn episode_labels_follow_the_reference() {
+        assert_eq!(episode_label(&EpisodeRef::Main { number: 3 }), "Episode 3");
+        assert_eq!(episode_label(&EpisodeRef::Movie), "Movie");
+        assert_eq!(episode_number(&EpisodeRef::Main { number: 7 }), 7);
+    }
+
+    fn titled(kind: TitleKind, episode_count: u32, progress: Option<EpisodeRef>) -> Card {
+        Card {
+            key: synthetic("counter"),
+            title: "Counter".to_owned(),
+            kind,
+            year: 2024,
+            score: None,
+            artwork: ArtworkSet::default(),
+            genres: Vec::new(),
+            episode_count,
+            watched: false,
+            progress: progress.map(|episode| Progress {
+                episode,
+                position: MediaDuration::from_millis(1_000),
+                duration: MediaDuration::from_millis(60_000),
+            }),
+            playable_sources: Vec::new(),
+            episode: None,
+        }
+    }
+
+    #[test]
+    fn wide_cards_name_the_show_and_the_episode() {
+        let mut episode = titled(TitleKind::Show, 0, Some(EpisodeRef::Main { number: 15 }));
+        let movie = titled(TitleKind::Movie, 1, Some(EpisodeRef::Movie));
+
+        episode.title = "From Deserts to Grasslands".to_owned();
+        episode.episode = Some(SeriesEpisode {
+            series: Some("Planet Earth".to_owned()),
+            season: Some(2),
+            number: Some(15),
+        });
+
+        assert_eq!(
+            wide_caption(&episode),
+            WideCaption {
+                series: "Planet Earth".to_owned(),
+                season: 2,
+                episode: 15,
+                title: "From Deserts to Grasslands".to_owned(),
+            }
+        );
+
+        episode.title = "Episode 15".to_owned();
+
+        assert_eq!(wide_caption(&episode).title, "");
+        assert_eq!(
+            wide_caption(&movie),
+            WideCaption {
+                series: "Counter".to_owned(),
+                season: 0,
+                episode: 0,
+                title: "2024".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn the_episode_counter_needs_a_known_total() {
+        let movie = titled(TitleKind::Movie, 1, Some(EpisodeRef::Movie));
+        let unknown = titled(TitleKind::Show, 0, Some(EpisodeRef::Main { number: 2 }));
+        let started = titled(TitleKind::Show, 12, Some(EpisodeRef::Main { number: 3 }));
+        let fresh = titled(TitleKind::Anime, 24, None);
+
+        assert_eq!(episode_counter(&movie), (String::new(), String::new()));
+        assert_eq!(episode_counter(&unknown), (String::new(), String::new()));
+        assert_eq!(episode_counter(&started), ("3".to_owned(), "12".to_owned()));
+        assert_eq!(episode_counter(&fresh), ("0".to_owned(), "24".to_owned()));
+    }
+}

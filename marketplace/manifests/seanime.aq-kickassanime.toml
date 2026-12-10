@@ -1,0 +1,31 @@
+id = "seanime.aq-kickassanime"
+name = "KickAssAnime"
+version = "0.1.6"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["aquaryuo"]
+homepage = "https://kaa.lt"
+
+[permissions.network]
+domains = ["kaa.lt"]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "baseUrl"
+label = "Site domain"
+type = "text"
+default = "https://kaa.lt"
+
+[compat.seanime]
+id = "aq-kickassanime"
+version = "0.1.6"
+manifest = "https://raw.githubusercontent.com/aquaryuo/seanime/main/extensions/kickassanime/manifest.json"
+payload = "https://raw.githubusercontent.com/aquaryuo/seanime/main/extensions/kickassanime/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "873375a95c3b3b6f1135650abe03bd927e0a55dc897374258b7872811194f977"

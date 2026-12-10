@@ -1,0 +1,24 @@
+id = "seanime.anirena"
+name = "AniRena"
+version = "1.0.1"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["eepyboba"]
+
+[permissions.network]
+domains = ["www.anirena.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "anirena"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/ASleepyDrink/Seanime-Stuff/refs/heads/main/extensions/anirena.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "cf55e97608d126c7b203149d5a58dfa5b0e8df2141d343dc3489e61cceedc647"

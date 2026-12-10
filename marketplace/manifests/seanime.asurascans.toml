@@ -1,0 +1,27 @@
+id = "seanime.asurascans"
+name = "AsuraScans"
+version = "1.1.3"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "asurascans.com",
+    "www.asurascans.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "asurascans"
+version = "1.1.3"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/asurascans/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/asurascans/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "1f13c67af0066170409e1662e42903a2e40362ade6dd0abe5c9d0b02448afebe"

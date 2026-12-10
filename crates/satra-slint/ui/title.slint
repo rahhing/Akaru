@@ -1,0 +1,699 @@
+import { Theme } from "generated/theme.slint";
+import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, TitleHeader } from "data.slint";
+import { FocusState, HoverCard, Ids, Tip } from "state.slint";
+import { AudienceScore, FocusRing, Icon, SectionHeader } from "components/basics.slint";
+import { TitleBanner } from "components/banner.slint";
+import { Drawer } from "components/overlay.slint";
+import { Button, ButtonIntent, IconButton, ScoreBadge, SoftBadge } from "components/buttons.slint";
+import { EpisodeRail } from "components/episode.slint";
+import { Segmented } from "components/tabs.slint";
+import { TopBar } from "components/top-bar.slint";
+
+export global TitleMetrics {
+    public pure function cover-width(width: length) -> length {
+        return width >= 1536px ? 270px : width >= 1024px ? 200px : 150px;
+    }
+
+    public pure function title-size(width: length) -> length {
+        return width >= 1536px ? 41.6px : width >= 1024px ? 32px : Tokens.text-2xl;
+    }
+
+    public pure function episode-columns(width: length) -> int {
+        return width >= 2000px ? 4 : width >= 1536px ? 3 : width >= 1024px ? 2 : 1;
+    }
+
+    public pure function thumbnail-width(width: length) -> length {
+        return width >= 1024px ? 176px : 144px;
+    }
+
+    public pure function thumbnail-height(width: length) -> length {
+        return width >= 1024px ? 128px : 112px;
+    }
+}
+
+component EpisodeItem inherits Rectangle {
+    in property <EpisodeRow> item;
+    in property <bool> focused;
+    in property <length> thumbnail-width: 176px;
+    in property <length> thumbnail-height: 128px;
+    callback play(int);
+    callback play-from(int);
+
+    height: root.thumbnail-height + 24px;
+    border-radius: Tokens.radius;
+    background: touch.has-hover || root.focused ? Theme.subtle : transparent;
+    opacity: root.item.watched && !touch.has-hover && !root.focused ? 0.25 : 1;
+
+    animate background, opacity { duration: Tokens.fade-fast; }
+
+    content := HorizontalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 8px;
+        padding-right: 48px;
+        spacing: 16px;
+
+        thumb := Rectangle {
+            width: root.thumbnail-width;
+            height: root.thumbnail-height;
+            border-radius: Tokens.radius;
+            clip: true;
+            background: Theme.gray-900;
+
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.item.thumbnail;
+                image-fit: cover;
+                transform-scale: touch.has-hover ? 1.05 : 1;
+
+                animate transform-scale { duration: Tokens.zoom; easing: ease-out; }
+            }
+
+            Rectangle {
+                background: Theme.gray-950.with-alpha(0.6);
+                opacity: touch.has-hover || root.focused ? 1 : 0;
+
+                animate opacity { duration: Tokens.fade-fast; }
+
+                Icon {
+                    source: @image-url("assets/icons/play.svg");
+                    size: 32px;
+                    tint: Overlay.light.with-alpha(0.8);
+                }
+            }
+
+            if root.item.progress > 0: Rectangle {
+                y: parent.height - self.height;
+                height: Tokens.progress-strip;
+                background: Theme.subtle;
+
+                Rectangle {
+                    x: 0;
+                    width: parent.width * root.item.progress;
+                    background: Theme.brand-text;
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+            alignment: start;
+
+            Text {
+                text: root.item.title;
+                color: Theme.gray-300;
+                font-size: Tokens.text-lg;
+                font-weight: Tokens.weight-medium;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 2 * 24px;
+            }
+
+            Text {
+                text: root.item.summary;
+                color: Theme.muted;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 2 * 18px;
+            }
+
+            if root.item.file != "": Text {
+                text: root.item.file;
+                color: Theme.foreground.with-alpha(0.75);
+                font-size: Tokens.text-xs;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                padding-top: 4px;
+
+                for source in root.item.sources: SoftBadge {
+                    text: source;
+                }
+
+                if root.item.length != "": Text {
+                    text: root.item.length;
+                    color: Theme.muted;
+                    font-size: Tokens.text-xs;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    FocusRing {
+        x: -self.spread;
+        y: -self.spread;
+        width: parent.width + 2 * self.spread;
+        height: parent.height + 2 * self.spread;
+        shown: root.focused;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.play(root.item.key);
+        }
+    }
+
+    if root.item.sources.length > 0: IconButton {
+        x: parent.width - self.width - 8px;
+        y: (parent.height - self.height) / 2;
+        size: Tokens.button-sm;
+        icon: @image-url("assets/icons/ellipsis.svg");
+        tip: "Play from…";
+        clicked => {
+            root.play-from(root.item.key);
+        }
+    }
+}
+
+component SourceRow inherits Rectangle {
+    in property <EpisodeSourceRow> copy;
+    in property <bool> selected;
+    callback play();
+    callback pin();
+
+    height: layout.preferred-height;
+    border-radius: Tokens.radius-lg;
+    border-width: 1px;
+    border-color: root.selected ? Theme.brand-200 : Theme.border;
+    background: touch.has-hover ? Theme.subtle : Theme.paper-lighter;
+
+    animate background, border-color { duration: Tokens.fade-fast; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.play();
+        }
+    }
+
+    layout := HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+
+        Rectangle {
+            width: 56px;
+            height: 56px;
+            border-radius: Tokens.radius;
+            background: Theme.subtle;
+
+            Icon {
+                source: root.copy.local ? @image-url("assets/icons/library-badge.svg") : @image-url("assets/icons/server.svg");
+                size: 24px;
+                tint: Theme.foreground;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+            alignment: center;
+
+            Text {
+                text: root.copy.name;
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+
+            if root.copy.quality != "": Text {
+                text: root.copy.quality;
+                color: Theme.foreground;
+                font-size: Tokens.text-sm;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.copy.place;
+                color: Theme.muted;
+                font-size: Tokens.text-xs;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: "Always use";
+                size: Tokens.button-sm;
+                intent: ButtonIntent.gray-outline;
+                clicked => {
+                    root.pin();
+                }
+            }
+        }
+    }
+}
+
+export component TitlePage inherits Rectangle {
+    in property <[string]> menu;
+    in property <int> menu-current;
+    in property <bool> maximized;
+    in property <bool> window-buttons;
+    in property <TitleHeader> header;
+    in property <[ActionItem]> actions;
+    in property <[Episode]> up-next;
+    in property <[EpisodeRow]> episodes;
+    in property <[string]> view-tabs: ["Library"];
+    in-out property <int> season;
+    in-out property <length> scroll;
+    in property <bool> source-drawer;
+    in property <string> source-episode;
+    in property <[EpisodeSourceRow]> source-rows;
+    in property <int> source-index;
+    callback menu-navigate(int);
+    callback drag();
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    callback play();
+    callback act(int);
+    callback play-episode(int);
+    callback select-season(int);
+    callback scrolled(int, length);
+    callback trailer();
+    callback play-from(int);
+    callback choose-copy(int, bool);
+    callback close-sources();
+
+    property <length> page-padding: Tokens.page-padding-wide;
+    property <length> column-x: Tokens.rail-width + root.page-padding;
+    property <length> column-width: root.width - root.column-x - root.page-padding;
+    property <length> cover-width: TitleMetrics.cover-width(root.width);
+    property <length> cover-height: root.cover-width / Tokens.poster-aspect;
+    property <length> banner-height: root.width >= 1024px ? Tokens.banner-title : Tokens.banner-title-compact;
+    property <int> columns: TitleMetrics.episode-columns(root.width);
+    property <length> episode-width: (root.column-width - (root.columns - 1) * 16px) / root.columns;
+    property <length> episode-pitch: TitleMetrics.thumbnail-height(root.width) + 24px + 8px;
+    property <int> content-row: FocusState.row-in(Ids.title);
+    property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <int> view-tab;
+    property <int> episode-focus: FocusState.index-in(Ids.title, Ids.title-episodes-row);
+    property <length> lift: min(40px, max(0px, -page.content-y - 200px) * 0.2);
+    property <float> fade: -page.content-y > 400px ? max(0.1, 1 - (-page.content-y - 400px) / 400px) : 1;
+
+    pure function action-icon(key: int) -> image {
+        if key == 2 {
+            return @image-url("assets/icons/circle-check.svg");
+        }
+        if key == 3 {
+            return @image-url("assets/icons/lists.svg");
+        }
+        if key == 4 {
+            return @image-url("assets/icons/downloads.svg");
+        }
+        if key == 6 {
+            return @image-url("assets/icons/bell.svg");
+        }
+        if key == 7 {
+            return @image-url("assets/icons/users.svg");
+        }
+        return @image-url("assets/icons/ellipsis.svg");
+    }
+
+    function reveal(target-top: length, target-height: length) {
+        let top = target-top - 96px;
+        let bottom = target-top + target-height + 32px;
+        if top < -page.content-y {
+            page.content-y = -max(0px, top);
+        } else if bottom > -page.content-y + page.height {
+            page.content-y = max(page.height - page.content-height, page.height - bottom);
+        }
+    }
+
+    changed content-row => {
+        if self.content-row == Ids.title-actions-row {
+            page.content-y = 0px;
+        } else if self.content-row == Ids.title-tabs-row || self.content-row == Ids.title-seasons-row {
+            self.reveal(body.y + tabs.y, tabs.height + 64px);
+        } else if self.content-row == Ids.title-up-next-row {
+            self.reveal(body.y + up-next.y, up-next.height);
+        }
+    }
+
+    changed episode-focus => {
+        if self.episode-focus >= 0 {
+            self.reveal(body.y + grid.y + floor(self.episode-focus / root.columns) * root.episode-pitch, root.episode-pitch);
+        }
+    }
+
+    changed top-focused => {
+        if self.top-focused {
+            page.content-y = 0px;
+        }
+    }
+
+    TitleBanner {
+        x: 0;
+        y: 0;
+        width: root.width;
+        source: root.header.banner;
+        scroll: -page.content-y;
+        compact: root.width < 1024px;
+        widened: info-touch.has-hover;
+    }
+
+    page := Flickable {
+        content-y <=> root.scroll;
+        content-height: body.y + body.preferred-height + Tokens.section-gap-wide;
+
+        changed content-y => {
+            HoverCard.open = false;
+            Tip.open = false;
+        }
+
+        TopBar {
+            x: Tokens.rail-width;
+            y: 0;
+            width: root.width - Tokens.rail-width;
+            menu: root.menu;
+            current: root.menu-current;
+            maximized: root.maximized;
+            window-buttons: root.window-buttons;
+            navigate(index) => {
+                root.menu-navigate(index);
+            }
+            drag => {
+                root.drag();
+            }
+            minimize => {
+                root.minimize();
+            }
+            toggle-maximize => {
+                root.toggle-maximize();
+            }
+            close => {
+                root.close();
+            }
+        }
+
+        info := Rectangle {
+            x: root.column-x - 8px;
+            y: root.banner-height - root.cover-height + 8px - root.lift;
+            width: root.column-width + 16px;
+            height: info-row.preferred-height;
+            opacity: root.fade;
+
+            info-touch := TouchArea { }
+
+            info-row := HorizontalLayout {
+                padding: 8px;
+                spacing: 32px;
+                alignment: start;
+
+                Rectangle {
+                    width: root.cover-width;
+                    height: root.cover-height;
+                    border-radius: Tokens.radius;
+                    clip: true;
+                    background: Theme.gray-900;
+                    drop-shadow-blur: 3px;
+                    drop-shadow-offset-y: 1px;
+                    drop-shadow-color: Overlay.dark.with-alpha(0.1);
+                    transform-scale: 1 + min(0.05, -page.content-y / 1px * 0.0002);
+
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.header.cover;
+                        image-fit: cover;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: end;
+                    spacing: 12px;
+
+                    Text {
+                        text: root.header.title;
+                        color: Theme.ink.with-alpha(0.95);
+                        font-size: TitleMetrics.title-size(root.width);
+                        font-weight: Tokens.weight-bold;
+                        letter-spacing: Tokens.tracking-tight * TitleMetrics.title-size(root.width);
+                        wrap: word-wrap;
+                        overflow: elide;
+                        max-height: 2.4 * TitleMetrics.title-size(root.width);
+                    }
+
+                    if root.header.alt-title != "": Text {
+                        text: root.header.alt-title;
+                        color: Theme.muted;
+                        font-size: Tokens.text-base;
+                        overflow: elide;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        alignment: start;
+                        height: Tokens.badge-lg;
+
+                        if root.header.score > 0: ScoreBadge {
+                            score: root.header.score;
+                            text: root.header.score-text;
+                        }
+
+                        if root.header.progress-text != "": HorizontalLayout {
+                            spacing: 0;
+
+                            Text {
+                                text: root.header.progress-text;
+                                color: Theme.ink;
+                                font-size: Tokens.text-xl;
+                                font-weight: Tokens.weight-bold;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: "/" + root.header.total-text;
+                                color: Theme.muted;
+                                font-size: Tokens.text-xl;
+                                font-weight: Tokens.weight-bold;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Text {
+                            text: root.header.format-line;
+                            color: Theme.foreground;
+                            font-size: Tokens.text-base;
+                            vertical-alignment: center;
+                        }
+
+                        if root.header.watched: SoftBadge {
+                            y: (parent.height - self.height) / 2;
+                            text: "Watched";
+                            tone: Hues.green-300;
+                            edge: Hues.green-500;
+                        }
+                    }
+
+                    Text {
+                        width: min(self.preferred-width, 880px);
+                        text: root.header.synopsis;
+                        color: Theme.muted;
+                        font-size: Tokens.text-sm;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        max-height: 3 * 20px;
+                    }
+                }
+            }
+        }
+
+        body := VerticalLayout {
+            x: root.column-x;
+            y: max(root.banner-height + 16px, info.y + info.height + 16px);
+            width: root.column-width;
+            spacing: 20px;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                Button {
+                    text: "Trailer";
+                    icon: @image-url("assets/icons/film.svg");
+                    has-icon: true;
+                    size: Tokens.button-sm;
+                    intent: ButtonIntent.gray-subtle;
+                    rounded: true;
+                    clicked => {
+                        root.trailer();
+                    }
+                }
+
+                if root.header.score > 0: AudienceScore {
+                    score: root.header.score;
+                    text: root.header.score-text;
+                }
+
+                for genre in root.header.genres: Text {
+                    text: genre;
+                    color: Theme.gray-300;
+                    font-size: Tokens.text-sm;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                Button {
+                    text: root.header.play-label;
+                    icon: @image-url("assets/icons/play.svg");
+                    has-icon: true;
+                    size: Tokens.button-lg;
+                    intent: ButtonIntent.white;
+                    rounded: true;
+                    enabled: root.header.playable;
+                    focused: FocusState.is(Ids.title, Ids.title-actions-row, 0);
+                    clicked => {
+                        root.play();
+                    }
+                }
+
+                IconButton {
+                    icon: @image-url("assets/icons/server.svg");
+                    tip: "Play from…";
+                    enabled: root.header.playable;
+                    intent: ButtonIntent.gray-subtle;
+                    clicked => {
+                        root.play-from(-1);
+                    }
+                }
+
+                for action in root.actions: IconButton {
+                    icon: root.action-icon(action.key);
+                    tip: action.enabled ? action.label : action.reason;
+                    enabled: action.enabled;
+                    intent: ButtonIntent.gray-subtle;
+                    focused: FocusState.is(Ids.title, Ids.title-actions-row, action.key);
+                    clicked => {
+                        root.act(action.key);
+                    }
+                }
+            }
+
+            if root.header.next-line != "": Text {
+                text: root.header.next-line;
+                color: Theme.foreground;
+                font-size: Tokens.text-sm;
+            }
+
+            tabs := HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+                padding-top: 8px;
+
+                Segmented {
+                    items: root.view-tabs;
+                    current <=> root.view-tab;
+                    section-id: Ids.title;
+                    row-id: Ids.title-tabs-row;
+                }
+
+                if root.header.seasons.length > 0: Segmented {
+                    items: root.header.seasons;
+                    current <=> root.season;
+                    section-id: Ids.title;
+                    row-id: Ids.title-seasons-row;
+                    selected(index) => {
+                        root.select-season(index);
+                    }
+                }
+            }
+
+            up-next := VerticalLayout {
+                spacing: 8px;
+                visible: root.up-next.length > 0;
+                height: root.up-next.length > 0 ? self.preferred-height : 0px;
+
+                SectionHeader {
+                    text: "Up next";
+                }
+
+                EpisodeRail {
+                    episodes: root.up-next;
+                    section-id: Ids.title;
+                    row-id: Ids.title-up-next-row;
+                    per-view: root.width >= 2000px ? 4 : root.width >= 1536px ? 3 : 2;
+                    open(key) => {
+                        root.play-episode(key);
+                    }
+                    scrolled(row, offset) => {
+                        root.scrolled(row, offset);
+                    }
+                }
+            }
+
+            if root.episodes.length > 0: SectionHeader {
+                text: "Episodes";
+                count: root.episodes.length;
+            }
+
+            grid := Rectangle {
+                height: ceil(root.episodes.length / root.columns) * root.episode-pitch;
+
+                for row[index] in root.episodes: EpisodeItem {
+                    x: mod(index, root.columns) * (root.episode-width + 16px);
+                    y: floor(index / root.columns) * root.episode-pitch;
+                    width: root.episode-width;
+                    item: row;
+                    thumbnail-width: TitleMetrics.thumbnail-width(root.width);
+                    thumbnail-height: TitleMetrics.thumbnail-height(root.width);
+                    focused: index == root.episode-focus;
+                    play(key) => {
+                        root.play-episode(key);
+                    }
+                    play-from(key) => {
+                        root.play-from(key);
+                    }
+                }
+            }
+        }
+    }
+
+    if root.source-drawer: Drawer {
+        width: root.width;
+        height: root.height;
+        title: "Play from";
+        close => {
+            root.close-sources();
+        }
+
+        Text {
+            text: root.source-episode;
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+        }
+
+        for source[index] in root.source-rows: SourceRow {
+            copy: source;
+            selected: index == root.source-index;
+            play => {
+                root.choose-copy(index, false);
+            }
+            pin => {
+                root.choose-copy(index, true);
+            }
+        }
+
+        if root.source-rows.length == 0: Text {
+            text: "Looking for copies…";
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+        }
+    }
+}

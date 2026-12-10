@@ -1,0 +1,30 @@
+id = "seanime.animeya"
+name = "Animeya"
+version = "1.0.1"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["DefnoJae"]
+homepage = "https://animeya.cc/home"
+
+[permissions.network]
+domains = [
+    "animeya.cc",
+    "megaplay.buzz",
+    "new.vidnest.fun",
+    "play.echovideo.ru"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animeya"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/DefnoJae/Animeya/main/Manifest.json"
+payload = "https://raw.githubusercontent.com/DefnoJae/Animeya/main/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "d48072c63ce0a70d80eace0e4f80905479fc9a07da0963eff2d10d4288bb7e85"

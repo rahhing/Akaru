@@ -1,0 +1,24 @@
+id = "seanime.cornhub"
+name = "CornHub (18+)"
+version = "1.0.3"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["aor-rex"]
+
+[permissions.network]
+domains = ["www.pornhub.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "cornhub"
+version = "1.0.3"
+manifest = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/Cornhub/manifest.json"
+payload = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/Cornhub/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "0ebcbac0bfe94454580106c032e7a5913f090ad9431cb4c79e26989b1ed2cd95"

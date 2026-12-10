@@ -1,0 +1,25 @@
+id = "seanime.xcomic"
+name = "xComic"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+homepage = "https://xcomic.me/"
+
+[permissions.network]
+domains = ["xcomic.me"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "xcomic"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/xcomic/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/xcomic/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "77693db8106cbfb9f0f26b9c06e23ee4aa01543a34eaab8ee3b7837bf0330176"

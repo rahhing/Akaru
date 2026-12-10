@@ -1,0 +1,6 @@
+[
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server","version":"1.43.0"}}},
+  {"method":"POST","path":"/:/timeline","headers":{"x-plex-token":"test-token","x-plex-product":"Satra"},"query":{"ratingKey":"42","key":"/library/metadata/42","state":"paused","time":"120000","duration":"120000"},"response":{"MediaContainer":{"terminationCode":"2006"}}},
+  {"method":"POST","path":"/:/timeline","query":{"state":"stopped"},"response":{"MediaContainer":{"terminationCode":2006}}},
+  {"method":"GET","path":"/:/scrobble","headers":{"x-plex-token":"test-token"},"query":{"key":"42","identifier":"com.plexapp.plugins.library"},"status":200}
+]

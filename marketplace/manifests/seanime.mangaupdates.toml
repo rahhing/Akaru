@@ -1,0 +1,28 @@
+id = "seanime.mangaupdates"
+name = "MangaUpdates"
+version = "1.0.2"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Carloss616"]
+homepage = "https://www.mangaupdates.com/"
+
+[permissions.network]
+domains = [
+    "api.mangaupdates.com",
+    "www.mangaupdates.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangaupdates"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/Carloss616/seanime-extensions/main/src/custom-source/mangaupdates/manifest.json"
+payload = "https://raw.githubusercontent.com/Carloss616/seanime-extensions/main/src/custom-source/mangaupdates/code.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "31262fa49d379e2494d68fd9312463bf1221bea5daf5dce9582cd505565b4dc0"

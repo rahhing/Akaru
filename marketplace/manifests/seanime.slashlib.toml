@@ -1,0 +1,29 @@
+id = "seanime.slashlib"
+name = "SlashLib"
+version = "1.0.4"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["ru"]
+authors = ["Rafou376"]
+homepage = "https://v2.shlib.life"
+
+[permissions.network]
+domains = [
+    "api.cdnlibs.org",
+    "hapi.hentaicdn.org",
+    "v2.shlib.life"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "slashlib"
+version = "1.0.4"
+manifest = "https://raw.githubusercontent.com/rafou376/seanime-pl/main/src/manga/slashlib/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "e5d1eef93633341452489a01f62d4494ec1dc2da9fc8439f3ba10b73c7192ee2"

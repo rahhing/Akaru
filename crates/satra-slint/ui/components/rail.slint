@@ -1,0 +1,148 @@
+import { Theme } from "../generated/theme.slint";
+import { Hues, Tokens } from "../generated/tokens.slint";
+import { NavItem } from "../data.slint";
+import { FocusState, Ids, Tip } from "../state.slint";
+import { Icon } from "basics.slint";
+
+component RailItem inherits Rectangle {
+    in property <NavItem> item;
+    in property <bool> current;
+    callback activated(int);
+
+    property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
+    property <bool> lit: root.current || root.focused || touch.has-hover;
+
+    width: Tokens.rail-item-width;
+    height: Tokens.rail-item-height;
+    border-radius: Tokens.rail-item-radius;
+    background: root.current || root.focused ? Theme.subtle : transparent;
+
+    animate background { duration: Tokens.fade-fast; }
+
+    Icon {
+        source: root.item.icon;
+        tint: root.lit ? Theme.foreground : Theme.muted;
+        transform-rotation: touch.has-hover ? Tokens.icon-tilt-degrees * 1deg : 0deg;
+        transform-scale: touch.has-hover ? Tokens.icon-tilt-scale : 1;
+
+        animate tint, transform-rotation, transform-scale { duration: Tokens.fade-fast; }
+    }
+
+    if root.item.badge != "": Rectangle {
+        x: parent.width - self.width + 4px;
+        y: -4px;
+        height: Tokens.badge-sm;
+        width: max(self.height, badge-text.preferred-width + 10px);
+        border-radius: self.height / 2;
+        background: Hues.red-500;
+
+        badge-text := Text {
+            text: root.item.badge;
+            color: Theme.ink;
+            font-size: Tokens.text-xs;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.activated(root.item.key);
+        }
+        changed has-hover => {
+            if self.has-hover {
+                Tip.text = root.item.label;
+                Tip.x = root.absolute-position.x + root.width + 8px;
+                Tip.y = root.absolute-position.y + root.height / 2;
+                Tip.open = true;
+            } else if Tip.text == root.item.label {
+                Tip.open = false;
+            }
+        }
+    }
+}
+
+export component Rail inherits Rectangle {
+    in property <[NavItem]> top-items;
+    in property <[NavItem]> bottom-items;
+    in property <int> current;
+    in property <image> logo;
+    callback navigate(int);
+
+    width: Tokens.rail-width;
+
+    VerticalLayout {
+        padding-top: Tokens.rail-padding;
+        padding-bottom: Tokens.rail-padding;
+        alignment: space-between;
+
+        VerticalLayout {
+            spacing: Tokens.rail-item-gap;
+            alignment: start;
+
+            HorizontalLayout {
+                alignment: center;
+                padding-bottom: Tokens.rail-group-gap;
+
+                Image {
+                    source: root.logo;
+                    width: Tokens.rail-logo-size;
+                    height: Tokens.rail-logo-size;
+                    image-fit: contain;
+                }
+            }
+
+            for item in root.top-items: HorizontalLayout {
+                alignment: center;
+
+                RailItem {
+                    item: item;
+                    current: item.key == root.current;
+                    activated(key) => {
+                        root.navigate(key);
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Tokens.rail-item-gap;
+            alignment: end;
+
+            for item in root.bottom-items: HorizontalLayout {
+                alignment: center;
+
+                RailItem {
+                    item: item;
+                    current: item.key == root.current;
+                    activated(key) => {
+                        root.navigate(key);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                padding-top: Tokens.rail-group-gap;
+
+                Rectangle {
+                    width: Tokens.button-sm;
+                    height: Tokens.button-sm;
+                    border-radius: self.width / 2;
+                    background: @linear-gradient(135deg, Theme.brand-400 0%, Theme.brand-700 100%);
+
+                    Text {
+                        text: "S";
+                        color: Theme.ink;
+                        font-size: Tokens.text-sm;
+                        font-weight: Tokens.weight-semibold;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

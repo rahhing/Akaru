@@ -1,0 +1,6 @@
+[
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"method":"GET","path":"/","headers":{"x-plex-token":"test-token"},"status":401},
+  {"method":"GET","path":"/library/metadata/forbidden","headers":{"x-plex-token":"test-token"},"status":403},
+  {"method":"GET","path":"/:/scrobble","headers":{"x-plex-token":"test-token"},"status":503}
+]

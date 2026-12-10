@@ -1,0 +1,19 @@
+{
+  "errors": [
+    {
+      "message": "Not Found.",
+      "status": 404,
+      "locations": [
+        {
+          "line": 3,
+          "column": 116
+        }
+      ]
+    }
+  ],
+  "data": {
+    "media_0": null,
+    "media_1": null,
+    "media_2": null
+  }
+}

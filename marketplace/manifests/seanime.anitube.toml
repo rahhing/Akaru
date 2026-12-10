@@ -1,0 +1,28 @@
+id = "seanime.anitube"
+name = "AniTube"
+version = "1.0.1"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["pt"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "anitube.zip",
+    "api.anivideo.net",
+    "www.anitube.news"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "anitube"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/anitube/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/anitube/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "1e93deb98b8d67c3c0a837b0fcb79ad9a9be0ab760e8598c1f7446e75cb2b56e"

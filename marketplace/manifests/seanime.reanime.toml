@@ -1,0 +1,36 @@
+id = "seanime.reanime"
+name = "Reanime"
+version = "1.1.4"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Sharky"]
+homepage = "https://reanime.to"
+
+[permissions.network]
+domains = ["reanime.sharky.systems"]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "proxyUrl"
+label = "Restream proxy URL"
+type = "text"
+default = "https://reanime.sharky.systems"
+
+[[config]]
+key = "apiKey"
+label = "API key (only if the proxy set API_KEY)"
+type = "text"
+
+[compat.seanime]
+id = "reanime"
+version = "1.1.4"
+manifest = "https://git.sharky.systems/idf/Reanime-restream/raw/branch/main/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "1421dcac29e7cea2a0be14d57a1b32255bb36c3c16ed73e89b23955ff37980a9"

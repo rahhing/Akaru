@@ -1,0 +1,24 @@
+id = "seanime.SubsPlease-Provider"
+name = "SubsPlease"
+version = "1.0.1"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Bas1874"]
+
+[permissions.network]
+domains = ["subsplease.org"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "SubsPlease-Provider"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Bas1874/SubsPleaseSeanime/refs/heads/main/src/manifest.json"
+payload = "https://raw.githubusercontent.com/Bas1874/SubsPleaseSeanime/refs/heads/main/src/SubsPlease.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "7c0e1249b8e1bed1e598ea1c375a034f845e7bae8b6bf84c7cf63d46621ee38b"

@@ -1,0 +1,30 @@
+id = "seanime.nyaa-sukebei"
+name = "Nyaa Sukebei"
+version = "1.1.0"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Island"]
+
+[permissions.network]
+domains = []
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "apiUrl"
+label = "API URL"
+type = "text"
+default = "https://sukebei.nyaa.si"
+
+[compat.seanime]
+id = "nyaa-sukebei"
+version = "1.1.0"
+manifest = "https://island.clap.ing/api/extensions/anime-torrent-providers/nyaa-sukebei/nyaa-sukebei.json"
+payload = "https://island.clap.ing/api/extensions/anime-torrent-providers/nyaa-sukebei/nyaa-sukebei.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "be303a02016020f9570a22f5dcfe894204f8efd9624b20281f288dcd17627b00"

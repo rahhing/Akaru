@@ -1,0 +1,202 @@
+use async_trait::async_trait;
+use satra_types::{LibraryId, ServerItemId, VersionId};
+use tokio::sync::broadcast;
+use url::Url;
+
+use crate::{
+    BrowseQuery, ExternalLookup, FetchResponse, Filters, Health, Hub, IdLinks, Item, Library,
+    LibraryChange, MediaKind, MediaPart, Page, PageRequest, Playback, PlaybackRequest,
+    PlaybackUpdate, SearchQuery, ServerError, ServerProfile, ServerResult, TrackPreferences,
+};
+
+#[async_trait]
+pub trait Browse: Send + Sync {
+    async fn libraries(&self) -> ServerResult<Vec<Library>>;
+    async fn item(&self, id: &ServerItemId) -> ServerResult<Option<Item>>;
+    async fn library_items(&self, id: &LibraryId, query: &BrowseQuery) -> ServerResult<Page<Item>>;
+    async fn children(&self, id: &ServerItemId, page: PageRequest) -> ServerResult<Page<Item>>;
+    async fn folders(&self, id: &LibraryId, page: PageRequest) -> ServerResult<Page<Item>>;
+    async fn filters(&self, id: &LibraryId, kind: MediaKind) -> ServerResult<Filters>;
+
+    async fn playlists(&self, _page: PageRequest) -> ServerResult<Page<Item>> {
+        Err(ServerError::Unsupported {
+            feature: "playlists",
+        })
+    }
+
+    async fn playlist_items(
+        &self,
+        _id: &ServerItemId,
+        _page: PageRequest,
+    ) -> ServerResult<Page<Item>> {
+        Err(ServerError::Unsupported {
+            feature: "playlist items",
+        })
+    }
+}
+
+#[async_trait]
+pub trait Search: Send + Sync {
+    async fn search_items(&self, query: &SearchQuery) -> ServerResult<Vec<Item>>;
+    async fn search_people(&self, query: &SearchQuery) -> ServerResult<Vec<Item>>;
+}
+
+#[async_trait]
+pub trait Hubs: Send + Sync {
+    async fn hubs(&self, library: Option<&LibraryId>, limit: u32) -> ServerResult<Vec<Hub>>;
+    async fn related(&self, item: &ServerItemId, limit: u32) -> ServerResult<Vec<Hub>>;
+}
+
+#[async_trait]
+pub trait WatchState: Send + Sync {
+    async fn set_watched(&self, item: &ServerItemId, watched: bool) -> ServerResult<()>;
+    async fn save_progress(&self, update: &PlaybackUpdate) -> ServerResult<()>;
+    async fn rate(&self, item: &ServerItemId, rating: Option<u8>) -> ServerResult<()>;
+    async fn set_favorite(&self, item: &ServerItemId, favorite: bool) -> ServerResult<()>;
+    async fn remove_from_continue_watching(&self, item: &ServerItemId) -> ServerResult<()>;
+}
+
+#[async_trait]
+pub trait PlaybackInit: Send + Sync {
+    async fn initialize(&self, request: &PlaybackRequest) -> ServerResult<Playback>;
+}
+
+#[async_trait]
+pub trait PlaybackReport: Send + Sync {
+    async fn report(&self, update: &PlaybackUpdate) -> ServerResult<()>;
+}
+
+#[async_trait]
+pub trait ExternalIds: Send + Sync {
+    async fn ids_for(&self, item: &ServerItemId) -> ServerResult<Option<IdLinks>>;
+    async fn find_matches(&self, lookup: &ExternalLookup<'_>) -> ServerResult<Vec<Item>>;
+    async fn find_by_ids(
+        &self,
+        ids: &IdLinks,
+        kind: MediaKind,
+        title: Option<&str>,
+    ) -> ServerResult<Vec<Item>> {
+        self.find_matches(&ExternalLookup {
+            ids,
+            kind,
+            titles: title.as_slice(),
+            year: None,
+            plex_guid: None,
+            season: None,
+        })
+        .await
+    }
+}
+
+#[async_trait]
+pub trait LibraryEvents: Send + Sync {
+    fn subscribe(&self) -> broadcast::Receiver<LibraryChange>;
+    async fn listen(&self) -> ServerResult<()>;
+}
+
+#[async_trait]
+pub trait Playlists: Send + Sync {
+    async fn create(&self, title: &str, items: &[ServerItemId]) -> ServerResult<ServerItemId>;
+    async fn replace_items(&self, list: &ServerItemId, items: &[ServerItemId]) -> ServerResult<()>;
+    async fn delete(&self, list: &ServerItemId) -> ServerResult<()>;
+}
+
+#[async_trait]
+pub trait Collections: Send + Sync {
+    async fn create(
+        &self,
+        library: &LibraryId,
+        title: &str,
+        items: &[ServerItemId],
+    ) -> ServerResult<ServerItemId>;
+    async fn replace_items(
+        &self,
+        collection: &ServerItemId,
+        items: &[ServerItemId],
+    ) -> ServerResult<()>;
+    async fn delete(&self, collection: &ServerItemId) -> ServerResult<()>;
+}
+
+#[async_trait]
+pub trait MetadataEdit: Send + Sync {
+    async fn set_title(&self, item: &ServerItemId, title: &str) -> ServerResult<()>;
+    async fn replace_tags(&self, item: &ServerItemId, tags: &[String]) -> ServerResult<()>;
+    async fn fix_match(&self, item: &ServerItemId, ids: &IdLinks) -> ServerResult<()>;
+}
+
+#[async_trait]
+pub trait DownloadResolve: Send + Sync {
+    async fn resolve(
+        &self,
+        item: &ServerItemId,
+        version: Option<&VersionId>,
+    ) -> ServerResult<Vec<MediaPart>>;
+}
+
+#[async_trait]
+pub trait LiveTv: Send + Sync {
+    async fn channels(&self) -> ServerResult<Vec<Item>>;
+    async fn guide(&self, channel: &ServerItemId) -> ServerResult<Vec<Item>>;
+}
+
+#[async_trait]
+pub trait Dvr: Send + Sync {
+    async fn recordings(&self) -> ServerResult<Vec<Item>>;
+    async fn add_rule(&self, program: &ServerItemId) -> ServerResult<ServerItemId>;
+    async fn remove_rule(&self, rule: &ServerItemId) -> ServerResult<()>;
+}
+
+#[async_trait]
+pub trait Music: Send + Sync {
+    async fn albums(&self, artist: &ServerItemId) -> ServerResult<Vec<Item>>;
+    async fn tracks(&self, album: &ServerItemId) -> ServerResult<Vec<Item>>;
+    async fn lyrics(&self, track: &ServerItemId) -> ServerResult<Option<String>>;
+    async fn instant_mix(&self, item: &ServerItemId) -> ServerResult<Vec<Item>>;
+}
+
+#[async_trait]
+pub trait AccountPrefs: Send + Sync {
+    async fn track_preferences(&self) -> ServerResult<TrackPreferences>;
+    async fn set_track_preferences(&self, preferences: &TrackPreferences) -> ServerResult<()>;
+}
+
+macro_rules! capabilities {
+    ($($method:ident => $capability:ident),* $(,)?) => {
+        #[async_trait]
+        pub trait Source: Send + Sync {
+            fn profile(&self) -> &ServerProfile;
+            fn endpoint(&self) -> Option<Url> { None }
+            async fn check_health(&self) -> Option<Health> { None }
+
+            fn stream_headers(&self, _url: &Url) -> ServerResult<Vec<(String, String)>> {
+                Err(ServerError::Unsupported { feature: "authenticated streams" })
+            }
+            async fn fetch_artwork(
+                &self, _path: &str, _width: u32, _height: u32, _cover: bool,
+            ) -> ServerResult<FetchResponse> {
+                Err(ServerError::Unsupported { feature: "artwork" })
+            }
+
+            $(fn $method(&self) -> Option<&dyn $capability> { None })*
+        }
+    };
+}
+
+capabilities!(
+    browse => Browse,
+    search => Search,
+    hubs => Hubs,
+    watch_state => WatchState,
+    playlists => Playlists,
+    collections => Collections,
+    metadata_edit => MetadataEdit,
+    playback_init => PlaybackInit,
+    playback_report => PlaybackReport,
+    download_resolve => DownloadResolve,
+    external_ids => ExternalIds,
+    live_tv => LiveTv,
+    dvr => Dvr,
+    music => Music,
+    account_prefs => AccountPrefs,
+    library_events => LibraryEvents,
+);

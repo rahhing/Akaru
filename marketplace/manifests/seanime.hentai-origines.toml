@@ -1,0 +1,25 @@
+id = "seanime.hentai-origines"
+name = "Hentai Origines (18+)"
+version = "1.0.4"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["fr"]
+authors = ["Rafou376"]
+homepage = "https://hentai-origines.com"
+
+[permissions.network]
+domains = ["hentai-origines.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "hentai-origines"
+version = "1.0.4"
+manifest = "https://raw.githubusercontent.com/rafou376/seanime-pl/main/src/manga/hentai-origines/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "a51e1a819a4aa2e4c7cad7c980170bdcba07aad5a5a977e73e8db60d46a82360"

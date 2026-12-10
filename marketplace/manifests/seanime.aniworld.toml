@@ -1,0 +1,29 @@
+id = "seanime.aniworld"
+name = "AniWorld"
+version = "1.2.2"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["de"]
+authors = ["Meo"]
+
+[permissions.network]
+domains = [
+    "aniworld.to",
+    "api.ani.zip",
+    "graphql.anilist.co",
+    "vidmoly.net"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "aniworld"
+version = "1.2.2"
+manifest = "https://raw.githubusercontent.com/meowmingo/Aniworld/main/manifest.json"
+payload = "https://raw.githubusercontent.com/meowmingo/Aniworld/main/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "73b40c918018c5f34740511f32f82a69c3c24fd8a43c017a8c403a5f4b96e731"

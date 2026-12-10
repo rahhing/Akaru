@@ -1,0 +1,27 @@
+id = "seanime.manhastro"
+name = "Manhastro"
+version = "1.0.2"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["pt-br"]
+authors = ["jhoorodr"]
+
+[permissions.network]
+domains = [
+    "api2.manhastro.net",
+    "manhastro.net"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "manhastro"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/Jhoorodre/seanime-provider/refs/heads/master/src/manhastro/manhastro.json"
+payload = "https://raw.githubusercontent.com/Jhoorodre/seanime-provider/refs/heads/master/src/manhastro/manhastro.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "66ebce6f0dcea72645338a4c91111b7a9db4bd833efe66a92ae1c8c7b6d0a019"

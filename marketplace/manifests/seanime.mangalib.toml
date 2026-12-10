@@ -1,0 +1,28 @@
+id = "seanime.mangalib"
+name = "MangaLib"
+version = "1.0.4"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["ru"]
+authors = ["Rafou376"]
+homepage = "https://mangalib.org"
+
+[permissions.network]
+domains = [
+    "api.cdnlibs.org",
+    "mangalib.org"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangalib"
+version = "1.0.4"
+manifest = "https://raw.githubusercontent.com/rafou376/seanime-pl/main/src/manga/mangalib/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "4359a9709dac6204a0892ab76222178f63bc13149a2c8f3bd91b4a367643f179"

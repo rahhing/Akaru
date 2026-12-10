@@ -1,0 +1,38 @@
+id = "seanime.anipm"
+name = "AniPM"
+version = "1.0.1"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Thekingcrusher"]
+
+[permissions.network]
+domains = ["embed.settlar.io"]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "domain"
+label = "Domain Selection"
+type = "select"
+default = "https://ani.pm"
+
+[[config.options]]
+value = "https://ani.pm"
+label = "ani.pm"
+
+[[config.options]]
+value = "https://ani.nz"
+label = "ani.nz"
+
+[compat.seanime]
+id = "anipm"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Thekingcrusher/online-stream-providers/refs/heads/main/anipm/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "5517da8e684edee26ee2236ec73042ca8ccc4eb96e56ffda5e7a62203a85fc67"

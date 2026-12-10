@@ -1,0 +1,27 @@
+id = "seanime.webtoons-manhua"
+name = "WebToons"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["eepyboba"]
+
+[permissions.network]
+domains = [
+    "m.webtoons.com",
+    "www.webtoons.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "webtoons-manhua"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/ASleepyDrink/Seanime-Stuff/refs/heads/main/extensions/webtoons-manhua.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "20e7035d246f9e9df60ed4c3cc59b51358b5e7d273433cb00a9dc546ff9aa61b"

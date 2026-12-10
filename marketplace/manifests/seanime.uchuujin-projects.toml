@@ -1,0 +1,24 @@
+id = "seanime.uchuujin-projects"
+name = "Uchuujin Projects"
+version = "1.0.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["branrgx"]
+
+[permissions.network]
+domains = ["uchuujinmangas.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "uchuujin-projects"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/branrgx/seanime-extensions/main/src/UchuujinProjects/manifest.json"
+payload = "https://raw.githubusercontent.com/branrgx/seanime-extensions/main/src/UchuujinProjects/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "05f12d95fce196e69ff849cef534a2a37bb7ac67012f5e33042eb85eef5f34ec"

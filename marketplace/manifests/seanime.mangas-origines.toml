@@ -1,0 +1,25 @@
+id = "seanime.mangas-origines"
+name = "Mangas Origines"
+version = "1.0.4"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["fr"]
+authors = ["Rafou376"]
+homepage = "https://mangas-origines.fr"
+
+[permissions.network]
+domains = ["mangas-origines.fr"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangas-origines"
+version = "1.0.4"
+manifest = "https://raw.githubusercontent.com/rafou376/seanime-pl/main/src/manga/mangas-origines/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "50a4968a96dead9030a0ab3a28d1266c2714f4f9997051231abc771dc14ddd54"

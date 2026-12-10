@@ -1,0 +1,33 @@
+[
+  {
+    "type": "TV",
+    "anidb_id": 11,
+    "mal_id": 201,
+    "tvdb_id": 1001,
+    "themoviedb_id": {"tv": 2001},
+    "imdb_id": ["tt1000001"],
+    "season": {"tvdb": 2, "tmdb": 2}
+  },
+  {
+    "type": "TV",
+    "anidb_id": 12,
+    "mal_id": 202,
+    "tvdb_id": 1001,
+    "themoviedb_id": {"tv": 2001},
+    "imdb_id": ["tt1000001"],
+    "season": {"tvdb": 2, "tmdb": 2}
+  },
+  {
+    "type": "MOVIE",
+    "anidb_id": 13,
+    "themoviedb_id": {"movie": [2001, 2002]},
+    "imdb_id": ["tt1000002"]
+  },
+  {
+    "type": "TV",
+    "anidb_id": 14,
+    "tvdb_id": 1002,
+    "season": {"tvdb": 4},
+    "episode_offset": {"tvdb": 9}
+  }
+]

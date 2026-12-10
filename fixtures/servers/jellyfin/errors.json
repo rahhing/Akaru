@@ -1,0 +1,9 @@
+[
+  {"method":"GET","path":"/jellyfin/System/Info/Public","headers":{"x-emby-token":null},"response":{"Id":"jellyfin-server","ProductName":"Jellyfin Server","Version":"10.11.0"}},
+  {"method":"GET","path":"/jellyfin/Users/viewer/Items/absent","headers":{"x-emby-token":"test-token"},"status":404},
+  {"method":"GET","path":"/jellyfin/Users/viewer/Items/forbidden","status":403},
+  {"method":"GET","path":"/jellyfin/Users/viewer/Items/malformed","raw":"not JSON"},
+  {"method":"GET","path":"/jellyfin/Users/viewer/Items/empty"},
+  {"method":"POST","path":"/jellyfin/Items/malformed/PlaybackInfo","response":{"PlaySessionId":"fixture"}},
+  {"method":"POST","path":"/jellyfin/Items/empty/PlaybackInfo","response":{"MediaSources":[]}}
+]

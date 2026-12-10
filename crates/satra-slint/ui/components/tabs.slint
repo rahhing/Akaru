@@ -1,0 +1,168 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { FocusState, Ids } from "../state.slint";
+import { FocusRing } from "basics.slint";
+
+export component Segmented inherits Rectangle {
+    in property <[string]> items;
+    in property <int> section-id;
+    in property <int> row-id;
+    in-out property <int> current;
+    callback selected(int);
+
+    property <length> pill-x;
+    property <length> pill-width;
+
+    height: Tokens.chip-height + 2px;
+    width: triggers.preferred-width;
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    Rectangle {
+        x: root.pill-x;
+        y: 1px;
+        width: root.pill-width;
+        height: root.height - 2px;
+        border-radius: self.height / 2;
+        background: Theme.subtle;
+
+        animate x, width { duration: Tokens.spring-pill-duration; easing: Tokens.spring-pill; }
+    }
+
+    triggers := HorizontalLayout {
+        padding: 1px;
+        spacing: 0;
+
+        for label[index] in root.items: trigger := Rectangle {
+            property <bool> is-current: index == root.current;
+            property <bool> focused: FocusState.is(root.section-id, root.row-id, index);
+
+            function sync() {
+                if self.is-current {
+                    root.pill-x = self.x;
+                    root.pill-width = self.width;
+                }
+            }
+
+            init => {
+                self.sync();
+            }
+            changed is-current => {
+                self.sync();
+            }
+            changed width => {
+                self.sync();
+            }
+
+            width: text.preferred-width + 2 * Tokens.segment-padding-x;
+            height: Tokens.chip-height;
+            border-radius: self.height / 2;
+            background: self.focused && !self.is-current ? Theme.subtle-highlight : transparent;
+
+            text := Text {
+                text: label;
+                font-size: Tokens.text-sm;
+                font-weight: trigger.is-current ? Tokens.weight-semibold : Tokens.weight-medium;
+                color: trigger.is-current ? Theme.ink : touch.has-hover ? Theme.foreground : Theme.muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+
+                animate color { duration: Tokens.fade-fast; }
+            }
+
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.current = index;
+                    root.selected(index);
+                }
+            }
+        }
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    in property <bool> focused;
+    callback clicked();
+
+    width: label.preferred-width + 2 * Tokens.chip-padding;
+    height: Tokens.chip-height;
+    border-radius: Tokens.radius-lg;
+    border-width: 1px;
+    border-color: root.current ? Theme.gray-700 : transparent;
+    background: root.current || root.focused ? Theme.subtle : transparent;
+
+    animate background, border-color { duration: Tokens.fade-fast; }
+
+    label := Text {
+        text: root.text;
+        font-size: Tokens.text-base;
+        font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
+        color: root.current ? Theme.ink : touch.has-hover || root.focused ? Theme.foreground : Theme.muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    FocusRing {
+        x: -self.spread;
+        y: -self.spread;
+        width: parent.width + 2 * self.spread;
+        height: parent.height + 2 * self.spread;
+        shown: root.focused;
+        radius: Tokens.radius-lg;
+        spread: 2px;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component GenreChips inherits Flickable {
+    in property <[string]> genres;
+    in property <int> section-id;
+    in property <int> row-id;
+    in property <int> focus-offset;
+    in property <LayoutAlignment> chip-alignment: center;
+    in-out property <int> current;
+    callback selected(int);
+
+    property <int> focused-index: FocusState.index-in(root.section-id, root.row-id) - root.focus-offset;
+
+    height: Tokens.chip-height + 32px;
+    content-width: max(self.width, chips.preferred-width);
+    content-height: self.height;
+
+    changed focused-index => {
+        if self.focused-index >= 0 && chips.preferred-width > self.width {
+            self.content-x = clamp(-(self.focused-index * 110px) + self.width / 2, self.width - chips.preferred-width, 0px);
+        }
+    }
+
+    chips := HorizontalLayout {
+        width: root.content-width;
+        height: root.height;
+        alignment: root.chip-alignment;
+        spacing: Tokens.chip-gap;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        padding-left: 8px;
+        padding-right: 8px;
+
+        for genre[index] in root.genres: Chip {
+            text: genre;
+            current: index == root.current;
+            focused: index == root.focused-index;
+            clicked => {
+                root.current = index;
+                root.selected(index);
+            }
+        }
+    }
+}

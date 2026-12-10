@@ -1,0 +1,252 @@
+import { Theme } from "../generated/theme.slint";
+import { Hues, Overlay, Tokens } from "../generated/tokens.slint";
+import { Tip } from "../state.slint";
+import { Icon } from "basics.slint";
+
+export enum ButtonIntent { white, white-subtle, gray-subtle, gray-outline, primary-subtle }
+
+global ButtonLook {
+    public pure function fill(intent: ButtonIntent, hovered: bool) -> brush {
+        if intent == ButtonIntent.white {
+            return hovered ? Theme.ink.with-alpha(0.9) : Theme.ink;
+        }
+        if intent == ButtonIntent.white-subtle {
+            return Theme.ink.with-alpha(hovered ? 0.2 : 0.15);
+        }
+        if intent == ButtonIntent.gray-subtle {
+            return Theme.ink.with-alpha(hovered ? 0.12 : 0.08);
+        }
+        if intent == ButtonIntent.primary-subtle {
+            return Theme.brand-50.with-alpha(hovered ? 0.2 : 0.1);
+        }
+        return hovered ? Theme.subtle : transparent;
+    }
+
+    public pure function ink(intent: ButtonIntent) -> brush {
+        if intent == ButtonIntent.white {
+            return Theme.background;
+        }
+        if intent == ButtonIntent.primary-subtle {
+            return Theme.brand-text;
+        }
+        return Theme.ink;
+    }
+
+    public pure function padding(size: length) -> length {
+        if size <= Tokens.button-xs {
+            return 8px;
+        }
+        if size <= Tokens.button-sm {
+            return 10px;
+        }
+        if size <= Tokens.button-md {
+            return 12px;
+        }
+        if size <= Tokens.button-lg {
+            return 16px;
+        }
+        return 24px;
+    }
+
+    public pure function font(size: length) -> length {
+        if size <= Tokens.button-sm {
+            return Tokens.text-xs;
+        }
+        if size >= Tokens.button-xl {
+            return Tokens.text-base;
+        }
+        return Tokens.text-sm;
+    }
+}
+
+export component ButtonRing inherits Rectangle {
+    in property <bool> shown;
+    in property <length> radius;
+
+    border-radius: self.radius + 3px;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.4);
+    opacity: self.shown ? 1 : 0;
+
+    animate opacity { duration: Tokens.fade-fast; }
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <ButtonIntent> intent: ButtonIntent.gray-subtle;
+    in property <length> size: Tokens.button-md;
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    in property <bool> rounded;
+    callback clicked();
+
+    property <bool> hovered: touch.has-hover && root.enabled;
+
+    height: root.size;
+    width: row.preferred-width;
+    border-radius: root.rounded ? self.height / 2 : Tokens.radius;
+    background: ButtonLook.fill(root.intent, root.hovered);
+    border-width: root.intent == ButtonIntent.gray-outline ? 1px : 0px;
+    border-color: Theme.gray-400.with-alpha(0.2);
+    opacity: root.enabled ? 1 : 0.5;
+    transform-scale: touch.pressed && root.enabled ? Tokens.press-scale-button : root.hovered ? Tokens.hover-scale-button : 1;
+
+    animate background, transform-scale { duration: Tokens.press; easing: Tokens.ease-press; }
+
+    row := HorizontalLayout {
+        padding-left: ButtonLook.padding(root.size);
+        padding-right: ButtonLook.padding(root.size);
+        spacing: 8px;
+        alignment: center;
+
+        if root.has-icon: Icon {
+            source: root.icon;
+            size: root.size * 0.45;
+            tint: ButtonLook.ink(root.intent);
+            y: (parent.height - self.height) / 2;
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: ButtonLook.ink(root.intent);
+            font-size: ButtonLook.font(root.size);
+            font-weight: Tokens.weight-medium;
+            vertical-alignment: center;
+        }
+    }
+
+    ButtonRing {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        shown: root.focused;
+        radius: root.border-radius;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip;
+    in property <ButtonIntent> intent: ButtonIntent.gray-subtle;
+    in property <length> size: Tokens.button-lg;
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    property <bool> hovered: touch.has-hover && root.enabled;
+
+    width: root.size;
+    height: root.size;
+    border-radius: self.height / 2;
+    background: ButtonLook.fill(root.intent, root.hovered);
+    border-width: root.intent == ButtonIntent.gray-outline ? 1px : 0px;
+    border-color: Theme.gray-400.with-alpha(0.2);
+    opacity: root.enabled ? 1 : 0.5;
+    transform-scale: touch.pressed && root.enabled ? Tokens.press-scale-icon-button : root.hovered ? Tokens.hover-scale-icon-button : 1;
+
+    animate background, transform-scale { duration: Tokens.press; easing: Tokens.ease-press; }
+
+    Icon {
+        source: root.icon;
+        size: root.size * 0.5;
+        tint: ButtonLook.ink(root.intent);
+    }
+
+    ButtonRing {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        shown: root.focused;
+        radius: root.height / 2;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if root.enabled {
+                root.clicked();
+            }
+        }
+        changed has-hover => {
+            if self.has-hover && root.tip != "" {
+                Tip.text = root.tip;
+                Tip.x = root.absolute-position.x + root.width + 8px;
+                Tip.y = root.absolute-position.y + root.height / 2;
+                Tip.open = true;
+            } else if Tip.text == root.tip {
+                Tip.open = false;
+            }
+        }
+    }
+}
+
+export component SoftBadge inherits Rectangle {
+    in property <string> text;
+    in property <color> tone: Hues.blue-300;
+    in property <color> edge: Hues.blue-500;
+
+    height: Tokens.badge-md;
+    width: label.preferred-width + 20px;
+    border-radius: self.height / 2;
+    background: root.tone.with-alpha(0.1);
+    border-width: 1px;
+    border-color: root.edge.with-alpha(0.4);
+
+    label := Text {
+        text: root.text;
+        color: root.tone;
+        font-size: Tokens.text-xs;
+        font-weight: Tokens.weight-semibold;
+        letter-spacing: 0.05 * Tokens.text-xs;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component ScoreBadge inherits Rectangle {
+    in property <int> score;
+    in property <string> text;
+
+    property <color> fill: root.score >= 82 ? Hues.indigo-600.with-alpha(0.8) : root.score >= 70 ? Hues.green-600.with-alpha(0.9) : root.score >= 60 ? Hues.lime-600.with-alpha(0.9) : root.score >= 40 ? Hues.amber-800.with-alpha(0.9) : Hues.red-600.with-alpha(0.9);
+
+    height: Tokens.badge-lg;
+    width: row.preferred-width;
+    border-radius: self.height / 2;
+    background: root.fill;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+
+        Icon {
+            source: root.score >= 90 ? @image-url("../assets/icons/star-solid.svg") : @image-url("../assets/icons/star.svg");
+            size: 14px;
+            tint: Overlay.light;
+            y: (parent.height - self.height) / 2;
+        }
+
+        Text {
+            text: root.text;
+            color: Overlay.light;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-bold;
+            vertical-alignment: center;
+        }
+    }
+}

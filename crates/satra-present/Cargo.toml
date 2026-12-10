@@ -1,0 +1,36 @@
+[package]
+name = "satra-present"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+glow = { version = "0.18.0", default-features = false }
+raw-window-handle = { version = "0.6.2", default-features = false }
+satra-player.workspace = true
+slint = {
+    version = "1.19.1",
+    default-features = false,
+    features = [
+        "std",
+        "backend-winit",
+        "renderer-femtovg",
+        "compat-1-2",
+        "raw-window-handle-06",
+        "unstable-winit-030"
+    ]
+}
+thiserror.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+khronos-egl = { version = "6.0.0", default-features = false, features = ["1_5", "dynamic"] }
+parking_lot.workspace = true
+wayland-backend = { version = "0.3.17", default-features = false, features = ["client_system"] }
+wayland-client = { version = "0.31.15", default-features = false }
+wayland-egl = { version = "0.32.11", default-features = false }
+wayland-protocols = {
+    version = "0.32.13",
+    default-features = false,
+    features = ["client", "staging"]
+}

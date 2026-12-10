@@ -1,0 +1,25 @@
+id = "seanime.anime-sama-anime"
+name = "Anime-Sama"
+version = "1.1.2"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["fr"]
+authors = ["Rafou376"]
+homepage = "https://anime-sama.to"
+
+[permissions.network]
+domains = ["anime-sama.to"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "anime-sama-anime"
+version = "1.1.2"
+manifest = "https://raw.githubusercontent.com/rafou376/seanime-pl/main/src/onlinestream/anime-sama-anime/manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "ead143b84ff5ff0b3e85319150038b03aa0ef3d2253b30caa2c2dfe4e487e17c"

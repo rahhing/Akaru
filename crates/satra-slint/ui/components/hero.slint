@@ -1,0 +1,299 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Slide } from "../data.slint";
+import { FocusState, Ids } from "../state.slint";
+import { AudienceScore, Icon, PillButton } from "basics.slint";
+
+component Dash inherits Rectangle {
+    in property <bool> current;
+    callback clicked();
+
+    width: root.current ? Tokens.hero-dash-active-width : Tokens.hero-dash-width;
+    height: Tokens.hero-dash-height;
+    border-radius: Tokens.hero-dash-radius;
+    background: root.current ? Theme.muted : touch.has-hover ? Theme.gray-300 : Theme.subtle;
+
+    animate width, background { duration: Tokens.dots; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component DiscoverHero inherits Rectangle {
+    in property <[Slide]> slides;
+    in property <length> content-x: Tokens.rail-width;
+    in-out property <int> index;
+    callback open(int);
+    callback preview(int);
+
+    property <Slide> slide: root.slides[root.index];
+    property <int> dash-count: min(root.slides.length, 12);
+    property <bool> swapping;
+    property <int> next-index;
+    property <bool> hovered: meta-touch.has-hover;
+    property <length> meta-offset;
+    property <float> meta-opacity: 1;
+
+    public function go(target: int) {
+        if target != root.index && !root.swapping {
+            root.next-index = target;
+            root.swapping = true;
+        }
+    }
+
+    height: Tokens.hero-container-height;
+    clip: true;
+    opacity: 0;
+
+    init => {
+        self.opacity = 1;
+    }
+
+    animate opacity { duration: Tokens.hero-fade; }
+
+    Timer {
+        interval: Tokens.hero-interval;
+        running: root.dash-count > 1 && !root.hovered && !root.swapping;
+        triggered => {
+            root.go(mod(root.index + 1, root.dash-count));
+        }
+    }
+
+    Timer {
+        interval: Tokens.hero-swap / 2;
+        running: root.swapping;
+        triggered => {
+            root.index = root.next-index;
+            root.swapping = false;
+        }
+    }
+
+    Rectangle {
+        width: parent.width;
+        height: Tokens.hero-image-height;
+        y: 0;
+        background: Theme.background;
+
+        Image {
+            source: root.slide.has-banner ? root.slide.banner : root.slide.cover;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+            opacity: root.slide.has-banner ? 1 : 0.35;
+            transform-scale: root.swapping ? 1.01 : 1;
+
+            animate transform-scale { duration: 1000ms; }
+        }
+
+        Rectangle {
+            height: 160px;
+            y: 0;
+            background: @linear-gradient(180deg, Theme.background.with-alpha(0.5) 0%, transparent 100%);
+        }
+
+        Rectangle {
+            background: root.swapping ? Theme.background.with-alpha(0.7) : transparent;
+
+            animate background { duration: Tokens.hero-swap / 2; }
+        }
+
+        Rectangle {
+            x: 0;
+            width: min(parent.width, 1280px);
+            background: @linear-gradient(90deg, Theme.background.with-alpha(0.7) 0%, Theme.background.with-alpha(0.7) 20%, transparent 100%);
+        }
+
+        Rectangle {
+            x: 0;
+            width: 160px;
+            background: @linear-gradient(90deg, Theme.background.with-alpha(0.7) 0%, Theme.background.with-alpha(0.7) 5%, transparent 100%);
+        }
+
+        Rectangle {
+            y: parent.height - self.height;
+            height: 320px;
+            background: @linear-gradient(0deg, Theme.background 0%, Theme.background 10%, transparent 100%);
+        }
+    }
+
+    Rectangle {
+        x: root.content-x + 8px;
+        y: Tokens.hero-text-top;
+        width: root.width - self.x;
+        height: 320px;
+
+        HorizontalLayout {
+            x: 32px;
+            y: 0;
+            height: Tokens.hero-dash-height;
+            spacing: Tokens.hero-dash-gap;
+            alignment: start;
+
+            for dash[index] in root.dash-count: Dash {
+                current: index == root.index;
+                clicked => {
+                    root.go(index);
+                }
+            }
+        }
+
+        meta := Rectangle {
+            x: root.meta-offset;
+            y: Tokens.hero-dash-height;
+            width: body.preferred-width;
+            height: body.preferred-height;
+            opacity: root.meta-opacity;
+
+            meta-touch := TouchArea { }
+
+            body := HorizontalLayout {
+                padding: Tokens.hero-padding;
+                padding-right: 12px;
+                spacing: Tokens.hero-gap;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Rectangle {
+                        width: Tokens.hero-cover-width;
+                        height: Tokens.hero-cover-height;
+                        border-radius: Tokens.radius;
+                        clip: true;
+                        background: Theme.background;
+                        drop-shadow-blur: 3px;
+                        drop-shadow-offset-y: 1px;
+                        drop-shadow-color: #0000001a;
+
+                        Image {
+                            source: root.slide.cover;
+                            width: parent.width;
+                            height: parent.height;
+                            image-fit: cover;
+                            opacity: root.swapping ? 0.3 : 1;
+
+                            animate opacity { duration: 1000ms; }
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.open(root.slide.id);
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+                    alignment: center;
+                    width: Tokens.hero-synopsis-max;
+
+                    Text {
+                        text: root.slide.title;
+                        color: #ffffff;
+                        font-size: Tokens.text-3xl;
+                        font-weight: Tokens.weight-regular;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        max-width: Tokens.hero-title-max;
+                        max-height: 2 * 36px;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        for genre in root.slide.genres: Text {
+                            text: genre;
+                            color: Theme.gray-300;
+                            font-size: Tokens.text-sm;
+                            font-weight: Tokens.weight-semibold;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        alignment: start;
+                        height: Tokens.badge-lg;
+
+                        if root.slide.score > 0: AudienceScore {
+                            score: root.slide.score;
+                            text: root.slide.score-text;
+                        }
+
+                        if root.slide.releasing: HorizontalLayout {
+                            spacing: 6px;
+
+                            Icon {
+                                source: @image-url("../assets/icons/signal-tower.svg");
+                                size: 16px;
+                                tint: Theme.brand-200;
+                                y: (parent.height - self.height) / 2;
+                            }
+
+                            Text {
+                                text: "Releasing now";
+                                color: Theme.brand-200;
+                                font-size: Tokens.text-base;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if root.slide.episodes != "": Text {
+                            text: root.slide.episodes;
+                            color: Theme.foreground;
+                            font-size: Tokens.text-base;
+                            font-weight: Tokens.weight-medium;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Flickable {
+                        height: Tokens.hero-synopsis-height;
+                        width: Tokens.hero-synopsis-max;
+                        content-height: synopsis.preferred-height;
+
+                        synopsis := Text {
+                            width: parent.width;
+                            text: root.slide.synopsis;
+                            color: Theme.foreground;
+                            font-size: Tokens.text-sm;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+
+                        PillButton {
+                            text: "Preview";
+                            outline: true;
+                            focused: FocusState.is(Ids.content, Ids.tabs-row, -2);
+                            clicked => {
+                                root.preview(root.slide.id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    states [
+        swapping when root.swapping: {
+            meta-offset: -40px;
+            meta-opacity: 0;
+            in {
+                animate meta-offset, meta-opacity { duration: Tokens.hero-swap / 2; }
+            }
+            out {
+                animate meta-offset, meta-opacity { duration: Tokens.spring-hero-duration; easing: Tokens.spring-hero; }
+            }
+        }
+    ]
+}

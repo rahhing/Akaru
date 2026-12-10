@@ -1,0 +1,30 @@
+id = "seanime.mkissa"
+name = "MKissa"
+version = "0.2.3"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["DefnoJae"]
+homepage = "https://mkissa.to/anime"
+
+[permissions.network]
+domains = [
+    "anime.nexus",
+    "api.mkissa.net",
+    "filelotion.fyi",
+    "mkissa.to"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mkissa"
+version = "0.2.3"
+manifest = "https://raw.githubusercontent.com/DefnoJae/MKissa/main/Manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "ee260108c13be1f409eb17e0b1bef11e1fb2743ca8fcd83199edb3904daff868"

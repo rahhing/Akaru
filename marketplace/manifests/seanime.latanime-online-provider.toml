@@ -1,0 +1,24 @@
+id = "seanime.latanime-online-provider"
+name = "Latanime"
+version = "0.1.11"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["es"]
+authors = ["lens7y"]
+
+[permissions.network]
+domains = ["latanime.org"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "latanime-online-provider"
+version = "0.1.11"
+manifest = "https://github.com/lens7y/seanime-ext-latanime/releases/latest/download/manifest.json"
+payload = "https://raw.githubusercontent.com/lens7y/seanime-ext-latanime/v0.1.11/src/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "d45a1632455c3aeaa06a93634cba7b52e69738cd8ba139632eaa393e70e9a569"

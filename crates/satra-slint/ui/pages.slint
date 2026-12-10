@@ -1,0 +1,162 @@
+import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, TitleHeader } from "data.slint";
+import { VideoMenuKind } from "player.slint";
+import { SignInStep } from "sign-in.slint";
+
+export global HomeData {
+    in-out property <image> banner;
+    in-out property <[Episode]> continue-watching;
+    in-out property <[HomeRail]> rails;
+    in-out property <[Episode]> aired;
+    in-out property <string> status;
+    in-out property <length> scroll;
+    in-out property <int> panel;
+    in-out property <bool> panel-busy;
+    in-out property <[MenuRow]> layout-rows;
+    in-out property <[MenuRow]> panel-rows;
+    in-out property <string> panel-status;
+    in-out property <string> playlist-title;
+    callback open-panel(int);
+    callback edit-layout(int, int);
+    callback panel-action(int, int);
+    callback open-title(int);
+    callback open-episode(int);
+    callback scrolled(int, length);
+}
+
+export global LibrariesData {
+    in-out property <image> banner;
+    in-out property <[LibraryTile]> tiles;
+    in-out property <length> scroll;
+    callback open-library(int);
+}
+
+export global LibraryData {
+    in-out property <string> name;
+    in-out property <string> count;
+    in-out property <string> status;
+    in-out property <bool> searchable;
+    in-out property <[string]> tabs;
+    in-out property <[string]> sorts;
+    in-out property <image> banner;
+    in-out property <[Poster]> posters;
+    in-out property <int> sort;
+    in-out property <string> search;
+    in-out property <length> scroll;
+    in-out property <int> columns: 5;
+    callback open-title(int);
+    callback window-changed(int, int);
+    callback sort-selected(int);
+    callback search-edited(string);
+    callback field-claimed(int);
+}
+
+export global TitleData {
+    in-out property <TitleHeader> header;
+    in-out property <[ActionItem]> actions;
+    in-out property <[Episode]> up-next;
+    in-out property <[EpisodeRow]> episodes;
+    in-out property <int> season;
+    in-out property <length> scroll;
+    callback play();
+    callback act(int);
+    callback play-episode(int);
+    in-out property <bool> source-drawer;
+    in-out property <string> source-episode;
+    in-out property <[EpisodeSourceRow]> source-rows;
+    in-out property <int> source-index;
+    callback play-from(int);
+    callback choose-copy(int, bool);
+    callback close-sources();
+    callback select-season(int);
+    callback scrolled(int, length);
+    callback trailer();
+}
+
+export global VideoData {
+    in-out property <string> series-title;
+    in-out property <string> episode-title;
+    in-out property <bool> paused;
+    in-out property <bool> muted;
+    in-out property <float> volume: 100;
+    in-out property <float> progress;
+    in-out property <float> buffered;
+    in-out property <string> time-text;
+    in-out property <[SeekSegment]> segments;
+    in-out property <string> skip-label;
+    in-out property <bool> subsurface;
+    in-out property <string> diagnostics;
+    in-out property <string> up-next;
+    in-out property <int> countdown;
+    in-out property <bool> can-advance;
+    in-out property <bool> controls-visible: true;
+    in-out property <bool> flash-visible;
+    in-out property <bool> thumbnails-ready;
+    in-out property <image> preview-image;
+    in-out property <string> preview-time;
+    in-out property <VideoMenuKind> menu;
+    in-out property <[MenuRow]> menu-rows;
+    in-out property <bool> fullscreen;
+    in-out property <string> status;
+    in-out property <image> still;
+    in-out property <string> toast;
+    callback back();
+    callback toggle-pause();
+    callback toggle-mute();
+    callback set-volume(float);
+    callback seek-to(float);
+    callback hover-at(float);
+    callback open-menu(VideoMenuKind);
+    callback pick(int);
+    callback toggle-fullscreen();
+    callback pointer-moved(length, length);
+    callback skip-marker();
+    callback play-next();
+    callback cancel-next();
+}
+
+export global SignInData {
+    in-out property <SignInStep> step;
+    in-out property <string> backend;
+    in-out property <bool> quick-connect-offered;
+    in-out property <string> code;
+    in-out property <string> link;
+    in-out property <int> copy-request;
+    in-out property <string> status;
+    in-out property <string> error;
+    in-out property <bool> busy;
+    in-out property <string> server-url;
+    in-out property <string> username;
+    in-out property <string> password;
+    callback choose(int);
+    callback activate(int);
+    callback close();
+    callback field-claimed(int);
+    callback submit();
+}
+
+export global MatchInboxData {
+    in-out property <[string]> tabs;
+    in-out property <[InboxGroupRow]> groups;
+    in-out property <[InboxScanRow]> scan-rows;
+    in-out property <[InboxRootRow]> roots;
+    in-out property <int> tab;
+    in-out property <int> selected;
+    in-out property <length> scroll;
+    in-out property <bool> search-focus;
+    in-out property <bool> manage-roots;
+    in-out property <int> confirm-remove;
+    in-out property <string> search;
+    in-out property <string> target;
+    in-out property <string> directory;
+    in-out property <string> status;
+    callback select-tab(int);
+    callback filter();
+    callback toggle-file(int, int);
+    callback accept-guess(int, int, int);
+    callback decide(int);
+    callback browse();
+    callback refresh();
+    callback add-root(string);
+    callback remove-root(int);
+    callback scan-root(int);
+}

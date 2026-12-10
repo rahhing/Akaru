@@ -1,0 +1,25 @@
+id = "seanime.AniLiberty"
+name = "AniLiberty"
+version = "1.0.1"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["ru"]
+authors = ["vsecoder"]
+homepage = "https://aniliberty.top"
+
+[permissions.network]
+domains = ["aniliberty.top"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "AniLiberty"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/vsecoder/AniLiberty-Seanime/main/src/manifest.json"
+payload = "https://raw.githubusercontent.com/vsecoder/AniLiberty-Seanime/main/src/AniLiberty.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "396d7f28016845ee0ff9677bbb5f61f2d434625c02340f7fbb5f9fbe8d784f54"

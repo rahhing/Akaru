@@ -1,0 +1,366 @@
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { TextField } from "components/field.slint";
+
+export struct ListRow {
+    index: int,
+    heading: bool,
+    name: string,
+    detail: string,
+    score: string,
+    progress: float,
+    tone: color,
+}
+
+export struct ListEdit {
+    title: string,
+    status: int,
+    progress: string,
+    score: string,
+    repeat: string,
+    started: string,
+    completed: string,
+}
+
+export global MyListsData {
+    in-out property <[ListRow]> rows;
+    in-out property <[string]> groups;
+    in-out property <int> tab;
+    in-out property <int> group;
+    in-out property <int> sort;
+    in-out property <string> search;
+    in-out property <string> source;
+    in-out property <string> summary;
+    in-out property <string> notice;
+    in-out property <bool> account-linked;
+    in-out property <bool> editing;
+    in-out property <ListEdit> edit;
+    callback tab-selected(int);
+    callback group-selected(int);
+    callback sort-selected(int);
+    callback search-edited(string);
+    callback reset();
+    callback toggle-source();
+    callback open-accounts();
+    callback edit-row(int);
+    callback save(ListEdit);
+    callback delete-entry();
+    callback close-editor();
+}
+
+component ListEditor inherits Rectangle {
+    in-out property <ListEdit> draft <=> MyListsData.edit;
+
+    border-radius: 12px;
+    background: Theme.popup;
+    border-color: Theme.gray-700;
+    border-width: 1px;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        HorizontalLayout {
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                Text {
+                    text: "Edit list entry";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                }
+                Text {
+                    text: root.draft.title;
+                    color: Theme.ink;
+                    font-size: Tokens.text-xl;
+                    font-weight: Tokens.weight-semibold;
+                    overflow: elide;
+                }
+            }
+
+            Button {
+                text: "Close";
+                clicked => { MyListsData.close-editor(); }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+            Text { text: "Status"; color: Theme.foreground; font-size: Tokens.text-sm; }
+            ComboBox {
+                model: ["Current", "Repeating", "Planning", "Paused", "Completed", "Dropped"];
+                current-index: root.draft.status;
+                selected => { root.draft.status = self.current-index; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            TextField { label: "Progress"; text <=> root.draft.progress; }
+            TextField { label: "Score / 100"; text <=> root.draft.score; }
+            TextField { label: "Rewatches"; text <=> root.draft.repeat; }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            TextField { label: "Start date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.started; }
+            TextField { label: "Completion date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
+        }
+
+        if MyListsData.notice != "": Text {
+            text: MyListsData.notice;
+            color: Theme.brand-text;
+            wrap: word-wrap;
+            font-size: Tokens.text-sm;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Button {
+                text: "Delete";
+                intent: ButtonIntent.gray-outline;
+                clicked => { MyListsData.delete-entry(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: "Save changes";
+                intent: ButtonIntent.white;
+                clicked => { MyListsData.save(root.draft); }
+            }
+        }
+    }
+}
+
+export component MyListsPage inherits Rectangle {
+    background: Theme.background;
+
+    ScrollView {
+        x: Tokens.rail-width;
+        width: parent.width - self.x;
+        y: Tokens.top-bar-height;
+        height: parent.height - self.y;
+        content-width: self.width;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding-left: 46px;
+            padding-right: 46px;
+            padding-top: 40px;
+            padding-bottom: 48px;
+            spacing: 20px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+
+                    Text {
+                        text: "My lists";
+                        color: Theme.ink;
+                        font-size: 40px;
+                        font-weight: Tokens.weight-bold;
+                    }
+
+                    Text {
+                        text: MyListsData.summary;
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-sm;
+                    }
+                }
+
+                Button {
+                    text: MyListsData.source;
+                    intent: ButtonIntent.gray-outline;
+                    clicked => {
+                        if MyListsData.account-linked {
+                            MyListsData.toggle-source();
+                        } else {
+                            MyListsData.open-accounts();
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+
+            HorizontalLayout {
+                spacing: 7px;
+
+                for label[index] in ["Anime", "Manga", "Stats"]: Button {
+                    text: label;
+                    size: Tokens.button-lg;
+                    intent: MyListsData.tab == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
+                    clicked => { MyListsData.tab-selected(index); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            if MyListsData.tab != 2: Rectangle {
+                height: 66px;
+                border-radius: Tokens.radius-lg;
+                background: Theme.paper;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+
+                    ComboBox {
+                        width: 168px;
+                        model: MyListsData.groups;
+                        current-index: MyListsData.group;
+                        selected => { MyListsData.group-selected(self.current-index); }
+                    }
+
+                    TextField {
+                        horizontal-stretch: 1;
+                        placeholder: "Search this list";
+                        has-icon: true;
+                        icon: @image-url("assets/icons/search-field.svg");
+                        text <=> MyListsData.search;
+                        edited(value) => { MyListsData.search-edited(value); }
+                    }
+
+                    ComboBox {
+                        width: 168px;
+                        model: ["Highest score", "Title", "Progress"];
+                        current-index: MyListsData.sort;
+                        selected => { MyListsData.sort-selected(self.current-index); }
+                    }
+
+                    Button {
+                        size: Tokens.button-lg;
+                        text: "Reset";
+                        clicked => { MyListsData.reset(); }
+                    }
+                }
+            }
+
+            if !MyListsData.editing && MyListsData.notice != "": Text {
+                text: MyListsData.notice;
+                color: Theme.brand-text;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
+            }
+
+            VerticalLayout {
+                spacing: 5px;
+
+                for row in MyListsData.rows: Rectangle {
+                    height: row.heading ? 54px : 63px;
+                    background: row.heading ? transparent : hit.has-hover ? Theme.hover-from : Theme.paper;
+                    border-color: Theme.border;
+                    border-width: row.heading ? 0px : 1px;
+                    border-radius: Tokens.radius;
+
+                    HorizontalLayout {
+                        padding-left: row.heading ? 0px : 14px;
+                        padding-right: 16px;
+                        spacing: 15px;
+
+                        if !row.heading: VerticalLayout {
+                            alignment: center;
+
+                            Rectangle {
+                                width: 4px;
+                                height: 27px;
+                                border-radius: 2px;
+                                background: row.tone;
+                            }
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: row.name;
+                            font-size: row.heading ? Tokens.text-xl : Tokens.text-base;
+                            font-weight: Tokens.weight-semibold;
+                            color: Theme.ink;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if !row.heading: VerticalLayout {
+                            alignment: center;
+
+                            Rectangle {
+                                width: 80px;
+                                height: 3px;
+                                background: Theme.subtle;
+                                border-radius: 2px;
+
+                                Rectangle {
+                                    width: parent.width * row.progress;
+                                    x: 0px;
+                                    background: row.tone;
+                                    border-radius: 2px;
+                                }
+                            }
+                        }
+
+                        Text {
+                            width: row.heading ? 80px : 94px;
+                            text: row.detail;
+                            font-size: Tokens.text-sm;
+                            color: Theme.muted-highlight;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+
+                        if !row.heading: Text {
+                            width: 52px;
+                            text: row.score;
+                            font-size: Tokens.text-sm;
+                            color: Theme.foreground;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+
+                        if !row.heading: VerticalLayout {
+                            alignment: center;
+
+                            Button {
+                                text: "Edit";
+                                size: Tokens.button-sm;
+                                intent: ButtonIntent.gray-outline;
+                                clicked => { MyListsData.edit-row(row.index); }
+                            }
+                        }
+                    }
+
+                    hit := TouchArea {
+                        enabled: !row.heading;
+                        mouse-cursor: pointer;
+                        clicked => { MyListsData.edit-row(row.index); }
+                    }
+                }
+            }
+        }
+    }
+
+    if MyListsData.editing: Rectangle {
+        background: #000000a6;
+        x: Tokens.rail-width;
+        width: parent.width - self.x;
+        y: Tokens.top-bar-height;
+        height: parent.height - self.y;
+
+        TouchArea {
+            clicked => { MyListsData.close-editor(); }
+        }
+
+        ListEditor {
+            width: min(500px, parent.width - 32px);
+            height: self.preferred-height;
+            x: parent.width >= 1024px ? parent.width - self.width - 46px : (parent.width - self.width) / 2;
+            y: parent.width >= 1024px ? 120px : (parent.height - self.height) / 2;
+        }
+    }
+}

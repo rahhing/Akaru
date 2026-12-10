@@ -1,0 +1,187 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+
+global Hue {
+    out property <color> indigo-300: #a5b4fc;
+}
+
+export component Icon inherits Image {
+    in property <length> size: Tokens.rail-icon-size;
+    in property <color> tint: Theme.foreground;
+
+    width: self.size;
+    height: self.size;
+    colorize: self.tint;
+    image-fit: contain;
+}
+
+export component FocusRing inherits Rectangle {
+    in property <bool> shown;
+    in property <length> radius: Tokens.radius;
+    in property <length> spread: 3px;
+
+    border-radius: self.radius + self.spread;
+    border-width: 2px;
+    border-color: Theme.brand-text;
+    opacity: self.shown ? 1 : 0;
+
+    animate opacity { duration: Tokens.fade-fast; }
+}
+
+export component SectionHeader inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> count;
+
+    spacing: 12px;
+    alignment: start;
+
+    Text {
+        text: root.text;
+        color: Theme.ink;
+        font-size: Tokens.text-3xl;
+        font-weight: Tokens.weight-bold;
+        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
+        vertical-alignment: center;
+    }
+
+    if root.count != "": Text {
+        text: root.count;
+        color: Theme.muted;
+        font-size: Tokens.text-base;
+        vertical-alignment: center;
+    }
+}
+
+export component AudienceScore inherits Rectangle {
+    in property <int> score;
+    in property <string> text;
+
+    property <color> tone: root.score >= 82 ? Hue.indigo-300 : root.score >= 70 ? #57a181 : root.score >= 60 ? #a0b974 : root.score >= 40 ? #9d8741 : #b45d5d;
+
+    height: Tokens.badge-lg;
+    width: row.preferred-width;
+    border-radius: self.height / 2;
+    background: #00000033;
+
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+
+        Icon {
+            source: @image-url("../assets/icons/heart.svg");
+            size: 12px;
+            tint: root.tone;
+            y: (parent.height - self.height) / 2;
+        }
+
+        Text {
+            text: root.text;
+            color: root.tone;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
+            letter-spacing: 0.05 * Tokens.text-sm;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component PillButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> outline;
+    in property <bool> focused;
+    in property <length> size: Tokens.button-sm;
+    callback clicked();
+
+    height: self.size;
+    width: label.preferred-width + 2 * (self.size == Tokens.button-sm ? 10px : 12px);
+    border-radius: self.height / 2;
+    background: root.outline ? (touch.has-hover ? Theme.subtle : transparent) : (touch.has-hover ? #ffffff1f : #ffffff14);
+    border-width: root.outline ? 1px : 0px;
+    border-color: #8f8f8f33;
+    transform-scale: touch.pressed ? Tokens.press-scale-button : touch.has-hover ? Tokens.hover-scale-button : 1;
+
+    animate background, transform-scale { duration: Tokens.press; easing: cubic-bezier(0.25, 1, 0.5, 1); }
+
+    label := Text {
+        text: root.text;
+        color: Theme.ink;
+        font-size: root.size == Tokens.button-sm ? Tokens.text-xs : Tokens.text-sm;
+        font-weight: Tokens.weight-medium;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    FocusRing {
+        x: -self.spread;
+        y: -self.spread;
+        width: parent.width + 2 * self.spread;
+        height: parent.height + 2 * self.spread;
+        shown: root.focused;
+        radius: root.height / 2;
+        spread: 2px;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component Checkbox inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled();
+
+    height: max(22px, label.preferred-height);
+    opacity: root.enabled ? 1 : 0.5;
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-width: 1px;
+                border-radius: 6px;
+                border-color: root.checked ? Theme.brand-text : Theme.gray-600;
+                background: root.checked ? Theme.brand-700 : Theme.gray-900;
+
+                animate background, border-color { duration: Tokens.fade-fast; }
+
+                if root.checked: Image {
+                    width: 14px;
+                    height: 14px;
+                    source: @image-url("../assets/icons/check.svg");
+                    colorize: Theme.ink;
+                }
+            }
+        }
+
+        label := Text {
+            text: root.text;
+            color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+}
+

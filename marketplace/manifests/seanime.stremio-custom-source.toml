@@ -1,0 +1,40 @@
+id = "seanime.stremio-custom-source"
+name = "Stremio Catalog"
+version = "0.10.2"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Viren070"]
+homepage = "https://docs.aiostreams.viren070.me"
+
+[permissions.network]
+domains = []
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "manifestUrl"
+label = "Stremio Addon Manifest URL"
+type = "text"
+
+[[config]]
+key = "catalogType"
+label = "Catalog Type"
+type = "text"
+
+[[config]]
+key = "catalogId"
+label = "Catalog ID"
+type = "text"
+
+[compat.seanime]
+id = "stremio-custom-source"
+version = "0.10.2"
+manifest = "https://github.com/Viren070/AIOStreams/releases/download/seanime-extensions-latest/stremio-custom-source-manifest.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "d5c62a2b6d42435ef4ddbf6407e772fb0c2fb4805820bb75c0440cb9519a485f"

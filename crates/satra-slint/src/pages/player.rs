@@ -1,0 +1,1771 @@
+use std::{
+    cell::{Cell, OnceCell, RefCell},
+    fmt,
+    rc::{Rc, Weak},
+    sync::{
+        Arc,
+        atomic::{AtomicU8, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use satra_app::{BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, automatic_skip};
+use satra_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
+use satra_player::{
+    ContentKey, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
+    PlayerSnapshot, SeekMode, SeekTarget, SessionConfig, StartupProfile, ThumbnailRequest,
+    Thumbnailer, TrackTarget,
+    display::DynamicRange,
+    keymap::{PlayerAction, PlayerKeymap},
+    markers::{self, SeekSegment as CoreSegment},
+    thumbnail::ThumbnailerOptions,
+    tracks::{Track, TrackKind},
+};
+use satra_present::{
+    DesktopPresenter, DesktopPresenterError, PresentationPath, PresenterPreference,
+};
+use slint::{
+    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode,
+    VecModel,
+};
+
+use super::{Context, Controller};
+use crate::{
+    AppWindow, FocusState, Ids, MenuRow, SeekSegment, VideoData, VideoMenuKind,
+    focus::{self, PageFocus},
+    keys::Pressed,
+    playback::{self, Prepared, Remote, Timeline},
+};
+
+const HIDE_AFTER: Duration = Duration::from_secs(1);
+const REVEAL_DISTANCE: f32 = 15.0;
+const FLASH_FOR: Duration = Duration::from_millis(400);
+const TICK: Duration = Duration::from_millis(250);
+const WARM_UP: Duration = Duration::from_millis(500);
+const PREVIEW_SIZE: (u32, u32) = (200, 112);
+const STILL_SIZE: (u32, u32) = (1920, 1080);
+const STILL_WAIT: Duration = Duration::from_secs(10);
+const FRAME_WAIT: Duration = Duration::from_secs(10);
+const CONTROL_KEYS: [i32; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const BACK: i32 = 0;
+const PLAY: i32 = 1;
+const PREVIOUS: i32 = 2;
+const NEXT: i32 = 3;
+const VOLUME: i32 = 4;
+const SUBTITLES: i32 = 5;
+const AUDIO: i32 = 6;
+const FULLSCREEN: i32 = 7;
+const SETTINGS: i32 = 8;
+const SKIP_MARKER: i32 = 9;
+const PLAY_NEXT: i32 = 10;
+const CANCEL_NEXT: i32 = 11;
+
+#[derive(Debug, thiserror::Error)]
+pub enum PlayerSetupError {
+    #[error("the player could not start")]
+    Player(#[from] PlayerError),
+    #[error("the video presenter could not attach")]
+    Presenter(#[from] DesktopPresenterError),
+}
+
+pub struct PlayerHost {
+    session: Arc<PlayerSession>,
+    presenter: OnceCell<Rc<DesktopPresenter>>,
+    attaching: Cell<bool>,
+    attach_error: RefCell<Option<PlayerSetupError>>,
+    current: Rc<RefCell<Weak<PlayerController>>>,
+    report: RefCell<Report>,
+    seeks: Arc<AtomicU8>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Baseline {
+    position: Duration,
+    video_frames: u64,
+    ui_frames: u64,
+    dropped: u64,
+    decoder_dropped: u64,
+    delayed: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Report {
+    baseline: Option<Baseline>,
+    started: Option<Instant>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Summary {
+    pub renderer: Option<String>,
+    pub path: PresentationPath,
+    pub fallback: Option<String>,
+    pub first_frame: Option<Duration>,
+    pub compositor_presented: Option<u64>,
+    pub compositor_discarded: Option<u64>,
+    pub video_frames: u64,
+    pub dynamic_range: Option<DynamicRange>,
+    pub preferred_hdr_peak: Option<u32>,
+    pub hdr_output: bool,
+    pub played: Duration,
+    pub fps: Option<f64>,
+    pub presented: u64,
+    pub ui_frames: u64,
+    pub dropped: u64,
+    pub decoder_dropped: u64,
+    pub delayed: u64,
+    pub render_failures: u64,
+    pub slowest_render: Duration,
+    pub hardware_decoder: Option<String>,
+}
+
+impl PlayerHost {
+    pub fn start(_ui: &AppWindow) -> Result<Rc<Self>, PlayerSetupError> {
+        let seeks = Arc::new(AtomicU8::new(0));
+        let session = Arc::new(PlayerSession::start(config(
+            StartupProfile::render_api(),
+            seeks.clone(),
+        ))?);
+
+        Ok(Rc::new(Self {
+            session,
+            presenter: OnceCell::new(),
+            attaching: Cell::new(false),
+            attach_error: RefCell::new(None),
+            current: Rc::new(RefCell::new(Weak::new())),
+            report: RefCell::new(Report::default()),
+            seeks,
+        }))
+    }
+
+    fn attach(self: &Rc<Self>, ui: &AppWindow, preference: PresenterPreference) {
+        if self.presenter.get().is_some() || self.attach_error.borrow().is_some() {
+            self.show();
+            return;
+        }
+        if self.attaching.replace(true) {
+            return;
+        }
+
+        let weak = ui.as_weak();
+        let host = self.clone();
+
+        let _task = slint::spawn_local(async move {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+
+            match DesktopPresenter::attach_component(&ui, &host.session, preference).await {
+                Ok(presenter) => {
+                    let dispatch = host.current.clone();
+
+                    presenter.set_visible(false);
+                    presenter.on_frame(move || {
+                        if let Some(controller) = dispatch.borrow().upgrade() {
+                            controller.sync();
+                        }
+                    });
+
+                    let _attached = host.presenter.set(Rc::new(presenter));
+                }
+                Err(error) => {
+                    *host.attach_error.borrow_mut() = Some(error.into());
+                }
+            }
+
+            host.attaching.set(false);
+            host.show();
+        });
+    }
+
+    fn show(&self) {
+        let Some(controller) = self
+            .current
+            .borrow()
+            .upgrade()
+            .filter(|page| !page.left.get())
+        else {
+            return;
+        };
+        let Some(ui) = controller.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<VideoData>();
+
+        if let Some(error) = &*self.attach_error.borrow() {
+            data.set_status(error.to_string().into());
+            return;
+        }
+
+        let Some(presenter) = self.presenter.get() else {
+            return;
+        };
+
+        data.set_subsurface(presenter.path() == PresentationPath::WaylandSubsurface);
+        data.set_diagnostics(self.diagnostics().into());
+        presenter.set_visible(true);
+
+        let weak = Rc::downgrade(&controller);
+
+        presenter.when_ready(move || {
+            if let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) {
+                controller.load_part(controller.part.get());
+            }
+        });
+    }
+
+    fn diagnostics(&self) -> String {
+        let Some(presenter) = self.presenter.get() else {
+            return String::new();
+        };
+        let path = match presenter.path() {
+            PresentationPath::WaylandSubsurface => "Wayland subsurface",
+            PresentationPath::OpenGlUnderlay => "OpenGL underlay",
+            _ => "Desktop video",
+        };
+
+        #[cfg(target_os = "linux")]
+        if let Some(reason) = presenter.fallback() {
+            return format!("{path} · {reason}");
+        }
+
+        path.to_owned()
+    }
+
+    fn mark_baseline(&self, snapshot: &PlayerSnapshot) {
+        let mut report = self.report.borrow_mut();
+
+        if report.baseline.is_some()
+            || snapshot.phase != PlaybackPhase::Ready
+            || snapshot.paused
+            || snapshot.position < WARM_UP
+        {
+            return;
+        }
+
+        let Some(presenter) = self.presenter.get() else {
+            return;
+        };
+        let statistics = presenter.statistics();
+
+        report.baseline = Some(Baseline {
+            position: snapshot.position,
+            video_frames: statistics.video_frames,
+            ui_frames: statistics.ui_frames,
+            dropped: snapshot.statistics.dropped_frames,
+            decoder_dropped: snapshot.statistics.decoder_dropped_frames,
+            delayed: snapshot.statistics.delayed_frames,
+        });
+    }
+
+    pub fn summary(&self) -> Option<Summary> {
+        let report = self.report.borrow();
+        let baseline = report.baseline?;
+        let snapshot = self.session.snapshot();
+        let presenter = self.presenter.get()?;
+        let statistics = presenter.statistics();
+        #[cfg(target_os = "linux")]
+        let (feedback, fallback) = (
+            presenter.wayland_feedback(),
+            presenter.fallback().map(ToString::to_string),
+        );
+        #[cfg(target_os = "linux")]
+        let (preferred_hdr_peak, hdr_output) = match &**presenter {
+            DesktopPresenter::Wayland(presenter) => {
+                (presenter.preferred_hdr_peak(), presenter.hdr_output())
+            }
+            DesktopPresenter::OpenGl { .. } => (None, false),
+        };
+        #[cfg(not(target_os = "linux"))]
+        let (preferred_hdr_peak, hdr_output, fallback) = (None, false, None);
+
+        Some(Summary {
+            renderer: presenter.renderer_name(),
+            path: presenter.path(),
+            fallback,
+            first_frame: presenter
+                .first_video_frame()
+                .zip(report.started)
+                .and_then(|(frame, start)| frame.checked_duration_since(start)),
+            #[cfg(target_os = "linux")]
+            compositor_presented: feedback.map(|feedback| feedback.presented),
+            #[cfg(not(target_os = "linux"))]
+            compositor_presented: None,
+            #[cfg(target_os = "linux")]
+            compositor_discarded: feedback.map(|feedback| feedback.discarded),
+            #[cfg(not(target_os = "linux"))]
+            compositor_discarded: None,
+            video_frames: statistics.video_frames,
+            dynamic_range: snapshot.video.as_ref().map(|video| video.dynamic_range),
+            preferred_hdr_peak,
+            hdr_output,
+            played: snapshot.position.saturating_sub(baseline.position),
+            fps: snapshot.statistics.container_fps,
+            presented: statistics
+                .video_frames
+                .saturating_sub(baseline.video_frames),
+            ui_frames: statistics.ui_frames.saturating_sub(baseline.ui_frames),
+            dropped: snapshot
+                .statistics
+                .dropped_frames
+                .saturating_sub(baseline.dropped),
+            decoder_dropped: snapshot
+                .statistics
+                .decoder_dropped_frames
+                .saturating_sub(baseline.decoder_dropped),
+            delayed: snapshot
+                .statistics
+                .delayed_frames
+                .saturating_sub(baseline.delayed),
+            render_failures: statistics.render_failures,
+            slowest_render: statistics.slowest_render,
+            hardware_decoder: snapshot.hardware_decoder.clone(),
+        })
+    }
+}
+
+impl fmt::Display for Summary {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let expected = self
+            .fps
+            .map(|fps| (self.played.as_secs_f64() * fps).round() as u64);
+
+        writeln!(formatter, "presenter: {:?}", self.path)?;
+        if let Some(reason) = &self.fallback {
+            writeln!(formatter, "presenter fallback: {reason}")?;
+        }
+        if let Some(first_frame) = self.first_frame {
+            writeln!(
+                formatter,
+                "first frame: {:.1} ms",
+                first_frame.as_secs_f64() * 1000.0
+            )?;
+        }
+        writeln!(formatter, "video frames submitted: {}", self.video_frames)?;
+        if let (Some(presented), Some(discarded)) =
+            (self.compositor_presented, self.compositor_discarded)
+        {
+            writeln!(
+                formatter,
+                "compositor presented: {presented}, discarded: {discarded}"
+            )?;
+        }
+        writeln!(
+            formatter,
+            "source range: {:?}, preferred HDR peak: {:?}, HDR output: {}",
+            self.dynamic_range, self.preferred_hdr_peak, self.hdr_output
+        )?;
+        writeln!(
+            formatter,
+            "renderer: {}",
+            self.renderer.as_deref().unwrap_or("unknown")
+        )?;
+        writeln!(
+            formatter,
+            "decoder: {}",
+            self.hardware_decoder.as_deref().unwrap_or("software")
+        )?;
+        writeln!(
+            formatter,
+            "played after warm-up: {:.2} s at {} fps",
+            self.played.as_secs_f64(),
+            self.fps
+                .map_or("unknown".to_owned(), |fps| format!("{fps:.3}"))
+        )?;
+        writeln!(
+            formatter,
+            "video frames presented: {} of {} expected",
+            self.presented,
+            expected.map_or("unknown".to_owned(), |expected| expected.to_string())
+        )?;
+        writeln!(formatter, "interface frames: {}", self.ui_frames)?;
+        writeln!(
+            formatter,
+            "dropped: output {}, decoder {}, delayed {}",
+            self.dropped, self.decoder_dropped, self.delayed
+        )?;
+        write!(
+            formatter,
+            "render failures: {}, slowest render: {:.2} ms",
+            self.render_failures,
+            self.slowest_render.as_secs_f64() * 1000.0
+        )
+    }
+}
+
+pub enum Surface {
+    Live(Rc<PlayerHost>),
+    Still,
+    #[cfg(test)]
+    Headless,
+}
+
+#[derive(Default)]
+struct Chrome {
+    anchor: (f32, f32),
+    pointer: (f32, f32),
+    visible: bool,
+    segments: Option<Arc<[CoreSegment]>>,
+    still_requested: bool,
+}
+
+pub struct PlayerController {
+    ctx: Rc<Context>,
+    me: Weak<Self>,
+    focus: RefCell<PageFocus>,
+    controls_row: RowId,
+    menu_row: RowId,
+    session: Arc<PlayerSession>,
+    host: Option<Rc<PlayerHost>>,
+    thumbnailer: RefCell<Option<Arc<Thumbnailer>>>,
+    playback: RefCell<Prepared>,
+    binge: RefCell<Binge>,
+    preferences: Cell<PlaybackPreferences>,
+    settings_busy: Cell<bool>,
+    part: Cell<usize>,
+    timeline: RefCell<Option<Timeline>>,
+    seeks: Arc<AtomicU8>,
+    selected: Cell<bool>,
+    left: Cell<bool>,
+    keymap: PlayerKeymap,
+    chrome: RefCell<Chrome>,
+    menu: Cell<VideoMenuKind>,
+    menu_targets: RefCell<Vec<TrackTarget>>,
+    hide_timer: Timer,
+    flash_timer: Timer,
+    tick_timer: Timer,
+}
+
+#[derive(Default)]
+struct Binge {
+    countdown: BingeCountdown,
+    ready: Option<(ResolvedNext, Prepared)>,
+    task: Option<tokio::task::AbortHandle>,
+    queried: bool,
+    play_when_ready: bool,
+    last_auto_skip: Option<Duration>,
+}
+
+pub fn format_time(time: Duration) -> String {
+    let total = time.as_secs();
+    let (hours, minutes, seconds) = (total / 3600, total / 60 % 60, total % 60);
+
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
+}
+
+fn track_label(track: &Track) -> String {
+    let title = track.title.clone().filter(|title| !title.is_empty());
+    let language = track
+        .language
+        .clone()
+        .filter(|language| !language.is_empty());
+
+    match (title, language) {
+        (Some(title), Some(language)) => format!("{title} ({language})"),
+        (Some(title), None) => title,
+        (None, Some(language)) => language,
+        (None, None) => format!("Track {}", track.id.0),
+    }
+}
+
+fn track_detail(track: &Track) -> String {
+    [
+        track.codec.clone(),
+        track.channels.map(|channels| format!("{channels} ch")),
+        track.is_forced.then(|| "forced".to_owned()),
+        track.is_external.then(|| "external".to_owned()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ")
+}
+
+pub fn menu_rows(snapshot: &PlayerSnapshot, kind: TrackKind) -> (Vec<MenuRow>, Vec<TrackTarget>) {
+    let mut rows = Vec::new();
+    let mut targets = Vec::new();
+    let tracks: Vec<&Track> = snapshot.tracks_of(kind).collect();
+
+    if kind == TrackKind::Subtitle {
+        rows.push(MenuRow {
+            key: 0,
+            label: "Off".into(),
+            detail: SharedString::new(),
+            selected: !tracks.iter().any(|track| track.is_selected),
+            heading: false,
+        });
+        targets.push(TrackTarget::Off);
+    }
+
+    for track in tracks {
+        rows.push(MenuRow {
+            key: i32::try_from(targets.len()).unwrap_or_default(),
+            label: track_label(track).into(),
+            detail: track_detail(track).into(),
+            selected: track.is_selected,
+            heading: false,
+        });
+        targets.push(TrackTarget::Track(track.id));
+    }
+
+    (rows, targets)
+}
+
+fn config(profile: StartupProfile, seeks: Arc<AtomicU8>) -> SessionConfig {
+    SessionConfig::new(profile).with_listener(Arc::new(move |event: &PlayerEvent| match event {
+        PlayerEvent::Seeked => seeks.store(1, Ordering::Relaxed),
+        PlayerEvent::PlaybackRestarted => {
+            let _ = seeks.compare_exchange(1, 2, Ordering::Relaxed, Ordering::Relaxed);
+        }
+        _ => {}
+    }))
+}
+
+impl PlayerController {
+    pub fn open(
+        ctx: &Rc<Context>,
+        ui: &AppWindow,
+        playback: Prepared,
+        surface: Surface,
+    ) -> Result<Rc<Self>, PlayerSetupError> {
+        let ids = ui.global::<Ids>();
+        let seeks = match &surface {
+            Surface::Live(host) => host.seeks.clone(),
+            _ => Arc::new(AtomicU8::new(0)),
+        };
+        let reporting = !matches!(surface, Surface::Still);
+        let preferences = ctx.app.playback_preferences().unwrap_or_default();
+        let (session, host) = match surface {
+            Surface::Live(host) => (host.session.clone(), Some(host)),
+            #[cfg(test)]
+            Surface::Headless => (
+                Arc::new(PlayerSession::start(config(
+                    StartupProfile::headless(),
+                    seeks.clone(),
+                ))?),
+                None,
+            ),
+            Surface::Still => {
+                let mut profile = StartupProfile::headless();
+
+                profile.start_paused = true;
+
+                (
+                    Arc::new(PlayerSession::start(config(profile, seeks.clone()))?),
+                    None,
+                )
+            }
+        };
+        let timeline = reporting.then(|| Timeline::new(ctx, &playback)).flatten();
+        let part = playback.initial_part;
+        let series = playback.series.as_str().into();
+        let episode = playback.episode.as_str().into();
+
+        let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
+            ctx: ctx.clone(),
+            me: me.clone(),
+            focus: RefCell::new(PageFocus::bare(focus::section(ids.get_player()))),
+            controls_row: focus::row(ids.get_player_controls_row()),
+            menu_row: focus::row(ids.get_player_menu_row()),
+            session,
+            host,
+            thumbnailer: RefCell::new(None),
+            playback: RefCell::new(playback),
+            binge: RefCell::new(Binge::default()),
+            preferences: Cell::new(preferences),
+            settings_busy: Cell::new(false),
+            part: Cell::new(part),
+            timeline: RefCell::new(timeline),
+            seeks,
+            selected: Cell::new(false),
+            left: Cell::new(false),
+            keymap: PlayerKeymap::default(),
+            chrome: RefCell::new(Chrome {
+                visible: true,
+                ..Chrome::default()
+            }),
+            menu: Cell::new(VideoMenuKind::None),
+            menu_targets: RefCell::new(Vec::new()),
+            hide_timer: Timer::default(),
+            flash_timer: Timer::default(),
+            tick_timer: Timer::default(),
+        });
+        let data = ui.global::<VideoData>();
+
+        data.set_series_title(series);
+        data.set_episode_title(episode);
+        data.set_controls_visible(true);
+        data.set_flash_visible(false);
+        data.set_menu(VideoMenuKind::None);
+        data.set_fullscreen(ui.window().is_fullscreen());
+        data.set_thumbnails_ready(false);
+        data.set_still(Image::default());
+        data.set_status("Loading".into());
+        data.set_subsurface(false);
+        data.set_diagnostics("".into());
+        data.set_up_next("".into());
+        data.set_countdown(0);
+        data.set_can_advance(controller.playback.borrow().remote.is_some());
+        controller.sync_preferences(&data);
+        data.set_toast(SharedString::new());
+        data.set_progress(0.0);
+        data.set_buffered(0.0);
+        data.set_time_text("00:00 / 00:00".into());
+        controller.connect(ui);
+        controller.rebuild(false);
+
+        if let Some(host) = &controller.host {
+            *host.current.borrow_mut() = Rc::downgrade(&controller);
+            *host.report.borrow_mut() = Report::default();
+
+            let preference = if preferences.force_opengl {
+                PresenterPreference::OpenGl
+            } else {
+                PresenterPreference::Auto
+            };
+
+            host.attach(ui, preference);
+        } else {
+            controller.load_part(part);
+        }
+
+        let ticking = Rc::downgrade(&controller);
+
+        controller
+            .tick_timer
+            .start(TimerMode::Repeated, TICK, move || {
+                if let Some(controller) = ticking.upgrade() {
+                    controller.tick();
+                }
+            });
+        controller.restart_hide_timer();
+
+        Ok(controller)
+    }
+
+    fn load_part(&self, index: usize) {
+        let playback = self.playback.borrow();
+        let mut media = playback.parts[index].source.clone();
+
+        if self.host.is_some() {
+            media
+                .file_options
+                .push(("pause".to_owned(), "no".to_owned()));
+        }
+
+        let thumbnailer = if self.host.is_none() || playback.local.is_some() {
+            let content = playback
+                .local
+                .as_ref()
+                .and_then(|path| ContentKey::from_file(path).ok())
+                .unwrap_or_else(|| ContentKey::from_identity(&media.uri));
+
+            Thumbnailer::open(media.clone(), content, None, ThumbnailerOptions::default())
+                .ok()
+                .map(Arc::new)
+        } else {
+            None
+        };
+
+        self.part.set(index);
+        self.selected.set(false);
+        self.seeks.store(0, Ordering::Relaxed);
+        self.thumbnailer.replace(thumbnailer);
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<VideoData>()
+                .set_thumbnails_ready(self.thumbnailer.borrow().is_some());
+        }
+
+        if let Some(host) = &self.host {
+            host.report
+                .borrow_mut()
+                .started
+                .get_or_insert_with(Instant::now);
+        }
+
+        drop(self.session.load(media));
+    }
+
+    fn connect(self: &Rc<Self>, ui: &AppWindow) {
+        let data = ui.global::<VideoData>();
+        let with = |action: fn(&Self)| {
+            let weak = Rc::downgrade(self);
+
+            move || {
+                if let Some(controller) = weak.upgrade() {
+                    action(&controller);
+                }
+            }
+        };
+
+        data.on_back(with(|controller| controller.ctx.back()));
+        data.on_toggle_pause(with(|controller| {
+            controller.apply(PlayerAction::TogglePause)
+        }));
+        data.on_toggle_mute(with(|controller| {
+            controller.apply(PlayerAction::ToggleMute)
+        }));
+        data.on_toggle_fullscreen(with(|controller| {
+            controller.apply(PlayerAction::ToggleFullscreen)
+        }));
+        data.on_skip_marker(with(|controller| {
+            controller.send(PlayerCommand::SkipMarker)
+        }));
+
+        data.on_play_next(with(Self::play_next));
+        data.on_cancel_next(with(Self::cancel_next));
+
+        let weak = Rc::downgrade(self);
+
+        data.on_set_volume(move |volume| {
+            if let Some(controller) = weak.upgrade() {
+                controller.send(PlayerCommand::SetVolume(f64::from(volume)));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_seek_to(move |fraction| {
+            if let Some(controller) = weak.upgrade() {
+                controller.send(PlayerCommand::Seek {
+                    target: SeekTarget::Percent(f64::from(fraction) * 100.0),
+                    mode: SeekMode::Exact,
+                });
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_hover_at(move |fraction| {
+            if let Some(controller) = weak.upgrade() {
+                controller.hover(fraction);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_open_menu(move |kind| {
+            if let Some(controller) = weak.upgrade() {
+                controller.open_menu(kind);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_pick(move |key| {
+            if let Some(controller) = weak.upgrade() {
+                controller.pick(key);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_pointer_moved(move |x, y| {
+            if let Some(controller) = weak.upgrade() {
+                controller.pointer_moved(x, y);
+            }
+        });
+    }
+
+    fn resolve_next(&self, manual: bool) {
+        let session = self
+            .playback
+            .borrow()
+            .remote
+            .as_ref()
+            .map(|remote| remote.session().clone());
+        let Some(session) = session else {
+            return;
+        };
+        let mut binge = self.binge.borrow_mut();
+
+        binge.play_when_ready |= manual;
+        if binge.task.is_some() || (binge.queried && !manual) {
+            return;
+        }
+
+        let app = self.ctx.app.clone();
+        let weak = self.me.clone();
+        let series = self.playback.borrow().series.clone();
+
+        binge.queried = true;
+        binge.task = Some(self.ctx.spawn(
+            async move {
+                let Some(next) = app
+                    .resolve_up_next(&session)
+                    .await
+                    .map_err(satra_app::PlayLinkError::from)?
+                else {
+                    return Ok(None);
+                };
+                let prepared = playback::remote(
+                    next.playback.clone(),
+                    Some(series),
+                    Some(next.item.title.clone()),
+                )
+                .await?;
+
+                Ok::<_, playback::PlayError>(Some((next, prepared)))
+            },
+            move |result| {
+                let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) else {
+                    return;
+                };
+                let mut binge = controller.binge.borrow_mut();
+
+                binge.task.take();
+                match result {
+                    Ok(Some(ready)) => binge.ready = Some(ready),
+                    Ok(None) if binge.play_when_ready => {
+                        controller.ctx.toast("No next episode is available");
+                    }
+                    Err(error) if binge.play_when_ready => controller.ctx.toast(&error.to_string()),
+                    _ => {}
+                }
+
+                let play = std::mem::take(&mut binge.play_when_ready) && binge.ready.is_some();
+
+                drop(binge);
+
+                if play {
+                    controller.play_next();
+                }
+            },
+        ));
+    }
+
+    fn play_next(&self) {
+        let ready = self.binge.borrow_mut().ready.take();
+
+        let Some((next, prepared)) = ready else {
+            self.resolve_next(true);
+            return;
+        };
+
+        match self.ctx.app.claim_up_next(&next) {
+            Ok(true) => {}
+            Ok(false) => {
+                self.resolve_next(true);
+                return;
+            }
+            Err(error) => {
+                self.ctx.toast(&error.to_string());
+                return;
+            }
+        }
+
+        if let Some(timeline) = self.timeline.borrow_mut().as_mut() {
+            timeline.finish(false);
+        }
+
+        let part = prepared.initial_part;
+        let timeline = Timeline::new(&self.ctx, &prepared);
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<VideoData>();
+
+            data.set_series_title(prepared.series.as_str().into());
+            data.set_episode_title(prepared.episode.as_str().into());
+            data.set_skip_label("".into());
+            data.set_up_next("".into());
+            data.set_countdown(0);
+        }
+
+        self.timeline.replace(timeline);
+        self.playback.replace(prepared);
+        self.binge.replace(Binge::default());
+        self.load_part(part);
+        self.rebuild(self.menu_open());
+    }
+
+    fn cancel_next(&self) {
+        let mut binge = self.binge.borrow_mut();
+
+        binge.countdown.cancel();
+        binge.play_when_ready = false;
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<VideoData>();
+
+            data.set_up_next("".into());
+            data.set_countdown(0);
+        }
+
+        self.rebuild(self.menu_open());
+    }
+
+    fn update_binge(&self, snapshot: &PlayerSnapshot) {
+        let playback = self.playback.borrow();
+        let Some(remote) = &playback.remote else {
+            return;
+        };
+        let part = &playback.parts[self.part.get()];
+
+        if snapshot.path.as_deref() != Some(&part.source.uri)
+            || !matches!(snapshot.phase, PlaybackPhase::Ready | PlaybackPhase::Ended)
+        {
+            return;
+        }
+
+        let session = remote.session();
+        let duration = session
+            .duration()
+            .map(Duration::from)
+            .or_else(|| {
+                (playback.parts.len() == 1)
+                    .then_some(snapshot.duration)
+                    .flatten()
+            })
+            .unwrap_or_default();
+        let ended =
+            snapshot.phase == PlaybackPhase::Ended && self.part.get() + 1 == playback.parts.len();
+
+        let position = if ended && !duration.is_zero() {
+            duration
+        } else {
+            part.offset.saturating_add(snapshot.position)
+        };
+        let credits = session
+            .source
+            .cues
+            .iter()
+            .filter(|cue| cue.kind == "credits")
+            .map(|cue| Duration::from(cue.start))
+            .find(|start| BingeCountdown::prefetch_at(*start, duration));
+
+        drop(playback);
+
+        if ended || BingeCountdown::prefetch_at(position, duration) {
+            self.resolve_next(false);
+        }
+
+        let preferences = self.preferences.get();
+        let mut binge = self.binge.borrow_mut();
+        let mut action = NextAction::Hidden;
+        let mut title = String::new();
+
+        if let Some((next, _)) = &binge.ready {
+            title.clone_from(&next.item.title);
+            action = binge.countdown.update(
+                Instant::now(),
+                position,
+                duration,
+                credits,
+                (snapshot.paused || snapshot.buffering) && !ended,
+                preferences.auto_play_next,
+            );
+        }
+
+        drop(binge);
+
+        if action == NextAction::Advance {
+            self.play_next();
+            return;
+        }
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<VideoData>();
+            let shown = action != NextAction::Hidden;
+
+            let changed = shown == data.get_up_next().is_empty();
+
+            data.set_up_next(if shown { title.into() } else { "".into() });
+            data.set_countdown(match action {
+                NextAction::Countdown(seconds) => i32::try_from(seconds).unwrap_or_default(),
+                _ => 0,
+            });
+
+            if changed {
+                self.rebuild(self.menu_open());
+            }
+        }
+    }
+
+    fn auto_skip(&self, snapshot: &PlayerSnapshot) {
+        if snapshot.phase != PlaybackPhase::Ready || snapshot.paused || snapshot.buffering {
+            return;
+        }
+
+        let marker = markers::active_marker(&snapshot.markers, snapshot.position);
+        let mut binge = self.binge.borrow_mut();
+
+        if let Some(marker) = marker {
+            if binge.last_auto_skip != Some(marker.end)
+                && automatic_skip(marker.kind.segment_title(), self.preferences.get())
+            {
+                binge.last_auto_skip = Some(marker.end);
+                self.send(PlayerCommand::SkipMarker);
+            }
+        } else {
+            binge.last_auto_skip = None;
+        }
+    }
+
+    fn sync_preferences(&self, data: &VideoData<'_>) {
+        let preferences = self.preferences.get();
+        let values = [
+            ("Auto-skip intro", preferences.auto_skip_intro),
+            ("Auto-skip recap", preferences.auto_skip_recap),
+            ("Auto-skip credits", preferences.auto_skip_credits),
+            ("Auto-play next", preferences.auto_play_next),
+            ("Force OpenGL after restart", preferences.force_opengl),
+        ];
+        let rows = values
+            .into_iter()
+            .enumerate()
+            .map(|(index, (label, selected))| MenuRow {
+                key: i32::try_from(index).unwrap_or_default(),
+                label: label.into(),
+                detail: if selected { "On".into() } else { "Off".into() },
+                selected,
+                heading: false,
+            })
+            .collect::<Vec<_>>();
+
+        data.set_menu_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+    }
+
+    fn toggle_preference(&self, index: i32) {
+        let Some(profile) = self.ctx.app.active_profile() else {
+            return;
+        };
+
+        if self.settings_busy.replace(true) {
+            return;
+        }
+
+        let mut preferences = self.preferences.get();
+
+        let value = match index {
+            0 => &mut preferences.auto_skip_intro,
+            1 => &mut preferences.auto_skip_recap,
+            2 => &mut preferences.auto_skip_credits,
+            3 => &mut preferences.auto_play_next,
+            4 => &mut preferences.force_opengl,
+            _ => {
+                self.settings_busy.set(false);
+                return;
+            }
+        };
+
+        *value = !*value;
+
+        let app = self.ctx.app.clone();
+        let weak = self.me.clone();
+
+        self.ctx.spawn(
+            async move { app.set_playback_preferences(profile.id, preferences).await },
+            move |result| {
+                let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) else {
+                    return;
+                };
+
+                controller.settings_busy.set(false);
+
+                match result {
+                    Ok(()) => {
+                        controller.preferences.set(preferences);
+                        if controller.menu.get() == VideoMenuKind::Settings
+                            && let Some(ui) = controller.ctx.ui.upgrade()
+                        {
+                            controller.sync_preferences(&ui.global::<VideoData>());
+                        }
+                    }
+                    Err(error) => controller.ctx.toast(&error.to_string()),
+                }
+            },
+        );
+    }
+
+    fn send(&self, command: PlayerCommand) {
+        drop(self.session.send(command));
+    }
+
+    fn rebuild(&self, menu: bool) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<VideoData>();
+        let mut controls = CONTROL_KEYS.to_vec();
+
+        if !data.get_skip_label().is_empty() {
+            controls.push(SKIP_MARKER);
+        }
+        if !data.get_up_next().is_empty() {
+            controls.extend([PLAY_NEXT, CANCEL_NEXT]);
+        }
+
+        let mut rows = vec![Row::new(
+            self.controls_row,
+            Flow::Horizontal,
+            focus::keyed(controls),
+        )];
+
+        if menu {
+            rows.push(Row::new(
+                self.menu_row,
+                Flow::Vertical,
+                focus::indexed(if self.menu.get() == VideoMenuKind::Settings {
+                    5
+                } else {
+                    self.menu_targets.borrow().len()
+                }),
+            ));
+        }
+
+        let mut focus = self.focus.borrow_mut();
+
+        focus.set_rows(rows);
+
+        let content = focus.content();
+
+        focus.prefer(Target::item(content, self.controls_row, ItemKey(1)));
+        focus.sync(&ui);
+    }
+
+    fn apply(&self, action: PlayerAction) {
+        let snapshot = self.session.snapshot();
+
+        if let Some(command) = action.player_command(&snapshot) {
+            self.send(command);
+        }
+
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+
+        match action {
+            PlayerAction::TogglePause => self.flash(&ui),
+            PlayerAction::ToggleFullscreen => {
+                self.set_fullscreen(&ui, !ui.window().is_fullscreen())
+            }
+            PlayerAction::Escape if ui.window().is_fullscreen() => self.set_fullscreen(&ui, false),
+            PlayerAction::Escape => self.ctx.back(),
+            PlayerAction::CycleSubtitle | PlayerAction::CycleAudio => self.show_controls(),
+            PlayerAction::NextEpisode if self.playback.borrow().remote.is_some() => {
+                self.play_next();
+            }
+            PlayerAction::PreviousEpisode | PlayerAction::NextEpisode => {
+                self.ctx.toast("No adjacent episode is available");
+            }
+            PlayerAction::TogglePictureInPicture => self
+                .ctx
+                .toast("Picture in picture is not available on Linux"),
+            PlayerAction::CharacterStrip => self.ctx.toast("The character strip arrives later"),
+            _ => self.show_controls(),
+        }
+    }
+
+    fn set_fullscreen(&self, ui: &AppWindow, fullscreen: bool) {
+        ui.window().set_fullscreen(fullscreen);
+        ui.global::<VideoData>().set_fullscreen(fullscreen);
+    }
+
+    fn flash(&self, ui: &AppWindow) {
+        ui.global::<VideoData>().set_flash_visible(true);
+
+        let weak = self.ctx.ui.clone();
+
+        self.flash_timer
+            .start(TimerMode::SingleShot, FLASH_FOR, move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<VideoData>().set_flash_visible(false);
+                }
+            });
+    }
+
+    fn pointer_moved(&self, x: f32, y: f32) {
+        let reveal = {
+            let mut chrome = self.chrome.borrow_mut();
+
+            chrome.pointer = (x, y);
+
+            if chrome.visible {
+                chrome.anchor = (x, y);
+                false
+            } else {
+                let distance =
+                    ((x - chrome.anchor.0).powi(2) + (y - chrome.anchor.1).powi(2)).sqrt();
+
+                distance >= REVEAL_DISTANCE
+            }
+        };
+
+        if reveal || self.chrome.borrow().visible {
+            self.show_controls();
+        }
+    }
+
+    fn show_controls(&self) {
+        let changed = {
+            let mut chrome = self.chrome.borrow_mut();
+
+            chrome.anchor = chrome.pointer;
+            !std::mem::replace(&mut chrome.visible, true)
+        };
+
+        if changed && let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<VideoData>().set_controls_visible(true);
+        }
+
+        self.restart_hide_timer();
+    }
+
+    fn restart_hide_timer(&self) {
+        let me = self.me.clone();
+
+        self.hide_timer
+            .start(TimerMode::SingleShot, HIDE_AFTER, move || {
+                if let Some(controller) = me.upgrade() {
+                    controller.hide_controls();
+                }
+            });
+    }
+
+    fn hide_controls(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let keyboard = ui.global::<FocusState>().get_visible();
+        let busy = self.session.snapshot().paused || self.menu.get() != VideoMenuKind::None;
+
+        if busy || keyboard {
+            self.restart_hide_timer();
+            return;
+        }
+
+        {
+            let mut chrome = self.chrome.borrow_mut();
+
+            chrome.visible = false;
+            chrome.anchor = chrome.pointer;
+        }
+
+        ui.global::<VideoData>().set_controls_visible(false);
+    }
+
+    fn hover(&self, fraction: f32) {
+        let snapshot = self.session.snapshot();
+        let (Some(duration), Some(thumbnailer)) =
+            (snapshot.duration, self.thumbnailer.borrow().clone())
+        else {
+            return;
+        };
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let at = duration.mul_f64(f64::from(fraction.clamp(0.0, 1.0)));
+
+        ui.global::<VideoData>()
+            .set_preview_time(format_time(at).into());
+
+        let ticket = thumbnailer.scrub(ThumbnailRequest {
+            at,
+            width: PREVIEW_SIZE.0,
+            height: PREVIEW_SIZE.1,
+        });
+        let weak = self.ctx.ui.clone();
+
+        thread::spawn(move || {
+            let Ok(frame) = ticket.completion.wait(Duration::from_secs(5)) else {
+                return;
+            };
+            let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                &frame.pixels,
+                frame.width,
+                frame.height,
+            );
+
+            let _queued = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<VideoData>()
+                        .set_preview_image(Image::from_rgba8(buffer));
+                }
+            });
+        });
+    }
+
+    fn capture_resume_frame(&self, playback: &Prepared) {
+        let Some(key) = playback.remote.as_ref().map(Remote::key) else {
+            return;
+        };
+        let snapshot = self.session.snapshot();
+        let part = &playback.parts[self.part.get()];
+
+        if snapshot.phase != PlaybackPhase::Ready
+            || snapshot.path.as_deref() != Some(&part.source.uri)
+        {
+            return;
+        }
+
+        let Some(path) = self
+            .ctx
+            .cards
+            .frames
+            .target(key, part.offset + snapshot.position)
+        else {
+            return;
+        };
+        let partial = path.with_extension("part.jpg");
+
+        if let Some(directory) = path.parent()
+            && std::fs::create_dir_all(directory).is_err()
+        {
+            return;
+        }
+
+        let written = self.session.send(PlayerCommand::Screenshot {
+            path: partial.clone(),
+            include_subtitles: false,
+        });
+
+        self.ctx.cards.frames.captured(key, path.clone());
+        thread::spawn(move || {
+            if written.wait(FRAME_WAIT).is_ok() {
+                let _ = std::fs::rename(&partial, &path);
+            } else {
+                let _ = std::fs::remove_file(&partial);
+            }
+        });
+    }
+
+    fn request_still(&self, duration: Duration) {
+        let Some(thumbnailer) = self.thumbnailer.borrow().clone() else {
+            return;
+        };
+
+        if std::mem::replace(&mut self.chrome.borrow_mut().still_requested, true) {
+            return;
+        }
+
+        let ticket = thumbnailer.request(ThumbnailRequest {
+            at: duration.mul_f64(0.25),
+            width: STILL_SIZE.0,
+            height: STILL_SIZE.1,
+        });
+        let weak = self.ctx.ui.clone();
+
+        thread::spawn(move || {
+            let Ok(frame) = ticket.completion.wait(STILL_WAIT) else {
+                return;
+            };
+            let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                &frame.pixels,
+                frame.width,
+                frame.height,
+            );
+
+            let _queued = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<VideoData>()
+                        .set_still(Image::from_rgba8(buffer));
+                }
+            });
+        });
+    }
+
+    fn open_menu(&self, kind: VideoMenuKind) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<VideoData>();
+
+        if kind == VideoMenuKind::None || self.menu.get() == kind {
+            self.close_menu();
+            return;
+        }
+
+        if kind == VideoMenuKind::Settings {
+            self.menu.set(kind);
+            data.set_menu(kind);
+            self.sync_preferences(&data);
+            self.rebuild(true);
+            self.show_controls();
+            return;
+        }
+
+        let track_kind = if kind == VideoMenuKind::Subtitles {
+            TrackKind::Subtitle
+        } else {
+            TrackKind::Audio
+        };
+        let (rows, targets) = menu_rows(&self.session.snapshot(), track_kind);
+        let selected = rows.iter().position(|row| row.selected).unwrap_or_default();
+
+        *self.menu_targets.borrow_mut() = targets;
+        self.menu.set(kind);
+        data.set_menu_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+        data.set_menu(kind);
+        self.rebuild(true);
+
+        let mut focus = self.focus.borrow_mut();
+
+        let content = focus.content();
+
+        focus.focus_on(Target::item(content, self.menu_row, focus::key(selected)));
+        focus.sync(&ui);
+        drop(focus);
+        self.show_controls();
+    }
+
+    fn close_menu(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let opened = std::mem::take(&mut *self.menu_targets.borrow_mut());
+        let control = match self.menu.get() {
+            VideoMenuKind::Audio => AUDIO,
+            VideoMenuKind::Settings => SETTINGS,
+            _ => SUBTITLES,
+        };
+
+        self.menu.set(VideoMenuKind::None);
+        ui.global::<VideoData>().set_menu(VideoMenuKind::None);
+        self.rebuild(false);
+
+        if !opened.is_empty() || control == SETTINGS {
+            let mut focus = self.focus.borrow_mut();
+
+            let content = focus.content();
+
+            focus.focus_on(Target::item(
+                content,
+                self.controls_row,
+                ItemKey(u64::from(control.unsigned_abs())),
+            ));
+            focus.sync(&ui);
+        }
+    }
+
+    fn pick(&self, key: i32) {
+        if self.menu.get() == VideoMenuKind::Settings {
+            self.toggle_preference(key);
+            return;
+        }
+
+        let kind = if self.menu.get() == VideoMenuKind::Audio {
+            TrackKind::Audio
+        } else {
+            TrackKind::Subtitle
+        };
+        let target = usize::try_from(key)
+            .ok()
+            .and_then(|index| self.menu_targets.borrow().get(index).copied());
+
+        if let Some(target) = target {
+            self.send(PlayerCommand::SelectTrack { kind, target });
+        }
+
+        self.close_menu();
+    }
+
+    fn control(&self, key: i32) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<VideoData>();
+
+        match key {
+            BACK => self.ctx.back(),
+            PLAY => self.apply(PlayerAction::TogglePause),
+            PREVIOUS => self.apply(PlayerAction::PreviousEpisode),
+            NEXT => self.apply(PlayerAction::NextEpisode),
+            VOLUME => self.apply(PlayerAction::ToggleMute),
+            SUBTITLES => data.invoke_open_menu(VideoMenuKind::Subtitles),
+            AUDIO => data.invoke_open_menu(VideoMenuKind::Audio),
+            FULLSCREEN => self.apply(PlayerAction::ToggleFullscreen),
+            SETTINGS => data.invoke_open_menu(VideoMenuKind::Settings),
+            SKIP_MARKER => self.send(PlayerCommand::SkipMarker),
+            PLAY_NEXT => self.play_next(),
+            CANCEL_NEXT => self.cancel_next(),
+            _ => {}
+        }
+    }
+
+    pub fn sync(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<VideoData>();
+        let snapshot = self.session.snapshot();
+        let duration = snapshot.duration.unwrap_or_default();
+        let fraction = |time: Duration| {
+            if duration.is_zero() {
+                0.0
+            } else {
+                (time.as_secs_f64() / duration.as_secs_f64()).clamp(0.0, 1.0) as f32
+            }
+        };
+        let status = match snapshot.phase {
+            PlaybackPhase::Idle | PlaybackPhase::Loading => "Loading",
+            PlaybackPhase::Failed => "This file could not be played",
+            PlaybackPhase::Ready | PlaybackPhase::Ended if snapshot.buffering => "Buffering",
+            _ => "",
+        };
+
+        data.set_status(status.into());
+        data.set_paused(snapshot.paused);
+        data.set_progress(fraction(snapshot.position));
+        data.set_buffered(fraction(snapshot.buffered_until.unwrap_or_default()));
+        data.set_time_text(
+            format!(
+                "{} / {}",
+                format_time(snapshot.position),
+                format_time(duration)
+            )
+            .into(),
+        );
+        data.set_muted(snapshot.muted);
+        data.set_volume(snapshot.volume as f32);
+
+        let skip = markers::active_marker(&snapshot.markers, snapshot.position)
+            .map_or("", |marker| marker.kind.skip_label());
+        let skip_changed = skip.is_empty() != data.get_skip_label().is_empty();
+
+        data.set_skip_label(skip.into());
+        if skip_changed {
+            self.rebuild(self.menu_open());
+        }
+
+        let unchanged = self
+            .chrome
+            .borrow()
+            .segments
+            .as_ref()
+            .is_some_and(|segments| Arc::ptr_eq(segments, &snapshot.segments));
+
+        if !unchanged {
+            let segments: Vec<SeekSegment> = snapshot
+                .segments
+                .iter()
+                .map(|segment| {
+                    let (start, end) = segment.fraction_of(duration);
+
+                    SeekSegment {
+                        start: start as f32,
+                        end: end as f32,
+                        title: segment.title.clone().unwrap_or_default().into(),
+                    }
+                })
+                .collect();
+
+            data.set_segments(ModelRc::from(Rc::new(VecModel::from(segments))));
+            self.chrome.borrow_mut().segments = Some(Arc::clone(&snapshot.segments));
+        }
+
+        if self.host.is_none() && !duration.is_zero() {
+            self.request_still(duration);
+        }
+    }
+
+    fn tick(&self) {
+        let snapshot = self.session.snapshot();
+        let index = self.part.get();
+        let playback = self.playback.borrow();
+
+        let part = &playback.parts[index];
+
+        if snapshot.path.as_deref() == Some(&part.source.uri) {
+            let remote = playback.remote.as_ref();
+
+            if let Some(remote) = remote
+                && snapshot.phase == PlaybackPhase::Ready
+                && !snapshot.tracks.is_empty()
+                && !self.selected.replace(true)
+            {
+                remote.apply_selection(&self.session, &snapshot);
+            }
+
+            let seeked = self
+                .seeks
+                .compare_exchange(2, 0, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok();
+            let mut timeline = self.timeline.borrow_mut();
+
+            if let Some(timeline) = timeline.as_mut() {
+                timeline.observe(remote, part, &snapshot, seeked);
+            }
+
+            if timeline.is_some() && snapshot.phase == PlaybackPhase::Ended {
+                if index + 1 < playback.parts.len() {
+                    self.load_part(index + 1);
+                } else if let Some(timeline) = timeline.as_mut() {
+                    timeline.finish(true);
+                }
+            } else if matches!(
+                snapshot.phase,
+                PlaybackPhase::Failed | PlaybackPhase::Condemned | PlaybackPhase::Closed
+            ) && let Some(timeline) = timeline.as_mut()
+            {
+                timeline.finish(false);
+            }
+        }
+
+        drop(playback);
+
+        self.auto_skip(&snapshot);
+        self.update_binge(&snapshot);
+
+        match &self.host {
+            Some(host) => {
+                host.mark_baseline(&snapshot);
+                if let Some(ui) = self.ctx.ui.upgrade() {
+                    let failure = host
+                        .presenter
+                        .get()
+                        .and_then(|presenter| presenter.failure())
+                        .or_else(|| host.attach_error.borrow().as_ref().map(ToString::to_string));
+                    if let Some(failure) = failure {
+                        ui.global::<VideoData>().set_status(failure.into());
+                    }
+                }
+            }
+            None => self.sync(),
+        }
+    }
+
+    fn menu_open(&self) -> bool {
+        self.menu.get() != VideoMenuKind::None
+    }
+}
+
+impl Controller for PlayerController {
+    fn focus(&self) -> &RefCell<PageFocus> {
+        &self.focus
+    }
+
+    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        self.show_controls();
+
+        if self.menu_open() || ui.global::<FocusState>().get_visible() {
+            return None;
+        }
+
+        let action = pressed
+            .chord()
+            .and_then(|chord| self.keymap.resolve(chord))?;
+
+        self.apply(action);
+        Some(true)
+    }
+
+    fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
+        if focus.row == self.menu_row {
+            self.pick(focus::item_value(focus));
+        } else {
+            self.control(focus::item_value(focus));
+        }
+
+        true
+    }
+
+    fn back(&self) -> bool {
+        if self.menu_open() {
+            self.close_menu();
+            return true;
+        }
+
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return false;
+        };
+        let state = ui.global::<FocusState>();
+
+        if state.get_visible() {
+            state.set_visible(false);
+            return true;
+        }
+
+        if ui.window().is_fullscreen() {
+            self.set_fullscreen(&ui, false);
+            return true;
+        }
+
+        false
+    }
+
+    fn leave(&self) {
+        self.left.set(true);
+
+        if let Some(task) = self.binge.borrow_mut().task.take() {
+            task.abort();
+        }
+
+        let playback = self.playback.borrow();
+
+        if let Some(timeline) = self.timeline.borrow_mut().as_mut() {
+            let snapshot = self.session.snapshot();
+            let index = self.part.get();
+            let part = &playback.parts[index];
+
+            timeline.observe(playback.remote.as_ref(), part, &snapshot, false);
+            timeline.finish(
+                index + 1 == playback.parts.len()
+                    && snapshot.phase == PlaybackPhase::Ended
+                    && snapshot.path.as_deref() == Some(&part.source.uri),
+            );
+        }
+
+        self.capture_resume_frame(&playback);
+        self.send(PlayerCommand::Stop);
+        self.tick_timer.stop();
+        self.hide_timer.stop();
+
+        if let Some(presenter) = self.host.as_ref().and_then(|host| host.presenter.get()) {
+            presenter.set_visible(false);
+        }
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            if ui.window().is_fullscreen() {
+                ui.window().set_fullscreen(false);
+            }
+
+            ui.global::<VideoData>().set_menu(VideoMenuKind::None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_read_as_minutes_or_hours() {
+        assert_eq!(format_time(Duration::from_secs(75)), "01:15");
+        assert_eq!(format_time(Duration::from_secs(3725)), "1:02:05");
+    }
+
+    #[test]
+    fn summaries_compare_presented_frames_with_the_clip_rate() {
+        let summary = Summary {
+            renderer: Some("AMD".to_owned()),
+            path: PresentationPath::OpenGlUnderlay,
+            fallback: None,
+            first_frame: None,
+            compositor_presented: None,
+            compositor_discarded: None,
+            video_frames: 240,
+            dynamic_range: None,
+            preferred_hdr_peak: None,
+            hdr_output: false,
+            played: Duration::from_secs(10),
+            fps: Some(24.0),
+            presented: 239,
+            ui_frames: 600,
+            dropped: 1,
+            decoder_dropped: 0,
+            delayed: 0,
+            render_failures: 0,
+            slowest_render: Duration::from_millis(2),
+            hardware_decoder: None,
+        };
+
+        let text = summary.to_string();
+
+        assert!(text.contains("239 of 240 expected"));
+        assert!(text.contains("dropped: output 1, decoder 0, delayed 0"));
+    }
+}

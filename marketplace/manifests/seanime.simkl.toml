@@ -1,0 +1,33 @@
+id = "seanime.simkl"
+name = "Simkl"
+version = "1.1.2"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["jabifx"]
+
+[permissions.network]
+domains = [
+    "api.simkl.com",
+    "simkl.com",
+    "simkl.in"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "api-key"
+label = "API KEY"
+type = "text"
+
+[compat.seanime]
+id = "simkl"
+version = "1.1.2"
+manifest = "https://raw.githubusercontent.com/dot-fx/seanime-extensions/master/src/SIMKL/manifest.json"
+payload = "https://raw.githubusercontent.com/dot-fx/seanime-extensions/master/src/SIMKL/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "d00ff99e4707240f33437426e33541569e8d533d0988135c5e796607e90583e4"

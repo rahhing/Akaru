@@ -1,0 +1,24 @@
+{
+  "data": [
+    {
+      "type": "TV",
+      "sources": [
+        "https://anidb.net/anime/11",
+        "https://anilist.co/anime/101",
+        "https://myanimelist.net/anime/201",
+        "https://kitsu.app/anime/301",
+        "https://anime-planet.com/anime/synthetic-series",
+        "https://www.animenewsnetwork.com/encyclopedia/anime.php?id=401",
+        "https://anisearch.com/anime/501",
+        "https://livechart.me/anime/601",
+        "https://simkl.com/anime/701",
+        "https://animecountdown.com/701",
+        "https://notify.moe/anime/synthetic-series"
+      ]
+    },
+    {
+      "type": "TV",
+      "sources": ["https://anilist.co/anime/102", "https://myanimelist.net/anime/202"]
+    }
+  ]
+}

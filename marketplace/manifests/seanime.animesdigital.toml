@@ -1,0 +1,27 @@
+id = "seanime.animesdigital"
+name = "Animes Digital"
+version = "1.0.6"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["pt-br"]
+authors = ["Jhoorodr"]
+
+[permissions.network]
+domains = [
+    "animesdigital.org",
+    "www.blogger.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animesdigital"
+version = "1.0.6"
+manifest = "https://raw.githubusercontent.com/Jhoorodre/seanime-provider/refs/heads/master/src/animesdigital/animesdigital.json"
+payload = "https://raw.githubusercontent.com/Jhoorodre/seanime-provider/refs/heads/master/src/animesdigital/animesdigital.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "5500a0cd72be7ca69ae34d809f0bfa2bf7674a8ae6e83f6a9ddc1de37c9a7f1e"

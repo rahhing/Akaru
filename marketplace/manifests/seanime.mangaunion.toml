@@ -1,0 +1,27 @@
+id = "seanime.mangaunion"
+name = "MangaUnion"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["it"]
+authors = ["mohaisreal"]
+
+[permissions.network]
+domains = [
+    "api.mangaunion.com",
+    "mangaunion.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangaunion"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/mohaisreal/seanime-ext/main/src/MangaUnion/manifest.json"
+payload = "https://raw.githubusercontent.com/mohaisreal/seanime-ext/main/src/MangaUnion/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "d066db0a190d17938db781473a9ef462ef0e2f41e18c1ceadc1738010b8bee4a"

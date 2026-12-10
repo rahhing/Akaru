@@ -1,0 +1,24 @@
+id = "seanime.mangakatana"
+name = "MangaKatana"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["mangakatana.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangakatana"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/mangakatana/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/mangakatana/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "a053f1d82a31aa72186d371bcb950dc8fae32fc9ae236326e152346835d0434d"

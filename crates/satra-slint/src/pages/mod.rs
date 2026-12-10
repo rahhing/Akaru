@@ -1,0 +1,187 @@
+pub mod accounts;
+pub mod home;
+pub mod libraries;
+pub mod library;
+pub mod match_inbox;
+pub mod my_lists;
+pub mod player;
+pub mod sign_in;
+pub mod title;
+
+use std::{
+    cell::{Cell, RefCell},
+    future::Future,
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+};
+
+use satra_app::App;
+use satra_focus::{Focus, Target};
+use slint::{ComponentHandle, Image, Timer, TimerMode};
+use tokio::runtime::Handle;
+
+use crate::{AppWindow, Toast, cards::Cards, focus::PageFocus, keys::Pressed, navigation::Page};
+
+const TOAST_FOR: std::time::Duration = std::time::Duration::from_millis(2500);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Saved {
+    pub scroll: f32,
+    pub focus: Option<Focus>,
+}
+
+pub trait Controller {
+    fn focus(&self) -> &RefCell<PageFocus>;
+
+    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool;
+
+    fn key(&self, _ui: &AppWindow, _pressed: &Pressed) -> Option<bool> {
+        None
+    }
+
+    fn field(&self, _focus: Focus) -> bool {
+        false
+    }
+
+    fn artwork(&self, _url: &str, _image: &Image) {}
+
+    fn scroll(&self) -> f32 {
+        0.0
+    }
+
+    fn restore(&self, saved: Saved) {
+        if let Some(focus) = saved.focus {
+            self.focus()
+                .borrow_mut()
+                .prefer(Target::item(focus.section, focus.row, focus.item));
+        }
+    }
+
+    fn save(&self) -> Saved {
+        Saved {
+            scroll: self.scroll(),
+            focus: self.focus().borrow().focus(),
+        }
+    }
+
+    fn back(&self) -> bool {
+        false
+    }
+
+    fn leave(&self) {}
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    Open(Page),
+    Back,
+}
+
+type Navigate = Rc<dyn Fn(Command)>;
+
+pub struct Context {
+    pub ui: slint::Weak<AppWindow>,
+    pub app: Arc<App>,
+    pub runtime: Handle,
+    pub cards: Rc<Cards>,
+    pub clip: Option<PathBuf>,
+    pub offline: Cell<bool>,
+    navigate: RefCell<Option<Navigate>>,
+    toast_timer: Timer,
+    reporters: RefCell<Vec<tokio::task::JoinHandle<()>>>,
+}
+
+impl Context {
+    pub fn new(
+        ui: &AppWindow,
+        app: Arc<App>,
+        runtime: Handle,
+        cards: Rc<Cards>,
+        clip: Option<PathBuf>,
+        offline: bool,
+    ) -> Rc<Self> {
+        Rc::new(Self {
+            ui: ui.as_weak(),
+            app,
+            runtime,
+            cards,
+            clip,
+            offline: Cell::new(offline),
+            navigate: RefCell::new(None),
+            toast_timer: Timer::default(),
+            reporters: RefCell::new(Vec::new()),
+        })
+    }
+
+    pub fn set_navigator(&self, navigate: impl Fn(Command) + 'static) {
+        *self.navigate.borrow_mut() = Some(Rc::new(navigate));
+    }
+
+    fn command(&self, command: Command) {
+        let navigate = self.navigate.borrow().clone();
+
+        if let Some(navigate) = navigate {
+            Timer::single_shot(std::time::Duration::ZERO, move || navigate(command));
+        }
+    }
+
+    pub fn open(&self, page: Page) {
+        self.command(Command::Open(page));
+    }
+
+    pub fn back(&self) {
+        self.command(Command::Back);
+    }
+
+    pub fn toast(&self, text: &str) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+
+        ui.global::<Toast>().set_text(text.into());
+
+        let weak = self.ui.clone();
+
+        self.toast_timer
+            .start(TimerMode::SingleShot, TOAST_FOR, move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<Toast>().set_text("".into());
+                }
+            });
+    }
+
+    pub fn track_reporter(&self, task: tokio::task::JoinHandle<()>) {
+        let mut reporters = self.reporters.borrow_mut();
+
+        reporters.retain(|reporter| !reporter.is_finished());
+        reporters.push(task);
+    }
+
+    pub fn take_reporters(&self) -> Vec<tokio::task::JoinHandle<()>> {
+        std::mem::take(&mut *self.reporters.borrow_mut())
+    }
+
+    pub fn spawn<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+        then: impl FnOnce(T) + 'static,
+    ) -> tokio::task::AbortHandle {
+        let task = self.runtime.spawn(work);
+        let abort = task.abort_handle();
+
+        let _local = slint::spawn_local(async move {
+            if let Ok(value) = task.await {
+                then(value);
+            }
+        });
+
+        abort
+    }
+}
+
+pub fn logical_width(ui: &AppWindow) -> f32 {
+    let window = ui.window();
+
+    window.size().width as f32 / window.scale_factor()
+}

@@ -1,0 +1,172 @@
+export struct Poster {
+    id: int,
+    title: string,
+    alt-title: string,
+    season: string,
+    format-line: string,
+    cover: image,
+    banner: image,
+    has-banner: bool,
+    score: int,
+    score-text: string,
+    releasing: bool,
+    next-episode: string,
+    action: string,
+    cover-url: string,
+    banner-url: string,
+    progress: float,
+    progress-text: string,
+    library: bool,
+}
+
+export struct Slide {
+    id: int,
+    title: string,
+    genres: [string],
+    score: int,
+    score-text: string,
+    releasing: bool,
+    episodes: string,
+    synopsis: string,
+    cover: image,
+    banner: image,
+    has-banner: bool,
+}
+
+export struct Episode {
+    key: int,
+    id: int,
+    series: string,
+    season: int,
+    episode: int,
+    total: string,
+    length: string,
+    badge: string,
+    thumbnail: image,
+    progress: float,
+    left: string,
+    title: string,
+    thumbnail-url: string,
+}
+
+export struct NavItem {
+    key: int,
+    label: string,
+    icon: image,
+    badge: string,
+}
+
+export struct HomeRail {
+    kind: int,
+    row: int,
+    empty: string,
+    title: string,
+    posters: [Poster],
+    episodes: [Episode],
+}
+
+export struct LibraryTile {
+    key: int,
+    name: string,
+    detail: string,
+    artwork: image,
+    artwork-url: string,
+}
+
+export struct TitleHeader {
+    id: int,
+    title: string,
+    alt-title: string,
+    kind: string,
+    format-line: string,
+    score: int,
+    score-text: string,
+    genres: [string],
+    synopsis: string,
+    cover: image,
+    banner: image,
+    cover-url: string,
+    banner-url: string,
+    progress-text: string,
+    total-text: string,
+    watched: bool,
+    playable: bool,
+    play-label: string,
+    next-line: string,
+    seasons: [string],
+}
+
+export struct EpisodeRow {
+    key: int,
+    number: int,
+    title: string,
+    summary: string,
+    file: string,
+    thumbnail: image,
+    thumbnail-url: string,
+    length: string,
+    progress: float,
+    watched: bool,
+    playable: bool,
+    sources: [string],
+}
+
+export struct ActionItem {
+    key: int,
+    label: string,
+    enabled: bool,
+    reason: string,
+}
+
+export struct MenuRow {
+    key: int,
+    label: string,
+    detail: string,
+    selected: bool,
+    heading: bool,
+}
+
+export struct SeekSegment {
+    start: float,
+    end: float,
+    title: string,
+}
+
+export struct EpisodeSourceRow {
+    name: string,
+    quality: string,
+    place: string,
+    local: bool,
+}
+
+export struct InboxSuggestion {
+    name: string,
+    id: string,
+    reason: string,
+}
+
+export struct InboxFileRow {
+    name: string,
+    detail: string,
+    selected: bool,
+    suggestions: [InboxSuggestion],
+}
+
+export struct InboxGroupRow {
+    folder: string,
+    path: string,
+    active: bool,
+    files: [InboxFileRow],
+}
+
+export struct InboxRootRow {
+    path: string,
+    status: string,
+}
+
+export struct InboxScanRow {
+    time: string,
+    root: string,
+    info: string,
+    warning: string,
+}

@@ -1,0 +1,27 @@
+id = "seanime.animeheaven"
+name = "AnimeHeaven"
+version = "1.1.6"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "animeheaven.me",
+    "ax.animeheaven.me"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animeheaven"
+version = "1.1.6"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/animeheaven/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/animeheaven/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "3d35e9b056291df2aa9e809031714577e982490a062b859052a29bf396239394"

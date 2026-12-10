@@ -1,0 +1,952 @@
+use std::{
+    cell::{Cell, RefCell},
+    num::NonZeroUsize,
+    rc::{Rc, Weak},
+};
+
+use satra_app::{
+    ActionOutcome, App, Availability, Card, CopyLocation, CustomItemId, EpisodeCard, EpisodeCopy,
+    EpisodeRef, ExtensionId, ItemAction, MediaAction, ServerSeason, SourcePin, TitleKey, TitleKind,
+    TitleView, View,
+};
+use satra_focus::{Flow, Focus, Item, Row, RowId, Target};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+
+use super::{Context, Controller, Saved, logical_width};
+use crate::{
+    ActionItem, AppWindow, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, Ids, TitleData,
+    cards::episode_label,
+    diff_model::{Binding, DiffModel, RowChange, bind},
+    focus::{self, Exit, PageFocus},
+    keys::Pressed,
+    navigation::{Page, PlayRequest},
+};
+
+const PLAY_KEY: i32 = 0;
+const UP_NEXT: usize = 4;
+
+pub fn episode_columns(width: f32) -> usize {
+    if width >= 2000.0 {
+        4
+    } else if width >= 1536.0 {
+        3
+    } else if width >= 1024.0 {
+        2
+    } else {
+        1
+    }
+}
+
+pub fn action_key(action: &MediaAction) -> Option<i32> {
+    match action {
+        MediaAction::MarkWatched { .. } | MediaAction::MarkUnwatched { .. } => Some(2),
+        MediaAction::AddToList { .. } => Some(3),
+        MediaAction::Download { .. } => Some(4),
+        MediaAction::Request { .. } => Some(6),
+        MediaAction::ShareToWatchTogether { .. } => Some(7),
+        MediaAction::OpenTitle { .. }
+        | MediaAction::Play { .. }
+        | MediaAction::Match { .. }
+        | MediaAction::Delete { .. } => None,
+    }
+}
+
+fn action_label(action: &MediaAction) -> &'static str {
+    match action {
+        MediaAction::MarkWatched { .. } => "Mark as watched",
+        MediaAction::MarkUnwatched { .. } => "Mark as unwatched",
+        MediaAction::AddToList { .. } => "Add to list",
+        MediaAction::Download { .. } => "Download",
+        MediaAction::Request { .. } => "Request",
+        MediaAction::ShareToWatchTogether { .. } => "Watch together",
+        MediaAction::OpenTitle { .. } => "Open",
+        MediaAction::Play { .. } => "Play",
+        MediaAction::Match { .. } => "Match",
+        MediaAction::Delete { .. } => "Delete",
+    }
+}
+
+fn is_watched(card: &Card, episode: &EpisodeRef) -> bool {
+    if card.watched {
+        return true;
+    }
+
+    match (
+        card.progress.as_ref().map(|progress| &progress.episode),
+        episode,
+    ) {
+        (Some(EpisodeRef::Main { number: current }), EpisodeRef::Main { number }) => {
+            number < current
+        }
+        _ => false,
+    }
+}
+
+pub struct TitleController {
+    ctx: Rc<Context>,
+    focus: RefCell<PageFocus>,
+    key: TitleKey,
+    card: RefCell<Card>,
+    actions: RefCell<Vec<ItemAction>>,
+    action_items: Rc<VecModel<ActionItem>>,
+    up_next: Rc<VecModel<Episode>>,
+    episodes: Rc<DiffModel<EpisodeRow>>,
+    all_episodes: View<EpisodeCard>,
+    seasons: Vec<ServerSeason>,
+    season: Cell<usize>,
+    binding: RefCell<Option<Binding<EpisodeCard>>>,
+    actions_row: RowId,
+    tabs_row: RowId,
+    seasons_row: RowId,
+    up_next_row: RowId,
+    episodes_row: RowId,
+    pending_scroll: Cell<Option<f32>>,
+    source_episode: RefCell<Option<EpisodeCard>>,
+    source_copies: RefCell<Vec<EpisodeCopy>>,
+    source_task: RefCell<Option<tokio::task::AbortHandle>>,
+}
+
+impl TitleController {
+    pub fn open(
+        ctx: &Rc<Context>,
+        ui: &AppWindow,
+        view: TitleView,
+        seasons: Vec<ServerSeason>,
+    ) -> Rc<Self> {
+        let key = view.card.key.clone();
+        let ids = ui.global::<Ids>();
+        let card = view.card.clone();
+
+        let mut header = ctx.cards.header(&card, &view.overview);
+
+        if matches!(key, TitleKey::Server { .. }) {
+            header.seasons = ModelRc::new(VecModel::from(
+                seasons
+                    .iter()
+                    .map(|season| SharedString::from(season.name.as_str()))
+                    .collect::<Vec<_>>(),
+            ));
+            header.playable |= view
+                .episodes
+                .snapshot()
+                .iter()
+                .any(|episode| !episode.availability.is_empty());
+        }
+
+        let controller = Rc::new_cyclic(|me: &Weak<Self>| {
+            let episodes = DiffModel::new();
+            let weak = me.clone();
+
+            episodes.observe(move |changes: &[RowChange]| {
+                let structural = changes
+                    .iter()
+                    .any(|change| !matches!(change, RowChange::Changed { .. }));
+
+                if structural && let Some(controller) = weak.upgrade() {
+                    controller.episodes_changed();
+                }
+            });
+
+            Self {
+                ctx: ctx.clone(),
+                focus: RefCell::new(PageFocus::with_chrome(
+                    ui,
+                    focus::section(ids.get_title()),
+                    Exit::ToHistory,
+                )),
+                key: key.clone(),
+                card: RefCell::new(card.clone()),
+                actions: RefCell::new(Vec::new()),
+                action_items: Rc::new(VecModel::default()),
+                up_next: Rc::new(VecModel::default()),
+                episodes,
+                all_episodes: view.episodes,
+                seasons,
+                season: Cell::new(0),
+                binding: RefCell::new(None),
+                actions_row: focus::row(ids.get_title_actions_row()),
+                tabs_row: focus::row(ids.get_title_tabs_row()),
+                seasons_row: focus::row(ids.get_title_seasons_row()),
+                up_next_row: focus::row(ids.get_title_up_next_row()),
+                episodes_row: focus::row(ids.get_title_episodes_row()),
+                pending_scroll: Cell::new(None),
+                source_episode: RefCell::new(None),
+                source_copies: RefCell::new(Vec::new()),
+                source_task: RefCell::new(None),
+            }
+        });
+        let data = ui.global::<TitleData>();
+
+        data.set_header(header);
+        data.set_actions(ModelRc::from(controller.action_items.clone()));
+        data.set_up_next(ModelRc::from(controller.up_next.clone()));
+        data.set_episodes(ModelRc::from(controller.episodes.clone()));
+        data.set_season(0);
+        data.set_scroll(0.0);
+        data.set_source_drawer(false);
+
+        controller.bind_episodes(0);
+        controller.refresh_actions();
+        controller.connect(ui);
+
+        let content = controller.focus.borrow().content();
+
+        controller.focus.borrow_mut().prefer(Target::item(
+            content,
+            controller.actions_row,
+            satra_focus::ItemKey(0),
+        ));
+        controller.rebuild();
+
+        controller
+    }
+
+    fn connect(self: &Rc<Self>, ui: &AppWindow) {
+        let data = ui.global::<TitleData>();
+        let weak = Rc::downgrade(self);
+
+        data.on_play(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.play(None);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_act(move |key| {
+            if let Some(controller) = weak.upgrade() {
+                controller.act(key);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_play_episode(move |key| {
+            if let Some(controller) = weak.upgrade() {
+                controller.play(Some(key));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_play_from(move |key| {
+            if let Some(controller) = weak.upgrade() {
+                controller.open_sources((key >= 0).then_some(key));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_choose_copy(move |index, pinned| {
+            if let Some(controller) = weak.upgrade() {
+                controller.choose_copy(index, pinned);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_close_sources(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.close_sources();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_select_season(move |index| {
+            if let Some(controller) = weak.upgrade() {
+                controller.bind_episodes(usize::try_from(index).unwrap_or_default());
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_trailer(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller
+                    .ctx
+                    .toast("Trailers arrive with the metadata facade");
+            }
+        });
+        data.on_scrolled(|_, _| {});
+    }
+
+    fn fill_up_next(&self, episodes: &[EpisodeCard]) {
+        let card = self.card.borrow();
+
+        if card.kind == TitleKind::Movie {
+            self.up_next.set_vec(Vec::new());
+            return;
+        }
+
+        let next: Vec<Episode> = episodes
+            .iter()
+            .filter(|episode| {
+                !episode.availability.is_empty() && !watched_episode(&self.ctx.app, &card, episode)
+            })
+            .take(UP_NEXT)
+            .map(|episode| {
+                let mut row = self.ctx.cards.aired(episode, &card.title);
+
+                row.key = episode_key(&self.ctx.cards, episode);
+                row
+            })
+            .collect();
+
+        self.up_next.set_vec(next);
+    }
+
+    fn refresh_actions(&self) {
+        let actions = self.ctx.app.actions(&self.key).unwrap_or_default();
+        let items: Vec<ActionItem> = actions
+            .iter()
+            .filter_map(|item| {
+                let key = action_key(&item.action)?;
+
+                Some(ActionItem {
+                    key,
+                    label: action_label(&item.action).into(),
+                    enabled: item.availability.is_ok(),
+                    reason: item
+                        .availability
+                        .err()
+                        .map(|reason| capitalized(&reason.to_string()))
+                        .unwrap_or_default()
+                        .into(),
+                })
+            })
+            .collect();
+
+        *self.actions.borrow_mut() = actions;
+        self.action_items.set_vec(items);
+        self.rebuild();
+    }
+
+    fn act(self: &Rc<Self>, key: i32) {
+        let action = self
+            .actions
+            .borrow()
+            .iter()
+            .find(|item| action_key(&item.action) == Some(key))
+            .cloned();
+        let Some(item) = action else {
+            return;
+        };
+
+        if let Err(reason) = item.availability {
+            self.ctx.toast(&capitalized(&reason.to_string()));
+            return;
+        }
+
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+        let action = item.action;
+
+        self.ctx
+            .spawn(async move { app.perform(action).await }, move |result| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+
+                match result {
+                    Ok(ActionOutcome::WatchStateChanged { watched, .. }) => {
+                        controller.watched(watched)
+                    }
+                    Ok(ActionOutcome::Navigate { route }) => match Page::from_route(route) {
+                        Ok(page) => controller.ctx.open(page),
+                        Err(reason) => controller.ctx.toast(&capitalized(&reason.to_string())),
+                    },
+                    Err(error) => controller.ctx.toast(&capitalized(&error.to_string())),
+                }
+            });
+    }
+
+    fn watched(&self, watched: bool) {
+        self.card.borrow_mut().watched = watched;
+
+        let card = self.card.borrow().clone();
+
+        self.episodes.patch(|row| {
+            let next = is_watched(
+                &card,
+                &EpisodeRef::Main {
+                    number: u32::try_from(row.number).unwrap_or_default(),
+                },
+            ) || (watched && card.kind == TitleKind::Movie);
+            let changed = row.watched != next;
+
+            row.watched = next;
+            changed
+        });
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<TitleData>();
+            let mut header = data.get_header();
+
+            header.watched = watched;
+            data.set_header(header);
+        }
+
+        self.fill_up_next(&self.episode_cards());
+        self.refresh_actions();
+        self.ctx.toast(if watched {
+            "Marked as watched"
+        } else {
+            "Marked as unwatched"
+        });
+    }
+
+    fn episode_view(&self) -> &View<EpisodeCard> {
+        self.seasons
+            .get(self.season.get())
+            .map_or(&self.all_episodes, |season| &season.episodes)
+    }
+
+    fn episode_cards(&self) -> Vec<EpisodeCard> {
+        self.episode_view().snapshot().iter().cloned().collect()
+    }
+
+    fn bind_episodes(&self, index: usize) {
+        self.season.set(index);
+
+        let cards = self.ctx.cards.clone();
+        let card = self.card.borrow().clone();
+        let app = self.ctx.app.clone();
+
+        self.binding.borrow_mut().take();
+        *self.binding.borrow_mut() = bind(&self.episodes, self.episode_view(), move |episode| {
+            let watched = watched_episode(&app, &card, &episode);
+            let mut row = cards.episode_row(&episode, watched);
+
+            row.key = episode_key(&cards, &episode);
+
+            let copies = app.episode_copies(&episode);
+
+            row.file = copies
+                .iter()
+                .find(|copy| copy.location == CopyLocation::Local)
+                .map_or_else(SharedString::default, |copy| copy.quality.as_str().into());
+            row.sources = ModelRc::new(VecModel::from(
+                copies
+                    .into_iter()
+                    .map(|copy| SharedString::from(copy.name))
+                    .collect::<Vec<_>>(),
+            ));
+            if !matches!(
+                episode.reference,
+                EpisodeRef::Main { .. } | EpisodeRef::Movie
+            ) {
+                row.title = episode.title.as_str().into();
+            }
+
+            row
+        })
+        .ok();
+
+        self.fill_up_next(&self.episode_cards());
+        self.rebuild();
+    }
+
+    fn selected_episode(&self, chosen: Option<i32>) -> Option<EpisodeCard> {
+        let card = self.card.borrow();
+        let episodes = self.episode_cards();
+
+        let selected = match chosen {
+            Some(key) => episodes
+                .iter()
+                .find(|episode| episode_key(&self.ctx.cards, episode) == key),
+            None => {
+                let playable = || {
+                    episodes
+                        .iter()
+                        .filter(|episode| !episode.availability.is_empty())
+                };
+
+                card.progress
+                    .as_ref()
+                    .and_then(|progress| {
+                        playable().find(|episode| episode.reference == progress.episode)
+                    })
+                    .or_else(|| {
+                        playable().find(|episode| !watched_episode(&self.ctx.app, &card, episode))
+                    })
+                    .or_else(|| playable().next())
+            }
+        };
+
+        selected.cloned().or_else(|| {
+            (chosen.is_none() && card.kind == TitleKind::Movie && !card.playable_sources.is_empty())
+                .then(|| EpisodeCard {
+                    title_key: card.key.clone(),
+                    reference: EpisodeRef::Movie,
+                    title: card.title.clone(),
+                    overview: String::new(),
+                    thumbnail: card.artwork.backdrop.clone(),
+                    duration: None,
+                    availability: card.playable_sources.clone(),
+                })
+        })
+    }
+
+    fn play(&self, chosen: Option<i32>) {
+        let Some(episode) = self.selected_episode(chosen) else {
+            self.ctx.toast("No source is available for this title");
+            return;
+        };
+
+        if self.ctx.offline.get()
+            && !episode.availability.iter().any(|source| matches!(source, Availability::LocalFile(id) if !id.as_str().starts_with("synthetic-title-")))
+        {
+            let card = self.card.borrow();
+
+            self.ctx.open(Page::Player(PlayRequest::Title {
+                key: card.key.clone(),
+                series: Some(card.title.clone()),
+                episode: Some(episode_label(&episode.reference)),
+            }));
+            return;
+        }
+
+        self.play_copy(episode, None);
+    }
+
+    fn play_copy(&self, episode: EpisodeCard, chosen: Option<Availability>) {
+        self.ctx.open(Page::Player(PlayRequest::Catalog {
+            episode: Box::new(episode),
+            chosen,
+            series: self.card.borrow().title.clone(),
+        }));
+    }
+
+    fn open_sources(self: &Rc<Self>, chosen: Option<i32>) {
+        let Some(episode) = self
+            .selected_episode(chosen)
+            .filter(|episode| !episode.availability.is_empty())
+        else {
+            return;
+        };
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<TitleData>();
+
+        self.close_sources();
+        self.show_copies(&self.ctx.app.episode_copies(&episode));
+
+        data.set_source_drawer(true);
+        data.set_source_index(0);
+        data.set_source_episode(episode.title.as_str().into());
+        *self.source_episode.borrow_mut() = Some(episode.clone());
+
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        let task = self.ctx.spawn(
+            async move { app.episode_versions(&episode).await },
+            move |copies| {
+                if let Some(controller) = weak.upgrade()
+                    && controller.source_episode.borrow().is_some()
+                {
+                    controller.show_copies(&copies);
+                }
+            },
+        );
+
+        *self.source_task.borrow_mut() = Some(task);
+    }
+
+    fn show_copies(&self, copies: &[EpisodeCopy]) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let rows: Vec<_> = copies
+            .iter()
+            .map(|copy| EpisodeSourceRow {
+                name: copy.name.as_str().into(),
+                quality: copy.quality.as_str().into(),
+                place: place_label(copy.location).into(),
+                local: copy.location == CopyLocation::Local,
+            })
+            .collect();
+
+        *self.source_copies.borrow_mut() = copies.to_vec();
+        ui.global::<TitleData>()
+            .set_source_rows(ModelRc::new(VecModel::from(rows)));
+    }
+
+    fn close_sources(&self) {
+        if let Some(task) = self.source_task.borrow_mut().take() {
+            task.abort();
+        }
+
+        self.source_episode.borrow_mut().take();
+        self.source_copies.borrow_mut().clear();
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<TitleData>().set_source_drawer(false);
+        }
+    }
+
+    fn choose_copy(self: &Rc<Self>, index: i32, pinned: bool) {
+        let copy = self
+            .source_copies
+            .borrow()
+            .get(index as usize)
+            .map(|copy| copy.availability.clone());
+        let Some(copy) = copy else { return };
+        let Some(episode) = self.source_episode.borrow().clone() else {
+            return;
+        };
+
+        if !pinned {
+            self.play_copy(episode, Some(copy));
+            return;
+        }
+
+        let pin = match &copy {
+            Availability::LocalFile(_) => SourcePin::Local,
+            Availability::ServerItem { server, .. } => SourcePin::Server(server.clone()),
+            _ => return,
+        };
+        let app = self.ctx.app.clone();
+        let title = self.key.clone();
+        let weak = Rc::downgrade(self);
+
+        self.ctx.spawn(
+            async move { app.pin_catalog_source(title, Some(pin)).await },
+            move |result| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+
+                match result {
+                    Ok(()) => controller.play_copy(episode, Some(copy)),
+                    Err(error) => controller.ctx.toast(&capitalized(&error.to_string())),
+                }
+            },
+        );
+    }
+
+    fn episodes_changed(&self) {
+        self.rebuild();
+    }
+
+    fn rebuild(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let columns =
+            NonZeroUsize::new(episode_columns(logical_width(&ui))).unwrap_or(NonZeroUsize::MIN);
+        let seasons = ui.global::<TitleData>().get_header().seasons.row_count();
+        let actions = std::iter::once(Item::new(satra_focus::ItemKey(0)))
+            .chain(focus::keyed(self.action_items.iter().map(|item| item.key)));
+
+        let rows = [
+            Row::new(self.actions_row, Flow::Horizontal, actions),
+            Row::new(self.tabs_row, Flow::Horizontal, focus::indexed(1)),
+            Row::new(self.seasons_row, Flow::Horizontal, focus::indexed(seasons)),
+            Row::new(
+                self.up_next_row,
+                Flow::Horizontal,
+                focus::indexed(self.up_next.row_count()),
+            ),
+            Row::new(
+                self.episodes_row,
+                Flow::Grid { columns },
+                focus::indexed(self.episodes.len()),
+            ),
+        ];
+        let mut focus = self.focus.borrow_mut();
+
+        if focus.set_rows(rows) {
+            focus.sync(&ui);
+        }
+
+        drop(focus);
+
+        if !self.episodes.is_empty()
+            && let Some(scroll) = self.pending_scroll.take()
+        {
+            ui.global::<TitleData>().set_scroll(scroll);
+        }
+    }
+}
+
+impl Controller for TitleController {
+    fn focus(&self) -> &RefCell<PageFocus> {
+        &self.focus
+    }
+
+    fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
+        let index = focus::item_index(focus);
+
+        if focus.row == self.actions_row {
+            let key = focus::item_value(focus);
+
+            if key == PLAY_KEY {
+                self.play(None);
+            } else if let Some(ui) = self.ctx.ui.upgrade() {
+                ui.global::<TitleData>().invoke_act(key);
+            }
+            return true;
+        }
+
+        if focus.row == self.up_next_row {
+            let key = self.up_next.row_data(index).map(|episode| episode.key);
+
+            if let Some(key) = key {
+                self.play(Some(key));
+            }
+            return true;
+        }
+
+        if focus.row == self.episodes_row {
+            let key = self.episodes.rows().get(index).map(|row| row.key);
+
+            if let Some(key) = key {
+                self.play(Some(key));
+            }
+            return true;
+        }
+
+        if focus.row == self.seasons_row {
+            if let Some(ui) = self.ctx.ui.upgrade() {
+                ui.global::<TitleData>()
+                    .set_season(i32::try_from(index).unwrap_or_default());
+                self.bind_episodes(index);
+            }
+
+            return true;
+        }
+
+        focus.row == self.tabs_row
+    }
+
+    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let data = ui.global::<TitleData>();
+
+        if data.get_source_drawer() {
+            let last = i32::try_from(self.source_copies.borrow().len())
+                .unwrap_or_default()
+                .saturating_sub(1);
+            let selected = data.get_source_index();
+
+            match pressed.focus_key() {
+                satra_focus::Key::Escape | satra_focus::Key::GoBack => self.close_sources(),
+                satra_focus::Key::Up => data.set_source_index((selected - 1).max(0)),
+                satra_focus::Key::Down => data.set_source_index((selected + 1).min(last.max(0))),
+                satra_focus::Key::Enter => data.invoke_choose_copy(selected, false),
+                _ => return None,
+            }
+            return Some(true);
+        }
+
+        if (pressed.text.eq_ignore_ascii_case("p")
+            || pressed.focus_key() == satra_focus::Key::ContextMenu)
+            && !ui.global::<FieldFocus>().get_editing()
+        {
+            let index = self
+                .focus
+                .borrow()
+                .focus()
+                .filter(|focus| focus.row == self.episodes_row)
+                .and_then(|focus| {
+                    self.episodes
+                        .rows()
+                        .get(focus::item_index(focus))
+                        .map(|row| row.key)
+                })
+                .unwrap_or(-1);
+
+            data.invoke_play_from(index);
+
+            return Some(true);
+        }
+
+        None
+    }
+
+    fn leave(&self) {
+        self.close_sources();
+    }
+
+    fn artwork(&self, url: &str, image: &Image) {
+        for row in 0..self.up_next.row_count() {
+            if let Some(mut episode) = self
+                .up_next
+                .row_data(row)
+                .filter(|episode| episode.thumbnail_url == url)
+            {
+                episode.thumbnail = image.clone();
+                self.up_next.set_row_data(row, episode);
+            }
+        }
+
+        self.episodes.patch(|row| {
+            let matches = row.thumbnail_url == url;
+
+            if matches {
+                row.thumbnail = image.clone();
+            }
+
+            matches
+        });
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<TitleData>();
+            let mut header = data.get_header();
+            let mut changed = false;
+
+            if header.cover_url == url {
+                header.cover = image.clone();
+                changed = true;
+            }
+
+            if header.banner_url == url {
+                header.banner = image.clone();
+                changed = true;
+            }
+
+            if changed {
+                data.set_header(header);
+            }
+        }
+    }
+
+    fn scroll(&self) -> f32 {
+        self.ctx
+            .ui
+            .upgrade()
+            .map_or(0.0, |ui| ui.global::<TitleData>().get_scroll())
+    }
+
+    fn restore(&self, saved: Saved) {
+        if let Some(focus) = saved.focus {
+            self.focus
+                .borrow_mut()
+                .prefer(Target::item(focus.section, focus.row, focus.item));
+        }
+
+        self.pending_scroll.set(Some(saved.scroll));
+        self.rebuild();
+    }
+}
+
+fn watched_episode(app: &App, card: &Card, episode: &EpisodeCard) -> bool {
+    card.watched
+        || server_episode_key(episode)
+            .as_ref()
+            .and_then(|key| app.server_item_watched(key))
+            .unwrap_or_else(|| is_watched(card, &episode.reference))
+}
+
+fn server_episode_key(episode: &EpisodeCard) -> Option<TitleKey> {
+    episode.availability.iter().find_map(|source| match source {
+        Availability::ServerItem { server, item, .. } => Some(TitleKey::Server {
+            server: server.clone(),
+            item: item.clone(),
+        }),
+        _ => None,
+    })
+}
+
+fn episode_key(cards: &crate::cards::Cards, episode: &EpisodeCard) -> i32 {
+    let key = server_episode_key(episode).unwrap_or_else(|| TitleKey::Custom {
+        source: ExtensionId::new("satra-episode"),
+        item: CustomItemId::new(format!("{:?}:{:?}", episode.title_key, episode.reference)),
+    });
+
+    cards.id(&key)
+}
+
+pub fn capitalized(text: &str) -> String {
+    let mut characters = text.chars();
+
+    match characters.next() {
+        Some(first) => first.to_uppercase().chain(characters).collect(),
+        None => String::new(),
+    }
+}
+
+fn place_label(location: CopyLocation) -> &'static str {
+    match location {
+        CopyLocation::Local => "This device",
+        CopyLocation::Lan => "Local network",
+        CopyLocation::Remote => "Remote",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use satra_app::{ArtworkSet, CustomItemId, ExtensionId, MediaDuration, Progress};
+
+    use super::*;
+
+    fn card(progress: Option<u32>, watched: bool) -> Card {
+        Card {
+            key: TitleKey::Custom {
+                source: ExtensionId::new("satra-synthetic"),
+                item: CustomItemId::new("1"),
+            },
+            title: "Title".to_owned(),
+            kind: TitleKind::Anime,
+            year: 2026,
+            score: None,
+            artwork: ArtworkSet::default(),
+            genres: Vec::new(),
+            episode_count: 12,
+            watched,
+            progress: progress.map(|number| Progress {
+                episode: EpisodeRef::Main { number },
+                position: MediaDuration::from_millis(0),
+                duration: MediaDuration::from_millis(1),
+            }),
+            playable_sources: Vec::new(),
+            episode: None,
+        }
+    }
+
+    #[test]
+    fn episodes_before_the_resume_point_count_as_watched() {
+        let resuming = card(Some(3), false);
+
+        assert!(is_watched(&resuming, &EpisodeRef::Main { number: 2 }));
+        assert!(!is_watched(&resuming, &EpisodeRef::Main { number: 3 }));
+        assert!(is_watched(
+            &card(None, true),
+            &EpisodeRef::Main { number: 9 }
+        ));
+        assert!(!is_watched(
+            &card(None, false),
+            &EpisodeRef::Main { number: 1 }
+        ));
+    }
+
+    #[test]
+    fn episode_grid_columns_follow_breakpoints() {
+        assert_eq!(episode_columns(900.0), 1);
+        assert_eq!(episode_columns(1440.0), 2);
+        assert_eq!(episode_columns(1920.0), 3);
+        assert_eq!(episode_columns(2560.0), 4);
+    }
+
+    #[test]
+    fn only_page_actions_get_buttons() {
+        let key = card(None, false).key;
+
+        assert_eq!(
+            action_key(&MediaAction::MarkWatched { key: key.clone() }),
+            Some(2)
+        );
+        assert_eq!(action_key(&MediaAction::Delete { key: key.clone() }), None);
+        assert_eq!(action_key(&MediaAction::OpenTitle { key }), None);
+    }
+
+    #[test]
+    fn reasons_read_as_sentences() {
+        assert_eq!(
+            capitalized("the title has no source"),
+            "The title has no source"
+        );
+        assert_eq!(capitalized(""), "");
+    }
+}

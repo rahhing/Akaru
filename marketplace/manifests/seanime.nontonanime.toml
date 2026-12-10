@@ -1,0 +1,28 @@
+id = "seanime.nontonanime"
+name = "NonTonAnime"
+version = "1.1.0"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["id"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "geo.dailymotion.com",
+    "rumble.com",
+    "www.nontonanimeid.my.id"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "nontonanime"
+version = "1.1.0"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/nontonanime/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/nontonanime/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "0abfb962a2baec805669fceb229cf22db3b4ae9f173dc7f18b9f8f25ee5ab74b"

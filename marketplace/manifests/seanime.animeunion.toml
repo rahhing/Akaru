@@ -1,0 +1,28 @@
+id = "seanime.animeunion"
+name = "AnimeUnion"
+version = "1.0.2"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["it"]
+authors = ["Pal"]
+homepage = "https://animeunion.tv"
+
+[permissions.network]
+domains = [
+    "animeunion.tv",
+    "api.animeunion.tv"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animeunion"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/animeunion/manifest.json"
+payload = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/animeunion/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "097a3f11fcc9c31d18aa74eacd0523a3553023594838451b61f7b354ae63db12"

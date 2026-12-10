@@ -1,0 +1,33 @@
+id = "seanime.tmdb"
+name = "TMDB"
+version = "1.0.0"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["eepyboba"]
+
+[permissions.network]
+domains = [
+    "api.themoviedb.org",
+    "image.tmdb.org",
+    "www.themoviedb.org"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "api-key"
+label = "API KEY"
+type = "text"
+
+[compat.seanime]
+id = "tmdb"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/ASleepyDrink/Seanime-Stuff/refs/heads/main/extensions/tmdb.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "c6f2e574eec55a6439943ee26eadcb46f606833929a30bf123150cddb12a36c4"

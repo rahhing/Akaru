@@ -1,0 +1,24 @@
+id = "seanime.mangahub"
+name = "MangaHub"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["ru"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["mangahub.ru"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangahub"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/mangahub/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/refs/heads/main/src/manga/mangahub/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "bb4f308fbe1f94dcf1491b80c5533317983ad74980ded692d9311f8527149115"

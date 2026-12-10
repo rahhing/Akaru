@@ -1,0 +1,927 @@
+# Part 2: Core subsystems
+
+[Back to the blueprint index](README.md)
+
+- [2.1 Catalog and identity](#21-catalog-and-identity)
+- [2.2 AniList](#22-anilist)
+- [2.3 Other trackers](#23-other-trackers)
+- [2.4 Metadata pipeline](#24-metadata-pipeline)
+- [2.5 Library management](#25-library-management)
+- [2.6 Streaming](#26-streaming)
+- [2.7 Auto-downloader](#27-auto-downloader)
+- [2.8 Media servers](#28-media-servers)
+- [2.9 Downloads and offline](#29-downloads-and-offline)
+- [2.10 Social and remote](#210-social-and-remote)
+- [2.11 Music, live TV, Seerr, Discord, manga](#211-music-live-tv-seerr-discord-manga)
+- [2.12 MPV integration](#212-mpv-integration)
+
+## 2.1 Catalog and identity
+
+Satra 3 has one catalog graph that every source feeds. This is what makes "one title, every
+source" and unified library browsing possible.
+
+```rust
+pub enum TitleKey {
+    AniList(AniListId),
+    Tmdb(TmdbKey),
+    Server { server: ServerId, item: ServerItemId },
+    Custom { source: ExtensionId, item: CustomItemId },
+}
+
+pub struct Title {
+    pub key: TitleKey,
+    pub links: IdLinks,
+    pub kind: TitleKind,
+    pub titles: TitleNames,
+    pub artwork: ArtworkSet,
+    pub episodes: EpisodeLayout,
+}
+
+pub struct IdLinks {
+    pub anilist: Option<AniListId>,
+    pub mal: Option<MalId>,
+    pub anidb: Option<AniDbId>,
+    pub tvdb: Option<TvdbId>,
+    pub tmdb: Option<TmdbKey>,
+    pub imdb: Option<ImdbId>,
+}
+
+pub enum EpisodeRef {
+    Main { number: u32 },
+    Special { code: SpecialCode },
+    Creditless { kind: CreditlessKind, index: u32 },
+    Movie,
+}
+
+pub enum Availability {
+    LocalFile(LocalFileId),
+    ServerItem { server: ServerId, item: ServerItemId, version: Option<VersionId> },
+    DebridCached { provider: DebridProvider, item: DebridItemRef },
+    TorrentCandidate(TorrentCandidateId),
+    Online { provider: ExtensionId, episode: OnlineEpisodeRef },
+    Peer { device: LinkDeviceId, file: PeerFileRef },
+}
+```
+
+**Typed identity everywhere.** Satra 2 passes `"$serverId:$itemId"` strings, scope strings and a
+raw `MediaItem.raw` map, and `MediaBackend.fromString` silently maps unknown values to Plex
+(`lib/media/media_backend.dart:34-41`). Satra 3 uses newtypes for every ID and fails on unknown
+discriminants.
+
+`satra-types` serializes fieldless discriminants as stable strings and payload-bearing enums
+as a string tag followed by a typed payload. Identifier newtypes retain their scalar encoding.
+`LanguageCode` parses BCP 47 tags. `Timestamp` uses signed Unix milliseconds, and
+`MediaDuration` uses unsigned milliseconds.
+
+**ID mapping service** (`satra-ids`). One service answers "which AniList entry and episode is this
+TVDB season 2 episode 5?" and the reverse. It is the foundation for tracker scrobbling from Plex
+and Jellyfin, for linking server anime to AniList, and for library matching.
+
+- `satra-ids-build` joins anime-offline-database, Anime-Lists XML and Fribb cross-ID data. It
+  merges rows by AniDB and other title-level IDs, preserves separate entries that share a
+  series ID, and emits canonical order. The index covers AniList, MyAnimeList, AniDB, TVDB, TMDB,
+  IMDb, Kitsu, Anime-Planet, Anime News Network, aniSearch, LiveChart, Simkl, AnimeCountdown and
+  Notify. TMDB TV and movie IDs have distinct namespaces.
+- The payload is ASCII `SATRAIDS`, a little-endian 16-bit format version (currently 1) and a
+  postcard dataset. The detached `.minisig` uses prehashed Ed25519. The tool reads an unencrypted
+  minisign signing key via `--key PATH` and writes the payload to `--output PATH`. Use
+  `--sources-dir PATH` to build from local `offline.json`, `anime-list.xml` and `fribb.json`.
+  Equal input produces equal payload bytes. Minisign randomizes each signature.
+- `DatasetCache` takes a signed snapshot and a trusted public key. It gives the caller the last
+  verified ETag for a conditional fetch at most once per 24 hours and retains the last verified
+  index after a failed update. Release integration supplies the bundled payload, key and fetch
+  transport. The offline database identifies its licence as ODbL 1.0 plus DbCL 1.0. Confirm the
+  terms for Anime-Lists and Fribb before distributing a combined release snapshot.
+- Episode resolution tries TVDB and then TMDB. Explicit episode pairs take precedence over
+  ranges, Anime-Lists season defaults and Fribb offsets. Equal-priority disagreements within
+  one catalog leave that coordinate ambiguous. Reverse lookups check the forward mapping before
+  returning coordinates. HAMA's episode AniDB ID is used only in season 1. A season-specific
+  entry does not absorb an unmapped season, and mapped AniDB specials carry no list progress.
+  This follows the Satra 2 resolution policy in `lib/services/trackers/tracker_id_resolver.dart`.
+
+## 2.2 AniList
+
+`satra-anilist::AniList` owns one Satra profile's account binding, collection snapshots and list
+operation log. The facade supplies a `ProfileId`, a shared `Store` and the platform's
+`SecretStore`. The catalog uses `satra-types::AniListId`; the facade resolves server episodes
+through `satra-ids` before passing the resulting progress number to AniList.
+
+**Authentication.** `AuthConfig` starts with an empty client ID. The user registers
+`satra://anilist-auth` as the implicit-grant redirect and supplies their client ID. The facade
+opens the URL from `implicit_grant()` using the system browser or Apple authentication session
+and delivers the callback and pending grant to `finish_implicit`. The crate binds the fragment
+to a one-time OAuth state and respects the token expiry. `pin_url` supports a client ID registered
+with AniList's PIN redirect. Configure a separate PIN client ID to offer both flows from the
+same settings. `sign_in_with_pin` accepts the pasted access token. Both flows verify the token
+with `Viewer` before storing it in `SecretStore`. Expiry and revocation surface as
+`AuthState::NeedsSignIn` with the account scope available for offline reads and writes.
+[Implicit grant](https://docs.anilist.co/guide/auth/implicit) · [PIN registration](https://docs.anilist.co/guide/auth/)
+
+**GraphQL.** Cynic checks selections, arguments, enums and input types at compile time against
+the vendored public AniList introspection schema. All requests use `satra-net`. The client
+covers anime and manga collections, collection relations, base and full title details, filtered
+browse and seasonal charts, paged airing schedules, viewer and studio details, viewer statistics,
+favourites, and list save, progress, repeat and delete operations. Title details include relations,
+trailers, media links, characters, staff, studios, recommendations and score distributions.
+The list editor uses raw scores from 0 to 100 and exposes the viewer's score format. Advanced
+score edits are named locally and ordered using the viewer's category settings before sending
+the mutation. The airing calendar accepts the caller's media IDs. `batch_media` builds up to
+20 aliased selections from the checked base query. A batch that AniList nulls because an ID is
+missing is split until its valid results can be recovered in input order.
+
+**Rate limits.** A process-wide governor bucket admits 80 requests per minute with a burst of
+four. HTTP 429 or zero remaining quota blocks all new requests against the endpoint.
+`Retry-After` takes precedence over `X-RateLimit-Reset`; absolute values use the response
+`Date` as their reference, with a 60-second default when headers give no delay. Subscribers
+get one typed `NetworkEvent::RateLimited` per active block and can read the current deadline
+with `rate_limit_until`.
+
+**Collections.** `anilist_entries` holds normalized entries and AniList's per-entry
+`updatedAt`. Collection metadata carries the refresh time and whether acknowledged writes
+need revalidation. `snapshot` reads immediately and projects any pending edits onto the
+confirmed snapshot. After rendering, the facade can call `refresh_if_due` on launch, every
+10 minutes while active, on foregrounding, and following a replay that wrote to AniList.
+A complete collection fetch replaces the base snapshot atomically after all chunks arrive.
+Custom-list duplicates are merged. `refresh_with_relations` returns the relation edges with the
+refreshed snapshot for catalog hydration.
+
+**Outage and replay.** List edits and playback changes stage atomically in `anilist_operations`
+with `occurred_at`, ordered by occurrence then operation sequence. A replay fetches each live
+entry before writing. It discards conflicts with newer or ambiguous same-second timestamps
+and reconciles the snapshot with the live entry. An earlier acknowledged write can advance the
+same queue when the live entry still matches its receipt. Playback decisions are recomputed
+from the live entry to preserve monotonic progress and rewatch rules. Success stores the
+authoritative mutation response and acknowledges the operation in the same transaction. The
+API has no conditional update for the interval between a version read and its mutation.
+The process marks AniList down after four connectivity or server failures within 30 seconds.
+The facade calls `maintain` while active and after staging changes, using the reported probe and
+replay deadlines. Due probes run at 10-second intervals. Queue retries back off from 15 seconds
+to a maximum of five minutes. Favourite toggles are immediate online operations.
+
+**Progress rules.** A `PlaybackSession` evaluates the configured threshold, 80 percent by
+default, at progress and stop callbacks. A durable write satisfies the session once. Satra clamps
+progress to the known total, promotes PLANNING to CURRENT, and fills missing UTC start and
+completion dates. REPEATING stays active until completion, which increments the repeat counter.
+A COMPLETED entry prompts for rewatch confirmation or starts one automatically, according to
+the setting. Unwatching lowers progress for an in-progress entry and preserves the list record.
+An unwatch of a completed or absent entry leaves the list as it was.
+
+**Local lists.** `ListScope::Local` works without an AniList account and shares the same entry
+model and progress rules for anime and manga. `stage_local_push` queues local entries for
+creation after sign-in. An existing account entry wins a conflict. Local entries remain
+available under the profile's local scope.
+
+## 2.3 Other trackers
+
+`satra-trackers` implements `SeriesProgressTracker` through `MalTracker` and
+`EpisodeHistoryTracker` and `RealtimeScrobbleTracker` through `HistoryTracker` for Trakt,
+Simkl and MDBList. The facade builds a `TrackerClient` per account binding with `ClientConfig`,
+a `ScopedClient` and a `SecretStore`. The client IDs and Trakt relay URL default to empty.
+The facade supplies a stable binding ID within each profile and owns playback and history
+preferences, including Trakt's independent switches.
+
+- `TrackerClient` stores tokens through `satra-secrets`. It shares a single in-flight refresh
+  per binding, refreshes five minutes before expiry, and retries an authenticated request once
+  after a 401. A 429 returns `RateLimited { retry_after }` with the server's delay when provided.
+- `TrackerQueue` stores ordered rows in `tracker_queue`. It coalesces repeated history intents
+  and retains the greatest pending MAL progress claim within a watch run. FIFO replay batches
+  adjacent history rows of the same direction. Watch timestamps survive a restart and are
+  sent as `watched_at` on history adds. MAL stores an absolute list counter. The
+  `tracker_queue_service` table records backoff separately for each profile, account and
+  service. The facade calls `replay_history` or `replay_progress` after enqueueing, on
+  reconnect and at the returned retry time.
+- MAL starts authorization on the device with PKCE `plain` and validates the callback state.
+  `pull_list` and `list_page` read the account's anime list. `update_list` and
+  `remove_from_list` push list changes. Playback progress preserves scores, dates, completed
+  entries and rewatch state. A completed rewatch writes the new count as an absolute value.
+- Trakt obtains the device code directly. The configured Satra relay receives JSON POSTs
+  with `client_id` and `grant_type`. Device exchange uses `device_code` with `code`.
+  Refresh uses `refresh_token` with `refresh_token`, and revocation uses `revoke` with
+  `token`. The relay supplies the client secret and forwards Trakt's token responses and
+  status codes, including `Retry-After` on throttling. Deployment of the relay is part of
+  decision D6.
+- Simkl selects the V1 or V2 registration from the access token. New grants use V2 with
+  `media:write`. Playback reports serialize through its 20-second lock. Trakt checkpoints a
+  seek with pause and start, while MDBList checkpoints through start and keeps trailing
+  slashes on its routes. The facade may call `reconcile_watched_after_stop` when playback
+  crossed the local watched threshold and needs a history write. Stop reports carry the
+  measured progress.
+
+## 2.4 Metadata pipeline
+
+`satra-metadata` resolves an `AnimeQuery` with the public ani.zip API and the signed
+`satra-ids` index. The query carries AniList identity, titles, format, counts, relations
+and banner. The API returns `AnimeMetadata` with episodes keyed by AniDB code, normalized
+counts, external mappings, artwork and markers.
+
+- Ani.zip supplies episode titles, TVDB and TMDB links, air dates and images. Anime-Lists
+  coordinates from `satra-ids` take precedence for the same catalog ID and preserve split-cour
+  season and episode placement. The absolute offset is episode `1`'s absolute number minus
+  one whenever that number is available.
+- When AniList counts one extra episode and AniDB has `S1` or `0`, the model exposes episode
+  zero and shifts main progress by one. When AniList counts multiple extras and AniDB has
+  both `S1` and `S2`, the model exposes those special slots separately. Main episodes carry
+  progress numbers and a movie carries one unit. Specials and creditless openings and
+  endings have episode references without progress numbers.
+- `ParentMetadata` relates a child entry to a parent's special codes with a numeric offset.
+  Borrowing fills missing child episode details and records their source. Titles prefer
+  AniDB, with TVDB replacing placeholders. Episode stills fall back to the title banner.
+- TMDB accepts an optional user-supplied key. It enriches episode stills and title credits,
+  and `TmdbProvider::title` also looks up non-anime movies and shows. AnimeFillerList flags
+  are best effort and can use a supplied page slug and episode offset. AniSkip supplies
+  opening, ending and recap intervals by MAL ID. The built-in sources use `satra-net`.
+- One `EpisodeMetadataProvider` trait supports episode sources and enrichment sources.
+  `MetadataPipeline::add_provider` and `replace_provider` let the facade register built-ins
+  and extensions in the relevant stage.
+- `MetadataPipeline::load` serves the per-title cache for six hours by default.
+  `LoadPolicy::Refresh` fetches on demand, with the last successful snapshot available if a
+  required source fails. The facade calls `set_tracked` for the union of titles tracked
+  across profiles. The cache and offline snapshot update in the same `satra-store`
+  transaction. `snapshot` and `LoadPolicy::Offline` serve tracked titles from disk without
+  a network request.
+
+## 2.5 Library management
+
+This is a re-architecture, not a port: Satra 2 has no local library at all (it browses server
+libraries), and Seanime's scanner has known defects (random rule order, an ignore rule that never
+matches, a watcher that misses new folders, the whole file list stored as one JSON blob).
+
+### 2.5.1 Concepts
+
+- **Sources**: local roots, media servers, and Satra Link peers.
+- **Libraries** are user-defined views over sources, not mirrors of server sections. "Anime" can
+  combine two local folders and a Jellyfin library; "Movies" can combine Plex and Emby.
+- **Titles** come from the catalog graph; files and server items attach to titles and episodes.
+- **States** per local file: `Active`, `Locked` (a manual decision the scanner never changes),
+  `Ignored`, and `Missing { since }` when its root is offline (kept, not deleted).
+
+```rust
+pub struct LocalFile {
+    pub id: LocalFileId,
+    pub root: LibraryRootId,
+    pub path: RelativePath,
+    pub fingerprint: FileFingerprint,
+    pub parsed: ParsedRelease,
+    pub assignment: Assignment,
+    pub state: FileState,
+}
+
+pub enum Assignment {
+    Unmatched { reason: UnmatchedReason },
+    NeedsReview { candidates: Vec<ScoredCandidate> },
+    Matched { title: TitleKey, episodes: EpisodeSpan, provenance: MatchProvenance },
+}
+
+pub enum MatchProvenance {
+    Automatic { score: MatchScore, breakdown: ScoreBreakdown, rules_version: u32 },
+    Hint { source: HintSource },
+    Rule { rule: MatchRuleId },
+    Manual { decided_at: Timestamp },
+}
+```
+
+### 2.5.2 Local scan pipeline
+
+```text
+Discover ─▶ Diff fingerprints ─▶ Parse ─▶ Candidates ─▶ Score ─▶ Group consensus
+   ─▶ Hydrate episodes ─▶ Persist per file ─▶ Events (Match Inbox, views, hooks)
+```
+
+1. **Discover.** A parallel walk with the `ignore` crate, honouring `.satraignore` (and
+   `.seaignore` for Seanime users), hidden-file rules and the video extension list.
+2. **Diff.** Compare `(path, size, mtime, file id)` against `file_fingerprints`. Only new and
+   changed files go further, so a rescan of an unchanged library costs a directory walk.
+3. **Parse.** `satra-parse`, a pure-Rust release-name parser covering what anitomy and Seanime's
+   habari extract: title, season, part, episode and ranges, episode title, release group,
+   resolution, source, codecs, audio and subtitle languages, version, checksum, year. Folder
+   names below the root are parsed too, and a season folder passes its season down. The parser is
+   also used to pick files inside batch torrents and to read release names from providers.
+4. **Candidates.** The user's AniList collection with relations (prequel, sequel, side story,
+   alternative, parent), plus a local index of the anime-offline-database so files match even
+   when the title is not on the user's list. A token index makes candidate lookup cheap. TMDB
+   candidates for non-anime follow in a later phase.
+5. **Score.** Seanime's scoring cascade is the starting point (exact title 15, normalized 14,
+   token-perfect 12, subset 10; Sørensen–Dice bands; season ±5/−8, part +3/−5, year +4/+2/−10,
+   format ±5; accept at 6.0). Satra makes it deterministic (rules evaluated in a defined order),
+   explainable (the breakdown is stored and shown), and three-tiered: automatic above a high
+   threshold, Match Inbox in the uncertain band, unmatched below. Thresholds are tuned against
+   the corpus (section 2.5.6).
+6. **Group consensus.** Files in one folder with the same parsed title must agree; a confident
+   majority resolves stragglers, and conflicts go to review.
+7. **Hydrate.** Map parsed numbers to `EpisodeRef`s: specials (SP, OVA, OAD, S00Exx), creditless
+   OP and ED, movies, episode 0, multi-episode files (`EpisodeSpan`), and absolute numbering
+   across cours by walking the sequel chain with ani.zip offsets. Anything that still does not fit
+   becomes a review item instead of a silent special.
+8. **Persist** per file, with indexes by title, root and state. No collection-wide blobs.
+
+**Hints beat guessing.** Files that Satra itself downloads (auto-downloader, torrent stream
+downloads, debrid downloads) carry a hint with their known title and episode, recorded in the
+store and keyed by fingerprint. Users can drop a `.satra.toml` file in a folder to pin it to a
+title. Existing `.nfo` files (Kodi, Jellyfin) and `.plexmatch` files are read for IDs.
+
+### 2.5.3 Watching for changes
+
+`notify` with a full debouncer watches every root recursively, including folders created after
+startup. Network shares that do not deliver events are rescanned by fingerprint diff on a timer
+and on reconnect. When the inotify watch limit is reached, the watcher falls back to periodic
+diffs for that root and says so in settings.
+
+### 2.5.4 Review, rules and organizing
+
+- **Match Inbox**: uncertain and unmatched files grouped by folder, each with the parsed tokens,
+  the top candidates, the score breakdown ("why this match?"), and actions: accept, choose
+  another, search AniList, lock, ignore, create a rule.
+- **Rules**: an ordered list of path or name patterns mapping to a title and an episode formula
+  (Seanime's matching and hydration rules, minus the random ordering).
+- **Organize** (optional): rename and move files into a template such as
+  `{title}/Season {season}/{title} - S{season:02}E{episode:02} [{group}].{ext}`, always with a
+  dry-run preview, a journal that can undo, and BLAKE3 verification when a move crosses devices.
+
+### 2.5.5 Remote libraries
+
+Server libraries are browsed live through their backends with the HTTP cache in front, and their
+items flow into the catalog graph through the ID mapping service. Anime on a Jellyfin server links
+to its AniList entry, so the title page shows the server copy next to local files and streaming
+sources, and progress from either side syncs to AniList. The deduplication Satra 2 does for
+Continue Watching across servers (`title_copies.dart`) generalizes to every view.
+
+### 2.5.6 Quality gate
+
+A corpus of real-world names drives `satra-parse` and the matcher: Seanime's and anitomy's test
+data (licences permitting), Satra 2's matching tests, synthetic variants from anime-offline-database
+synonyms, and opt-in anonymized folder listings contributed by users. CI tracks precision of
+automatic matches (target ≥ 99.5 %) and the share of files needing review, and fails on
+regressions.
+
+### 2.5.7 As built
+
+`crates/satra-library` implements 2.5.1 to 2.5.6 behind one `Library` handle over a
+`satra-store` database, a `CandidateIndex` built from any `CandidateSource` (the AniList
+collection and the offline database plug in here; the crate does not depend on
+`satra-anilist`), and an `EpisodeMetadata` implementation for cour offsets (`NoEpisodeMetadata`
+until `satra-metadata` provides one). `Library::with_id_mappings` adds the `satra-ids` index for
+`.nfo` and `.plexmatch` IDs.
+
+- **Scan.** `Library::scan(root, ScanMode)` returns a `ScanReport` (discovered, evaluated,
+  updated, unchanged). Files persist one record each with indexes by title, root and state;
+  `files_for_title`, `files_for_root`, `files_in_state` and `inbox` read them, and
+  `subscribe` delivers `LibraryEvent`s for the Match Inbox and views.
+- **Tiers.** Automatic needs a score of at least 14 and a lead of at least 3 over the next
+  candidate; scores from 6 up go to review with at most eight candidates; the rest stay
+  unmatched. Rule evaluation order is fixed and versioned (`RULES_VERSION`).
+- **Priority.** Manual decisions and locks are never re-evaluated. Otherwise the first matching
+  `MatchRule` wins, then a download hint keyed by fingerprint, then folder hints (`.satra.toml`
+  pins, `.nfo` and `.plexmatch` IDs), then scoring.
+- **Review.** `Library::review` applies accept, choose another, lock, ignore and create-rule
+  actions, updating the file record and its indexes together.
+- **Organize.** `OrganizeTemplate` previews moves; applying a preview records the source's
+  BLAKE3 hash in an `OrganizeJournal` before touching files, rejects stale previews and
+  existing targets, hard-links within a device and falls back to a verified staged copy across
+  devices, and can undo the same record.
+- **Watch.** `RootWatch` uses `notify` with a full debouncer and picks up folders created after
+  startup; shares without events and roots past the inotify limit fall back to fingerprint
+  polling, reported as `WatchMode::Polling { reason }`.
+
+**Measured on Linux** (Ryzen 7 9800X3D, release build, disk-backed redb): a synthetic tree of
+10,000 files scans in 290 ms the first time and 17 ms unchanged (median of five rescans). The
+corpus in `tests/fixtures/corpus.tsv` has 750 labeled names from Seanime's and habari's test
+data plus synthetic series: automatic precision 100 % (567 of 567) with 98.3 % recall, review
+precision 94 %, unmatched precision 93.9 %. The corpus test fails below 99.5 % automatic
+precision. Automatic misses are films with years and long subtitles and titles whose sequel
+shares a prefix; they land in review, not in a wrong match.
+
+## 2.6 Streaming
+
+### 2.6.1 Source resolution
+
+`satra-stream` gathers `PlaybackCandidate`s for an episode from every source in parallel, each
+with a quality profile (resolution, codec, HDR, audio channels, subtitle and audio languages,
+release group), a cost (expected startup time, bandwidth, privacy exposure) and a reliability
+score. A per-profile policy picks the default (for example local, then server direct play, then
+cached debrid, then torrent, then online). Hardware decode capabilities from the player feed the
+policy, so HEVC or AV1 is preferred only where it decodes in hardware.
+
+Resolution starts when focus settles on a card or when an episode reaches 80 %, so Play is
+usually instant.
+
+### 2.6.2 Torrent streaming
+
+- `TorrentSession` owns one librqbit session on a multithreaded Tokio runtime. Callers configure
+  DHT, trackers, listener and interface settings through librqbit's session options. The Linux
+  transport uses rustls with the RustCrypto provider. The workspace patches librqbit's hashing
+  adapter to implement SHA-1 and SHA-256 with RustCrypto.
+- `prepare` waits for the opening 64 KiB, or the whole file if smaller, and reads the MP4
+  `moov` or Matroska `Cues` element. It seeks past bulk media while checking index metadata.
+  The startup deadline bounds the wait. The caller retains the prepared file while opening
+  `satra-torrent://<info-hash>/<file-index>`. mpv reads the file directly using
+  `mpv_stream_cb_add_ro`.
+- Each reader has one native librqbit cursor. Its sequential queue prefers the next 8 MiB
+  before the following 24 MiB. During startup a companion cursor targets the final 4 MiB
+  when a cursor slot is available. The index scan still seeks directly to each required index
+  element. Playback seeks move the reader's native window and reset supplemental prefetch.
+- Read-ahead uses about 30 seconds of the audio and video bitrate measured by mpv. While
+  measurements are unavailable, file size and media duration estimate the bitrate when
+  duration is known. The target starts at 32 MiB and adapts between 32 and 128 MiB. Once a
+  reader's native window is verified complete, the prefetch cursor can cover the first gap
+  beyond it, within the target as rounded to pieces. The cursor is optional so reads and
+  disk writes retain capacity. Each reader tracks its own byte position and prefetch lifetime.
+- librqbit 9.1 exposes a fixed 32 MiB cursor window and interleaves all active cursors in
+  one scheduler class before background pieces. The startup tail can interleave with the
+  head, including with native read-ahead. There is no public per-piece priority, custom
+  cursor size or way to cancel requests already assigned to a peer. Strict precedence
+  across readers and a read-ahead window below 32 MiB require an upstream API with
+  independently sized and ranked ranges.
+- Linux tests observe the piece request order through a loopback TCP peer and check how
+  bitrate and seeks change the supplemental window. The playback test serves a generated
+  MP4 with DHT, trackers and local service discovery disabled. libmpv renders through its
+  software context and the test checks exact seek positions and bytes read through the
+  callback.
+
+### 2.6.3 Debrid
+
+One `DebridProvider` trait with TorBox, Real-Debrid, AllDebrid and Premiumize: authenticate, add
+magnet, instant availability (where the provider supports it), poll until ready with backoff,
+stream URL, download URL, delete. API keys live in `SecretStore`. Stream URLs go straight to mpv.
+Debrid downloads to disk reuse the download engine and carry library hints.
+
+As built (`crates/satra-debrid`): `connect(kind, client, secrets, secret_id)` returns a
+`Box<dyn DebridProvider>` with `account_status`, `check_cache`, `add` (magnet or .torrent file,
+`AddMode::CachedOnly` or `AllowUncached`), `poll`, `select_files`, `file_link` and `delete`.
+`wait_for_torrent` polls with exponential backoff from one to ten seconds, honours `Retry-After`
+on rate limits and outages, and stops at a timeout. Every provider sends its key as a bearer
+header except TorBox's link request, whose API only accepts a `token` query parameter; the
+logging layer's redaction ([part 1](1-architecture-and-ffi.md)) strips it like every other
+`*token` parameter. A per-provider limiter follows each provider's published request
+windows and defers after a rate-limit response. Provider error codes map to typed variants
+(authentication, permission, quota, not cached, unsupported file, not found, duplicate, rate
+limit, outage). `EpisodeFileSelector` picks the episode file from a multi-file torrent with
+`satra-parse`, skipping samples and non-video files; the `FileSelector` trait lets the library
+matcher replace it. Loopback tests replay each provider's documented responses, including
+polling transitions, cache misses, rejected keys, quota, rate limits with `Retry-After` and
+outages. Not yet built: the resolver that chooses between debrid, torrent and online sources
+(`satra-stream`), and wiring into `satra-app`.
+
+### 2.6.4 Online streaming
+
+Online providers are extensions ([part 3](3-extensions-and-marketplace.md)). The flow follows
+Seanime: a saved mapping or a search by romaji then English title with best-match selection,
+episode list, then servers and sources. Source lists are cached for 15 minutes, episode lists for
+24 hours, and mappings can be corrected by the user.
+
+A native player removes most of Seanime's proxy. Seanime rewrites HLS playlists through a local
+proxy because a browser cannot set `Referer` or custom headers. mpv can: headers, referrer and
+user agent are passed as per-file options, and FFmpeg's HLS demuxer reuses them for playlists,
+segments and keys. A loopback HLS rewrite proxy remains only as a fallback for sources needing
+different headers per URI or playlist repair. Subtitles from providers are added as external
+tracks with the same headers.
+
+### 2.6.5 Loopback gateway
+
+`satra-stream` also runs an optional loopback HTTP server (bound to `127.0.0.1`, random port,
+capability tokens in the path, correct `Content-Type` from container sniffing rather than Seanime's
+fixed `video/mp4`) for external players and casting. Satra Link uses QUIC streams instead (2.10).
+
+## 2.7 Auto-downloader
+
+- **Rules and profiles** port Seanime's model: title comparison (contains or likely), release
+  groups, resolutions, episode selection, additional and excluded terms, seeders, size limits,
+  absolute-offset correction, providers, and scored, required or blocking profile conditions with
+  a minimum score and a delay.
+- **Evaluation** is a pure function over candidate releases, unit-tested with recorded feeds.
+- **Inputs**: each provider's `getLatest`, targeted searches, and RSS feeds through a first-party
+  RSS provider built on `feed-rs` (Seanime removed RSS; Satra keeps it as a built-in extension on
+  the public provider contract).
+- **Schedule-aware polling**: instead of polling every 20 minutes all day, poll densely in the
+  hours after each tracked title's AniList airing time and sparsely otherwise.
+- **Targets**: the built-in librqbit client, qBittorrent (Web API v2), Transmission (RPC), or a
+  debrid provider. Completed downloads carry hints into the library, so matching is exact.
+- **Notifications**: queued, started, finished and failed, with a link to the title.
+
+## 2.8 Media servers
+
+**Capability traits** replace Satra 2's 86-member `MediaServerClient`
+(`lib/media/media_server_client.dart:122`):
+
+| Trait | Covers |
+|---|---|
+| `Browse` | Libraries, paging, filters, sorts, genres, folders, children |
+| `Search` | Items and people |
+| `Hubs` | Continue watching, next up, recommendations, related |
+| `WatchState` | Mark watched, progress, rating, favourite |
+| `Playlists`, `Collections` | Create, update, reorder, delete |
+| `MetadataEdit` | Edit fields, fix match, tags |
+| `PlaybackInit`, `PlaybackReport` | Decisions, transcode, timelines, scrobble rules |
+| `DownloadResolve` | Direct file URLs for every part |
+| `ExternalIds` | Both directions of ID lookup |
+| `LiveTv`, `Dvr` | Channels, guide, recordings, rules |
+| `Music` | Artists, albums, lyrics, instant mix |
+| `AccountPrefs` | Server-side audio and subtitle preferences |
+| `LibraryEvents` | Change notifications |
+
+A source returns `Option<&dyn Trait>` for each capability, so local files, torrent sources and
+extensions implement only what they support, and the UI asks capabilities instead of checking
+`is PlexClient` (Satra 2 does that 20 times, plus 51 `MediaBackend.plex` branches).
+
+**`ServerSession`**: one record per server owning its client, chosen endpoint, health, relay
+re-probe timer, token reference and library-event socket. `ServerRegistry` holds them in one map,
+replacing the 16 parallel maps in `multi_server_manager.dart:73-227`.
+
+**`ServerProfile`**: backend, dialect, version and negotiated features, replacing both
+`ServerCapabilities` and the 26 dialect getters, and allowing version-gated behaviour.
+
+**Policies changed by the rewrite**: never send a token to a candidate before an unauthenticated
+identity check (Satra 2's race probes HTTP LAN fallbacks with `X-Plex-Token`); prefer HTTPS over
+latency for Jellyfin and Emby (Satra 2 picks by latency alone and tries `http:8096` first);
+batched requests instead of per-BoxSet and per-match fan-out; library events invalidate the HTTP
+cache.
+
+**Porting strategy**: each backend crate is written against recorded HTTP fixtures derived from
+Satra 2's contract tests (`plex_client_http_contract_test`, `jellyfin_client_failures_test`,
+`media_browser_dialect_test`, `multi_server_manager_test` and others), so every server quirk
+listed in [part 4, section 4.8](4-current-codebase-audit.md#48-hard-won-behaviours-to-carry-over)
+is a failing test before it is code.
+
+### 2.8.1 Phase 1 implementation
+
+The facade owns a `ServerRegistry` for the active profile. It restores sessions in the
+background using `server_profiles` records in redb and opaque references to tokens in the
+platform secret store. A session verifies the saved identity before making an authenticated
+health request. Restoration reports online, offline, unauthorized, forbidden or unavailable
+credentials per saved server. Profile switches cancel outstanding commands and views and build a
+registry for the incoming profile. A saved installation identifier keeps the same device
+identity across restarts.
+
+Linux bridge import preserves connection identities, candidate endpoints, account metadata and
+profile links in the core `connections` and `profile_connections` tables. The facade can read
+them through `AppScope::records()` and use the existing sign-in flow to establish sessions and
+store credentials. Imported endpoints still pass the server identity and transport checks
+before use. The diagnostics export receives server kinds and endpoint URLs from the facade.
+Its default bundle omits endpoint addresses.
+
+`PlexAuth` creates PINs and reads server resources from the configured Plex account authorities.
+`App::start_plex_sign_in` returns the PIN code and browser URL. `poll_sign_in` returns a pending
+state, a list of Plex resources, or expiry. `select_plex_server` connects the chosen resource and
+saves its server-scoped token. `sign_in_with_password` handles Jellyfin and Emby.
+`start_quick_connect` initiates Jellyfin Quick Connect, and polling exchanges approval for a
+session. Challenges expire and can be canceled. Their codes and resource tokens stay in the
+active profile's memory. A successful connection writes the secret and its reference before
+publishing the session. A failed record write removes the uncommitted secret.
+
+MediaBrowser discovery uses public identity before password sign-in or Quick Connect. It
+accepts explicit URLs or shorthand, keeps reverse-proxy prefixes and prefers a verified HTTPS
+endpoint. Unreachable explicit endpoints can be retained as candidates and must pass a new
+identity check on failover. Unreachable shorthand guesses are dropped.
+
+The server HTTP client shares a bounded request pool and a governor bucket. A
+credentialed request is scoped to the verified origin and base path. Plain HTTP
+requires the caller's LAN HTTP authorization. Identity probes follow same-host
+redirects and can upgrade to HTTPS. Credentialed HTTP and WebSocket handshakes
+refuse redirects. Account requests go to the explicitly configured Plex account
+authority and use the same redirect refusal. The server client uses no cookies
+or implicit proxy and disables reqwest's internal retries. Reads have one
+jittered retry budget, with alternate endpoints probed without credentials.
+The extension HTTP profile keeps its existing policy.
+
+The HTTP cache is an in-memory cache per server client and credential scope.
+It uses the request path and complete query, a 30-second fresh window, a
+five-minute transport-failure window, an 8 MiB byte budget and a 256-entry cap.
+Library events invalidate all entries on that client, including pending fills.
+Authentication refusals, explicit absence and decode errors surface separately.
+Durable offline data and connection preferences live in the store integration.
+The HTTP transport uses reqwest's connector timings. Notification sockets use
+the explicit 50 ms resolution preference and 250 ms connection stagger in
+`satra-net`; the system resolver supplies addresses for real hosts in one call.
+
+The facade merges home hubs by kind, giving Continue Watching, On Deck and Recently Added
+separate collections. Source IDs namespace the rows across servers. Libraries request pages
+using the backend browse capability and expose the request state alongside the card diffs.
+Title details load season and episode pages through the same capability. The remote watch
+command uses the server's watch endpoint and publishes the change after it succeeds.
+
+Playback initialization uses the backend's version and transcode decision. URLs and headers
+are returned separately, and headers are authorized against the verified origin and path
+prefix. The platform player adapter must enforce that credential boundary through media and
+subtitle redirects. The facade accepts lifecycle events and whole-title progress, including
+the negotiated play session, selected media version and stream indices. It serializes reports,
+limits steady reports to one per ten seconds and sends state transitions and seeks immediately.
+On completion Plex sends a stopped timeline followed by an explicit scrobble. Jellyfin and
+Emby report the stop through their normal session endpoint. MediaBrowser notification adapters
+scope their token parameter to the verified WebSocket handshake. Emby sends its capabilities
+POST before subscribing.
+
+Replay tests compose the loopback HTTP recordings in `fixtures/servers` to cover Plex PIN
+and resource selection, Jellyfin and Emby password sign-in, Jellyfin Quick Connect, restart
+restoration, hub and library queries, title navigation, watch commands, playback and timeline
+reporting. External ID lookup checks aliases and candidate IDs while retaining distinct
+editions. Advanced filter schemas, provider-specific extra hubs and automatic library
+notification subscriptions remain separate work.
+
+### 2.8.2 Artwork
+
+`App::artwork` takes the server ID, a path from the card or episode, and a slot size in physical
+pixels. The server adapter supplies a bound image request through `satra-net`. Plex supplies a
+photo-transcoder request and signs its nested artwork path at request time. Jellyfin and Emby
+use the image endpoint with size parameters. A profile, server and credential namespace keeps
+cache hits inside the signed-in account. The request cache key includes the artwork path and
+its revision tag when supplied, size, fit, and blur setting.
+
+`satra-images` decodes PNG, JPEG, WebP and GIF in Rust on the blocking pool. It limits input
+bytes, decoder allocation and dimensions, resizes to the requested slot, and can render a
+pre-blurred backdrop. It atomically publishes processed PNGs under content hashes, with
+a separate request index, and caps the disk cache at 512 MiB by default. A 32 MiB LRU holds reusable RGBA buffers. Resource requests for the
+same image share the cache fill. Slint can copy the RGBA bytes into its image buffer on the
+UI thread. UniFFI returns a file path and dimensions for the native image loader.
+
+## 2.9 Downloads and offline
+
+**Engine.** A Rust engine on desktop and Android with a persisted state machine (states stored as
+strings), Range resume across app-level retries (Satra 2 restarts from zero after its third
+native retry), per-server concurrency (Plex: one at a time), permanent error classes (DNS failure,
+refused, 403), a disk-full halt, and checksums where servers provide them. iOS uses a
+`BackgroundTransfers` adapter over `URLSession`. Filenames keep Satra 2's 8-character MD5 tag of
+the item key, add length limits and Windows reserved-name handling, and use relative paths inside
+app storage.
+
+**Offline store.** Downloads write normalized offline rows (item, parts, streams, artwork,
+chapters, subtitles); the HTTP cache is never used as offline storage again.
+
+Linux bridge import writes download records, owner links, sync rules, play history and pending
+watch operations to native core tables. It preserves download paths and MD5 tags for
+reassociation, along with queue ownership, order and retry counts for replay.
+[Bridge format](satra2-bridge-format.md)
+
+**Offline progress as an operation log.** Each change is `(item, profile, scope, revision,
+occurred_at)`. Sync pushes before it pulls, compares `occurred_at` with the server's last-viewed
+time before replaying, uses the per-backend replay adapters (Plex needs an explicit mark watched;
+MediaBrowser needs start then stop), and passes `occurred_at` to trackers.
+
+**Sync rules** keep their semantics (N unwatched episodes or all, specials, collection and
+playlist mirroring, 30-minute cooldown on Wi-Fi and 3 hours on cellular) and move from `main.dart`
+into a core service.
+
+## 2.10 Social and remote
+
+**Watch Together** keeps Open Watch Party compatibility with a Rust client of its protocol
+(WebSocket over rustls), the same sync parameters (500 ms tick, 350 ms deadband, ±4 % rate nudge,
+seek beyond 2 s), and the matching cascade (exact item, then external IDs, then title and episode
+numbers, then duration within 1,500 ms). A privacy setting leaves file names and server IDs out of
+the shared descriptor, which Satra 2 always sends to public relays.
+
+**Satra Link** is the Seanime Nakama equivalent, built on `iroh` (QUIC, NAT traversal, dialing by
+public key):
+
+- Pair devices or friends with a QR code or a short code (SPAKE2), and store paired device keys.
+- Share a library: a phone browses the desktop's local anime library and plays a file over a
+  QUIC stream that feeds mpv through the same stream callback used for torrents.
+- Watch parties between Satra users without a third-party relay.
+- Remote control: Companion Remote v2 is a channel on a paired Link connection.
+
+**Companion Remote v2** replaces the current design, in which anyone on the LAN can compute the
+shared secret from public identifiers while the host listens on `0.0.0.0:48632` by default on
+desktop ([part 4, S1](4-current-codebase-audit.md#44-security-and-privacy)). It is off until
+enabled, pairs explicitly, sends explicit play and pause commands (today both send Space), and
+detects dead peers.
+
+## 2.11 Music, live TV, Seerr, Discord, manga
+
+- **Music** keeps Satra 2's feature set (artists, albums, discographies, instant mix, gapless
+  queue, synced lyrics, mini-player, offline albums) on an audio-only mpv session with
+  `gapless-audio=weak` and track-transition events. Lyrics parsing (LRC) and queue logic move to
+  Rust.
+- **Live TV and DVR** port behind `LiveTv` and `Dvr`: channels, guide, What's On, favourites,
+  recording rules, scheduled grabs, tuner release on dropped tunes. The guide uses a virtualized
+  two-axis grid on both frontends.
+- **Seerr** ports as a capability module: sign-in with server credentials, discovery, requests
+  with seasons, 4K, server, profile, folder and tags, and request status. Its session cookie moves
+  into `SecretStore`.
+- **Discord Rich Presence** uses a pure-Rust IPC client. Artwork comes from public AniList or TMDB
+  image URLs; private server artwork is shown only through a user-enabled relay. No artwork
+  passes through upstream Plezy's server.
+- **Manga** (decision D10, 3.1): provider extensions, chapter lists, a native reader (vertical and
+  paged, zoom, prefetch), downloads, local CBZ and image folders (PDF via PDFKit on Apple), and
+  AniList manga progress.
+
+## 2.12 MPV integration
+
+The mpv integration is Satra's strongest asset and the most expensive part of Satra 2 to
+maintain: 1,390 commits touch the playback stack, and the Android Kotlin core alone has 298 fix
+commits out of 416. Satra 3 preserves its behaviour and collapses its four implementations into
+one.
+
+### 2.12.1 What stays
+
+- **The libmpv build.** The pinned mpv-build artifacts and their app-critical patches:
+  `vo=avfoundation` with host presentation, `vo=mediacodec` with letterbox fill, OSD vsync delay
+  and video-rect handling, `vo-format-rejected`, Android surface size and colourspace, and
+  `sub-video-rect-aspect`. Because the app depends on these patches, Satra should own a fork of
+  the build pipeline (tracking upstream), so a change upstream cannot break playback.
+- **libass for all subtitles**, drawn inside the video output, never by the UI.
+- **Every hard-won behaviour** listed in [part 4, section 4.8](4-current-codebase-audit.md#48-hard-won-behaviours-to-carry-over),
+  each ported with its test.
+
+### 2.12.2 The Rust player core
+
+```text
+           commands (typed, async)                  snapshot (ArcSwap, pulled)
+UI ───────────────────────────────▶ PlayerSession ◀───────────────────────── UI repaint
+                                        │   ▲
+                         mpv_command_   │   │ events, observed properties
+                         async, set_    ▼   │
+                         property_async  libmpv  ── event thread drains mpv_wait_event
+                                        │
+                           VideoHost / presenter (native surface)
+```
+
+- **One `PlayerSession` per playback**, each with its own `mpv_handle`, an explicit session ID,
+  and one event thread. No shared static channel and no ownership map (Satra 2's workaround in
+  `player_base.dart:283-299` can skip native dispose and leak a core).
+- **Typed commands** (`Pause`, `Seek { position, mode }`, `SelectAudio`, `SelectSubtitle`,
+  `SetSpeed`, `SetDelay`, `SetZoom`, `SetHdrMode`, `SetDolbyVisionMode`, `ApplyShaderPreset`,
+  `SkipMarker`, chapter and episode navigation). Satra 2's "virtual properties" intercepted by
+  string on each platform (`hdr-enabled`, `dv-conversion-mode`, `content-frame-rate` and more)
+  become enum variants that fail at compile time when misspelled.
+- **One `Open { media, profile }` call** applies startup options as a profile and loads the
+  file, replacing about 30 sequential awaited channel round-trips before `loadfile`.
+- **Snapshot publishing**: the event thread folds observed properties into a `PlayerSnapshot`
+  and swaps it into an `ArcSwap` cell with a change bitset. Position is never pushed per tick;
+  the UI reads it on repaint. Discrete events go through an ordered listener. Statistics come from
+  one snapshot call, not 34 property reads every 500 ms.
+- **Only asynchronous property access** on the event path, so event delivery can never stall
+  behind the main thread (a risk in Satra 2's Apple and Windows cores).
+- **The session state machine** moves here from `video_player_screen.dart` and its 16 parts:
+  open, reload, version and quality swaps in place, end-of-file and spurious-EOF recovery, seek
+  ownership (trivial on the event thread), track selection (`track_selection_service.dart` is pure
+  logic and ports directly), sync offsets, gapless audio, and display-match policy.
+- **Common safety**, ported once from `shared/mpv/mpv_player_common.h`: `ytdl=no` before
+  initialize, the error END_FILE log drain, bounded and UTF-8-sanitized node conversion, typed
+  doubles with a C numeric locale, audio-device recovery with a budget, source tagging by
+  `playlist_entry_id`, `keep-open=yes`.
+- **Hang policy** from Android's `MpvOperationQueue`, applied everywhere: a write that hangs past
+  6 seconds condemns the session (the user gets a restart, not a frozen app); slow reads are not
+  fatal.
+- **Bindings**: `libmpv2-sys` with a small safe wrapper of Satra's own, not a high-level wrapper
+  with its own threading model.
+
+**As built** (`crates/satra-player`):
+
+- `PlayerSession::start(config)` creates and initializes the core and its event thread;
+  `PlayerSession::open(media, config)` is the one-call form. A session that renders through
+  `vo=libmpv` must create its render context from `session.render_source()` **before** the first
+  `loadfile`, so presenters start the session, attach, and load when ready.
+- `send(PlayerCommand) -> Completion<()>` is both awaitable and blockingly waitable. Commands
+  compile against a working snapshot, and every property write is folded into that snapshot as
+  soon as it is submitted, so relative commands sent back to back (volume up twice) compose
+  instead of both reading the stale value. The snapshot is published once per drained batch.
+- `PlayerSession::register_stream_protocol` accepts a read-only URI opener that returns a
+  seekable Rust reader, size and optional cancellation callback. The player retains the opener
+  until libmpv terminates. The cancellation callback runs concurrently with read and seek and
+  should return promptly. Sources register before loading and must avoid calling back into the
+  same libmpv instance from their stream callbacks.
+- The §6.8.1 key bindings live in `satra_player::keymap` as data (`PlayerKeymap`,
+  `PlayerAction::player_command`), so every front end resolves keys the same way and only maps
+  its own key events to `KeyChord`.
+- Pure policy is separate from the event loop and unit-tested on its own: `policy` (error
+  END_FILE hold, hang verdicts, audio recovery), `tracks` (selection), `markers` (chapters,
+  markers, seek segments), `display` (HDR and display-match decisions as data).
+
+### 2.12.3 Presentation per platform
+
+| Platform | Video path | What changes |
+|---|---|---|
+| macOS, iOS, iPadOS, tvOS | `vo=avfoundation` into an `AVSampleBufferDisplayLayer` owned by Swift `VideoHost`; `hwdec=videotoolbox` | SwiftUI overlays above the layer natively; EDR gated on peak luminance; zoom as a layer transform; nominal refresh rounding for tvOS display criteria; macOS PiP on public APIs only |
+| Windows | mpv `--wid` child window with `vo=gpu-next` on D3D11 (the best HDR path) | Teardown order fixed: stop, then terminate, then destroy the window (Satra 2 destroys the window first). UI composition decided by the Phase 0 spike (decision D4): Slint rendered into a DirectComposition visual created topmost over the child window (the technique Satra 2's patched engine uses), or an OpenGL underlay through the render API as the SDR fallback. `display_mode_manager.cpp` ports to Rust with `windows-rs` |
+| Linux (Wayland) | App-owned `wl_subsurface` below the Slint surface with its own EGL surface and the render API | Rendering moves to the presenter's render thread (Satra 2 schedules redraws on the GTK main thread); the subsurface position is set in Slint's before-rendering hook so it lands in the same parent commit as the UI frame; `mpv_render_context_report_swap` is called; colour management through `wp_color_management_v1` stays; a Vulkan render context or libplacebo path is evaluated to recover peak detection and Dolby Vision |
+| Linux (X11) | OpenGL underlay in Slint's context through the render API | Satra 2 refuses X11 entirely |
+| Android | `SurfaceView` stack under the UI: video, then the OSD and subtitle plane, then the Slint surface; `vo=mediacodec` for hardware decode | `MpvPlayerCore.kt` logic moves to Rust calling libmpv through the NDK; Kotlin keeps only surfaces, PiP, `preferredDisplayModeId`, frame-rate votes and the decoder-hold gate |
+
+**Overlays.** Native UI draws above a transparent region over the video on every platform. The UI
+reports the rectangles its controls occlude, and the core sets `video-margin-ratio` and subtitle
+margins from them, instead of the UI pushing a video rect after each frame.
+
+**Linux as built.** `satra_present::DesktopPresenter` picks the path when it attaches to a Slint
+component. With `PresenterPreference::Auto` it tries the Wayland subsurface presenter first and
+falls back to the OpenGL underlay (`GlUnderlayPresenter`), keeping the `SubsurfaceError` that
+caused the fallback for diagnostics; `PresenterPreference::OpenGl` forces the underlay. X11 always
+gets the underlay.
+
+The OpenGL underlay:
+
+- It renders on the UI thread inside Slint's FemtoVG rendering notifier, in `BeforeRendering`,
+  which runs after FemtoVG clears the window and before it draws the UI, so the video sits under
+  a window whose background is opaque. It saves and restores the GL state around
+  `mpv_render_context_render`, and calls `report_swap` in `AfterRendering`.
+- mpv runs with `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME=0` and `video-timing-offset=0`, so a
+  render never blocks the UI thread; the mpv update callback requests a coalesced redraw.
+- FemtoVG renders both to the window and to its offscreen `take_snapshot` target bottom-up, so
+  mpv always renders with `flip_y`.
+- Slint allows one rendering notifier per window, so the presenter owns it and exposes
+  `when_ready` and `on_frame` hooks; they run outside the presenter's internal borrow, so a hook
+  may call back into it.
+- The Wayland display is handed to mpv only on a hardware GL renderer; llvmpipe and other
+  software renderers get none.
+- Measured on KDE Plasma 6 Wayland (240 Hz, scale 1.5, RX 9070 XT, `hwdec` vaapi-copy), with the
+  §6.7 chrome composited above 1080p24 H.264: 220 of 220 expected frames presented over 9.2 s,
+  no mpv drops, slowest render 12 ms.
+
+**Wayland subsurface as built** (`satra_present::subsurface::WaylandSubsurfacePresenter`).
+
+- It reads Slint's `wl_display` and parent `wl_surface` through `raw-window-handle` (winit 0.30
+  backend), creates a child `wl_surface`, and makes it a desynchronized subsurface placed below
+  the Slint surface, so the UI composites above the video wherever the window is transparent.
+- A dedicated `satra-wayland-video` thread owns the child surface, its own EGL context and
+  `wayland-egl` window, and the mpv render context. It renders and swaps on its own, so video no
+  longer touches the UI thread. It asks for a 10-bit `RGB10_A2` config and falls back to 8-bit.
+- The UI thread only computes geometry in `BeforeRendering`: it sets the subsurface position so
+  the move lands in the parent's next commit, and hands the logical and pixel size to the worker,
+  which sizes the EGL window and sets the `wp_viewporter` destination. `set_video_rect` confines
+  video to a rectangle; `None` means the whole window.
+- `wp_presentation` feedback is requested for each new frame and counted as presented or
+  discarded; it is exposed as `WaylandFeedback`.
+- Colour: when the compositor's `wp_color_manager_v1` advertises parametric descriptions, BT.2020
+  primaries and the PQ transfer function, the presenter builds an HDR10 image description for the
+  child surface and subscribes to the parent surface's preferred description to learn the
+  output's peak luminance. Each frame it runs the §2.12.4 `decide` with the video's dynamic range
+  and that peak; when HDR output is chosen it switches mpv's render output to PQ at the source's
+  peak (default 1,000 nits, clamped to 100–10,000), waits for mpv to confirm, and only then sets
+  the image description, so a frame is never tagged with the wrong transfer. Dolby Vision profile
+  5 and passthrough requests tone-map to SDR on this path.
+- Any setup failure (no Wayland handle, missing `wl_subcompositor` or `wp_viewporter`, EGL or
+  render-context errors) is a typed `SubsurfaceError` and sends `Auto` to the underlay.
+
+Globals found on the development compositor (KWin 6): `wl_subcompositor` 1, `wp_viewporter` 1,
+`wp_color_manager_v1` 3, `wp_presentation` 2, `wp_fractional_scale_manager_v1` 1 and
+`wp_fifo_manager_v1` 1, and no `wp_commit_timing_manager_v1`.
+
+Measured on the same machine (KDE Plasma 6 Wayland, RX 9070 XT, `hwdec` vaapi), 1080p24 H.264
+for 8 s under the §6.7 chrome:
+
+| Path | Frames submitted | Presented / discarded | First frame | Slowest render | mpv drops |
+|---|---|---|---|---|---|
+| Wayland subsurface | 192 | 189–190 / 2–3 | 39–43 ms | 19–23 ms | 0 |
+| OpenGL underlay | 192 | n/a | 96 ms | 27 ms | 0 |
+
+The subsurface path also cuts UI frames from about 400 to about 105 over the same run, because
+video frames no longer force a UI redraw.
+
+Not yet verified: HDR10 output end to end. With KWin's HDR enabled on the test display, the
+generated test clip was not detected as HDR10 and the compositor reported no preferred peak, so
+the PQ path never engaged. The X11 underlay has not been re-measured since the selector landed.
+
+### 2.12.4 HDR, Dolby Vision and display matching
+
+Policy lives in the core and is the same everywhere: when to enable HDR output, tone-mapping
+choice, Dolby Vision routing (profile conversion, software reshaping on Android, passthrough
+where available), refresh-rate and resolution choice, nominal-rate rounding, and settle timing
+(wait 400 ms after HDR exit before restoring the rate). Mechanisms stay native: CCD and HDR
+toggles on Windows, `CGDisplay` modes on macOS, `AVDisplayCriteria` on tvOS, display modes and
+surface frame-rate votes on Android. On Android the display switch still happens between demux and
+decoder creation by holding mpv at its `on_preloaded` hook.
+
+### 2.12.5 Frame timing
+
+Satra 2 sets no `video-sync`, `display-resample` or interpolation anywhere. Satra 3 keeps
+audio-clocked timing as the default where display matching is active, and offers
+`display-resample` with optional interpolation where it is not.
+
+### 2.12.6 Thumbnailer
+
+One service replaces Satra 2's three mechanisms (a second mpv in a Dart isolate writing JPEGs to
+disk with hard-coded event IDs, a separate Linux-only hover-preview mpv still named
+`com.plezy/hover_preview`, and BIF parsing):
+
+- Server images first (Plex BIF, Jellyfin trickplay).
+- Otherwise a single background mpv per media item using the software render API, keyframe-only
+  seeks, optional hardware decode, and RGBA frames returned in memory.
+- Cancellable, shared by scrub thumbnails and hover previews, cached by content hash.
+
+As built (`satra_player::Thumbnailer`): requests are cached by content key, size and a 1-second
+time bucket in an LRU of 256 frames. `scrub` supersedes every queued request, so dragging across
+the bar renders only the latest position. Each render seeks `absolute+keyframes`, waits for
+playback to restart, and then waits for mpv to report a new frame before reading pixels, so a
+stale frame is never returned. Server images plug in through the `ThumbnailSource` trait.
+
+### 2.12.7 External players
+
+mpv and IINA through their JSON IPC socket with progress tracking (as Seanime does), VLC through
+its HTTP interface, MPC-HC through its web interface, and any other player through a URL template.
+Progress from external players feeds the same threshold and tracker logic.
+
+As built (`satra_player::external`): `launch` spawns the player and blocks for up to 10 seconds
+while it connects to the IPC socket (created under `XDG_RUNTIME_DIR`), so callers run it off the
+UI thread. The local HTTP probes for VLC and MPC-HC identify themselves only as `Satra/<version>`.
+URL templates accept `{url}`, `{title}` and `{start}`. `ExternalProgress::past_sync_threshold`
+marks an item watched at 70 %.
+
+### 2.12.8 Tests
+
+The Windows property contract test becomes a cross-platform contract suite every presenter must
+pass. `mpv_player_common_test.cpp`, the Linux lifecycle tests, `DecoderHoldTest.kt` and
+`MpvOperationQueueTest.kt` port as Rust tests. A headless mpv (`vo=null`) runs the session state
+machine in CI against sample media.
+
+As built: the suite is the public module `satra_player::contract`. A presenter implements
+`ContractHarness` (a name, a startup profile, and an `attach` step) and runs the same cases
+through `run_suite`. `HeadlessHarness` runs them in `cargo test -p satra-player`, one test per
+case. Sample media is never committed: `generate_clips` builds it with `ffmpeg` into the cargo
+target directory at test time (a chaptered clip with two audio languages and a subtitle, and a
+colour-segment clip for the thumbnailer), so `ffmpeg` is a test dependency.

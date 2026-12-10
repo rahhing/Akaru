@@ -1,0 +1,28 @@
+id = "seanime.hentaisaturn"
+name = "HentaiSaturn"
+version = "1.1.1"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["it"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "graphql.anilist.co",
+    "play.hentaisaturn.tv",
+    "www.hentaisaturn.tv"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "hentaisaturn"
+version = "1.1.1"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/hentaisaturn/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/hentaisaturn/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "2ebbffabb45f38c70a35478cd56846ceb49fdd08ddd43befb0031b5ba73b57ff"

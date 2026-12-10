@@ -1,0 +1,186 @@
+mod auth;
+mod browse;
+mod events;
+mod images;
+mod lookup;
+mod playback;
+mod report;
+mod subtitles;
+mod transcode;
+
+use async_trait::async_trait;
+pub use auth::{
+    PlexAuth, PlexEndpoint, PlexPin, PlexPinStatus, PlexResource, connection_candidates,
+};
+use satra_servers::{
+    Browse, ClientIdentity, Endpoint, ExternalIds, FetchResponse, Health, Hubs, IdentityProtocol,
+    LibraryEvents, PlaybackInit, PlaybackReport, Search, ServerConnection, ServerError, ServerHttp,
+    ServerIdentity, ServerProfile, ServerResult, Source, Token, VerifiedEndpoint, WatchState,
+    scalar,
+};
+use satra_types::{ServerBackend, ServerId};
+use serde_json::Value;
+use url::Url;
+
+const IDENTITY: IdentityProtocol = IdentityProtocol {
+    path: "/identity",
+    decode: decode_identity,
+};
+
+pub struct PlexClient {
+    connection: ServerConnection,
+    profile: ServerProfile,
+}
+
+impl PlexClient {
+    pub async fn connect(
+        http: ServerHttp,
+        identity: ClientIdentity,
+        server: ServerId,
+        endpoints: Vec<Endpoint>,
+        token: Token,
+    ) -> ServerResult<Self> {
+        let mut last_error = ServerError::NoEndpoint;
+
+        for endpoint in &endpoints {
+            match http
+                .verify(endpoint, IDENTITY.path, IDENTITY.decode, |found| {
+                    found.id == server
+                })
+                .await
+            {
+                Ok((active, found)) => {
+                    return Ok(Self::new(http, identity, active, endpoints, found, &token));
+                }
+                Err(error) => last_error = error,
+            }
+        }
+
+        Err(last_error)
+    }
+
+    fn new(
+        http: ServerHttp,
+        client: ClientIdentity,
+        active: VerifiedEndpoint,
+        endpoints: Vec<Endpoint>,
+        identity: ServerIdentity,
+        token: &Token,
+    ) -> Self {
+        let profile = ServerProfile::new(ServerBackend::Plex, identity.version.clone());
+
+        Self {
+            connection: ServerConnection::new(
+                http,
+                active,
+                endpoints,
+                identity,
+                IDENTITY,
+                headers(&client, Some(token)),
+            ),
+            profile,
+        }
+    }
+
+    pub fn endpoint(&self) -> Url {
+        self.connection.endpoint()
+    }
+
+    pub fn candidates(&self) -> Vec<Endpoint> {
+        self.connection.candidates()
+    }
+
+    pub fn stream_headers(&self, url: &Url) -> ServerResult<Vec<(String, String)>> {
+        self.connection.stream_headers(url)
+    }
+}
+
+#[async_trait]
+impl Source for PlexClient {
+    async fn check_health(&self) -> Option<Health> {
+        Some(self.connection.check_health("/").await)
+    }
+    fn profile(&self) -> &ServerProfile {
+        &self.profile
+    }
+    fn endpoint(&self) -> Option<Url> {
+        Some(self.endpoint())
+    }
+    fn stream_headers(&self, url: &Url) -> ServerResult<Vec<(String, String)>> {
+        self.connection.stream_headers(url)
+    }
+    async fn fetch_artwork(
+        &self,
+        path: &str,
+        width: u32,
+        height: u32,
+        cover: bool,
+    ) -> ServerResult<FetchResponse> {
+        self.fetch_thumbnail(path, Some(width), Some(height), cover)
+            .await
+    }
+    fn browse(&self) -> Option<&dyn Browse> {
+        Some(self)
+    }
+    fn search(&self) -> Option<&dyn Search> {
+        Some(self)
+    }
+    fn hubs(&self) -> Option<&dyn Hubs> {
+        Some(self)
+    }
+    fn watch_state(&self) -> Option<&dyn WatchState> {
+        Some(self)
+    }
+    fn playback_init(&self) -> Option<&dyn PlaybackInit> {
+        Some(self)
+    }
+    fn playback_report(&self) -> Option<&dyn PlaybackReport> {
+        Some(self)
+    }
+    fn external_ids(&self) -> Option<&dyn ExternalIds> {
+        Some(self)
+    }
+    fn library_events(&self) -> Option<&dyn LibraryEvents> {
+        Some(self)
+    }
+}
+
+fn headers(client: &ClientIdentity, token: Option<&Token>) -> Vec<(String, String)> {
+    let mut headers = vec![
+        ("X-Plex-Product".to_owned(), "Satra".to_owned()),
+        (
+            "X-Plex-Version".to_owned(),
+            env!("CARGO_PKG_VERSION").to_owned(),
+        ),
+        (
+            "X-Plex-Client-Identifier".to_owned(),
+            client.installation_id(),
+        ),
+    ];
+
+    if let Some(token) = token {
+        headers.push(("X-Plex-Token".to_owned(), token.reveal().to_owned()));
+    }
+
+    headers
+}
+
+fn decode_identity(value: &Value) -> ServerResult<ServerIdentity> {
+    let container = container(value);
+    let id = scalar(&container["machineIdentifier"]).ok_or(ServerError::MissingIdentity)?;
+
+    Ok(ServerIdentity {
+        id: ServerId::new(id),
+        name: scalar(&container["friendlyName"]),
+        version: scalar(&container["version"]),
+        backend: Some(ServerBackend::Plex),
+    })
+}
+
+fn container(value: &Value) -> &Value {
+    &value["MediaContainer"]
+}
+
+fn rows(value: &Value) -> &[Value] {
+    value.as_array().map(Vec::as_slice).unwrap_or_default()
+}

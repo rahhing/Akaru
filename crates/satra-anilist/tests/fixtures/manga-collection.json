@@ -1,0 +1,51 @@
+{
+  "data": {
+    "MediaListCollection": {
+      "hasNextChunk": false,
+      "lists": [
+        {
+          "name": "Reading",
+          "isCustomList": false,
+          "entries": [
+            {
+              "id": 102,
+              "mediaId": 87395,
+              "userId": 41,
+              "status": "CURRENT",
+              "score": 80,
+              "progress": 42,
+              "progressVolumes": 6,
+              "repeat": 0,
+              "customLists": [
+                "Reading Room"
+              ],
+              "updatedAt": 10,
+              "media": {
+                "id": 87395,
+                "type": "MANGA",
+                "title": {
+                  "romaji": "Fixture Manga",
+                  "english": null,
+                  "native": null,
+                  "userPreferred": "Fixture Manga"
+                },
+                "coverImage": null,
+                "episodes": null,
+                "chapters": 55,
+                "volumes": 8
+              },
+              "priority": null,
+              "private": null,
+              "notes": null,
+              "hiddenFromStatusLists": null,
+              "advancedScores": null,
+              "startedAt": null,
+              "completedAt": null,
+              "createdAt": null
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,80 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/satra-anilist",
+    "crates/satra-app",
+    "crates/satra-core",
+    "crates/satra-debrid",
+    "crates/satra-export",
+    "crates/satra-ext-runtime",
+    "crates/satra-ext-seanime",
+    "crates/satra-ffi",
+    "crates/satra-focus",
+    "crates/satra-html",
+    "crates/satra-ids",
+    "crates/satra-images",
+    "crates/satra-library",
+    "crates/satra-market",
+    "crates/satra-mediabrowser",
+    "crates/satra-metadata",
+    "crates/satra-net",
+    "crates/satra-parse",
+    "crates/satra-player",
+    "crates/satra-plex",
+    "crates/satra-present",
+    "crates/satra-secrets",
+    "crates/satra-servers",
+    "crates/satra-slint",
+    "crates/satra-store",
+    "crates/satra-theme",
+    "crates/satra-torrent",
+    "crates/satra-torrent/sha1-wrapper",
+    "crates/satra-trackers",
+    "crates/satra-types",
+    "tools/satra-ext",
+    "tools/satra-i18n",
+    "tools/satra-ids-build",
+    "tools/satra-market-translate",
+    "tools/satra-player-spike"
+]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+version = "3.0.0-dev.1"
+
+[workspace.dependencies]
+satra-app.path = "crates/satra-app"
+satra-core.path = "crates/satra-core"
+satra-debrid.path = "crates/satra-debrid"
+satra-ext-runtime.path = "crates/satra-ext-runtime"
+satra-ext-seanime.path = "crates/satra-ext-seanime"
+satra-focus.path = "crates/satra-focus"
+satra-html.path = "crates/satra-html"
+satra-ids.path = "crates/satra-ids"
+satra-images.path = "crates/satra-images"
+satra-library.path = "crates/satra-library"
+satra-market.path = "crates/satra-market"
+satra-metadata.path = "crates/satra-metadata"
+satra-net.path = "crates/satra-net"
+satra-parse.path = "crates/satra-parse"
+satra-player.path = "crates/satra-player"
+satra-secrets.path = "crates/satra-secrets"
+satra-servers.path = "crates/satra-servers"
+satra-store.path = "crates/satra-store"
+satra-trackers.path = "crates/satra-trackers"
+satra-types.path = "crates/satra-types"
+
+parking_lot = { version = "0.13.0", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tracing = "0.1.44"
+
+[patch.crates-io]
+librqbit-sha1-wrapper.path = "crates/satra-torrent/sha1-wrapper"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

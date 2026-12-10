@@ -1,0 +1,91 @@
+{
+  "data": {
+    "MediaListCollection": {
+      "hasNextChunk": false,
+      "lists": [
+        {
+          "name": "Watching",
+          "isCustomList": false,
+          "entries": [
+            {
+              "id": 101,
+              "mediaId": 1,
+              "userId": 41,
+              "status": "CURRENT",
+              "score": 74,
+              "progress": 5,
+              "progressVolumes": 0,
+              "repeat": 1,
+              "priority": 2,
+              "private": true,
+              "notes": "fixture note",
+              "hiddenFromStatusLists": true,
+              "customLists": [
+                "Seasonal"
+              ],
+              "advancedScores": {
+                "Story": 82,
+                "Visuals": 67
+              },
+              "startedAt": {
+                "year": 2025,
+                "month": 2,
+                "day": 7
+              },
+              "completedAt": null,
+              "updatedAt": 10,
+              "createdAt": 1,
+              "media": {
+                "id": 1,
+                "type": "ANIME",
+                "title": {
+                  "romaji": "Fixture Anime",
+                  "english": null,
+                  "native": null,
+                  "userPreferred": "Fixture Anime"
+                },
+                "coverImage": null,
+                "episodes": 26,
+                "chapters": null,
+                "volumes": null,
+                "relations": {
+                  "edges": []
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Favorites",
+          "isCustomList": true,
+          "entries": [
+            {
+              "id": 101,
+              "mediaId": 1,
+              "userId": 41,
+              "status": "CURRENT",
+              "progress": 4,
+              "customLists": {
+                "Favorites": true,
+                "Hidden": false
+              },
+              "updatedAt": 9,
+              "score": null,
+              "progressVolumes": null,
+              "repeat": null,
+              "priority": null,
+              "private": null,
+              "notes": null,
+              "hiddenFromStatusLists": null,
+              "advancedScores": null,
+              "startedAt": null,
+              "completedAt": null,
+              "createdAt": null,
+              "media": null
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

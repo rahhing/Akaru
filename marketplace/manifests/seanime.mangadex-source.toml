@@ -1,0 +1,28 @@
+id = "seanime.mangadex-source"
+name = "MangaDex"
+version = "1.0.1"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["jabifx"]
+
+[permissions.network]
+domains = [
+    "api.mangadex.org",
+    "mangadex.org",
+    "uploads.mangadex.org"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangadex-source"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/dot-fx/seanime-extensions/master/src/MangaDexSource/manifest.json"
+payload = "https://raw.githubusercontent.com/dot-fx/seanime-extensions/master/src/MangaDexSource/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "bdad53639e88d5ca370327ba4e56d871cb7aa1ce0afe5d11662e328dd4106655"

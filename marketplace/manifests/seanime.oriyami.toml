@@ -1,0 +1,27 @@
+id = "seanime.oriyami"
+name = "OriYami"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = [
+    "api.oriyami.com",
+    "oriyami.com"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "oriyami"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/manga/oriyami/manifest.json"
+payload = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/manga/oriyami/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "fad97acd25406b08ed4cb3a9eddb3cd295647c151997bc2122d3d5dd65c7d424"

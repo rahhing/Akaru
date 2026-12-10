@@ -1,0 +1,246 @@
+{
+  "formatVersion": 1,
+  "sourceSchema": 25,
+  "data": {
+    "profiles": [
+      {
+        "id": "fixture-local",
+        "displayName": "Local",
+        "createdAt": 1715000000000,
+        "config": {
+          "kind": "local",
+          "hasLocalPin": true
+        }
+      },
+      {
+        "id": "fixture-home",
+        "displayName": "Home",
+        "createdAt": 1715000000000,
+        "config": {
+          "kind": "plex_home",
+          "parentConnectionId": "fixture-plex",
+          "plexHomeUserUuid": "home-user-uuid",
+          "restricted": true
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "fixture-plex",
+        "displayName": "Plex",
+        "createdAt": 1715000000000,
+        "config": {
+          "kind": "plex",
+          "accountLabel": "Plex",
+          "servers": [
+            {
+              "machineIdentifier": "plex-fixture",
+              "name": "Library",
+              "baseUrls": [
+                "https://plex.example.test:32400"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "server-fixture",
+        "displayName": "Jellyfin",
+        "createdAt": 1715000000000,
+        "config": {
+          "kind": "jellyfin",
+          "baseUrl": "https://media.example.test/jellyfin",
+          "baseUrls": [
+            "http://192.0.2.10:8096"
+          ],
+          "serverName": "Library",
+          "serverMachineId": "server-fixture",
+          "userId": "remote-user-fixture",
+          "userName": "Local"
+        }
+      }
+    ],
+    "profileConnections": [
+      {
+        "profileId": "fixture-local",
+        "connectionId": "server-fixture",
+        "userIdentifier": "remote-user-fixture",
+        "isDefault": true
+      }
+    ],
+    "settings": [
+      {
+        "key": "enable_hdr",
+        "value": {
+          "type": "bool",
+          "value": true
+        }
+      },
+      {
+        "key": "desktop_ui_scale",
+        "value": {
+          "type": "double",
+          "value": 1.25
+        }
+      },
+      {
+        "key": "max_volume",
+        "value": {
+          "type": "int",
+          "value": 150
+        }
+      },
+      {
+        "key": "tracker_library_filter_ids_anilist",
+        "value": {
+          "type": "stringList",
+          "value": [
+            "server-fixture:library-1"
+          ]
+        }
+      },
+      {
+        "profileId": "fixture-local",
+        "key": "library_sort_server-fixture:library-1",
+        "value": {
+          "type": "string",
+          "value": "title"
+        }
+      }
+    ],
+    "hiddenLibraries": [
+      {
+        "profileId": "fixture-local",
+        "libraryGlobalKey": "plex-fixture:3"
+      }
+    ],
+    "scopedPlayerPreferences": [
+      {
+        "scopeKey": "title:server-fixture:4",
+        "updatedAt": 1715000000000,
+        "value": {
+          "property": "playback_speed",
+          "value": 1.25
+        }
+      }
+    ],
+    "localPlayHistory": [
+      {
+        "globalKey": "server-fixture:80",
+        "playedAt": 1715000000000
+      }
+    ],
+    "offlineProgressQueue": [
+      {
+        "id": 8,
+        "profileId": "fixture-local",
+        "serverId": "server-fixture",
+        "clientScopeId": "server-fixture:user",
+        "ratingKey": "80",
+        "globalKey": "server-fixture:80",
+        "actionType": "progress",
+        "viewOffset": 1500,
+        "duration": 72000,
+        "createdAt": 1715000000000,
+        "updatedAt": 1715000000500
+      }
+    ],
+    "trackerWriteQueues": [
+      {
+        "profileId": "fixture-local",
+        "items": [
+          {
+            "service": "anilist",
+            "watched": true,
+            "ctx": {
+              "external": {
+                "tvdb": 1001
+              },
+              "anime": {
+                "anilist": 101
+              },
+              "isMovie": false,
+              "ratingKey": "80",
+              "libraryGlobalKey": "server-fixture:library-1",
+              "season": 1,
+              "episodeNumber": 1,
+              "animeProgress": 1
+            },
+            "coalesceKey": "anilist:101",
+            "progressClaim": 1,
+            "watchedAtIso": "2024-05-06T12:00:00Z",
+            "attempts": 1
+          }
+        ]
+      }
+    ],
+    "syncRules": [
+      {
+        "id": 12,
+        "profileId": "fixture-local",
+        "serverId": "server-fixture",
+        "ratingKey": "4",
+        "globalKey": "fixture-local|server-fixture:4",
+        "targetType": "show",
+        "episodeCount": 3,
+        "enabled": true,
+        "createdAt": 1715000000000,
+        "downloadLinksInitialized": true
+      }
+    ],
+    "syncRuleDownloads": [
+      {
+        "syncRuleId": 12,
+        "profileId": "fixture-local",
+        "downloadGlobalKey": "server-fixture:80"
+      }
+    ],
+    "downloads": [
+      {
+        "id": 14,
+        "serverId": "server-fixture",
+        "clientScopeId": "server-fixture:user",
+        "ratingKey": "80",
+        "globalKey": "server-fixture:80",
+        "type": "episode",
+        "parentRatingKey": "8",
+        "grandparentRatingKey": "4",
+        "status": 3,
+        "progress": 100,
+        "totalBytes": 2048,
+        "downloadedBytes": 2048,
+        "videoFilePath": "TV Shows/Fixture/Fixture S01E01 [e0e57311].mp4",
+        "additionalPartPaths": [
+          "TV Shows/Fixture/Fixture S01E01 Part 2 [e0e57311].mp4",
+          null
+        ],
+        "md5Tag": "e0e57311",
+        "downloadedAt": 1715000000000,
+        "mediaIndex": 1,
+        "mediaSourceId": "source-1",
+        "libraryId": "library-1",
+        "libraryTitle": "TV Shows"
+      }
+    ],
+    "downloadOwners": [
+      {
+        "profileId": "fixture-local",
+        "globalKey": "server-fixture:80",
+        "backend": "jellyfin",
+        "clientScopeId": "server-fixture:user",
+        "createdAt": 1715000000000
+      }
+    ],
+    "theme": {
+      "mode": "custom",
+      "customPalette": {
+        "bg": "#FF000000",
+        "surface": "#FF111111",
+        "outline": "#AA121212",
+        "text": "#FFFFFFFF",
+        "textMuted": "#FFCCCCCC",
+        "accent": "#FF638BFF"
+      }
+    }
+  }
+}

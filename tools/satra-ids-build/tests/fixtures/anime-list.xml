@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<anime-list>
+  <anime anidbid="11" tvdbid="1001" defaulttvdbseason="2" tmdbtv="2001" tmdbseason="2">
+    <mapping-list>
+      <mapping anidbseason="0" tvdbseason="0">;1-2+3;</mapping>
+    </mapping-list>
+  </anime>
+  <anime anidbid="12" tvdbid="1001" defaulttvdbseason="a" tmdbtv="2001" tmdbseason="2" tmdboffset="12">
+    <mapping-list>
+      <mapping anidbseason="1" tvdbseason="2" tmdbseason="2" start="1" end="12" offset="12"/>
+    </mapping-list>
+  </anime>
+</anime-list>

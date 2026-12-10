@@ -1,0 +1,28 @@
+id = "seanime.megavid"
+name = "Megavid"
+version = "1.0.0"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Pal"]
+homepage = "https://megavid.buzz/"
+
+[permissions.network]
+domains = [
+    "graphql.anilist.co",
+    "megavid.buzz"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "megavid"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/megavid/manifest.json"
+payload = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/megavid/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "daceb1ac4aa84082585782bf2c7a9b8c916632067a09fcf8e2d3c5755328d31d"

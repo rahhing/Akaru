@@ -1,0 +1,24 @@
+id = "seanime.mynimeku"
+name = "MyNimeKu"
+version = "1.4.1"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["id"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["www.mynimeku.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mynimeku"
+version = "1.4.1"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/mynimeku/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/mynimeku/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "20765732a4b128a0aaab888c58cdca5889cdd3916666294d00dd2001f5633357"

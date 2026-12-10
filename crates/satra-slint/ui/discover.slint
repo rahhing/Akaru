@@ -1,0 +1,196 @@
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Episode, Poster, Slide } from "data.slint";
+import { FocusState, HoverCard, Ids, Tip } from "state.slint";
+import { SectionHeader } from "components/basics.slint";
+import { DiscoverHero } from "components/hero.slint";
+import { EpisodeRail } from "components/episode.slint";
+import { PosterRail } from "components/poster.slint";
+import { GenreChips, Segmented } from "components/tabs.slint";
+import { TopBar } from "components/top-bar.slint";
+
+export component DiscoverPage inherits Rectangle {
+    in property <[Slide]> slides;
+    in property <[string]> menu;
+    in property <int> menu-current;
+    in property <bool> maximized;
+    in property <bool> window-buttons;
+    in property <[string]> tabs;
+    in property <[string]> genres;
+    in property <[Poster]> trending;
+    in property <[Episode]> aired;
+    in property <string> status;
+    in-out property <int> slide-index;
+    in-out property <int> tab;
+    in-out property <int> genre;
+    callback menu-navigate(int);
+    callback drag();
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    callback tab-selected(int);
+    callback genre-selected(int);
+    callback open-title(int);
+    callback preview(int);
+    callback scrolled(int, length);
+
+    property <length> content-x: Tokens.rail-width;
+    property <length> column-x: root.content-x + Tokens.page-padding-wide;
+    property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
+    property <int> content-row: FocusState.row-in(Ids.content);
+    property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+
+    function reveal(target-top: length, target-height: length) {
+        let top = target-top - 96px;
+        let bottom = target-top + target-height + 32px;
+        if top < -page.content-y {
+            page.content-y = -max(0px, top);
+        } else if bottom > -page.content-y + page.height {
+            page.content-y = max(page.height - page.content-height, page.height - bottom);
+        }
+    }
+
+    changed content-row => {
+        if self.content-row == Ids.tabs-row {
+            page.content-y = 0px;
+        } else if self.content-row == Ids.chips-row || self.content-row == Ids.trending-row {
+            self.reveal(trending.y + column.y, trending.height);
+        } else if self.content-row == Ids.aired-row {
+            self.reveal(aired.y + column.y, aired.height);
+        }
+    }
+
+    changed top-focused => {
+        if self.top-focused {
+            page.content-y = 0px;
+        }
+    }
+
+    page := Flickable {
+        content-width: root.width;
+        content-height: column.y + column.preferred-height + Tokens.section-gap-wide;
+
+        changed content-y => {
+            HoverCard.open = false;
+            Tip.open = false;
+        }
+
+        DiscoverHero {
+            x: 0;
+            y: 0;
+            width: root.width;
+            content-x: root.content-x;
+            slides: root.slides;
+            index <=> root.slide-index;
+            open(id) => {
+                root.open-title(id);
+            }
+            preview(id) => {
+                root.preview(id);
+            }
+        }
+
+        TopBar {
+            x: root.content-x;
+            y: 0;
+            width: root.width - root.content-x;
+            menu: root.menu;
+            current: root.menu-current;
+            maximized: root.maximized;
+            window-buttons: root.window-buttons;
+            navigate(index) => {
+                root.menu-navigate(index);
+            }
+            drag => {
+                root.drag();
+            }
+            minimize => {
+                root.minimize();
+            }
+            toggle-maximize => {
+                root.toggle-maximize();
+            }
+            close => {
+                root.close();
+            }
+        }
+
+        column := VerticalLayout {
+            x: root.column-x;
+            y: Tokens.hero-container-height + Tokens.page-padding-wide + 16px;
+            width: root.column-width;
+            spacing: Tokens.section-gap;
+            alignment: start;
+
+            trending := VerticalLayout {
+                spacing: 8px;
+
+                SectionHeader {
+                    text: "Trending Right Now";
+                }
+
+                GenreChips {
+                    genres: root.genres;
+                    current <=> root.genre;
+                    section-id: Ids.content;
+                    row-id: Ids.chips-row;
+                    selected(index) => {
+                        root.genre-selected(index);
+                    }
+                }
+
+                PosterRail {
+                    posters: root.trending;
+                    section-id: Ids.content;
+                    row-id: Ids.trending-row;
+                    open(id) => {
+                        root.open-title(id);
+                    }
+                    scrolled(row, offset) => {
+                        root.scrolled(row, offset);
+                    }
+                }
+            }
+
+            aired := VerticalLayout {
+                spacing: 8px;
+
+                SectionHeader {
+                    text: "Aired Recently";
+                }
+
+                EpisodeRail {
+                    episodes: root.aired;
+                    section-id: Ids.content;
+                    row-id: Ids.aired-row;
+                    per-view: root.width >= 2000px ? 4 : root.width >= 1536px ? 3 : 2;
+                    open(id) => {
+                        root.open-title(id);
+                    }
+                    scrolled(row, offset) => {
+                        root.scrolled(row, offset);
+                    }
+                }
+            }
+
+            if root.status != "": Text {
+                text: root.status;
+                color: Theme.muted;
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
+            }
+        }
+
+        Segmented {
+            x: root.content-x + (root.width - root.content-x - self.width) / 2;
+            y: Tokens.hero-container-height - Tokens.segment-overlap + 16px;
+            items: root.tabs;
+            current <=> root.tab;
+            section-id: Ids.content;
+            row-id: Ids.tabs-row;
+            selected(index) => {
+                root.tab-selected(index);
+            }
+        }
+    }
+}

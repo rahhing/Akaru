@@ -1,0 +1,24 @@
+id = "seanime.kuramanga"
+name = "KuraManga"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["kuramanga.com"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "kuramanga"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/kuramanga/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/manga/kuramanga/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "475241cd0980f4749a28cf26f9b3ee795e8d6783768bc1fc95a97593652414c2"

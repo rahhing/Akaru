@@ -1,0 +1,129 @@
+id = "seanime.torrentiov2"
+name = "Torrentio V2"
+version = "2.3.2"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["aor-rex"]
+
+[permissions.network]
+domains = [
+    "api.themoviedb.org",
+    "arm.haglund.dev",
+    "query.wikidata.org",
+    "relations.yuna.moe",
+    "torrentio.strem.fun"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "torrentioSort"
+label = "Sorting"
+type = "select"
+default = "quality"
+
+[[config.options]]
+value = "quality"
+label = "By quality then seeders"
+
+[[config.options]]
+value = "qualitysize"
+label = "By quality then size"
+
+[[config.options]]
+value = "seeders"
+label = "By seeders"
+
+[[config.options]]
+value = "size"
+label = "By size"
+
+[[config]]
+key = "torrentioLimit"
+label = "Max Results per Quality (1-999, empty = all results)"
+type = "text"
+
+[[config]]
+key = "torrentioLanguage"
+label = "Priority Language (comma separated, e.g. japanese, russian, latino)"
+type = "text"
+
+[[config]]
+key = "torrentioQualityfilter"
+label = "Exclude Resolutions (comma separated:4k,1080p,720p,480p,other,scr,cam,unknown)"
+type = "text"
+
+[[config]]
+key = "torrentioSizefilter"
+label = "Video Size Limit (e.g. 2GB, 500MB; comma = movies,series)"
+type = "text"
+
+[[config]]
+key = "torrentioProviders"
+label = "Providers (comma separated, empty = all, e.g. 1337x, nyaasi, thepiratebay)"
+type = "text"
+
+[[config]]
+key = "torrentioTmdbApiKey"
+label = "TMDB API Key (optional; overrides the built-in key used for title-based IMDb fallback)"
+type = "text"
+
+[[config]]
+key = "torrentioDebrid"
+label = "Debrid Provider"
+type = "select"
+default = "none"
+
+[[config.options]]
+value = "none"
+label = "None"
+
+[[config.options]]
+value = "realdebrid"
+label = "RealDebrid"
+
+[[config.options]]
+value = "premiumize"
+label = "Premiumize"
+
+[[config.options]]
+value = "alldebrid"
+label = "AllDebrid"
+
+[[config.options]]
+value = "debridlink"
+label = "DebridLink"
+
+[[config.options]]
+value = "easydebrid"
+label = "EasyDebrid"
+
+[[config.options]]
+value = "offcloud"
+label = "OffCloud"
+
+[[config.options]]
+value = "torbox"
+label = "TorBox"
+
+[[config.options]]
+value = "putio"
+label = "Putio"
+
+[[config]]
+key = "torrentioDebridKey"
+label = "Debrid API Key (putio: clientId@token)"
+type = "text"
+
+[compat.seanime]
+id = "torrentiov2"
+version = "2.3.2"
+manifest = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/Torrentio/manifest.json"
+payload = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/Torrentio/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "0f4648fe7fc13537d31f5b770ef868ae7c15c8ce11c3f029abf823a6bf58e130"

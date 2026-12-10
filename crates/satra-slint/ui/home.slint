@@ -1,0 +1,391 @@
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Episode, HomeRail, MenuRow } from "data.slint";
+import { FocusState, HoverCard, Ids, Tip } from "state.slint";
+import { SectionHeader } from "components/basics.slint";
+import { Button } from "components/buttons.slint";
+import { HomeBanner } from "components/banner.slint";
+import { EpisodeRail } from "components/episode.slint";
+import { PosterRail } from "components/poster.slint";
+import { TopBar } from "components/top-bar.slint";
+
+export global PageMetrics {
+    public pure function episodes-per-view(width: length) -> int {
+        return width >= 2000px ? 4 : width >= 1536px ? 3 : 2;
+    }
+}
+
+component RevealedRow inherits Rectangle {
+    in property <bool> current;
+    callback reveal(length, length);
+
+    changed current => {
+        if self.current {
+            self.reveal(self.y, self.height);
+        }
+    }
+}
+
+component HomeControlRow inherits Rectangle {
+    in property <string> label;
+
+    height: 46px;
+    border-radius: Tokens.radius;
+    background: Theme.subtle;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 6px;
+
+        Text {
+            text: root.label;
+            color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        @children
+    }
+}
+
+export component HomePage inherits Rectangle {
+    in property <[string]> menu;
+    in property <int> menu-current;
+    in property <bool> maximized;
+    in property <bool> window-buttons;
+    in property <image> banner;
+    in property <[Episode]> continue-watching;
+    in property <[HomeRail]> rails;
+    in property <[Episode]> aired;
+    in property <string> status;
+    in property <int> panel;
+    in property <bool> panel-busy;
+    in property <[MenuRow]> layout-rows;
+    in property <[MenuRow]> panel-rows;
+    in property <string> panel-status;
+    in property <string> playlist-title;
+    in-out property <length> scroll;
+    callback open-panel(int);
+    callback edit-layout(int, int);
+    callback panel-action(int, int);
+    callback menu-navigate(int);
+    callback drag();
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    callback open-title(int);
+    callback open-episode(int);
+    callback scrolled(int, length);
+
+    property <length> column-x: Tokens.rail-width + Tokens.page-padding-wide;
+    property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
+    property <int> content-row: FocusState.row-in(Ids.home);
+    property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+
+    function reveal(target-top: length, target-height: length) {
+        let top = column.y + target-top - 96px;
+        let bottom = column.y + target-top + target-height + 32px;
+        if top < -page.content-y {
+            page.content-y = -max(0px, top);
+        } else if bottom > -page.content-y + page.height {
+            page.content-y = max(page.height - page.content-height, page.height - bottom);
+        }
+    }
+
+    changed top-focused => {
+        if self.top-focused {
+            page.content-y = 0px;
+        }
+    }
+
+    HomeBanner {
+        x: 0;
+        y: 0;
+        width: root.width;
+        source: root.banner;
+        scroll: -page.content-y;
+    }
+
+    page := Flickable {
+        content-y <=> root.scroll;
+        content-width: root.width;
+        content-height: column.y + column.preferred-height + Tokens.section-gap-wide;
+
+        changed content-y => {
+            HoverCard.open = false;
+            Tip.open = false;
+        }
+
+        TopBar {
+            x: Tokens.rail-width;
+            y: 0;
+            width: root.width - Tokens.rail-width;
+            menu: root.menu;
+            current: root.menu-current;
+            maximized: root.maximized;
+            window-buttons: root.window-buttons;
+            navigate(index) => {
+                root.menu-navigate(index);
+            }
+            drag => {
+                root.drag();
+            }
+            minimize => {
+                root.minimize();
+            }
+            toggle-maximize => {
+                root.toggle-maximize();
+            }
+            close => {
+                root.close();
+            }
+        }
+
+        column := VerticalLayout {
+            x: root.column-x;
+            y: Tokens.top-bar-height + 112px;
+            width: root.column-width;
+            spacing: Tokens.section-gap;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: 6px;
+
+                SectionHeader {
+                    text: "Today";
+                    horizontal-stretch: 1;
+                }
+
+                Button {
+                    text: "Playlists";
+                    clicked => { root.open-panel(2); }
+                }
+
+                Button {
+                    text: "Queue";
+                    clicked => { root.open-panel(3); }
+                }
+
+                Button {
+                    text: "Customize";
+                    clicked => { root.open-panel(1); }
+                }
+            }
+
+            for rail in root.rails: RevealedRow {
+                current: root.content-row == rail.row && rail.kind != 2;
+                reveal(top, height) => {
+                    root.reveal(top, height);
+                }
+
+                VerticalLayout {
+                    spacing: rail.kind == 1 ? 8px : 0;
+
+                    SectionHeader {
+                        text: rail.title;
+                    }
+
+                    if rail.kind == 1 && rail.episodes.length > 0: EpisodeRail {
+                        episodes: rail.episodes;
+                        section-id: Ids.home;
+                        row-id: rail.row;
+                        per-view: PageMetrics.episodes-per-view(root.width);
+                        open(id) => { root.open-episode(id); }
+                        scrolled(row, offset) => { root.scrolled(row, offset); }
+                    }
+
+                    if rail.kind == 0 && rail.posters.length > 0: PosterRail {
+                        posters: rail.posters;
+                        section-id: Ids.home;
+                        row-id: rail.row;
+                        open(id) => { root.open-title(id); }
+                        scrolled(row, offset) => { root.scrolled(row, offset); }
+                    }
+
+                    if rail.kind == 2 || (rail.kind == 1 && rail.episodes.length == 0) || (rail.kind == 0 && rail.posters.length == 0): Text {
+                        text: rail.empty;
+                        color: Theme.muted;
+                        font-size: Tokens.text-sm;
+                    }
+                }
+            }
+
+            if root.aired.length > 0: RevealedRow {
+                current: root.content-row == Ids.home-aired-row;
+                reveal(top, height) => {
+                    root.reveal(top, height);
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+
+                    SectionHeader {
+                        text: "Aired Recently";
+                    }
+
+                    EpisodeRail {
+                        episodes: root.aired;
+                        section-id: Ids.home;
+                        row-id: Ids.home-aired-row;
+                        per-view: PageMetrics.episodes-per-view(root.width);
+                        open(id) => {
+                            root.open-episode(id);
+                        }
+                        scrolled(row, offset) => {
+                            root.scrolled(row, offset);
+                        }
+                    }
+                }
+            }
+
+            if root.status != "": Text {
+                text: root.status;
+                color: Theme.muted;
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    if root.panel != 0: Rectangle {
+        background: #000000a0;
+
+        TouchArea {
+            clicked => { root.open-panel(root.panel); }
+        }
+
+        panel := Rectangle {
+            x: (parent.width - self.width + Tokens.rail-width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(660px, root.column-width);
+            height: min(root.height - 96px, panel-body.preferred-height);
+            border-radius: Tokens.radius-lg;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.background;
+
+            TouchArea {}
+
+            panel-body := VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    SectionHeader {
+                        text: root.panel == 1 ? "Customize Today" : root.panel == 3 ? "Play queue" : root.playlist-title == "" ? "Playlists" : root.playlist-title;
+                        horizontal-stretch: 1;
+                    }
+
+                    Button {
+                        text: "Close";
+                        enabled: !root.panel-busy;
+                        clicked => { root.open-panel(root.panel); }
+                    }
+                }
+
+                if root.panel == 1: VerticalLayout {
+                    spacing: 6px;
+
+                    for row[index] in root.layout-rows: HomeControlRow {
+                        label: row.label;
+
+                        Button {
+                            text: "Move up";
+                            enabled: !root.panel-busy && index > 0;
+                            clicked => { root.edit-layout(index, -1); }
+                        }
+
+                        Button {
+                            text: "Move down";
+                            enabled: !root.panel-busy && index + 1 < root.layout-rows.length;
+                            clicked => { root.edit-layout(index, 1); }
+                        }
+
+                        Button {
+                            text: row.detail == "Shown" ? "Hide" : "Show";
+                            enabled: !root.panel-busy;
+                            clicked => { root.edit-layout(index, 0); }
+                        }
+                    }
+                }
+
+                if (root.panel == 2 && root.playlist-title != "") || root.panel == 3: HorizontalLayout {
+                    spacing: 6px;
+
+                    if root.panel == 2: Button {
+                        text: "All playlists";
+                        enabled: !root.panel-busy;
+                        clicked => { root.panel-action(-1, 0); }
+                    }
+
+                    if root.panel == 2: Button {
+                        text: "Play";
+                        enabled: !root.panel-busy && root.panel-rows.length > 0;
+                        clicked => { root.panel-action(-1, 1); }
+                    }
+
+                    Button {
+                        text: "Shuffle";
+                        enabled: !root.panel-busy && root.panel-rows.length > 1;
+                        clicked => { root.panel-action(-1, root.panel == 2 ? 2 : 3); }
+                    }
+
+                    if root.panel == 3: Button {
+                        text: "Clear";
+                        enabled: !root.panel-busy && root.panel-rows.length > 0;
+                        clicked => { root.panel-action(-1, 4); }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+                }
+
+                if root.panel != 1 && root.panel-status != "": Text {
+                    text: root.panel-status;
+                    color: Theme.muted;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                }
+
+                if root.panel != 1 && root.panel-rows.length > 0: Flickable {
+                    height: min(root.height - 300px, panel-list.preferred-height);
+                    content-height: panel-list.preferred-height;
+                    content-width: self.width;
+
+                    panel-list := VerticalLayout {
+                        spacing: 6px;
+                        width: parent.width;
+                        height: self.preferred-height;
+
+                        for row[index] in root.panel-rows: HomeControlRow {
+                            label: row.label;
+
+                            if root.panel == 2 && root.playlist-title == "": Button {
+                                text: "Open";
+                                enabled: !root.panel-busy;
+                                clicked => { root.panel-action(index, 0); }
+                            }
+
+                            if root.panel == 2 && root.playlist-title != "": Button {
+                                text: "Play next";
+                                enabled: !root.panel-busy;
+                                clicked => { root.panel-action(index, 1); }
+                            }
+
+                            if root.panel == 2 && root.playlist-title != "": Button {
+                                text: "Add to queue";
+                                enabled: !root.panel-busy;
+                                clicked => { root.panel-action(index, 2); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+}

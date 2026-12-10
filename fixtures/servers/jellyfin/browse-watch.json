@@ -1,0 +1,10 @@
+[
+  {"method":"GET","path":"/System/Info/Public","headers":{"x-emby-token":null},"response":{"Id":"jellyfin-server","ProductName":"Jellyfin Server","Version":"10.11.0"}},
+  {"method":"GET","path":"/Shows/42/Seasons","status":500},
+  {"method":"GET","path":"/Items","query":{"ParentId":"42","StartIndex":"0","Limit":"50"},"response":{"TotalRecordCount":1,"Items":[{"Id":"43","Name":"Episode","Type":"Episode"}]}},
+  {"method":"GET","path":"/Shows/99/Seasons","status":404},
+  {"method":"GET","path":"/Items","query":{"ParentId":"99"},"status":500},
+  {"method":"POST","path":"/UserPlayedItems/43","query":{"userId":"viewer"},"response":{"Played":true,"PlaybackPositionTicks":999000000}},
+  {"method":"POST","path":"/UserItems/43/UserData","body":{"PlaybackPositionTicks":0},"status":204},
+  {"method":"DELETE","path":"/UserPlayedItems/43","status":204}
+]

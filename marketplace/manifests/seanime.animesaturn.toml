@@ -1,0 +1,24 @@
+id = "seanime.animesaturn"
+name = "AnimeSaturn"
+version = "1.0.3"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["it"]
+authors = ["kRYstall9"]
+
+[permissions.network]
+domains = ["www.animesaturn.net"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animesaturn"
+version = "1.0.3"
+manifest = "https://raw.githubusercontent.com/kRYstall9/Seanime-streaming-providers/refs/heads/main/src/AnimeSaturn/manifest.json"
+payload = "https://raw.githubusercontent.com/kRYstall9/Seanime-streaming-providers/refs/heads/main/src/AnimeSaturn/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "5cef465865e9528f6df21a04b69aff099058b48e1b4072b4d26ee6e9dedf403a"

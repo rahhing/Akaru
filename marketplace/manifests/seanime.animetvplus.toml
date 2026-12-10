@@ -1,0 +1,29 @@
+id = "seanime.animetvplus"
+name = "AniTVPlus"
+version = "1.0.3"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Pal"]
+homepage = "https://animetvplus.xyz/"
+
+[permissions.network]
+domains = [
+    "animetvplus.xyz",
+    "embed.animetvplus.site",
+    "search.animetvplus.site"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animetvplus"
+version = "1.0.3"
+manifest = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/animetvplus/manifest.json"
+payload = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/animetvplus/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "134166da8618d33ded949c49622b09e0a1d5399959a1f0edeadd19013fcec185"

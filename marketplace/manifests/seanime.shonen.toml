@@ -1,0 +1,25 @@
+id = "seanime.shonen"
+name = "Shonen"
+version = "1.0.0"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Pal"]
+homepage = "https://shonen.to"
+
+[permissions.network]
+domains = ["shonen.to"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "shonen"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/shonen/manifest.json"
+payload = "https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/anime/shonen/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "fbd36f1aab77006d10993ab379335d1ebd78521370cf5085d27bd1042f116284"

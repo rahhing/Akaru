@@ -1,0 +1,771 @@
+use std::{
+    collections::HashMap,
+    ffi::{CStr, c_void},
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{self, Receiver, Sender},
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+use crate::{
+    command::{CommandPlan, LocalUpdate, MpvOp, PlayerCommand, compile},
+    completion::{Completer, Completion, completion_pair},
+    error::{MpvErrorCode, PlayerError},
+    events::{LogSeverity, PlayerEvent, PlayerListener},
+    media::{LoadMode, MediaSource},
+    mpv::{EndFileReason, MpvEvent, MpvHandle, NodeValue, PropertyValue, ProtocolStream},
+    policy::{
+        AudioOutputTransition, AudioRecoveryState, AudioReloadReason, ErrorEndFileHold,
+        HangVerdict, OperationKind, hang_verdict, next_hang_deadline,
+    },
+    profile::StartupProfile,
+    render::{GlRenderContext, GlRenderOptions, SwRenderContext},
+    snapshot::{
+        ObservedProperty, PlaybackPhase, PlayerSnapshot, SessionId, SnapshotCell, SnapshotChanges,
+        fold_property,
+    },
+    tracks::{CarriedTrack, TrackPreferences, select_tracks},
+};
+
+static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone)]
+pub struct SessionConfig {
+    pub profile: StartupProfile,
+    pub listener: Option<Arc<dyn PlayerListener>>,
+    pub track_preferences: Option<TrackPreferences>,
+    pub carried_tracks: Vec<CarriedTrack>,
+}
+
+impl SessionConfig {
+    pub fn new(profile: StartupProfile) -> Self {
+        Self {
+            profile,
+            listener: None,
+            track_preferences: None,
+            carried_tracks: Vec::new(),
+        }
+    }
+
+    pub fn with_listener(mut self, listener: Arc<dyn PlayerListener>) -> Self {
+        self.listener = Some(listener);
+        self
+    }
+
+    pub fn with_track_preferences(
+        mut self,
+        preferences: TrackPreferences,
+        carried: Vec<CarriedTrack>,
+    ) -> Self {
+        self.track_preferences = Some(preferences);
+        self.carried_tracks = carried;
+        self
+    }
+}
+
+enum RequestCommand {
+    Player(PlayerCommand),
+    RenderOutput { hdr_peak_nits: Option<u32> },
+}
+
+struct Request {
+    command: RequestCommand,
+    completer: Completer<()>,
+}
+
+pub struct PlayerSession {
+    id: SessionId,
+    core: Arc<MpvHandle>,
+    snapshot: Arc<SnapshotCell>,
+    inbox: Sender<Request>,
+    shutdown: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl PlayerSession {
+    pub fn start(config: SessionConfig) -> Result<Self, PlayerError> {
+        let id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
+        let core = Arc::new(MpvHandle::create()?);
+
+        for (name, value) in config.profile.options() {
+            core.set_option(&name, &value)?;
+        }
+        core.initialize()?;
+        core.request_log_messages(config.profile.log_level.as_mpv())?;
+        for property in ObservedProperty::ALL {
+            core.observe(property.userdata(), property.name())?;
+        }
+
+        let snapshot = Arc::new(SnapshotCell::new(PlayerSnapshot::new(id)));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (inbox, requests) = mpsc::channel();
+
+        let event_loop = EventLoop::new(
+            Arc::clone(&core),
+            Arc::clone(&snapshot),
+            requests,
+            Arc::clone(&shutdown),
+            config,
+            id,
+        );
+        let thread = thread::Builder::new()
+            .name(format!("satra-mpv-{}", id.0))
+            .spawn(move || event_loop.run())
+            .map_err(PlayerError::ThreadSpawn)?;
+
+        Ok(Self {
+            id,
+            core,
+            snapshot,
+            inbox,
+            shutdown,
+            thread: Some(thread),
+        })
+    }
+
+    pub fn open(
+        media: MediaSource,
+        config: SessionConfig,
+    ) -> Result<(Self, Completion<()>), PlayerError> {
+        let session = Self::start(config)?;
+        let loaded = session.load(media);
+        Ok((session, loaded))
+    }
+
+    pub fn id(&self) -> SessionId {
+        self.id
+    }
+
+    pub fn snapshot(&self) -> Arc<PlayerSnapshot> {
+        self.snapshot.load()
+    }
+
+    pub fn snapshots(&self) -> Arc<SnapshotCell> {
+        Arc::clone(&self.snapshot)
+    }
+
+    pub fn send(&self, command: PlayerCommand) -> Completion<()> {
+        self.request(RequestCommand::Player(command))
+    }
+
+    pub fn set_render_output(&self, hdr_peak_nits: Option<u32>) -> Completion<()> {
+        self.request(RequestCommand::RenderOutput { hdr_peak_nits })
+    }
+
+    fn request(&self, command: RequestCommand) -> Completion<()> {
+        let (completer, completion) = completion_pair();
+
+        if self.inbox.send(Request { command, completer }).is_ok() {
+            self.core.wakeup();
+        }
+        completion
+    }
+
+    pub fn load(&self, media: MediaSource) -> Completion<()> {
+        self.send(PlayerCommand::Load {
+            media,
+            mode: LoadMode::Replace,
+        })
+    }
+
+    pub fn register_stream_protocol(
+        &self,
+        scheme: &str,
+        opener: impl Fn(&str) -> io::Result<ProtocolStream> + Send + Sync + 'static,
+    ) -> Result<(), PlayerError> {
+        self.core.register_stream_protocol(scheme, opener)
+    }
+
+    pub fn render_source(&self) -> RenderSource {
+        RenderSource {
+            core: Arc::clone(&self.core),
+        }
+    }
+
+    pub fn property(&self, name: &str) -> Result<NodeValue, MpvErrorCode> {
+        self.core.get_property_node(name)
+    }
+}
+
+#[derive(Clone)]
+pub struct RenderSource {
+    core: Arc<MpvHandle>,
+}
+
+impl RenderSource {
+    pub fn create_gl(
+        &self,
+        loader: &dyn Fn(&CStr) -> *const c_void,
+        options: GlRenderOptions,
+    ) -> Result<GlRenderContext, PlayerError> {
+        GlRenderContext::create(Arc::clone(&self.core), loader, options)
+    }
+
+    pub fn create_sw(&self) -> Result<SwRenderContext, PlayerError> {
+        SwRenderContext::create(Arc::clone(&self.core))
+    }
+}
+
+impl Drop for PlayerSession {
+    fn drop(&mut self) {
+        let _ = self.core.command_async(0, &["stop".to_owned()]);
+
+        self.shutdown.store(true, Ordering::Release);
+        self.core.wakeup();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+enum GroupDone {
+    Caller(Completer<()>),
+    AudioReload(u64),
+    Internal,
+}
+
+struct Group {
+    remaining: usize,
+    failure: Option<PlayerError>,
+    done: GroupDone,
+}
+
+struct PendingOp {
+    group: u64,
+    kind: OperationKind,
+    submitted: Instant,
+    label: String,
+    tolerate_failure: bool,
+    is_property: bool,
+}
+
+struct EventLoop {
+    core: Arc<MpvHandle>,
+    cell: Arc<SnapshotCell>,
+    working: PlayerSnapshot,
+    changes: SnapshotChanges,
+    requests: Receiver<Request>,
+    shutdown: Arc<AtomicBool>,
+    listener: Option<Arc<dyn PlayerListener>>,
+    track_preferences: Option<TrackPreferences>,
+    carried_tracks: Vec<CarriedTrack>,
+    selection_pending: bool,
+    pending: HashMap<u64, PendingOp>,
+    groups: HashMap<u64, Group>,
+    next_userdata: u64,
+    next_group: u64,
+    hold: ErrorEndFileHold<PlayerEvent>,
+    audio: AudioRecoveryState,
+    condemned: bool,
+}
+
+impl EventLoop {
+    fn new(
+        core: Arc<MpvHandle>,
+        cell: Arc<SnapshotCell>,
+        requests: Receiver<Request>,
+        shutdown: Arc<AtomicBool>,
+        config: SessionConfig,
+        id: SessionId,
+    ) -> Self {
+        Self {
+            core,
+            cell,
+            working: PlayerSnapshot::new(id),
+            changes: SnapshotChanges::empty(),
+            requests,
+            shutdown,
+            listener: config.listener,
+            track_preferences: config.track_preferences,
+            carried_tracks: config.carried_tracks,
+            selection_pending: false,
+            pending: HashMap::new(),
+            groups: HashMap::new(),
+            next_userdata: 1,
+            next_group: 1,
+            hold: ErrorEndFileHold::default(),
+            audio: AudioRecoveryState::new(Instant::now()),
+            condemned: false,
+        }
+    }
+
+    fn run(mut self) {
+        loop {
+            if self.shutdown.load(Ordering::Acquire) {
+                break;
+            }
+            self.drain_requests();
+
+            let first = self.core.wait_event(self.wait_timeout());
+            let mut saw_shutdown = self.handle(first);
+
+            loop {
+                let event = self.core.wait_event(Some(Duration::ZERO));
+
+                if event == MpvEvent::None {
+                    break;
+                }
+                saw_shutdown |= self.handle(event);
+            }
+            for event in self.hold.release() {
+                self.deliver(&event);
+            }
+
+            self.apply_pending_selection();
+            self.tick(Instant::now());
+            self.publish();
+            if saw_shutdown {
+                break;
+            }
+        }
+        self.finish();
+    }
+
+    fn wait_timeout(&self) -> Option<Duration> {
+        let now = Instant::now();
+        let hang = next_hang_deadline(self.pending.values().map(|op| (op.kind, &op.submitted)));
+        let audio = self.audio.next_deadline();
+        hang.into_iter()
+            .chain(audio)
+            .min()
+            .map(|deadline| deadline.saturating_duration_since(now))
+    }
+
+    fn drain_requests(&mut self) {
+        while let Ok(Request { command, completer }) = self.requests.try_recv() {
+            if self.condemned {
+                completer.complete(Err(PlayerError::SessionCondemned { waited_ms: 0 }));
+                continue;
+            }
+
+            let plan = match command {
+                RequestCommand::Player(command) => compile(&command, &self.working),
+                RequestCommand::RenderOutput { hdr_peak_nits } => {
+                    Ok(render_output_plan(hdr_peak_nits))
+                }
+            };
+            match plan {
+                Ok(plan) => self.submit(plan, GroupDone::Caller(completer)),
+                Err(error) => completer.complete(Err(error)),
+            }
+        }
+    }
+
+    fn submit(&mut self, plan: CommandPlan, done: GroupDone) {
+        match plan.local {
+            Some(LocalUpdate::Markers(markers)) => {
+                self.working.markers = Arc::from(markers);
+                self.working.rebuild_segments();
+                self.changes
+                    .insert(SnapshotChanges::MARKERS | SnapshotChanges::CHAPTERS);
+            }
+            Some(LocalUpdate::Loading(markers)) => {
+                self.working.markers = Arc::from(markers);
+                self.working.chapters = Arc::from(Vec::new());
+                self.working.rebuild_segments();
+                self.set_phase(PlaybackPhase::Loading);
+                self.changes
+                    .insert(SnapshotChanges::MARKERS | SnapshotChanges::CHAPTERS);
+            }
+            None => {}
+        }
+
+        if plan.ops.is_empty() {
+            Self::finish_group(
+                Group {
+                    remaining: 0,
+                    failure: None,
+                    done,
+                },
+                &mut self.audio,
+            );
+            return;
+        }
+
+        let group_id = self.next_group;
+
+        self.next_group += 1;
+
+        let mut group = Group {
+            remaining: 0,
+            failure: None,
+            done,
+        };
+        let now = Instant::now();
+
+        for op in plan.ops {
+            let userdata = self.next_userdata;
+
+            self.next_userdata += 1;
+
+            let label = op.label();
+            let (result, tolerate_failure, is_property) = match &op {
+                MpvOp::Command {
+                    args,
+                    tolerate_failure,
+                } => (
+                    self.core.command_async(userdata, args),
+                    *tolerate_failure,
+                    false,
+                ),
+                MpvOp::Set { name, value } => {
+                    let result = self.core.set_property_async(userdata, name, value);
+
+                    if result.is_ok() {
+                        self.assume_written(name, value);
+                    }
+                    (result, false, true)
+                }
+            };
+            match result {
+                Ok(()) => {
+                    group.remaining += 1;
+                    self.pending.insert(
+                        userdata,
+                        PendingOp {
+                            group: group_id,
+                            kind: OperationKind::Write,
+                            submitted: now,
+                            label,
+                            tolerate_failure,
+                            is_property,
+                        },
+                    );
+                }
+                Err(code) if !tolerate_failure => {
+                    group
+                        .failure
+                        .get_or_insert_with(|| op_failure(is_property, label, code));
+                }
+                Err(_) => {}
+            }
+        }
+
+        if group.remaining == 0 {
+            Self::finish_group(group, &mut self.audio);
+        } else {
+            self.groups.insert(group_id, group);
+        }
+    }
+
+    fn assume_written(&mut self, name: &str, value: &PropertyValue) {
+        let Some(property) = ObservedProperty::from_name(name) else {
+            return;
+        };
+        let node = match value {
+            PropertyValue::Flag(flag) => NodeValue::Flag(*flag),
+            PropertyValue::Int(number) => NodeValue::Int(*number),
+            PropertyValue::Double(number) => NodeValue::Double(*number),
+            PropertyValue::String(text) => NodeValue::String(text.clone()),
+        };
+
+        let changes = fold_property(&mut self.working, property, &node);
+
+        self.changes.insert(changes);
+    }
+
+    fn finish_group(group: Group, audio: &mut AudioRecoveryState) {
+        match group.done {
+            GroupDone::Caller(completer) => completer.complete(group.failure.map_or(Ok(()), Err)),
+            GroupDone::AudioReload(generation) => {
+                audio.complete_reload(generation);
+            }
+            GroupDone::Internal => {}
+        }
+    }
+
+    fn reply(&mut self, userdata: u64, error: i32) {
+        let Some(op) = self.pending.remove(&userdata) else {
+            return;
+        };
+        let Some(group) = self.groups.get_mut(&op.group) else {
+            return;
+        };
+
+        if let Err(code) = MpvErrorCode::check(error)
+            && !op.tolerate_failure
+        {
+            group
+                .failure
+                .get_or_insert_with(|| op_failure(op.is_property, op.label, code));
+        }
+        group.remaining = group.remaining.saturating_sub(1);
+        if group.remaining == 0
+            && let Some(group) = self.groups.remove(&op.group)
+        {
+            Self::finish_group(group, &mut self.audio);
+        }
+    }
+
+    fn handle(&mut self, event: MpvEvent) -> bool {
+        if !matches!(event, MpvEvent::None) && self.hold.is_holding() && self.hold.count_dequeued()
+        {
+            for held in self.hold.release() {
+                self.deliver(&held);
+            }
+        }
+
+        match event {
+            MpvEvent::None | MpvEvent::Other => {}
+            MpvEvent::Shutdown => {
+                self.emit(PlayerEvent::Shutdown);
+                self.set_phase(PlaybackPhase::Closed);
+                return true;
+            }
+            MpvEvent::Log {
+                prefix,
+                level,
+                text,
+            } => {
+                self.emit(PlayerEvent::Log {
+                    severity: LogSeverity::from_mpv(&level),
+                    prefix,
+                    text,
+                });
+            }
+            MpvEvent::PropertyChange { userdata, value } => self.property_changed(userdata, &value),
+            MpvEvent::CommandReply {
+                userdata, error, ..
+            }
+            | MpvEvent::SetPropertyReply { userdata, error } => {
+                self.reply(userdata, error);
+            }
+            MpvEvent::GetPropertyReply {
+                userdata, error, ..
+            } => self.reply(userdata, error),
+            MpvEvent::StartFile { playlist_entry_id } => {
+                self.working.playlist_entry_id = Some(playlist_entry_id);
+                self.set_phase(PlaybackPhase::Loading);
+                self.emit(PlayerEvent::FileStarted { playlist_entry_id });
+            }
+            MpvEvent::EndFile {
+                reason,
+                error,
+                playlist_entry_id,
+            } => {
+                self.audio.set_file_loaded(false, Instant::now());
+
+                let error = MpvErrorCode::check(error).err();
+
+                match reason {
+                    EndFileReason::Error => {
+                        self.hold.begin();
+                        self.set_phase(PlaybackPhase::Failed);
+                    }
+                    EndFileReason::Eof => self.set_phase(PlaybackPhase::Ended),
+                    EndFileReason::Stop
+                    | EndFileReason::Quit
+                    | EndFileReason::Redirect
+                    | EndFileReason::Unknown(_) => {
+                        if self.working.phase != PlaybackPhase::Loading {
+                            self.set_phase(PlaybackPhase::Idle);
+                        }
+                    }
+                }
+                self.emit(PlayerEvent::EndOfFile {
+                    reason,
+                    error,
+                    playlist_entry_id,
+                });
+            }
+            MpvEvent::FileLoaded => {
+                self.audio.set_file_loaded(true, Instant::now());
+                self.set_phase(if self.working.end_reached {
+                    PlaybackPhase::Ended
+                } else {
+                    PlaybackPhase::Ready
+                });
+                self.selection_pending = self.track_preferences.is_some();
+                self.emit(PlayerEvent::FileLoaded);
+            }
+            MpvEvent::Idle => {}
+            MpvEvent::VideoReconfig => self.emit(PlayerEvent::VideoReconfigured),
+            MpvEvent::AudioReconfig => {}
+            MpvEvent::Seek => self.emit(PlayerEvent::Seeked),
+            MpvEvent::PlaybackRestart => self.emit(PlayerEvent::PlaybackRestarted),
+            MpvEvent::QueueOverflow => self.emit(PlayerEvent::EventQueueOverflowed),
+        }
+        false
+    }
+
+    fn property_changed(&mut self, userdata: u64, value: &NodeValue) {
+        let Some(property) = ObservedProperty::from_userdata(userdata) else {
+            return;
+        };
+        let changes = fold_property(&mut self.working, property, value);
+
+        self.changes.insert(changes);
+
+        let now = Instant::now();
+        match property {
+            ObservedProperty::CurrentAo => {
+                if let Some(output) = value.as_str() {
+                    match self.audio.set_current_output_null(output == "null", now) {
+                        AudioOutputTransition::FellBackToNull => {
+                            self.emit(PlayerEvent::AudioOutputFellBack)
+                        }
+                        AudioOutputTransition::Recovered => {
+                            self.emit(PlayerEvent::AudioOutputRecovered)
+                        }
+                        AudioOutputTransition::None => {}
+                    }
+                }
+            }
+            ObservedProperty::AudioDeviceList => {
+                self.audio.on_device_list_changed(now);
+            }
+            _ => {}
+        }
+    }
+
+    fn apply_pending_selection(&mut self) {
+        if !self.selection_pending || self.working.tracks.is_empty() {
+            return;
+        }
+        self.selection_pending = false;
+
+        let Some(preferences) = &self.track_preferences else {
+            return;
+        };
+        let selection = select_tracks(&self.working.tracks, preferences, &self.carried_tracks);
+        if let Ok(plan) = compile(
+            &PlayerCommand::ApplyTrackSelection(selection),
+            &self.working,
+        ) {
+            self.submit(plan, GroupDone::Internal);
+        }
+    }
+
+    fn tick(&mut self, now: Instant) {
+        if self.condemned {
+            return;
+        }
+        if let HangVerdict::Condemned { waited } = hang_verdict(
+            self.pending.values().map(|op| (op.kind, &op.submitted)),
+            now,
+        ) {
+            self.condemn(waited);
+            return;
+        }
+
+        if let Some(action) = self.audio.next_reload(now) {
+            if action.reason == AudioReloadReason::GiveUp {
+                tracing::warn!(
+                    session = self.working.session.0,
+                    "audio output recovery gave up"
+                );
+                self.emit(PlayerEvent::AudioOutputFailed);
+                return;
+            }
+            self.emit(PlayerEvent::AudioReloadIssued {
+                reason: action.reason,
+                attempt: action.attempt,
+            });
+            if let Ok(plan) = compile(&PlayerCommand::ReloadAudioOutput, &self.working) {
+                self.submit(plan, GroupDone::AudioReload(action.request_generation));
+            }
+        }
+    }
+
+    fn condemn(&mut self, waited: Duration) {
+        tracing::warn!(
+            session = self.working.session.0,
+            waited_ms = waited.as_millis(),
+            "mpv write hung; condemning the session"
+        );
+        self.condemned = true;
+
+        let waited_ms = u64::try_from(waited.as_millis()).unwrap_or(u64::MAX);
+
+        self.pending.clear();
+        for (_, group) in self.groups.drain() {
+            if let GroupDone::Caller(completer) = group.done {
+                completer.complete(Err(PlayerError::SessionCondemned { waited_ms }));
+            }
+        }
+        self.set_phase(PlaybackPhase::Condemned);
+        self.emit(PlayerEvent::Condemned { waited });
+    }
+
+    fn set_phase(&mut self, phase: PlaybackPhase) {
+        if self.working.phase != phase {
+            self.working.phase = phase;
+            self.changes.insert(SnapshotChanges::PHASE);
+        }
+    }
+
+    fn emit(&mut self, event: PlayerEvent) {
+        if self.hold.should_hold(event.is_log()) {
+            self.hold.hold(event);
+            return;
+        }
+        self.deliver(&event);
+    }
+
+    fn deliver(&self, event: &PlayerEvent) {
+        if let Some(listener) = &self.listener {
+            listener.on_event(event);
+        }
+    }
+
+    fn publish(&mut self) {
+        if self.changes.is_empty() {
+            return;
+        }
+        self.working.revision += 1;
+        self.working.changes = std::mem::take(&mut self.changes);
+        self.cell.publish(self.working.clone());
+    }
+
+    fn finish(mut self) {
+        for (_, group) in self.groups.drain() {
+            if let GroupDone::Caller(completer) = group.done {
+                completer.complete(Err(PlayerError::SessionClosed));
+            }
+        }
+        while let Ok(Request { completer, .. }) = self.requests.try_recv() {
+            completer.complete(Err(PlayerError::SessionClosed));
+        }
+        self.set_phase(PlaybackPhase::Closed);
+        self.publish();
+    }
+}
+
+fn render_output_plan(hdr_peak_nits: Option<u32>) -> CommandPlan {
+    let (primaries, transfer, tone_mapping, peak) = match hdr_peak_nits {
+        Some(peak) => ("bt.2020", "pq", "clip", peak.to_string()),
+        None => ("bt.709", "srgb", "bt.2390", "auto".into()),
+    };
+
+    let ops = [
+        ("target-colorspace-hint", "no"),
+        ("target-prim", primaries),
+        ("target-trc", transfer),
+        ("target-peak", &peak),
+        ("tone-mapping", tone_mapping),
+    ]
+    .map(|(name, value)| MpvOp::Set {
+        name: name.into(),
+        value: PropertyValue::String(value.into()),
+    });
+
+    CommandPlan {
+        ops: ops.into(),
+        local: None,
+    }
+}
+
+fn op_failure(is_property: bool, label: String, code: MpvErrorCode) -> PlayerError {
+    if is_property {
+        PlayerError::PropertyWriteFailed { name: label, code }
+    } else {
+        PlayerError::CommandFailed {
+            command: label,
+            code,
+        }
+    }
+}

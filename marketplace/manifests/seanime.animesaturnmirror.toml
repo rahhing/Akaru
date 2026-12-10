@@ -1,0 +1,24 @@
+id = "seanime.animesaturnmirror"
+name = "AnimeSaturn (Mirror)"
+version = "1.0.1"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["it"]
+authors = ["Pal"]
+
+[permissions.network]
+domains = ["animesaturn.ro"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animesaturnmirror"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/animesaturnmirror/manifest.json"
+payload = "https://raw.githubusercontent.com/Pal-droid/Seanime-Providers/main/src/anime/animesaturnmirror/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "1d3c67586821135c8307618a8c7b531a49d787794f07bd11d46e7f2fd58712f3"

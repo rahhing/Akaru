@@ -1,0 +1,43 @@
+id = "seanime.cubari"
+name = "Cubari"
+version = "1.0.2"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Jhoorodr"]
+
+[permissions.network]
+domains = [
+    "cubari.moe",
+    "gist.githubusercontent.com",
+    "raw.githubusercontent.com"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "remoteStorageUrl"
+label = "Raw JSON File URL (Optional)"
+type = "text"
+
+[[config]]
+key = "rsHref"
+label = "RemoteStorage Base URL (Optional)"
+type = "text"
+
+[[config]]
+key = "rsToken"
+label = "RemoteStorage Access Token (Optional)"
+type = "text"
+
+[compat.seanime]
+id = "cubari"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/Jhoorodre/seanime-provider/refs/heads/master/src/cubari/cubari.json"
+payload = "https://raw.githubusercontent.com/Jhoorodre/seanime-provider/refs/heads/master/src/cubari/cubari.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "5eb18b9b477720aa4ebe6e8898a631b14be7ff126a78690afdb2061d7411a97f"

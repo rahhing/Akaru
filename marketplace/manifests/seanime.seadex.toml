@@ -1,0 +1,30 @@
+id = "seanime.seadex"
+name = "SeaDex"
+version = "1.0.4"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Island"]
+
+[permissions.network]
+domains = ["releases.moe"]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "apiUrl"
+label = "API URL"
+type = "text"
+default = "https://releases.moe/api/collections/entries/records"
+
+[compat.seanime]
+id = "seadex"
+version = "1.0.4"
+manifest = "https://island.clap.ing/api/extensions/anime-torrent-providers/seadex/seadex.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "463b84f1b98818ac7725edaaa6d00393793a6f8b5292695fdd6d4bbb64c20f1b"

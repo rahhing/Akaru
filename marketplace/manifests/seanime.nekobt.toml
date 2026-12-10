@@ -1,0 +1,33 @@
+id = "seanime.nekobt"
+name = "nekoBT"
+version = "1.0.2"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["bruuhim"]
+
+[permissions.network]
+domains = [
+    "nekobt.to",
+    "raw.githubusercontent.com",
+    "tracker.nekobt.to"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "userkey"
+label = "Userkey"
+type = "text"
+
+[compat.seanime]
+id = "nekobt"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/bruuhim/bruuhim-seanime-extensions/main/src/nekobt/nekobt.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "77eeb5481273448fc461feddc13dcc7d041e929f73f3c0bcd61337d8f518b7cc"

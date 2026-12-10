@@ -1,0 +1,31 @@
+id = "seanime.aq-anizone"
+name = "AniZone"
+version = "1.1.45"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["aquaryuo"]
+homepage = "https://anizone.to"
+
+[permissions.network]
+domains = ["anizone.to"]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "baseUrl"
+label = "Site domain"
+type = "text"
+default = "https://anizone.to"
+
+[compat.seanime]
+id = "aq-anizone"
+version = "1.1.45"
+manifest = "https://raw.githubusercontent.com/aquaryuo/seanime/main/extensions/anizone/manifest.json"
+payload = "https://raw.githubusercontent.com/aquaryuo/seanime/main/extensions/anizone/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "14cce472f29828d188a9ae5cc060b1b12a3ac0b9f443a6304b8f4db345e624e5"

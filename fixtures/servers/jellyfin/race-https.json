@@ -1,0 +1,4 @@
+[
+  {"method":"GET","path":"/System/Info/Public","delay_ms":100,"headers":{"x-emby-token":null,"authorization":null},"response":{"Id":"jellyfin-server","ProductName":"Jellyfin Server","Version":"10.11.0"}},
+  {"method":"GET","path":"/Users/viewer/Views","headers":{"x-emby-token":"test-token"},"response":{"Items":[]}}
+]

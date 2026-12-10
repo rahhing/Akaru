@@ -1,0 +1,426 @@
+import { Theme } from "../generated/theme.slint";
+import { Hues, Tokens } from "../generated/tokens.slint";
+import { Poster } from "../data.slint";
+import { FocusState, HoverCard } from "../state.slint";
+import { AudienceScore, FocusRing, Icon, PillButton } from "basics.slint";
+
+export global PosterMetrics {
+    out property <length> caption-height: Tokens.poster-caption-top + 2 * 20px + Tokens.poster-caption-gap + 20px;
+
+    public pure function body-height(width: length) -> length {
+        return width / Tokens.poster-aspect;
+    }
+
+    public pure function card-height(width: length) -> length {
+        return self.body-height(width) + self.caption-height;
+    }
+}
+
+component AiringBadge inherits Rectangle {
+    width: Tokens.badge-lg;
+    height: Tokens.badge-lg;
+    border-radius: self.height / 2;
+    background: Hues.indigo-500;
+
+    Icon {
+        source: @image-url("../assets/icons/signal-tower.svg");
+        size: 14px;
+        tint: #ffffff;
+    }
+}
+
+export component PosterCard inherits Rectangle {
+    in property <Poster> poster;
+    in property <bool> focused;
+    in property <bool> popups: true;
+    callback open(int);
+
+    width: Tokens.poster-width-wide;
+    height: PosterMetrics.card-height(self.width);
+
+    body := Rectangle {
+        y: 0;
+        width: parent.width;
+        height: PosterMetrics.body-height(self.width);
+        border-radius: Tokens.radius;
+        clip: true;
+        background: Theme.gray-900;
+
+        Image {
+            source: root.poster.cover;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+            transform-scale: touch.has-hover ? Tokens.poster-zoom : 1;
+
+            animate transform-scale { duration: Tokens.zoom; easing: ease-out; }
+        }
+
+        Rectangle {
+            y: parent.height / 2;
+            height: parent.height / 2;
+            background: @linear-gradient(0deg, #0c0c0ce6 0%, #0c0c0c00 100%);
+        }
+
+        if root.poster.releasing: AiringBadge {
+            x: parent.width - self.width - 8px;
+            y: 8px;
+        }
+    }
+
+    FocusRing {
+        x: body.x - self.spread;
+        y: body.y - self.spread;
+        width: body.width + 2 * self.spread;
+        height: body.height + 2 * self.spread;
+        shown: root.focused;
+    }
+
+    VerticalLayout {
+        y: body.height;
+        height: PosterMetrics.caption-height;
+        padding-top: Tokens.poster-caption-top;
+        spacing: Tokens.poster-caption-gap;
+
+        Text {
+            height: 2 * 20px;
+            text: root.poster.title;
+            color: Theme.foreground;
+            font-size: Tokens.text-base;
+            font-weight: Tokens.weight-medium;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: top;
+        }
+
+        HorizontalLayout {
+            height: 20px;
+            spacing: 4px;
+            alignment: start;
+
+            Icon {
+                source: @image-url("../assets/icons/schedule.svg");
+                size: 14px;
+                tint: Theme.muted;
+                y: (parent.height - self.height) / 2;
+            }
+
+            Text {
+                text: root.poster.season;
+                color: Theme.muted;
+                font-size: Tokens.text-sm;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.open(root.poster.id);
+        }
+        changed has-hover => {
+            if self.has-hover && root.popups {
+                HoverCard.show(root.poster, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+                FocusState.visible = false;
+            }
+        }
+    }
+}
+
+component Dots inherits HorizontalLayout {
+    in property <int> count;
+    in property <int> current;
+    callback picked(int);
+
+    spacing: 0;
+    alignment: end;
+
+    for dot[index] in root.count: Rectangle {
+        width: Tokens.dot-hit;
+        height: Tokens.dot-hit;
+
+        Rectangle {
+            width: touch.has-hover ? Tokens.dot-bar-hover : Tokens.dot-bar;
+            height: self.width;
+            border-radius: self.height / 2;
+            background: index == root.current ? #ffffff : Theme.gray-600.with-alpha(0.5);
+
+            animate width, background { duration: Tokens.dots; }
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.picked(index);
+            }
+        }
+    }
+}
+
+export component PosterRail inherits Rectangle {
+    in property <[Poster]> posters;
+    in property <int> section-id;
+    in property <int> row-id;
+    in property <length> card-width: Tokens.poster-width-wide;
+    callback open(int);
+    callback scrolled(int, length);
+
+    property <length> pitch: root.card-width + 2 * Tokens.poster-margin;
+    property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
+    property <length> strip-width: max(0px, root.posters.length * root.pitch - 2 * Tokens.poster-margin);
+    property <int> visible-count: max(1, floor(root.width / root.pitch));
+    property <int> positions: max(1, root.posters.length - root.visible-count + 1);
+    property <int> position: clamp(round(-flick.content-x / root.pitch), 0, root.positions - 1);
+    property <bool> hovered: flick-touch.has-hover || HoverCard.open;
+
+    function scroll-to(target: length) {
+        flick.content-x = clamp(target, min(0px, root.width - root.strip-width), 0px);
+    }
+
+    height: Tokens.poster-top + PosterMetrics.card-height(root.card-width);
+
+    changed focused-index => {
+        if self.focused-index >= 0 {
+            let left = self.focused-index * self.pitch;
+            if left < -flick.content-x {
+                self.scroll-to(-left);
+            } else if left + self.card-width > -flick.content-x + self.width {
+                self.scroll-to(self.width - left - self.card-width);
+            }
+        }
+    }
+
+    Timer {
+        interval: Tokens.carousel-interval;
+        running: root.positions > 1 && !root.hovered && root.focused-index < 0;
+        triggered => {
+            root.scroll-to(-mod(root.position + 1, root.positions) * root.pitch);
+        }
+    }
+
+    if root.positions > 1 && root.positions <= 30: Dots {
+        width: self.preferred-width;
+        x: root.width - self.width;
+        y: (Tokens.poster-top - Tokens.dot-hit) / 2;
+        height: Tokens.dot-hit;
+        count: root.positions;
+        current: root.position;
+        picked(index) => {
+            root.scroll-to(-index * root.pitch);
+        }
+    }
+
+    flick := Flickable {
+        y: Tokens.poster-top;
+        height: PosterMetrics.card-height(root.card-width);
+        content-width: root.strip-width;
+        content-height: self.height;
+
+        changed content-x => {
+            HoverCard.open = false;
+            root.scrolled(root.row-id, self.content-x);
+        }
+
+        flick-touch := TouchArea { }
+
+        for poster[index] in root.posters: PosterCard {
+            x: index * root.pitch;
+            width: root.card-width;
+            poster: poster;
+            focused: index == root.focused-index;
+            open(id) => {
+                root.open(id);
+            }
+        }
+    }
+}
+
+export component HoverPopup inherits Rectangle {
+    in property <Poster> poster;
+    callback open(int);
+    callback leave();
+
+    property <bool> banner-ready: root.poster.has-banner && root.poster.banner.width > 0;
+
+    background: Theme.popup;
+    border-radius: Tokens.radius-popup;
+    border-width: 1px;
+    border-color: #ffffff0d;
+    clip: true;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #00000080;
+    opacity: 0;
+
+    init => {
+        self.opacity = 1;
+    }
+
+    animate opacity { duration: Tokens.fade-fast; easing: ease-in-out; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.open(root.poster.id);
+        }
+        changed has-hover => {
+            if !self.has-hover {
+                root.leave();
+            }
+        }
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+
+            Rectangle {
+                height: (root.width - 24px) / 2.15;
+                border-radius: Tokens.radius;
+                clip: true;
+                background: Theme.gray-900;
+
+                Image {
+                    source: root.banner-ready ? root.poster.banner : root.poster.cover;
+                    width: parent.width;
+                    height: parent.height;
+                    image-fit: cover;
+                }
+
+                Rectangle {
+                    y: parent.height * 0.4;
+                    height: parent.height * 0.6;
+                    background: @linear-gradient(0deg, #000000b3 0%, #00000000 100%);
+                }
+
+                if root.poster.progress-text != "": Text {
+                    x: 10px;
+                    y: parent.height - self.preferred-height - 8px;
+                    text: root.poster.progress-text;
+                    color: #ffffffd9;
+                    font-size: Tokens.text-lg;
+                    font-weight: Tokens.weight-bold;
+                }
+
+                if root.poster.progress > 0: Rectangle {
+                    y: parent.height - self.height;
+                    height: Tokens.progress-strip;
+                    background: #ffffff26;
+
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * root.poster.progress;
+                        background: Theme.brand-text;
+                    }
+                }
+
+                if root.poster.releasing: AiringBadge {
+                    x: parent.width - self.width - 8px;
+                    y: 8px;
+                }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+
+                Text {
+                    text: root.poster.title;
+                    color: Theme.brand-200;
+                    font-size: Tokens.text-base;
+                    font-weight: Tokens.weight-semibold;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 2 * 22px;
+                }
+
+                if root.poster.alt-title != "": Text {
+                    text: root.poster.alt-title;
+                    color: Theme.muted;
+                    font-size: Tokens.text-xs;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: center;
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        Icon {
+                            source: @image-url("../assets/icons/schedule.svg");
+                            size: 14px;
+                            tint: Theme.muted;
+                        }
+                    }
+
+                    Text {
+                        text: root.poster.format-line;
+                        color: Theme.muted;
+                        font-size: Tokens.text-sm;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: Tokens.button-md;
+                border-radius: Tokens.radius;
+                background: watch.has-hover ? #ffffff24 : #ffffff14;
+
+                animate background { duration: Tokens.press; }
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        Icon {
+                            source: @image-url("../assets/icons/play.svg");
+                            size: 14px;
+                            tint: Theme.ink;
+                        }
+                    }
+
+                    Text {
+                        text: root.poster.action;
+                        color: Theme.ink;
+                        font-size: Tokens.text-sm;
+                        font-weight: Tokens.weight-medium;
+                        vertical-alignment: center;
+                    }
+                }
+
+                watch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.open(root.poster.id);
+                    }
+                }
+            }
+
+            if root.poster.next-episode != "": Text {
+                text: root.poster.next-episode;
+                color: Theme.foreground;
+                font-size: Tokens.text-xs;
+                horizontal-alignment: center;
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+            }
+
+            if root.poster.score > 0: HorizontalLayout {
+                alignment: start;
+
+                AudienceScore {
+                    score: root.poster.score;
+                    text: root.poster.score-text;
+                }
+            }
+        }
+    }
+}

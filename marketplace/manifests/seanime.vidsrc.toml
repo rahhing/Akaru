@@ -1,0 +1,33 @@
+id = "seanime.vidsrc"
+name = "VidSrc"
+version = "1.0.6"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["aor-rex"]
+homepage = "https://github.com/aor-rex/seanime-extensions"
+
+[permissions.network]
+domains = [
+    "api.simkl.com",
+    "data.vidsrcme.ru"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "simkl-client-id"
+label = "SIMKL Client ID (API key)"
+type = "text"
+
+[compat.seanime]
+id = "vidsrc"
+version = "1.0.6"
+manifest = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/vidsrc/manifest.json"
+payload = "https://raw.githubusercontent.com/aor-rex/seanime-extensions/master/src/vidsrc/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "d4187219f3c1fd13a888aaa1874fee5614221c258acb00939d9c481e4b7e263e"

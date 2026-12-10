@@ -1,0 +1,32 @@
+id = "seanime.nhentai"
+name = "nhentai"
+version = "1.0.0"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["nnotwen"]
+
+[permissions.network]
+domains = [
+    "i.nhentai.net",
+    "nhentai.net"
+]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "api-key"
+label = "API KEY"
+type = "text"
+
+[compat.seanime]
+id = "nhentai"
+version = "1.0.0"
+manifest = "https://raw.githubusercontent.com/nnotwen/n-seanime-extensions/master/manga-provider/nhentai/nhentai.json"
+payload = "https://raw.githubusercontent.com/nnotwen/n-seanime-extensions/master/manga-provider/nhentai/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "675d3b929a43819a0b2e76389ac6bd8f136c7fde1a53172efeaa00e8c052c615"

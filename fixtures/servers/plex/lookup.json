@@ -1,0 +1,6 @@
+[
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"method":"GET","path":"/library/metadata/42","query":{"includeGuids":"1"},"response":{"MediaContainer":{"Metadata":[{"ratingKey":42,"title":"Fixture Movie","type":"movie","guid":"com.plexapp.agents.hama://tvdb2-567?lang=en","Guid":[{"id":"imdb://tt0000042"}]}]}}},
+  {"method":"GET","path":"/library/all","query":{"type":"1","guid":"com.plexapp.agents.imdb://tt0000042?,com.plexapp.agents.hama://imdb-tt0000042?"},"response":{"MediaContainer":{"Metadata":[{"ratingKey":"42","title":"Fixture Movie (4K)","type":"movie","guid":"com.plexapp.agents.imdb://tt0000042?lang=en"},{"ratingKey":"420","title":"Another Movie","type":"movie","guid":"com.plexapp.agents.imdb://tt00000420?lang=en"}]}}},
+  {"method":"GET","path":"/hubs/search","query":{"query":"Fixture Movie","searchTypes":"movies"},"response":{"MediaContainer":{"Hub":[{"type":"movie","Metadata":[{"ratingKey":"43","title":"Fixture Movie (HD)","type":"movie","Guid":[{"id":"imdb://tt0000042"}]},{"ratingKey":"42","title":"Fixture Movie (4K)","type":"movie","Guid":[{"id":"imdb://tt0000042"}]}]}]}}}
+]

@@ -1,0 +1,9 @@
+{
+  "messages": {
+    "library.items": {
+      "one": "${n} Eintrag",
+      "other": "${n} Einträge"
+    },
+    "player.progress": "${percent}% für ${name}\nBereit"
+  }
+}

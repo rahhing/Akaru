@@ -1,0 +1,27 @@
+id = "seanime.tvmaze-cs"
+name = "TVMaze"
+version = "1.0.2"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["nnotwen"]
+
+[permissions.network]
+domains = [
+    "api.tvmaze.com",
+    "s4.anilist.co"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "tvmaze-cs"
+version = "1.0.2"
+manifest = "https://raw.githubusercontent.com/nnotwen/n-seanime-extensions/master/custom-source/tvmaze/tvmaze-cs.json"
+payload = "https://raw.githubusercontent.com/nnotwen/n-seanime-extensions/master/custom-source/tvmaze/provider.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "bed482379e0ab6efc66246a39c27359a83744043f9e30093b221ac449de6615e"

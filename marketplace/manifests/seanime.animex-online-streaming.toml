@@ -1,0 +1,29 @@
+id = "seanime.animex-online-streaming"
+name = "AnimeX"
+version = "1.0.21"
+kind = "onlinestream-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["en"]
+authors = ["Jae"]
+
+[permissions.network]
+domains = [
+    "animex.one",
+    "graphql.animex.one",
+    "pp.animex.one",
+    "zokoanime.video"
+]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "animex-online-streaming"
+version = "1.0.21"
+manifest = "https://raw.githubusercontent.com/DefnoJae/Seanime-provider/refs/heads/main/Manifest.json"
+payload = "https://raw.githubusercontent.com/DefnoJae/Seanime-provider/refs/heads/main/Provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "26a9466e1d6bde51d2bea5296973f95649180c8f21995ff654611b5d8c9cfe69"

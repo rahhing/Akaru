@@ -1,0 +1,24 @@
+id = "seanime.mangabaka"
+name = "MangaBaka"
+version = "1.0.1"
+kind = "catalog-source"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["jabifx"]
+
+[permissions.network]
+domains = ["api.mangabaka.dev"]
+reason = "Domains named in the upstream source"
+
+[compat.seanime]
+id = "mangabaka"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/dot-fx/seanime-extensions/master/src/MangaBaka/manifest.json"
+payload = "https://raw.githubusercontent.com/dot-fx/seanime-extensions/master/src/MangaBaka/main.ts"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "61c94266f62eeada64aa6a58eeb138e2c612ae90e75826a5429c8a6075aa3448"

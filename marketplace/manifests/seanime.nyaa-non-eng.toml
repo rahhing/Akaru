@@ -1,0 +1,36 @@
+id = "seanime.nyaa-non-eng"
+name = "Nyaa (Non-English)"
+version = "1.0.0"
+kind = "anime-torrent-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["multi"]
+authors = ["Island"]
+
+[permissions.network]
+domains = []
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "apiUrl"
+label = "API URL"
+type = "text"
+default = "https://nyaa.si"
+
+[[config]]
+key = "category"
+label = "Category"
+type = "text"
+default = "1_3"
+
+[compat.seanime]
+id = "nyaa-non-eng"
+version = "1.0.0"
+manifest = "https://island.clap.ing/api/extensions/anime-torrent-providers/nyaa/nyaa-non-eng.json"
+payload = ""
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "309aefd25121f2fb3f10c6b7704013618066437dc0d01f8fa113ed1841b2c2b2"

@@ -1,0 +1,30 @@
+id = "seanime.baozimh-manga-provider"
+name = "Baozi Manhua"
+version = "1.0.1"
+kind = "manga-provider"
+api = 1
+runtime = "seanime-js"
+entry = "main.js"
+languages = ["zh"]
+authors = ["Elisoar"]
+
+[permissions.network]
+domains = ["cn.bzmanga.com"]
+reason = "Domains named in the upstream source"
+
+[[config]]
+key = "baseUrl"
+label = "站点地址"
+type = "text"
+default = "https://cn.bzmanga.com"
+
+[compat.seanime]
+id = "baozimh-manga-provider"
+version = "1.0.1"
+manifest = "https://raw.githubusercontent.com/Elisoar111/seanime-extensions/main/baozimh/manifest.json"
+payload = "https://raw.githubusercontent.com/Elisoar111/seanime-extensions/main/baozimh/provider.js"
+mode = "reference"
+level = "compatible"
+
+[integrity]
+sha256 = "dc5e5ca50c12af65988315866b7a04728a865764980844a10e75cf4a954d112b"

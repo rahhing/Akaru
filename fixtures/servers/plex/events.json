@@ -1,0 +1,7 @@
+[
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"method":"GET","path":"/library/sections","response":{"MediaContainer":{"Directory":[{"key":"1","title":"Before scan","type":"movie"}]}}},
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"path":"/:/websockets/notifications","headers":{"x-plex-token":"test-token"},"socket":[{"NotificationContainer":{"type":"timeline","TimelineEntry":[{"identifier":"com.plexapp.plugins.library","sectionID":"1","itemID":"41","state":2}]}},{"NotificationContainer":{"type":"timeline","TimelineEntry":[{"identifier":"com.plexapp.plugins.library","sectionID":"1","itemID":"42","state":5,"type":-1}]}}]},
+  {"method":"GET","path":"/library/sections","response":{"MediaContainer":{"Directory":[{"key":"1","title":"After scan","type":"movie"}]}}}
+]
