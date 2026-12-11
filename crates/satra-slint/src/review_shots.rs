@@ -459,6 +459,7 @@ fn review_screens() {
     review_seerr(&shots);
     review_live_tv(&shots);
     review_auto_downloader(&shots);
+    review_link(&shots);
 }
 
 fn review_extensions(shots: &Shots) {
@@ -2502,4 +2503,148 @@ fn review_auto_downloader(shots: &Shots) {
         &snapshot.settings,
     )));
     shots.take("99-auto-downloader-preferences.png");
+}
+
+fn review_link(shots: &Shots) {
+    use satra_app::{
+        LibraryRoot, LibraryRootId,
+        link::{LinkPreferences, PairQr},
+        settings::ThemeScheme,
+    };
+
+    use crate::{LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkPanel};
+
+    let ui = &shots.ui;
+    let data = ui.global::<LinkData>();
+    let settings = ui.global::<SettingsData>();
+    let video = ui.global::<VideoData>();
+
+    crate::appearance::apply(ui, &satra_app::ProfileSettings::default(), &[]);
+    ui.set_page(PageKind::Home);
+    ui.set_rail_current(crate::navigation::RAIL_HOME);
+    data.set_enabled(true);
+    data.set_open(true);
+    shots.take("120-link-empty.png");
+
+    data.set_connected(1);
+    data.set_devices(ModelRc::new(VecModel::from(vec![
+        LinkDeviceRow {
+            index: 0,
+            name: "Living room".into(),
+            detail: "Connected · a9c721".into(),
+            online: true,
+            remote: true,
+            approved: true,
+            party: "Orbit Station · Episode 4".into(),
+        },
+        LinkDeviceRow {
+            index: 1,
+            name: "Travel laptop".into(),
+            detail: "Offline · 17f333".into(),
+            ..Default::default()
+        },
+    ])));
+    shots.take("121-link-devices.png");
+
+    let payload =
+        "satra-link:1:Zml4dHVyZS1hZGRyZXNzLWZvci1hLWRpc3BsYXktb25seS1zYXRyYS1saW5rLWludml0ZQ";
+    let qr = PairQr::encode(payload).unwrap();
+
+    data.set_panel(LinkPanel::Invite);
+    data.set_invite_address(payload.into());
+    data.set_invite_code("41803571".into());
+    data.set_invite_qr(crate::pages::link::qr_image(qr));
+    shots.take("122-link-qr-invite.png");
+
+    data.set_panel(LinkPanel::Join);
+    shots.take("123-link-join-invite.png");
+
+    data.set_panel(LinkPanel::Confirm);
+    data.set_confirm_peer("Living room · a9c721".into());
+    shots.take("124-link-confirm.png");
+
+    data.set_panel(LinkPanel::Overview);
+    data.set_tab(1);
+    data.set_local_library(true);
+    data.set_library("Anime".into());
+    data.set_files(ModelRc::new(VecModel::from(vec![
+        LinkFileRow {
+            index: 0,
+            name: "Orbit Station · Episode 4.mkv".into(),
+            size: "624.1 MB".into(),
+        },
+        LinkFileRow {
+            index: 1,
+            name: "Orbit Station · Episode 5.mkv".into(),
+            size: "598.7 MB".into(),
+        },
+        LinkFileRow {
+            index: 2,
+            name: "Cloud Circuit · Episode 1.mkv".into(),
+            size: "704.2 MB".into(),
+        },
+    ])));
+    shots.take("125-link-shared-library.png");
+
+    data.set_tab(2);
+    data.set_party("Cloud Circuit · Episode 1".into());
+    data.set_hosting(true);
+    shots.take("126-link-watch-parties.png");
+
+    data.set_open(false);
+    data.set_chat_open(true);
+    data.set_participant_label("2 participants".into());
+    data.set_chat(ModelRc::new(VecModel::from(vec![
+        LinkChatRow {
+            sender: "Living room".into(),
+            message: "Ready when you are.".into(),
+        },
+        LinkChatRow {
+            sender: "Travel laptop".into(),
+            message: "Let’s start with the opening this time.".into(),
+        },
+    ])));
+    ui.set_page(PageKind::Player);
+    video.set_series_title("Cloud Circuit".into());
+    video.set_episode_title("Episode 1".into());
+    video.set_time_text("08:36 / 23:40".into());
+    video.set_can_advance(false);
+    video.set_progress(0.36);
+    video.set_buffered(0.52);
+    video.set_still(still(70));
+    shots.take("127-link-watch-party-chat.png");
+
+    data.set_party("".into());
+    data.set_chat_open(false);
+    ui.set_page(PageKind::Settings);
+    ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
+
+    let (heading, description) = crate::pages::settings::heading(SettingsPanel::Link);
+    let id = LibraryRootId::new("anime");
+    let preferences = LinkPreferences {
+        enabled: true,
+        shared_root: Some(id.clone()),
+        companion_remote: true,
+    };
+    let roots = [LibraryRoot::new(id, "/Media/Anime")];
+
+    let rows = crate::pages::settings::link_rows(&preferences, &roots);
+
+    settings.set_panel(SettingsPanel::Link);
+    settings.set_heading(heading.into());
+    settings.set_description(description.into());
+    settings.set_rows(ModelRc::new(VecModel::from(rows)));
+    shots.take("128-link-settings.png");
+
+    let mut appearance = satra_app::ProfileSettings::default();
+
+    appearance.appearance.navigation_position = NavigationPosition::Bottom;
+    appearance.interface.theme.scheme = ThemeScheme::Light;
+    crate::appearance::apply(ui, &appearance, &[]);
+    data.set_open(true);
+    data.set_panel(LinkPanel::Waiting);
+    shots.take("129-link-waiting-paper.png");
+
+    data.set_open(false);
+    data.set_enabled(false);
 }

@@ -9,6 +9,7 @@ use satra_app::{
     DebridProvider, EngineSettings, LibraryRoot, PlaybackPreferences, PresencePreferences,
     ProfileId, ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
+    link::LinkPreferences,
     settings::{BingeSettings, MotionPreference},
     streaming::{StreamingSettings, StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
@@ -102,6 +103,7 @@ pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
         SettingsTab::About => SettingsPanel::About,
         SettingsTab::Requests => SettingsPanel::Requests,
         SettingsTab::AutoDownloader => SettingsPanel::AutoDownloader,
+        SettingsTab::SatraLink | SettingsTab::RemoteControl => SettingsPanel::Link,
         _ => return None,
     })
 }
@@ -121,6 +123,7 @@ pub fn tab(panel: SettingsPanel) -> SettingsTab {
         SettingsPanel::About => SettingsTab::About,
         SettingsPanel::Requests => SettingsTab::Requests,
         SettingsPanel::AutoDownloader => SettingsTab::AutoDownloader,
+        SettingsPanel::Link => SettingsTab::SatraLink,
     }
 }
 
@@ -139,6 +142,7 @@ pub fn parse_tab(text: &str) -> Option<SettingsTab> {
         "transfer" => SettingsTab::ExportAndImport,
         "about" => SettingsTab::About,
         "requests" => SettingsTab::Requests,
+        "link" => SettingsTab::SatraLink,
         _ => return None,
     })
 }
@@ -240,7 +244,7 @@ impl SettingsHub {
 
         match panel {
             SettingsPanel::Appearance => self.refresh_palettes(ui),
-            SettingsPanel::Library => self.refresh_roots(),
+            SettingsPanel::Library | SettingsPanel::Link => self.refresh_roots(),
             SettingsPanel::Streaming => {
                 if let Ok(settings) = self.ctx.app.settings() {
                     self.state.borrow_mut().settings.streaming = settings.streaming;
@@ -555,6 +559,10 @@ impl SettingsHub {
             SettingsPanel::Shortcuts => shortcut_rows(&self.bindings, &state.settings),
             SettingsPanel::Transfer => transfer_rows(),
             SettingsPanel::About => about_rows(),
+            SettingsPanel::Link => link_rows(
+                &self.ctx.app.link_preferences().unwrap_or_default(),
+                &state.roots,
+            ),
             SettingsPanel::Appearance
             | SettingsPanel::Accounts
             | SettingsPanel::Servers
@@ -605,6 +613,7 @@ impl SettingsHub {
         let on = value == "true";
 
         match id {
+            "link.enabled" | "link.library" | "link.remote" => self.change_link(ui, id, value),
             "navigation.expand" => self.update(ui, move |settings| {
                 settings.interface.navigation.expand_sidebar_on_hover = on;
             }),
@@ -839,6 +848,60 @@ impl SettingsHub {
         self.render(&ui);
     }
 
+    fn change_link(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
+        if ui.global::<SettingsData>().get_working() {
+            return;
+        }
+
+        let Some(profile) = self.ctx.app.active_profile() else {
+            return;
+        };
+        let Ok(mut preferences) = self.ctx.app.link_preferences() else {
+            return;
+        };
+
+        match id {
+            "link.enabled" => preferences.enabled = value == "true",
+            "link.remote" => preferences.companion_remote = value == "true",
+            "link.library" => {
+                preferences.shared_root = self
+                    .state
+                    .borrow()
+                    .roots
+                    .iter()
+                    .find(|root| root.directory.to_string_lossy() == value)
+                    .map(|root| root.id.clone());
+            }
+            _ => return,
+        }
+
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.working(ui, true, "");
+        self.ctx.spawn(
+            async move { app.set_link_preferences(profile.id, preferences).await },
+            move |result| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = hub.ctx.ui.upgrade() else {
+                    return;
+                };
+                let message = result
+                    .err()
+                    .map(|error| error.to_string())
+                    .unwrap_or_default();
+
+                hub.working(&ui, false, &message);
+
+                if hub.state.borrow().panel == Some(SettingsPanel::Link) {
+                    hub.render(&ui);
+                }
+            },
+        );
+    }
+
     fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
         let mut settings = self.ctx.app.download_settings();
         let number = value
@@ -925,6 +988,9 @@ impl SettingsHub {
                 self.update(ui, |settings| settings.shortcuts.clear());
             }
             "streaming.edit-client" => self.edit_torrent_client(ui),
+            "link.open" => ui
+                .global::<crate::LinkData>()
+                .invoke_action("open".into(), 0),
             "streaming.extensions" => self
                 .ctx
                 .open(Page::Extensions(satra_app::ExtensionsTab::Marketplace)),
@@ -1201,6 +1267,10 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
         SettingsPanel::Transfer => (
             "Export and import",
             "Move this profile's settings, theme and shortcuts between devices.",
+        ),
+        SettingsPanel::Link => (
+            "Satra Link",
+            "Pair your devices, share a local library, and watch together.",
         ),
         SettingsPanel::Requests => (
             "Requests",
@@ -1769,4 +1839,58 @@ impl Controller for SettingsController {
             self.hub.stop_recording(&ui);
         }
     }
+}
+
+pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> Vec<SettingRow> {
+    let selected = roots
+        .iter()
+        .find(|root| Some(&root.id) == preferences.shared_root.as_ref())
+        .map_or_else(
+            || "None".to_owned(),
+            |root| root.directory.to_string_lossy().into_owned(),
+        );
+    let options = std::iter::once("None".to_owned())
+        .chain(
+            roots
+                .iter()
+                .map(|root| root.directory.to_string_lossy().into_owned()),
+        )
+        .collect();
+
+    let mut rows = vec![
+        toggle(
+            "link.enabled",
+            "Device sharing",
+            "Enable Satra Link",
+            "Show Satra Link in the navigation bar.",
+            preferences.enabled,
+        ),
+        choice(
+            "link.library",
+            "",
+            "Shared local library",
+            "Paired devices can browse and play files from this folder.",
+            selected,
+            options,
+        ),
+        toggle(
+            "link.remote",
+            "Companion Remote",
+            "Enable Companion Remote",
+            "Allow paired devices you approve to play and pause this device.",
+            preferences.companion_remote,
+        ),
+    ];
+
+    if preferences.enabled {
+        rows.push(button(
+            "link.open",
+            "",
+            "Paired devices",
+            "Review devices and their remote permissions.",
+            "Open Satra Link",
+        ));
+    }
+
+    rows
 }

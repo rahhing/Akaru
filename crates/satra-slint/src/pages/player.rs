@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, OnceCell, RefCell},
-    fmt,
+    fmt, io,
     rc::{Rc, Weak},
     sync::{
         Arc,
@@ -10,15 +10,17 @@ use std::{
     time::{Duration, Instant},
 };
 
+use parking_lot::RwLock;
 use satra_app::{
     BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, automatic_skip,
+    link::{DriftCorrection, LINK_SCHEME, LinkPlayback, PlaybackSample, RemoteCommand},
     streaming::{StreamSelection, TorrentSession},
 };
 use satra_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
 use satra_player::{
-    ContentKey, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
-    PlayerSnapshot, SeekMode, SeekTarget, SessionConfig, ShaderPreset, StartupProfile,
-    ThumbnailRequest, Thumbnailer, TrackTarget,
+    Completion, ContentKey, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
+    PlayerSnapshot, ProtocolStream, SeekMode, SeekTarget, SessionConfig, ShaderPreset,
+    StartupProfile, ThumbnailRequest, Thumbnailer, TrackTarget,
     display::DynamicRange,
     keymap::{PlayerAction, PlayerKeymap},
     markers::{self, SeekSegment as CoreSegment},
@@ -89,6 +91,7 @@ pub struct PlayerHost {
     report: RefCell<Report>,
     seeks: Arc<AtomicU8>,
     torrent: OnceCell<Arc<TorrentSession>>,
+    link: OnceCell<Arc<RwLock<Option<LinkPlayback>>>>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -148,6 +151,7 @@ impl PlayerHost {
             report: RefCell::new(Report::default()),
             seeks,
             torrent: OnceCell::new(),
+            link: OnceCell::new(),
         }))
     }
 
@@ -161,6 +165,88 @@ impl PlayerHost {
         }
 
         Ok(())
+    }
+
+    fn configure_link(
+        &self,
+        source: Option<&LinkPlayback>,
+        runtime: &tokio::runtime::Handle,
+    ) -> Result<(), PlayerError> {
+        if let Some(slot) = self.link.get() {
+            *slot.write() = source.cloned();
+        } else if let Some(source) = source {
+            let slot = Arc::new(RwLock::new(Some(source.clone())));
+
+            register_link(&self.session, slot.clone(), runtime.clone())?;
+
+            let _ = self.link.set(slot);
+        }
+
+        Ok(())
+    }
+
+    pub fn link_sample(&self) -> Option<PlaybackSample> {
+        let controller = self.current.borrow().upgrade()?;
+        let snapshot = controller.session.snapshot();
+        let playback = controller.playback.borrow();
+
+        let part = playback.parts.get(controller.part.get())?;
+
+        if snapshot.path.as_deref() != Some(part.source.uri.as_str())
+            || !matches!(snapshot.phase, PlaybackPhase::Ready | PlaybackPhase::Ended)
+        {
+            return None;
+        }
+
+        Some(PlaybackSample {
+            position_ms: snapshot.position.as_millis() as u64,
+            playing: snapshot.phase == PlaybackPhase::Ready
+                && !snapshot.paused
+                && !snapshot.buffering,
+        })
+    }
+
+    pub fn correct_link(&self, correction: DriftCorrection) {
+        let snapshot = self.session.snapshot();
+
+        if let Some(position) = correction
+            .seek_ms
+            .filter(|_| snapshot.seekable && !snapshot.seeking)
+        {
+            drop(self.session.send(PlayerCommand::Seek {
+                target: SeekTarget::Absolute(Duration::from_millis(position)),
+                mode: SeekMode::Exact,
+            }));
+        }
+        if (snapshot.speed - correction.rate).abs() > 0.001 {
+            drop(self.session.send(PlayerCommand::SetSpeed(correction.rate)));
+        }
+        if snapshot.paused == correction.playing {
+            let _ = self.link_remote(if correction.playing {
+                RemoteCommand::Play
+            } else {
+                RemoteCommand::Pause
+            });
+        }
+    }
+
+    pub fn reset_link_speed(&self) {
+        if (self.session.snapshot().speed - 1.0).abs() > 0.001 {
+            drop(self.session.send(PlayerCommand::SetSpeed(1.0)));
+        }
+    }
+
+    pub fn link_remote(&self, command: RemoteCommand) -> Option<Completion<()>> {
+        if self.current.borrow().upgrade().is_none()
+            || self.session.snapshot().phase != PlaybackPhase::Ready
+        {
+            return None;
+        }
+
+        Some(self.session.send(match command {
+            RemoteCommand::Play => PlayerCommand::Play,
+            RemoteCommand::Pause => PlayerCommand::Pause,
+        }))
     }
 
     fn attach(self: &Rc<Self>, ui: &AppWindow, preference: PresenterPreference) {
@@ -663,6 +749,25 @@ fn config(profile: StartupProfile, seeks: Arc<AtomicU8>) -> SessionConfig {
     }))
 }
 
+fn register_link(
+    player: &PlayerSession,
+    slot: Arc<RwLock<Option<LinkPlayback>>>,
+    runtime: tokio::runtime::Handle,
+) -> Result<(), PlayerError> {
+    player.register_stream_protocol(LINK_SCHEME, move |uri| {
+        let source = slot
+            .read()
+            .as_ref()
+            .filter(|source| source.uri() == uri)
+            .cloned()
+            .ok_or(io::ErrorKind::NotFound)?;
+        let size = i64::try_from(source.file.size).map_err(io::Error::other)?;
+        let (reader, cancel) = source.reader(runtime.clone());
+
+        Ok(ProtocolStream::new(reader, size).with_cancel(move || cancel.cancel()))
+    })
+}
+
 impl PlayerController {
     pub fn open(
         ctx: &Rc<Context>,
@@ -711,6 +816,16 @@ impl PlayerController {
                     .register_protocol(&session)
                     .map_err(PlayerSetupError::TorrentProtocol)?;
             }
+        }
+
+        if let Some(host) = &host {
+            host.configure_link(playback.link.as_deref(), &ctx.runtime)?;
+        } else if let Some(source) = playback.link.as_deref() {
+            register_link(
+                &session,
+                Arc::new(RwLock::new(Some(source.clone()))),
+                ctx.runtime.clone(),
+            )?;
         }
 
         let timeline = reporting.then(|| Timeline::new(ctx, &playback)).flatten();

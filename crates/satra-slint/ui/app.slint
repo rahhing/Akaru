@@ -56,6 +56,9 @@ export { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason }
 import { AutoDownloaderData, AutoDownloaderPage, AutoField, AutoListRow, AutoRuleRow } from "autodl.slint";
 
 export { AutoDownloaderData, AutoField, AutoListRow, AutoRuleRow }
+import { LinkChatTrigger, LinkChat, LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkModal, LinkPanel } from "link.slint";
+
+export { LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkPanel }
 
 export component AppWindow inherits Window {
     out property <[NavItem]> rail-top: [
@@ -75,6 +78,7 @@ export component AppWindow inherits Window {
         { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
         { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
+        { key: 34, label: "Satra Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
     ];
     out property <[string]> menu: ["Home", "Libraries", "Live TV", "Music", "Schedule", "My lists", "Discover"];
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
@@ -122,6 +126,7 @@ export component AppWindow inherits Window {
     forward-focus: keys;
 
     property <bool> editing: FieldFocus.editing;
+    property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
     property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding;
 
     public function reclaim-keys() {
@@ -724,6 +729,25 @@ export component AppWindow inherits Window {
         MusicOverlay {
             width: root.width;
             height: root.height;
+        }
+
+        if !LinkData.chat-open && !LinkData.open && LinkData.party != "": LinkChatTrigger {
+            x: ShellLayout.left + 16px;
+            y: root.height - root.link-chat-bottom - self.height - 16px;
+        }
+
+        if LinkData.chat-open && LinkData.party != "": LinkChat {
+            x: ShellLayout.left + 16px;
+            y: root.height - root.link-chat-bottom - self.height - 16px;
+            width: min(400px, root.width - ShellLayout.left - ShellLayout.right - 32px);
+            height: min(500px, root.height - ShellLayout.top - root.link-chat-bottom - 32px);
+        }
+
+        if LinkData.open: LinkModal {
+            x: ShellLayout.left;
+            y: ShellLayout.top;
+            width: root.width - ShellLayout.left - ShellLayout.right;
+            height: root.height - ShellLayout.top - ShellLayout.bottom;
         }
 
         if SpotlightData.open: SpotlightOverlay {

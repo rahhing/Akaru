@@ -28,6 +28,7 @@ use crate::{
         home::HomeController,
         libraries::{LibrariesController, Shelf},
         library::{LibraryController, Source as LibrarySource},
+        link::LinkUi,
         live_tv::LiveTvController,
         match_inbox::MatchInboxController,
         music::{MusicController, MusicPlayback},
@@ -76,6 +77,7 @@ pub struct Router {
     spotlight: Rc<Spotlight>,
     seerr: Rc<SeerrUi>,
     _autodl_badge: slint::Timer,
+    link: Rc<LinkUi>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -132,6 +134,7 @@ impl Router {
             spotlight: Spotlight::new(&ctx, ui),
             seerr,
             _autodl_badge: bind_auto_downloads(&ctx, ui),
+            link: LinkUi::new(&ctx, ui, me.clone()),
         });
 
         let weak = Rc::downgrade(&router);
@@ -460,6 +463,7 @@ impl Router {
         let app = self.ctx.app.clone();
         let clip = self.ctx.clip.clone();
         let first = self.active.borrow().is_none();
+        let requested_page = page.clone();
 
         let task = self.ctx.spawn(
             async move { load(&app, page, clip, first).await },
@@ -479,6 +483,8 @@ impl Router {
                 match result {
                     Ok((page, content)) => router.finish_navigation(history, saved, page, content),
                     Err(error) => {
+                        router.link.route_failed(&requested_page);
+
                         if first {
                             router.finish_navigation(
                                 history,
@@ -513,6 +519,7 @@ impl Router {
             history.replace(page.clone());
         }
         if self.show(&page, saved, content) {
+            self.link.route_changed(&self.current(), &page);
             *self.history.borrow_mut() = history;
         }
     }
@@ -526,6 +533,11 @@ impl Router {
     }
 
     fn rail(&self, key: i32) {
+        if key == crate::navigation::RAIL_LINK {
+            self.link.open();
+            return;
+        }
+
         match Page::from_rail(key) {
             Ok(page) => self.open(page),
             Err(reason) => self.ctx.toast(&capitalized(&reason.to_string())),
@@ -701,6 +713,7 @@ impl Router {
         self.settings.sync(&ui);
         self.spotlight.close();
         self.seerr.sync();
+        self.link.sync();
 
         let previous = self.active.borrow_mut().take();
 
@@ -764,6 +777,17 @@ impl Router {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;
         };
+
+        if ui.global::<crate::LinkData>().get_open() {
+            return matches!(
+                pressed.routed().intent,
+                Some(satra_focus::Intent::Back | satra_focus::Intent::Dismiss)
+            ) && self.link.close();
+        }
+        if ui.global::<crate::LinkData>().get_chat_open() && ui.global::<FieldFocus>().get_editing()
+        {
+            return false;
+        }
 
         let global = self.settings.global(pressed);
         let spotlight_open = ui.global::<SpotlightData>().get_open();

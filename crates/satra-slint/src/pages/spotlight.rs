@@ -482,6 +482,7 @@ impl Spotlight {
                 ("Keyboard shortcuts", SettingsTab::KeyboardShortcuts),
                 ("Requests", SettingsTab::Requests),
                 ("Auto Downloader", SettingsTab::AutoDownloader),
+                ("Satra Link", SettingsTab::SatraLink),
             ]
             .into_iter()
             .map(|(label, tab)| {

@@ -725,20 +725,31 @@ seek beyond 2 s), and the matching cascade (exact item, then external IDs, then 
 numbers, then duration within 1,500 ms). A privacy setting leaves file names and server IDs out of
 the shared descriptor, which Satra 2 always sends to public relays.
 
-**Satra Link** is the Seanime Nakama equivalent, built on `iroh` (QUIC, NAT traversal, dialing by
-public key):
+**Satra Link** uses iroh to connect devices by their QUIC endpoint keys. Each profile
+gets a device identity in `SecretStore` and a list of pinned peer keys in the local store.
+An invitation carries the host key and address hints. For code pairing, the host shares the
+invite address and an eight-digit SPAKE2 code. The QR carries its own random pairing secret.
+Both screens show the authenticated peer and require confirmation. Invitations expire after
+two minutes and allow up to five attempts. Revoking a device removes its key and permissions.
 
-- Pair devices or friends with a QR code or a short code (SPAKE2), and store paired device keys.
-- Share a library: a phone browses the desktop's local anime library and plays a file over a
-  QUIC stream that feeds mpv through the same stream callback used for torrents.
-- Watch parties between Satra users without a third-party relay.
-- Remote control: Companion Remote v2 is a channel on a paired Link connection.
+The versioned Link protocol carries bounded messages over bidirectional QUIC streams. iroh
+supplies discovery, NAT traversal and encrypted relay fallback. A profile can share one
+indexed local folder. Peers browse paginated file names, opaque IDs and sizes and request
+bounded byte ranges by ID. The host resolves IDs against the shared folder and verifies the
+resolved path stays inside it. The desktop uses the same seekable mpv stream callback as
+torrents. The reader requests up to 1 MiB at a time and retains the current range for reads
+and seeks. Disabling Link, leaving the profile, or enabling offline mode closes its endpoint.
 
-**Companion Remote v2** replaces the current design, in which anyone on the LAN can compute the
-shared secret from public identifiers while the host listens on `0.0.0.0:48632` by default on
-desktop ([part 4, S1](4-current-codebase-audit.md#44-security-and-privacy)). It is off until
-enabled, pairs explicitly, sends explicit play and pause commands (today both send Space), and
-detects dead peers.
+A **Link watch party** starts from a file in the host's shared library. Paired devices join
+after the host invites them, stream the same file and receive the host's playback state.
+Every 500 ms, guests apply a 350 ms deadband, a rate adjustment of up to ±4 %, and a seek for
+drift beyond 2 s. Playback state and the last 100 chat messages live in the host's memory.
+
+**Companion Remote v2** is disabled by default. It requires both the profile setting and
+permission on the specific paired key. The peer sends explicit Play and Pause requests
+and receives the player's acknowledgement. Heartbeat requests update the connected-device
+badge and remove controls for unavailable peers. The channel runs over Link and uses
+the same authenticated keys.
 
 ## 2.11 Music, live TV, Seerr, Discord, manga
 

@@ -871,8 +871,9 @@ a pre-release as newest, the latest stable line is used.
 | `aes`, `cbc`, `md-5` | `CryptoJS` shim | 0.9.4, 0.2.1, 0.11.0 | Yes | |
 | `feed-rs` | RSS release feeds | 3.1.0 | Yes | |
 | `m3u8-rs` | HLS fallback proxy | 6.0.1 | Yes | |
-| `iroh` | Satra Link | 1.6.0 | Yes (with the ring provider) | |
-| `spake2` | Pairing | 0.5 pre-release listed | Yes | |
+| `iroh` | Satra Link | 1.7.0 | Yes (with the ring provider) | Default features disabled. Uses `tls-ring` |
+| `spake2` | Pairing | 0.5.0-pre.0 | Yes | Key confirmation binds the exchange to the QUIC endpoint keys and invitation |
+| `qrcode` | Pairing QR encoding | 0.15.0 | Yes | Slint renders the module matrix |
 | `minisign-verify` | Index and package signatures | 0.3.1 | Yes | Signing in CI uses `minisign` |
 | `ts-rs` | Extension typings from Rust types | 12.0.1 | Yes | |
 | `notify`, `notify-debouncer-full` | Library watching | 9.0.0, 0.8.0 | Yes | |

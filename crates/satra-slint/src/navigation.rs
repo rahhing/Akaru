@@ -41,6 +41,15 @@ pub enum PlayRequest {
         series: String,
         selection: StreamingPlay,
     },
+    PeerFile {
+        peer: satra_app::link::EndpointId,
+        file: satra_app::link::SharedFile,
+        party: Option<[u8; 16]>,
+    },
+    PartyLocal {
+        file: satra_app::link::SharedFile,
+        party: [u8; 16],
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,6 +131,7 @@ pub const RAIL_DOWNLOADS: i32 = 21;
 pub const RAIL_SETTINGS: i32 = 22;
 pub const RAIL_MATCH_INBOX: i32 = 23;
 pub const RAIL_AUTO_DOWNLOADER: i32 = 31;
+pub const RAIL_LINK: i32 = 34;
 
 const MENU_RAIL_KEYS: [i32; 7] = [
     RAIL_HOME,

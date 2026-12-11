@@ -1,0 +1,511 @@
+import { ScrollView } from "std-widgets.slint";
+import { Icon } from "components/basics.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { TextField } from "components/field.slint";
+import { Modal } from "components/overlay.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+
+export struct LinkDeviceRow {
+    index: int,
+    name: string,
+    detail: string,
+    online: bool,
+    remote: bool,
+    approved: bool,
+    party: string,
+}
+
+export struct LinkFileRow {
+    index: int,
+    name: string,
+    size: string,
+}
+
+export struct LinkChatRow {
+    sender: string,
+    message: string,
+}
+
+export enum LinkPanel { overview, invite, join, confirm, waiting }
+
+export global LinkData {
+    in-out property <bool> enabled;
+    in-out property <int> connected;
+    in-out property <bool> open;
+    in-out property <LinkPanel> panel;
+    in-out property <int> tab;
+    in-out property <string> status;
+    in-out property <[LinkDeviceRow]> devices;
+    in-out property <[LinkFileRow]> files;
+    in-out property <string> library;
+    in-out property <bool> local-library;
+    in-out property <bool> next-page;
+    in-out property <string> invite-address;
+    in-out property <string> invite-code;
+    in-out property <image> invite-qr;
+    in-out property <string> join-address;
+    in-out property <string> join-code;
+    in-out property <string> confirm-peer;
+    in-out property <string> party;
+    in-out property <bool> hosting;
+    in-out property <bool> chat-open;
+    in-out property <string> participant-label;
+    in-out property <[LinkChatRow]> chat;
+    in-out property <string> chat-input;
+    callback action(string, int);
+}
+
+component Heading inherits Text {
+    color: Theme.ink;
+    font-size: Tokens.text-base;
+    font-weight: Tokens.weight-semibold;
+    overflow: elide;
+}
+
+component Detail inherits Text {
+    color: Theme.muted-highlight;
+    font-size: Tokens.text-sm;
+    wrap: word-wrap;
+}
+
+component LinkButton inherits Button {
+    size: Tokens.button-sm;
+    intent: ButtonIntent.gray-outline;
+}
+
+component PeerRow inherits Rectangle {
+    in property <LinkDeviceRow> device;
+    in property <bool> parties;
+
+    height: 66px;
+    background: Theme.subtle;
+    border-radius: Tokens.radius-lg;
+
+    content := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 9px;
+
+        avatar := Rectangle {
+            width: 36px;
+            height: 36px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 12px;
+            background: Theme.brand-500.with-alpha(0.16);
+
+            Icon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                size: 18px;
+                source: @image-url("assets/icons/server.svg");
+                tint: Theme.brand-text;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            alignment: center;
+
+            Heading { text: root.device.name; }
+            Detail {
+                text: root.parties && root.device.party != "" ? root.device.party : root.device.detail;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+
+        if root.parties && root.device.party != "": LinkButton {
+            y: (parent.height - self.height) / 2;
+            text: "Join";
+            intent: ButtonIntent.white-subtle;
+            clicked => { LinkData.action("party-join", root.device.index); }
+        }
+
+        if root.parties && LinkData.hosting: LinkButton {
+            y: (parent.height - self.height) / 2;
+            text: "Invite";
+            clicked => { LinkData.action("party-invite", root.device.index); }
+        }
+
+        if !root.parties && root.device.remote: LinkButton {
+            y: (parent.height - self.height) / 2;
+            text: "Play";
+            clicked => { LinkData.action("remote-play", root.device.index); }
+        }
+
+        if !root.parties && root.device.remote: LinkButton {
+            y: (parent.height - self.height) / 2;
+            text: "Pause";
+            clicked => { LinkData.action("remote-pause", root.device.index); }
+        }
+
+        if !root.parties: LinkButton {
+            y: (parent.height - self.height) / 2;
+            text: "Library";
+            enabled: root.device.online;
+            clicked => { LinkData.action("peer-library", root.device.index); }
+        }
+
+        if !root.parties: IconButton {
+            y: (parent.height - self.height) / 2;
+            size: Tokens.button-sm;
+            icon: @image-url("assets/icons/key-round.svg");
+            intent: root.device.approved ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
+            tip: root.device.approved ? "Remove remote permission" : "Allow Companion Remote";
+            clicked => { LinkData.action("remote-permission", root.device.index); }
+        }
+
+        if !root.parties: IconButton {
+            y: (parent.height - self.height) / 2;
+            size: Tokens.button-sm;
+            icon: @image-url("assets/icons/trash.svg");
+            tip: "Unpair device";
+            clicked => { LinkData.action("revoke", root.device.index); }
+        }
+    }
+}
+
+component PairForm inherits VerticalLayout {
+    spacing: 13px;
+
+    if LinkData.panel == LinkPanel.invite: HorizontalLayout {
+        spacing: 20px;
+
+        Image {
+            width: 196px;
+            height: 196px;
+            image-fit: contain;
+            source: LinkData.invite-qr;
+        }
+
+        VerticalLayout {
+            spacing: 10px;
+            alignment: center;
+            horizontal-stretch: 1;
+
+            Heading { text: "Pair a device"; }
+            Detail { text: "Scan the QR code on your phone, or share the invite and enter this code on the other device."; }
+            Text {
+                text: LinkData.invite-code;
+                color: Theme.brand-text;
+                font-size: 32px;
+                font-weight: Tokens.weight-semibold;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                LinkButton {
+                    text: "Copy invite address";
+                    clicked => {
+                        address-copy.select-all();
+                        address-copy.copy();
+                        address-copy.clear-selection();
+                        LinkData.status = "Invite address copied.";
+                    }
+                }
+                LinkButton { text: "Cancel invite"; clicked => { LinkData.action("cancel-pair", 0); } }
+            }
+
+            address-copy := TextInput {
+                width: 1px;
+                height: 1px;
+                opacity: 0;
+                read-only: true;
+                text: LinkData.invite-address;
+            }
+        }
+    }
+
+    if LinkData.panel == LinkPanel.join: VerticalLayout {
+        spacing: 11px;
+
+        Heading { text: "Join an invite"; }
+        TextField {
+            label: "Invite address";
+            placeholder: "Paste the invite address";
+            text <=> LinkData.join-address;
+        }
+        TextField {
+            label: "Pairing code";
+            placeholder: "8 digits";
+            text <=> LinkData.join-code;
+            accepted => { LinkData.action("join", 0); }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+
+            LinkButton { text: "Back"; clicked => { LinkData.action("cancel-pair", 0); } }
+            LinkButton {
+                text: "Continue";
+                intent: ButtonIntent.white;
+                enabled: LinkData.join-address != "";
+                clicked => { LinkData.action("join", 0); }
+            }
+        }
+    }
+
+    if LinkData.panel == LinkPanel.confirm: Rectangle {
+        height: 154px;
+        background: Theme.subtle;
+        border-radius: Tokens.radius-lg;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 9px;
+            alignment: center;
+
+            Heading { text: LinkData.confirm-peer; }
+            Detail { text: "Confirm only if this is the device you are pairing. The other device must confirm too."; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                LinkButton { text: "Decline"; clicked => { LinkData.action("decline", 0); } }
+                LinkButton { text: "Confirm device"; intent: ButtonIntent.white; clicked => { LinkData.action("confirm", 0); } }
+            }
+        }
+    }
+
+    if LinkData.panel == LinkPanel.waiting: HorizontalLayout {
+        spacing: 12px;
+
+        Detail { text: "Waiting for the other device…"; horizontal-stretch: 1; }
+        LinkButton { text: "Cancel"; clicked => { LinkData.action("cancel-pair", 0); } }
+    }
+}
+
+export component LinkModal inherits Modal {
+    title: "Satra Link";
+    panel-width: 768px;
+    close => { LinkData.action("close", 0); }
+
+    if LinkData.panel == LinkPanel.overview: HorizontalLayout {
+        spacing: 8px;
+
+        for label[index] in ["Devices", "Shared libraries", "Watch parties"]: Button {
+            text: label;
+            intent: LinkData.tab == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
+            clicked => { LinkData.action("tab", index); }
+        }
+    }
+
+    if LinkData.panel == LinkPanel.overview && LinkData.tab == 0: HorizontalLayout {
+        spacing: 9px;
+
+        Heading { text: "Paired devices"; horizontal-stretch: 1; vertical-alignment: center; }
+        LinkButton { text: "Join an invite"; clicked => { LinkData.action("show-join", 0); } }
+        LinkButton { text: "Pair a device"; intent: ButtonIntent.white; clicked => { LinkData.action("invite", 0); } }
+    }
+
+    if LinkData.panel == LinkPanel.overview && LinkData.tab == 1: HorizontalLayout {
+        spacing: 8px;
+
+        Heading { text: LinkData.library == "" ? "Shared libraries" : LinkData.library; horizontal-stretch: 1; vertical-alignment: center; }
+        LinkButton { text: "My share"; clicked => { LinkData.action("local-library", 0); } }
+        LinkButton { text: "Devices"; clicked => { LinkData.action("tab", 0); } }
+    }
+
+    if LinkData.panel == LinkPanel.overview && LinkData.tab == 2: HorizontalLayout {
+        spacing: 8px;
+
+        Heading { text: LinkData.party == "" ? "Watch Together" : LinkData.party; horizontal-stretch: 1; vertical-alignment: center; }
+        if LinkData.party != "": LinkButton { text: "Chat"; clicked => { LinkData.action("chat-open", 0); } }
+        if LinkData.party != "": LinkButton {
+            text: LinkData.hosting ? "End party" : "Leave party";
+            clicked => { LinkData.action("party-leave", 0); }
+        }
+        if LinkData.party == "": LinkButton {
+            text: "Choose a shared file";
+            clicked => { LinkData.action("local-library", 0); }
+        }
+    }
+
+    if LinkData.panel != LinkPanel.overview: PairForm { }
+
+    if LinkData.panel == LinkPanel.overview: ScrollView {
+        height: min(max(content.preferred-height, 64px), max(94px, min(330px, root.height - 284px)));
+        content-width: self.width;
+
+        content := VerticalLayout {
+            spacing: 8px;
+
+            if LinkData.tab == 0 && LinkData.devices.length == 0: Detail {
+                text: "Pair a phone or another computer to share a library, watch together, or control playback.";
+            }
+
+            if LinkData.tab == 0: VerticalLayout {
+                spacing: 8px;
+
+                for device in LinkData.devices: PeerRow { device: device; }
+            }
+
+            if LinkData.tab == 1: VerticalLayout {
+                spacing: 8px;
+
+                if LinkData.files.length == 0: Detail {
+                    text: LinkData.local-library ? "Choose a local folder to share in Settings." : "Choose a paired device to browse its shared library.";
+                }
+
+                for file in LinkData.files: Rectangle {
+                    height: 54px;
+                    border-radius: Tokens.radius-lg;
+                    background: Theme.subtle;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 9px;
+
+                        VerticalLayout {
+                            spacing: 3px;
+                            alignment: center;
+                            horizontal-stretch: 1;
+
+                            Heading { text: file.name; }
+                            Detail { text: file.size; }
+                        }
+
+                        LinkButton {
+                            y: (parent.height - self.height) / 2;
+                            text: "Play";
+                            clicked => { LinkData.action("play-file", file.index); }
+                        }
+
+                        if LinkData.local-library: LinkButton {
+                            y: (parent.height - self.height) / 2;
+                            text: "Host together";
+                            intent: ButtonIntent.primary-subtle;
+                            clicked => { LinkData.action("party-host", file.index); }
+                        }
+                    }
+                }
+
+                if LinkData.next-page: LinkButton { text: "Load more"; clicked => { LinkData.action("library-more", 0); } }
+            }
+
+            if LinkData.tab == 2: VerticalLayout {
+                spacing: 8px;
+
+                Detail {
+                    text: LinkData.hosting ? "Invite paired devices to this party." : "Start a party from your shared library, or join an invitation from a paired device.";
+                }
+
+                for device in LinkData.devices: PeerRow {
+                    visible: LinkData.hosting || device.party != "";
+                    height: self.visible ? 66px : 0px;
+                    device: device;
+                    parties: true;
+                }
+            }
+        }
+    }
+
+    if LinkData.status != "": Detail { text: LinkData.status; }
+}
+
+export component LinkChat inherits Rectangle {
+    background: Theme.paper;
+    border-radius: Tokens.radius-xl;
+    border-color: Theme.border;
+    border-width: 1px;
+    clip: true;
+
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                alignment: center;
+
+                Heading { text: "Watch Together"; }
+                Detail { text: LinkData.participant-label; }
+            }
+
+            LinkButton {
+                text: "Party";
+                clicked => { LinkData.action("party-open", 0); }
+            }
+
+            IconButton {
+                size: Tokens.button-sm;
+                icon: @image-url("assets/icons/close.svg");
+                tip: "Hide chat";
+                clicked => { LinkData.action("chat-close", 0); }
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.width;
+
+            VerticalLayout {
+                alignment: end;
+                min-height: parent.height;
+                spacing: 7px;
+
+                for message in LinkData.chat: Rectangle {
+                    height: message-body.preferred-height;
+                    border-radius: Tokens.radius;
+                    background: Theme.subtle;
+
+                    message-body := VerticalLayout {
+                        padding: 9px;
+                        spacing: 3px;
+
+                        Text {
+                            text: message.sender;
+                            color: Theme.brand-text;
+                            font-size: Tokens.text-xs;
+                            font-weight: Tokens.weight-semibold;
+                        }
+
+                        Text {
+                            text: message.message;
+                            color: Theme.ink;
+                            font-size: Tokens.text-sm;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            TextField {
+                horizontal-stretch: 1;
+                placeholder: "Write a message";
+                text <=> LinkData.chat-input;
+                accepted => { LinkData.action("chat-send", 0); }
+            }
+
+            Button {
+                text: "Send";
+                size: Tokens.button-lg;
+                intent: ButtonIntent.white;
+                enabled: LinkData.chat-input != "";
+                clicked => { LinkData.action("chat-send", 0); }
+            }
+        }
+    }
+}
+
+export component LinkChatTrigger inherits Button {
+    text: "Watch Together";
+    intent: ButtonIntent.gray-subtle;
+    clicked => { LinkData.action("chat-open", 0); }
+}

@@ -49,7 +49,7 @@ component RailItem inherits Rectangle {
         height: Tokens.badge-sm;
         width: max(self.height, badge-text.preferred-width + 10px);
         border-radius: self.height / 2;
-        background: Hues.red-500;
+        background: root.item.key == Ids.link ? Theme.brand-600 : Hues.red-500;
 
         badge-text := Text {
             text: root.item.badge;
@@ -136,7 +136,16 @@ export component Rail inherits Rectangle {
     out property <bool> expanded: !root.horizontal && ShellLayout.expand-navigation && pointer.has-hover;
     callback navigate(int);
 
-    property <int> bottom-count: root.bottom-items.length - (root.bottom-items.length > 0 && root.bottom-items[root.bottom-items.length - 1].hidden ? 1 : 0);
+    property <int> bottom-count: root.bottom-items.length - root.hidden-before(root.bottom-items.length);
+
+    pure function hidden-at(index: int, count: int) -> int {
+        return index < count && root.bottom-items[index].hidden ? 1 : 0;
+    }
+
+    pure function hidden-before(count: int) -> int {
+        return root.hidden-at(0, count) + root.hidden-at(1, count) + root.hidden-at(2, count) + root.hidden-at(3, count) + root.hidden-at(4, count) + root.hidden-at(5, count) + root.hidden-at(6, count) + root.hidden-at(7, count);
+    }
+
     property <length> margin: root.horizontal ? 16px : 12px;
     property <length> item-step: root.horizontal ? clamp((root.width - 126px) / max(1, root.top-items.length + root.bottom-count), 28px, 52px) : clamp((root.height - 112px) / max(1, root.top-items.length + root.bottom-count), 27px, 44px);
     property <length> item-width: root.expanded ? root.width - 24px : root.horizontal ? min(Tokens.rail-item-width, root.item-step - 4px) : Tokens.rail-item-width;
@@ -171,8 +180,8 @@ export component Rail inherits Rectangle {
 
     for item[index] in root.bottom-items: RailItem {
         visible: !item.hidden;
-        x: root.horizontal ? root.end - (root.bottom-count - index) * root.item-step : (parent.width - self.width) / 2;
-        y: root.horizontal ? (parent.height - self.height) / 2 : root.end - (root.bottom-count - index) * root.item-step;
+        x: root.horizontal ? root.end - (root.bottom-count - index + root.hidden-before(index)) * root.item-step : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : root.end - (root.bottom-count - index + root.hidden-before(index)) * root.item-step;
         width: root.item-width;
         height: root.item-height;
         edge: root.edge;

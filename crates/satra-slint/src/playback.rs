@@ -9,6 +9,7 @@ use satra_app::{
     LiveLink, MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions, PlayTarget,
     PlaybackEvent, PlaybackIdentity, PlaybackProgress, PlaybackSession, TitleKey,
     TitleShaderPreferences, TrackingPlayback,
+    link::{LinkAppError, LinkPlayback},
     live_tv::{ChannelEntry, LiveTvError, TunedChannel},
     streaming::{
         PreparedTorrent, ResolvedStream, StreamSelection, StreamingError, StreamingSource,
@@ -50,6 +51,8 @@ pub enum PlayError {
     Streaming(Box<StreamingError>),
     #[error(transparent)]
     Live(Box<LiveTvError>),
+    #[error(transparent)]
+    SatraLink(Box<LinkAppError>),
 }
 
 impl From<StreamingError> for PlayError {
@@ -64,6 +67,12 @@ impl From<LiveTvError> for PlayError {
     }
 }
 
+impl From<LinkAppError> for PlayError {
+    fn from(error: LinkAppError) -> Self {
+        Self::SatraLink(Box::new(error))
+    }
+}
+
 pub struct Prepared {
     pub series: String,
     pub episode: String,
@@ -75,6 +84,7 @@ pub struct Prepared {
     pub shader_preferences: Option<TitleShaderPreferences>,
     pub streaming: Option<Box<StreamingPlayback>>,
     pub live: Option<Box<LivePlayback>>,
+    pub link: Option<Box<LinkPlayback>>,
 }
 
 pub struct LivePlayback {
@@ -158,6 +168,7 @@ pub async fn prepare(
                         shader_preferences,
                         streaming: None,
                         live: None,
+                        link: None,
                     })
                 }
                 CatalogPlayback::Server(playback) => {
@@ -212,6 +223,42 @@ pub async fn prepare(
             remote(playback, None, None).await
         }
         PlayRequest::Live(link) => live(app, link).await,
+        PlayRequest::PeerFile { peer, file, .. } => {
+            let playback = app.prepare_link_playback(peer, file).await?;
+            let episode = playback.file.name.clone();
+
+            let source = MediaSource::new(playback.uri()).with_title(episode.clone());
+
+            Ok(Prepared {
+                series: "Satra Link".to_owned(),
+                episode,
+                parts: vec![Part {
+                    source,
+                    offset: Duration::ZERO,
+                    duration: None,
+                }],
+                initial_part: 0,
+                local: None,
+                remote: None,
+                tracking: None,
+                shader_preferences: None,
+                streaming: None,
+                live: None,
+                link: Some(Box::new(playback)),
+            })
+        }
+        PlayRequest::PartyLocal { file, .. } => {
+            let path = app.link_local_file(&file)?;
+
+            local(
+                app,
+                path,
+                None,
+                Some("Watch Together".to_owned()),
+                Some(file.name),
+            )
+            .await
+        }
     }
 }
 
@@ -275,6 +322,7 @@ async fn live_prepared(tuned: TunedChannel) -> Result<Prepared, PlayError> {
             tuned,
             _relay: relay,
         })),
+        link: None,
     })
 }
 
@@ -369,6 +417,7 @@ pub async fn streaming(
             _relay: relay,
         })),
         live: None,
+        link: None,
     })
 }
 
@@ -430,6 +479,7 @@ async fn local(
         shader_preferences,
         streaming: None,
         live: None,
+        link: None,
     })
 }
 
@@ -546,6 +596,7 @@ pub(crate) async fn remote(
         shader_preferences: None,
         streaming: None,
         live: None,
+        link: None,
         remote: Some(Remote {
             playback,
             _relay: relay,

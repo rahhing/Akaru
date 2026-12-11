@@ -106,7 +106,7 @@ Notes on the top group:
 | Item | Icon | Shown when | Badge |
 |---|---|---|---|
 | Update | — | an update is available | — |
-| Satra Link | `MdOutlineConnectWithoutContact` (Seanime's Nakama slot) | Link is enabled | peer count, or a green dot when connected |
+| Satra Link | Connected devices icon | Link is enabled | Connected device count |
 | Extensions | `BiExtension` | always | updates and problems, red, pulsing |
 | Downloads | Lucide `download` (Seanime's Offline slot) | always | active downloads, blue |
 | Settings | `LuSettings` | always | — |
@@ -1681,13 +1681,22 @@ approved or waits for approval, and the Discover rails and My requests refresh.
 
 ### 6.6.16 Satra Link, profiles and first run
 
-**Satra Link** uses Seanime's Nakama modal: 768 px, gray-950 at 90 %, 24 px radius. It holds:
-- paired devices;
-- "Pair a device", by QR code or short code;
-- shared libraries;
-- watch parties.
+**Satra Link** opens a 768 px modal inside the navigation insets. Its Devices tab shows
+each key's short fingerprint, connection status, shared library and Companion Remote
+permission. A connected device that granted remote permission also exposes Play and Pause.
 
-The watch party chat floats at the bottom left: 16 px up, 80 px in, 400 × 500 px.
+**Pair a device** displays an eight-digit code, a button to copy the invite address, and
+a QR code for phones to scan. **Join an invite** accepts an invite address and code.
+Both devices then confirm the other device's name and key fingerprint.
+
+**Shared libraries** lists the files in the local share or a selected peer's share. The
+local share also offers **Host together**. **Watch parties** shows incoming invitations
+and lets the host invite paired devices. The watch party chat floats at the bottom left,
+16 px inside the navigation insets, up to 400 × 500 px. On the player it sits above
+the seek bar. Its Party button opens the invitation controls from playback.
+
+**Settings → Satra Link** controls whether Link appears in the navigation, which local
+folder it shares, and whether approved devices can use Companion Remote.
 
 **Profile picker** (`Page::Profiles`, no Seanime counterpart)
 - **When it shows.** At startup when more than one profile exists or none is active, and after a
