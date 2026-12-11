@@ -233,7 +233,10 @@ pub async fn live_check(provider: &SeanimeProvider) -> Option<LiveCheck> {
             )
             .await
         }
-        ExtensionKind::CustomSource | ExtensionKind::Plugin | ExtensionKind::Unknown => {
+        ExtensionKind::NovelProvider
+        | ExtensionKind::CustomSource
+        | ExtensionKind::Plugin
+        | ExtensionKind::Unknown => {
             return None;
         }
     };
