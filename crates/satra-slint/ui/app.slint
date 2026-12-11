@@ -47,6 +47,10 @@ import { SearchData, SearchPage, SearchRow, SpotlightData, SpotlightOverlay } fr
 
 export { SearchData, SearchRow, SpotlightData }
 
+import { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SeerrSheet } from "seerr.slint";
+
+export { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason }
+
 export component AppWindow inherits Window {
     out property <[NavItem]> rail-top: [
         { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
@@ -66,7 +70,7 @@ export component AppWindow inherits Window {
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
     ];
     out property <[string]> menu: ["Home", "Libraries", "Live TV", "Music", "Schedule", "My lists", "Discover"];
-    out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
+    in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
     in property <[Slide]> slides;
     in property <[string]> genres;
     in property <[Poster]> trending;
@@ -648,6 +652,11 @@ export component AppWindow inherits Window {
         }
 
         if SettingsData.license != "": SettingsLicense {
+            width: root.width;
+            height: root.height;
+        }
+
+        if SeerrData.sheet-open: SeerrSheet {
             width: root.width;
             height: root.height;
         }

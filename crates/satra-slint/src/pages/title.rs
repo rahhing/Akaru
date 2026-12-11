@@ -341,6 +341,9 @@ impl TitleController {
         let actions = self.ctx.app.actions(&self.key).unwrap_or_default();
         let items: Vec<ActionItem> = actions
             .iter()
+            .filter(|item| {
+                !matches!(item.action, MediaAction::Request { .. }) || item.availability.is_ok()
+            })
             .filter_map(|item| {
                 let key = action_key(&item.action)?;
 
@@ -363,6 +366,21 @@ impl TitleController {
         self.rebuild();
     }
 
+    fn request(&self, key: &TitleKey) {
+        let Some((kind, id)) = self.ctx.app.seerr_target(key) else {
+            return;
+        };
+        let kind = match kind {
+            satra_app::seerr::MediaKind::Movie => crate::pages::seerr::REQUEST_MOVIE,
+            satra_app::seerr::MediaKind::Show => crate::pages::seerr::REQUEST_SHOW,
+        };
+
+        if let (Some(ui), Ok(id)) = (self.ctx.ui.upgrade(), i32::try_from(id)) {
+            ui.global::<crate::SeerrData>()
+                .invoke_request_title(kind, id);
+        }
+    }
+
     fn act(self: &Rc<Self>, key: i32) {
         let action = self
             .actions
@@ -376,6 +394,11 @@ impl TitleController {
 
         if let Err(reason) = item.availability {
             self.ctx.toast(&capitalized(&reason.to_string()));
+            return;
+        }
+
+        if let MediaAction::Request { key } = &item.action {
+            self.request(key);
             return;
         }
 

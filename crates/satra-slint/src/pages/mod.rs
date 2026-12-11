@@ -12,6 +12,7 @@ pub mod player;
 pub mod profiles;
 pub mod schedule;
 pub mod search;
+pub mod seerr;
 pub mod settings;
 pub mod sign_in;
 pub mod spotlight;

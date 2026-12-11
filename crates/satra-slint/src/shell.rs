@@ -11,7 +11,7 @@ use satra_focus::{
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, Episode, FocusState, HoverCard, Ids, Poster, Slide,
+    AppWindow, Episode, FocusState, HoverCard, Ids, Poster, SeerrData, Slide,
     artwork::{Artwork, Kind},
     catalog::{Aired, Catalog, Title, now_seconds},
     keys::Pressed,
@@ -26,6 +26,9 @@ const POSTER_WIDTH: f32 = 250.0;
 const POSTER_PITCH: f32 = 266.0;
 const POSTER_BODY: f32 = POSTER_WIDTH * 4.0 / 3.0;
 const EPISODE_GAP: f32 = 16.0;
+const SEERR_CARD_WIDTH: f32 = 160.0;
+const SEERR_CARD_HEIGHT: f32 = 240.0;
+const SEERR_CARD_PITCH: f32 = 176.0;
 
 #[derive(Clone, Copy)]
 struct Graph {
@@ -38,6 +41,7 @@ struct Graph {
     chips_row: RowId,
     trending_row: RowId,
     aired_row: RowId,
+    seerr_rail_row: RowId,
 }
 
 pub struct Shell {
@@ -71,7 +75,18 @@ impl Graph {
             chips_row: row(ids.get_chips_row()),
             trending_row: row(ids.get_trending_row()),
             aired_row: row(ids.get_aired_row()),
+            seerr_rail_row: row(ids.get_seerr_rail_row()),
         }
+    }
+
+    fn seerr_row(&self, rail: usize) -> RowId {
+        RowId(self.seerr_rail_row.0 + rail as u64)
+    }
+
+    fn seerr_rail(&self, row: RowId) -> Option<i32> {
+        row.0
+            .checked_sub(self.seerr_rail_row.0)
+            .and_then(|rail| i32::try_from(rail).ok())
     }
 }
 
@@ -100,10 +115,6 @@ impl Shell {
 
         shell.build_static_sections(ui);
         shell.refresh_content();
-        shell
-            .navigator
-            .borrow_mut()
-            .prefer(Target::row(shell.graph.content, shell.graph.trending_row));
 
         let handle = shell.clone();
 
@@ -113,11 +124,19 @@ impl Shell {
 
         ui.on_scrolled(move |row, offset| handle.scrolled(row, offset));
 
+        let handle = shell.clone();
+
+        ui.on_tab_selected(move |_| handle.refresh_content());
+
         shell
     }
 
     pub fn set_active(&self, active: bool) {
         self.active.set(active);
+    }
+
+    pub fn refresh_discover(&self) {
+        self.refresh_content();
     }
 
     pub fn resume(&self) {
@@ -300,8 +319,18 @@ impl Shell {
         let graph = self.graph;
         let key = i32::try_from(focus.item.0).unwrap_or_default();
 
+        if focus.section == graph.content
+            && let Some(rail) = graph.seerr_rail(focus.row)
+        {
+            ui.global::<SeerrData>().invoke_open_card(rail, key);
+            return true;
+        }
+
         match (focus.section, focus.row) {
-            (section, row) if section == graph.content && row == graph.tabs_row => ui.set_tab(key),
+            (section, row) if section == graph.content && row == graph.tabs_row => {
+                ui.set_tab(key);
+                self.refresh_content();
+            }
             (section, row) if section == graph.content && row == graph.chips_row => {
                 ui.set_genre(key);
                 self.select_genre(key);
@@ -387,6 +416,35 @@ impl Shell {
         let offsets = self.offsets.borrow();
         let offset = |row: RowId| offsets.get(&row).copied().unwrap_or_default();
         let tabs = (0..ui.get_tabs().row_count()).map(|index| Item::new(ItemKey(index as u64)));
+        let seerr = ui.global::<SeerrData>();
+
+        if seerr.get_discover_tab() >= 0 && ui.get_tab() == seerr.get_discover_tab() {
+            drop(offsets);
+
+            let rail_models = seerr.get_rails();
+            let rails = rail_models.iter().enumerate().map(|(index, rail)| {
+                let cards = (0..rail.cards.row_count()).map(|card| {
+                    Item::at(
+                        ItemKey(card as u64),
+                        Rect::new(
+                            card as f32 * SEERR_CARD_PITCH,
+                            0.0,
+                            SEERR_CARD_WIDTH,
+                            SEERR_CARD_HEIGHT,
+                        ),
+                    )
+                });
+
+                Row::new(graph.seerr_row(index), Flow::Horizontal, cards)
+            });
+            let section = Section::new(graph.content)
+                .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
+                .with_rows(rails);
+
+            self.install_content(&ui, section, graph.seerr_row(0));
+            return;
+        }
+
         let chips = (0..self.genres.row_count()).map(|index| Item::new(ItemKey(index as u64)));
 
         let trending_offset = offset(graph.trending_row);
@@ -413,19 +471,31 @@ impl Shell {
             .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
             .with_row(Row::new(graph.chips_row, Flow::Horizontal, chips))
             .with_row(Row::new(graph.trending_row, Flow::Horizontal, trending))
-            .with_row(Row::new(graph.aired_row, Flow::Horizontal, aired))
+            .with_row(Row::new(graph.aired_row, Flow::Horizontal, aired));
+
+        drop(offsets);
+
+        self.install_content(&ui, section, graph.trending_row);
+    }
+
+    fn install_content(&self, ui: &AppWindow, section: Section, preferred_row: RowId) {
+        let graph = self.graph;
+        let section = section
             .on_boundary(Direction::Up, Boundary::Section(graph.top))
             .on_boundary(Direction::Left, Boundary::Section(graph.rail))
             .on_boundary(Direction::Right, Boundary::Hold)
             .on_boundary(Direction::Down, Boundary::Hold)
             .on_back(graph.rail);
 
-        drop(offsets);
+        let mut navigator = self.navigator.borrow_mut();
 
-        let changed = self.navigator.borrow_mut().set_section(section);
+        let reshaped = navigator.set_section(section);
+        let preferred = navigator.prefer(Target::row(graph.content, preferred_row));
 
-        if changed {
-            self.sync_focus(&ui);
+        drop(navigator);
+
+        if reshaped || preferred {
+            self.sync_focus(ui);
         }
     }
 

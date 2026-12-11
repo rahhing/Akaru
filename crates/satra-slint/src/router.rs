@@ -35,6 +35,7 @@ use crate::{
         profiles::ProfilePickerController,
         schedule::ScheduleController,
         search::SearchController,
+        seerr::SeerrUi,
         settings::{SettingsController, SettingsHub},
         sign_in::SignInController,
         spotlight::Spotlight,
@@ -71,6 +72,7 @@ pub struct Router {
     music: Rc<MusicPlayback>,
     settings: Rc<SettingsHub>,
     spotlight: Rc<Spotlight>,
+    seerr: Rc<SeerrUi>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -104,6 +106,10 @@ enum Content {
 
 impl Router {
     pub fn new(ctx: Rc<Context>, ui: &AppWindow, discover: Rc<Shell>, video: Video) -> Rc<Self> {
+        let seerr = SeerrUi::new(ctx.clone(), Rc::downgrade(&discover));
+
+        seerr.bind(ui);
+
         let router = Rc::new_cyclic(|me| Self {
             ctx: ctx.clone(),
             discover,
@@ -121,6 +127,7 @@ impl Router {
             music: MusicPlayback::new(&ctx, ui),
             settings: SettingsHub::new(&ctx, ui),
             spotlight: Spotlight::new(&ctx, ui),
+            seerr,
         });
 
         let weak = Rc::downgrade(&router);
@@ -563,6 +570,10 @@ impl Router {
 
                 self.settings.show(ui, panel);
 
+                if panel == SettingsPanel::Requests {
+                    self.seerr.show_settings();
+                }
+
                 match panel {
                     SettingsPanel::Accounts => AccountsController::open(&self.ctx, ui)
                         .map_err(|error| error.to_string())?,
@@ -612,6 +623,7 @@ impl Router {
 
         self.settings.sync(&ui);
         self.spotlight.close();
+        self.seerr.sync();
 
         let previous = self.active.borrow_mut().take();
 
@@ -689,6 +701,14 @@ impl Router {
 
         if let Some(handled) = self.music.key(pressed) {
             return handled;
+        }
+
+        if matches!(
+            pressed.routed().intent,
+            Some(satra_focus::Intent::Back | satra_focus::Intent::Dismiss)
+        ) && self.seerr.close()
+        {
+            return true;
         }
 
         if let Some(controller) = self.active.borrow().clone()
@@ -802,6 +822,8 @@ impl Router {
         if let Some(ui) = self.ctx.ui.upgrade() {
             show_hover_banner(&ui, url, image);
         }
+
+        self.seerr.artwork(url, image);
 
         let controller = self.active.borrow().clone();
 

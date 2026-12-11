@@ -8,6 +8,7 @@ import { EpisodeRail } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
 import { GenreChips, Segmented } from "components/tabs.slint";
 import { TopBar } from "components/top-bar.slint";
+import { SeerrData, SeerrRails } from "seerr.slint";
 
 export component DiscoverPage inherits Rectangle {
     in property <[Slide]> slides;
@@ -39,6 +40,7 @@ export component DiscoverPage inherits Rectangle {
     property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
     property <int> content-row: FocusState.row-in(Ids.content);
     property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <bool> movies: root.tab == SeerrData.discover-tab;
 
     function reveal(target-top: length, target-height: length) {
         let top = target-top - 96px;
@@ -68,7 +70,7 @@ export component DiscoverPage inherits Rectangle {
 
     page := Flickable {
         content-width: root.width;
-        content-height: column.y + column.preferred-height + Tokens.section-gap-wide;
+        content-height: (root.movies ? seerr.y + seerr.preferred-height : column.y + column.preferred-height) + Tokens.section-gap-wide;
 
         changed content-y => {
             HoverCard.open = false;
@@ -115,10 +117,22 @@ export component DiscoverPage inherits Rectangle {
             }
         }
 
+        seerr := SeerrRails {
+            x: root.column-x;
+            y: Tokens.hero-container-height + Tokens.page-padding-wide + 16px;
+            width: root.column-width;
+            shown: root.movies;
+            visible: root.movies;
+            reveal(top, height) => {
+                root.reveal(self.y + top, height);
+            }
+        }
+
         column := VerticalLayout {
             x: root.column-x;
             y: Tokens.hero-container-height + Tokens.page-padding-wide + 16px;
             width: root.column-width;
+            visible: !root.movies;
             spacing: Tokens.section-gap;
             alignment: start;
 

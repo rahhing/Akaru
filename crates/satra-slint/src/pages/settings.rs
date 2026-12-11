@@ -100,6 +100,7 @@ pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
         SettingsTab::KeyboardShortcuts => SettingsPanel::Shortcuts,
         SettingsTab::ExportAndImport => SettingsPanel::Transfer,
         SettingsTab::About => SettingsPanel::About,
+        SettingsTab::Requests => SettingsPanel::Requests,
         _ => return None,
     })
 }
@@ -117,6 +118,7 @@ pub fn tab(panel: SettingsPanel) -> SettingsTab {
         SettingsPanel::Shortcuts => SettingsTab::KeyboardShortcuts,
         SettingsPanel::Transfer => SettingsTab::ExportAndImport,
         SettingsPanel::About => SettingsTab::About,
+        SettingsPanel::Requests => SettingsTab::Requests,
     }
 }
 
@@ -133,6 +135,7 @@ pub fn parse_tab(text: &str) -> Option<SettingsTab> {
         "shortcuts" => SettingsTab::KeyboardShortcuts,
         "transfer" => SettingsTab::ExportAndImport,
         "about" => SettingsTab::About,
+        "requests" => SettingsTab::Requests,
         _ => return None,
     })
 }
@@ -541,9 +544,10 @@ impl SettingsHub {
             SettingsPanel::Shortcuts => shortcut_rows(&self.bindings, &state.settings),
             SettingsPanel::Transfer => transfer_rows(),
             SettingsPanel::About => about_rows(),
-            SettingsPanel::Appearance | SettingsPanel::Accounts | SettingsPanel::Servers => {
-                Vec::new()
-            }
+            SettingsPanel::Appearance
+            | SettingsPanel::Accounts
+            | SettingsPanel::Servers
+            | SettingsPanel::Requests => Vec::new(),
         };
 
         ui.global::<SettingsData>()
@@ -1147,6 +1151,10 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
         SettingsPanel::Transfer => (
             "Export and import",
             "Move this profile's settings, theme and shortcuts between devices.",
+        ),
+        SettingsPanel::Requests => (
+            "Requests",
+            "Ask your Overseerr or Jellyseerr server for films and shows your media servers do not have yet.",
         ),
         SettingsPanel::About => (
             "About",

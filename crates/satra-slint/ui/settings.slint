@@ -6,6 +6,7 @@ import { TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
 import { Icon } from "components/basics.slint";
 import { FieldFocus } from "state.slint";
+import { SeerrSettingsPanel } from "seerr.slint";
 import { AppearancePreview, NavigationEdge, SettingsData, SettingsPanel, SettingRow, ShellLayout } from "settings-data.slint";
 
 struct SectionLink {
@@ -24,6 +25,7 @@ export global SettingsSections {
         { label: "Player", icon: @image-url("assets/icons/play.svg"), panel: SettingsPanel.player },
         { label: "Downloads", icon: @image-url("assets/icons/downloads.svg"), panel: SettingsPanel.downloads },
         { label: "Streaming", icon: @image-url("assets/icons/play.svg"), panel: SettingsPanel.streaming },
+        { label: "Requests", icon: @image-url("assets/icons/film.svg"), panel: SettingsPanel.requests },
         { label: "Keyboard shortcuts", icon: @image-url("assets/icons/key-round.svg"), panel: SettingsPanel.shortcuts },
         { label: "Export and import", icon: @image-url("assets/icons/switch.svg"), panel: SettingsPanel.transfer },
         { label: "About", icon: @image-url("assets/icons/circle-check.svg"), panel: SettingsPanel.about },
@@ -506,7 +508,12 @@ export component SettingsContent inherits Rectangle {
         }
     }
 
-    if root.panel != SettingsPanel.appearance: ScrollView {
+    if root.panel == SettingsPanel.requests: SeerrSettingsPanel {
+        heading: root.heading;
+        description: root.description;
+    }
+
+    if root.panel != SettingsPanel.appearance && root.panel != SettingsPanel.requests: ScrollView {
         content-width: self.width;
 
         VerticalLayout {

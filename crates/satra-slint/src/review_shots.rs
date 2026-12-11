@@ -14,9 +14,10 @@ use crate::{
     Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
     ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
     HoverCard, MenuRow, MusicCardData, MusicData, MusicMode, OnboardingData, Options, PageKind,
-    Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SearchData, SettingRow,
-    SettingsData, SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData, SyncRuleRow,
-    Theme, TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
+    Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SearchData, SeerrCard,
+    SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow, SettingsData, SettingsPanel,
+    ShellLayout, SignInData, SignInStep, SpotlightData, SyncRuleRow, Theme, TitleData, TitleHeader,
+    TrackerCard, TrackerMark, VideoData, VideoMenuKind,
     navigation::Page,
     pages::search::{Entry as SearchEntry, rows as search_rows},
 };
@@ -401,6 +402,7 @@ fn review_screens() {
     review_settings(&shots);
     review_streaming_settings(&shots);
     review_search(&shots);
+    review_seerr(&shots);
 }
 
 fn review_extensions(shots: &Shots) {
@@ -1389,6 +1391,184 @@ fn review_streaming_settings(shots: &Shots) {
     data.set_torrent_client_edit(false);
 }
 
+fn strings(items: &[&str]) -> ModelRc<slint::SharedString> {
+    ModelRc::new(VecModel::from(
+        items
+            .iter()
+            .map(|item| slint::SharedString::from(*item))
+            .collect::<Vec<_>>(),
+    ))
+}
+
+fn seerr_card(index: u8, title: &str, subtitle: &str, badge: &str) -> SeerrCard {
+    SeerrCard {
+        title: title.into(),
+        subtitle: subtitle.into(),
+        badge: badge.into(),
+        available: badge.starts_with("Available") || badge.contains("seasons"),
+        poster: still(index.wrapping_mul(37)),
+        poster_url: "".into(),
+    }
+}
+
+fn seerr_request(title: &str, detail: &str, status: &str, hue: u8) -> SeerrRequestRow {
+    SeerrRequestRow {
+        title: title.into(),
+        detail: detail.into(),
+        status: status.into(),
+        cancellable: status == "Pending approval",
+        poster: still(hue),
+        poster_url: "".into(),
+    }
+}
+
+fn seerr_season(label: &str, detail: &str, selectable: bool, selected: bool) -> SeerrSeason {
+    SeerrSeason {
+        label: label.into(),
+        detail: detail.into(),
+        selectable,
+        selected,
+    }
+}
+
+fn seerr_rails() -> Vec<SeerrRail> {
+    [("Trending", 0), ("Popular films", 8), ("Popular shows", 16)]
+        .into_iter()
+        .map(|(title, offset)| {
+            let cards = (0..8)
+                .map(|index| {
+                    let number = offset + index;
+                    let badge = match number % 5 {
+                        0 => "Available",
+                        1 => "Requested",
+                        2 => "1/3 seasons",
+                        3 => "Pending approval",
+                        _ => "",
+                    };
+                    let subtitle = if number % 2 == 0 {
+                        "Film · 2025"
+                    } else {
+                        "Show · 2024"
+                    };
+
+                    seerr_card(
+                        number,
+                        &format!("Sample title {}", number + 1),
+                        subtitle,
+                        badge,
+                    )
+                })
+                .collect::<Vec<_>>();
+
+            SeerrRail {
+                title: title.into(),
+                cards: ModelRc::new(VecModel::from(cards)),
+            }
+        })
+        .collect()
+}
+
+fn review_seerr(shots: &Shots) {
+    let ui = &shots.ui;
+    let seerr = ui.global::<SeerrData>();
+    let settings = ui.global::<SettingsData>();
+    let (heading, description) = crate::pages::settings::heading(SettingsPanel::Requests);
+    let requests = vec![
+        seerr_request(
+            "Skyline Festival",
+            "Show · Season 2 · asked 2026-12-10",
+            "Pending approval",
+            40,
+        ),
+        seerr_request(
+            "Northern Lights",
+            "Film · 4K · asked 2026-12-02",
+            "Approved",
+            120,
+        ),
+        seerr_request(
+            "The Quiet Harbour",
+            "Film · asked 2026-11-20",
+            "Available",
+            200,
+        ),
+    ];
+    let seasons = vec![
+        seerr_season("Season 1", "Available", false, false),
+        seerr_season("Season 2", "12 episodes", true, true),
+        seerr_season("Season 3", "12 episodes", true, false),
+    ];
+
+    ui.set_page(PageKind::Settings);
+    ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
+    settings.set_panel(SettingsPanel::Requests);
+    settings.set_heading(heading.into());
+    settings.set_description(description.into());
+    seerr.set_connected(false);
+    seerr.set_address("requests.home.arpa".into());
+    seerr.set_methods(strings(&["Jellyfin account", "Seerr account"]));
+    seerr.set_method(0);
+    seerr.set_identity_label("Username".into());
+    seerr.set_message("Found Requests (Jellyseerr). Choose how to sign in.".into());
+    shots.take("110-seerr-connect.png");
+
+    seerr.set_connected(true);
+    seerr.set_message("".into());
+    seerr.set_account_line("Ana on Requests".into());
+    seerr.set_server_line("https://requests.home.arpa/".into());
+    seerr.set_abilities_line(
+        "Can request films and shows · 4K shows · chooses server, quality and folder".into(),
+    );
+    seerr.set_requests(ModelRc::new(VecModel::from(requests)));
+    shots.take("111-seerr-requests.png");
+
+    ui.set_page(PageKind::Discover);
+    ui.set_menu_current(-1);
+    ui.set_tabs(strings(&["Anime", "Schedule", "Manga", "Movies & TV"]));
+    ui.set_tab(3);
+    seerr.set_discover_tab(3);
+    seerr.set_rails(ModelRc::new(VecModel::from(seerr_rails())));
+    shots.take("112-seerr-discover.png");
+
+    seerr.set_sheet_open(true);
+    seerr.set_sheet_title("Skyline Festival".into());
+    seerr.set_sheet_subtitle("Show · 2024 · 3 seasons · Animation, Drama".into());
+    seerr.set_sheet_overview(
+        "A summer festival on a floating city brings three friends back together.".into(),
+    );
+    seerr.set_sheet_poster(still(40));
+    seerr.set_sheet_status("1/3 seasons".into());
+    seerr.set_sheet_requestable(true);
+    seerr.set_sheet_pick_seasons(true);
+    seerr.set_sheet_seasons(ModelRc::new(VecModel::from(seasons)));
+    seerr.set_sheet_can_4k(true);
+    seerr.set_sheet_advanced(true);
+    seerr.set_sheet_servers(strings(&["Sonarr"]));
+    seerr.set_sheet_server("Sonarr".into());
+    seerr.set_sheet_profiles(strings(&["HD-1080p", "Anime"]));
+    seerr.set_sheet_profile("Anime".into());
+    seerr.set_sheet_folders(strings(&["/tv", "/anime"]));
+    seerr.set_sheet_folder("/anime".into());
+    seerr.set_sheet_submit_label("Request 1 season".into());
+    shots.take("113-seerr-request-show.png");
+
+    seerr.set_sheet_title("Northern Lights".into());
+    seerr.set_sheet_subtitle("Film · 2025 · Drama".into());
+    seerr.set_sheet_overview("Two strangers chase the aurora across a frozen coast.".into());
+    seerr.set_sheet_poster(still(120));
+    seerr.set_sheet_status("Available".into());
+    seerr.set_sheet_requestable(false);
+    seerr.set_sheet_pick_seasons(false);
+    seerr.set_sheet_can_4k(false);
+    seerr.set_sheet_advanced(false);
+    seerr.set_sheet_submit_label("Request".into());
+    shots.take("114-seerr-request-film.png");
+
+    seerr.set_sheet_open(false);
+    seerr.set_discover_tab(-1);
+    ui.set_tab(0);
+}
+
 fn offscreen_window() -> (Pump, AppWindow, SlintContext) {
     let (sender, events) = std::sync::mpsc::channel();
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -1619,4 +1799,41 @@ fn review_search(shots: &Shots) {
     data.set_up_next(ModelRc::default());
     data.set_episodes(ModelRc::default());
     shots.take("79-search-manga-title.png");
+}
+
+#[test]
+fn seerr_rails_take_the_discover_focus_on_the_movies_tab() {
+    let (_pump, ui, _context) = offscreen_window();
+    let shell = crate::shell::Shell::new(&ui);
+    let seerr = ui.global::<SeerrData>();
+    let focus = ui.global::<crate::FocusState>();
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let press = |name: &str| shell.handle_key(&crate::keys::named(name).unwrap(), false);
+    let mut rows = Vec::new();
+
+    let sink = opened.clone();
+
+    seerr.on_open_card(move |rail, card| sink.borrow_mut().push((rail, card)));
+    seerr.set_discover_tab(3);
+    seerr.set_rails(ModelRc::new(VecModel::from(seerr_rails())));
+    ui.set_tabs(strings(&["Anime", "Schedule", "Manga", "Movies & TV"]));
+    ui.set_tab(3);
+    shell.set_active(true);
+    shell.refresh_discover();
+
+    for _ in 0..6 {
+        press("down");
+        rows.push(focus.get_row());
+    }
+
+    press("right");
+    press("enter");
+
+    assert!(
+        rows.iter().all(|row| *row == 1 || (60..=62).contains(row)),
+        "{rows:?}"
+    );
+    assert_eq!(rows.last(), Some(&62), "{rows:?}");
+    assert_eq!(focus.get_index(), 1);
+    assert_eq!(opened.borrow().as_slice(), &[(2, 1)]);
 }

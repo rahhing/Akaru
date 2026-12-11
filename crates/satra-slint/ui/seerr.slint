@@ -1,0 +1,780 @@
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { TextField } from "components/field.slint";
+import { Modal } from "components/overlay.slint";
+import { FocusRing, Icon } from "components/basics.slint";
+import { FocusState, Ids } from "state.slint";
+
+export struct SeerrCard {
+    title: string,
+    subtitle: string,
+    badge: string,
+    available: bool,
+    poster: image,
+    poster-url: string,
+}
+
+export struct SeerrRail {
+    title: string,
+    cards: [SeerrCard],
+}
+
+export struct SeerrRequestRow {
+    title: string,
+    detail: string,
+    status: string,
+    cancellable: bool,
+    poster: image,
+    poster-url: string,
+}
+
+export struct SeerrSeason {
+    label: string,
+    detail: string,
+    selectable: bool,
+    selected: bool,
+}
+
+export global SeerrData {
+    in-out property <bool> connected;
+    in-out property <bool> working;
+    in-out property <string> message;
+    in-out property <string> address;
+    in-out property <[string]> methods;
+    in-out property <int> method;
+    in-out property <string> identity-label;
+    in-out property <string> server-line;
+    in-out property <string> account-line;
+    in-out property <string> abilities-line;
+    in-out property <[SeerrRequestRow]> requests;
+    in-out property <bool> requests-loading;
+    in-out property <[SeerrRail]> rails;
+    in-out property <string> rails-status;
+    in-out property <int> discover-tab: -1;
+    in-out property <bool> sheet-open;
+    in-out property <bool> sheet-loading;
+    in-out property <string> sheet-title;
+    in-out property <string> sheet-subtitle;
+    in-out property <string> sheet-overview;
+    in-out property <image> sheet-poster;
+    in-out property <string> sheet-poster-url;
+    in-out property <string> sheet-status;
+    in-out property <bool> sheet-requestable;
+    in-out property <bool> sheet-pick-seasons;
+    in-out property <[SeerrSeason]> sheet-seasons;
+    in-out property <bool> sheet-can-4k;
+    in-out property <bool> sheet-4k;
+    in-out property <bool> sheet-advanced;
+    in-out property <[string]> sheet-servers;
+    in-out property <string> sheet-server;
+    in-out property <[string]> sheet-profiles;
+    in-out property <string> sheet-profile;
+    in-out property <[string]> sheet-folders;
+    in-out property <string> sheet-folder;
+    in-out property <string> sheet-message;
+    in-out property <bool> sheet-working;
+    in-out property <string> sheet-submit-label: "Request";
+    callback check(string);
+    callback method-selected(int);
+    callback connect(string, string);
+    callback disconnect();
+    callback refresh-requests();
+    callback cancel(int);
+    callback open-request(int);
+    callback open-card(int, int);
+    callback request-title(int, int);
+    callback toggle-season(int);
+    callback toggle-all();
+    callback set-4k(bool);
+    callback select-server(string);
+    callback select-profile(string);
+    callback select-folder(string);
+    callback submit();
+    callback close-sheet();
+}
+
+component Heading inherits Text {
+    color: Theme.ink;
+    font-size: 20px;
+    font-weight: Tokens.weight-semibold;
+}
+
+component Note inherits Text {
+    color: Theme.muted-highlight;
+    font-size: Tokens.text-sm;
+    wrap: word-wrap;
+}
+
+component Panel inherits Rectangle {
+    border-radius: 10px;
+    background: Theme.paper;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <bool> good;
+
+    height: 22px;
+    width: label.preferred-width + 16px;
+    border-radius: self.height / 2;
+    background: root.good ? Hues.green-600.with-alpha(0.9) : Hues.amber-700.with-alpha(0.9);
+
+    label := Text {
+        text: root.text;
+        color: Overlay.light;
+        font-size: 11px;
+        font-weight: Tokens.weight-semibold;
+    }
+}
+
+component Cover inherits Rectangle {
+    in property <image> source;
+
+    border-radius: 6px;
+    clip: true;
+    background: Theme.gray-900;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: cover;
+    }
+}
+
+component SeerrPoster inherits Rectangle {
+    in property <SeerrCard> card;
+    in property <bool> focused;
+    callback open();
+
+    width: 160px;
+    height: 240px + 52px;
+
+    body := Cover {
+        y: 0;
+        width: parent.width;
+        height: 240px;
+        source: root.card.poster;
+
+        if root.card.badge != "": Pill {
+            x: 8px;
+            y: 8px;
+            text: root.card.badge;
+            good: root.card.available;
+        }
+
+        Rectangle {
+            border-radius: parent.border-radius;
+            border-width: touch.has-hover ? 2px : 0px;
+            border-color: Theme.brand-text;
+        }
+    }
+
+    FocusRing {
+        x: body.x - self.spread;
+        y: body.y - self.spread;
+        width: body.width + 2 * self.spread;
+        height: body.height + 2 * self.spread;
+        radius: body.border-radius;
+        shown: root.focused;
+    }
+
+    VerticalLayout {
+        y: body.height + 6px;
+        height: 46px;
+        spacing: 2px;
+
+        Text {
+            text: root.card.title;
+            color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-medium;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.card.subtitle;
+            color: Theme.muted;
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.open();
+        }
+    }
+}
+
+export component SeerrRails inherits VerticalLayout {
+    in property <bool> shown;
+    callback reveal(length, length);
+
+    spacing: Tokens.section-gap;
+    alignment: start;
+
+    if root.shown && SeerrData.rails-status != "": Note {
+        text: SeerrData.rails-status;
+        horizontal-alignment: center;
+    }
+
+    for rail[rail-index] in root.shown ? SeerrData.rails : []: rail-row := VerticalLayout {
+        property <int> focused-index: FocusState.index-in(Ids.content, Ids.seerr-rail-row + rail-index);
+
+        changed focused-index => {
+            if self.focused-index >= 0 {
+                root.reveal(self.y, self.height);
+
+                let left = self.focused-index * 176px;
+                if left < -strip.content-x {
+                    strip.content-x = -left;
+                } else if left + 160px > -strip.content-x + strip.width {
+                    strip.content-x = strip.width - left - 160px;
+                }
+            }
+        }
+
+        spacing: 10px;
+
+        Heading {
+            text: rail.title;
+        }
+
+        strip := Flickable {
+            height: 292px;
+            content-width: max(self.width, rail.cards.length * 176px);
+            interactive: true;
+
+            HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+
+                for card[card-index] in rail.cards: SeerrPoster {
+                    card: card;
+                    focused: card-index == rail-row.focused-index;
+                    open => {
+                        SeerrData.open-card(rail-index, card-index);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component SeerrSettingsPanel inherits ScrollView {
+    in property <string> heading;
+    in property <string> description;
+
+    content-width: self.width;
+
+    VerticalLayout {
+        padding: 25px;
+        spacing: 10px;
+        alignment: start;
+
+        Text {
+            text: root.heading;
+            color: Theme.ink;
+            font-size: 33px;
+            font-weight: Tokens.weight-bold;
+        }
+
+        Note {
+            text: root.description;
+        }
+
+        if SeerrData.message != "": Note {
+            text: SeerrData.message;
+            color: Theme.brand-text;
+        }
+
+        if !SeerrData.connected: Heading {
+            height: 36px;
+            vertical-alignment: bottom;
+            text: "Connect";
+        }
+
+        if !SeerrData.connected: Panel {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: stretch;
+
+                    TextField {
+                        horizontal-stretch: 1;
+                        label: "Server address";
+                        placeholder: "requests.example.com or 192.168.1.20:5055";
+                        text <=> SeerrData.address;
+                        accepted => {
+                            SeerrData.check(SeerrData.address);
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: end;
+
+                        Button {
+                            text: "Check";
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.gray-outline;
+                            enabled: !SeerrData.working && SeerrData.address != "";
+                            clicked => {
+                                SeerrData.check(SeerrData.address);
+                            }
+                        }
+                    }
+                }
+
+                if SeerrData.methods.length > 0: VerticalLayout {
+                    spacing: 12px;
+
+                    Text {
+                        text: "Sign in with";
+                        color: Theme.foreground;
+                        font-size: Tokens.text-sm;
+                        font-weight: Tokens.weight-semibold;
+                    }
+
+                    ComboBox {
+                        width: 240px;
+                        model: SeerrData.methods;
+                        current-index <=> SeerrData.method;
+                        selected => {
+                            SeerrData.method-selected(self.current-index);
+                        }
+                    }
+
+                    if SeerrData.identity-label == "": Note {
+                        text: "Uses the Plex account you signed in with under Media servers.";
+                    }
+
+                    identity := TextField {
+                        visible: SeerrData.identity-label != "";
+                        height: SeerrData.identity-label != "" ? self.preferred-height : 0px;
+                        label: SeerrData.identity-label;
+                        accepted => {
+                            SeerrData.connect(identity.text, secret.text);
+                        }
+                    }
+
+                    secret := TextField {
+                        visible: SeerrData.identity-label != "";
+                        height: SeerrData.identity-label != "" ? self.preferred-height : 0px;
+                        label: "Password";
+                        password: true;
+                        accepted => {
+                            SeerrData.connect(identity.text, secret.text);
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+
+                        Button {
+                            text: SeerrData.working ? "Connecting…" : "Connect";
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.white;
+                            enabled: !SeerrData.working;
+                            clicked => {
+                                SeerrData.connect(identity.text, secret.text);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if SeerrData.connected: Heading {
+            height: 36px;
+            vertical-alignment: bottom;
+            text: "Account";
+        }
+
+        if SeerrData.connected: Panel {
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                VerticalLayout {
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+
+                    Text {
+                        text: SeerrData.account-line;
+                        color: Theme.ink;
+                        font-size: 14px;
+                        font-weight: Tokens.weight-medium;
+                    }
+
+                    Note {
+                        text: SeerrData.server-line;
+                    }
+
+                    Note {
+                        text: SeerrData.abilities-line;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Button {
+                        text: "Disconnect";
+                        intent: ButtonIntent.gray-outline;
+                        enabled: !SeerrData.working;
+                        clicked => {
+                            SeerrData.disconnect();
+                        }
+                    }
+                }
+            }
+        }
+
+        if SeerrData.connected: HorizontalLayout {
+            height: 44px;
+            spacing: 8px;
+
+            Heading {
+                vertical-alignment: bottom;
+                horizontal-stretch: 1;
+                text: "My requests";
+            }
+
+            VerticalLayout {
+                alignment: end;
+
+                Button {
+                    text: SeerrData.requests-loading ? "Loading…" : "Refresh";
+                    intent: ButtonIntent.gray-outline;
+                    enabled: !SeerrData.requests-loading;
+                    clicked => {
+                        SeerrData.refresh-requests();
+                    }
+                }
+            }
+        }
+
+        if SeerrData.connected && SeerrData.requests.length == 0 && !SeerrData.requests-loading: Note {
+            text: "Nothing requested yet. Find films and shows under Discover → Movies & TV.";
+        }
+
+        for request[index] in SeerrData.connected ? SeerrData.requests : []: Panel {
+            height: 92px;
+
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 12px;
+
+                Cover {
+                    width: 48px;
+                    source: request.poster;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+
+                    Text {
+                        text: request.title;
+                        color: Theme.ink;
+                        font-size: 14px;
+                        font-weight: Tokens.weight-medium;
+                        overflow: elide;
+                    }
+
+                    Note {
+                        text: request.detail;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Pill {
+                        text: request.status;
+                        good: !request.cancellable;
+                    }
+                }
+
+                if request.cancellable: VerticalLayout {
+                    alignment: center;
+
+                    Button {
+                        text: "Cancel request";
+                        intent: ButtonIntent.gray-outline;
+                        enabled: !SeerrData.working;
+                        clicked => {
+                            SeerrData.cancel(index);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Button {
+                        text: "Open";
+                        intent: ButtonIntent.gray-subtle;
+                        clicked => {
+                            SeerrData.open-request(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component SeasonRow inherits Rectangle {
+    in property <SeerrSeason> season;
+    callback toggle();
+
+    height: 40px;
+    border-radius: 8px;
+    background: touch.has-hover && root.season.selectable ? Theme.subtle-highlight : transparent;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: root.season.selected ? Theme.brand-text : Theme.border;
+            background: root.season.selected ? Theme.brand-700 : transparent;
+            opacity: root.season.selectable ? 1 : 0.4;
+
+            if root.season.selected: Icon {
+                source: @image-url("assets/icons/check.svg");
+                size: 12px;
+                tint: Overlay.light;
+            }
+        }
+
+        Text {
+            text: root.season.label;
+            color: root.season.selectable ? Theme.ink : Theme.muted;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        Text {
+            text: root.season.detail;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.season.selectable;
+        mouse-cursor: root.season.selectable ? pointer : default;
+        clicked => {
+            root.toggle();
+        }
+    }
+}
+
+component Choice inherits VerticalLayout {
+    in property <string> label;
+    in property <[string]> options;
+    in property <string> value;
+    callback chosen(string);
+
+    spacing: 6px;
+    horizontal-stretch: 1;
+
+    Text {
+        text: root.label;
+        color: Theme.foreground;
+        font-size: 12px;
+        font-weight: Tokens.weight-semibold;
+    }
+
+    ComboBox {
+        model: root.options;
+        current-value: root.value;
+        selected(value) => {
+            root.chosen(value);
+        }
+    }
+}
+
+export component SeerrSheet inherits Modal {
+    title: SeerrData.sheet-title;
+    panel-width: 640px;
+    close => {
+        SeerrData.close-sheet();
+    }
+
+    HorizontalLayout {
+        spacing: 16px;
+
+        Cover {
+            width: 120px;
+            height: 180px;
+            source: SeerrData.sheet-poster;
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            Note {
+                text: SeerrData.sheet-subtitle;
+            }
+
+            if SeerrData.sheet-status != "": HorizontalLayout {
+                alignment: start;
+
+                Pill {
+                    text: SeerrData.sheet-status;
+                    good: !SeerrData.sheet-requestable;
+                }
+            }
+
+            Text {
+                text: SeerrData.sheet-overview;
+                color: Theme.foreground;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 110px;
+            }
+        }
+    }
+
+    if SeerrData.sheet-loading: Note {
+        text: "Loading what the server has…";
+    }
+
+    if SeerrData.sheet-pick-seasons: HorizontalLayout {
+        spacing: 8px;
+
+        Text {
+            text: "Seasons";
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        Button {
+            text: "Select all";
+            intent: ButtonIntent.gray-subtle;
+            clicked => {
+                SeerrData.toggle-all();
+            }
+        }
+    }
+
+    if SeerrData.sheet-pick-seasons: ScrollView {
+        height: min(240px, SeerrData.sheet-seasons.length * 42px);
+        content-width: self.width;
+
+        VerticalLayout {
+            spacing: 2px;
+
+            for season[index] in SeerrData.sheet-seasons: SeasonRow {
+                season: season;
+                toggle => {
+                    SeerrData.toggle-season(index);
+                }
+            }
+        }
+    }
+
+    if SeerrData.sheet-can-4k: HorizontalLayout {
+        spacing: 10px;
+
+        Text {
+            text: "Request in 4K";
+            color: Theme.ink;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        Button {
+            text: SeerrData.sheet-4k ? "On" : "Off";
+            intent: SeerrData.sheet-4k ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
+            clicked => {
+                SeerrData.set-4k(!SeerrData.sheet-4k);
+            }
+        }
+    }
+
+    if SeerrData.sheet-advanced: HorizontalLayout {
+        spacing: 10px;
+
+        Choice {
+            label: "Server";
+            options: SeerrData.sheet-servers;
+            value: SeerrData.sheet-server;
+            chosen(value) => {
+                SeerrData.select-server(value);
+            }
+        }
+
+        Choice {
+            label: "Quality";
+            options: SeerrData.sheet-profiles;
+            value: SeerrData.sheet-profile;
+            chosen(value) => {
+                SeerrData.select-profile(value);
+            }
+        }
+
+        Choice {
+            label: "Folder";
+            options: SeerrData.sheet-folders;
+            value: SeerrData.sheet-folder;
+            chosen(value) => {
+                SeerrData.select-folder(value);
+            }
+        }
+    }
+
+    if SeerrData.sheet-message != "": Note {
+        text: SeerrData.sheet-message;
+        color: Theme.brand-text;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+
+        Button {
+            text: "Close";
+            intent: ButtonIntent.gray-outline;
+            clicked => {
+                SeerrData.close-sheet();
+            }
+        }
+
+        Button {
+            text: SeerrData.sheet-working ? "Sending…" : SeerrData.sheet-submit-label;
+            intent: ButtonIntent.white;
+            enabled: SeerrData.sheet-requestable && !SeerrData.sheet-working && !SeerrData.sheet-loading;
+            clicked => {
+                SeerrData.submit();
+            }
+        }
+    }
+}
