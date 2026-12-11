@@ -76,7 +76,7 @@ pub use satra_core::{
     DataDirectoryError, DomainEvent, MAX_AVATAR_BYTES, Profile, ProfileError, ProfilePin,
     ProfileSettings, ScopeClosed, StartError, cache_directory, data_directory,
     records::{DownloadFilter, SyncTarget, TitleShaderPreferences},
-    settings,
+    runtime_directory, settings,
 };
 pub use satra_downloads::{
     Attachment, AttachmentKind, AttachmentSource, BestSourceCandidate, Checksum, DownloadEngine,

@@ -10,7 +10,7 @@ pub mod settings;
 use std::{future::Future, path::PathBuf, sync::Arc, thread};
 
 pub use data_directory::{
-    DataDirectoryError, cache_directory, data_directory, downloads_directory,
+    DataDirectoryError, cache_directory, data_directory, downloads_directory, runtime_directory,
 };
 pub use events::DomainEvent;
 use parking_lot::RwLock;

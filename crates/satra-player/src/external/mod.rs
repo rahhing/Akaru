@@ -1,5 +1,5 @@
 mod http;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod ipc;
 mod template;
 
@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub use self::ipc::MpvIpcTracker;
 pub use self::{
     http::{MpcHcProbe, VlcProbe, parse_mpc_variables, parse_vlc_status},
@@ -89,7 +89,7 @@ pub enum ExternalPlayerKind {
 }
 
 pub enum ProgressSource {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     MpvIpc(MpvIpcTracker),
     Vlc(VlcProbe),
     MpcHc(MpcHcProbe),
@@ -104,13 +104,17 @@ pub struct ExternalPlayback {
 static NEXT_SOCKET: AtomicU64 = AtomicU64::new(1);
 
 pub fn ipc_socket_path() -> PathBuf {
-    let directory =
-        std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    directory.join(format!(
-        "satra-mpv-{}-{}.sock",
+    let identity = format!(
+        "satra-mpv-{}-{}",
         std::process::id(),
         NEXT_SOCKET.fetch_add(1, Ordering::Relaxed)
-    ))
+    );
+
+    #[cfg(windows)]
+    return PathBuf::from(format!(r"\\.\pipe\{identity}"));
+
+    #[cfg(not(windows))]
+    satra_core::runtime_directory().join(format!("{identity}.sock"))
 }
 
 fn start_seconds(media: &MediaSource) -> Option<String> {
@@ -159,15 +163,15 @@ pub fn launch(
             let socket = ipc_socket_path();
             let mut args = mpv_style_args(media, "--input-ipc-server", &socket);
 
+            args.push("--hwdec=auto-safe".into());
+            #[cfg(windows)]
+            args.extend(["--gpu-api=d3d11".into(), "--gpu-context=d3d11".into()]);
+
             args.extend(extra_args.iter().cloned());
             args.push("--".into());
             args.push(media.uri.clone());
 
-            let child = spawn(program, args)?;
-            Ok(ExternalPlayback {
-                child,
-                progress: ipc_progress(socket)?,
-            })
+            start_mpv(program, args, socket)
         }
         ExternalPlayerKind::Iina { program } => {
             let socket = ipc_socket_path();
@@ -176,11 +180,7 @@ pub fn launch(
             args.push("--no-stdin".into());
             args.push(media.uri.clone());
 
-            let child = spawn(program, args)?;
-            Ok(ExternalPlayback {
-                child,
-                progress: ipc_progress(socket)?,
-            })
+            start_mpv(program, args, socket)
         }
         ExternalPlayerKind::Vlc {
             program,
@@ -232,7 +232,25 @@ pub fn launch(
     }
 }
 
-#[cfg(unix)]
+fn start_mpv(
+    program: &PathBuf,
+    args: Vec<String>,
+    socket: PathBuf,
+) -> Result<ExternalPlayback, ExternalPlayerError> {
+    let mut child = spawn(program, args)?;
+
+    match ipc_progress(socket) {
+        Ok(progress) => Ok(ExternalPlayback { child, progress }),
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+
+            Err(error)
+        }
+    }
+}
+
+#[cfg(any(unix, windows))]
 fn ipc_progress(socket: PathBuf) -> Result<ProgressSource, ExternalPlayerError> {
     Ok(ProgressSource::MpvIpc(MpvIpcTracker::connect(
         socket,
@@ -240,7 +258,7 @@ fn ipc_progress(socket: PathBuf) -> Result<ProgressSource, ExternalPlayerError> 
     )?))
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn ipc_progress(_socket: PathBuf) -> Result<ProgressSource, ExternalPlayerError> {
     Err(ExternalPlayerError::Unsupported("mpv JSON IPC"))
 }

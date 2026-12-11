@@ -1,5 +1,4 @@
 use std::{
-    env,
     fmt::Write as _,
     fs,
     io::{self, Write as _},
@@ -7,6 +6,7 @@ use std::{
     sync::OnceLock,
 };
 
+use satra_core::cache_directory;
 use sha2::{Digest, Sha256};
 
 use crate::ShaderPreset;
@@ -77,18 +77,9 @@ impl BuiltinShaderPreset {
             return Ok(None);
         }
 
-        let cache = env::var_os("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .or_else(|| {
-                env::var_os("LOCALAPPDATA")
-                    .map(PathBuf::from)
-                    .filter(|path| path.is_absolute())
-            })
-            .or_else(|| env::home_dir().map(|path| path.join(".cache")))
-            .ok_or(ShaderCacheError::CacheDirectory)?;
+        let cache = cache_directory().map_err(|_| ShaderCacheError::CacheDirectory)?;
 
-        self.materialize_in(&cache.join("satra").join("shaders"))
+        self.materialize_in(&cache.join("shaders"))
     }
 
     pub fn materialize_in(&self, cache: &Path) -> Result<Option<ShaderPreset>, ShaderCacheError> {

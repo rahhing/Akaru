@@ -1,15 +1,26 @@
+#[cfg(windows)]
 use std::{
-    io::{BufRead, BufReader, Write},
-    net::Shutdown,
-    os::unix::net::UnixStream,
+    fs::File as Connection,
+    io,
+    os::windows::io::AsRawHandle,
+    path::Path,
+    ptr,
+    sync::atomic::{AtomicBool, Ordering},
+};
+use std::{
+    io::{BufRead, BufReader, Read, Write},
     path::PathBuf,
     sync::Arc,
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+#[cfg(unix)]
+use std::{net::Shutdown, os::unix::net::UnixStream as Connection};
 
 use parking_lot::{Condvar, Mutex};
 use serde_json::{Value, json};
+#[cfg(windows)]
+use windows_sys::Win32::System::Pipes::PeekNamedPipe;
 
 use crate::external::{ExternalPlayerError, ExternalProgress};
 
@@ -33,7 +44,9 @@ struct Shared {
 
 pub struct MpvIpcTracker {
     shared: Arc<Shared>,
-    writer: Mutex<UnixStream>,
+    writer: Mutex<Connection>,
+    #[cfg(windows)]
+    stop: Arc<AtomicBool>,
     reader: Option<JoinHandle<()>>,
     socket: PathBuf,
 }
@@ -72,7 +85,7 @@ impl MpvIpcTracker {
     pub fn connect(socket: PathBuf, timeout: Duration) -> Result<Self, ExternalPlayerError> {
         let deadline = Instant::now() + timeout;
         let stream = loop {
-            match UnixStream::connect(&socket) {
+            match connect(&socket) {
                 Ok(stream) => break stream,
                 Err(error) if Instant::now() >= deadline => {
                     return Err(ExternalPlayerError::IpcConnect(error));
@@ -81,6 +94,14 @@ impl MpvIpcTracker {
             }
         };
         let reader_stream = stream.try_clone().map_err(ExternalPlayerError::IpcIo)?;
+        #[cfg(windows)]
+        let stop = Arc::new(AtomicBool::new(false));
+
+        #[cfg(windows)]
+        let reader_stream = PipeReader {
+            file: reader_stream,
+            stop: stop.clone(),
+        };
 
         let shared = Arc::new(Shared {
             state: Mutex::new(TrackerState {
@@ -103,6 +124,8 @@ impl MpvIpcTracker {
         let tracker = Self {
             shared,
             writer: Mutex::new(stream),
+            #[cfg(windows)]
+            stop,
             reader: Some(reader),
             socket,
         };
@@ -161,7 +184,7 @@ impl MpvIpcTracker {
     }
 }
 
-fn read_loop(stream: UnixStream, shared: &Shared) {
+fn read_loop(stream: impl Read, shared: &Shared) {
     let reader = BufReader::new(stream);
 
     for line in reader.lines() {
@@ -181,10 +204,64 @@ fn read_loop(stream: UnixStream, shared: &Shared) {
 
 impl Drop for MpvIpcTracker {
     fn drop(&mut self) {
+        #[cfg(unix)]
         let _ = self.writer.lock().shutdown(Shutdown::Both);
+
+        #[cfg(windows)]
+        self.stop.store(true, Ordering::Release);
+
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
+    }
+}
+
+#[cfg(unix)]
+fn connect(path: &std::path::Path) -> std::io::Result<Connection> {
+    Connection::connect(path)
+}
+
+#[cfg(windows)]
+fn connect(path: &Path) -> io::Result<Connection> {
+    Connection::options().read(true).write(true).open(path)
+}
+
+#[cfg(windows)]
+struct PipeReader {
+    file: Connection,
+    stop: Arc<AtomicBool>,
+}
+
+#[cfg(windows)]
+impl Read for PipeReader {
+    fn read(&mut self, data: &mut [u8]) -> io::Result<usize> {
+        while !data.is_empty() && !self.stop.load(Ordering::Acquire) {
+            let mut available = 0;
+
+            let peeked = unsafe {
+                PeekNamedPipe(
+                    self.file.as_raw_handle(),
+                    ptr::null_mut(),
+                    0,
+                    ptr::null_mut(),
+                    &raw mut available,
+                    ptr::null_mut(),
+                )
+            };
+
+            if peeked == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if available > 0 {
+                let read = data.len().min(available as usize);
+
+                return self.file.read(&mut data[..read]);
+            }
+
+            thread::sleep(CONNECT_RETRY);
+        }
+
+        Ok(0)
     }
 }
 

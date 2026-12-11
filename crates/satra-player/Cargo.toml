@@ -8,6 +8,7 @@ version.workspace = true
 [dependencies]
 arc-swap = "1.9.5"
 libmpv2-sys = "4.0.1"
+satra-core.workspace = true
 parking_lot = "0.13.0"
 serde_json.workspace = true
 thiserror.workspace = true
@@ -17,3 +18,13 @@ tempfile = { version = "3.27.0", default-features = false, features = ["getrando
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 khronos-egl = { version = "6.0.0", default-features = false, features = ["1_5", "dynamic"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = {
+    version = "0.101.0",
+    default-features = false,
+    features = [
+        "Win32_Foundation",
+        "Win32_System_Pipes"
+    ]
+}
