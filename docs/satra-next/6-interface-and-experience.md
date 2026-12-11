@@ -1617,18 +1617,44 @@ Seanime's webview slots are not available, because Satra has no web view.
 
 The watch party chat floats at the bottom left: 16 px up, 80 px in, 400 × 500 px.
 
-**Profile picker** (no Seanime counterpart)
-- The app-loading background.
-- "Who's watching?" as an h1.
-- 120 px round avatars.
-- A protected profile asks for its PIN in a modal.
+**Profile picker** (`Page::Profiles`, no Seanime counterpart)
+- **When it shows.** At startup when more than one profile exists or none is active, and after a
+  profile is deleted.
+- **Layout.**
+  - A radial brand glow over the background.
+  - The logo, then "Who's watching?" as an h1.
+  - 132 px round avatars, with a picture or a gradient initial. A locked profile carries a lock
+    badge.
+  - An "Add profile" tile.
+- **PIN entry.** Choosing a locked profile rings it in brand-400, dims the others and shows
+  "Enter the PIN for …" with an inline field under the row.
 
-**First run.** A sequence of modals over the loading background:
-1. Connect a server.
-2. Link AniList or another tracker.
-3. Add a library folder.
+**Profile menu.** The rail's bottom avatar opens a frosted menu anchored to it. It holds:
+- the current profile;
+- Edit profile;
+- the other profiles, to switch;
+- Add profile;
+- Switch profile, which opens the picker.
 
-Each step can be skipped. The sequence ends on Home.
+**Profile editor.** A frosted modal with:
+- **Picture.** "Choose picture" opens the desktop portal's file chooser; Satra crops the image
+  to a centered square. Remove is also offered.
+- **Name.**
+- **PIN lock.** Set, change or remove a four-digit PIN.
+- **Delete profile.** An inline confirmation with a red button, which explains what is removed.
+
+**First run** (`Page::Onboarding`). A centered card over a brand glow, with step dots. New
+profiles go through it, and the welcome step is skipped when other profiles already exist.
+1. **Welcome**, with what Satra brings together.
+2. **Make it yours**: the name and picture.
+3. **Connect AniList**: the loopback sign-in, with a waiting row while the browser is open.
+4. **Add your media**: connect a media server (through the sign-in page, then back to this
+   step) or add a folder on this device (Browse… or a typed path).
+5. **You're all set**, which marks the profile as set up and opens Home.
+
+Every step after the welcome can be skipped. **No media server is required.** Without any server
+or folder, Home shows an "Add something to watch" card with the same three choices instead of
+empty rails.
 
 ### 6.6.17 Offline layout
 

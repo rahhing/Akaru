@@ -29,6 +29,7 @@ export global ProfilesData {
     in-out property <string> notice;
     in-out property <bool> busy;
     in-out property <int> unlocking: -1;
+    in-out property <string> unlocking-name;
     in-out property <string> pin;
     callback switch-to(int);
     callback unlock(int, string);
@@ -524,7 +525,7 @@ export component ProfileEditor inherits Modal {
 
                 Button {
                     text: ProfilesData.busy ? "Deleting…" : "Delete profile";
-                    intent: ButtonIntent.white;
+                    intent: ButtonIntent.danger;
                     enabled: !ProfilesData.busy;
                     clicked => {
                         ProfilesData.delete-profile();
@@ -537,10 +538,15 @@ export component ProfileEditor inherits Modal {
 
 component ProfileTile inherits VerticalLayout {
     in property <ProfileCard> profile;
+    in property <bool> selected;
+    in property <bool> dimmed;
     callback clicked();
 
     spacing: 14px;
     alignment: start;
+    opacity: root.dimmed && !touch.has-hover ? 0.4 : 1;
+
+    animate opacity { duration: Tokens.fade-fast; }
 
     Rectangle {
         width: 132px;
@@ -553,10 +559,10 @@ component ProfileTile inherits VerticalLayout {
             height: parent.height + 10px;
             border-radius: self.width / 2;
             border-width: 2px;
-            border-color: Theme.ink;
-            opacity: touch.has-hover ? 1 : 0;
+            border-color: root.selected ? Theme.brand-400 : Theme.ink;
+            opacity: touch.has-hover || root.selected ? 1 : 0;
 
-            animate opacity { duration: Tokens.fade-fast; }
+            animate opacity, border-color { duration: Tokens.fade-fast; }
         }
 
         Avatar {
@@ -634,11 +640,14 @@ export component ProfilePickerPage inherits Rectangle {
 
             for profile in ProfilesData.profiles: ProfileTile {
                 profile: profile;
+                selected: ProfilesData.unlocking == profile.key;
+                dimmed: ProfilesData.unlocking >= 0 && ProfilesData.unlocking != profile.key;
                 clicked => {
                     ProfilesData.notice = "";
                     ProfilesData.pin = "";
                     if profile.locked {
                         ProfilesData.unlocking = profile.key;
+                        ProfilesData.unlocking-name = profile.name;
                     } else {
                         ProfilesData.unlocking = -1;
                         ProfilesData.switch-to(profile.key);
@@ -693,6 +702,13 @@ export component ProfilePickerPage inherits Rectangle {
             if ProfilesData.unlocking >= 0: VerticalLayout {
                 width: 320px;
                 spacing: 12px;
+
+                Text {
+                    text: "Enter the PIN for " + ProfilesData.unlocking-name;
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    horizontal-alignment: center;
+                }
 
                 HorizontalLayout {
                     spacing: 8px;

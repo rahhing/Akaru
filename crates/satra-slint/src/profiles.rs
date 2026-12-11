@@ -283,6 +283,7 @@ impl Profiles {
 
                 data.set_pin("".into());
                 data.set_notice("".into());
+                data.set_unlocking_name(profile.display_name.as_str().into());
                 data.set_unlocking(key);
             }
 

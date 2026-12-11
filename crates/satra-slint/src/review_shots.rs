@@ -6,8 +6,9 @@ use slint::{
 
 use super::{Pump, save, setup};
 use crate::{
-    AccountsData, AppWindow, Episode, EpisodeSourceRow, HomeData, HomeRail, HoverCard, Options,
-    PageKind, Poster, SignInData, SignInStep, TitleData, TitleHeader, TrackerCard, TrackerMark,
+    AccountsData, AppWindow, Episode, EpisodeSourceRow, HomeData, HomeRail, HoverCard,
+    OnboardingData, Options, PageKind, Poster, ProfileCard, ProfilesData, SignInData, SignInStep,
+    TitleData, TitleHeader, TrackerCard, TrackerMark,
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
@@ -79,6 +80,27 @@ fn wide(id: i32, series: &str, season: i32, episode: i32, title: &str, progress:
             "".into()
         },
         ..Default::default()
+    }
+}
+
+fn profile(key: i32, name: &str, hue: i32, locked: bool, current: bool) -> ProfileCard {
+    ProfileCard {
+        key,
+        name: name.into(),
+        initial: name.chars().next().unwrap_or_default().to_string().into(),
+        avatar: Image::default(),
+        has_avatar: false,
+        locked,
+        current,
+        hue,
+    }
+}
+
+fn pictured(key: i32, name: &str, current: bool) -> ProfileCard {
+    ProfileCard {
+        avatar: still(200),
+        has_avatar: true,
+        ..profile(key, name, 0, false, current)
     }
 }
 
@@ -284,4 +306,79 @@ fn review_screens() {
     ])));
     title.set_source_drawer(true);
     shots.take("15-title-sources.png");
+
+    title.set_source_drawer(false);
+
+    let profiles = shots.ui.global::<ProfilesData>();
+    let everyone = vec![
+        pictured(0, "Jordan", true),
+        profile(1, "Sam", 2, true, false),
+        profile(2, "Kids", 4, false, false),
+    ];
+
+    profiles.set_profiles(ModelRc::new(VecModel::from(everyone.clone())));
+    profiles.set_current(everyone[0].clone());
+    profiles.set_can_delete(true);
+    shots.ui.set_page(PageKind::Profiles);
+    shots.take("16-profiles.png");
+
+    profiles.set_unlocking(1);
+    profiles.set_unlocking_name("Sam".into());
+    profiles.set_pin("12".into());
+    shots.take("17-profiles-pin.png");
+
+    profiles.set_unlocking(-1);
+    profiles.set_pin("".into());
+    shots.ui.set_page(PageKind::Home);
+    profiles.set_menu_open(true);
+    shots.take("18-profile-menu.png");
+
+    profiles.set_menu_open(false);
+    profiles.set_editor_name("Jordan".into());
+    profiles.set_editor_open(true);
+    shots.take("19-profile-editor.png");
+
+    profiles.set_confirm_delete(true);
+    shots.take("20-profile-editor-delete.png");
+
+    profiles.set_confirm_delete(false);
+    profiles.set_editor_open(false);
+
+    let home = shots.ui.global::<HomeData>();
+
+    shots.ui.set_page(PageKind::Home);
+    home.set_no_sources(true);
+    home.set_rails(ModelRc::new(VecModel::from(Vec::<HomeRail>::new())));
+    home.set_continue_watching(ModelRc::new(VecModel::from(Vec::<Episode>::new())));
+    shots.take("12-home-empty.png");
+
+    home.set_no_sources(false);
+
+    let onboarding = shots.ui.global::<OnboardingData>();
+
+    onboarding.set_profile(profile(0, "Jordan", 0, false, true));
+    onboarding.set_name("Jordan".into());
+    shots.ui.set_page(PageKind::Onboarding);
+
+    for step in 0..5 {
+        onboarding.set_step(step);
+
+        if step == 2 {
+            onboarding.set_anilist(1);
+            shots.take("21-onboarding-2-waiting.png");
+            onboarding.set_anilist(2);
+            onboarding.set_anilist_account("jordan".into());
+        }
+
+        if step == 3 {
+            onboarding.set_servers(ModelRc::new(VecModel::from(vec![
+                slint::SharedString::from("Living Room (Plex)"),
+            ])));
+            onboarding.set_folders(ModelRc::new(VecModel::from(vec![
+                slint::SharedString::from("/home/me/Videos/Anime"),
+            ])));
+        }
+
+        shots.take(&format!("21-onboarding-{step}.png"));
+    }
 }

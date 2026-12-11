@@ -3,7 +3,7 @@ import { Hues, Overlay, Tokens } from "../generated/tokens.slint";
 import { Tip } from "../state.slint";
 import { Icon } from "basics.slint";
 
-export enum ButtonIntent { white, white-subtle, gray-subtle, gray-outline, primary-subtle }
+export enum ButtonIntent { white, white-subtle, gray-subtle, gray-outline, primary-subtle, danger }
 
 global ButtonLook {
     public pure function fill(intent: ButtonIntent, hovered: bool) -> brush {
@@ -18,6 +18,9 @@ global ButtonLook {
         }
         if intent == ButtonIntent.primary-subtle {
             return Theme.brand-50.with-alpha(hovered ? 0.2 : 0.1);
+        }
+        if intent == ButtonIntent.danger {
+            return hovered ? Hues.red-500 : Hues.red-600;
         }
         return hovered ? Theme.subtle : transparent;
     }

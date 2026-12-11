@@ -6,7 +6,9 @@ use std::{
     time::Duration,
 };
 
-use satra_app::{HomeView, QueueItem, RailKind, TitleKey, TodayLayout, TodayRow};
+use satra_app::{
+    HomeView, LocalLibraryError, QueueItem, RailKind, TitleKey, TodayLayout, TodayRow,
+};
 use satra_focus::{Flow, Focus, Row, RowId, Target};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -18,6 +20,7 @@ use crate::{
     diff_model::{DiffModel, bind},
     focus::{self, Exit, PageFocus},
     navigation::Page,
+    picker::{self, PickerError},
 };
 
 struct Rail {
@@ -50,6 +53,18 @@ impl Rail {
     }
 }
 
+const ADD_SERVER: i32 = 0;
+const ADD_FOLDER: i32 = 1;
+const CONNECT_ANILIST: i32 = 2;
+
+#[derive(Debug, thiserror::Error)]
+enum FolderError {
+    #[error("the folder picker is unavailable: {0}")]
+    Picker(#[from] PickerError),
+    #[error("that folder could not be added: {0}")]
+    Library(#[from] LocalLibraryError),
+}
+
 const BACKDROP_ROTATION: Duration = Duration::from_secs(9);
 const BACKDROP_HOVER_SETTLE: Duration = Duration::from_millis(140);
 const BACKDROP_LEAVE_SETTLE: Duration = Duration::from_millis(700);
@@ -78,6 +93,7 @@ pub struct HomeController {
     backdrop: Backdrop,
     pending_scroll: Cell<Option<f32>>,
     bindings: RefCell<Vec<Box<dyn Any>>>,
+    no_sources: bool,
 }
 
 impl HomeController {
@@ -98,6 +114,8 @@ impl HomeController {
             .map(|card| ctx.cards.banner(card))
             .unwrap_or_default();
         let first_rail = ids.get_home_rail_row();
+        let no_sources = ctx.app.servers().is_ok_and(|servers| servers.is_empty())
+            && ctx.app.library_roots().is_ok_and(|roots| roots.is_empty());
 
         let rails = view
             .rails
@@ -147,12 +165,14 @@ impl HomeController {
             },
             pending_scroll: Cell::new(None),
             bindings: RefCell::new(Vec::new()),
+            no_sources,
         });
 
         let data = ui.global::<HomeData>();
 
         data.set_banner(ctx.cards.artwork.image(&banner_url, Kind::Banner));
         data.set_continue_watching(ModelRc::from(controller.resume.clone()));
+        data.set_no_sources(no_sources);
         data.set_panel(0);
         controller.display_layout(&data);
         data.set_aired(ModelRc::from(controller.aired.clone()));
@@ -226,6 +246,14 @@ impl HomeController {
         data.on_open_episode(move |id| {
             if let Some(controller) = weak.upgrade() {
                 controller.resume(id);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_add_source(move |kind| {
+            if let Some(controller) = weak.upgrade() {
+                controller.add_source(kind);
             }
         });
 
@@ -390,6 +418,43 @@ impl HomeController {
         }
     }
 
+    fn add_source(self: &Rc<Self>, kind: i32) {
+        match kind {
+            ADD_SERVER => self.ctx.open(Page::SignIn),
+            CONNECT_ANILIST => self.ctx.open(Page::Accounts),
+            ADD_FOLDER => self.add_folder(),
+            _ => {}
+        }
+    }
+
+    fn add_folder(self: &Rc<Self>) {
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        drop(self.ctx.spawn(
+            async move {
+                let Some(directory) = picker::folder().await? else {
+                    return Ok::<_, FolderError>(false);
+                };
+
+                app.add_library_root(directory).await?;
+
+                Ok(true)
+            },
+            move |result| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+
+                match result {
+                    Ok(true) => controller.ctx.reset(Page::Home),
+                    Ok(false) => {}
+                    Err(error) => controller.ctx.toast(&format!("{error}.")),
+                }
+            },
+        ));
+    }
+
     fn display_layout(&self, data: &HomeData<'_>) {
         let layout = self.layout.borrow();
         let mut rows = layout
@@ -430,6 +495,10 @@ impl HomeController {
                 .filter(|rail| !matches!(rail.kind, RailKind::OnDeck | RailKind::RecentlyAdded))
                 .map(|rail| self.poster_rail(rail, "")),
         );
+
+        if self.no_sources {
+            rows.clear();
+        }
 
         data.set_rails(ModelRc::new(VecModel::from(rows)));
         data.set_layout_rows(menu_rows(layout.items().iter().map(|item| {

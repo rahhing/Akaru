@@ -127,6 +127,8 @@ export component AppWindow inherits Window {
             rails: HomeData.rails;
             aired: HomeData.aired;
             status: HomeData.status;
+            no-sources: HomeData.no-sources;
+            add-source(kind) => { HomeData.add-source(kind); }
             panel: HomeData.panel;
             panel-busy: HomeData.panel-busy;
             layout-rows: HomeData.layout-rows;

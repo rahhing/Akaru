@@ -185,12 +185,30 @@ A switch verifies the incoming profile, cancels and drains the outgoing profile 
 descendant tasks, then publishes the new active profile. Explicit `App::shutdown().await`
 drains work, including any blocking storage and password jobs already running.
 
-Phase 1 creates a local profile on first open and opens the first unprotected profile on startup.
-`create_profile` accepts an optional four-digit PIN. Argon2id hashes the PIN with a random salt
-on the blocking pool. The secret store holds the verifier, and the profile record holds its
-opaque reference. Creating a protected profile writes the verifier before publishing the profile,
-and rolls it back if the store write fails. The application and active profile publish watch and
-settings changes after their store transactions commit.
+**Profiles.** The app creates a local profile on first open.
+- **Startup.** It reopens the unprotected profile used most recently (`last_used_at`, set by
+  `switch_profile`). If every profile is protected, no profile is active and the frontend shows
+  the profile picker.
+- **PINs.** `create_profile` and `set_profile_pin` accept an optional four-digit PIN.
+  - Argon2id hashes it with a random salt on the blocking pool.
+  - The secret store holds the verifier (`profile-pin/<id>`), and the profile record holds its
+    opaque reference.
+  - Creating a protected profile writes the verifier before publishing the profile, and rolls
+    it back if the store write fails.
+- **Profile record.** Each profile has a name, an optional picture, a last-used time and a
+  `set_up` flag that ends onboarding. The picture is a 256 px PNG of at most `MAX_AVATAR_BYTES`
+  in the `profile_avatars` table; the frontend crops and scales it. The record is at version 3
+  and upgrades from version 2.
+- **Editing.** `rename_profile`, `set_profile_pin`, `set_profile_avatar` and
+  `finish_profile_setup` act on the active profile and emit `ProfileUpdated`.
+- **Deleting.** `App::delete_profile` refuses to remove the last profile. Otherwise it:
+  - signs the profile out of AniList and every tracker;
+  - forgets its server connections and their tokens;
+  - removes its settings, picture, watch history and PIN verifier;
+  - leaves no profile active, and emits `ProfileDeleted`.
+
+The application and active profile publish watch and settings changes after their store
+transactions commit.
 
 **Services** are structs behind `Arc`, constructed with their dependencies (no global
 singletons). Long-lived mutable state lives in actors with an `mpsc` inbox. Short critical sections

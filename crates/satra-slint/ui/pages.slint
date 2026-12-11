@@ -3,6 +3,8 @@ import { VideoMenuKind } from "player.slint";
 import { SignInStep } from "sign-in.slint";
 
 export global HomeData {
+    in-out property <bool> no-sources;
+    callback add-source(int);
     in-out property <image> banner;
     in-out property <[Episode]> continue-watching;
     in-out property <[HomeRail]> rails;

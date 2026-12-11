@@ -3,7 +3,7 @@ import { Tokens } from "generated/tokens.slint";
 import { Episode, HomeRail, MenuRow } from "data.slint";
 import { FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { SectionHeader } from "components/basics.slint";
-import { Button } from "components/buttons.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
 import { HomeBanner } from "components/banner.slint";
 import { EpisodeRail } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
@@ -61,6 +61,7 @@ export component HomePage inherits Rectangle {
     in property <[HomeRail]> rails;
     in property <[Episode]> aired;
     in property <string> status;
+    in property <bool> no-sources;
     in property <int> panel;
     in property <bool> panel-busy;
     in property <[MenuRow]> layout-rows;
@@ -69,6 +70,7 @@ export component HomePage inherits Rectangle {
     in property <string> playlist-title;
     in-out property <length> scroll;
     callback open-panel(int);
+    callback add-source(int);
     callback edit-layout(int, int);
     callback panel-action(int, int);
     callback menu-navigate(int);
@@ -172,6 +174,59 @@ export component HomePage inherits Rectangle {
                 Button {
                     text: "Customize";
                     clicked => { root.open-panel(1); }
+                }
+            }
+
+            if root.no-sources: Rectangle {
+                border-radius: Tokens.radius-lg;
+                background: @linear-gradient(135deg, Theme.brand-900.with-alpha(0.35) 0%, Theme.subtle 100%);
+                border-width: 1px;
+                border-color: Theme.border;
+
+                VerticalLayout {
+                    padding: 28px;
+                    spacing: 10px;
+
+                    Text {
+                        text: "Add something to watch";
+                        color: Theme.ink;
+                        font-size: Tokens.text-2xl;
+                        font-weight: Tokens.weight-bold;
+                    }
+
+                    Text {
+                        text: "Satra fills Home from your media servers, the folders on this device and your AniList. Connect any of them to get started.";
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-base;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        padding-top: 10px;
+                        spacing: 8px;
+                        alignment: start;
+
+                        Button {
+                            text: "Connect a media server";
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.white;
+                            clicked => { root.add-source(0); }
+                        }
+
+                        Button {
+                            text: "Add a folder";
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.gray-subtle;
+                            clicked => { root.add-source(1); }
+                        }
+
+                        Button {
+                            text: "Connect AniList";
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.gray-subtle;
+                            clicked => { root.add-source(2); }
+                        }
+                    }
                 }
             }
 
