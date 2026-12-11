@@ -43,6 +43,7 @@ use satra_app::{
     StartupOptions, TitleKey,
 };
 use satra_net::FetchError;
+use satra_player::{StoryboardStore, storyboard};
 use slint::{ComponentHandle, Timer, TimerMode, winit_030::WinitWindowAccessor};
 use tokio::runtime::Runtime;
 
@@ -415,12 +416,21 @@ fn bind_session(
         None => Frames::open(loader::cache_directory().join("frames")),
     };
 
+    let storyboards = StoryboardStore::new(
+        match &offline_data {
+            Some(directory) => directory.path().join("storyboards"),
+            None => loader::cache_directory().join("storyboards"),
+        },
+        storyboard::DEFAULT_BUDGET,
+    );
     let cards = Cards::new(artwork.clone(), frames);
+
     let ctx = Context::new(
         ui,
         app.clone(),
         runtime.handle().clone(),
         cards,
+        storyboards,
         options.clip.clone(),
         options.offline(),
     );

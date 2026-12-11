@@ -10,6 +10,7 @@ use std::{
 
 use futures_util::StreamExt;
 use satra_app::{App, MemorySecretStore, QueueItem, ServerId, ServerItemId, StartConfig, TitleKey};
+use satra_player::{StoryboardStore, storyboard};
 use slint::{
     ComponentHandle, PhysicalSize, Rgb8Pixel,
     platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
@@ -382,6 +383,7 @@ fn mpris_commands_control_a_loaded_player() {
         app.clone(),
         runtime.handle().clone(),
         Cards::new(artwork, frames),
+        StoryboardStore::new(dir.path().join("storyboards"), storyboard::DEFAULT_BUDGET),
         None,
         true,
     );

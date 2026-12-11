@@ -31,6 +31,7 @@ use std::{
 
 use satra_app::App;
 use satra_focus::{Focus, Target};
+use satra_player::StoryboardStore;
 use slint::{ComponentHandle, Image, Timer, TimerMode};
 use tokio::runtime::Handle;
 
@@ -108,6 +109,7 @@ pub struct Context {
     pub app: Arc<App>,
     pub runtime: Handle,
     pub cards: Rc<Cards>,
+    pub storyboards: Arc<StoryboardStore>,
     pub clip: Option<PathBuf>,
     pub offline: Cell<bool>,
     pub presence: crate::presence::DiscordPresence,
@@ -125,6 +127,7 @@ impl Context {
         app: Arc<App>,
         runtime: Handle,
         cards: Rc<Cards>,
+        storyboards: Arc<StoryboardStore>,
         clip: Option<PathBuf>,
         offline: bool,
     ) -> Rc<Self> {
@@ -132,6 +135,7 @@ impl Context {
             ui: ui.as_weak(),
             app,
             cards,
+            storyboards,
             clip,
             offline: Cell::new(offline),
             presence: crate::presence::DiscordPresence::new(runtime.clone()),

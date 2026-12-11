@@ -1,4 +1,9 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use std::{
+    cell::RefCell,
+    path::PathBuf,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use satra_app::{
     ServerId, ServerItemId,
@@ -9,10 +14,17 @@ use satra_app::{
     },
     settings::{NavigationPosition, Rgb},
 };
+use satra_player::{
+    ContentKey, MediaSource, Storyboard, StoryboardStatus, Thumbnailer, contract::generate_clips,
+    thumbnail::ThumbnailerOptions,
+};
 use slint::{
-    Color, ComponentHandle, Image, Model, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer,
-    VecModel,
-    platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+    Color, ComponentHandle, Image, LogicalPosition, Model, ModelRc, PhysicalSize, Rgba8Pixel,
+    SharedPixelBuffer, VecModel,
+    platform::{
+        WindowEvent,
+        software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+    },
     private_unstable_api::re_exports::SlintContext,
 };
 
@@ -23,9 +35,9 @@ use crate::{
     ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
     HoverCard, LiveTvData, MenuRow, MusicCardData, MusicData, MusicMode, OnboardingData, Options,
     PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SearchData,
-    SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow, SettingsData,
-    SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData, SyncRuleRow, Theme,
-    TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
+    SeekSegment, SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow,
+    SettingsData, SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData, SyncRuleRow,
+    Theme, TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
     navigation::Page,
     pages::{
         live_tv,
@@ -449,6 +461,7 @@ fn review_screens() {
     }
 
     review_player(&shots);
+    review_seek_previews(&shots);
     review_schedule(&shots);
     review_downloads(&shots);
     review_extensions(&shots);
@@ -804,6 +817,87 @@ fn review_player(shots: &Shots) {
     shots.pump.step();
 
     assert!(regions.borrow().is_empty());
+}
+
+fn hover_seek_bar(shots: &Shots, fraction: f32) {
+    let width = shots.size.width as f32;
+    let height = shots.size.height as f32;
+
+    shots.ui.window().dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(24.0 + (width - 48.0) * fraction, height - 68.0),
+    });
+}
+
+fn review_seek_previews(shots: &Shots) {
+    let video = shots.ui.global::<VideoData>();
+    let directory = tempfile::tempdir().unwrap();
+    let clips = generate_clips(directory.path()).unwrap();
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("review-seek-previews"));
+
+    let thumbnailer = Thumbnailer::open(
+        MediaSource::new(clips.chaptered.display().to_string()),
+        storyboard.clone(),
+        ThumbnailerOptions::default(),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+
+    while storyboard.status() != StoryboardStatus::Complete {
+        assert!(Instant::now() < deadline, "review previews never filled");
+
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(thumbnailer);
+
+    let preview = |seconds: u64| {
+        let frame = storyboard.frame_near(Duration::from_secs(seconds)).unwrap();
+
+        Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
+            &frame.image.pixels,
+            frame.image.width,
+            frame.image.height,
+        ))
+    };
+    let segments = [
+        (0.0, 0.3, "Opening"),
+        (0.3, 0.7, "Part A"),
+        (0.7, 1.0, "Ending"),
+    ]
+    .map(|(start, end, title)| SeekSegment {
+        start,
+        end,
+        title: title.into(),
+    });
+
+    video.set_menu(VideoMenuKind::None);
+    video.set_segments(ModelRc::new(VecModel::from(Vec::from(segments))));
+    video.set_progress(0.33);
+    video.set_buffered(0.65);
+    video.set_time_text("00:03 / 00:10".into());
+    video.set_preview_image(preview(6));
+    video.set_preview_time("00:06".into());
+    video.set_preview_chapter("Part A".into());
+    video.set_thumbnails_ready(true);
+    shots.take("22-player.png");
+
+    hover_seek_bar(shots, 0.6);
+    shots.take("50-player-seek-preview.png");
+
+    video.set_preview_image(preview(1));
+    video.set_preview_time("00:01".into());
+    video.set_preview_chapter("Opening".into());
+    hover_seek_bar(shots, 0.004);
+    shots.take("51-player-seek-preview-edge.png");
+
+    video.set_thumbnails_ready(false);
+    video.set_preview_chapter("".into());
+    video.set_preview_time("00:06".into());
+    hover_seek_bar(shots, 0.6);
+    shots.take("52-player-seek-time.png");
+
+    shots.ui.window().dispatch_event(WindowEvent::PointerExited);
+    video.set_segments(ModelRc::default());
+    shots.pump.step();
 }
 
 fn review_schedule(shots: &Shots) {

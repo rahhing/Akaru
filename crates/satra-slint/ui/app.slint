@@ -421,6 +421,7 @@ export component AppWindow inherits Window {
             thumbnails-ready: VideoData.thumbnails-ready;
             preview-image: VideoData.preview-image;
             preview-time: VideoData.preview-time;
+            preview-chapter: VideoData.preview-chapter;
             menu: VideoData.menu;
             menu-rows: VideoData.menu-rows;
             fullscreen: VideoData.fullscreen;
@@ -445,6 +446,9 @@ export component AppWindow inherits Window {
             }
             hover-at(fraction) => {
                 VideoData.hover-at(fraction);
+            }
+            hover-ended => {
+                VideoData.hover-ended();
             }
             open-menu(kind) => {
                 VideoData.open-menu(kind);

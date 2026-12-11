@@ -100,6 +100,7 @@ export global VideoData {
     in-out property <bool> thumbnails-ready;
     in-out property <image> preview-image;
     in-out property <string> preview-time;
+    in-out property <string> preview-chapter;
     in-out property <VideoMenuKind> menu;
     in-out property <[MenuRow]> menu-rows;
     in-out property <bool> fullscreen;
@@ -113,6 +114,7 @@ export global VideoData {
     callback set-volume(float);
     callback seek-to(float);
     callback hover-at(float);
+    callback hover-ended();
     callback open-menu(VideoMenuKind);
     callback pick(int);
     callback toggle-fullscreen();

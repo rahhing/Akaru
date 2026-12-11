@@ -18,14 +18,13 @@ use satra_app::{
 };
 use satra_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
 use satra_player::{
-    Completion, ContentKey, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
-    PlayerSnapshot, ProtocolStream, SeekMode, SeekTarget, SessionConfig, ShaderPreset,
-    StartupProfile, ThumbnailRequest, Thumbnailer, TrackTarget,
+    Completion, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
+    PlayerSnapshot, PreviewFrame, ProtocolStream, SeekMode, SeekTarget, SessionConfig,
+    ShaderPreset, StartupProfile, ThumbnailRequest, TrackTarget,
     display::DynamicRange,
     keymap::{PlayerAction, PlayerKeymap},
     markers::{self, SeekSegment as CoreSegment},
     shaders::{BuiltinShaderPreset, OFF, SHADER_PRESETS},
-    thumbnail::ThumbnailerOptions,
     tracks::{Track, TrackKind},
 };
 use satra_present::{
@@ -47,6 +46,7 @@ use crate::{
 mod labels;
 mod mpris;
 mod presence;
+mod previews;
 
 const HIDE_AFTER: Duration = Duration::from_secs(1);
 const REVEAL_DISTANCE: f32 = 15.0;
@@ -54,7 +54,6 @@ const FLASH_FOR: Duration = Duration::from_millis(400);
 const TICK: Duration = Duration::from_millis(250);
 const SHADERS_ROW: i32 = 5;
 const WARM_UP: Duration = Duration::from_millis(500);
-const PREVIEW_SIZE: (u32, u32) = (200, 112);
 const STILL_SIZE: (u32, u32) = (1920, 1080);
 const STILL_WAIT: Duration = Duration::from_secs(10);
 const FRAME_WAIT: Duration = Duration::from_secs(10);
@@ -612,7 +611,7 @@ pub struct PlayerController {
     menu_row: RowId,
     session: Arc<PlayerSession>,
     host: Option<Rc<PlayerHost>>,
-    thumbnailer: RefCell<Option<Arc<Thumbnailer>>>,
+    previews: RefCell<Option<previews::Previews>>,
     playback: RefCell<Prepared>,
     binge: RefCell<Binge>,
     preferences: Cell<PlaybackPreferences>,
@@ -668,6 +667,16 @@ fn live_time_text(snapshot: &PlayerSnapshot) -> String {
     } else {
         format!("Live · {} behind", format_time(behind))
     }
+}
+
+fn show_preview(data: &VideoData<'_>, frame: &PreviewFrame) {
+    let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+        &frame.image.pixels,
+        frame.image.width,
+        frame.image.height,
+    );
+
+    data.set_preview_image(Image::from_rgba8(buffer));
 }
 
 pub fn format_time(time: Duration) -> String {
@@ -841,7 +850,7 @@ impl PlayerController {
             menu_row: focus::row(ids.get_player_menu_row()),
             session,
             host,
-            thumbnailer: RefCell::new(None),
+            previews: RefCell::new(None),
             playback: RefCell::new(playback),
             binge: RefCell::new(Binge::default()),
             preferences: Cell::new(preferences),
@@ -943,27 +952,24 @@ impl PlayerController {
                 .push(("pause".to_owned(), "no".to_owned()));
         }
 
-        let thumbnailer = if self.host.is_none() || playback.local.is_some() {
-            let content = playback
-                .local
-                .as_ref()
-                .and_then(|path| ContentKey::from_file(path).ok())
-                .unwrap_or_else(|| ContentKey::from_identity(&media.uri));
-
-            Thumbnailer::open(media.clone(), content, None, ThumbnailerOptions::default())
-                .ok()
-                .map(Arc::new)
-        } else {
-            None
-        };
+        let previews = previews::Previews::open(
+            &self.ctx.storyboards,
+            &self.ctx.runtime,
+            &playback,
+            index,
+            &playback.parts[index].source,
+        );
 
         self.part.set(index);
         self.selected.set(false);
         self.seeks.store(0, Ordering::Relaxed);
-        self.thumbnailer.replace(thumbnailer);
+        self.previews.replace(previews);
         if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<VideoData>()
-                .set_thumbnails_ready(self.thumbnailer.borrow().is_some());
+            let data = ui.global::<VideoData>();
+
+            data.set_thumbnails_ready(false);
+            data.set_preview_time(SharedString::new());
+            data.set_preview_chapter(SharedString::new());
         }
 
         if let Some(host) = &self.host {
@@ -1038,6 +1044,14 @@ impl PlayerController {
         data.on_hover_at(move |fraction| {
             if let Some(controller) = weak.upgrade() {
                 controller.hover(fraction);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_hover_ended(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.hover_ended();
             }
         });
 
@@ -1830,43 +1844,64 @@ impl PlayerController {
 
     fn hover(&self, fraction: f32) {
         let snapshot = self.session.snapshot();
-        let (Some(duration), Some(thumbnailer)) =
-            (snapshot.duration, self.thumbnailer.borrow().clone())
-        else {
+        let Some(duration) = snapshot.duration.filter(|duration| !duration.is_zero()) else {
             return;
         };
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+        let data = ui.global::<VideoData>();
         let at = duration.mul_f64(f64::from(fraction.clamp(0.0, 1.0)));
 
-        ui.global::<VideoData>()
-            .set_preview_time(format_time(at).into());
+        let chapter = snapshot
+            .segments
+            .iter()
+            .filter(|_| snapshot.segments.len() > 1)
+            .find(|segment| segment.start <= at && at < segment.end)
+            .and_then(|segment| segment.title.clone())
+            .unwrap_or_default();
 
-        let ticket = thumbnailer.scrub(ThumbnailRequest {
-            at,
-            width: PREVIEW_SIZE.0,
-            height: PREVIEW_SIZE.1,
-        });
-        let weak = self.ctx.ui.clone();
+        data.set_preview_time(format_time(at).into());
+        data.set_preview_chapter(chapter.into());
 
-        thread::spawn(move || {
-            let Ok(frame) = ticket.completion.wait(Duration::from_secs(5)) else {
-                return;
-            };
-            let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-                &frame.pixels,
-                frame.width,
-                frame.height,
-            );
+        let frame = self
+            .previews
+            .borrow_mut()
+            .as_mut()
+            .and_then(|previews| previews.hover(at));
 
-            let _queued = slint::invoke_from_event_loop(move || {
-                if let Some(ui) = weak.upgrade() {
-                    ui.global::<VideoData>()
-                        .set_preview_image(Image::from_rgba8(buffer));
-                }
-            });
-        });
+        if let Some(frame) = frame {
+            show_preview(&data, &frame);
+        }
+    }
+
+    fn hover_ended(&self) {
+        if let Some(previews) = self.previews.borrow_mut().as_mut() {
+            previews.leave();
+        }
+    }
+
+    fn refresh_preview(&self, data: &VideoData<'_>, snapshot: &PlayerSnapshot) {
+        let mut previews = self.previews.borrow_mut();
+
+        let Some(previews) = previews.as_mut() else {
+            if data.get_thumbnails_ready() {
+                data.set_thumbnails_ready(false);
+            }
+            return;
+        };
+
+        previews.observe(snapshot);
+
+        if let Some(frame) = previews.refresh() {
+            show_preview(data, &frame);
+        }
+
+        let ready = previews.ready();
+
+        if data.get_thumbnails_ready() != ready {
+            data.set_thumbnails_ready(ready);
+        }
     }
 
     fn capture_resume_frame(&self, playback: &Prepared) {
@@ -1914,7 +1949,8 @@ impl PlayerController {
     }
 
     fn request_still(&self, duration: Duration) {
-        let Some(thumbnailer) = self.thumbnailer.borrow().clone() else {
+        let previews = self.previews.borrow();
+        let Some(thumbnailer) = previews.as_ref().and_then(previews::Previews::thumbnailer) else {
             return;
         };
 
@@ -1927,6 +1963,9 @@ impl PlayerController {
             width: STILL_SIZE.0,
             height: STILL_SIZE.1,
         });
+
+        drop(previews);
+
         let weak = self.ctx.ui.clone();
 
         thread::spawn(move || {
@@ -2214,6 +2253,8 @@ impl PlayerController {
             data.set_segments(ModelRc::from(Rc::new(VecModel::from(segments))));
             self.chrome.borrow_mut().segments = Some(Arc::clone(&snapshot.segments));
         }
+
+        self.refresh_preview(&data, &snapshot);
 
         if self.host.is_none() && !duration.is_zero() {
             self.request_still(duration);

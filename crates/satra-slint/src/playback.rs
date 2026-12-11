@@ -106,10 +106,16 @@ impl LivePlayback {
     }
 }
 
+pub struct StreamPreview {
+    pub identity: String,
+    pub segmented: bool,
+}
+
 pub struct StreamingPlayback {
     pub episode: EpisodeCard,
     pub source: StreamingSource,
     pub torrent: Option<(Arc<TorrentSession>, PreparedTorrent)>,
+    pub preview: StreamPreview,
     _relay: Option<StreamRelay>,
 }
 
@@ -341,8 +347,12 @@ pub async fn streaming(
 ) -> Result<Prepared, PlayError> {
     let anime = app.streaming_episode(&series, &episode)?;
     let resolved = app.resolve_stream(&anime, selection).await?;
-    let (mut media, source, torrent, relay) = match resolved {
+    let (mut media, source, torrent, relay, preview) = match resolved {
         ResolvedStream::Online(stream) => {
+            let preview = StreamPreview {
+                identity: format!("online:{:?}:{:?}", episode.title_key, episode.reference),
+                segmented: stream.hls,
+            };
             let relay = StreamRelay::public(&stream.url, stream.headers).await?;
             let uri = if stream.hls {
                 relay.playlist(&stream.url)?
@@ -365,22 +375,35 @@ pub async fn streaming(
                 });
             }
 
-            (media, StreamingSource::Online, None, Some(relay))
+            (media, StreamingSource::Online, None, Some(relay), preview)
         }
         ResolvedStream::Debrid(stream) => {
             let url = stream.link.url();
             let relay = StreamRelay::public(url, Vec::new()).await?;
 
             let media = MediaSource::new(relay.resource(url.as_str())?);
+            let preview = StreamPreview {
+                identity: format!("debrid:{}:{}", stream.filename, stream.size),
+                segmented: false,
+            };
 
-            (media, StreamingSource::Debrid, None, Some(relay))
+            (media, StreamingSource::Debrid, None, Some(relay), preview)
         }
-        ResolvedStream::Torrent { session, prepared } => (
-            prepared.media_source(),
-            StreamingSource::Torrent,
-            Some((session, prepared)),
-            None,
-        ),
+        ResolvedStream::Torrent { session, prepared } => {
+            let media = prepared.media_source();
+            let preview = StreamPreview {
+                identity: format!("torrent:{}", media.uri),
+                segmented: false,
+            };
+
+            (
+                media,
+                StreamingSource::Torrent,
+                Some((session, prepared)),
+                None,
+                preview,
+            )
+        }
     };
     let identity = PlaybackIdentity::new(episode.title_key.clone(), episode.reference.clone());
     let tracking = app.track_playback(identity).ok().map(Arc::new);
@@ -414,6 +437,7 @@ pub async fn streaming(
             episode,
             source,
             torrent,
+            preview,
             _relay: relay,
         })),
         live: None,

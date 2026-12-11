@@ -79,69 +79,122 @@ component PlaybackButton inherits Rectangle {
     }
 }
 
+component SeekTrack inherits Rectangle {
+    in property <float> start;
+    in property <float> end;
+    in property <float> progress;
+    in property <float> buffered;
+    in property <float> hover;
+
+    function fill(value: float) -> length {
+        return self.width * max(0, min(1, (value - root.start) / max(0.0001, root.end - root.start)));
+    }
+
+    border-radius: self.height / 2;
+    clip: true;
+    background: Overlay.light.with-alpha(0.22);
+
+    Rectangle {
+        x: 0;
+        width: root.fill(root.buffered);
+        background: Overlay.light.with-alpha(0.18);
+    }
+
+    if root.hover >= 0: Rectangle {
+        x: 0;
+        width: root.fill(root.hover);
+        background: Overlay.light.with-alpha(0.32);
+    }
+
+    Rectangle {
+        x: 0;
+        width: root.fill(root.progress);
+        background: Theme.media-accent;
+    }
+}
+
 component SeekBar inherits Rectangle {
     in property <[SeekSegment]> segments;
     in property <float> progress;
     in property <float> buffered;
     in property <bool> focused;
-    out property <bool> hovering: touch.has-hover;
-    out property <float> hover-fraction: touch.has-hover ? max(0, min(1, touch.mouse-x / root.width)) : -1;
+    out property <bool> scrubbing: touch.pressed;
+    out property <bool> hovering: touch.has-hover || touch.pressed;
+    out property <float> hover-fraction: self.hovering ? max(0, min(1, touch.mouse-x / root.width)) : -1;
+    property <float> shown: root.scrubbing ? root.hover-fraction : root.progress;
+    property <bool> raised: root.hovering || root.focused;
+    property <length> track: root.raised ? 6px : 4px;
     callback seek(float);
     callback hover(float);
+    callback left();
 
-    height: 16px;
+    height: 28px;
 
-    for segment[index] in root.segments: Rectangle {
+    if root.segments.length == 0: SeekTrack {
+        y: (root.height - self.height) / 2;
+        height: root.track;
+        start: 0;
+        end: 1;
+        progress: root.shown;
+        buffered: root.buffered;
+        hover: root.hover-fraction;
+
+        animate height { duration: Tokens.fade-fast; }
+    }
+
+    for segment[index] in root.segments: SeekTrack {
         property <length> gap: index == 0 ? 0px : 3px;
+        property <bool> under: root.segments.length > 1 && root.hover-fraction >= segment.start && root.hover-fraction < segment.end;
 
         x: segment.start * root.width + self.gap;
         y: (root.height - self.height) / 2;
         width: max(0px, (segment.end - segment.start) * root.width - self.gap);
-        height: touch.has-hover || root.focused ? 8px : 4px;
-        border-radius: self.height / 2;
-        clip: true;
-        background: Overlay.light.with-alpha(0.2);
+        height: self.under ? root.track + 4px : root.track;
+        start: segment.start;
+        end: segment.end;
+        progress: root.shown;
+        buffered: root.buffered;
+        hover: root.hover-fraction;
 
         animate height { duration: Tokens.fade-fast; }
-
-        Rectangle {
-            x: 0;
-            width: parent.width * max(0, min(1, (root.buffered - segment.start) / max(0.0001, segment.end - segment.start)));
-            background: Overlay.light.with-alpha(0.1);
-        }
-
-        if root.hover-fraction >= 0: Rectangle {
-            x: 0;
-            width: parent.width * max(0, min(1, (root.hover-fraction - segment.start) / max(0.0001, segment.end - segment.start)));
-            background: Overlay.light.with-alpha(0.3);
-        }
-
-        Rectangle {
-            x: 0;
-            width: parent.width * max(0, min(1, (root.progress - segment.start) / max(0.0001, segment.end - segment.start)));
-            background: Theme.media-accent;
-        }
     }
 
     Rectangle {
-        x: root.progress * root.width - self.width / 2;
+        x: root.shown * root.width - self.width / 2;
         y: (root.height - self.height) / 2;
-        width: touch.has-hover || root.focused ? 14px : 0px;
+        width: root.scrubbing ? 18px : root.raised ? 14px : 0px;
         height: self.width;
         border-radius: self.width / 2;
         background: Theme.media-accent;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: Overlay.dark.with-alpha(0.5);
 
         animate width { duration: Tokens.fade-fast; }
     }
 
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            root.seek(max(0, min(1, self.mouse-x / root.width)));
-        }
         changed mouse-x => {
+            if self.has-hover || self.pressed {
+                root.hover(max(0, min(1, self.mouse-x / root.width)));
+            }
+        }
+        changed has-hover => {
             if self.has-hover {
                 root.hover(max(0, min(1, self.mouse-x / root.width)));
+            } else if !self.pressed {
+                root.left();
+            }
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                root.hover(max(0, min(1, self.mouse-x / root.width)));
+            }
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
+                root.seek(max(0, min(1, self.mouse-x / root.width)));
+                if !self.has-hover {
+                    root.left();
+                }
             }
         }
     }
@@ -193,6 +246,7 @@ export component PlayerPage inherits Rectangle {
     in property <bool> thumbnails-ready;
     in property <image> preview-image;
     in property <string> preview-time;
+    in property <string> preview-chapter;
     in property <VideoMenuKind> menu;
     in property <[MenuRow]> menu-rows;
     in property <bool> fullscreen;
@@ -205,6 +259,7 @@ export component PlayerPage inherits Rectangle {
     callback set-volume(float);
     callback seek-to(float);
     callback hover-at(float);
+    callback hover-ended();
     callback open-menu(VideoMenuKind);
     callback pick(int);
     callback toggle-fullscreen();
@@ -337,7 +392,7 @@ export component PlayerPage inherits Rectangle {
             seek-bar := SeekBar {
                 visible: root.can-seek;
                 x: 24px;
-                y: root.zone - 48px - 12px - self.height;
+                y: root.zone - 48px - 6px - self.height;
                 width: parent.width - 48px;
                 segments: root.segments;
                 progress: root.progress;
@@ -347,6 +402,9 @@ export component PlayerPage inherits Rectangle {
                 }
                 hover(fraction) => {
                     root.hover-at(fraction);
+                }
+                left => {
+                    root.hover-ended();
                 }
             }
 
@@ -473,34 +531,63 @@ export component PlayerPage inherits Rectangle {
         }
 
         seek-preview := Rectangle {
-            property <length> anchor-x: 24px + seek-bar.width * seek-bar.hover-fraction;
+            property <bool> framed: root.thumbnails-ready && root.preview-image.width > 0;
+            property <float> ratio: self.framed ? root.preview-image.width / max(1, root.preview-image.height) : 16 / 9;
+            property <length> frame-height: min(180px, 256px / self.ratio);
+            property <length> frame-width: self.frame-height * self.ratio;
+            property <length> caption-height: root.preview-chapter != "" ? 44px : 28px;
+            property <length> anchor-x: 24px + seek-bar.width * max(0, seek-bar.hover-fraction);
 
-            visible: chrome.opacity > 0 && seek-bar.hovering && root.preview-time != "";
+            visible: chrome.opacity > 0 && seek-bar.visible && seek-bar.hovering && root.preview-time != "";
             x: max(8px, min(parent.width - self.width - 8px, self.anchor-x - self.width / 2));
-            y: parent.height - root.zone - self.height - 8px;
-            width: root.thumbnails-ready ? 200px : 64px;
-            height: root.thumbnails-ready ? 136px : 24px;
+            y: parent.height - root.zone + seek-bar.y + 4px - self.height;
+            width: self.framed ? self.frame-width + 8px : max(72px, chapter.preferred-width + 24px, time.preferred-width + 24px);
+            height: (self.framed ? self.frame-height + 4px : 0px) + self.caption-height;
             border-radius: Tokens.radius;
             background: Overlay.dark.with-alpha(0.72);
-            clip: true;
 
-            if root.thumbnails-ready: Image {
-                y: 0;
-                width: parent.width;
-                height: 112px;
-                source: root.preview-image;
-                image-fit: contain;
+            if seek-preview.framed: Rectangle {
+                x: 4px;
+                y: 4px;
+                width: seek-preview.frame-width;
+                height: seek-preview.frame-height;
+                border-radius: Tokens.radius - 2px;
+                clip: true;
+                background: Overlay.dark;
+
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.preview-image;
+                    image-fit: cover;
+                }
             }
 
-            Text {
-                y: parent.height - self.height;
-                height: 24px;
-                width: parent.width;
-                text: root.preview-time;
-                color: Overlay.light;
-                font-size: Tokens.text-xs;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            VerticalLayout {
+                y: parent.height - seek-preview.caption-height;
+                height: seek-preview.caption-height;
+                padding-left: 8px;
+                padding-right: 8px;
+                alignment: center;
+                spacing: root.preview-chapter != "" ? 1px : 0px;
+
+                chapter := Text {
+                    height: root.preview-chapter != "" ? self.preferred-height : 0px;
+                    text: root.preview-chapter;
+                    color: Overlay.light;
+                    font-size: Tokens.text-xs;
+                    font-weight: Tokens.weight-semibold;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+
+                time := Text {
+                    text: root.preview-time;
+                    color: root.preview-chapter != "" ? Overlay.light.with-alpha(0.75) : Overlay.light;
+                    font-size: Tokens.text-xs;
+                    font-weight: Tokens.weight-medium;
+                    horizontal-alignment: center;
+                }
             }
         }
     }
