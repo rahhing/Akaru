@@ -585,6 +585,7 @@ fn review_schedule(shots: &Shots) {
 }
 
 fn review_downloads(shots: &Shots) {
+    shots.ui.set_rail_current(crate::navigation::RAIL_DOWNLOADS);
     shots
         .ui
         .set_menu_current(Page::Downloads(Default::default()).menu_index());
