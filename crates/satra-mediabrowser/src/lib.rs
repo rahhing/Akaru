@@ -9,6 +9,7 @@ mod live_tv;
 mod lookup;
 mod music;
 mod playback;
+mod previews;
 mod report;
 mod subtitles;
 mod transcode;
@@ -25,8 +26,8 @@ pub use discovery::{
 use satra_servers::{
     Browse, ClientIdentity, DownloadResolve, Dvr, Endpoint, ExternalIds, FetchResponse, Health,
     Hubs, IdentityProtocol, LibraryEvents, LiveTv, Music, PlaybackInit, PlaybackReport, Search,
-    ServerConnection, ServerError, ServerFeature, ServerHttp, ServerIdentity, ServerProfile,
-    ServerResult, Source, Token, WatchState, scalar,
+    SeekPreviews, ServerConnection, ServerError, ServerFeature, ServerHttp, ServerIdentity,
+    ServerProfile, ServerResult, Source, Token, WatchState, scalar,
 };
 use satra_types::ServerId;
 use serde_json::Value;
@@ -181,6 +182,9 @@ impl Source for MediaBrowserClient {
         Some(self)
     }
     fn dvr(&self) -> Option<&dyn Dvr> {
+        Some(self)
+    }
+    fn seek_previews(&self) -> Option<&dyn SeekPreviews> {
         Some(self)
     }
     fn music(&self) -> Option<&dyn Music> {

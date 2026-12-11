@@ -8,8 +8,8 @@ use satra_downloads::{
     OfflineOpScope,
 };
 use satra_servers::{
-    Item, MediaKind, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate, ServerFeature,
-    ServerSession,
+    Item, MediaKind, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate, PreviewIndex,
+    ServerFeature, ServerSession,
 };
 use satra_types::IdLinks;
 use serde::Deserialize;
@@ -395,6 +395,24 @@ impl PlaybackSession {
         let (_, session) = self.connection()?;
 
         Ok(headers(&session, url)?)
+    }
+
+    pub async fn seek_previews(&self, part: u32) -> Result<Option<PreviewIndex>, MediaError> {
+        let (profile, session) = self.connection()?;
+        let item = self.update.item.clone();
+        let version = self.source.version.clone();
+
+        profile
+            .run(async move {
+                let Some(previews) = session.source.seek_previews() else {
+                    return Ok(None);
+                };
+
+                Ok(previews
+                    .seek_previews(&item, &version, part as usize)
+                    .await?)
+            })
+            .await
     }
 
     pub async fn report(

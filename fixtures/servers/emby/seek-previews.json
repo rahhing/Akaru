@@ -1,0 +1,45 @@
+[
+  {
+    "method": "GET",
+    "path": "/System/Info/Public",
+    "headers": {
+      "x-emby-token": null
+    },
+    "response": {
+      "Id": "emby-server",
+      "Version": "4.9.5"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/Videos/88/index.bif",
+    "query": {
+      "Width": "320",
+      "MediaSourceId": "mediasource_88"
+    },
+    "bytes": [
+      137,
+      66,
+      73,
+      70,
+      13,
+      10,
+      26,
+      10,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/Videos/89/index.bif",
+    "query": {
+      "Width": "320",
+      "MediaSourceId": "mediasource_89"
+    },
+    "status": 404,
+    "response": {}
+  }
+]

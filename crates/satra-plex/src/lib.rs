@@ -6,6 +6,7 @@ mod live_tv;
 mod lookup;
 mod music;
 mod playback;
+mod previews;
 mod report;
 mod subtitles;
 mod transcode;
@@ -19,8 +20,8 @@ pub use auth::{
 use satra_servers::{
     Browse, ClientIdentity, DownloadResolve, Dvr, Endpoint, ExternalIds, FetchResponse, Health,
     Hubs, IdentityProtocol, LibraryEvents, LiveTv, Music, PlaybackInit, PlaybackReport, Search,
-    ServerConnection, ServerError, ServerHttp, ServerIdentity, ServerProfile, ServerResult, Source,
-    Token, VerifiedEndpoint, WatchState, scalar,
+    SeekPreviews, ServerConnection, ServerError, ServerHttp, ServerIdentity, ServerProfile,
+    ServerResult, Source, Token, VerifiedEndpoint, WatchState, scalar,
 };
 use satra_types::{ServerBackend, ServerId};
 use serde_json::Value;
@@ -151,6 +152,9 @@ impl Source for PlexClient {
         Some(self)
     }
     fn dvr(&self) -> Option<&dyn Dvr> {
+        Some(self)
+    }
+    fn seek_previews(&self) -> Option<&dyn SeekPreviews> {
         Some(self)
     }
     fn music(&self) -> Option<&dyn Music> {

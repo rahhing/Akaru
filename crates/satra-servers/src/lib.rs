@@ -4,6 +4,7 @@ mod http;
 mod live_tv;
 mod model;
 mod music;
+mod previews;
 mod session;
 
 pub use capability::*;
@@ -14,6 +15,7 @@ pub use http::{
 pub use live_tv::*;
 pub use model::*;
 pub use music::{collect_music_pages, lyrics_as_lrc};
+pub use previews::*;
 pub use satra_net::{
     FetchResponse,
     server::{Endpoint, EndpointError, RaceTier, RetryPolicy, VerifiedEndpoint, race_endpoints},

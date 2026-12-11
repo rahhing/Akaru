@@ -6,7 +6,7 @@ use url::Url;
 use crate::{
     BrowseQuery, ExternalLookup, FetchResponse, Filters, GuideRange, Health, Hub, IdLinks, Item,
     Library, LibraryChange, LiveStream, MediaKind, MediaPart, Page, PageRequest, Playback,
-    PlaybackRequest, PlaybackUpdate, RecordingEdits, RecordingMode, RecordingRule,
+    PlaybackRequest, PlaybackUpdate, PreviewIndex, RecordingEdits, RecordingMode, RecordingRule,
     RecordingTemplate, SearchQuery, ServerError, ServerProfile, ServerResult, TrackPreferences,
     TvChannel, TvProgramme, TvRecording,
 };
@@ -182,6 +182,16 @@ pub trait Music: Send + Sync {
 }
 
 #[async_trait]
+pub trait SeekPreviews: Send + Sync {
+    async fn seek_previews(
+        &self,
+        item: &ServerItemId,
+        version: &VersionId,
+        part: usize,
+    ) -> ServerResult<Option<PreviewIndex>>;
+}
+
+#[async_trait]
 pub trait AccountPrefs: Send + Sync {
     async fn track_preferences(&self) -> ServerResult<TrackPreferences>;
     async fn set_track_preferences(&self, preferences: &TrackPreferences) -> ServerResult<()>;
@@ -226,4 +236,5 @@ capabilities!(
     music => Music,
     account_prefs => AccountPrefs,
     library_events => LibraryEvents,
+    seek_previews => SeekPreviews,
 );

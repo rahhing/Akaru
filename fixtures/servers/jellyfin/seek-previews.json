@@ -1,0 +1,87 @@
+[
+  {
+    "method": "GET",
+    "path": "/System/Info/Public",
+    "headers": {
+      "x-emby-token": null
+    },
+    "response": {
+      "Id": "jellyfin-server",
+      "ProductName": "Jellyfin Server",
+      "Version": "10.11.0"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/Users/viewer/Items/77",
+    "query": {
+      "Fields": "Trickplay",
+      "userId": "viewer"
+    },
+    "response": {
+      "Id": "77",
+      "Name": "Harbor Lights",
+      "Trickplay": {
+        "src1": {
+          "160": {
+            "Width": 160,
+            "Height": 90,
+            "TileWidth": 10,
+            "TileHeight": 10,
+            "ThumbnailCount": 150,
+            "Interval": 10000,
+            "Bandwidth": 1
+          },
+          "320": {
+            "Width": 320,
+            "Height": 180,
+            "TileWidth": 10,
+            "TileHeight": 10,
+            "ThumbnailCount": 150,
+            "Interval": 10000,
+            "Bandwidth": 2
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/Videos/77/Trickplay/320/0.jpg",
+    "query": {
+      "MediaSourceId": "src1"
+    },
+    "bytes": [
+      255,
+      216,
+      0,
+      255,
+      217
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/Videos/77/Trickplay/320/1.jpg",
+    "query": {
+      "MediaSourceId": "src1"
+    },
+    "bytes": [
+      255,
+      216,
+      1,
+      255,
+      217
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/Users/viewer/Items/78",
+    "query": {
+      "Fields": "Trickplay"
+    },
+    "response": {
+      "Id": "78",
+      "Name": "Quiet Room"
+    }
+  }
+]

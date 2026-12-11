@@ -101,7 +101,7 @@ use satra_metadata::{DEFAULT_TTL, MetadataPipeline};
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub use satra_secrets::DesktopSecretStore;
 pub use satra_secrets::{MemorySecretStore, SecretError, SecretId, SecretStore, SecretValue};
-pub use satra_servers::{EndpointError, PlayMethod, ServerError};
+pub use satra_servers::{EndpointError, PlayMethod, PreviewIndex, ServerError, TileSheets};
 pub use satra_types::{
     AniListId, ArtworkSet, Availability, CreditlessKind, CustomItemId, DebridItemRef,
     DebridProvider, EpisodeRef, ExtensionId, HubId, ImdbId, LibraryId, LinkDeviceId, LocalFileId,
