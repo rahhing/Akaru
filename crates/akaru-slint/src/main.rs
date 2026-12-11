@@ -516,7 +516,6 @@ fn run_window(
 ) -> Result<(), LaunchError> {
     let ui = AppWindow::new()?;
 
-    // The software renderer cannot blur what is behind a panel, so glass falls back to a tint.
     ui.global::<Glass>().set_live(!options.software);
 
     ui.window().set_size(slint::LogicalSize::new(

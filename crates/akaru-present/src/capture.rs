@@ -1,27 +1,9 @@
-//! Off-window video frames for picture in picture.
-//!
-//! mpv allows a single render context per player, so a picture-in-picture
-//! window cannot render video on its own. While a capture is installed the
-//! presenter stops drawing into the app window and instead renders frames into
-//! memory the capture hands it (for example a locked `CVPixelBuffer`).
-
-/// Receives video frames rendered off-window.
-///
-/// Frames are opaque BGRA (blue, green, red, alpha in increasing address
-/// order), top row first.
 pub trait FrameCapture {
-    /// The size the next frame should be rendered at, or `None` to skip it.
     fn frame_size(&mut self) -> Option<(u32, u32)>;
 
-    /// Hands `fill` writable memory for one `width`×`height` frame along with
-    /// its row stride in bytes. `fill` returns whether it rendered the frame;
-    /// only then should the capture present it.
     fn deliver(&mut self, width: u32, height: u32, fill: &mut dyn FnMut(&mut [u8], usize) -> bool);
 }
 
-/// The largest size that keeps the video's aspect ratio, fits inside
-/// `bounds` and never upscales. Dimensions are rounded to even numbers,
-/// which video surfaces prefer.
 pub fn fit_frame(video: (u32, u32), bounds: (u32, u32)) -> Option<(u32, u32)> {
     let (width, height) = video;
     let (max_width, max_height) = bounds;
@@ -41,8 +23,6 @@ pub fn fit_frame(video: (u32, u32), bounds: (u32, u32)) -> Option<(u32, u32)> {
     ))
 }
 
-/// Makes every pixel's padding byte fully opaque. Software-rendered frames
-/// leave it undefined, while video layers treat it as alpha.
 pub(crate) fn make_opaque(pixels: &mut [u8], width: u32, height: u32, stride: usize) {
     let row = width as usize * 4;
 

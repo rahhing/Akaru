@@ -138,7 +138,6 @@ export component Rail inherits Rectangle {
     callback drag();
     callback toggle-maximize();
 
-    // Clear the native window buttons: below them in a side rail, beside them in a top bar.
     property <length> inset-top: root.edge == NavigationEdge.left ? ShellLayout.titlebar-inset : 0px;
     property <length> inset-leading: root.edge == NavigationEdge.top ? ShellLayout.titlebar-leading : 0px;
 

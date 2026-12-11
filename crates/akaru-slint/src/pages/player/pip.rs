@@ -1,9 +1,3 @@
-//! Picture in picture.
-//!
-//! On macOS the video moves into the system picture-in-picture window
-//! (AVKit). Elsewhere, and on Macs where AVKit cannot start, the app window
-//! becomes a small always-on-top mini player instead.
-
 #[cfg(target_os = "macos")]
 use std::{rc::Rc, time::Duration};
 
@@ -15,13 +9,11 @@ mod macos;
 
 pub(super) use compact::Compact;
 
-/// What the system picture-in-picture window asks of the player.
 #[cfg(target_os = "macos")]
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Event {
     Started,
     Stopped,
-    /// The user asked to return to the app before the window closes.
     Restore,
     Failed(String),
     SetPlaying(bool),
@@ -32,7 +24,6 @@ pub(super) enum Event {
 #[cfg(target_os = "macos")]
 pub(super) type Handler = Rc<dyn Fn(Event)>;
 
-/// The playback state the system controls reflect.
 #[cfg(target_os = "macos")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Playback {
@@ -73,7 +64,6 @@ impl Playback {
     }
 }
 
-/// The video's display size, or 16:9 when it is not known yet.
 pub(super) fn video_size(snapshot: &PlayerSnapshot) -> (u32, u32) {
     snapshot
         .video

@@ -54,9 +54,6 @@ pub enum LoginError {
     Stopped,
 }
 
-/// Signs in to AniList through the browser. `copied` runs if the browser could
-/// not be launched and the sign-in link went to the clipboard instead; the
-/// sign-in keeps waiting, since the link still works when pasted by hand.
 pub async fn sign_in(
     profile: Arc<TrackingProfile>,
     copied: impl FnOnce() + Send + 'static,

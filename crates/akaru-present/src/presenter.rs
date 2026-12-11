@@ -185,7 +185,6 @@ impl DesktopPresenter {
         }
     }
 
-    /// Whether [`start_capture`](Self::start_capture) can route frames off-window.
     pub fn supports_capture(&self) -> bool {
         match self {
             #[cfg(target_os = "linux")]
@@ -195,8 +194,6 @@ impl DesktopPresenter {
         }
     }
 
-    /// Renders video into `capture` instead of the window, for a
-    /// picture-in-picture surface. Returns false when this path cannot.
     pub fn start_capture(&self, capture: Box<dyn FrameCapture>) -> bool {
         match self {
             #[cfg(target_os = "linux")]

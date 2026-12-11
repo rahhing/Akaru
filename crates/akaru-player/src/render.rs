@@ -328,8 +328,6 @@ pub struct RgbaFrame {
     pub pixels: Vec<u8>,
 }
 
-/// Byte order of a software-rendered pixel, in increasing address order.
-/// The fourth byte is padding that mpv leaves undefined.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwFormat {
     Rgb0,
@@ -345,8 +343,6 @@ impl SwFormat {
     }
 }
 
-/// Checks that `pixels` can hold a `width`×`height` frame of four-byte
-/// pixels with `stride` bytes per row, aligned as mpv requires.
 pub fn check_sw_target(
     width: u32,
     height: u32,
@@ -397,8 +393,6 @@ impl SwRenderContext {
         self.inner.update()
     }
 
-    /// Renders the current frame into caller-owned memory, such as a
-    /// reusable buffer or a locked `CVPixelBuffer`, without allocating.
     pub fn render_into(
         &self,
         width: u32,

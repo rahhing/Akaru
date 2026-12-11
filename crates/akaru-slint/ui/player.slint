@@ -253,9 +253,7 @@ export component PlayerPage inherits Rectangle {
     in property <string> status;
     in property <image> still;
     in property <string> toast;
-    // The video is showing in the system picture-in-picture window.
     in property <bool> pip-active;
-    // The window itself has become a small always-on-top mini player.
     in property <bool> compact;
     callback back();
     callback toggle-pause();
@@ -326,8 +324,6 @@ export component PlayerPage inherits Rectangle {
         }
     }
 
-    // While native picture in picture is active, AVKit draws its own
-    // placeholder over the video area, so nothing is drawn here.
 
     if root.status != "" && !root.pip-active: Text {
         text: root.status;

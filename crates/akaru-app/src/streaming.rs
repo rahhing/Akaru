@@ -386,8 +386,6 @@ impl App {
         Ok(status)
     }
 
-    /// Starts linking TorBox through its website: returns the code to show and
-    /// the approval page to open. Finish with [`Self::finish_torbox_link`].
     pub async fn start_torbox_link(&self) -> Result<TorBoxLink, StreamingError> {
         self.ensure_streaming_online()?;
 
@@ -398,8 +396,6 @@ impl App {
         Ok(akaru_debrid::start_torbox_link(&client, &base, "Akaru").await?)
     }
 
-    /// Waits for the user to approve `link` on TorBox, then connects the
-    /// account like an entered API key. Drop the future to cancel.
     pub async fn finish_torbox_link(
         &self,
         link: TorBoxLink,

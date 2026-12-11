@@ -1,10 +1,3 @@
-//! Linking an app to a TorBox account without the user copying their API key.
-//!
-//! TorBox's device flow (<https://api-docs.torbox.app/docs/authentication>):
-//! the app asks for a short code, the user approves it on torbox.app while
-//! signed in, and the app polls until TorBox hands back the account's API
-//! token. Neither call needs a credential or an app registration.
-
 use std::time::Duration;
 
 use akaru_net::{FetchRequest, RedirectMode, ScopedClient};
@@ -18,43 +11,30 @@ use crate::{DebridError, ProviderKind, ResponseIssue, http::map_fetch_error};
 pub const TORBOX_API: &str = "https://api.torbox.app/v1/api";
 
 const PROVIDER: ProviderKind = ProviderKind::TorBox;
-/// Never poll faster than this, whatever TorBox suggests.
 const MIN_INTERVAL: Duration = Duration::from_secs(2);
 
-/// A pending link: show `code` and send the user to `url` to approve it.
 #[derive(Clone, Debug)]
 pub struct TorBoxLink {
     device_code: String,
-    /// The code the user confirms on TorBox's site.
     pub code: String,
-    /// Opens the approval page with the code already filled in.
     pub url: String,
-    /// A short address to type by hand, such as `tor.box/link`.
     pub short_url: String,
-    /// How long to wait between polls.
     pub interval: Duration,
-    /// How long the code stays valid from when it was issued.
     pub expires_in: Duration,
 }
 
-/// Where a pending link stands.
 #[derive(Debug)]
 pub enum LinkPoll {
-    /// The user has not approved the code yet.
     Pending,
-    /// Approved: the account's API token, used like an API key.
     Linked(SecretValue),
-    /// The code expired or was already used; start over.
     Expired,
 }
 
-/// Asks TorBox for a new link code, labelled with `app` on the approval page.
 pub async fn start_torbox_link(
     client: &ScopedClient,
     base: &Url,
     app: &str,
 ) -> Result<TorBoxLink, DebridError> {
-    // TorBox only accepts alphanumeric app names.
     let app: String = app.chars().filter(char::is_ascii_alphanumeric).collect();
     let mut url = endpoint(base, &["user", "auth", "device", "start"]);
 
@@ -81,7 +61,6 @@ pub async fn start_torbox_link(
     })
 }
 
-/// Checks once whether the user approved `link`.
 pub async fn poll_torbox_link(
     client: &ScopedClient,
     base: &Url,
@@ -89,6 +68,7 @@ pub async fn poll_torbox_link(
 ) -> Result<LinkPoll, DebridError> {
     let url = endpoint(base, &["user", "auth", "device", "token"]);
     let body = json!({ "device_code": link.device_code }).to_string();
+
     let request = FetchRequest {
         url: url.into(),
         method: "POST".into(),
@@ -207,7 +187,6 @@ mod tests {
 
     use super::{LinkPoll, poll_torbox_link, start_torbox_link};
 
-    /// Serves each `(status, body)` in turn and returns the request lines it saw.
     async fn serve(
         replies: Vec<(u16, &'static str)>,
     ) -> (Url, tokio::task::JoinHandle<Vec<String>>) {
@@ -292,6 +271,7 @@ mod tests {
         ])
         .await;
         let client = client();
+
         let link = start_torbox_link(&client, &base, "Akaru!").await.unwrap();
 
         assert_eq!(link.code, "231307");
@@ -331,12 +311,14 @@ mod tests {
         ])
         .await;
         let client = client();
+
         let link = start_torbox_link(&client, &base, "Akaru").await.unwrap();
 
         assert!(matches!(
             poll_torbox_link(&client, &base, &link).await.unwrap(),
             LinkPoll::Expired
         ));
+
         server.await.unwrap();
     }
 }

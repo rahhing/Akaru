@@ -8,17 +8,13 @@ pub enum BrowserError {
     Exit(ExitStatus),
 }
 
-/// What happened to a link the app tried to show the user.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opened {
-    /// The system browser opened it.
     Browser,
-    /// The browser could not be launched, so the link was put on the clipboard instead.
     Copied,
 }
 
 impl Opened {
-    /// A notice for the user, or `None` when the browser simply opened.
     pub fn notice(self, what: &str) -> Option<String> {
         match self {
             Self::Browser => None,
@@ -29,9 +25,6 @@ impl Opened {
     }
 }
 
-/// Opens `url` in the system browser. When that fails, copies `url` to the
-/// clipboard so the user can open it by hand; the launch error is returned
-/// only if the clipboard is unavailable too.
 pub fn open(url: &str) -> Result<Opened, BrowserError> {
     match launch(url) {
         Ok(()) => Ok(Opened::Browser),
@@ -62,7 +55,6 @@ fn launcher(url: &str) -> Command {
 
 #[cfg(target_os = "windows")]
 fn launcher(url: &str) -> Command {
-    // Not `cmd /C start`: cmd would split the URL at every `&` in its query.
     let mut command = Command::new("rundll32");
 
     command.arg("url.dll,FileProtocolHandler").arg(url);

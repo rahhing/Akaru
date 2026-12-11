@@ -8,7 +8,6 @@ export global ShellLayout {
     in-out property <bool> opaque-navigation;
     in-out property <bool> expand-navigation;
     in-out property <bool> reduced-motion;
-    // Room kept clear for native window buttons drawn over the content (macOS traffic lights).
     in-out property <length> titlebar-inset;
     in-out property <length> titlebar-leading;
     out property <length> bar-height: 60px;
@@ -92,8 +91,6 @@ export global SettingsData {
     in-out property <int> title-banner;
     in-out property <bool> smaller-title-banner;
     in-out property <bool> glassy-cards;
-    // Settings search: the query, and per entry of SettingsSections.links whether that
-    // section has a match (same order as the links list).
     in-out property <string> search;
     in-out property <[bool]> section-hits;
     out property <bool> searching: self.search != "";
@@ -109,7 +106,6 @@ export global SettingsData {
     in-out property <string> streaming-api-key;
     in-out property <string> streaming-account-label;
     callback save-streaming-key(string);
-    // Website linking (TorBox): offered first, with the API key as the alternative.
     in-out property <bool> streaming-linkable;
     in-out property <bool> streaming-use-key;
     in-out property <string> streaming-link-code;

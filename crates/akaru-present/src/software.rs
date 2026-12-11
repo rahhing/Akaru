@@ -115,8 +115,6 @@ impl SoftwarePresenter {
         })
     }
 
-    /// Routes frames into `capture` instead of the window until
-    /// [`stop_capture`](Self::stop_capture).
     pub fn start_capture(&self, capture: Box<dyn FrameCapture>) {
         *self.state.capture.borrow_mut() = Some(capture);
         self.state.capture_pending.set(true);
@@ -167,6 +165,7 @@ fn capture_frame(state: &State, render: &SwRenderContext) {
     }
 
     let mut capture = state.capture.borrow_mut();
+
     let Some(capture) = capture.as_mut() else {
         return;
     };

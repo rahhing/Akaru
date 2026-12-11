@@ -1,10 +1,3 @@
-//! The mini player: the app window itself shrinks into a small, borderless,
-//! always-on-top video window in the corner of the current monitor.
-//!
-//! mpv allows one render context per player and it lives in the app window,
-//! so turning that window into the mini player keeps video on the same
-//! zero-copy path instead of copying frames into a second window.
-
 use slint::{
     ComponentHandle,
     winit_030::{
@@ -18,15 +11,11 @@ use slint::{
 
 use crate::{AppWindow, VideoData};
 
-/// Mini player width as a share of the monitor, in logical pixels bounds.
 const SHARE: f64 = 0.25;
 const MIN_WIDTH: f64 = 320.0;
 const MAX_WIDTH: f64 = 640.0;
-/// Must match the compact `min-width`/`min-height` in `app.slint`.
 const FLOOR: (f64, f64) = (200.0, 112.0);
-/// Distance from the monitor's right edge.
 const MARGIN_RIGHT: f64 = 24.0;
-/// Distance from the monitor's bottom edge, clearing a taskbar or dock.
 const MARGIN_BOTTOM: f64 = 72.0;
 
 pub(in crate::pages::player) struct Compact {
@@ -57,6 +46,7 @@ impl Compact {
             let monitor = window
                 .current_monitor()
                 .map(|monitor| (monitor.position(), monitor.size()));
+
             let (size, position) = geometry(monitor, scale, aspect);
 
             if saved.maximized {
@@ -67,7 +57,9 @@ impl Compact {
                 (FLOOR.1 * scale).round() as u32,
             )));
             window.set_window_level(WindowLevel::AlwaysOnTop);
+
             let _ = window.request_inner_size(size);
+
             if let Some(position) = position {
                 window.set_outer_position(position);
             }
@@ -92,7 +84,9 @@ impl Compact {
         data.set_compact(false);
         ui.window().with_winit_window(|window| {
             window.set_window_level(WindowLevel::Normal);
+
             let _ = window.request_inner_size(self.size);
+
             if let Some(position) = self.position {
                 window.set_outer_position(position);
             }
@@ -108,8 +102,6 @@ impl Compact {
     }
 }
 
-/// The mini player's size, keeping the video's aspect ratio, and its
-/// bottom-right position on `monitor` (origin and size, physical pixels).
 pub(in crate::pages::player) fn geometry(
     monitor: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>,
     scale: f64,
@@ -127,6 +119,7 @@ pub(in crate::pages::player) fn geometry(
     };
     let available = monitor.map_or(1280.0, |(_, size)| f64::from(size.width) / scale);
     let width = (available * SHARE).clamp(MIN_WIDTH, MAX_WIDTH);
+
     let height = (width / aspect).max(FLOOR.1);
     let size = PhysicalSize::new(
         (width * scale).round() as u32,

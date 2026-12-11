@@ -165,13 +165,10 @@ struct State {
     panel: Option<SettingsPanel>,
     streaming_account: Option<DebridProvider>,
     recording: Option<String>,
-    /// Lowercased settings search query; empty when not searching.
     search: String,
-    /// A TorBox website link waiting for approval, and the page to approve it on.
     link: Option<(tokio::task::AbortHandle, String)>,
 }
 
-/// The settings sections in sidebar order; mirrors `SettingsSections.links` in settings.slint.
 const SECTION_ORDER: [SettingsPanel; 14] = [
     SettingsPanel::App,
     SettingsPanel::Appearance,
@@ -189,7 +186,6 @@ const SECTION_ORDER: [SettingsPanel; 14] = [
     SettingsPanel::Link,
 ];
 
-/// Extra words that find a section whose controls are not plain setting rows.
 fn section_keywords(panel: SettingsPanel) -> &'static [&'static str] {
     match panel {
         SettingsPanel::Appearance => &[
@@ -652,6 +648,7 @@ impl SettingsHub {
         let query = text.trim().to_lowercase();
         let starting = {
             let mut state = self.state.borrow_mut();
+
             let starting = state.search.is_empty() && !query.is_empty();
 
             state.search = query;
@@ -659,7 +656,6 @@ impl SettingsHub {
         };
 
         if starting {
-            // Sections that load lazily when opened need their data for search too.
             self.refresh_roots();
             if let Ok(settings) = self.ctx.app.settings() {
                 self.state.borrow_mut().settings.streaming = settings.streaming;
@@ -689,6 +685,7 @@ impl SettingsHub {
         if !state.search.is_empty() {
             let (rows, hits) = self.search_results(&state);
             let data = ui.global::<SettingsData>();
+
             let description = if rows.is_empty() {
                 if hits.iter().any(|hit| *hit) {
                     "Matching sections are listed on the left.".to_owned()
@@ -718,8 +715,6 @@ impl SettingsHub {
             .set_rows(ModelRc::new(VecModel::from(self.rows_for(&state, panel))));
     }
 
-    /// Matching rows from every section, each titled with where it lives, and
-    /// for each sidebar section whether it matched.
     fn search_results(&self, state: &State) -> (Vec<SettingRow>, Vec<bool>) {
         let query = state.search.as_str();
         let mut results = Vec::new();
@@ -727,12 +722,12 @@ impl SettingsHub {
 
         for panel in SECTION_ORDER {
             let (name, description) = heading(panel);
+
             let mut hit = matches(query, &[name, description])
                 || section_keywords(panel)
                     .iter()
                     .any(|keyword| keyword.contains(query) || query.contains(keyword));
 
-            // Rows only name their group on its first row, so carry it forward.
             let mut group = SharedString::new();
 
             for mut row in self.rows_for(state, panel) {
@@ -757,7 +752,6 @@ impl SettingsHub {
             hits.push(hit);
         }
 
-        // Only title the first row of each run that shares a section.
         let mut previous = SharedString::new();
 
         for row in &mut results {
@@ -774,7 +768,7 @@ impl SettingsHub {
     fn rows_for(&self, state: &State, panel: SettingsPanel) -> Vec<SettingRow> {
         match panel {
             SettingsPanel::App => app_rows(&state.settings, state.presence),
-            SettingsPanel::Player => player_rows(&binge(&state), force_opengl(&state)),
+            SettingsPanel::Player => player_rows(&binge(state), force_opengl(state)),
             SettingsPanel::Library => library_rows(&state.roots),
             SettingsPanel::Downloads => download_rows(&self.ctx.app.download_settings()),
             SettingsPanel::Reading => {
@@ -1048,8 +1042,6 @@ impl SettingsHub {
         );
     }
 
-    /// Links TorBox through its website: shows a code, opens the approval
-    /// page, and connects the account once the user approves it.
     fn start_link(self: &Rc<Self>, ui: &AppWindow) {
         self.cancel_link(ui);
 
@@ -1093,6 +1085,7 @@ impl SettingsHub {
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
         let url = link.url.clone();
+
         let task = self.ctx.spawn(
             async move { app.finish_torbox_link(link).await.map(|_| ()) },
             move |result| {
@@ -1112,7 +1105,6 @@ impl SettingsHub {
                     data.set_streaming_login(false);
                     hub.clear_link_fields(&ui);
                 } else {
-                    // Let the user try again from the same dialog.
                     ui.global::<SettingsData>()
                         .set_streaming_link_code("".into());
                 }

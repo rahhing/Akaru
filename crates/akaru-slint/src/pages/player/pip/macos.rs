@@ -1,15 +1,3 @@
-//! The system picture-in-picture window on macOS, through AVKit.
-//!
-//! mpv renders frames off-window (see [`akaru_present::FrameCapture`]) into
-//! IOSurface-backed `CVPixelBuffer`s, which are enqueued on an
-//! `AVSampleBufferDisplayLayer` that `AVPictureInPictureController` shows in
-//! the floating system window. The layer runs on a control timebase that
-//! mirrors mpv's clock, so the system controls show progress and can pause,
-//! play and skip.
-//!
-//! The layer's own queue methods are deprecated in favour of its
-//! `sampleBufferRenderer`, which needs macOS 14; they still work and keep
-//! macOS 12 and 13 supported.
 #![allow(deprecated)]
 
 use std::{
@@ -54,12 +42,10 @@ use slint::{ComponentHandle, Timer, TimerMode, winit_030::WinitWindowAccessor};
 use super::{Event, Handler, Playback};
 use crate::AppWindow;
 
-/// Frames start at this size and follow the system window's render size.
 const DEFAULT_BOUNDS: (u32, u32) = (960, 540);
 const MAX_BOUNDS: (u32, u32) = (1920, 1080);
 const MIN_BOUNDS: (u32, u32) = (320, 180);
 const TIMESCALE: i32 = 600;
-/// How far the layer's timebase may drift from mpv before it is corrected.
 const DRIFT: f64 = 0.5;
 const POSSIBLE_POLL: Duration = Duration::from_millis(50);
 const POSSIBLE_TRIES: u32 = 60;
@@ -93,8 +79,6 @@ fn seconds(time: Duration) -> CMTime {
     unsafe { CMTime::with_seconds(time.as_secs_f64(), TIMESCALE) }
 }
 
-/// The time range the system controls show: the whole file, an open range
-/// for live streams, or nothing before the duration is known.
 fn time_range(playback: Playback) -> CMTimeRange {
     unsafe {
         match playback.duration {
@@ -205,9 +189,6 @@ define_class!(
 );
 
 define_class!(
-    /// Hosts the display layer over the in-app video. AVKit animates the
-    /// system window out of, and back into, this view's frame. It ignores the
-    /// mouse so the player controls drawn underneath keep working.
     #[unsafe(super(NSView, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "AkaruPictureInPictureSource"]
@@ -225,18 +206,15 @@ impl SourceView {
     fn new(mtm: MainThreadMarker, layer: &AVSampleBufferDisplayLayer) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(());
         let frame = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(1.0, 1.0));
+
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
 
-        // Setting the layer before `wantsLayer` makes this a layer-hosting
-        // view, so AppKit leaves the display layer's content alone.
         this.setLayer(Some(layer));
         this.setWantsLayer(true);
         this
     }
 }
 
-/// The video's letterboxed rectangle inside `bounds`, centred, so the
-/// system window grows out of the picture rather than the window edge.
 fn video_rect(bounds: CGRect, video: (u32, u32)) -> CGRect {
     let (width, height) = (f64::from(video.0), f64::from(video.1));
 
@@ -267,13 +245,11 @@ impl Delegate {
     }
 }
 
-/// What the capture and the controller share.
 struct Shared {
     video: Cell<(u32, u32)>,
     bounds: Cell<(u32, u32)>,
 }
 
-/// Turns captured frames into sample buffers on the display layer.
 struct LayerFeed {
     shared: Rc<Shared>,
     layer: Retained<AVSampleBufferDisplayLayer>,
@@ -296,6 +272,7 @@ impl LayerFeed {
 
         let (pool, _) = self.pool.as_ref()?;
         let mut buffer: *mut CVPixelBuffer = ptr::null_mut();
+
         let status = unsafe {
             CVPixelBufferPool::create_pixel_buffer(None, pool, NonNull::from(&mut buffer))
         };
@@ -314,6 +291,7 @@ impl LayerFeed {
         }
 
         let mut format: *const CMVideoFormatDescription = ptr::null();
+
         let status = unsafe {
             CMVideoFormatDescriptionCreateForImageBuffer(None, buffer, NonNull::from(&mut format))
         };
@@ -350,6 +328,7 @@ impl LayerFeed {
             decodeTimeStamp: unsafe { kCMTimeInvalid },
         };
         let mut sample: *mut CMSampleBuffer = ptr::null_mut();
+
         let status = unsafe {
             CMSampleBuffer::create_ready_with_image_buffer(
                 None,
@@ -363,6 +342,7 @@ impl LayerFeed {
         if status != 0 {
             return;
         }
+
         let Some(sample) =
             NonNull::new(sample).map(|sample| unsafe { CFRetained::from_raw(sample) })
         else {
@@ -393,6 +373,7 @@ impl FrameCapture for LayerFeed {
         let base = CVPixelBufferGetBaseAddress(&buffer).cast::<u8>();
         let stride = CVPixelBufferGetBytesPerRow(&buffer);
         let rows = CVPixelBufferGetHeight(&buffer);
+
         let filled = !base.is_null()
             && rows >= height as usize
             && fill(
@@ -408,13 +389,12 @@ impl FrameCapture for LayerFeed {
     }
 }
 
-/// An IOSurface-backed BGRA pool, so the layer can hand frames to the
-/// window server without copying.
 fn pool(width: u32, height: u32) -> Option<CFRetained<CVPixelBufferPool>> {
     let format = CFNumber::new_i32(kCVPixelFormatType_32BGRA as i32);
     let width = CFNumber::new_i32(i32::try_from(width).ok()?);
     let height = CFNumber::new_i32(i32::try_from(height).ok()?);
     let surface = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
+
     let attributes = unsafe {
         CFDictionary::<CFString, CFType>::from_slices(
             &[
@@ -432,6 +412,7 @@ fn pool(width: u32, height: u32) -> Option<CFRetained<CVPixelBufferPool>> {
         )
     };
     let mut pool: *mut CVPixelBufferPool = ptr::null_mut();
+
     let status = unsafe {
         CVPixelBufferPool::create(
             None,
@@ -450,12 +431,14 @@ fn pool(width: u32, height: u32) -> Option<CFRetained<CVPixelBufferPool>> {
 fn timebase() -> Option<CFRetained<CMTimebase>> {
     let clock = unsafe { CMClock::host_time_clock() };
     let mut timebase: *mut CMTimebase = ptr::null_mut();
+
     let status =
         unsafe { CMTimebaseCreateWithSourceClock(None, &clock, NonNull::from(&mut timebase)) };
 
     if status != 0 {
         return None;
     }
+
     let timebase =
         NonNull::new(timebase).map(|timebase| unsafe { CFRetained::from_raw(timebase) })?;
 
@@ -466,7 +449,6 @@ fn timebase() -> Option<CFRetained<CMTimebase>> {
     Some(timebase)
 }
 
-/// The app window's content view, which the source view is added to.
 fn window_view(ui: &AppWindow) -> Option<Retained<NSView>> {
     let view =
         ui.window()
@@ -575,8 +557,6 @@ impl NativePip {
         Ok(pip)
     }
 
-    /// AVKit needs the layer to have content before it allows starting,
-    /// which takes a frame or two once capture begins.
     fn start_when_possible(&self, handler: Handler) {
         let controller = self.controller.clone();
         let tries = Cell::new(0);
@@ -602,8 +582,6 @@ impl NativePip {
             });
     }
 
-    /// Mirrors mpv's clock and state onto the layer's timebase and the
-    /// system controls.
     pub(in crate::pages::player) fn sync(&self, playback: Playback, video: (u32, u32)) {
         if self.settled.get() && self.start.running() {
             self.start.stop();
@@ -674,7 +652,6 @@ impl NativePip {
     }
 }
 
-/// Keeps the source view over the video as the window resizes.
 fn place(host: &NSView, source: &NSView, layer: &AVSampleBufferDisplayLayer, video: (u32, u32)) {
     let frame = video_rect(host.bounds(), video);
 
@@ -684,8 +661,6 @@ fn place(host: &NSView, source: &NSView, layer: &AVSampleBufferDisplayLayer, vid
     }
 }
 
-/// Brings the app back in front when the user returns from the system
-/// window.
 pub(in crate::pages::player) fn restore_window(ui: &AppWindow) {
     ui.window().with_winit_window(|window| {
         window.set_minimized(false);

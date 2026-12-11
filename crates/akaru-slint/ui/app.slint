@@ -725,7 +725,6 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        // Pages without the rail and top bar still need somewhere to move the window from.
         if !root.chrome && ShellLayout.titlebar-inset > 0: TouchArea {
             y: 0px;
             width: root.width;

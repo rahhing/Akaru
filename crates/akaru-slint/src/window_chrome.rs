@@ -12,14 +12,9 @@ use slint::{
 
 use crate::{AppWindow, ShellLayout, VideoData};
 
-/// Height of the macOS title bar strip that the app content now extends under.
 const MACOS_TITLEBAR_INSET: f32 = 28.0;
-/// Width the macOS close, minimise and zoom buttons occupy from the window's left edge.
 const MACOS_TITLEBAR_LEADING: f32 = 78.0;
 
-/// On macOS, hides the title bar and draws the app up to the window's top edge.
-/// The native traffic lights stay, drawn over the app, and the app's own bars
-/// handle dragging. Other platforms already draw their own frame.
 pub fn backend(selector: slint::BackendSelector) -> slint::BackendSelector {
     #[cfg(target_os = "macos")]
     {

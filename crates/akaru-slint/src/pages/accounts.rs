@@ -256,6 +256,7 @@ impl AccountsController {
                 }
             });
         };
+
         let login = self.ctx.spawn(
             anilist_login::sign_in(self.profile.clone(), copied),
             move |result| {

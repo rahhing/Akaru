@@ -74,8 +74,6 @@ export component ButtonRing inherits Rectangle {
     animate opacity { duration: Tokens.fade-fast; }
 }
 
-// Frosted glass: blurs whatever is drawn behind an element, live, on the GPU.
-// Renderers without backdrop blur (the software renderer) get an opaque tint instead.
 export global Glass {
     in-out property <bool> live: true;
     out property <length> blur: 24px;

@@ -15,7 +15,6 @@ struct SectionLink {
     panel: SettingsPanel,
 }
 
-// Keep this order in sync with SECTION_ORDER in src/pages/settings.rs (search hits).
 export global SettingsSections {
     out property <[SectionLink]> links: [
         { label: "App", icon: @image-url("assets/icons/settings.svg"), panel: SettingsPanel.app },
@@ -47,7 +46,6 @@ export component SettingsSidebar inherits Rectangle {
 
         VerticalLayout {
             padding: 18px;
-            // Hidden sections keep their slot in the layout, so drop the gaps while searching.
             spacing: SettingsData.searching ? 0px : 5px;
             alignment: start;
 

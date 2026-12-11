@@ -4,10 +4,9 @@ use std::{
     num::NonZeroU32,
     ptr::NonNull,
     rc::Rc,
-    sync::atomic::AtomicBool,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Instant,
 };
@@ -166,9 +165,6 @@ impl SavedGlState {
 #[cfg(target_os = "macos")]
 const CAPTURE_POLL: std::time::Duration = std::time::Duration::from_millis(4);
 
-/// Makes Slint's OpenGL context current outside its rendering callbacks, so
-/// picture-in-picture frames keep flowing while the window is hidden,
-/// occluded or minimised.
 #[cfg(target_os = "macos")]
 mod cgl {
     use std::ffi::c_void;
@@ -299,8 +295,6 @@ impl GlCapture {
     }
 }
 
-/// Reads an opaque, top-down BGRA frame back from `framebuffer` straight
-/// into `pixels`, honouring the destination's row stride.
 #[cfg(target_os = "macos")]
 unsafe fn read_back(
     gl: &glow::Context,
@@ -568,8 +562,6 @@ impl UnderlayState {
             saved.restore(gl);
 
             if rendered {
-                // The window path reports swaps, and once it has mpv paces
-                // every frame on them, so captured frames must as well.
                 render.report_swap();
                 if new_frame {
                     self.statistics.video_frames += 1;
@@ -690,6 +682,7 @@ impl GlUnderlayPresenter {
                     {
                         notifier_state.borrow_mut().context = cgl::current();
                     }
+
                     let ready = notifier_state.borrow_mut().prepare(*get_proc_address);
 
                     run_ready_hooks(ready);
@@ -709,14 +702,10 @@ impl GlUnderlayPresenter {
         })
     }
 
-    /// Whether this platform can render frames off-window for a capture.
     pub fn supports_capture(&self) -> bool {
         cfg!(target_os = "macos")
     }
 
-    /// Stops drawing video into the window and renders frames into `capture`
-    /// instead, independently of window redraws, until
-    /// [`stop_capture`](Self::stop_capture). Returns false where unsupported.
     #[cfg(target_os = "macos")]
     pub fn start_capture(&self, capture: Box<dyn FrameCapture>) -> bool {
         {

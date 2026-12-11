@@ -58,8 +58,6 @@ const WARM_UP: Duration = Duration::from_millis(500);
 const STILL_SIZE: (u32, u32) = (1920, 1080);
 const STILL_WAIT: Duration = Duration::from_secs(10);
 const FRAME_WAIT: Duration = Duration::from_secs(10);
-/// Focus order of the control row; picture in picture sits just before
-/// fullscreen, as it does on screen.
 const CONTROL_KEYS: [i32; 10] = [0, 1, 2, 3, 4, 5, 6, PICTURE_IN_PICTURE, 7, 8];
 const BACK: i32 = 0;
 const PLAY: i32 = 1;
@@ -2432,6 +2430,7 @@ impl PlayerController {
                 return;
             }
         }
+
         #[cfg(not(target_os = "macos"))]
         let _ = host;
 
@@ -2465,8 +2464,6 @@ impl PlayerController {
         self.show_controls();
     }
 
-    /// Keeps the system controls in step with mpv, and closes picture in
-    /// picture once there is nothing left to play.
     fn sync_pip(&self, snapshot: &PlayerSnapshot) {
         let finished = {
             let active = self.pip.borrow();
@@ -2482,6 +2479,7 @@ impl PlayerController {
                     pip::video_size(snapshot),
                 );
             }
+
             #[cfg(not(target_os = "macos"))]
             let _ = active;
 
@@ -2508,8 +2506,6 @@ impl PlayerController {
         }
     }
 
-    /// Events from AVKit arrive inside AppKit callbacks; they are handled on
-    /// the next turn of the event loop so no player state is borrowed.
     #[cfg(target_os = "macos")]
     fn pip_handler(&self) -> pip::Handler {
         let me = self.me.clone();
@@ -2530,6 +2526,7 @@ impl PlayerController {
         if !self.pip_native() {
             return;
         }
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };

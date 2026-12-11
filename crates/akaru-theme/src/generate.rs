@@ -63,7 +63,6 @@ pub fn slint_tokens() -> String {
 }
 
 pub fn slint_theme() -> String {
-    // The app starts in the OLED preset before a profile's own theme is applied.
     let theme = Theme::resolve(
         crate::presets::preset("oled").map_or(ThemeInput::DEFAULT, |oled| oled.input),
     );

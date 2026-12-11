@@ -304,6 +304,7 @@ impl OnboardingController {
                 }
             });
         };
+
         let login = self
             .ctx
             .spawn(anilist_login::sign_in(tracking, copied), move |result| {
