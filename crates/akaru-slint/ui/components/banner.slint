@@ -1,130 +1,207 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { ShellLayout } from "../settings-data.slint";
 
-export component HomeBanner inherits Rectangle {
-    in property <image> source;
-    in property <length> scroll;
-    in property <length> base: Tokens.banner-home;
-    in property <length> limit: 760px;
-    in property <bool> pointer-preview;
-    out property <length> grown: root.height - root.base;
+// Keep layout and framing consistent whether the artwork is in a hero or
+// behind a scrolling page. This vertical anchor keeps faces near the top.
+export global BackdropLayout {
+    out property <float> focal-y: 0.06;
 
-    property <bool> dimmed: root.scroll > 100px;
-    out property <float> shown-opacity: root.dimmed ? root.pointer-preview ? 0.55 : 0.05 : 1;
-    property <float> zoom: min(1.03, 1.01 + root.scroll / 1px * 0.0002);
-    property <image> front;
-    property <image> back;
-    property <bool> front-shown: true;
-
-    init => {
-        root.front = root.source;
+    public pure function lower-content(surface: length) -> length {
+        return surface * 0.78;
     }
 
-    changed source => {
-        if root.front-shown {
-            root.back = root.source;
-        } else {
-            root.front = root.source;
-        }
-        root.front-shown = !root.front-shown;
-    }
-
-    height: clamp(root.width * 9 / 16, root.base, max(root.base, min(root.limit, 760px)));
-    clip: true;
-
-    Image {
-        width: parent.width * root.zoom;
-        height: parent.height * root.zoom;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        source: root.back;
-        image-fit: cover;
-        opacity: root.front-shown || root.back.width <= root.back.height ? 0 : root.shown-opacity;
-
-        animate opacity { duration: Tokens.home-banner-dim; easing: ease-in-out; }
-    }
-
-    Image {
-        width: parent.width * root.zoom;
-        height: parent.height * root.zoom;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        source: root.front;
-        image-fit: cover;
-        opacity: root.front-shown && root.front.width > root.front.height ? root.shown-opacity : 0;
-
-        animate opacity { duration: Tokens.home-banner-dim; easing: ease-in-out; }
-    }
-
-    Rectangle {
-        y: 0;
-        height: 80px;
-        background: @linear-gradient(180deg, Theme.background.with-alpha(0.5) 0%, transparent 100%);
-    }
-
-    Rectangle {
-        x: 0;
-        width: parent.width * 0.2;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(0.7) 0%, transparent 100%);
-    }
-
-    Rectangle {
-        y: parent.height - self.height;
-        height: max(240px, parent.height * 0.45);
-        background: @linear-gradient(0deg, Theme.background 0%, transparent 100%);
+    public pure function showcase-inset(surface: length) -> length {
+        return clamp(surface * 0.09, 24px, 52px);
     }
 }
 
-export component TitleBanner inherits Rectangle {
+component BackdropArt inherits Rectangle {
     in property <image> source;
-    in property <length> scroll;
-    in property <bool> compact;
-    in property <bool> widened;
+    in property <length> surface-width;
+    in property <length> surface-height;
+    in property <length> bleed-left;
+    in property <length> bleed-right;
+    in property <length> bleed-top;
+    in property <float> zoom: 1;
+    property <float> aspect: max(1, self.source.width) / max(1, self.source.height);
+    property <length> art-width: max(self.surface-width, self.surface-height * self.aspect) * self.zoom;
+    property <length> art-height: self.art-width / self.aspect;
+    property <length> art-x: self.bleed-left + (self.surface-width - self.art-width) / 2;
+    property <length> art-y: self.bleed-top + (self.surface-height - self.art-height) * BackdropLayout.focal-y;
 
-    property <float> dim: root.scroll > 300px ? 0.05 : root.scroll > 100px ? 0.15 : 1;
+    width: self.surface-width + self.bleed-left + self.bleed-right;
+    height: self.surface-height + self.bleed-top;
 
-    height: root.compact ? Tokens.banner-title-compact : Tokens.banner-title;
-    clip: true;
+    // Keep the normal artwork exactly where it always was. Any pixels already
+    // overhanging its crop can show behind the rail; when an edge would run out,
+    // extend its final pixel rather than scaling or reframing the whole image.
+    if root.bleed-left > 0 && root.art-x > 0: Image {
+        source: root.source;
+        x: 0px;
+        y: root.art-y;
+        width: root.art-x + 1px;
+        height: root.art-height;
+        source-clip-width: 1;
+        image-fit: fill;
+    }
+
+    if root.bleed-right > 0 && root.art-x + root.art-width < root.width: Image {
+        source: root.source;
+        x: root.art-x + root.art-width - 1px;
+        y: root.art-y;
+        width: root.width - self.x;
+        height: root.art-height;
+        source-clip-x: max(0, root.source.width - 1);
+        source-clip-width: 1;
+        image-fit: fill;
+    }
+
+    if root.bleed-top > 0 && root.art-y > 0: Image {
+        source: root.source;
+        x: root.art-x;
+        y: 0px;
+        width: root.art-width;
+        height: root.art-y + 1px;
+        source-clip-height: 1;
+        image-fit: fill;
+    }
 
     Image {
-        width: parent.width;
-        height: parent.height;
         source: root.source;
-        image-fit: cover;
-        opacity: root.source.width > root.source.height * 1.15 ? root.dim : 0;
+        x: root.art-x;
+        y: root.art-y;
+        width: root.art-width;
+        height: root.art-height;
+        image-fit: fill;
+    }
+}
 
-        animate opacity { duration: Tokens.title-banner-dim; }
+// Home's full-width backdrop is the only backdrop surface. Every page supplies
+// its artwork and scroll position; the shared surface owns framing, lighting,
+// animation, and the point where page content can begin.
+export component MediaBackdrop inherits Rectangle {
+    in property <image> source;
+    in property <length> viewport-height;
+    in property <length> scroll;
+    in property <bool> pointer-preview;
+    in property <bool> extends-under-navigation: true;
+    out property <length> content-start: BackdropLayout.lower-content(root.height);
+
+    property <image> front;
+    property <image> back;
+    property <bool> front-active: true;
+    property <float> image-strength: root.scroll > 100px ? root.pointer-preview ? 0.55 : 0.05 : 1;
+    property <float> zoom: ShellLayout.reduced-motion ? 1 : min(1.03, 1.01 + root.scroll / 1px * 0.0002);
+    property <length> text-shade-width: min(root.width, max(580px, root.width * 0.70));
+    property <length> opaque-tail: 10px;
+    property <bool> reveal-navigation: root.extends-under-navigation
+        && (ShellLayout.floating-navigation || ShellLayout.navigation-blend > 0);
+    property <length> bleed-left: root.reveal-navigation ? ShellLayout.left : 0px;
+    property <length> bleed-right: root.reveal-navigation ? ShellLayout.right : 0px;
+    property <length> bleed-top: root.reveal-navigation ? ShellLayout.top : 0px;
+    property <length> paint-width: root.width + root.bleed-left + root.bleed-right;
+
+    pure function suitable(art: image) -> bool {
+        return art.height > 0 && art.width > art.height;
     }
 
-    if root.compact: Rectangle {
-        background: Theme.background.with-alpha(0.7);
+    height: clamp(root.width * 9 / 16, Tokens.banner-home, max(Tokens.banner-home,
+        min((root.viewport-height - (root.extends-under-navigation ? ShellLayout.bottom-overlay : 0px)) * 0.7, 760px)));
+    background: Theme.background;
+
+    init => { root.front = root.source; }
+    changed source => {
+        if root.front-active { root.back = root.source; }
+        else { root.front = root.source; }
+        root.front-active = !root.front-active;
+    }
+
+    // Stop painting image pixels well before the final (possibly fractional)
+    // screen row. This also applies during a crossfade and with top navigation.
+    Rectangle {
+        x: -root.bleed-left;
+        y: -root.bleed-top;
+        width: root.paint-width;
+        height: root.height + root.bleed-top - root.opaque-tail / 2;
+        clip: true;
+
+        BackdropArt {
+            source: root.back;
+            surface-width: root.width;
+            surface-height: root.height;
+            bleed-left: root.bleed-left;
+            bleed-right: root.bleed-right;
+            bleed-top: root.bleed-top;
+            zoom: root.zoom;
+            opacity: !root.front-active && root.suitable(root.back) ? root.image-strength : 0;
+            animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.home-banner-dim; easing: ease-in-out; }
+        }
+
+        BackdropArt {
+            source: root.front;
+            surface-width: root.width;
+            surface-height: root.height;
+            bleed-left: root.bleed-left;
+            bleed-right: root.bleed-right;
+            bleed-top: root.bleed-top;
+            zoom: root.zoom;
+            opacity: root.front-active && root.suitable(root.front) ? root.image-strength : 0;
+            animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.home-banner-dim; easing: ease-in-out; }
+        }
     }
 
     Rectangle {
-        y: 0;
-        height: 128px;
-        background: @linear-gradient(180deg, Theme.background.with-alpha(0.4) 0%, transparent 100%);
+        x: -root.bleed-left;
+        y: -root.bleed-top;
+        width: root.paint-width;
+        height: root.height + root.bleed-top;
+        background: Theme.background.with-alpha(0.12);
+    }
+
+    if root.bleed-top > 0: Rectangle {
+        x: 0px;
+        y: -root.bleed-top;
+        width: root.width;
+        height: root.bleed-top;
+        background: Theme.background.with-alpha(0.43);
+    }
+
+    if root.bleed-left > 0: Rectangle {
+        x: -root.bleed-left;
+        y: 0px;
+        width: root.bleed-left;
+        height: root.height;
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.58), Theme.background.with-alpha(0.93));
     }
 
     Rectangle {
-        x: 0;
-        width: parent.width * (root.widened ? 0.6 : 0.45);
-        background: @linear-gradient(90deg, Theme.background 0%, Theme.background.with-alpha(0.8) 30%, transparent 100%);
-
-        animate width { duration: Tokens.drawer; }
+        x: -root.bleed-left;
+        y: 0px;
+        width: root.paint-width;
+        height: min(root.height * 0.34, 150px);
+        background: @linear-gradient(180deg, Theme.background.with-alpha(0.43) 0%, transparent 100%);
     }
 
     Rectangle {
-        x: 0;
-        width: parent.width * (root.widened ? 0.35 : 0.2);
-        background: @linear-gradient(90deg, Theme.background 0%, transparent 100%);
-
-        animate width { duration: Tokens.drawer; }
+        x: 0px;
+        width: root.text-shade-width;
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.93) 0%, Theme.background.with-alpha(0.83) 22%, Theme.background.with-alpha(0.48) 56%, transparent 100%);
     }
 
     Rectangle {
-        y: parent.height * 0.3;
-        height: parent.height * 0.7;
-        background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.8) 30%, transparent 100%);
+        x: -root.bleed-left;
+        y: root.height - self.height;
+        width: root.paint-width;
+        height: root.height * 0.49;
+        background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.97) 12%, Theme.background.with-alpha(0.56) 52%, transparent 100%);
+    }
+
+    Rectangle {
+        x: -root.bleed-left;
+        y: root.height - root.opaque-tail;
+        width: root.paint-width;
+        height: root.opaque-tail + 2px;
+        background: Theme.background;
     }
 }

@@ -7,14 +7,14 @@ pub use akaru_app::{
     LibraryTab, LinkDeviceId, LiveLink, LiveStartPosition, LiveTvTab, LocalFileId, MatchInboxTab,
     MediaAction, MediaDuration, MyListsTab, OnlineEpisodeRef, PeerFileRef, PersonKey, PlayLink,
     PlayMode, PlayTarget, PluginId, PluginPageId, Profile, ProfileId, Progress, RailKind, Route,
-    SearchFilters, SeriesEpisode, ServerId, ServerItemId, SettingsTab, SpecialCode, Timestamp,
+    SearchFilters, SearchMediaFormat, SearchMediaSeason, SearchMediaStatus, SearchOrder, SeriesEpisode, ServerId, ServerItemId, SettingsTab, SpecialCode, Timestamp,
     TitleKey, TitleKind, TitleTab, TmdbKey, TmdbKind, TorrentCandidateId, VersionId,
     settings::{
-        AccessibilitySettings, AppearanceSettings, BannerPosition, BannerSettings, BingeSettings,
+        AccessibilitySettings, AppearanceSettings, BannerPosition, BannerSettings, BingeSettings, CardSize,
         ContentSettings, ContinueWatchingSort, HomeBanner, HomeItem, HomeLayout, HomeLibrarySource,
         HomeRailFilter, InterfaceSettings, InterfaceTweaks, KeyBinding, LibraryPresentation,
         LibrarySort, ListStatus, MenuItem, MotionPreference, NavigationPosition,
-        NavigationSettings, Palette, PlayerSettings, Preloading, ProfileSettings, Rgb,
+        NavigationSettings, NavigationStyle, Palette, PlayerSettings, Preloading, ProfileSettings, Rgb,
         ShortcutOverride, SortingSettings, TextSize, ThemePreset, ThemeScheme, ThemeSettings,
         TitleBanner, TitleBannerSize,
     },
@@ -118,9 +118,15 @@ remote_enums! {
         App, Interface, ProfilesAndAccounts, MediaServers, LocalLibrary, Playback, Player,
         ExternalPlayers, TorrentProvider, TorrentClient, TorrentStreaming, OnlineStreaming, Manga,
         DownloadsAndOffline, LiveTv, AkaruLink, RemoteControl, Discord, Requests, LogsAndCache,
-        Appearance, KeyboardShortcuts, ExportAndImport, About, AutoDownloader,
+        Appearance, KeyboardShortcuts, ExportAndImport, About, AutoDownloader, Home,
     }
     NavigationPosition { Left, Right, Top, Bottom }
+    NavigationStyle { Classic, Floating }
+    CardSize { Compact, Default, Large }
+    SearchOrder { Relevant, Score, Popular, Trending, Newest, Title }
+    SearchMediaFormat { Tv, TvShort, Movie, Special, Ova, Ona, Music, Manga, Novel, OneShot }
+    SearchMediaSeason { Winter, Spring, Summer, Fall }
+    SearchMediaStatus { Finished, Releasing, NotYetReleased, Cancelled, Hiatus }
     ThemeScheme { Dark, Light, System }
     ThemePreset { Default, Midnight, DeepPurple, DesertFlower, Pink, Sun, Jjk, Rainforest, Mono, Oled, Ember, Glacier, Forest, Plum, Paper, Custom }
     ContinueWatchingSort { AirDateNewestFirst, LastWatched }
@@ -300,6 +306,13 @@ pub struct SearchFilters {
     pub genres: Vec<String>,
     pub kinds: Vec<TitleKind>,
     pub year: Option<u16>,
+    pub order: SearchOrder,
+    pub format: Option<SearchMediaFormat>,
+    pub season: Option<SearchMediaSeason>,
+    pub release: Option<SearchMediaStatus>,
+    pub tag: Option<String>,
+    pub minimum_score: Option<u8>,
+    pub include_adult: Option<bool>,
 }
 
 #[uniffi::remote(Enum)]
@@ -493,6 +506,11 @@ pub struct AppearanceSettings {
     pub navigation_position: NavigationPosition,
     pub accent: Option<Rgb>,
     pub extension_theme: Option<String>,
+    pub continue_watching_card_size: CardSize,
+    pub media_card_size: CardSize,
+    pub navigation_style: NavigationStyle,
+    pub navigation_transparency: u8,
+    pub navigation_blur: bool,
 }
 
 #[uniffi::remote(Record)]

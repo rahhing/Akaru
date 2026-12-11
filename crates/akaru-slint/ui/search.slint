@@ -1,15 +1,30 @@
-import { ComboBox, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Icon } from "components/basics.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { ShellLayout } from "settings-data.slint";
-import { FieldFocus } from "state.slint";
+import { FieldFocus, HoverCard } from "state.slint";
+import { Poster } from "data.slint";
+import { PosterCard, PosterMetrics } from "components/poster.slint";
+import { SelectField } from "components/field.slint";
+import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
 
 export struct SearchRow {
     title: string,
     detail: string,
     kind: string,
     offset: int,
+}
+
+export struct SearchFacet {
+    options: [string],
+    selection: int,
+    icon: string,
+}
+
+export struct SearchCard {
+    poster: Poster,
+    row: int,
 }
 
 export global SearchData {
@@ -22,10 +37,25 @@ export global SearchData {
     in-out property <string> notice;
     in-out property <length> scroll;
     in-out property <bool> field-active;
+    in-out property <[SearchFacet]> facets;
+    in-out property <[SearchCard]> cards;
+    in-out property <int> selected-card: -1;
+    in-out property <string> heading: "Search";
+    in-out property <bool> ani-filters;
+    in-out property <bool> adult;
+    in-out property <bool> has-more;
+    in-out property <bool> busy;
     in-out property <int> refocus;
     callback edited();
     callback submitted();
     callback source-changed();
+    callback facet-changed(int, int);
+    callback adult-changed(bool);
+    callback reset();
+    callback more();
+    callback visible-cards(int, int);
+    callback discover();
+    callback manage-sources();
     callback open-row(int);
 }
 
@@ -47,12 +77,13 @@ export global SpotlightData {
 component SearchField inherits Rectangle {
     in-out property <string> query;
     in property <string> placeholder;
+    in property <bool> compact;
     out property <bool> editing: input.has-focus;
     callback edited();
     callback submitted();
 
-    height: 48px;
-    background: Theme.gray-900;
+    height: root.compact ? Tokens.button-lg : 48px;
+    background: root.compact ? Theme.ink.with-alpha(0.025) : Theme.gray-900;
     border-radius: Tokens.radius-md;
     border-width: 1px;
     border-color: input.has-focus ? Theme.ring : Theme.border;
@@ -255,73 +286,206 @@ component SearchList inherits ScrollView {
 export component SearchPage inherits Rectangle {
     property <int> focus-request: SearchData.refocus;
     property <bool> input-active: field.editing;
+    property <length> page-inset: root.width < 720px ? 16px : 30px;
+    property <length> rail-width: clamp(root.width * 0.165, 154px, 260px);
+    property <length> column-gap: root.width < 720px ? 12px : 22px;
+    property <length> top: ShellLayout.hide-top-menu ? 22px : Tokens.top-bar-height + 22px;
 
     changed input-active => { SearchData.field-active = self.input-active; }
     changed focus-request => { field.activate(); }
     init => { field.activate(); }
 
-    VerticalLayout {
-        x: (parent.width - self.width) / 2;
-        y: (ShellLayout.hide-top-menu ? 34px : Tokens.top-bar-height + 32px);
-        width: min(880px, parent.width - 48px);
-        height: parent.height - self.y - 20px;
-        spacing: 15px;
+    discover-button := Button {
+        x: root.page-inset;
+        y: root.top;
+        text: "Discover";
+        rounded: true;
+        intent: ButtonIntent.gray-outline;
+        has-icon: true;
+        icon: @image-url("assets/icons/discover.svg");
+        clicked => { SearchData.discover(); }
+    }
 
-        Text {
-            text: "Search";
-            color: Theme.ink;
-            font-size: Tokens.text-3xl;
-            font-weight: Tokens.weight-bold;
-        }
+    Button {
+        x: discover-button.x + discover-button.width + 8px;
+        y: root.top;
+        text: "Manage sources";
+        rounded: true;
+        intent: ButtonIntent.gray-outline;
+        has-icon: true;
+        icon: @image-url("assets/icons/server.svg");
+        clicked => { SearchData.manage-sources(); }
+    }
 
-        HorizontalLayout {
-            spacing: 10px;
+    Text {
+        x: root.page-inset;
+        y: root.top + 44px;
+        width: root.width - 2 * root.page-inset;
+        height: 36px;
+        vertical-alignment: center;
+        text: SearchData.heading;
+        color: Theme.ink;
+        font-size: Tokens.text-3xl;
+        font-weight: Tokens.weight-bold;
+        overflow: elide;
+    }
 
-            field := SearchField {
-                query <=> SearchData.query;
-                placeholder: "Search titles and extensions";
-                horizontal-stretch: 1;
-                edited => { SearchData.edited(); }
-                submitted => { SearchData.submitted(); }
-            }
+    field := SearchField {
+        x: root.page-inset;
+        y: root.top + 91px;
+        width: root.rail-width;
+        compact: true;
+        query <=> SearchData.query;
+        placeholder: "Title";
+        edited => { SearchData.edited(); }
+        submitted => { SearchData.submitted(); }
+    }
 
-            ComboBox {
-                width: 174px;
-                height: 48px;
+    ScrollView {
+        x: root.page-inset;
+        y: field.y + field.height + 8px;
+        width: root.rail-width;
+        height: max(0px, root.height - self.y - 16px);
+        content-width: self.width;
+        content-height: filters.preferred-height;
+        filters := VerticalLayout {
+            width: parent.width;
+            padding-bottom: 5px;
+            spacing: 8px;
+            SelectField {
                 model: SearchData.sources;
                 current-index: SearchData.source;
-                selected => {
-                    SearchData.source = self.current-index;
+                has-icon: true;
+                icon: @image-url("assets/icons/server.svg");
+                selected(index) => {
+                    SearchData.source = index;
                     SearchData.source-changed();
-                    field.activate();
+                }
+            }
+
+            for facet[index] in SearchData.facets: SelectField {
+                has-icon: true;
+                icon: facet.icon == "sort" ? @image-url("assets/icons/lists.svg")
+                    : facet.icon == "genre" ? @image-url("assets/icons/discover.svg")
+                    : facet.icon == "tag" ? @image-url("assets/icons/extensions.svg")
+                    : facet.icon == "format" ? @image-url("assets/icons/film.svg")
+                    : facet.icon == "release" ? @image-url("assets/icons/signal-tower.svg")
+                    : facet.icon == "score" ? @image-url("assets/icons/star.svg")
+                    : @image-url("assets/icons/schedule.svg");
+                model: facet.options;
+                current-index: facet.selection;
+                enabled: facet.options.length > 1;
+                selected(option) => { SearchData.facet-changed(index, option); }
+            }
+
+            if SearchData.ani-filters: HorizontalLayout {
+                height: 24px;
+                alignment: start;
+                spacing: 9px;
+                ToggleSwitch {
+                    label: "Include adult titles";
+                    checked: SearchData.adult;
+                    toggled => { SearchData.adult-changed(!self.checked); }
+                }
+                Text {
+                    text: "Adult";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: "Reset filters";
+                    rounded: true;
+                    has-icon: true;
+                    icon: @image-url("assets/icons/trash.svg");
+                    clicked => { SearchData.reset(); }
                 }
             }
         }
+    }
 
-        VerticalLayout {
-            spacing: 5px;
+    results := ScrollView {
+        x: root.page-inset + root.rail-width + root.column-gap;
+        y: field.y;
+        width: root.width - self.x - root.page-inset;
+        height: max(0px, root.height - self.y - 12px);
+        content-width: self.visible-width;
+        content-y <=> SearchData.scroll;
+        content-height: max(self.visible-height, self.header-height + self.rows * self.row-size + (SearchData.has-more ? 60px : 12px) + ShellLayout.bottom-overlay);
+        property <int> columns: clamp(floor((self.visible-width + 12px) / (PosterMetrics.scaled-width(152px) + 12px)), 1, PosterMetrics.column-limit(8));
+        property <length> card-width: max(16px, (self.visible-width - 5px - (self.columns - 1) * 12px) / self.columns);
+        property <length> row-size: PosterMetrics.card-height(self.card-width) + 10px;
+        property <int> rows: ceil(SearchData.cards.length / self.columns);
+        property <length> header-height: SearchData.status != "" && SearchData.notice != "" ? 54px : SearchData.status != "" || SearchData.notice != "" ? 28px : 2px;
+        property <int> first: max(0, floor((-self.content-y - self.header-height) / self.row-size) * self.columns);
+        property <int> end: min(SearchData.cards.length, (ceil((self.visible-height - self.content-y) / self.row-size) + 1) * self.columns);
 
-            Text {
-                text: SearchData.status;
-                color: Theme.muted-highlight;
-                font-size: Tokens.text-sm;
-                overflow: elide;
+        function warm() { SearchData.visible-cards(self.first, self.end); }
+        changed first => { self.warm(); }
+        changed end => { self.warm(); }
+        changed content-y => { HoverCard.closing = true; }
+        property <int> selected-card: SearchData.selected-card;
+        changed selected-card => {
+            if self.selected-card >= 0 {
+                self.reveal(self.selected-card);
             }
-
-            if SearchData.notice != "": Text {
-                text: SearchData.notice;
-                color: Theme.foreground;
-                font-size: Tokens.text-xs;
-                wrap: word-wrap;
+        }
+        function reveal(index: int) {
+            let top = self.header-height + floor(index / self.columns) * self.row-size;
+            if top + self.content-y < 0px {
+                self.content-y = -top;
+            } else if top + self.row-size + self.content-y > self.visible-height - ShellLayout.bottom-overlay {
+                self.content-y = min(0px, self.visible-height - ShellLayout.bottom-overlay - top - self.row-size);
             }
         }
 
-        SearchList {
-            vertical-stretch: 1;
-            rows: SearchData.rows;
-            selected: SearchData.selected;
-            scroll <=> SearchData.scroll;
-            open-row(index) => { SearchData.open-row(index); }
+        if SearchData.status != "": Text {
+            x: 0px;
+            y: 0px;
+            text: SearchData.status;
+            width: parent.width;
+            height: 25px;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            overflow: elide;
+        }
+        if SearchData.notice != "": Text {
+            x: 0px;
+            y: SearchData.status == "" ? 0px : 25px;
+            width: parent.width;
+            height: 25px;
+            text: SearchData.notice;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-xs;
+            overflow: elide;
+        }
+
+        for card[index] in SearchData.cards: PosterCard {
+            x: Math.mod(index, results.columns) * (results.card-width + 12px);
+            y: results.header-height + floor(index / results.columns) * results.row-size;
+            width: results.card-width;
+            owner: 3;
+            poster: card.poster;
+            focused: SearchData.selected-card == card.row;
+            list-badges: true;
+            show-empty-icon: true;
+            empty-icon: @image-url("assets/icons/film.svg");
+            open(id) => {
+                HoverCard.dismiss-for-click();
+                SearchData.open-row(id);
+            }
+        }
+
+        if SearchData.has-more: Button {
+            x: max(0px, (parent.width - self.width) / 2);
+            y: results.header-height + results.rows * results.row-size + 5px;
+            text: SearchData.busy ? "Loading…" : "Load more";
+            enabled: !SearchData.busy;
+            clicked => { SearchData.more(); }
         }
     }
 }

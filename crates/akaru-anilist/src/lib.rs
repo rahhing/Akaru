@@ -10,7 +10,7 @@ mod sync;
 use std::sync::Arc;
 
 use akaru_secrets::{SecretId, SecretStore};
-use akaru_store::{Store, StoreError};
+use akaru_store::{ReadCache, Store, StoreError};
 use akaru_types::{AniListId, ProfileId, Timestamp};
 pub use api::{AiringFilter, BrowseFacets, BrowseFilter, Favourite, Page};
 pub use auth::{
@@ -98,6 +98,8 @@ pub struct AniList {
     pub(crate) transport: Transport,
     pub(crate) auth: Auth,
     pub(crate) sync: Mutex<ReplaySchedule>,
+    public_cache: ReadCache,
+    public_fetch: [Mutex<()>; 16],
     lists: Lists,
 }
 
@@ -138,6 +140,14 @@ impl AniList {
             transport,
             auth: Auth::load(secrets, secret)?,
             sync: Mutex::default(),
+            public_cache: ReadCache::new(
+                store.clone(),
+                "anilist_public_cache_v1",
+                "anilist_public_cache_index_v1",
+                std::time::Duration::from_secs(30 * 86400),
+                32 * 1024 * 1024,
+            ),
+            public_fetch: std::array::from_fn(|_| Mutex::default()),
             lists: Lists::new(profile, store),
         })
     }

@@ -1,3 +1,4 @@
+import { ShellLayout } from "settings-data.slint";
 import { ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
@@ -284,7 +285,7 @@ export component DownloadsPage inherits Rectangle {
             padding-left: 46px;
             padding-right: 46px;
             padding-top: 40px;
-            padding-bottom: 48px;
+            padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 20px;
 
             HorizontalLayout {

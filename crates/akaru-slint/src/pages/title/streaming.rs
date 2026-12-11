@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::RefCell, cmp::Reverse, rc::Rc, sync::Arc, time::Duration};
 
 use akaru_app::{
     EpisodeCard, SettingsTab, TitleKey,
@@ -23,6 +23,7 @@ pub(super) struct State {
     providers: RefCell<Vec<StreamingProvider>>,
     online: RefCell<Vec<OnlineStream>>,
     releases: RefCell<Vec<TorrentRelease>>,
+    release_order: RefCell<Vec<usize>>,
     files: RefCell<Option<(TorrentRelease, Vec<TorrentFile>)>>,
     task: RefCell<Option<tokio::task::AbortHandle>>,
     warm: RefCell<Option<tokio::task::AbortHandle>>,
@@ -93,6 +94,36 @@ impl TitleController {
             if let Some(page) = weak.upgrade() {
                 page.search_torrents();
             }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_sort_releases(move |sort| {
+            let Some(page) = weak.upgrade() else { return };
+            let Some(ui) = page.ctx.ui.upgrade() else {
+                return;
+            };
+            let data = ui.global::<StreamingData>();
+            if !data.get_busy() && !data.get_file_picker() && data.get_tab() > 1 {
+                data.set_release_sort(sort.clamp(0, 2));
+                data.set_focused_result(-1);
+                page.publish_releases(&data);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_back_to_releases(move || {
+            let Some(page) = weak.upgrade() else { return };
+            let Some(ui) = page.ctx.ui.upgrade() else {
+                return;
+            };
+            let data = ui.global::<StreamingData>();
+            page.cancel_stream_task();
+            page.streaming.files.borrow_mut().take();
+            data.set_file_picker(false);
+            data.set_focused_result(-1);
+            page.publish_releases(&data);
         });
 
         let weak = Rc::downgrade(self);
@@ -186,6 +217,25 @@ impl TitleController {
         data.set_available(
             StreamingEpisode::from_catalog(&self.card.borrow().title, &card).is_ok(),
         );
+        let source = self.card.borrow();
+        let episode = self.ctx.cards.aired(&card, &source.title);
+        let label = crate::cards::episode_label(&card.reference);
+        let details = if card.reference == akaru_app::EpisodeRef::Movie || source.episode_count == 0
+        {
+            label.clone()
+        } else {
+            format!("{label} / {}", source.episode_count)
+        };
+        data.set_episode_caption(details.into());
+        data.set_episode_name(if card.title.eq_ignore_ascii_case(&label) {
+            "".into()
+        } else {
+            episode.title
+        });
+        data.set_episode_length(episode.length);
+        data.set_episode_image_url(episode.thumbnail_url);
+        data.set_episode_image(episode.thumbnail);
+
         data.set_dub(title.dub.unwrap_or(settings.dub));
         data.set_auto_select(!settings.manual_torrent_selection);
         data.set_query("".into());
@@ -193,6 +243,7 @@ impl TitleController {
         data.set_resolution("".into());
         data.set_title_wide(false);
         data.set_batch_filter(0);
+        data.set_release_sort(0);
         data.set_tab(0);
     }
 
@@ -200,6 +251,7 @@ impl TitleController {
         self.cancel_stream_task();
         self.streaming.online.borrow_mut().clear();
         self.streaming.releases.borrow_mut().clear();
+        self.streaming.release_order.borrow_mut().clear();
         self.streaming.files.borrow_mut().take();
 
         if let Some(ui) = self.ctx.ui.upgrade() {
@@ -216,6 +268,9 @@ impl TitleController {
             data.set_busy(false);
             data.set_message("".into());
             data.set_rows(ModelRc::default());
+            data.set_release_labels(ModelRc::default());
+            data.set_episode_image(Default::default());
+            data.set_episode_image_url("".into());
         }
     }
 
@@ -701,18 +756,8 @@ impl TitleController {
                     Ok(mut releases) => {
                         releases.truncate(128);
 
-                        let rows = releases
-                            .iter()
-                            .map(|release| release_row(release, data.get_tab() == 3))
-                            .collect();
-                        let message = if releases.is_empty() {
-                            "No releases match these filters."
-                        } else {
-                            ""
-                        };
-
                         *page.streaming.releases.borrow_mut() = releases;
-                        page.show_stream_rows(rows, message);
+                        page.publish_releases(&data);
                     }
                     Err(error) => page.show_stream_error(error),
                 }
@@ -720,6 +765,36 @@ impl TitleController {
         );
 
         *self.streaming.task.borrow_mut() = Some(task);
+    }
+
+    fn publish_releases(&self, data: &StreamingData<'_>) {
+        let releases = self.streaming.releases.borrow();
+        let mut order: Vec<_> = (0..releases.len()).collect();
+        sort_release_indices(&mut order, data.get_release_sort(), |index| {
+            let release = &releases[index];
+            (release.seeders, resolution_rank(&release.resolution))
+        });
+        let rows = order
+            .iter()
+            .map(|&index| release_row(&releases[index], data.get_tab() == 3))
+            .collect();
+        let labels: Vec<SharedString> = order
+            .iter()
+            .map(|&index| release_label(&releases[index]).into())
+            .collect();
+        let message = if order.is_empty() {
+            "No releases match these filters."
+        } else {
+            ""
+        };
+        *self.streaming.release_order.borrow_mut() = order;
+        data.set_release_labels(ModelRc::new(VecModel::from(labels)));
+        self.show_stream_rows(rows, message);
+    }
+
+    fn release_at(&self, visible_index: usize) -> Option<TorrentRelease> {
+        let index = *self.streaming.release_order.borrow().get(visible_index)?;
+        self.streaming.releases.borrow().get(index).cloned()
     }
 
     fn choose_stream(self: &Rc<Self>, index: i32, secondary: bool) {
@@ -760,7 +835,7 @@ impl TitleController {
             return;
         }
 
-        let Some(release) = self.streaming.releases.borrow().get(index).cloned() else {
+        let Some(release) = self.release_at(index) else {
             return;
         };
 
@@ -914,12 +989,7 @@ impl TitleController {
                         .map(|file| (release.clone(), Some(file.index)))
                 })
         } else {
-            self.streaming
-                .releases
-                .borrow()
-                .get(index)
-                .cloned()
-                .map(|release| (release, None))
+            self.release_at(index).map(|release| (release, None))
         };
         let Some((release, file)) = selected else {
             return;
@@ -1018,6 +1088,7 @@ impl TitleController {
         self.cancel_stream_task();
         data.set_focused_result(-1);
         data.set_rows(ModelRc::default());
+        data.set_release_labels(ModelRc::default());
         data.set_busy(true);
         data.set_message(message.into());
     }
@@ -1062,15 +1133,42 @@ fn source(tab: i32) -> Option<StreamingSource> {
     }
 }
 
-fn release_row(release: &TorrentRelease, debrid: bool) -> StreamRow {
-    let episode = if release.batch {
-        "Batch".to_owned()
+fn release_label(release: &TorrentRelease) -> String {
+    if release.batch {
+        "Batch release".to_owned()
     } else {
-        release
-            .episode
-            .map(|number| format!("Episode {number}"))
-            .unwrap_or_default()
-    };
+        release.episode.map_or_else(
+            || "Single release".into(),
+            |number| format!("Episode {number}"),
+        )
+    }
+}
+
+fn resolution_rank(value: &str) -> u32 {
+    let value = value.trim().to_ascii_lowercase();
+    match value.as_str() {
+        "4k" | "uhd" => 2160,
+        "2k" => 1440,
+        _ => value
+            .split_once('x')
+            .map_or(value.as_str(), |(_, height)| height)
+            .trim_end_matches(['p', 'i'])
+            .parse()
+            .unwrap_or_default(),
+    }
+}
+
+fn sort_release_indices(order: &mut [usize], sort: i32, key: impl Fn(usize) -> (i64, u32)) {
+    // Stable sort preserves provider ranking for ties. Never sort the backing
+    // releases themselves: choosing or downloading a row resolves its index.
+    match sort {
+        1 => order.sort_by_key(|&index| Reverse(key(index).0)),
+        2 => order.sort_by_key(|&index| Reverse(key(index).1)),
+        _ => (),
+    }
+}
+
+fn release_row(release: &TorrentRelease, debrid: bool) -> StreamRow {
     let seeders = format!("{} seeders", release.seeders);
     let quality = if release.best_release {
         "Best release"
@@ -1080,7 +1178,6 @@ fn release_row(release: &TorrentRelease, debrid: bool) -> StreamRow {
 
     let detail = [
         release.provider.name.as_str(),
-        episode.as_str(),
         release.release_group.as_str(),
         release.resolution.as_str(),
         seeders.as_str(),
@@ -1107,5 +1204,31 @@ fn release_row(release: &TorrentRelease, debrid: bool) -> StreamRow {
         } else {
             "Download torrent".into()
         },
+    }
+}
+
+#[cfg(test)]
+mod selector_tests {
+    use super::{resolution_rank, sort_release_indices};
+
+    #[test]
+    fn release_sort_recognizes_reported_resolutions() {
+        assert_eq!(resolution_rank("1080p"), 1080);
+        assert_eq!(resolution_rank("1920x1080"), 1080);
+        assert_eq!(resolution_rank("4K"), 2160);
+        assert_eq!(resolution_rank("unknown"), 0);
+    }
+    #[test]
+    fn release_row_order_maps_back_to_original_provider_rows() {
+        let releases = [(30, 1080), (12, 2160), (42, 720), (30, 1080)];
+        let order = |sort| {
+            let mut rows = [0, 1, 2, 3];
+            sort_release_indices(&mut rows, sort, |index| releases[index]);
+            rows
+        };
+        assert_eq!(order(0), [0, 1, 2, 3]);
+        assert_eq!(order(1), [2, 0, 3, 1]);
+        assert_eq!(order(2), [1, 0, 3, 2]);
+        assert_eq!(releases[order(2)[0]], (12, 2160));
     }
 }

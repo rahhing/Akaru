@@ -86,16 +86,41 @@ export global HoverCard {
     in-out property <bool> open;
     in-out property <bool> closing;
     in-out property <Poster> poster;
+    in-out property <int> owner; // 0: catalog, 1: My Lists, 2: Manga, 3: Search, 4: Plex, 5: Seerr
+    in-out property <int> blocked-owner: -1;
+    in-out property <int> blocked-id: -1;
     in-out property <length> x;
     in-out property <length> y;
     in-out property <length> width;
     in-out property <length> height;
     callback load-banner(string);
-    property <string> backdrop-target: self.open ? self.poster.banner-url : "";
+    property <string> backdrop-target: self.open && self.owner == 0 ? self.poster.banner-url : "";
 
     changed backdrop-target => { PageBackdrop.popup(self.backdrop-target); }
 
     public function show(poster: Poster, x: length, y: length, width: length, height: length) {
+        self.show-for(poster, x, y, width, height, 0);
+    }
+
+    public function dismiss-for-click() {
+        self.blocked-owner = self.owner;
+        self.blocked-id = self.poster.id;
+        self.closing = false;
+        self.open = false;
+    }
+
+    public function pointer-left(owner: int, id: int) {
+        if self.blocked-owner == owner && self.blocked-id == id {
+            self.blocked-owner = -1;
+            self.blocked-id = -1;
+        }
+    }
+
+    public function show-for(poster: Poster, x: length, y: length, width: length, height: length, owner: int) {
+        if self.blocked-id == poster.id && self.blocked-owner == owner { return; }
+        self.blocked-id = -1;
+        self.blocked-owner = -1;
+        self.owner = owner;
         self.poster = poster;
         self.x = x;
         self.y = y;
@@ -103,7 +128,7 @@ export global HoverCard {
         self.height = height;
         self.closing = false;
         self.open = true;
-        if poster.has-banner && poster.banner.width == 0 {
+        if poster.has-banner && poster.banner.width == 0 && poster.banner-url != "" {
             self.load-banner(poster.banner-url);
         }
     }

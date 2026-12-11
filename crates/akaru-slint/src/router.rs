@@ -4,9 +4,9 @@ use std::{
 };
 
 use akaru_app::{
-    AniListKind, App, CatalogError, CollectionView, ConnectionStatus, HomeView, LibraryId,
-    MediaError, SearchTitleError, ServerId, ServerItemId, ServerLibrary, ServerTitleView, TitleKey,
-    TitleView,
+    AniListId, AniListKind, App, Card, CatalogError, CollectionView, ConnectionStatus, HomeView,
+    LibraryId, MediaError, SearchTitleError, ServerId, ServerItemId, ServerLibrary,
+    ServerTitleView, TitleKey, TitleView,
 };
 use akaru_focus::Focus;
 use slint::{ComponentHandle, Image};
@@ -205,7 +205,7 @@ impl Router {
             match artwork.get(&url) {
                 Some(image) => {
                     if let Some(ui) = hover_ui.upgrade() {
-                        show_hover_banner(&ui, &url, &image);
+                        show_hover_art(&ui, &url, &image);
                     }
                 }
                 None => artwork.request(&url, Kind::Banner),
@@ -282,14 +282,9 @@ impl Router {
             {
                 match index {
                     1 | 2 => {
-                        // These labels navigate out to their own pages. Back
-                        // should take the user to the Anime feed again.
-                        ui.set_tab(0);
-                        router.open(if index == 1 {
-                            Page::Schedule
-                        } else {
-                            Page::Manga
-                        });
+                        ui.set_tab(index);
+                        router.discover.refresh_discover();
+                        router.discover.warm_discover_tab();
                     }
                     0 => {
                         ui.set_tab(0);
@@ -519,10 +514,26 @@ impl Router {
             saved = None;
         }
         let page = history.current().clone();
+        let preview = match &page {
+            Page::Title(TitleKey::AniList(id)) => self
+                .active
+                .borrow()
+                .as_ref()
+                .and_then(|controller| controller.title_preview(*id))
+                .map(|card| (card, String::new()))
+                .or_else(|| {
+                    i32::try_from(id.get())
+                        .ok()
+                        .and_then(|id| self.discover.title_for_id(id))
+                        .filter(|(_, kind)| *kind == AniListKind::Anime)
+                        .map(|(title, _)| anilist_preview(title, *id))
+                }),
+            _ => None,
+        };
         let requires_load = match &page {
             Page::Home | Page::Libraries => !self.ctx.offline.get(),
             Page::Library { server, .. } => server.as_str() != SYNTHETIC_SERVER,
-            Page::Title(_) => !self.ctx.offline.get(),
+            Page::Title(_) => preview.is_some() || !self.ctx.offline.get(),
             Page::FirstLibrary(_) | Page::ServerTitle(_) | Page::Player(_) => true,
             _ => false,
         };
@@ -540,11 +551,11 @@ impl Router {
         let weak = self.me.clone();
         let app = self.ctx.app.clone();
         let clip = self.ctx.clip.clone();
-        let first = self.active.borrow().is_none();
+        let first = self.active.borrow().is_none() && !self.on_discover.get();
         let requested_page = page.clone();
 
         let task = self.ctx.spawn(
-            async move { load(&app, page, clip, first).await },
+            async move { load(&app, page, clip, first, preview).await },
             move |result| {
                 let Some(router) = weak
                     .upgrade()
@@ -638,11 +649,25 @@ impl Router {
     }
 
     fn open_title(&self, id: i32) {
+        // Public Discover cards carry actual AniList IDs, not the
+        // ephemeral art/catalog handles issued by the server card registry.
+        if self.on_discover.get()
+            && let Some((_, kind)) = self.discover.title_for_id(id)
+            && let Ok(id) = u32::try_from(id)
+            && id > 0
+        {
+            let id = AniListId::new(id);
+            self.open(match kind {
+                AniListKind::Anime => Page::Title(TitleKey::AniList(id)),
+                AniListKind::Manga => Page::MangaTitle(id),
+            });
+            return;
+        }
         match self.ctx.cards.key(id) {
             Some(key) => self.open(Page::title(key)),
             None => self
                 .ctx
-                .toast("AniList titles open once the catalog facade serves them"),
+                .toast("This title is no longer available. Try refreshing the page."),
         }
     }
 
@@ -1054,7 +1079,7 @@ impl Router {
 
     fn artwork(&self, url: &str, image: &Image) {
         if let Some(ui) = self.ctx.ui.upgrade() {
-            show_hover_banner(&ui, url, image);
+            show_hover_art(&ui, url, image);
         }
 
         self.seerr.artwork(url, image);
@@ -1090,14 +1115,55 @@ impl Router {
     }
 }
 
-fn show_hover_banner(ui: &AppWindow, url: &str, image: &Image) {
+fn show_hover_art(ui: &AppWindow, url: &str, image: &Image) {
     let hover = ui.global::<HoverCard>();
+    if !hover.get_open() || url.is_empty() {
+        return;
+    }
     let mut poster = hover.get_poster();
-
-    if hover.get_open() && poster.banner_url == url {
+    let banner = poster.banner_url == url;
+    let cover = poster.cover_url == url;
+    if banner {
         poster.banner = image.clone();
+    }
+    if cover {
+        poster.cover = image.clone();
+    }
+    if banner || cover {
         hover.set_poster(poster);
     }
+}
+
+fn anilist_preview(title: crate::catalog::Title, id: AniListId) -> (Card, String) {
+    let kind = if title.format.as_deref() == Some("MOVIE") {
+        akaru_app::TitleKind::Movie
+    } else {
+        akaru_app::TitleKind::Anime
+    };
+    (
+        Card {
+            key: TitleKey::AniList(id),
+            title: title.title,
+            kind,
+            year: title
+                .year
+                .and_then(|year| year.try_into().ok())
+                .unwrap_or_default(),
+            score: title.score,
+            artwork: akaru_app::ArtworkSet {
+                poster: title.cover,
+                backdrop: title.banner,
+                logo: None,
+            },
+            genres: title.genres,
+            episode_count: title.episodes.unwrap_or_default(),
+            watched: false,
+            progress: None,
+            playable_sources: Vec::new(),
+            episode: None,
+        },
+        title.synopsis,
+    )
 }
 
 async fn load(
@@ -1105,6 +1171,7 @@ async fn load(
     page: Page,
     clip: Option<std::path::PathBuf>,
     first: bool,
+    preview: Option<(Card, String)>,
 ) -> Result<(Page, Content), PageError> {
     let (page, content) = match page {
         Page::Home => {
@@ -1149,7 +1216,9 @@ async fn load(
             load_library(app, library).await?
         }
         Page::Title(TitleKey::AniList(id)) => {
-            let mut view = app.anilist_search_title(id, AniListKind::Anime).await?;
+            let mut view = app
+                .anilist_search_title_with_preview(id, AniListKind::Anime, preview)
+                .await?;
 
             view.title.overview = crate::text::strip_markup(&view.title.overview);
 
@@ -1161,6 +1230,11 @@ async fn load(
         Page::Title(key) => {
             let view = app.catalog_title(key.clone()).await?;
 
+            let key = if app.server_episode_has_parent(&key).is_some() {
+                view.title.card.key.clone()
+            } else {
+                key
+            };
             (Page::Title(key), Content::Title(Box::new(view)))
         }
         Page::ServerTitle(item) => {
@@ -1176,6 +1250,11 @@ async fn load(
             };
             let view = app.catalog_title(key.clone()).await?;
 
+            let key = if app.server_episode_has_parent(&key).is_some() {
+                view.title.card.key.clone()
+            } else {
+                key
+            };
             (Page::Title(key), Content::Title(Box::new(view)))
         }
         Page::Player(request) => {

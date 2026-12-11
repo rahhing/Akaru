@@ -6,6 +6,7 @@ import { Glass, IconButton } from "buttons.slint";
 
 export component Modal inherits Rectangle {
     in property <string> title;
+    in property <bool> outlined: true;
     in property <length> panel-width: 512px;
     in property <bool> closable: true;
     callback close();
@@ -28,7 +29,7 @@ export component Modal inherits Rectangle {
         background: Glass.live ? Theme.popup.with-alpha(0.94) : Theme.popup;
         backdrop-blur: Glass.blur;
         border-radius: Tokens.radius-xl;
-        border-width: 1px;
+        border-width: root.outlined ? 1px : 0px;
         border-color: Theme.border;
         drop-shadow-blur: 25px;
         drop-shadow-offset-y: 20px;

@@ -1,3 +1,5 @@
+use serde::Deserialize;
+
 use akaru_ext_seanime::{MarketplaceEntry, MarketplaceError, SeanimeManifest, parse_marketplace};
 
 use crate::{
@@ -19,13 +21,27 @@ pub enum DocumentError {
     AkaruJson(#[source] serde_json::Error),
     #[error("Akaru TOML manifest is invalid")]
     AkaruToml(#[source] toml::de::Error),
+    #[error("Akaru marketplace pointer is invalid")]
+    Pointer(#[source] serde_json::Error),
+    #[error("Akaru marketplace pointer format is not supported")]
+    PointerFormat,
     #[error("document is neither a Akaru index, a Seanime marketplace nor a Seanime manifest")]
     Unrecognized,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarketplacePointer {
+    #[serde(rename = "akaruMarketplacePointer")]
+    version: u32,
+    pub name: String,
+    pub source: String,
 }
 
 #[derive(Debug)]
 pub enum RepositoryDocument {
     AkaruIndex(MarketIndex),
+    MarketplacePointer(MarketplacePointer),
     SeanimeMarketplace {
         entries: Vec<MarketplaceEntry>,
         skipped: usize,
@@ -51,6 +67,18 @@ impl RepositoryDocument {
                 let text = std::str::from_utf8(bytes).map_err(|_| DocumentError::Unrecognized)?;
                 let (entries, skipped) = parse_marketplace(text)?;
                 Ok(Self::SeanimeMarketplace { entries, skipped })
+            }
+            serde_json::Value::Object(map) if map.contains_key("akaruMarketplacePointer") => {
+                let pointer: MarketplacePointer =
+                    serde_json::from_value(value).map_err(DocumentError::Pointer)?;
+                if pointer.version != 1
+                    || pointer.name.trim().is_empty()
+                    || pointer.name.chars().count() > 80
+                    || pointer.name.chars().any(char::is_control)
+                {
+                    return Err(DocumentError::PointerFormat);
+                }
+                Ok(Self::MarketplacePointer(pointer))
             }
             serde_json::Value::Object(map) if map.contains_key("id") && map.contains_key("api") => {
                 let manifest = serde_json::from_value(value).map_err(DocumentError::AkaruJson)?;

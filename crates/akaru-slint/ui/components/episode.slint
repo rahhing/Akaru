@@ -1,11 +1,16 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Episode, HomeRail } from "../data.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { FocusState, PageBackdrop, TitleMenu } from "../state.slint";
 import { FocusRing, Icon, SectionHeader } from "basics.slint";
 
 export global EpisodeMetrics {
     out property <length> caption-height: 8px + 28px + 4px + 28px;
+
+    public pure function per-view(viewport-width: length) -> int {
+        return viewport-width >= 2000px ? 4 : viewport-width >= 1536px ? 3 : 2;
+    }
 
     public pure function card-height(width: length) -> length {
         return width / Tokens.episode-aspect + self.caption-height;
@@ -15,6 +20,7 @@ export global EpisodeMetrics {
 export component EpisodeCard inherits Rectangle {
     in property <Episode> episode;
     in property <bool> focused;
+    in property <bool> title-episode;
     callback open(int);
 
     height: EpisodeMetrics.card-height(self.width);
@@ -119,7 +125,7 @@ export component EpisodeCard inherits Rectangle {
         Text {
             height: 28px;
             width: root.width * 0.8;
-            text: root.episode.series;
+            text: root.title-episode && root.episode.title != "" ? root.episode.title : root.episode.series;
             color: Theme.foreground;
             font-size: Tokens.text-lg;
             font-weight: Tokens.weight-semibold;
@@ -147,11 +153,11 @@ export component EpisodeCard inherits Rectangle {
                 vertical-alignment: center;
             }
 
-            if root.episode.episode > 0 && root.episode.title != "": Rectangle {
+            if !root.title-episode && root.episode.episode > 0 && root.episode.title != "": Rectangle {
                 width: 10px;
             }
 
-            if root.episode.title != "": Text {
+            if !root.title-episode && root.episode.title != "": Text {
                 horizontal-stretch: 1;
                 text: root.episode.title;
                 color: Theme.muted;
@@ -160,7 +166,7 @@ export component EpisodeCard inherits Rectangle {
                 vertical-alignment: center;
             }
 
-            if root.episode.title == "": Rectangle {
+            if root.title-episode || root.episode.title == "": Rectangle {
                 horizontal-stretch: 1;
             }
 
@@ -174,16 +180,19 @@ export component EpisodeCard inherits Rectangle {
     }
 
     touch := TouchArea {
+        y: 0px;
+        height: root.title-episode ? image.height : parent.height;
         mouse-cursor: pointer;
         clicked => {
             root.open(root.episode.id);
         }
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+            if !root.title-episode && event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
                 TitleMenu.request(root.episode.id, root.episode.series, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
             }
         }
         changed has-hover => {
+            if root.title-episode { return; }
             if self.has-hover {
                 PageBackdrop.hover(root.episode.backdrop-url);
             } else {
@@ -195,13 +204,17 @@ export component EpisodeCard inherits Rectangle {
 
 export component EpisodeRail inherits Rectangle {
     in property <[Episode]> episodes;
+    in property <bool> title-episodes;
     in property <int> section-id;
     in property <int> row-id;
-    in property <int> per-view: 2;
+    in property <length> viewport-width;
+    in property <int> per-view: EpisodeMetrics.per-view(root.viewport-width);
+    in property <float> scale: 1;
     callback open(int);
     callback scrolled(int, length);
 
-    property <length> card-width: (root.width - (root.per-view - 1) * Tokens.episode-gap) / root.per-view;
+    property <length> default-card-width: (root.width - (root.per-view - 1) * Tokens.episode-gap) / root.per-view;
+    property <length> card-width: min(root.width, root.default-card-width * root.scale);
     property <length> pitch: root.card-width + Tokens.episode-gap;
     property <length> strip-width: max(0px, root.episodes.length * root.pitch - Tokens.episode-gap);
     property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
@@ -235,6 +248,7 @@ export component EpisodeRail inherits Rectangle {
             x: index * root.pitch;
             width: root.card-width;
             episode: episode;
+            title-episode: root.title-episodes;
             focused: index == root.focused-index;
             open(id) => {
                 root.open(id);
@@ -246,7 +260,7 @@ export component EpisodeRail inherits Rectangle {
 export component EpisodeRailSection inherits VerticalLayout {
     in property <HomeRail> rail;
     in property <int> section-id;
-    in property <int> per-view;
+    in property <length> viewport-width;
     callback open(int);
     callback scrolled(int, length);
 
@@ -260,7 +274,8 @@ export component EpisodeRailSection inherits VerticalLayout {
         episodes: root.rail.episodes;
         section-id: root.section-id;
         row-id: root.rail.row;
-        per-view: root.per-view;
+        viewport-width: root.viewport-width;
+        scale: ShellLayout.continue-card-scale;
         open(id) => { root.open(id); }
         scrolled(row, offset) => { root.scrolled(row, offset); }
     }

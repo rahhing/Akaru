@@ -157,6 +157,24 @@ impl App {
             .await
     }
 
+    /// Return a bounded randomized batch for the library overview without changing
+    /// the library page's sort order or pagination.
+    pub async fn server_library_cover_candidates(
+        &self,
+        server: ServerId,
+        library: LibraryId,
+    ) -> Result<(Vec<crate::Card>, Option<usize>), MediaError> {
+        let (media, profile) = self.media_profile()?;
+        let owner = profile.clone();
+        profile
+            .run(async move {
+                owner
+                    .library_cover_candidates(&media, server, library)
+                    .await
+            })
+            .await
+    }
+
     pub async fn server_library(
         &self,
         server: ServerId,
@@ -189,8 +207,29 @@ impl App {
         let owner = profile.clone();
 
         profile
-            .run(async move { owner.title(&media, key).await })
+            .run(async move { owner.title(&media, key, false).await })
             .await
+    }
+
+    pub(crate) async fn server_title_for_details(
+        &self,
+        key: TitleKey,
+    ) -> Result<ServerTitleView, MediaError> {
+        let (media, profile) = self.media_profile()?;
+        let owner = profile.clone();
+        profile
+            .run(async move { owner.title(&media, key, true).await })
+            .await
+    }
+
+    /// Whether a known server episode advertises a parent series or season.
+    /// Other server items and unresolved keys return None.
+    pub fn server_episode_has_parent(&self, key: &TitleKey) -> Option<bool> {
+        let (_, profile) = self.media_profile().ok()?;
+        let items = profile.items.read();
+        let item = items.get(key)?;
+        (item.kind == akaru_servers::MediaKind::Episode)
+            .then(|| crate::server_catalog::episode_has_parent(item))
     }
 
     pub fn server_item_watched(&self, key: &TitleKey) -> Option<bool> {

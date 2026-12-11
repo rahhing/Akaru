@@ -192,6 +192,12 @@ impl ScopedClient {
         Self::build(profile, Some(Arc::new(Jar::default())), None)
     }
 
+    /// A separate scope for reading unverified public documents without cookies or a proxy.
+    pub fn public_uncredentialed(mut profile: ClientProfile) -> Result<Self, FetchError> {
+        profile.address_policy = AddressPolicy::PublicOnly;
+        Self::without_cookies(profile, None)
+    }
+
     pub(crate) fn without_cookies(
         profile: ClientProfile,
         root: Option<&Certificate>,

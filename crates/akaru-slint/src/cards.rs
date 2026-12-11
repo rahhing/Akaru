@@ -130,6 +130,16 @@ impl Cards {
         self.art(&card, card.artwork.backdrop.as_deref(), Kind::Banner)
     }
 
+    pub fn library_tile_artwork(&self, card: &Card) -> (String, bool) {
+        let card = self.shown(card);
+        let banner = self.art(&card, card.artwork.backdrop.as_deref(), Kind::Banner);
+        if !banner.is_empty() {
+            return (banner, true);
+        }
+        let poster = self.art(&card, card.artwork.poster.as_deref(), Kind::Cover);
+        (poster, false)
+    }
+
     pub fn poster(&self, card: &Card, fetch: Fetch) -> Poster {
         let card = &*self.shown(card);
         let cover_url = self.art(card, card.artwork.poster.as_deref(), Kind::Cover);
@@ -157,6 +167,7 @@ impl Cards {
             progress,
             progress_text: poster_counter(card).into(),
             library: !card.playable_sources.is_empty(),
+            status_label: SharedString::new(),
         }
     }
 
@@ -275,22 +286,20 @@ impl Cards {
             .iter()
             .map(|source| source_name(source).into())
             .collect();
-        let title = match episode.reference {
-            EpisodeRef::Movie => episode.title.clone(),
-            _ if episode
-                .title
-                .trim()
-                .eq_ignore_ascii_case(&format!("Episode {number}"))
-                || episode.title.trim().is_empty() =>
-            {
-                format!("Episode {number}")
-            }
-            _ => format!("Episode {number} · {}", episode.title),
+        let label = match episode.reference {
+            EpisodeRef::Movie => String::new(),
+            _ => episode_label(&episode.reference),
+        };
+        let title = if episode.title.trim().is_empty() {
+            label.clone()
+        } else {
+            episode.title.trim().to_owned()
         };
 
         EpisodeRow {
             key: number,
             number,
+            label: label.into(),
             title: title.into(),
             summary: episode.overview.as_str().into(),
             file: episode
@@ -354,6 +363,7 @@ impl Cards {
             total_text: total.into(),
             watched: card.watched,
             playable: !card.playable_sources.is_empty(),
+            in_library: !card.playable_sources.is_empty(),
             play_label: play_label(card).into(),
             next_line: card
                 .progress
@@ -368,6 +378,7 @@ impl Cards {
                 .unwrap_or_default()
                 .into(),
             seasons: ModelRc::from(Rc::new(VecModel::from(seasons))),
+            ..Default::default()
         }
     }
 }

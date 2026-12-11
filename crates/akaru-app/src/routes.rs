@@ -117,7 +117,23 @@ route_tab!(SettingsTab {
     ExportAndImport,
     About,
     AutoDownloader,
+    Home,
 });
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SearchOrder {
+    #[default]
+    Relevant,
+    Score,
+    Popular,
+    Trending,
+    Newest,
+    Title,
+}
+
+pub use akaru_anilist::{
+    MediaFormat as SearchMediaFormat, MediaSeason as SearchMediaSeason, MediaStatus as SearchMediaStatus,
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SearchFilters {
@@ -125,6 +141,13 @@ pub struct SearchFilters {
     pub genres: Vec<String>,
     pub kinds: Vec<TitleKind>,
     pub year: Option<u16>,
+    pub order: SearchOrder,
+    pub format: Option<SearchMediaFormat>,
+    pub season: Option<SearchMediaSeason>,
+    pub release: Option<SearchMediaStatus>,
+    pub tag: Option<String>,
+    pub minimum_score: Option<u8>,
+    pub include_adult: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

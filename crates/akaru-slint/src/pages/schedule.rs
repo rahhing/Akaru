@@ -59,7 +59,6 @@ struct SnapshotMeta {
     tracked_count: usize,
     last_updated: Option<Timestamp>,
     delayed_indefinitely: usize,
-    from_cache: bool,
 }
 
 impl ScheduleController {
@@ -505,7 +504,6 @@ impl ScheduleController {
             tracked_count: snapshot.tracked_count,
             last_updated: snapshot.last_updated,
             delayed_indefinitely: snapshot.delayed_indefinitely,
-            from_cache: snapshot.from_cache,
         };
         *self.raw_entries.borrow_mut() = snapshot.entries;
         self.render();
@@ -541,7 +539,6 @@ impl ScheduleController {
             .map(date_midnight_timestamp)
             .map_or(now_ms, Timestamp::unix_millis);
         let mut month_entry_count = 0usize;
-        let mut month_dub_count = 0usize;
 
         for (index, item) in resolved.iter().enumerate() {
             let local_dt = JiffTimestamp::from_millisecond(item.entry.air_time.unix_millis())
@@ -604,9 +601,6 @@ impl ScheduleController {
 
             if date.year() == year && date.month() == month {
                 month_entry_count += 1;
-                if item.entry.release_kind == ReleaseKind::Dub {
-                    month_dub_count += 1;
-                }
             }
 
             if is_upcoming {
@@ -674,16 +668,14 @@ impl ScheduleController {
         let data = ui.global::<ScheduleData>();
 
         data.set_month_label(format_month_label(year, month).into());
-        data.set_status_line(
-            format_status_line(
-                month_entry_count,
-                month_dub_count,
-                &meta,
-                self.ctx.offline.get(),
-            )
-            .into(),
-        );
+        data.set_status_line(format_status_line(month_entry_count, &meta).into());
         data.set_weekday_labels(ModelRc::new(VecModel::from(weekdays.to_vec())));
+        data.set_week_count(
+            day_cells
+                .iter()
+                .rposition(|day| day.in_month)
+                .map_or(6, |index| (index / 7 + 1) as i32),
+        );
         data.set_days(ModelRc::new(VecModel::from(day_cells)));
         data.set_upcoming(ModelRc::new(VecModel::from(upcoming)));
         data.set_recent(ModelRc::new(VecModel::from(recent)));
@@ -730,20 +722,6 @@ impl ScheduleController {
                 focus::indexed(1),
             ));
         }
-        let recent = data.get_recent();
-        if recent.row_count() > 0 {
-            rows.push(Row::new(
-                focus::row(RECENT_ROW),
-                Flow::Horizontal,
-                focus::keyed(
-                    recent
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, entry)| entry.resolvable)
-                        .map(|(index, _)| index as i32),
-                ),
-            ));
-        }
         rows.push(Row::new(
             focus::row(HEADER_ROW),
             Flow::Horizontal,
@@ -764,13 +742,28 @@ impl ScheduleController {
                 focus::keyed(keys),
             ));
         } else {
-            for row in 0..6 {
+            for row in 0..data.get_week_count().clamp(4, 6) {
                 rows.push(Row::new(
                     focus::row(CALENDAR_ROW_BASE + row),
                     Flow::Horizontal,
                     focus::indexed(7),
                 ));
             }
+        }
+
+        let recent = data.get_recent();
+        if recent.row_count() > 0 {
+            rows.push(Row::new(
+                focus::row(RECENT_ROW),
+                Flow::Horizontal,
+                focus::keyed(
+                    recent
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, entry)| entry.resolvable)
+                        .map(|(index, _)| index as i32),
+                ),
+            ));
         }
 
         let upcoming = data.get_upcoming();
@@ -867,6 +860,32 @@ impl Controller for ScheduleController {
         &self.focus
     }
 
+    fn title_preview(&self, id: akaru_app::AniListId) -> Option<akaru_app::Card> {
+        let entries = self.rendered_entries.borrow();
+        let release = entries.iter().find(|item| {
+            item.resolvable && item.entry.title_key == Some(akaru_app::TitleKey::AniList(id))
+        })?;
+        let entry = &release.entry;
+        Some(akaru_app::Card {
+            key: akaru_app::TitleKey::AniList(id),
+            title: entry.title.clone(),
+            kind: if entry.is_movie {
+                akaru_app::TitleKind::Movie
+            } else {
+                akaru_app::TitleKind::Anime
+            },
+            year: 0,
+            score: None,
+            artwork: entry.artwork.clone(),
+            genres: Vec::new(),
+            episode_count: entry.total_episodes.unwrap_or_default(),
+            watched: false,
+            progress: None,
+            playable_sources: Vec::new(),
+            episode: None,
+        })
+    }
+
     fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
         if focus.section != self.focus.borrow().content() {
             return false;
@@ -878,9 +897,9 @@ impl Controller for ScheduleController {
         match focus.row.0 as i32 {
             HEADER_ROW => match item {
                 0 => self.shift_month(-1),
-                1 => self.shift_month(1),
-                2 => data.invoke_go_today(),
-                3 => self.load_month(true),
+                1 => data.invoke_go_today(),
+                2 => self.load_month(true),
+                3 => self.shift_month(1),
                 4 => self.toggle_settings(ui),
                 _ => return false,
             },
@@ -1178,12 +1197,7 @@ fn format_entry_time(zoned: &ZonedDateTime, today: Date) -> String {
     }
 }
 
-fn format_status_line(
-    month_entries: usize,
-    month_dubs: usize,
-    meta: &SnapshotMeta,
-    offline: bool,
-) -> String {
+fn format_status_line(month_entries: usize, meta: &SnapshotMeta) -> String {
     let mut parts = Vec::new();
 
     if meta.tracked_count > 0 {
@@ -1192,10 +1206,6 @@ fn format_status_line(
 
     parts.push(format!("{month_entries} releases this month"));
 
-    if month_dubs > 0 {
-        parts.push(format!("{month_dubs} dub"));
-    }
-
     if meta.delayed_indefinitely > 0 {
         parts.push(format!(
             "{} delayed indefinitely",
@@ -1203,11 +1213,29 @@ fn format_status_line(
         ));
     }
 
-    if offline {
-        parts.push("Offline cache".to_owned());
-    } else if meta.from_cache && meta.last_updated.is_some() {
-        parts.push("Cached".to_owned());
-    }
-
     parts.join(" · ")
+}
+
+#[cfg(test)]
+mod presentation_tests {
+    use super::*;
+
+    #[test]
+    fn schedule_summary_does_not_expose_cache_state() {
+        let saved = SnapshotMeta {
+            tracked_count: 201,
+            last_updated: Some(Timestamp::from_unix_millis(1000)),
+            delayed_indefinitely: 1,
+            ..Default::default()
+        };
+        assert_eq!(
+            format_status_line(4, &saved),
+            "201 tracked titles · 4 releases this month · 1 delayed indefinitely",
+        );
+        let live = SnapshotMeta {
+            last_updated: None,
+            ..saved
+        };
+        assert_eq!(format_status_line(4, &live), format_status_line(4, &saved));
+    }
 }

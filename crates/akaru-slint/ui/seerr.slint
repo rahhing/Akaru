@@ -4,21 +4,14 @@ import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
-import { FocusRing, Icon } from "components/basics.slint";
-import { FocusState, Ids } from "state.slint";
-
-export struct SeerrCard {
-    title: string,
-    subtitle: string,
-    badge: string,
-    available: bool,
-    poster: image,
-    poster-url: string,
-}
+import { Icon } from "components/basics.slint";
+import { HoverCard, Ids } from "state.slint";
+import { Poster, Slide } from "data.slint";
+import { ProviderPosterShelf } from "components/poster.slint";
 
 export struct SeerrRail {
     title: string,
-    cards: [SeerrCard],
+    cards: [Poster],
 }
 
 export struct SeerrRequestRow {
@@ -51,6 +44,8 @@ export global SeerrData {
     in-out property <[SeerrRequestRow]> requests;
     in-out property <bool> requests-loading;
     in-out property <[SeerrRail]> rails;
+    in-out property <[Slide]> featured;
+    in-out property <int> featured-index;
     in-out property <string> rails-status;
     in-out property <int> discover-tab: -1;
     in-out property <bool> sheet-open;
@@ -84,6 +79,8 @@ export global SeerrData {
     callback cancel(int);
     callback open-request(int);
     callback open-card(int, int);
+    callback open-preview(int);
+    callback request-art(int, int);
     callback request-title(int, int);
     callback toggle-season(int);
     callback toggle-all();
@@ -146,74 +143,10 @@ component Cover inherits Rectangle {
     }
 }
 
-component SeerrPoster inherits Rectangle {
-    in property <SeerrCard> card;
-    in property <bool> focused;
-    callback open();
-
-    width: 160px;
-    height: 240px + 52px;
-
-    body := Cover {
-        y: 0;
-        width: parent.width;
-        height: 240px;
-        source: root.card.poster;
-
-        if root.card.badge != "": Pill {
-            x: 8px;
-            y: 8px;
-            text: root.card.badge;
-            good: root.card.available;
-        }
-
-        Rectangle {
-            border-radius: parent.border-radius;
-            border-width: touch.has-hover ? 2px : 0px;
-            border-color: Theme.brand-text;
-        }
-    }
-
-    FocusRing {
-        x: body.x - self.spread;
-        y: body.y - self.spread;
-        width: body.width + 2 * self.spread;
-        height: body.height + 2 * self.spread;
-        radius: body.border-radius;
-        shown: root.focused;
-    }
-
-    VerticalLayout {
-        y: body.height + 6px;
-        height: 46px;
-        spacing: 2px;
-
-        Text {
-            text: root.card.title;
-            color: Theme.foreground;
-            font-size: Tokens.text-sm;
-            font-weight: Tokens.weight-medium;
-            overflow: elide;
-        }
-
-        Text {
-            text: root.card.subtitle;
-            color: Theme.muted;
-            font-size: 12px;
-            overflow: elide;
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.open();
-        }
-    }
-}
-
 export component SeerrRails inherits VerticalLayout {
     in property <bool> shown;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
     callback reveal(length, length);
 
     spacing: Tokens.section-gap;
@@ -224,45 +157,18 @@ export component SeerrRails inherits VerticalLayout {
         horizontal-alignment: center;
     }
 
-    for rail[rail-index] in root.shown ? SeerrData.rails : []: rail-row := VerticalLayout {
-        property <int> focused-index: FocusState.index-in(Ids.content, Ids.seerr-rail-row + rail-index);
-
-        changed focused-index => {
-            if self.focused-index >= 0 {
-                root.reveal(self.y, self.height);
-
-                let left = self.focused-index * 176px;
-                if left < -strip.content-x {
-                    strip.content-x = -left;
-                } else if left + 160px > -strip.content-x + strip.width {
-                    strip.content-x = strip.width - left - 160px;
-                }
-            }
-        }
-
-        spacing: 10px;
-
-        Heading {
-            text: rail.title;
-        }
-
-        strip := Flickable {
-            height: 292px;
-            content-width: max(self.width, rail.cards.length * 176px);
-            interactive: true;
-
-            HorizontalLayout {
-                spacing: 16px;
-                alignment: start;
-
-                for card[card-index] in rail.cards: SeerrPoster {
-                    card: card;
-                    focused: card-index == rail-row.focused-index;
-                    open => {
-                        SeerrData.open-card(rail-index, card-index);
-                    }
-                }
-            }
+    for rail[rail-index] in root.shown ? SeerrData.rails : []: ProviderPosterShelf {
+        heading: rail.title;
+        posters: rail.cards;
+        owner: 5;
+        row-id: Ids.seerr-rail-row + rail-index;
+        viewport-top: root.viewport-top;
+        viewport-height: root.viewport-height;
+        need-art(index) => { SeerrData.request-art(rail-index, index); }
+        reveal(top, height) => { root.reveal(top, height); }
+        open(id) => {
+            HoverCard.dismiss-for-click();
+            SeerrData.open-preview(id);
         }
     }
 }

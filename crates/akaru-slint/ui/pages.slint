@@ -1,9 +1,21 @@
 import { StatsSource } from "stats.slint";
-import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, TitleHeader } from "data.slint";
+import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
 import { VideoFrostRect, VideoMenuKind } from "player.slint";
 import { SignInStep } from "sign-in.slint";
 
+// Home and the library views share an artwork-selection controller; publish
+// its selected subject together with the image it actually displayed.
+export global BackdropSpotlightData {
+    in-out property <Slide> item;
+    in-out property <int> count;
+    in-out property <int> index: -1;
+    callback choose(int);
+    callback hovering(bool);
+}
+
 export global HomeData {
+    in-out property <bool> backdrop-enabled: true;
+    in-out property <bool> managed-layout;
     in-out property <bool> no-sources;
     callback add-source(int);
     in-out property <image> banner;
@@ -14,14 +26,13 @@ export global HomeData {
     in-out property <length> scroll;
     in-out property <int> panel;
     in-out property <bool> panel-busy;
-    in-out property <[MenuRow]> layout-rows;
     in-out property <[MenuRow]> panel-rows;
     in-out property <string> panel-status;
     in-out property <string> playlist-title;
     callback open-panel(int);
-    callback edit-layout(int, int);
     callback panel-action(int, int);
     callback open-title(int);
+    callback open-library(int);
     callback open-episode(int);
     callback scrolled(int, length);
 }
@@ -74,9 +85,13 @@ export global LibraryData {
 
 export global TitleData {
     in-out property <TitleHeader> header;
+    in-out property <[TitlePersonRow]> characters;
     in-out property <[ActionItem]> actions;
     in-out property <[Episode]> up-next;
+    in-out property <bool> revisit;
     in-out property <[EpisodeRow]> episodes;
+    in-out property <bool> episode-info-open;
+    in-out property <EpisodeRow> episode-info;
     in-out property <int> season;
     in-out property <length> scroll;
     callback play();

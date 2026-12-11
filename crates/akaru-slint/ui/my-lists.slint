@@ -1,11 +1,13 @@
-import { CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
+import { ShellLayout } from "settings-data.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent } from "components/buttons.slint";
-import { TextField } from "components/field.slint";
-import { FocusRing, Icon } from "components/basics.slint";
+import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
+import { SelectField, TextField } from "components/field.slint";
+import { Icon } from "components/basics.slint";
 import { Segmented } from "components/tabs.slint";
-import { FocusState } from "state.slint";
+import { FocusState, HoverCard } from "state.slint";
+import { PosterCard, PosterMetrics } from "components/poster.slint";
 
 export struct ListRow {
     index: int,
@@ -16,6 +18,9 @@ export struct ListRow {
     show-progress: bool,
     detail: string,
     score: string,
+    score-value: int,
+    alt-title: string,
+    banner-url: string,
     progress: float,
     tone: color,
 }
@@ -57,6 +62,22 @@ export global MyListsData {
     in-out property <string> notice;
     in-out property <bool> account-linked;
     in-out property <bool> editing;
+    in-out property <bool> menu-open;
+    in-out property <int> menu-index;
+    in-out property <string> menu-title;
+    public function show-menu(index: int, title: string, x: length, y: length) {
+        self.menu-index = index;
+        self.menu-title = title;
+        self.editor-x = x;
+        self.editor-y = y;
+        self.menu-open = true;
+    }
+    public function edit-at(index: int, x: length, y: length) {
+        self.editor-anchored = true;
+        self.editor-x = x;
+        self.editor-y = y;
+        self.edit-row(index);
+    }
     in-out property <bool> editor-anchored;
     in-out property <length> editor-x;
     in-out property <length> editor-y;
@@ -118,10 +139,10 @@ component ListEditor inherits Rectangle {
         VerticalLayout {
             spacing: 8px;
             Text { text: "Status"; color: Theme.foreground; font-size: Tokens.text-sm; }
-            ComboBox {
+            SelectField {
                 model: ["Current", "Repeating", "Planning", "Paused", "Completed", "Dropped"];
                 current-index: root.draft.status;
-                selected => { root.draft.status = self.current-index; }
+                selected(index) => { root.draft.status = index; }
             }
         }
 
@@ -162,16 +183,33 @@ component ListEditor inherits Rectangle {
     }
 }
 
-component ListPoster inherits Rectangle {
+component ListPoster inherits PosterCard {
     in property <ListRow> entry;
     in property <bool> nearby;
-    in property <bool> focused;
-    out property <length> poster-height: self.width / 0.75;
     callback reveal(length, length);
 
-    height: self.poster-height + 76px;
-    accessible-role: list-item;
-    accessible-label: entry.name;
+    owner: 1;
+    list-badges: true;
+    progress-color: root.entry.tone;
+    show-empty-icon: true;
+    empty-icon: MyListsData.tab == 1 ? @image-url("assets/icons/book-open.svg") : @image-url("assets/icons/film.svg");
+    poster: {
+        id: root.entry.index,
+        title: root.entry.name,
+        alt-title: root.entry.alt-title,
+        season: root.entry.caption,
+        format-line: root.entry.caption,
+        cover: root.entry.cover,
+        banner-url: root.entry.banner-url,
+        has-banner: root.entry.banner-url != "",
+        progress: root.entry.progress,
+        progress-text: root.entry.show-progress ? root.entry.detail : "",
+        score: root.entry.score-value,
+        score-text: root.entry.score,
+        action: MyListsData.tab == 1 ? "View manga" : "View anime",
+    };
+    open(id) => { MyListsData.open-row(id); }
+    menu(id, title, x, y) => { MyListsData.show-menu(id, title, x, y); }
 
     function request-cover() {
         if self.nearby && self.entry.cover-url != "" && self.entry.cover.width == 0 {
@@ -187,152 +225,6 @@ component ListPoster inherits Rectangle {
             self.reveal(self.absolute-position.y, self.height);
         }
     }
-
-    art := Rectangle {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: root.poster-height;
-        clip: true;
-        border-radius: 8px;
-        background: Theme.subtle;
-
-        if root.entry.cover.width == 0: Rectangle {
-            background: @linear-gradient(145deg, Theme.gray-900 0%, Theme.paper 100%);
-
-            Icon {
-                source: MyListsData.tab == 1 ? @image-url("assets/icons/book-open.svg") : @image-url("assets/icons/film.svg");
-                size: min(42px, parent.width / 4);
-                tint: Theme.muted;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-            }
-        }
-
-        if root.entry.cover.width > 0: Image {
-            property <float> zoom: hit.has-hover ? 1.035 : 1;
-            source: root.entry.cover;
-            width: parent.width * self.zoom;
-            height: parent.height * self.zoom;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            image-fit: cover;
-            animate zoom { duration: Tokens.zoom; easing: ease-out; }
-        }
-
-        Rectangle {
-            y: parent.height * 0.58;
-            height: parent.height - self.y;
-            background: @linear-gradient(0deg, #000000d8 0%, #00000000 100%);
-        }
-
-        if root.entry.progress > 0: Rectangle {
-            width: parent.width * root.entry.progress;
-            height: 4px;
-            x: 0px;
-            y: 0px;
-            background: root.entry.tone;
-        }
-
-        if root.entry.show-progress: Text {
-            x: 8px;
-            y: parent.height - self.height - 7px;
-            text: root.entry.detail;
-            color: #ffffff;
-            font-size: Tokens.text-sm;
-            font-weight: Tokens.weight-semibold;
-        }
-
-        if root.entry.score != "": Rectangle {
-            width: badge.preferred-width + 16px;
-            height: 28px;
-            x: parent.width - self.width;
-            y: parent.height - self.height;
-            border-top-left-radius: 7px;
-            background: #4841a7;
-
-            badge := HorizontalLayout {
-                alignment: center;
-                spacing: 4px;
-                Icon { source: @image-url("assets/icons/star-solid.svg"); size: 12px; tint: #ffffff; }
-                Text {
-                    text: root.entry.score;
-                    color: #ffffff;
-                    vertical-alignment: center;
-                    font-size: Tokens.text-sm;
-                    font-weight: Tokens.weight-semibold;
-                }
-            }
-        }
-    }
-
-    FocusRing {
-        x: -self.spread;
-        y: -self.spread;
-        width: art.width + 2 * self.spread;
-        height: art.height + 2 * self.spread;
-        shown: root.focused;
-    }
-
-    VerticalLayout {
-        y: art.height;
-        height: 76px;
-        padding-top: 9px;
-        spacing: 3px;
-
-        Text {
-            height: 40px;
-            text: root.entry.name;
-            color: hit.has-hover ? Theme.ink : Theme.foreground;
-            font-size: Tokens.text-base;
-            font-weight: Tokens.weight-semibold;
-            wrap: word-wrap;
-            overflow: elide;
-        }
-        Text {
-            height: 20px;
-            text: root.entry.caption;
-            color: Theme.muted-highlight;
-            font-size: Tokens.text-sm;
-            overflow: elide;
-        }
-    }
-
-    function edit-at(x: length, y: length) {
-        MyListsData.editor-anchored = true;
-        MyListsData.editor-x = x;
-        MyListsData.editor-y = y;
-        MyListsData.edit-row(root.entry.index);
-    }
-
-    hit := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { MyListsData.open-row(root.entry.index); }
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                root.edit-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
-    }
-
-    edit := Button {
-        visible: hit.has-hover || edit-hit.has-hover || root.focused;
-        x: parent.width - self.width - 8px;
-        y: 8px;
-        size: Tokens.button-sm;
-        text: "Edit";
-        intent: ButtonIntent.gray-subtle;
-        clicked => { root.edit-at(self.absolute-position.x, self.absolute-position.y + self.height); }
-    }
-
-    edit-hit := TouchArea {
-        x: edit.x;
-        y: edit.y;
-        width: edit.width;
-        height: edit.height;
-        mouse-cursor: pointer;
-        clicked => { root.edit-at(self.absolute-position.x, self.absolute-position.y + self.height); }
-    }
 }
 
 component VirtualListGrid inherits Rectangle {
@@ -345,7 +237,7 @@ component VirtualListGrid inherits Rectangle {
     in property <length> viewport-height;
     callback reveal(length, length);
 
-    property <length> card-height: self.card-width / 0.75 + 76px;
+    property <length> card-height: PosterMetrics.card-height(self.card-width);
     property <length> pitch: self.card-height + self.gap;
     property <int> rows: ceil(self.entries.length / self.columns);
     property <int> first: clamp(floor(self.viewport-top / self.pitch) - 1, 0, self.rows) * self.columns;
@@ -379,7 +271,7 @@ export component MyListsPage inherits Rectangle {
     property <length> gutter: clamp(self.width * 0.026, 16px, 52px);
     property <length> content-width: max(0px, self.width - 2 * self.gutter);
     property <length> gap: 16px;
-    property <int> columns: clamp(floor((root.content-width + root.gap) / 222px), root.content-width >= 340px ? 2 : 1, 8);
+    property <int> columns: clamp(floor((root.content-width + root.gap) / PosterMetrics.scaled-width(222px)), root.content-width >= 340px ? 2 : 1, PosterMetrics.column-limit(8));
     property <int> filter-columns: clamp(floor((root.content-width + 12px) / 174px), 1, 7);
     property <length> card-width: (root.content-width - (root.columns - 1) * root.gap) / root.columns;
 
@@ -396,8 +288,8 @@ export component MyListsPage inherits Rectangle {
         let offset = y - scroll.absolute-position.y;
         if offset < 0px {
             scroll.content-y = min(0px, scroll.content-y - offset + 8px);
-        } else if offset + height > scroll.height {
-            scroll.content-y = max(scroll.height - scroll.content-height, scroll.content-y + scroll.height - offset - height - 8px);
+        } else if offset + height > scroll.height - ShellLayout.bottom-overlay {
+            scroll.content-y = max(scroll.height - scroll.content-height, scroll.content-y + scroll.height - ShellLayout.bottom-overlay - offset - height - 8px);
         }
     }
 
@@ -408,13 +300,14 @@ export component MyListsPage inherits Rectangle {
         height: parent.height - self.y;
         content-width: self.width;
         content-y <=> MyListsData.scroll;
+        changed content-y => { if HoverCard.owner == 1 { HoverCard.open = false; } MyListsData.menu-open = false; }
 
         VerticalLayout {
             width: scroll.width;
             padding-left: root.gutter;
             padding-right: root.gutter;
             padding-top: 33px;
-            padding-bottom: 48px;
+            padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 22px;
             alignment: start;
 
@@ -438,6 +331,7 @@ export component MyListsPage inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     text: MyListsData.source;
                     intent: ButtonIntent.gray-outline;
+                    rounded: true;
                     clicked => {
                         if MyListsData.account-linked {
                             scroll.content-y = 0px;
@@ -454,51 +348,64 @@ export component MyListsPage inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: 12px;
-                    ComboBox {
+                    SelectField {
                         width: clamp(root.content-width * 0.18, 110px, 185px);
                         model: MyListsData.groups;
                         current-index: MyListsData.group;
-                        selected => { MyListsData.group-selected(self.current-index); }
+                        selected(index) => { MyListsData.group-selected(index); }
                     }
                     TextField {
                         horizontal-stretch: 1;
                         placeholder: "Search this list";
+                        quiet: true;
                         has-icon: true;
                         icon: @image-url("assets/icons/search-field.svg");
                         text <=> MyListsData.search;
                         edited(value) => { MyListsData.search-edited(value); }
                     }
-                    Button {
+                    IconButton {
                         size: Tokens.button-lg;
-                        text: "Reset";
+                        tip: "Reset filters";
                         icon: @image-url("assets/icons/trash.svg");
-                        has-icon: root.content-width >= 500px;
-                        intent: ButtonIntent.gray-outline;
+                        intent: ButtonIntent.gray-subtle;
                         clicked => { MyListsData.reset(); }
                     }
                 }
 
                 for line in ceil(MyListsData.filters.length / root.filter-columns): HorizontalLayout {
-                    spacing: 12px;
+                    spacing: 16px;
                     alignment: start;
 
-                    for column in min(root.filter-columns, MyListsData.filters.length - line * root.filter-columns): ComboBox {
+                    for column in min(root.filter-columns, MyListsData.filters.length - line * root.filter-columns): SelectField {
                         property <int> filter-index: line * root.filter-columns + column;
                         property <ListFilter> filter: MyListsData.filters[self.filter-index];
-                        width: (root.content-width - (root.filter-columns - 1) * 12px) / root.filter-columns;
+                        width: (root.content-width - (root.filter-columns - 1) * 16px) / root.filter-columns;
+                        has-icon: true;
+                        icon: [
+                            @image-url("assets/icons/sparkles.svg"), @image-url("assets/icons/lists.svg"),
+                            @image-url("assets/icons/stats.svg"), @image-url("assets/icons/film.svg"),
+                            @image-url("assets/icons/signal-tower.svg"), @image-url("assets/icons/discover.svg"),
+                            @image-url("assets/icons/schedule.svg")
+                        ][self.filter-index];
                         model: self.filter.options;
                         current-index: self.filter.selection;
                         enabled: self.filter.options.length > 1;
-                        selected => { MyListsData.filter-selected(self.filter-index, self.current-index); }
+                        selected(index) => { MyListsData.filter-selected(self.filter-index, index); }
                     }
                 }
 
                 HorizontalLayout {
                     spacing: 14px;
-                    CheckBox {
-                        text: "Include adult titles";
+                    ToggleSwitch {
+                        label: "Include adult titles";
                         checked: MyListsData.include-adult;
-                        toggled => { MyListsData.adult-toggled(self.checked); }
+                        toggled => { MyListsData.adult-toggled(!self.checked); }
+                    }
+                    Text {
+                        text: "Adult";
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-sm;
+                        vertical-alignment: center;
                     }
                     if MyListsData.catalogue-state != "": Text {
                         horizontal-stretch: 1;

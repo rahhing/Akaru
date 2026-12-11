@@ -1,3 +1,4 @@
+import { ShellLayout } from "settings-data.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -395,7 +396,7 @@ export component StatsPage inherits Rectangle {
             padding-left: root.inset;
             padding-right: root.inset;
             padding-top: 21px;
-            padding-bottom: 40px;
+            padding-bottom: 40px + ShellLayout.bottom-overlay;
             spacing: 25px;
 
             HorizontalLayout {

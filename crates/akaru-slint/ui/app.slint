@@ -7,23 +7,23 @@ import "assets/fonts/Inter-Bold.ttf";
 import "assets/fonts/Inter-ExtraBold.ttf";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
-import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader } from "data.slint";
+import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
 import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, TitleMenu } from "state.slint";
-import { HoverPopup } from "components/poster.slint";
+import { HoverViewport } from "components/poster.slint";
 import { Glass } from "components/buttons.slint";
 import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
-export { NoticeData, NoticeRow, NoticeTone, DiscoverControls }
+export { NoticeData, NoticeRow, NoticeTone, DiscoverControls, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry }
 import { Rail } from "components/rail.slint";
 import { TopBar } from "components/top-bar.slint";
 import { AccountsData, AccountsPage, TrackerCard, TrackerMark } from "accounts.slint";
 import { ListEdit, ListFilter, ListRow, ListSection, MyListsData, MyListsPage } from "my-lists.slint";
 import { StatsData, StatsDay, StatsMetric, StatsPage, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource } from "stats.slint";
-import { DiscoverControls, DiscoverPage } from "discover.slint";
+import { DiscoverControls, DiscoverPage, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry } from "discover.slint";
 import { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard, PlexDiscoverDetails } from "plex-discover.slint";
 export { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard }
 import { HomePage } from "home.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
-import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, TitleData, VideoData } from "pages.slint";
+import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, TitleData, VideoData } from "pages.slint";
 import { PlayerPage, VideoMenuKind } from "player.slint";
 import { SignInPage, SignInStep } from "sign-in.slint";
 import { MatchInboxPage } from "match-inbox.slint";
@@ -38,15 +38,15 @@ import { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode, MusicOv
 
 export { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode }
 
-import { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption } from "settings-data.slint";
+import { AccentOption, AppearancePreview, NavigationEdge, NavigationLook, NavigationStyleOption, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption } from "settings-data.slint";
 import { SettingsContent, SettingsLicense, SettingsSidebar } from "settings.slint";
 
-export { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
+export { AccentOption, AppearancePreview, NavigationEdge, NavigationLook, NavigationStyleOption, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsDay, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { MangaData, MangaImage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight }
 export { BookParagraphData, BookReaderData, BookShelfRow, BooksData }
-export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, VideoData, VideoMenuKind }
+export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, BackdropSpotlightData, Theme, TitleData, TitleHeader, TitlePersonRow, Tip, VideoData, VideoMenuKind }
 
 import { StreamRow, StreamingData } from "streaming.slint";
 
@@ -58,9 +58,9 @@ import { LiveTvData, LiveTvDialog, LiveTvPage, TvChannelRow, TvDvrRow, TvGuideTi
 export { SearchData, SearchRow, SpotlightData }
 export { LiveTvData, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel }
 
-import { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SeerrSheet } from "seerr.slint";
+import { SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SeerrSheet } from "seerr.slint";
 
-export { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason }
+export { SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason }
 
 import { AutoDownloaderData, AutoDownloaderPage, AutoField, AutoListRow, AutoRuleRow } from "autodl.slint";
 
@@ -149,8 +149,22 @@ export component AppWindow inherits Window {
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
     out property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding && root.page != PageKind.manga-reader && root.page != PageKind.book-reader;
+    changed page => {
+        HoverCard.open = false;
+        HoverCard.closing = false;
+        HoverCard.blocked-owner = -1;
+        HoverCard.blocked-id = -1;
+        MyListsData.menu-open = false;
+    }
     changed chrome => {
         if !self.chrome { NoticeData.open = false; }
+    }
+
+    function dismiss-list-menu() {
+        MyListsData.menu-open = false;
+        HoverCard.blocked-owner = -1;
+        HoverCard.blocked-id = -1;
+        self.reclaim-keys();
     }
 
     public function reclaim-keys() {
@@ -166,6 +180,10 @@ export component AppWindow inherits Window {
 
     keys := FocusScope {
         capture-key-pressed(event) => {
+            if MyListsData.menu-open && event.text == Key.Escape {
+                root.dismiss-list-menu();
+                return EventResult.accept;
+            }
             if root.editing && (event.modifiers.control || event.modifiers.meta || event.modifiers.alt)
                 && root.spotlight-shortcut(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta) {
                 return EventResult.accept;
@@ -184,11 +202,20 @@ export component AppWindow inherits Window {
             return EventResult.reject;
         }
 
+        // These scroll surfaces have trailing clearance. Let their content
+        // paint under the overlay while preserving the navigation hit targets.
+        property <bool> under-bottom-nav: root.page == PageKind.home || root.page == PageKind.libraries
+            || root.page == PageKind.library || root.page == PageKind.discover || root.page == PageKind.title
+            || root.page == PageKind.my-lists || root.page == PageKind.search || root.page == PageKind.manga
+            || root.page == PageKind.manga-title || root.page == PageKind.stats || root.page == PageKind.schedule
+            || root.page == PageKind.downloads || root.page == PageKind.auto-downloader || root.page == PageKind.music
+            || (root.page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts && SettingsData.panel != SettingsPanel.requests);
+
         viewport := Rectangle {
             x: root.chrome ? ShellLayout.left : 0px;
             y: root.chrome ? ShellLayout.top : 0px;
             width: root.width - self.x - (root.chrome ? ShellLayout.right : 0px);
-            height: root.height - self.y - (root.chrome ? ShellLayout.bottom : 0px);
+            height: root.height - self.y - (root.chrome ? ShellLayout.bottom - (keys.under-bottom-nav ? ShellLayout.bottom-overlay : 0px) : 0px);
 
         if root.page == PageKind.home: HomePage {
             width: parent.width;
@@ -198,6 +225,8 @@ export component AppWindow inherits Window {
             maximized: root.is-maximized;
             window-buttons: root.window-buttons;
             banner: HomeData.banner;
+            backdrop-enabled: HomeData.backdrop-enabled;
+            managed-layout: HomeData.managed-layout;
             continue-watching: HomeData.continue-watching;
             rails: HomeData.rails;
             aired: HomeData.aired;
@@ -206,13 +235,12 @@ export component AppWindow inherits Window {
             add-source(kind) => { HomeData.add-source(kind); }
             panel: HomeData.panel;
             panel-busy: HomeData.panel-busy;
-            layout-rows: HomeData.layout-rows;
             panel-rows: HomeData.panel-rows;
             panel-status: HomeData.panel-status;
             playlist-title: HomeData.playlist-title;
             open-panel(panel) => { HomeData.open-panel(panel); }
-            edit-layout(row, action) => { HomeData.edit-layout(row, action); }
             panel-action(row, action) => { HomeData.panel-action(row, action); }
+            open-library(row) => { HomeData.open-library(row); }
             scroll <=> HomeData.scroll;
             menu-navigate(index) => {
                 root.menu-navigate(index);
@@ -382,9 +410,13 @@ export component AppWindow inherits Window {
             maximized: root.is-maximized;
             window-buttons: root.window-buttons;
             header: TitleData.header;
+            characters: TitleData.characters;
             actions: TitleData.actions;
             up-next: TitleData.up-next;
+            revisit: TitleData.revisit;
             episodes: TitleData.episodes;
+            episode-info-open <=> TitleData.episode-info-open;
+            episode-info <=> TitleData.episode-info;
             source-drawer: TitleData.source-drawer;
             source-episode: TitleData.source-episode;
             source-rows: TitleData.source-rows;
@@ -799,18 +831,38 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if HoverCard.open: HoverPopup {
-            width: HoverCard.width * 1.03;
-            height: HoverCard.height * 1.05;
-            x: clamp(HoverCard.x - HoverCard.width * 0.015, 0px, root.width - self.width);
-            y: HoverCard.y - HoverCard.height * 0.05;
-            poster: HoverCard.poster;
+        if HoverCard.open: HoverViewport {
+            x: ShellLayout.left;
+            y: ShellLayout.top + ((!ShellLayout.hide-top-menu || root.window-buttons) ? Tokens.top-bar-height : 0px);
+            width: max(0px, root.width - self.x - ShellLayout.right);
+            height: max(0px, root.height - self.y - ShellLayout.bottom);
             open(id) => {
-                HoverCard.open = false;
-                root.open-title(id);
+                HoverCard.dismiss-for-click();
+                if HoverCard.owner == 1 { MyListsData.open-row(id); }
+                else if HoverCard.owner == 2 { MangaData.select(id); }
+                else if HoverCard.owner == 3 { SearchData.open-row(id); }
+                else if HoverCard.owner == 4 { PlexDiscoverData.select(id); }
+                else if HoverCard.owner == 5 { SeerrData.open-preview(id); }
+                else { root.open-title(id); }
+            }
+            menu(id, title, x, y) => {
+                if HoverCard.owner == 1 { MyListsData.show-menu(id, title, x, y); }
+            }
+            edit(id, x, y) => {
+                HoverCard.dismiss-for-click();
+                MyListsData.edit-at(id, x, y);
             }
             hover-changed(inside) => {
                 HoverCard.closing = !inside;
+            }
+        }
+
+        Timer {
+            interval: 180ms;
+            running: HoverCard.blocked-owner >= 0;
+            triggered => {
+                HoverCard.blocked-owner = -1;
+                HoverCard.blocked-id = -1;
             }
         }
 
@@ -820,6 +872,7 @@ export component AppWindow inherits Window {
             triggered => {
                 HoverCard.open = false;
                 HoverCard.closing = false;
+                if HoverCard.owner == 2 { MangaData.preview(-1); }
             }
         }
 
@@ -855,6 +908,26 @@ export component AppWindow inherits Window {
         if TitleMenu.open: TitleMenuPopup {
             width: root.width;
             height: root.height;
+            dismiss => { TitleMenu.open = false; }
+            picked(key) => { MetadataData.pick(key); }
+        }
+
+        if root.page == PageKind.my-lists && MyListsData.menu-open: TitleMenuPopup {
+            width: root.width;
+            height: root.height;
+            anchor-x: MyListsData.editor-x;
+            anchor-y: MyListsData.editor-y;
+            title: MyListsData.menu-title;
+            detail: "";
+            items: [
+                { key: 0, label: "Preview", icon: 2, divider: false },
+                { key: 1, label: "Edit list entry", icon: 1, divider: false },
+            ];
+            dismiss => { root.dismiss-list-menu(); }
+            picked(key) => {
+                if key == 0 { MyListsData.open-row(MyListsData.menu-index); }
+                else { MyListsData.edit-at(MyListsData.menu-index, MyListsData.editor-x, MyListsData.editor-y); }
+            }
         }
 
         if MetadataData.editor-open && !MetadataData.match-open: MetadataEditorSheet {

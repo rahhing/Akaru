@@ -286,8 +286,8 @@ impl PlexClient {
             .param("limit", limit)
             .param("searchTypes", search_types)
             .param("X-Plex-Container-Size", limit)
-            .param("includeCollections", 1)
-            .param("includeExternalMedia", 1);
+            .param("includeCollections", u8::from(people))
+            .param("includeExternalMedia", u8::from(people));
         let response = self.connection.json(request, "Plex search").await?;
         let mut seen = BTreeSet::new();
         let fallback = if people {

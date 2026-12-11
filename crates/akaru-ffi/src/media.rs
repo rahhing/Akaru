@@ -510,6 +510,8 @@ pub enum MediaError {
     },
     #[error("title was not found on a media server")]
     UnknownTitle { key: TitleKey },
+    #[error("this episode's parent series is unavailable")]
+    EpisodeSeriesUnavailable,
     #[error("the item is not playable")]
     NotPlayable,
     #[error("too many in-progress sign-ins")]
@@ -609,6 +611,7 @@ impl From<&AppError> for MediaError {
                 capability: (*capability).into(),
             },
             AppError::UnknownTitle(key) => Self::UnknownTitle { key: key.clone() },
+            AppError::EpisodeSeriesUnavailable => Self::EpisodeSeriesUnavailable,
             AppError::NotPlayable => Self::NotPlayable,
             AppError::TooManySignIns => Self::TooManySignIns,
             AppError::AuthorizationRequired(id) => Self::AuthorizationRequired { id: id.clone() },

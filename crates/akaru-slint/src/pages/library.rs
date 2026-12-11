@@ -153,6 +153,7 @@ impl LibraryController {
             });
 
             let weak = me.clone();
+            let subject_owner = me.clone();
             let backdrop = Backdrop::new(
                 ui,
                 ctx.cards.artwork.clone(),
@@ -160,6 +161,13 @@ impl LibraryController {
                 move || {
                     weak.upgrade()
                         .map_or_else(Vec::new, |library| library.backdrop_candidates())
+                },
+                move |url| {
+                    subject_owner
+                        .upgrade()
+                        .map_or_else(crate::Slide::default, |library| {
+                            library.spotlight_subject(url)
+                        })
                 },
             );
 
@@ -444,6 +452,24 @@ impl LibraryController {
                     .map(|episode| episode.backdrop_url.to_string()),
             )
             .collect()
+    }
+
+    fn spotlight_subject(&self, url: &str) -> crate::Slide {
+        if let Some(poster) = self
+            .model
+            .rows()
+            .iter()
+            .find(|poster| poster.banner_url == url)
+        {
+            return super::backdrop::poster_subject(&self.ctx, poster);
+        }
+        self.resume
+            .rows()
+            .iter()
+            .find(|episode| episode.backdrop_url == url)
+            .map_or_else(crate::Slide::default, |episode| {
+                super::backdrop::episode_subject(&self.ctx, episode)
+            })
     }
 
     fn update_paging_status(&self) {

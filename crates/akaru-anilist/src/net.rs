@@ -136,6 +136,11 @@ impl RequestError {
                 && issues.iter().all(|issue| matches!(issue.status(), Some(400 | 403 | 404 | 422))))
     }
 
+    pub(crate) fn allows_cached_public_data(&self) -> bool {
+        self.is_connectivity_failure()
+            || matches!(self, Self::RateLimited { .. } | Self::Unavailable { .. })
+    }
+
     fn is_connectivity_failure(&self) -> bool {
         matches!(
             self,
@@ -205,6 +210,23 @@ impl Transport {
             .lock()
             .blocked_until
             .filter(|until| *until > Instant::now())
+    }
+
+    pub(crate) fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    pub(crate) async fn query_value<T, V: Serialize>(
+        &self,
+        operation: Operation<T, V>,
+    ) -> Result<Vec<u8>, RequestError> {
+        let value = self
+            .execute::<Value>(operation, None, false, false)
+            .await?
+            .ok_or(RequestError::MissingData {
+                operation: "GraphQL",
+            })?;
+        serde_json::to_vec(&value).map_err(RequestError::Encode)
     }
 
     pub async fn query<T: DeserializeOwned, V: Serialize>(

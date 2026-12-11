@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
@@ -8,13 +8,14 @@ use std::{
 use akaru_app::{
     BookMode, BookSettings, BookTheme, DebridProvider, EngineSettings, LibraryRoot, MangaFit,
     MangaMode, MangaReaderSettings, PlaybackPreferences, PresencePreferences, ProfileId,
-    ProfileSettings, SettingsTab,
+    ProfileSettings, SettingsTab, ConnectionStatus, HomeLibrary, HomePageLayout, HomeSection,
     extensions::InstalledPalette,
     link::LinkPreferences,
-    settings::{BingeSettings, MotionPreference},
+    settings::{BingeSettings, CardSize, MotionPreference},
     streaming::{StreamingSettings, StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
 use akaru_focus::Focus;
+use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::task::JoinHandle;
 
@@ -90,6 +91,7 @@ pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
     Some(match tab {
         SettingsTab::App | SettingsTab::Interface => SettingsPanel::App,
         SettingsTab::Appearance => SettingsPanel::Appearance,
+        SettingsTab::Home => SettingsPanel::Home,
         SettingsTab::ProfilesAndAccounts => SettingsPanel::Accounts,
         SettingsTab::MediaServers => SettingsPanel::Servers,
         SettingsTab::LocalLibrary => SettingsPanel::Library,
@@ -115,6 +117,7 @@ pub fn tab(panel: SettingsPanel) -> SettingsTab {
     match panel {
         SettingsPanel::App => SettingsTab::App,
         SettingsPanel::Appearance => SettingsTab::Appearance,
+        SettingsPanel::Home => SettingsTab::Home,
         SettingsPanel::Accounts => SettingsTab::ProfilesAndAccounts,
         SettingsPanel::Servers => SettingsTab::MediaServers,
         SettingsPanel::Library => SettingsTab::LocalLibrary,
@@ -136,6 +139,7 @@ pub fn parse_tab(text: &str) -> Option<SettingsTab> {
     Some(match text {
         "app" => SettingsTab::App,
         "appearance" => SettingsTab::Appearance,
+        "home" | "home-page" => SettingsTab::Home,
         "accounts" => SettingsTab::ProfilesAndAccounts,
         "servers" => SettingsTab::MediaServers,
         "library" => SettingsTab::LocalLibrary,
@@ -165,6 +169,9 @@ struct State {
     presence: PresencePreferences,
     palettes: Arc<Vec<InstalledPalette>>,
     roots: Vec<LibraryRoot>,
+    home: HomePageLayout,
+    home_libraries: Vec<HomeLibraryChoice>,
+    home_loading: bool,
     panel: Option<SettingsPanel>,
     streaming_account: Option<DebridProvider>,
     streaming_sections: [bool; 3],
@@ -173,9 +180,10 @@ struct State {
     link: Option<(tokio::task::AbortHandle, String)>,
 }
 
-const SECTION_ORDER: [SettingsPanel; 16] = [
+const SECTION_ORDER: [SettingsPanel; 17] = [
     SettingsPanel::App,
     SettingsPanel::Appearance,
+    SettingsPanel::Home,
     SettingsPanel::Accounts,
     SettingsPanel::Servers,
     SettingsPanel::Library,
@@ -206,9 +214,12 @@ fn section_keywords(panel: SettingsPanel) -> &'static [&'static str] {
             "background",
             "navigation",
             "rail",
+            "dock",
+            "glass",
             "spoiler",
             "cards",
         ],
+        SettingsPanel::Home => &["library", "layout", "shelf", "pinned", "home", "backdrop"],
         SettingsPanel::Accounts => &[
             "profile", "account", "anilist", "trakt", "simkl", "mdblist", "tracking", "sign in",
             "log in", "login",
@@ -232,11 +243,20 @@ fn matches(query: &str, texts: &[&str]) -> bool {
     texts.iter().any(|text| text.to_lowercase().contains(query))
 }
 
+#[derive(Clone)]
+struct HomeLibraryChoice {
+    source: HomeLibrary,
+    name: String,
+    detail: String,
+}
+
 pub struct SettingsHub {
     ctx: Rc<Context>,
     bindings: Vec<Binding>,
     state: RefCell<State>,
     write: RefCell<Option<JoinHandle<()>>>,
+    home_save_busy: Cell<bool>,
+    home_lookup: RefCell<Option<tokio::task::AbortHandle>>,
 }
 
 impl SettingsHub {
@@ -246,6 +266,8 @@ impl SettingsHub {
             bindings: shortcuts::bindings().collect(),
             state: RefCell::new(State::default()),
             write: RefCell::new(None),
+            home_save_busy: Cell::new(false),
+            home_lookup: RefCell::new(None),
         });
 
         hub.bind(ui);
@@ -277,11 +299,14 @@ impl SettingsHub {
             let mut state = self.state.borrow_mut();
 
             if state.profile != profile {
+                state.home_libraries.clear();
+                state.home_loading = false;
                 state.streaming_sections = [false; 3];
             }
             state.loaded = true;
             state.profile = profile;
             state.settings = settings;
+            state.home = self.ctx.app.home_page_layout().unwrap_or_default();
             state.playback = playback;
             state.presence = presence;
             state.palettes = palettes;
@@ -303,7 +328,7 @@ impl SettingsHub {
         }
     }
 
-    pub fn show(&self, ui: &AppWindow, panel: SettingsPanel) {
+    pub fn show(self: &Rc<Self>, ui: &AppWindow, panel: SettingsPanel) {
         let data = ui.global::<SettingsData>();
 
         self.state.borrow_mut().panel = Some(panel);
@@ -318,6 +343,7 @@ impl SettingsHub {
 
         match panel {
             SettingsPanel::Appearance => self.refresh_palettes(ui),
+            SettingsPanel::Home => self.refresh_home_libraries(),
             SettingsPanel::Library | SettingsPanel::Link => self.refresh_roots(),
             SettingsPanel::Streaming => {
                 if let Ok(settings) = self.ctx.app.settings() {
@@ -651,11 +677,145 @@ impl SettingsHub {
         self.state.borrow_mut().roots = self.ctx.app.library_roots().unwrap_or_default();
     }
 
+    fn refresh_home_libraries(self: &Rc<Self>) {
+        if let Some(task) = self.home_lookup.borrow_mut().take() {
+            task.abort();
+        }
+        let app = self.ctx.app.clone();
+        let profile = app.active_profile().map(|profile| profile.id);
+        let remote = !self.ctx.offline.get() && app.servers().is_ok_and(|servers| !servers.is_empty());
+        let local = app.library_roots().is_ok_and(|roots| !roots.is_empty());
+        let layout = app.home_page_layout().unwrap_or_default();
+        let local_choices = super::libraries::SHELVES.iter().filter(|_| local).map(|shelf| {
+            HomeLibraryChoice {
+                source: HomeLibrary::Local(shelf.id.to_owned()),
+                name: shelf.name.to_owned(),
+                detail: "On this device".to_owned(),
+            }
+        }).collect::<Vec<_>>();
+
+        {
+            let mut state = self.state.borrow_mut();
+            state.home = layout;
+            state.home_libraries = local_choices;
+            state.home_loading = remote;
+        }
+        if !remote {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        *self.home_lookup.borrow_mut() = Some(self.ctx.spawn(
+            async move {
+                let servers = app.restore_servers().await.unwrap_or_default();
+                stream::iter(servers.into_iter().filter(|server| server.status == ConnectionStatus::Online))
+                    .map(|server| {
+                        let app = app.clone();
+                        async move {
+                            app.server_libraries(server.id).await.unwrap_or_default().into_iter()
+                                .map(|library| HomeLibraryChoice {
+                                    name: library.name,
+                                    detail: server.name.clone(),
+                                    source: HomeLibrary::Server { server: library.server, library: library.id },
+                                })
+                                .collect::<Vec<_>>()
+                        }
+                    })
+                    .buffer_unordered(3)
+                    .collect::<Vec<_>>()
+                    .await
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+            },
+            move |mut libraries| {
+                let Some(hub) = weak.upgrade() else { return };
+                if hub.ctx.app.active_profile().map(|profile| profile.id) != profile {
+                    return;
+                }
+                libraries.sort_by_key(|library| (library.detail.to_lowercase(), library.name.to_lowercase()));
+                {
+                    let mut state = hub.state.borrow_mut();
+                    state.home_libraries.extend(libraries);
+                    state.home_loading = false;
+                }
+                if let Some(ui) = hub.ctx.ui.upgrade() {
+                    hub.render(&ui);
+                }
+            },
+        ));
+    }
+
+    fn change_home(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
+        let state = self.state.borrow();
+        let mut layout = state.home.clone();
+
+        if id == "home.backdrop" {
+            layout.backdrop = value == "true";
+        } else if let Some(index) = id.strip_prefix("home.section:").and_then(|index| index.parse::<usize>().ok()) {
+            if value == "Hidden" {
+                layout.set_visible(index, false);
+            } else if let Some(position) = value.strip_prefix("Position ").and_then(|value| value.parse::<usize>().ok()) {
+                layout.set_visible(index, true);
+                layout.move_row(index, position.saturating_sub(1));
+            } else {
+                return;
+            }
+        } else if let Some(index) = id.strip_prefix("home.pin:").and_then(|index| index.parse::<usize>().ok()) {
+            let Some(library) = home_choices(&state).into_iter().nth(index) else { return };
+            if value == "true" {
+                if !layout.pin_library(library.source.clone(), library.name.clone()) && !layout.is_pinned(&library.source) {
+                    self.message(ui, "Too many libraries are pinned. Remove one before adding another.");
+                    self.render(ui);
+                    return;
+                }
+            } else {
+                layout.unpin_library(&library.source);
+            }
+        } else {
+            return;
+        }
+        drop(state);
+        self.save_home(ui, layout);
+    }
+
+    fn save_home(self: &Rc<Self>, ui: &AppWindow, layout: HomePageLayout) {
+        let app = self.ctx.app.clone();
+        let Some(profile) = app.active_profile().map(|profile| profile.id) else { return };
+        if self.home_save_busy.replace(true) {
+            self.render(ui);
+            return;
+        }
+
+        let persisted = layout.clone();
+        let owner = profile.clone();
+        let weak = Rc::downgrade(self);
+        self.ctx.spawn(
+            async move { app.set_home_page_layout(owner, persisted).await },
+            move |result| {
+                let Some(hub) = weak.upgrade() else { return };
+                hub.home_save_busy.set(false);
+                if hub.ctx.app.active_profile().map(|profile| profile.id) != Some(profile) {
+                    return;
+                }
+                if let Some(ui) = hub.ctx.ui.upgrade() {
+                    match result {
+                        Ok(()) => {
+                            hub.state.borrow_mut().home = layout;
+                            hub.message(&ui, "");
+                        }
+                        Err(error) => hub.message(&ui, &error.to_string()),
+                    }
+                    hub.render(&ui);
+                }
+            },
+        );
+    }
+
     fn message(&self, ui: &AppWindow, text: &str) {
         ui.global::<SettingsData>().set_message(text.into());
     }
 
-    fn search(&self, ui: &AppWindow, text: &str) {
+    fn search(self: &Rc<Self>, ui: &AppWindow, text: &str) {
         let query = text.trim().to_lowercase();
         let starting = {
             let mut state = self.state.borrow_mut();
@@ -668,6 +828,7 @@ impl SettingsHub {
 
         if starting {
             self.refresh_roots();
+            self.state.borrow_mut().home = self.ctx.app.home_page_layout().unwrap_or_default();
             if let Ok(settings) = self.ctx.app.settings() {
                 self.state.borrow_mut().settings.streaming = settings.streaming;
             }
@@ -813,14 +974,19 @@ impl SettingsHub {
                 &self.ctx.app.link_preferences().unwrap_or_default(),
                 &state.roots,
             ),
-            SettingsPanel::Appearance
-            | SettingsPanel::Accounts
+            SettingsPanel::Appearance => appearance_rows(&state.settings),
+            SettingsPanel::Home => home_rows(state),
+            SettingsPanel::Accounts
             | SettingsPanel::Servers
             | SettingsPanel::Requests => Vec::new(),
         }
     }
 
     fn change(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
+        if id.starts_with("home.") {
+            self.change_home(ui, id, value);
+            return;
+        }
         if let Some(index) = STREAMING_GROUPS.iter().position(|(key, _)| *key == id) {
             self.state.borrow_mut().streaming_sections[index] = value == "true";
             self.render(ui);
@@ -869,6 +1035,40 @@ impl SettingsHub {
         let on = value == "true";
 
         match id {
+            "appearance.navigation-blur" => self.update(ui, move |settings| {
+                settings.appearance.navigation_blur = on;
+            }),
+            "appearance.navigation-transparency" => {
+                if let Ok(value) = value.parse::<u8>()
+                    && value <= 100
+                {
+                    self.update(ui, move |settings| settings.appearance.navigation_transparency = value);
+                }
+            }
+            "appearance.navigation-style" => {
+                if let Some((style, _, _)) = appearance::NAVIGATION_STYLES
+                    .into_iter()
+                    .find(|(_, label, _)| *label == value)
+                {
+                    self.update(ui, move |settings| settings.appearance.navigation_style = style);
+                }
+            }
+            "appearance.continue-card-size" | "appearance.media-card-size" => {
+                let size = match value {
+                    "Compact" => CardSize::Compact,
+                    "Default" => CardSize::Default,
+                    "Large" => CardSize::Large,
+                    _ => return,
+                };
+                let resume = id == "appearance.continue-card-size";
+                self.update(ui, move |settings| {
+                    if resume {
+                        settings.appearance.continue_watching_card_size = size;
+                    } else {
+                        settings.appearance.media_card_size = size;
+                    }
+                });
+            }
             "link.enabled" | "link.library" | "link.remote" => self.change_link(ui, id, value),
             "navigation.expand" => self.update(ui, move |settings| {
                 settings.interface.navigation.expand_sidebar_on_hover = on;
@@ -1483,6 +1683,11 @@ impl SettingsHub {
         }
 
         match id {
+            "home.reset" => self.save_home(ui, HomePageLayout::default()),
+            "home.refresh" => {
+                self.refresh_home_libraries();
+                self.render(ui);
+            }
             "shortcuts.reset" => {
                 self.stop_recording(ui);
                 self.update(ui, |settings| settings.shortcuts.clear());
@@ -1748,7 +1953,11 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
         SettingsPanel::App => ("App", "How Akaru moves, and what it shares with Discord."),
         SettingsPanel::Appearance => (
             "Appearance",
-            "Theme Akaru and choose where the navigation bar sits. Changes apply right away and are saved to this profile.",
+            "Personalize your navigation, colours, and card sizes. Changes apply live and are saved to this profile.",
+        ),
+        SettingsPanel::Home => (
+            "Home page",
+            "Choose what appears on Home, change the section order, and pin libraries from this device or your servers.",
         ),
         SettingsPanel::Accounts => ("Profiles & accounts", ""),
         SettingsPanel::Servers => ("Media servers", ""),
@@ -1814,6 +2023,125 @@ fn toggle(id: &str, section: &str, label: &str, detail: &str, checked: bool) -> 
         kind: TOGGLE,
         ..row(id, section, label, detail)
     }
+}
+
+fn home_choices(state: &State) -> Vec<HomeLibraryChoice> {
+    let mut choices = state.home_libraries.clone();
+    for item in state.home.items() {
+        let HomeSection::Library { source, name } = &item.section else { continue };
+        if !choices.iter().any(|library| library.source == *source) {
+            choices.push(HomeLibraryChoice {
+                source: source.clone(),
+                name: name.clone(),
+                detail: "Currently unavailable".to_owned(),
+            });
+        }
+    }
+    choices
+}
+
+fn home_rows(state: &State) -> Vec<SettingRow> {
+    let mut rows = vec![toggle(
+        "home.backdrop",
+        "Layout",
+        "Featured backdrop",
+        "Show full-width artwork above the Home sections.",
+        state.home.backdrop,
+    )];
+    let mut positions = (1..=state.home.items().len()).map(|index| format!("Position {index}")).collect::<Vec<_>>();
+    positions.push("Hidden".to_owned());
+
+    rows.extend(state.home.items().iter().enumerate().map(|(index, item)| choice(
+        &format!("home.section:{index}"),
+        if index == 0 { "Section order and visibility" } else { "" },
+        item.section.label(),
+        "",
+        if item.visible { format!("Position {}", index + 1) } else { "Hidden".into() },
+        positions.clone(),
+    )));
+
+    rows.push(row("home.libraries", "Pin libraries", "Libraries on Home",
+        "Turn on any library to add a poster row. Its place can be changed above."));
+    let choices = home_choices(state);
+    if choices.is_empty() && !state.home_loading {
+        rows.push(row("home.no-libraries", "", "No libraries available",
+            "Connect a media server or add a local media folder."));
+    }
+    if state.home_loading {
+        rows.push(row("home.loading", "", "Finding libraries…", ""));
+    }
+    rows.extend(choices.iter().enumerate().map(|(index, library)| toggle(
+        &format!("home.pin:{index}"), "", &library.name, &library.detail, state.home.is_pinned(&library.source),
+    )));
+    rows.push(button("home.refresh", "", "Find libraries again", "", "Refresh"));
+    rows.push(button("home.reset", "Reset", "Restore default Home",
+        "Restore the built-in layout and remove pinned library rows.", "Reset layout"));
+    rows
+}
+
+fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
+    let labels = appearance::NAVIGATION_STYLES;
+    let active = labels.iter()
+        .find(|(style, _, _)| *style == settings.appearance.navigation_style)
+        .map_or("Classic", |(_, label, _)| *label);
+    let mut rows = vec![choice(
+        "appearance.navigation-style", "Navigation", "Navigation style",
+        "Choose how the navigation bar looks, independently of its position.",
+        active.to_owned(), labels.into_iter().map(|(_, label, _)| label.to_owned()).collect(),
+    )];
+    rows.push(SettingRow {
+        kind: 5,
+        ..row(
+            "appearance.navigation-transparency",
+            "Navigation",
+            "Navigation transparency",
+            "Let artwork show through the navigation surface without fading its controls.",
+        )
+    });
+    rows.push(toggle(
+        "appearance.navigation-blur",
+        "Navigation",
+        "Blur behind navigation",
+        "Soften the page beneath a translucent navigation bar.",
+        settings.appearance.navigation_blur,
+    ));
+    rows.extend(card_size_rows(settings));
+    rows
+}
+
+fn card_size_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
+    let choice_for = |id, label, detail, size| {
+        let value = match size {
+            CardSize::Compact => "Compact",
+            CardSize::Default => "Default",
+            CardSize::Large => "Large",
+        };
+        choice(
+            id,
+            "Card sizes",
+            label,
+            detail,
+            value.to_owned(),
+            ["Compact", "Default", "Large"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        )
+    };
+    vec![
+        choice_for(
+            "appearance.continue-card-size",
+            "Continue Watching cards",
+            "Resize the wide resume cards on Home and in Libraries.",
+            settings.appearance.continue_watching_card_size,
+        ),
+        choice_for(
+            "appearance.media-card-size",
+            "Media cards",
+            "Resize poster cards in media shelves and grids.",
+            settings.appearance.media_card_size,
+        ),
+    ]
 }
 
 fn choice(

@@ -225,7 +225,10 @@ impl App {
             roots.push(view);
         }
 
-        let key = self.canonical_title(&requested);
+        let resolved = roots
+            .first()
+            .map_or_else(|| requested.clone(), |root| root.title.card.key.clone());
+        let key = self.canonical_title(&resolved);
         let base = self
             .catalog
             .title(&key, self.view_scope(&profile), profile.as_deref());
@@ -320,6 +323,7 @@ impl App {
             }
 
             keys.remove(&requested);
+            keys.remove(&resolved);
 
             let mut other: Vec<_> = stream::iter(keys)
                 .map(|key| self.load_graph_server(key, local.as_ref()))
@@ -374,10 +378,13 @@ impl App {
         key: TitleKey,
         local: Option<&Arc<crate::local_library::LocalProfile>>,
     ) -> Result<ServerTitleView, MediaError> {
-        let view = self.server_title(key.clone()).await?;
+        let view = self.server_title_for_details(key).await?;
 
         if let Some(local) = local {
-            local.server_titles.write().insert(key, view.clone());
+            local
+                .server_titles
+                .write()
+                .insert(view.title.card.key.clone(), view.clone());
         }
 
         Ok(view)

@@ -1,4 +1,10 @@
-use std::{fmt, num::NonZeroU32, sync::Arc, time::Duration};
+use std::{
+    fmt,
+    hash::{DefaultHasher, Hash, Hasher},
+    num::NonZeroU32,
+    sync::Arc,
+    time::Duration,
+};
 
 use akaru_net::{
     ClientProfile, FetchError, FetchRequest, FetchResponse,
@@ -12,7 +18,7 @@ use akaru_types::{ServerBackend, ServerId};
 use parking_lot::{Mutex, RwLock};
 use serde_json::Value;
 use tokio::{
-    sync::broadcast,
+    sync::{Mutex as AsyncMutex, broadcast},
     time::{Instant, sleep},
 };
 use url::Url;
@@ -448,6 +454,7 @@ pub struct ServerConnection {
     backend: Option<ServerBackend>,
     headers: Vec<(String, String)>,
     cache: Mutex<Cache>,
+    cached_reads: [AsyncMutex<()>; 32],
     events: broadcast::Sender<LibraryChange>,
 }
 
@@ -472,6 +479,7 @@ impl ServerConnection {
             backend: identity.backend,
             headers,
             cache: Mutex::new(Cache::default()),
+            cached_reads: std::array::from_fn(|_| AsyncMutex::new(())),
             events,
         }
     }
@@ -615,16 +623,28 @@ impl ServerConnection {
     ) -> ServerResult<FetchResponse> {
         let target = request.url(&self.endpoint())?;
         let cache_key = format!("{}?{}", request.path, target.query().unwrap_or_default());
-        let generation = self.cache.lock().generation();
         let cacheable = matches!(request.mode, RequestMode::Read | RequestMode::LiveRead)
             && request.method == "GET";
 
-        if cacheable
-            && request.mode == RequestMode::Read
-            && let Some(cached) = self.cache.lock().get(&cache_key, Duration::from_secs(30))
-        {
-            return Ok(cached);
-        }
+        let fresh = || self.cache.lock().get(&cache_key, Duration::from_secs(30));
+        let _fetch = if cacheable && request.mode == RequestMode::Read {
+            if let Some(cached) = fresh() {
+                return Ok(cached);
+            }
+            // Overlapping page loads share the first successful GET. Live
+            // reads, mutations and playback reports never wait on this cache.
+            let mut hash = DefaultHasher::new();
+            cache_key.hash(&mut hash);
+            let stripe = hash.finish() as usize % self.cached_reads.len();
+            let guard = self.cached_reads[stripe].lock().await;
+            if let Some(cached) = fresh() {
+                return Ok(cached);
+            }
+            Some(guard)
+        } else {
+            None
+        };
+        let generation = self.cache.lock().generation();
 
         let result = with_deadline(self.http.policy.deadline, self.execute(&request))
             .await

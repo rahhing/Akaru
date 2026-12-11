@@ -1,11 +1,13 @@
+import { ShellLayout } from "settings-data.slint";
+import { BackdropSpotlight } from "components/hero.slint";
+import { BackdropSpotlightData } from "pages.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
 import { HomeRail, LibraryTile, Poster } from "data.slint";
-import { PageMetrics } from "home.slint";
 import { StatsSection, StatsSource } from "stats.slint";
 import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "state.slint";
 import { FocusRing, SectionHeader } from "components/basics.slint";
-import { HomeBanner } from "components/banner.slint";
+import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeRailSection } from "components/episode.slint";
 import { TextField } from "components/field.slint";
 import { GridMetrics, VirtualGrid } from "components/grid.slint";
@@ -127,11 +129,11 @@ export component LibrariesPage inherits Rectangle {
     property <string> focused-art: root.focused-index >= 0 && root.focused-index < root.tiles.length ? root.tiles[root.focused-index].artwork-url : "";
     changed focused-art => { root.focus-backdrop(self.focused-art); }
 
-    overview-banner := HomeBanner {
+    overview-banner := MediaBackdrop {
         x: 0;
         y: 0;
         width: root.width;
-        limit: root.height * 0.7;
+        viewport-height: root.height;
         source: root.banner;
         scroll: -page.content-y;
     }
@@ -139,7 +141,7 @@ export component LibrariesPage inherits Rectangle {
     page := Flickable {
         content-y <=> root.scroll;
         changed content-y => { PageBackdrop.leave(); Tip.open = false; }
-        content-height: column.y + column.preferred-height + Tokens.section-gap-wide;
+        content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
         TopBar {
             x: 0px;
@@ -166,9 +168,26 @@ export component LibrariesPage inherits Rectangle {
             }
         }
 
+        BackdropSpotlight {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: max(285px, overview-banner.content-start);
+            top-inset: Tokens.top-bar-height + 22px;
+            item: BackdropSpotlightData.item;
+            marks: BackdropSpotlightData.count;
+            active-mark: BackdropSpotlightData.index;
+            preview-label: "Browse library";
+            open(id) => { root.open-library(id); }
+            preview(id) => { root.open-library(id); }
+            choose(index) => { BackdropSpotlightData.choose(index); }
+            hovering(hovered) => { BackdropSpotlightData.hovering(hovered); }
+        }
+
         column := VerticalLayout {
             x: root.column-x;
-            y: Tokens.top-bar-height + 112px + overview-banner.grown * 0.75;
+            // Position the overview tiles on the dark portion of the shared fade.
+            y: root.tiles.length > 0 ? overview-banner.content-start : Tokens.top-bar-height + 72px;
             width: root.column-width;
             spacing: 16px;
             alignment: start;
@@ -191,7 +210,7 @@ export component LibrariesPage inherits Rectangle {
             }
 
             Rectangle {
-                height: (root.tiles.length + root.columns - 1) / root.columns * (root.tile-width / Tokens.episode-aspect + 64px + 16px);
+                height: ceil(root.tiles.length / root.columns) * (root.tile-width / Tokens.episode-aspect + 64px + 16px);
 
                 for tile[index] in root.tiles: Tile {
                     x: mod(index, root.columns) * (root.tile-width + 16px);
@@ -266,8 +285,8 @@ export component LibraryPage inherits Rectangle {
         let bottom = target-top + target-height + 32px;
         if top < -page.content-y {
             page.content-y = -max(0px, top);
-        } else if bottom > -page.content-y + page.height {
-            page.content-y = max(page.height - page.content-height, page.height - bottom);
+        } else if bottom > -page.content-y + page.height - ShellLayout.bottom-overlay {
+            page.content-y = max(page.height - page.content-height, page.height - ShellLayout.bottom-overlay - bottom);
         }
     }
 
@@ -291,12 +310,11 @@ export component LibraryPage inherits Rectangle {
         }
     }
 
-    banner := HomeBanner {
+    banner := MediaBackdrop {
         x: 0;
         y: 0;
         width: root.width;
-        base: Tokens.banner-custom;
-        limit: root.height * 0.7;
+        viewport-height: root.height;
         pointer-preview: HoverCard.open && HoverCard.poster.banner-url != "";
         source: root.banner;
         scroll: -page.content-y;
@@ -304,7 +322,7 @@ export component LibraryPage inherits Rectangle {
 
     page := Flickable {
         content-y <=> root.scroll;
-        content-height: grid.y + grid.height + Tokens.section-gap-wide;
+        content-height: grid.y + grid.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
         changed content-y => {
             HoverCard.open = false;
@@ -337,15 +355,31 @@ export component LibraryPage inherits Rectangle {
             }
         }
 
+        BackdropSpotlight {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: max(285px, banner.content-start);
+            top-inset: Tokens.top-bar-height + 22px;
+            item: BackdropSpotlightData.item;
+            marks: BackdropSpotlightData.count;
+            active-mark: BackdropSpotlightData.index;
+            preview-label: "View title";
+            open(id) => { root.open-title(id); }
+            preview(id) => { root.open-title(id); }
+            choose(index) => { BackdropSpotlightData.choose(index); }
+            hovering(hovered) => { BackdropSpotlightData.hovering(hovered); }
+        }
+
         resume := EpisodeRailSection {
             x: root.column-x;
-            y: Tokens.top-bar-height + 16px + banner.grown;
+            y: banner.content-start;
             width: root.column-width;
             height: self.visible ? self.preferred-height : 0px;
             visible: root.continue-watching.episodes.length > 0;
             rail: root.continue-watching;
             section-id: Ids.library;
-            per-view: max(PageMetrics.episodes-per-view(root.width), ceil(self.width / 400px));
+            viewport-width: root.width;
             open(id) => {
                 root.open-episode(id);
             }
@@ -353,7 +387,7 @@ export component LibraryPage inherits Rectangle {
 
         tabs := Segmented {
             x: (root.width - self.width) / 2;
-            y: max(banner.height - Tokens.segment-overlap - 16px, resume.y + resume.height + 12px);
+            y: max(banner.content-start, resume.y + resume.height + 12px);
             items: root.tabs;
             current <=> root.tab;
             glass: true;

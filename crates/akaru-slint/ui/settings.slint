@@ -1,4 +1,4 @@
-import { ComboBox, ScrollView } from "std-widgets.slint";
+import { ComboBox, ScrollView, Slider } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
@@ -8,7 +8,7 @@ import { Icon } from "components/basics.slint";
 import { ColorPicker } from "components/color-picker.slint";
 import { FieldFocus } from "state.slint";
 import { SeerrSettingsPanel } from "seerr.slint";
-import { AppearancePreview, NavigationEdge, SettingsData, SettingsPanel, SettingRow, ShellLayout } from "settings-data.slint";
+import { AppearancePreview, NavigationEdge, NavigationLook, NavigationStyleOption, SettingsData, SettingsPanel, SettingRow, ShellLayout } from "settings-data.slint";
 
 struct SectionLink {
     label: string,
@@ -20,6 +20,7 @@ export global SettingsSections {
     out property <[SectionLink]> links: [
         { label: "App", icon: @image-url("assets/icons/settings.svg"), panel: SettingsPanel.app },
         { label: "Appearance", icon: @image-url("assets/icons/sparkles.svg"), panel: SettingsPanel.appearance },
+        { label: "Home page", icon: @image-url("assets/icons/home.svg"), panel: SettingsPanel.home },
         { label: "Profiles & accounts", icon: @image-url("assets/icons/users.svg"), panel: SettingsPanel.accounts },
         { label: "Media servers", icon: @image-url("assets/icons/server.svg"), panel: SettingsPanel.servers },
         { label: "Library", icon: @image-url("assets/icons/libraries.svg"), panel: SettingsPanel.library },
@@ -48,6 +49,7 @@ export component SettingsSidebar inherits Rectangle {
 
         VerticalLayout {
             padding: 18px;
+            padding-bottom: 18px + ShellLayout.bottom-overlay;
             spacing: SettingsData.searching ? 0px : 5px;
             alignment: start;
 
@@ -131,7 +133,9 @@ export component SettingsSidebar inherits Rectangle {
 component Miniature inherits Rectangle {
     in property <AppearancePreview> palette;
     in property <NavigationEdge> edge;
+    in property <NavigationLook> look: NavigationLook.classic;
     property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
+    property <length> tray-inset: root.look == NavigationLook.floating ? 2px : 0px;
     property <length> nav-size: 14px;
 
     border-radius: 8px;
@@ -139,11 +143,16 @@ component Miniature inherits Rectangle {
     clip: true;
 
     Rectangle {
-        x: root.edge == NavigationEdge.right ? parent.width - self.width : 0px;
-        y: root.edge == NavigationEdge.bottom ? parent.height - self.height : 0px;
-        width: root.horizontal ? parent.width : root.nav-size;
-        height: root.horizontal ? root.nav-size : parent.height;
-        background: root.palette.surface;
+        x: root.edge == NavigationEdge.right ? root.width - self.width - root.tray-inset : root.tray-inset;
+        y: root.edge == NavigationEdge.bottom ? root.height - self.height - root.tray-inset : root.tray-inset;
+        width: root.horizontal ? root.width - 2 * root.tray-inset : root.nav-size - 2 * root.tray-inset;
+        height: root.horizontal ? root.nav-size - 2 * root.tray-inset : root.height - 2 * root.tray-inset;
+        border-radius: root.look == NavigationLook.floating ? 5px : 0px;
+        border-width: root.look == NavigationLook.floating && root.horizontal ? 1px : 0px;
+        border-color: root.palette.ink.with-alpha(0.14);
+        background: root.look == NavigationLook.floating
+            ? (root.horizontal ? root.palette.elevated.with-alpha(0.45) : transparent)
+            : root.palette.surface;
 
         for index in 4: Rectangle {
             x: root.horizontal ? 6px + index * 10px : (parent.width - self.width) / 2;
@@ -228,6 +237,8 @@ component PreviewOption inherits Rectangle {
     in property <AppearancePreview> palette;
     in property <NavigationEdge> edge;
     in property <bool> selected;
+    in property <NavigationLook> look: ShellLayout.navigation-look;
+    in property <string> detail;
     callback clicked();
 
     min-width: 0px;
@@ -245,6 +256,7 @@ component PreviewOption inherits Rectangle {
         height: 81px;
         palette: root.palette;
         edge: root.edge;
+        look: root.look;
     }
 
     Text {
@@ -268,7 +280,7 @@ component PreviewOption inherits Rectangle {
 
     accessible-role: button;
     accessible-label: root.label;
-    accessible-description: root.selected ? "Selected" : "";
+    accessible-description: root.selected ? (root.detail == "" ? "Selected" : "Selected. " + root.detail) : root.detail;
     accessible-action-default => { root.clicked(); }
 
     key := FocusScope {
@@ -299,194 +311,338 @@ component SettingsDescription inherits Text {
     wrap: word-wrap;
 }
 
+component AppearanceSection inherits Rectangle {
+    in property <string> title;
+    in property <string> intro;
+    in property <image> icon;
+
+    min-width: 0px;
+    height: section.preferred-height;
+    border-radius: 17px;
+    background: Theme.paper.with-alpha(0.72);
+
+    section := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        padding: 18px;
+        spacing: 12px;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: 11px;
+            height: 26px;
+
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 8px;
+                background: Theme.brand-500.with-alpha(0.15);
+                Icon { source: root.icon; tint: Theme.brand-text; size: 15px; }
+            }
+
+            SectionTitle {
+                text: root.title;
+                vertical-alignment: center;
+            }
+        }
+
+        SettingsDescription { text: root.intro; }
+        @children
+    }
+}
+
+component AppearanceSubheading inherits Text {
+    height: 31px;
+    vertical-alignment: bottom;
+    color: Theme.ink;
+    font-size: Tokens.text-base;
+    font-weight: Tokens.weight-semibold;
+}
+
+component NavigationTransparencySlider inherits HorizontalLayout {
+    spacing: 10px;
+    min-width: 185px;
+    height: 28px;
+
+    Slider {
+        accessible-label: "Navigation transparency";
+        value: ShellLayout.navigation-transparency;
+        minimum: 0;
+        maximum: 100;
+        step: 5;
+        enabled: !ShellLayout.opaque-navigation && !SettingsData.working;
+        horizontal-stretch: 1;
+        changed(value) => { ShellLayout.navigation-transparency = round(value); }
+        released(value) => { SettingsData.change("appearance.navigation-transparency", "" + round(value)); }
+    }
+
+    Text {
+        width: 76px;
+        text: ShellLayout.opaque-navigation ? "Solid" : "" + round(ShellLayout.navigation-transparency) + "%";
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
 component AppearancePanel inherits VerticalLayout {
-    spacing: 11px;
+    in property <length> available-width;
+    spacing: 18px;
 
-    SectionTitle { text: "Navigation bar"; }
-    SettingsDescription { text: "Choose an edge for your navigation and profile."; }
+    navigation := AppearanceSection {
+        title: "Navigation";
+        intro: "Choose how the navigation bar looks and where it sits.";
+        icon: @image-url("assets/icons/lists.svg");
 
-    HorizontalLayout {
-        spacing: 10px;
+        HorizontalLayout {
+            width: min(root.available-width - 36px, 570px);
+            spacing: 10px;
 
-        for position[index] in ["Left", "Right", "Top", "Bottom"]: PreviewOption {
-            label: position;
-            palette: SettingsData.preview;
-            edge: index == 0 ? NavigationEdge.left : index == 1 ? NavigationEdge.right : index == 2 ? NavigationEdge.top : NavigationEdge.bottom;
-            selected: ShellLayout.edge == self.edge;
-            clicked => { SettingsData.select-edge(self.edge); }
-        }
-    }
-
-    SectionTitle { height: 36px; vertical-alignment: bottom; text: "Theme"; }
-    SettingsDescription { text: "Choose a palette for your profile. The previews use the same colours as the app."; }
-
-    for group in SettingsData.themes: HorizontalLayout {
-        spacing: 10px;
-
-        for theme in group.options: PreviewOption {
-            label: theme.name;
-            palette: theme.preview;
-            edge: ShellLayout.edge;
-            selected: theme.selected;
-            clicked => { SettingsData.select-theme(theme.id); }
+            for option in SettingsData.navigation-styles: PreviewOption {
+                label: option.label;
+                detail: option.detail;
+                look: option.look;
+                palette: SettingsData.preview;
+                edge: ShellLayout.edge;
+                selected: ShellLayout.navigation-look == option.look;
+                clicked => { SettingsData.change("appearance.navigation-style", option.label); }
+            }
         }
 
-        for index in (4 - group.options.length): Rectangle { horizontal-stretch: 1; }
+        SettingsDescription {
+            property <int> active: ShellLayout.navigation-look == NavigationLook.floating ? 1 : 0;
+            text: SettingsData.navigation-styles.length > self.active ? SettingsData.navigation-styles[self.active].detail : "";
+        }
+
+        AppearanceSubheading { text: "Transparency"; }
+        SettingsDescription {
+            text: ShellLayout.opaque-navigation
+                ? "Turn off Solid navigation background in App settings to use transparency."
+                : "Let some artwork show through the bar. Icons and labels stay clear.";
+        }
+        NavigationTransparencySlider { width: min(parent.width, 420px); }
+
+        HorizontalLayout {
+            spacing: 12px;
+            width: min(parent.width, 420px);
+            Text {
+                text: "Blur behind navigation";
+                font-size: Tokens.text-base;
+                color: Theme.ink;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            ToggleSwitch {
+                label: "Blur behind navigation";
+                checked: ShellLayout.navigation-blur;
+                toggled => { SettingsData.change("appearance.navigation-blur", self.checked ? "false" : "true"); }
+            }
+        }
+        SettingsDescription { text: "Blur applies only when the navigation is transparent."; }
+
+        AppearanceSubheading { text: "Position"; }
+        SettingsDescription { text: "Place the navigation bar on any edge."; }
+
+        HorizontalLayout {
+            spacing: 10px;
+
+            for position[index] in ["Left", "Right", "Top", "Bottom"]: PreviewOption {
+                label: position;
+                palette: SettingsData.preview;
+                edge: index == 0 ? NavigationEdge.left : index == 1 ? NavigationEdge.right : index == 2 ? NavigationEdge.top : NavigationEdge.bottom;
+                selected: ShellLayout.edge == self.edge;
+                clicked => { SettingsData.select-edge(self.edge); }
+            }
+        }
+
     }
 
-    SectionTitle { height: 36px; vertical-alignment: bottom; text: "Accent colour"; }
-    SettingsDescription { text: "Pick a swatch, choose any colour, or enter a six-digit hex colour."; }
+    AppearanceSection {
+        title: "Theme & colours";
+        intro: "Choose a palette, then fine-tune your accent and background.";
+        icon: @image-url("assets/icons/sparkles.svg");
 
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
+        SettingsDescription { text: "Choose a palette for your profile. The previews use the same colours as the app."; }
 
-        for accent in SettingsData.accents: Rectangle {
-            width: 36px;
-            height: 36px;
-            border-radius: 18px;
-            border-color: accent.selected || swatch-key.has-focus ? Theme.brand-text : swatch.has-hover ? Theme.gray-500 : Theme.border;
-            border-width: accent.selected ? 2px : 1px;
+        for group in SettingsData.themes: HorizontalLayout {
+            spacing: 10px;
 
-            Rectangle {
-                width: 26px;
-                height: 26px;
-                border-radius: 13px;
-                background: accent.color;
+            for theme in group.options: PreviewOption {
+                label: theme.name;
+                palette: theme.preview;
+                edge: ShellLayout.edge;
+                selected: theme.selected;
+                clicked => { SettingsData.select-theme(theme.id); }
             }
 
-            accessible-role: button;
-            accessible-label: accent.name;
-            accessible-description: accent.selected ? "Selected" : "";
-            accessible-action-default => { SettingsData.select-accent(accent.hex); }
+            for index in (4 - group.options.length): Rectangle { horizontal-stretch: 1; }
+        }
 
-            swatch-key := FocusScope {
-                key-pressed(event) => {
-                    if event.text == Key.Return || event.text == Key.Space {
-                        SettingsData.select-accent(accent.hex);
-                        return EventResult.accept;
+        AppearanceSubheading { text: "Accent colour"; }
+        SettingsDescription { text: "Pick a swatch, choose any colour, or enter a six-digit hex colour."; }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            for accent in SettingsData.accents: Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 18px;
+                border-color: accent.selected || swatch-key.has-focus ? Theme.brand-text : swatch.has-hover ? Theme.gray-500 : Theme.border;
+                border-width: accent.selected ? 2px : 1px;
+
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    border-radius: 13px;
+                    background: accent.color;
+                }
+
+                accessible-role: button;
+                accessible-label: accent.name;
+                accessible-description: accent.selected ? "Selected" : "";
+                accessible-action-default => { SettingsData.select-accent(accent.hex); }
+
+                swatch-key := FocusScope {
+                    key-pressed(event) => {
+                        if event.text == Key.Return || event.text == Key.Space {
+                            SettingsData.select-accent(accent.hex);
+                            return EventResult.accept;
+                        }
+                        return EventResult.reject;
                     }
-                    return EventResult.reject;
+                }
+
+                swatch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { SettingsData.select-accent(accent.hex); }
                 }
             }
 
-            swatch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { SettingsData.select-accent(accent.hex); }
-            }
-        }
+            custom-swatch := Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 18px;
+                border-color: SettingsData.accent-picker-open || custom-key.has-focus ? Theme.brand-text : custom-touch.has-hover ? Theme.gray-500 : Theme.border;
+                border-width: SettingsData.accent-picker-open ? 2px : 1px;
 
-        custom-swatch := Rectangle {
-            width: 36px;
-            height: 36px;
-            border-radius: 18px;
-            border-color: SettingsData.accent-picker-open || custom-key.has-focus ? Theme.brand-text : custom-touch.has-hover ? Theme.gray-500 : Theme.border;
-            border-width: SettingsData.accent-picker-open ? 2px : 1px;
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    border-radius: 13px;
+                    background: @linear-gradient(135deg, #ff3b3b 0%, #ffd23b 25%, #3bff7a 50%, #3b9dff 75%, #c63bff 100%);
+                }
 
-            Rectangle {
-                width: 26px;
-                height: 26px;
-                border-radius: 13px;
-                background: @linear-gradient(135deg, #ff3b3b 0%, #ffd23b 25%, #3bff7a 50%, #3b9dff 75%, #c63bff 100%);
-            }
+                accessible-role: button;
+                accessible-label: "Custom colour";
+                accessible-description: SettingsData.accent-picker-open ? "Open" : "";
+                accessible-action-default => { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
 
-            accessible-role: button;
-            accessible-label: "Custom colour";
-            accessible-description: SettingsData.accent-picker-open ? "Open" : "";
-            accessible-action-default => { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
-
-            custom-key := FocusScope {
-                key-pressed(event) => {
-                    if event.text == Key.Return || event.text == Key.Space {
-                        SettingsData.accent-picker-open = !SettingsData.accent-picker-open;
-                        return EventResult.accept;
+                custom-key := FocusScope {
+                    key-pressed(event) => {
+                        if event.text == Key.Return || event.text == Key.Space {
+                            SettingsData.accent-picker-open = !SettingsData.accent-picker-open;
+                            return EventResult.accept;
+                        }
+                        return EventResult.reject;
                     }
-                    return EventResult.reject;
+                }
+
+                custom-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
                 }
             }
+        }
 
-            custom-touch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            accent-field := TextField {
+                width: 140px;
+                placeholder: "#6152df";
+                text <=> SettingsData.accent-input;
+                accepted => { SettingsData.select-accent(self.text); }
+            }
+
+            Button {
+                text: "Apply accent";
+                size: Tokens.button-lg;
+                intent: ButtonIntent.gray-outline;
+                clicked => { SettingsData.select-accent(accent-field.text); }
+            }
+
+            Button {
+                text: "Use theme accent";
+                size: Tokens.button-lg;
+                intent: ButtonIntent.gray-outline;
+                clicked => { SettingsData.select-accent(""); }
+            }
+        }
+
+        if SettingsData.accent-picker-open: HorizontalLayout {
+            alignment: start;
+
+            ColorPicker {
+                initial: Theme.brand-500;
+                apply-label: "Apply accent";
+                changed-color(hex) => { SettingsData.accent-input = hex; }
+                picked(hex) => { SettingsData.select-accent(hex); }
+            }
+        }
+
+        AppearanceSubheading { text: "Custom background"; }
+        SettingsDescription { text: "Set a background colour to create a custom theme."; }
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            background-field := TextField {
+                width: 140px;
+                placeholder: "#070707";
+                text <=> SettingsData.background-input;
+                accepted => { SettingsData.select-background(self.text); }
+            }
+
+            Button {
+                text: "Apply background";
+                size: Tokens.button-lg;
+                intent: ButtonIntent.gray-outline;
+                clicked => { SettingsData.select-background(background-field.text); }
+            }
+
+            Button {
+                text: SettingsData.background-picker-open ? "Hide colour picker" : "Pick a colour";
+                size: Tokens.button-lg;
+                intent: ButtonIntent.gray-outline;
+                clicked => { SettingsData.background-picker-open = !SettingsData.background-picker-open; }
+            }
+        }
+
+        if SettingsData.background-picker-open: HorizontalLayout {
+            alignment: start;
+
+            ColorPicker {
+                initial: Theme.background;
+                apply-label: "Apply background";
+                changed-color(hex) => { SettingsData.background-input = hex; }
+                picked(hex) => { SettingsData.select-background(hex); }
             }
         }
     }
 
-    HorizontalLayout {
-        spacing: 10px;
-        alignment: start;
+    AppearanceSection {
+        title: "Card sizes";
+        intro: "Set the sizes for wide resume cards and poster cards independently.";
+        icon: @image-url("assets/icons/film.svg");
 
-        accent-field := TextField {
-            width: 140px;
-            placeholder: "#6152df";
-            text <=> SettingsData.accent-input;
-            accepted => { SettingsData.select-accent(self.text); }
-        }
-
-        Button {
-            text: "Apply accent";
-            size: Tokens.button-lg;
-            intent: ButtonIntent.gray-outline;
-            clicked => { SettingsData.select-accent(accent-field.text); }
-        }
-
-        Button {
-            text: "Use theme accent";
-            size: Tokens.button-lg;
-            intent: ButtonIntent.gray-outline;
-            clicked => { SettingsData.select-accent(""); }
-        }
-    }
-
-    if SettingsData.accent-picker-open: HorizontalLayout {
-        alignment: start;
-
-        ColorPicker {
-            initial: Theme.brand-500;
-            apply-label: "Apply accent";
-            changed-color(hex) => { SettingsData.accent-input = hex; }
-            picked(hex) => { SettingsData.select-accent(hex); }
-        }
-    }
-
-    SectionTitle { height: 36px; vertical-alignment: bottom; text: "Custom background"; }
-    SettingsDescription { text: "Set a background colour to create a custom theme."; }
-
-    HorizontalLayout {
-        spacing: 10px;
-        alignment: start;
-
-        background-field := TextField {
-            width: 140px;
-            placeholder: "#070707";
-            text <=> SettingsData.background-input;
-            accepted => { SettingsData.select-background(self.text); }
-        }
-
-        Button {
-            text: "Apply background";
-            size: Tokens.button-lg;
-            intent: ButtonIntent.gray-outline;
-            clicked => { SettingsData.select-background(background-field.text); }
-        }
-
-        Button {
-            text: SettingsData.background-picker-open ? "Hide colour picker" : "Pick a colour";
-            size: Tokens.button-lg;
-            intent: ButtonIntent.gray-outline;
-            clicked => { SettingsData.background-picker-open = !SettingsData.background-picker-open; }
-        }
-    }
-
-    if SettingsData.background-picker-open: HorizontalLayout {
-        alignment: start;
-
-        ColorPicker {
-            initial: Theme.background;
-            apply-label: "Apply background";
-            changed-color(hex) => { SettingsData.background-input = hex; }
-            picked(hex) => { SettingsData.select-background(hex); }
-        }
+        @children
     }
 }
 
@@ -553,6 +709,8 @@ component PreferenceRow inherits Rectangle {
                 }
             }
 
+            if root.setting.kind == 5: NavigationTransparencySlider { width: 218px; }
+
             if root.setting.kind == 3: Button {
                 text: SettingsData.recording == root.setting.id ? "Press a key…" : root.setting.action;
                 intent: ButtonIntent.gray-outline;
@@ -575,6 +733,7 @@ export component SettingsContent inherits Rectangle {
 
         VerticalLayout {
             padding: 25px;
+            padding-bottom: 25px + ShellLayout.bottom-overlay;
             spacing: 16px;
             alignment: start;
 
@@ -587,7 +746,13 @@ export component SettingsContent inherits Rectangle {
 
             SettingsDescription { text: root.description; }
 
-            AppearancePanel { }
+            AppearancePanel {
+                available-width: root.width - 50px;
+                // Navigation controls already appear in the dedicated section.
+                for index in max(0, SettingsData.rows.length - 3): PreferenceRow {
+                    setting: SettingsData.rows[index + 3];
+                }
+            }
         }
     }
 
@@ -601,6 +766,7 @@ export component SettingsContent inherits Rectangle {
 
         VerticalLayout {
             padding: 25px;
+            padding-bottom: 25px + ShellLayout.bottom-overlay;
             spacing: 8px;
             alignment: start;
 

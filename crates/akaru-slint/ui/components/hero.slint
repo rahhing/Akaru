@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Slide } from "../data.slint";
-import { FocusState, Ids } from "../state.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { AudienceScore, Icon, PillButton } from "basics.slint";
 
 component Dash inherits Rectangle {
@@ -13,7 +13,7 @@ component Dash inherits Rectangle {
     border-radius: Tokens.hero-dash-radius;
     background: root.current ? Theme.muted : touch.has-hover ? Theme.gray-300 : Theme.subtle;
 
-    animate width, background { duration: Tokens.dots; }
+    animate width, background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.dots; }
 
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -23,106 +23,136 @@ component Dash inherits Rectangle {
     }
 }
 
-// A stationary background surface is shared by the scrollable hero content.
-export component DiscoverBackdrop inherits Rectangle {
-    in property <Slide> current;
-    in property <bool> transitioning;
-    height: Tokens.hero-container-height;
+// Use this for any text that sits on a backdrop. Slint needs a finite text
+// box to elide on the final complete line; a scroll viewport cuts glyphs.
+export component SpotlightCopy inherits Rectangle {
+    in property <string> text;
+    in property <brush> ink-color: Theme.foreground;
+    in property <length> font-size: Tokens.text-sm;
+    in property <int> font-weight: Tokens.weight-regular;
+    in property <length> max-text-height: 85px;
+    height: min(root.max-text-height, copy.preferred-height);
+    horizontal-stretch: 1;
     clip: true;
-    Rectangle {
+    copy := Text {
+        x: 0px;
+        y: 0px;
         width: parent.width;
-        height: Tokens.hero-image-height;
-        y: 0;
-        background: Theme.background;
-
-        Image {
-            source: root.current.banner;
-            width: parent.width;
-            height: parent.height;
-            image-fit: cover;
-            opacity: root.current.has-banner && root.current.banner.width > root.current.banner.height * 1.15 ? 1 : 0;
-            transform-scale: root.transitioning ? 1.01 : 1;
-
-            animate transform-scale { duration: 1000ms; }
-        }
-
-        Rectangle {
-            height: 160px;
-            y: 0;
-            background: @linear-gradient(180deg, Theme.background.with-alpha(0.5) 0%, transparent 100%);
-        }
-
-        Rectangle {
-            background: root.transitioning ? Theme.background.with-alpha(0.7) : transparent;
-
-            animate background { duration: Tokens.hero-swap / 2; }
-        }
-
-        Rectangle {
-            x: 0;
-            width: min(parent.width, 1280px);
-            background: @linear-gradient(90deg, Theme.background.with-alpha(0.7) 0%, Theme.background.with-alpha(0.7) 20%, transparent 100%);
-        }
-
-        Rectangle {
-            x: 0;
-            width: 160px;
-            background: @linear-gradient(90deg, Theme.background.with-alpha(0.7) 0%, Theme.background.with-alpha(0.7) 5%, transparent 100%);
-        }
-
+        height: parent.height;
+        text: root.text;
+        color: root.ink-color;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        wrap: word-wrap;
+        overflow: elide;
+        vertical-alignment: top;
     }
-
-    // The source image can extend beyond the hero. Finish the fade on the
-    // visible container edge rather than at the bottom of the clipped image.
-    Rectangle {
-        y: root.height - self.height;
-        width: root.width;
-        height: min(root.height, 200px);
-        background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.9) 12%, transparent 100%);
-    }
-
 }
 
-export component DiscoverHero inherits Rectangle {
-    in property <[Slide]> slides;
-    in property <length> content-x: 0px;
-    in-out property <int> index;
-    callback open(int);
-    callback preview(int);
-    in property <string> preview-label: "Preview";
+// One motion treatment for carousel slides or page-owned artwork. Navigation
+// and layout never depend on the animated paint offset.
+export component SpotlightMotion inherits Rectangle {
+    in property <bool> swapping;
+    in property <string> identity;
     in property <bool> fade-in: true;
+    property <bool> entering;
+    property <bool> initial: true;
+    property <length> slide-x;
+    property <float> alpha: 1;
 
-    property <Slide> slide: root.slides[root.index];
-    property <int> dash-count: min(root.slides.length, 12);
-    out property <bool> swapping: root.next-index >= 0;
-    property <int> next-index: -1;
-    property <bool> hovered: meta-touch.has-hover;
-    property <length> meta-offset;
-    property <float> meta-opacity: 1;
-
-    public function go(target: int) {
-        if target != root.index && !root.swapping {
-            root.next-index = target;
-
+    init => { root.initial = false; }
+    changed identity => {
+        if !root.swapping && !root.initial && root.fade-in && !ShellLayout.reduced-motion {
+            root.entering = true;
         }
     }
 
-    height: Tokens.hero-container-height;
-    clip: true;
-    opacity: 0;
-
-    init => {
-        self.opacity = 1;
+    Timer {
+        interval: 16ms;
+        running: root.entering;
+        triggered => { root.entering = false; }
     }
 
-    animate opacity { duration: root.fade-in ? Tokens.hero-fade : 0ms; }
+    Rectangle {
+        x: root.slide-x;
+        width: root.width;
+        height: root.height;
+        opacity: root.alpha;
+        @children
+    }
+
+    states [
+        entering when root.entering: {
+            slide-x: 22px;
+            alpha: 0;
+            out {
+                animate slide-x, alpha { duration: Tokens.spring-hero-duration; easing: Tokens.spring-hero; }
+            }
+        }
+        swapping when root.swapping: {
+            slide-x: -40px;
+            alpha: 0;
+            in {
+                animate slide-x, alpha { duration: ShellLayout.reduced-motion ? 0ms : Tokens.hero-swap / 2; }
+            }
+            out {
+                animate slide-x, alpha { duration: ShellLayout.reduced-motion ? 0ms : Tokens.spring-hero-duration; easing: Tokens.spring-hero; }
+            }
+        }
+    ]
+}
+
+// Drop this on any MediaBackdrop. Collections supply slides and bind index
+// to their background; a page that owns its selection supplies item instead.
+export component BackdropSpotlight inherits Rectangle {
+    in property <[Slide]> slides;
+    in property <Slide> item;
+    in property <int> marks;
+    in property <int> active-mark;
+    in property <length> content-x: 0px;
+    in property <length> top-inset: Tokens.hero-text-top;
+    in property <string> eyebrow;
+    in-out property <int> index;
+    in property <string> preview-label: "Preview";
+    in property <bool> fade-in: true;
+    in property <bool> preview-focused;
+    callback open(int);
+    callback preview(int);
+    callback choose(int);
+    callback hovering(bool);
+
+    property <Slide> slide: root.slides.length > 0 ? root.slides[clamp(root.index, 0, root.slides.length - 1)] : root.item;
+    property <bool> is-carousel: root.slides.length > 1;
+    property <int> dash-count: min(root.is-carousel ? root.slides.length : root.marks, 12);
+    property <int> dash-index: root.is-carousel ? root.index : root.active-mark;
+    out property <bool> swapping: root.next-index >= 0;
+    out property <bool> hovered: meta-touch.has-hover || markers-touch.has-hover;
+    property <int> next-index: -1;
+    property <length> cover-width: min(Tokens.hero-cover-width, max(110px, (root.height - root.top-inset - 35px) * 0.64));
+    property <length> cover-height: root.cover-width * 14 / 9;
+    property <length> copy-width: min(Tokens.hero-synopsis-max, max(160px, root.width - root.content-x - root.cover-width - 112px));
+
+    height: Tokens.hero-container-height;
+    visible: root.slide.title != "";
+    opacity: root.is-carousel && root.fade-in && !ShellLayout.reduced-motion ? 0 : 1;
+    init => { root.opacity = 1; }
+    animate opacity { duration: root.fade-in && !ShellLayout.reduced-motion ? Tokens.hero-fade : 0ms; }
+
+    public function go(target: int) {
+        if root.is-carousel && target >= 0 && target < root.dash-count && target != root.index && !root.swapping {
+            if ShellLayout.reduced-motion { root.index = target; }
+            else { root.next-index = target; }
+        } else if !root.is-carousel && target != root.active-mark {
+            root.choose(target);
+        }
+    }
+
+    changed hovered => { root.hovering(self.hovered); }
 
     Timer {
         interval: Tokens.hero-interval;
-        running: root.dash-count > 1 && !root.hovered && !root.swapping;
-        triggered => {
-            root.go(mod(root.index + 1, root.dash-count));
-        }
+        running: root.visible && root.is-carousel && !root.hovered && !root.swapping;
+        triggered => { root.go(mod(root.index + 1, root.dash-count)); }
     }
 
     Timer {
@@ -135,69 +165,68 @@ export component DiscoverHero inherits Rectangle {
     }
 
     Rectangle {
-        x: root.content-x + 8px;
-        y: Tokens.hero-text-top;
+        x: root.content-x + Tokens.page-padding-wide;
+        y: root.top-inset;
         width: root.width - self.x;
-        height: 320px;
 
-        HorizontalLayout {
-            x: 32px;
+        markers-touch := TouchArea {
+            x: 0;
+            y: 0;
+            width: markers.preferred-width;
+            height: root.dash-count > 1 ? 18px : 0px;
+        }
+
+        markers := HorizontalLayout {
             y: 0;
             height: Tokens.hero-dash-height;
             spacing: Tokens.hero-dash-gap;
             alignment: start;
-
+            visible: root.dash-count > 1;
             for dash[index] in root.dash-count: Dash {
-                current: index == root.index;
-                clicked => {
-                    root.go(index);
-                }
+                current: index == root.dash-index;
+                clicked => { root.go(index); }
             }
         }
 
-        meta := Rectangle {
-            x: root.meta-offset;
-            y: Tokens.hero-dash-height;
-            width: body.preferred-width;
+        panel := SpotlightMotion {
+            x: 0px;
+            y: root.dash-count > 1 ? Tokens.hero-dash-height + 20px : 0px;
+            width: root.cover-width + Tokens.hero-gap + root.copy-width;
             height: body.preferred-height;
-            opacity: root.meta-opacity;
+            identity: root.slide.title + "|" + root.slide.id;
+            swapping: root.swapping;
+            fade-in: root.fade-in && !root.is-carousel;
 
             meta-touch := TouchArea { }
 
             body := HorizontalLayout {
-                padding: Tokens.hero-padding;
-                padding-right: 12px;
                 spacing: Tokens.hero-gap;
                 alignment: start;
 
                 VerticalLayout {
+                    width: root.cover-width;
                     alignment: center;
-
                     Rectangle {
-                        width: Tokens.hero-cover-width;
-                        height: Tokens.hero-cover-height;
+                        width: root.cover-width;
+                        height: root.cover-height;
                         border-radius: Tokens.radius;
                         clip: true;
-                        background: Theme.background;
+                        background: Theme.subtle;
                         drop-shadow-blur: 3px;
                         drop-shadow-offset-y: 1px;
                         drop-shadow-color: #0000001a;
-
                         Image {
                             source: root.slide.cover;
                             width: parent.width;
                             height: parent.height;
                             image-fit: cover;
-                            opacity: root.swapping ? 0.3 : 1;
-
-                            animate opacity { duration: 1000ms; }
                         }
-
+                        accessible-role: button;
+                        accessible-label: "Open " + root.slide.title;
+                        accessible-action-default => { root.open(root.slide.id); }
                         TouchArea {
                             mouse-cursor: pointer;
-                            clicked => {
-                                root.open(root.slide.id);
-                            }
+                            clicked => { root.open(root.slide.id); }
                         }
                     }
                 }
@@ -205,109 +234,90 @@ export component DiscoverHero inherits Rectangle {
                 VerticalLayout {
                     spacing: 8px;
                     alignment: center;
-                    width: Tokens.hero-synopsis-max;
+                    width: root.copy-width;
 
-                    Text {
-                        text: root.slide.title;
-                        color: #ffffff;
-                        font-size: Tokens.text-3xl;
-                        font-weight: Tokens.weight-regular;
-                        wrap: word-wrap;
+                    if root.eyebrow != "": Text {
+                        text: root.eyebrow;
+                        color: Theme.brand-text;
+                        font-size: Tokens.text-xs;
+                        font-weight: Tokens.weight-semibold;
                         overflow: elide;
-                        max-width: Tokens.hero-title-max;
-                        max-height: 2 * 36px;
                     }
 
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
+                    SpotlightCopy {
+                        text: root.slide.title;
+                        ink-color: Theme.ink;
+                        font-size: Tokens.text-3xl;
+                        max-text-height: 74px;
+                    }
 
-                        for genre in root.slide.genres: Text {
-                            text: genre;
-                            color: Theme.gray-300;
-                            font-size: Tokens.text-sm;
-                            font-weight: Tokens.weight-semibold;
+                    if root.slide.genres.length > 0: Rectangle {
+                        height: 22px;
+                        clip: true;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            for genre in root.slide.genres: Text {
+                                text: genre;
+                                color: Theme.foreground;
+                                font-size: Tokens.text-sm;
+                                font-weight: Tokens.weight-semibold;
+                            }
                         }
                     }
 
-                    HorizontalLayout {
-                        spacing: 16px;
-                        alignment: start;
+                    if root.slide.score > 0 || root.slide.releasing || root.slide.episodes != "": Rectangle {
                         height: Tokens.badge-lg;
-
-                        if root.slide.score > 0: AudienceScore {
-                            score: root.slide.score;
-                            text: root.slide.score-text;
-                        }
-
-                        if root.slide.releasing: HorizontalLayout {
-                            spacing: 6px;
-
-                            Icon {
-                                source: @image-url("../assets/icons/signal-tower.svg");
-                                size: 16px;
-                                tint: Theme.brand-200;
-                                y: (parent.height - self.height) / 2;
+                        clip: true;
+                        HorizontalLayout {
+                            spacing: 14px;
+                            alignment: start;
+                            if root.slide.score > 0: AudienceScore {
+                                score: root.slide.score;
+                                text: root.slide.score-text;
                             }
-
-                            Text {
-                                text: "Releasing now";
-                                color: Theme.brand-200;
+                            if root.slide.releasing: HorizontalLayout {
+                                spacing: 6px;
+                                Icon {
+                                    source: @image-url("../assets/icons/signal-tower.svg");
+                                    size: 16px;
+                                    cross-axis-self-alignment: center;
+                                    tint: Theme.brand-200;
+                                }
+                                Text {
+                                    text: "Releasing now";
+                                    color: Theme.brand-200;
+                                    font-size: Tokens.text-base;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            if root.slide.episodes != "": Text {
+                                text: root.slide.episodes;
+                                color: Theme.foreground;
                                 font-size: Tokens.text-base;
+                                font-weight: Tokens.weight-medium;
                                 vertical-alignment: center;
+                                overflow: elide;
                             }
                         }
-
-                        if root.slide.episodes != "": Text {
-                            text: root.slide.episodes;
-                            color: Theme.foreground;
-                            font-size: Tokens.text-base;
-                            font-weight: Tokens.weight-medium;
-                            vertical-alignment: center;
-                        }
                     }
 
-                    Flickable {
-                        height: Tokens.hero-synopsis-height;
-                        width: Tokens.hero-synopsis-max;
-                        content-height: synopsis.preferred-height;
-
-                        synopsis := Text {
-                            width: parent.width;
-                            text: root.slide.synopsis;
-                            color: Theme.foreground;
-                            font-size: Tokens.text-sm;
-                            wrap: word-wrap;
-                        }
+                    if root.slide.synopsis != "": SpotlightCopy {
+                        text: root.slide.synopsis;
+                        max-text-height: clamp(root.cover-height - 146px, 42px, 85px);
                     }
 
-                    HorizontalLayout {
+                    if root.preview-label != "": HorizontalLayout {
                         alignment: start;
-
                         PillButton {
                             text: root.preview-label;
                             outline: true;
-                            focused: FocusState.is(Ids.content, Ids.tabs-row, -2);
-                            clicked => {
-                                root.preview(root.slide.id);
-                            }
+                            focused: root.preview-focused;
+                            clicked => { root.preview(root.slide.id); }
                         }
                     }
                 }
             }
         }
     }
-
-    states [
-        swapping when root.swapping: {
-            meta-offset: -40px;
-            meta-opacity: 0;
-            in {
-                animate meta-offset, meta-opacity { duration: Tokens.hero-swap / 2; }
-            }
-            out {
-                animate meta-offset, meta-opacity { duration: Tokens.spring-hero-duration; easing: Tokens.spring-hero; }
-            }
-        }
-    ]
 }

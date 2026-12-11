@@ -67,6 +67,10 @@ pub trait Controller {
         false
     }
 
+    fn title_preview(&self, _id: akaru_app::AniListId) -> Option<akaru_app::Card> {
+        None
+    }
+
     fn artwork(&self, _url: &str, _image: &Image) {}
 
     fn scroll(&self) -> f32 {
@@ -118,6 +122,7 @@ pub struct Context {
     pub app: Arc<App>,
     pub runtime: Handle,
     pub cards: Rc<Cards>,
+    pub(crate) library_covers: RefCell<libraries::LibraryCoverCache>,
     pub storyboards: Arc<StoryboardStore>,
     pub clip: Option<PathBuf>,
     pub offline: Cell<bool>,
@@ -144,6 +149,7 @@ impl Context {
             ui: ui.as_weak(),
             app,
             cards,
+            library_covers: RefCell::default(),
             storyboards,
             clip,
             offline: Cell::new(offline),

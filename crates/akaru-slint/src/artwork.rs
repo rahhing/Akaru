@@ -245,6 +245,7 @@ mod tests {
                 episode: 2,
                 aired_at: 0,
             }],
+            ..Catalog::default()
         };
 
         let jobs = jobs(&catalog);

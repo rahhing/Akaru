@@ -276,6 +276,32 @@ async fn refused_reads_and_get_shaped_writes_never_fail_over() {
 }
 
 #[tokio::test]
+async fn searches_plex_library_titles_and_preserves_artwork() {
+    let replay = Replay::start(include_str!("../../../fixtures/servers/plex/search.json"));
+    let client = plex(&replay).await;
+    let mut titles = SearchQuery {
+        term: "Sample & Co".to_owned(),
+        library: None,
+        kind: None,
+        limit: 3,
+    };
+    let mixed = client.search_items(&titles).await.unwrap();
+    assert_eq!(mixed.len(), 2);
+    assert_eq!(mixed[0].id.as_str(), "42");
+    assert_eq!(
+        mixed[0].artwork.poster.as_deref(),
+        Some("/library/metadata/42/thumb")
+    );
+    assert_eq!(mixed[1].kind, MediaKind::Series);
+    titles.kind = Some(MediaKind::Movie);
+    let movie = client.search_items(&titles).await.unwrap();
+    assert_eq!(movie.len(), 1);
+    assert_eq!(movie[0].kind, MediaKind::Movie);
+
+    replay.finish();
+}
+
+#[tokio::test]
 async fn paging_queries_keep_separate_cache_entries_and_item_fallback_preserves_failures() {
     let replay = Replay::start(include_str!(
         "../../../fixtures/servers/plex/browse-cache.json"
@@ -290,7 +316,12 @@ async fn paging_queries_keep_separate_cache_entries_and_item_fallback_preserves_
         ..BrowseQuery::default()
     };
 
-    let first = client.library_items(library, &query).await.unwrap();
+    let (first, simultaneous) = tokio::join!(
+        client.library_items(library, &query),
+        client.library_items(library, &query),
+    );
+    let first = first.unwrap();
+    assert_eq!(simultaneous.unwrap(), first);
 
     assert_eq!(first.total, Some(70));
     assert_eq!(first.items[0].id.as_str(), "42");

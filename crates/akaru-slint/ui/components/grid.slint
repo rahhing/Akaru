@@ -1,12 +1,26 @@
 import { Tokens } from "../generated/tokens.slint";
 import { Poster } from "../data.slint";
 import { FocusState } from "../state.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { PosterCard, PosterMetrics } from "poster.slint";
 
 export global GridMetrics {
     out property <length> gap: 16px;
 
     public pure function columns(width: length) -> int {
+        let columns = self.default-columns(width);
+        let scale = ShellLayout.media-card-scale;
+        if scale < 1 {
+            let maximum = max(columns, min(10, floor(width / 140px)));
+            return min(maximum, max(columns + 1, round(columns / scale)));
+        }
+        if scale > 1 {
+            return max(2, min(columns - 1, round(columns / scale)));
+        }
+        return columns;
+    }
+
+    pure function default-columns(width: length) -> int {
         if width >= 2000px {
             return 8;
         }

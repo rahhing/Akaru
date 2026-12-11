@@ -35,7 +35,7 @@ struct ProfileSettingsV1 {
 struct ProfileSettingsV2 {
     interface: InterfaceSettingsV1,
     home: HomeLayout,
-    appearance: AppearanceSettings,
+    appearance: AppearanceSettingsV1,
     player: PlayerSettingsV1,
     shortcuts: Vec<ShortcutOverride>,
 }
@@ -45,7 +45,7 @@ struct ProfileSettingsV2 {
 struct ProfileSettingsV3 {
     interface: InterfaceSettingsV1,
     home: HomeLayout,
-    appearance: AppearanceSettings,
+    appearance: AppearanceSettingsV1,
     player: PlayerSettingsV1,
     shortcuts: Vec<ShortcutOverride>,
     streaming: StreamingSettings,
@@ -56,10 +56,151 @@ struct ProfileSettingsV3 {
 struct ProfileSettingsV4 {
     interface: InterfaceSettingsV1,
     home: HomeLayout,
-    appearance: AppearanceSettings,
+    appearance: AppearanceSettingsV1,
     player: PlayerSettings,
     shortcuts: Vec<ShortcutOverride>,
     streaming: StreamingSettings,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct ProfileSettingsV5 {
+    interface: InterfaceSettings,
+    home: HomeLayout,
+    appearance: AppearanceSettingsV1,
+    player: PlayerSettings,
+    shortcuts: Vec<ShortcutOverride>,
+    streaming: StreamingSettings,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct ProfileSettingsV6 {
+    interface: InterfaceSettings,
+    home: HomeLayout,
+    appearance: AppearanceSettingsV2,
+    player: PlayerSettings,
+    shortcuts: Vec<ShortcutOverride>,
+    streaming: StreamingSettings,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct ProfileSettingsV7 {
+    interface: InterfaceSettings,
+    home: HomeLayout,
+    appearance: AppearanceSettingsV3,
+    player: PlayerSettings,
+    shortcuts: Vec<ShortcutOverride>,
+    streaming: StreamingSettings,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct ProfileSettingsV8 {
+    interface: InterfaceSettings,
+    home: HomeLayout,
+    appearance: AppearanceSettingsV4,
+    player: PlayerSettings,
+    shortcuts: Vec<ShortcutOverride>,
+    streaming: StreamingSettings,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct AppearanceSettingsV4 {
+    navigation_position: NavigationPosition,
+    accent: Option<Rgb>,
+    extension_theme: Option<String>,
+    continue_watching_card_size: CardSize,
+    media_card_size: CardSize,
+    navigation_style: NavigationStyle,
+    navigation_transparency: u8,
+}
+
+impl From<AppearanceSettingsV4> for AppearanceSettings {
+    fn from(old: AppearanceSettingsV4) -> Self {
+        Self {
+            navigation_position: old.navigation_position,
+            accent: old.accent,
+            extension_theme: old.extension_theme,
+            continue_watching_card_size: old.continue_watching_card_size,
+            media_card_size: old.media_card_size,
+            navigation_style: old.navigation_style,
+            navigation_transparency: old.navigation_transparency,
+            navigation_blur: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct AppearanceSettingsV3 {
+    navigation_position: NavigationPosition,
+    accent: Option<Rgb>,
+    extension_theme: Option<String>,
+    continue_watching_card_size: CardSize,
+    media_card_size: CardSize,
+    navigation_style: NavigationStyle,
+}
+
+impl From<AppearanceSettingsV3> for AppearanceSettings {
+    fn from(old: AppearanceSettingsV3) -> Self {
+        Self {
+            navigation_position: old.navigation_position,
+            accent: old.accent,
+            extension_theme: old.extension_theme,
+            continue_watching_card_size: old.continue_watching_card_size,
+            media_card_size: old.media_card_size,
+            navigation_style: old.navigation_style,
+            navigation_transparency: 0,
+            navigation_blur: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct AppearanceSettingsV2 {
+    navigation_position: NavigationPosition,
+    accent: Option<Rgb>,
+    extension_theme: Option<String>,
+    continue_watching_card_size: CardSize,
+    media_card_size: CardSize,
+}
+
+impl From<AppearanceSettingsV2> for AppearanceSettings {
+    fn from(old: AppearanceSettingsV2) -> Self {
+        Self {
+            navigation_position: old.navigation_position,
+            accent: old.accent,
+            extension_theme: old.extension_theme,
+            continue_watching_card_size: old.continue_watching_card_size,
+            media_card_size: old.media_card_size,
+            navigation_style: NavigationStyle::default(),
+            navigation_transparency: 0,
+            navigation_blur: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct AppearanceSettingsV1 {
+    navigation_position: NavigationPosition,
+    accent: Option<Rgb>,
+    extension_theme: Option<String>,
+}
+
+impl From<AppearanceSettingsV1> for AppearanceSettings {
+    fn from(old: AppearanceSettingsV1) -> Self {
+        Self {
+            navigation_position: old.navigation_position,
+            accent: old.accent,
+            extension_theme: old.extension_theme,
+            ..Default::default()
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -141,16 +282,64 @@ impl From<PlayerSettingsV1> for PlayerSettings {
 }
 
 impl Record for ProfileSettings {
-    const VERSION: u16 = 5;
+    const VERSION: u16 = 9;
 
     fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
+        if version == 8 {
+            let old = RecordError::decode::<ProfileSettingsV8>(payload)?;
+            return Ok(Self {
+                interface: old.interface,
+                home: old.home,
+                appearance: old.appearance.into(),
+                player: old.player,
+                shortcuts: old.shortcuts,
+                streaming: old.streaming,
+            });
+        }
+
+        if version == 7 {
+            let old = RecordError::decode::<ProfileSettingsV7>(payload)?;
+            return Ok(Self {
+                interface: old.interface,
+                home: old.home,
+                appearance: old.appearance.into(),
+                player: old.player,
+                shortcuts: old.shortcuts,
+                streaming: old.streaming,
+            });
+        }
+
+        if version == 6 {
+            let old = RecordError::decode::<ProfileSettingsV6>(payload)?;
+            return Ok(Self {
+                interface: old.interface,
+                home: old.home,
+                appearance: old.appearance.into(),
+                player: old.player,
+                shortcuts: old.shortcuts,
+                streaming: old.streaming,
+            });
+        }
+
+        if version == 5 {
+            let old = RecordError::decode::<ProfileSettingsV5>(payload)?;
+            return Ok(Self {
+                interface: old.interface,
+                home: old.home,
+                appearance: old.appearance.into(),
+                player: old.player,
+                shortcuts: old.shortcuts,
+                streaming: old.streaming,
+            });
+        }
+
         if version == 4 {
             let old = RecordError::decode::<ProfileSettingsV4>(payload)?;
 
             return Ok(Self {
                 interface: old.interface.into(),
                 home: old.home,
-                appearance: old.appearance,
+                appearance: old.appearance.into(),
                 player: old.player,
                 shortcuts: old.shortcuts,
                 streaming: old.streaming,
@@ -163,7 +352,7 @@ impl Record for ProfileSettings {
             return Ok(Self {
                 interface: old.interface.into(),
                 home: old.home,
-                appearance: old.appearance,
+                appearance: old.appearance.into(),
                 player: old.player.into(),
                 shortcuts: old.shortcuts,
                 streaming: old.streaming,
@@ -176,7 +365,7 @@ impl Record for ProfileSettings {
             return Ok(Self {
                 interface: old.interface.into(),
                 home: old.home,
-                appearance: old.appearance,
+                appearance: old.appearance.into(),
                 player: old.player.into(),
                 shortcuts: old.shortcuts,
                 ..Self::default()
@@ -287,6 +476,55 @@ pub struct AppearanceSettings {
     pub navigation_position: NavigationPosition,
     pub accent: Option<Rgb>,
     pub extension_theme: Option<String>,
+    #[serde(default)]
+    pub continue_watching_card_size: CardSize,
+    #[serde(default)]
+    pub media_card_size: CardSize,
+    #[serde(default)]
+    pub navigation_style: NavigationStyle,
+    #[serde(default)]
+    pub navigation_transparency: u8,
+    #[serde(default)]
+    pub navigation_blur: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NavigationStyle {
+    #[default]
+    Classic,
+    Floating,
+}
+
+impl Serialize for NavigationStyle {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(match self {
+            Self::Classic => "classic",
+            Self::Floating => "floating",
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for NavigationStyle {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let tag = String::deserialize(deserializer)?;
+        match tag.as_str() {
+            // Previous versions wrote exactly these three tags. Preserve the
+            // rest of that profile (including position and transparency) on load.
+            "classic" | "glass" | "accent" | "grouped" => Ok(Self::Classic),
+            "floating" => Ok(Self::Floating),
+            _ => Err(serde::de::Error::unknown_variant(&tag, &["classic", "floating"])),
+        }
+    }
+}
+
+stable_enum! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub enum CardSize {
+        Compact = "compact",
+        #[default]
+        Default = "default",
+        Large = "large",
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -354,6 +592,12 @@ impl ProfileSettings {
         let banners = &self.interface.banners;
         let zoom = self.interface.accessibility.interface_zoom_percent;
 
+        if self.appearance.navigation_transparency > 100 {
+            return Err(SettingsError::NavigationTransparency(
+                self.appearance.navigation_transparency,
+            ));
+        }
+
         if banners.background_opacity > 100 {
             return Err(SettingsError::BackgroundOpacity(banners.background_opacity));
         }
@@ -396,6 +640,8 @@ impl ProfileSettings {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SettingsError {
+    #[error("navigation transparency {0}% is outside 0–100%")]
+    NavigationTransparency(u8),
     #[error("background opacity {0}% is outside 0–100%")]
     BackgroundOpacity(u8),
     #[error("banner opacity {0}% is outside 0–100%")]
@@ -896,12 +1142,12 @@ mod tests {
             NavigationPosition::Left
         );
         assert!(upgraded.shortcuts.is_empty());
-        assert!(ProfileSettings::upgrade(7, &payload).is_err());
+        assert!(ProfileSettings::upgrade(10, &payload).is_err());
     }
 
     #[test]
     fn version_two_records_keep_player_and_appearance_settings() {
-        let appearance = super::AppearanceSettings {
+        let appearance = super::AppearanceSettingsV1 {
             navigation_position: NavigationPosition::Right,
             ..Default::default()
         };
@@ -918,7 +1164,7 @@ mod tests {
         let payload = postcard::to_allocvec(&old).unwrap();
         let upgraded = ProfileSettings::upgrade(2, &payload).unwrap();
 
-        assert_eq!(upgraded.appearance, old.appearance);
+        assert_eq!(upgraded.appearance, old.appearance.into());
         assert_eq!(upgraded.player, old.player.clone().into());
         assert_eq!(upgraded.player.volume, 39);
         assert_eq!(upgraded.streaming, Default::default());
@@ -983,12 +1229,167 @@ mod tests {
     }
 
     #[test]
+    fn version_five_card_sizes_default_to_unchanged() {
+        let old = super::ProfileSettingsV5 {
+            interface: Default::default(),
+            home: Default::default(),
+            appearance: super::AppearanceSettingsV1 {
+                navigation_position: NavigationPosition::Bottom,
+                accent: Some(Rgb(1, 2, 3)),
+                extension_theme: Some("example".into()),
+            },
+            player: Default::default(),
+            shortcuts: Vec::new(),
+            streaming: Default::default(),
+        };
+        let payload = postcard::to_allocvec(&old).unwrap();
+        let upgraded = ProfileSettings::upgrade(5, &payload).unwrap();
+        assert_eq!(upgraded.appearance, old.appearance.into());
+        assert_eq!(
+            upgraded.appearance.continue_watching_card_size,
+            super::CardSize::Default
+        );
+        assert_eq!(upgraded.appearance.media_card_size, super::CardSize::Default);
+    }
+
+    #[test]
+    fn version_six_keeps_card_sizes_and_defaults_to_classic_navigation() {
+        let old = super::ProfileSettingsV6 {
+            interface: Default::default(),
+            home: Default::default(),
+            appearance: super::AppearanceSettingsV2 {
+                navigation_position: NavigationPosition::Right,
+                continue_watching_card_size: super::CardSize::Large,
+                media_card_size: super::CardSize::Compact,
+                ..Default::default()
+            },
+            player: Default::default(),
+            shortcuts: Vec::new(),
+            streaming: Default::default(),
+        };
+        let upgraded = ProfileSettings::upgrade(6, &postcard::to_allocvec(&old).unwrap()).unwrap();
+        assert_eq!(upgraded.appearance, old.appearance.into());
+        assert_eq!(upgraded.appearance.navigation_style, super::NavigationStyle::Classic);
+    }
+
+    #[test]
+    fn version_seven_preserves_style_without_introducing_transparency() {
+        let old = super::ProfileSettingsV7 {
+            interface: Default::default(),
+            home: Default::default(),
+            appearance: super::AppearanceSettingsV3 {
+                navigation_style: super::NavigationStyle::Floating,
+                navigation_position: NavigationPosition::Right,
+                continue_watching_card_size: super::CardSize::Large,
+                ..Default::default()
+            },
+            player: Default::default(),
+            shortcuts: Vec::new(),
+            streaming: Default::default(),
+        };
+        let upgraded = ProfileSettings::upgrade(7, &postcard::to_allocvec(&old).unwrap()).unwrap();
+        assert_eq!(upgraded.appearance.navigation_style, super::NavigationStyle::Floating);
+        assert_eq!(upgraded.appearance.navigation_transparency, 0);
+        assert_eq!(upgraded.appearance, old.appearance.into());
+    }
+
+    #[test]
+    fn removed_navigation_styles_load_as_classic_without_losing_profile_settings() {
+        #[derive(serde::Serialize)]
+        struct LegacyAppearance<'a> {
+            navigation_position: NavigationPosition,
+            accent: Option<Rgb>,
+            extension_theme: Option<String>,
+            continue_watching_card_size: super::CardSize,
+            media_card_size: super::CardSize,
+            navigation_style: &'a str,
+            navigation_transparency: u8,
+            navigation_blur: bool,
+        }
+
+        #[derive(serde::Serialize)]
+        struct LegacyProfile<'a> {
+            interface: super::InterfaceSettings,
+            home: super::HomeLayout,
+            appearance: LegacyAppearance<'a>,
+            player: super::PlayerSettings,
+            shortcuts: Vec<super::ShortcutOverride>,
+            streaming: super::StreamingSettings,
+        }
+
+        for style in ["glass", "accent", "grouped"] {
+            let legacy = LegacyProfile {
+                interface: Default::default(),
+                home: Default::default(),
+                appearance: LegacyAppearance {
+                    navigation_position: NavigationPosition::Bottom,
+                    accent: Some(Rgb(31, 83, 177)),
+                    extension_theme: None,
+                    continue_watching_card_size: super::CardSize::Large,
+                    media_card_size: super::CardSize::Compact,
+                    navigation_style: style,
+                    navigation_transparency: 48,
+                    navigation_blur: true,
+                },
+                player: Default::default(),
+                shortcuts: Vec::new(),
+                streaming: Default::default(),
+            };
+            let bytes = postcard::to_allocvec(&legacy).unwrap();
+            let stored: ProfileSettings = postcard::from_bytes(&bytes).unwrap();
+            let exported = akaru_export::export_profile_settings(&legacy).unwrap();
+            let imported = ProfileSettings::import(&exported).unwrap();
+            assert_eq!(stored, imported);
+            assert_eq!(stored.appearance.navigation_style, super::NavigationStyle::Classic);
+            assert_eq!(stored.appearance.navigation_position, NavigationPosition::Bottom);
+            assert_eq!(stored.appearance.navigation_transparency, 48);
+            assert!(stored.appearance.navigation_blur);
+            assert_eq!(stored.appearance.accent, Some(Rgb(31, 83, 177)));
+            assert_eq!(stored.appearance.continue_watching_card_size, super::CardSize::Large);
+            assert_eq!(stored.appearance.media_card_size, super::CardSize::Compact);
+        }
+    }
+
+    #[test]
+    fn version_eight_keeps_navigation_transparency_and_defaults_to_no_blur() {
+        let old = super::ProfileSettingsV8 {
+            interface: Default::default(),
+            home: Default::default(),
+            appearance: super::AppearanceSettingsV4 {
+                navigation_style: super::NavigationStyle::Floating,
+                navigation_position: NavigationPosition::Bottom,
+                navigation_transparency: 75,
+                ..Default::default()
+            },
+            player: Default::default(),
+            shortcuts: vec![],
+            streaming: Default::default(),
+        };
+        let upgraded = ProfileSettings::upgrade(8, &postcard::to_allocvec(&old).unwrap()).unwrap();
+        assert_eq!(upgraded.appearance, old.appearance.into());
+        assert_eq!(upgraded.appearance.navigation_transparency, 75);
+        assert!(!upgraded.appearance.navigation_blur);
+    }
+
+    #[test]
+    fn out_of_range_navigation_transparency_is_rejected() {
+        let mut settings = ProfileSettings::default();
+        settings.appearance.navigation_transparency = 101;
+        assert_eq!(settings.validate(), Err(SettingsError::NavigationTransparency(101)));
+    }
+
+    #[test]
     fn appearance_survives_export_and_import() {
         let mut settings = ProfileSettings::default();
 
         settings.appearance.navigation_position = NavigationPosition::Bottom;
         settings.appearance.accent = Some(Rgb(0x39, 0xa7, 0x74));
         settings.appearance.extension_theme = Some("community.nord".into());
+        settings.appearance.continue_watching_card_size = super::CardSize::Compact;
+        settings.appearance.media_card_size = super::CardSize::Large;
+        settings.appearance.navigation_style = super::NavigationStyle::Floating;
+        settings.appearance.navigation_transparency = 64;
+        settings.appearance.navigation_blur = true;
 
         let document = settings.export().unwrap();
         let imported = ProfileSettings::import(&document).unwrap();

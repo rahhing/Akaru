@@ -213,9 +213,22 @@ impl MetadataUi {
                 },
             )
         });
-        let mut items = vec![
-            item(OPEN, "Open", 0, false),
-            item(EDIT, "Edit metadata…", 1, true),
+        let parent = self.ctx.app.server_episode_has_parent(&key);
+        let mut items = Vec::new();
+        if parent != Some(false) {
+            items.push(item(
+                OPEN,
+                if parent == Some(true) {
+                    "Open series"
+                } else {
+                    "Open"
+                },
+                0,
+                false,
+            ));
+        }
+        items.extend([
+            item(EDIT, "Edit metadata…", 1, !items.is_empty()),
             item(
                 MATCH,
                 if menu.server.is_some() {
@@ -226,7 +239,7 @@ impl MetadataUi {
                 2,
                 false,
             ),
-        ];
+        ]);
 
         if menu.server.is_some() {
             items.push(item(REFRESH, "Refresh metadata", 3, false));

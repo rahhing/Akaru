@@ -89,6 +89,8 @@ pub(crate) fn map_item(client: &MediaBrowserClient, row: &Value) -> Option<Item>
         library: scalar(&row["CollectionFolderId"]).map(LibraryId::new),
         parent: if kind == MediaKind::Track {
             scalar(&row["AlbumId"]).or_else(|| scalar(&row["ParentId"]))
+        } else if kind == MediaKind::Episode {
+            scalar(&row["SeasonId"]).or_else(|| scalar(&row["ParentId"]))
         } else {
             scalar(&row["ParentId"])
         }

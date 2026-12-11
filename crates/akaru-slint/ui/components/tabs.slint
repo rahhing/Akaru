@@ -7,6 +7,7 @@ import { Glass } from "buttons.slint";
 
 export component Segmented inherits Rectangle {
     in property <[string]> items;
+    in property <bool> outlined: true;
     in property <int> section-id;
     in property <int> row-id;
     in-out property <int> current;
@@ -20,7 +21,7 @@ export component Segmented inherits Rectangle {
     height: Tokens.chip-height + 2px;
     width: triggers.preferred-width;
     border-radius: self.height / 2;
-    border-width: 1px;
+    border-width: root.outlined ? 1px : 0px;
     border-color: Theme.ink.with-alpha(root.glass ? 0.13 : 0.08);
     background: root.glass ? Glass.tint : transparent;
     backdrop-blur: root.glass && root.blur-enabled ? Glass.blur : 0px;
@@ -32,7 +33,7 @@ export component Segmented inherits Rectangle {
         height: root.height - 4px;
         border-radius: self.height / 2;
         background: Theme.ink.with-alpha(root.glass ? 0.16 : 0.09);
-        border-width: 1px;
+        border-width: root.outlined ? 1px : 0px;
         border-color: Theme.ink.with-alpha(0.09);
 
         animate x, width { duration: ShellLayout.reduced-motion ? 0ms : Tokens.spring-pill-duration; easing: Tokens.spring-pill; }
@@ -67,7 +68,9 @@ export component Segmented inherits Rectangle {
             width: text.preferred-width + 2 * Tokens.segment-padding-x;
             height: Tokens.chip-height;
             border-radius: self.height / 2;
-            background: self.focused || (touch.has-hover && !self.is-current) ? Theme.subtle-highlight : transparent;
+            background: touch.pressed ? Theme.ink.with-alpha(0.13)
+                : self.focused || (touch.has-hover && !self.is-current) ? Theme.ink.with-alpha(0.08) : transparent;
+            animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; easing: ease-out; }
             accessible-role: button;
             accessible-label: label;
             accessible-action-default => { root.current = index; root.selected(index); }
@@ -102,10 +105,10 @@ component Chip inherits Rectangle {
 
     width: label.preferred-width + 2 * Tokens.chip-padding;
     height: Tokens.chip-height;
-    border-radius: Tokens.radius-lg;
+    border-radius: self.height / 2;
     border-width: 1px;
-    border-color: root.current ? Theme.gray-700 : transparent;
-    background: root.current || root.focused || touch.has-hover ? Theme.subtle : transparent;
+    border-color: Theme.ink.with-alpha(root.current ? 0.17 : touch.has-hover ? 0.11 : 0);
+    background: Theme.ink.with-alpha(touch.pressed ? 0.17 : root.current ? 0.11 : root.focused || touch.has-hover ? 0.07 : 0);
 
     animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
 
@@ -124,7 +127,7 @@ component Chip inherits Rectangle {
         width: parent.width + 2 * self.spread;
         height: parent.height + 2 * self.spread;
         shown: root.focused;
-        radius: Tokens.radius-lg;
+        radius: root.height / 2;
         spread: 2px;
     }
 

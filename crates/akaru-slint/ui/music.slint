@@ -1,3 +1,4 @@
+import { SpotlightMotion } from "components/hero.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
@@ -5,6 +6,7 @@ import { FocusState, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { BackdropLayout, MediaBackdrop } from "components/banner.slint";
 import { Segmented } from "components/tabs.slint";
 
 export enum MusicMode { library, album, artist, playlist }
@@ -355,8 +357,8 @@ export component MusicPage inherits Rectangle {
     function reveal(y: length, height: length) {
         if y + page.content-y < 0px {
             page.content-y = -y;
-        } else if y + height + page.content-y > page.height {
-            page.content-y = min(0px, page.height - y - height);
+        } else if y + height + page.content-y > page.height - ShellLayout.bottom-overlay {
+            page.content-y = min(0px, page.height - ShellLayout.bottom-overlay - y - height);
         }
     }
 
@@ -374,7 +376,7 @@ export component MusicPage inherits Rectangle {
             padding-left: root.page-padding;
             padding-right: root.page-padding;
             padding-top: 24px;
-            padding-bottom: MusicData.visible ? 132px : 40px;
+            padding-bottom: (MusicData.visible ? 132px : 40px) + ShellLayout.bottom-overlay;
             spacing: 15px;
 
             if root.library: PageTitle { text: "Music"; }
@@ -685,25 +687,21 @@ component MiniPlayer inherits Rectangle {
 }
 
 component NowPlaying inherits Rectangle {
-    property <length> side: min(360px, root.height - 300px);
+    property <length> art-inset: MusicData.has-backdrop ? BackdropLayout.showcase-inset(root.height) : 0px;
+    property <length> side: min(360px, max(120px, root.height - 300px - root.art-inset));
     property <length> drawer-width: 448px;
 
     background: Theme.background;
 
     TouchArea {}
 
-    if MusicData.has-backdrop: Image {
-        x: 0;
-        y: 0;
+    if MusicData.has-backdrop: MediaBackdrop {
+        x: 0px;
+        y: 0px;
         width: root.width;
-        height: root.height;
+        viewport-height: root.height;
         source: MusicData.backdrop;
-        image-fit: cover;
-        opacity: 0.65;
-    }
-
-    Rectangle {
-        background: @linear-gradient(180deg, #090a0d80 0%, #090a0dd9 91%);
+        extends-under-navigation: false;
     }
 
     HorizontalLayout {
@@ -743,9 +741,9 @@ component NowPlaying inherits Rectangle {
 
     HorizontalLayout {
         x: 52px;
-        y: 100px;
+        y: 100px + root.art-inset;
         width: root.width - 104px;
-        height: root.height - 152px;
+        height: root.height - 152px - root.art-inset;
         spacing: 56px;
 
         VerticalLayout {
@@ -753,30 +751,37 @@ component NowPlaying inherits Rectangle {
             alignment: center;
             spacing: 9px;
 
-            AlbumArt {
-                width: root.side;
-                height: root.side;
-                x: (parent.width - self.width) / 2;
-                entry: MusicData.current;
-                radius: 12px;
-            }
+            SpotlightMotion {
+                identity: MusicData.current.title + "|" + MusicData.current.subtitle;
+                height: album-meta.preferred-height;
+                album-meta := VerticalLayout {
+                    spacing: 9px;
+                    AlbumArt {
+                        width: root.side;
+                        height: root.side;
+                        x: (parent.width - self.width) / 2;
+                        entry: MusicData.current;
+                        radius: 12px;
+                    }
 
-            Text {
-                text: MusicData.current.title;
-                color: Theme.ink;
-                font-size: 29px;
-                font-weight: Tokens.weight-bold;
-                horizontal-alignment: center;
-                overflow: elide;
-            }
+                    Text {
+                        text: MusicData.current.title;
+                        color: Theme.ink;
+                        font-size: 29px;
+                        font-weight: Tokens.weight-bold;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
 
-            Text {
-                text: MusicData.album == "" ? MusicData.current.subtitle :
-                    MusicData.current.subtitle == "" ? MusicData.album : MusicData.current.subtitle + " · " + MusicData.album;
-                color: Theme.muted-highlight;
-                font-size: Tokens.text-base;
-                horizontal-alignment: center;
-                overflow: elide;
+                    Text {
+                        text: MusicData.album == "" ? MusicData.current.subtitle :
+                            MusicData.current.subtitle == "" ? MusicData.album : MusicData.current.subtitle + " · " + MusicData.album;
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-base;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
             }
 
             ProgressBar {

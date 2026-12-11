@@ -17,6 +17,7 @@ export struct Poster {
     progress: float,
     progress-text: string,
     library: bool,
+    status-label: string,
 }
 
 export struct Slide {
@@ -80,6 +81,10 @@ export struct TitleHeader {
     id: int,
     title: string,
     alt-title: string,
+    status: string,
+    studio: string,
+    rankings: [string],
+    trailer-url: string,
     kind: string,
     format-line: string,
     score: int,
@@ -94,14 +99,23 @@ export struct TitleHeader {
     total-text: string,
     watched: bool,
     playable: bool,
+    in-library: bool,
     play-label: string,
     next-line: string,
     seasons: [string],
 }
 
+export struct TitlePersonRow {
+    name: string,
+    detail: string,
+    portrait: image,
+    portrait-url: string,
+}
+
 export struct EpisodeRow {
     key: int,
     number: int,
+    label: string,
     title: string,
     summary: string,
     file: string,

@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { NavItem } from "../data.slint";
-import { NavigationEdge, ShellLayout } from "../settings-data.slint";
+import { NavigationEdge, NavigationLook, ShellLayout } from "../settings-data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
@@ -18,6 +18,8 @@ component RailItem inherits Rectangle {
 
     property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
     property <bool> lit: root.current || root.focused || touch.has-hover;
+    property <NavigationLook> look: ShellLayout.navigation-look;
+    property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
 
     accessible-role: button;
     accessible-label: root.item.label;
@@ -26,15 +28,21 @@ component RailItem inherits Rectangle {
 
     width: Tokens.rail-item-width;
     height: Tokens.rail-item-height;
-    border-radius: Tokens.rail-item-radius;
-    background: root.current || root.focused ? Theme.subtle-highlight : touch.has-hover ? Theme.subtle : transparent;
+    border-radius: root.look == NavigationLook.floating ? self.height / 2 : Tokens.rail-item-radius;
+    background: root.look == NavigationLook.classic
+        ? (root.current || root.focused ? Theme.subtle-highlight : touch.has-hover ? Theme.subtle : transparent)
+        : (root.current ? Theme.brand-500.with-alpha(0.22) : root.focused || touch.has-hover ? Theme.subtle : transparent);
+    border-width: root.look == NavigationLook.floating && root.focused ? 1px : 0px;
+    border-color: Theme.ring;
 
     animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
 
     Icon {
         x: (min(root.width, Tokens.rail-item-width) - self.width) / 2;
         source: root.item.icon;
-        tint: root.current ? Theme.ink : root.lit ? Theme.foreground : Theme.muted-highlight;
+        tint: root.current
+            ? (root.look == NavigationLook.classic ? Theme.ink : Theme.brand-text)
+            : root.lit ? Theme.foreground : Theme.muted-highlight;
         animate tint { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
     }
 
@@ -163,18 +171,63 @@ export component Rail inherits Rectangle {
         return root.hidden-at(items, 0, count) + root.hidden-at(items, 1, count) + root.hidden-at(items, 2, count) + root.hidden-at(items, 3, count) + root.hidden-at(items, 4, count) + root.hidden-at(items, 5, count) + root.hidden-at(items, 6, count) + root.hidden-at(items, 7, count) + root.hidden-at(items, 8, count) + root.hidden-at(items, 9, count) + root.hidden-at(items, 10, count) + root.hidden-at(items, 11, count);
     }
 
-    property <length> margin: root.horizontal ? 16px : 12px;
-    property <length> item-step: root.horizontal ? clamp((root.width - 126px - root.inset-leading) / max(1, root.top-count + root.bottom-count), 28px, 52px) : clamp((root.height - 112px - root.inset-top) / max(1, root.top-count + root.bottom-count), 27px, 44px);
+    property <NavigationLook> look: ShellLayout.navigation-look;
+    property <bool> horizontal-dock: root.horizontal && root.look == NavigationLook.floating;
+    property <length> dock-gutter: 12px;
+    property <length> dock-cap-padding: 16px;
+    property <length> margin: root.horizontal ? (root.horizontal-dock ? root.dock-gutter + root.dock-cap-padding : 16px)
+        : root.look == NavigationLook.floating ? 18px : 12px;
+    property <length> horizontal-chrome: root.horizontal-dock
+        ? 2 * root.margin + Tokens.rail-logo-size + Tokens.button-sm + 30px : 126px;
+    property <length> item-step: root.horizontal ? clamp((root.width - root.horizontal-chrome - root.inset-leading) / max(1, root.top-count + root.bottom-count), 28px, 52px) : clamp((root.height - 112px - root.inset-top) / max(1, root.top-count + root.bottom-count), 27px, 44px);
     property <length> item-width: root.horizontal ? min(Tokens.rail-item-width, root.item-step - 4px) : max(Tokens.rail-item-width, root.width - Tokens.rail-width + Tokens.rail-item-width);
     property <length> item-height: root.horizontal ? Tokens.rail-item-height : min(Tokens.rail-item-height, root.item-step - 3px);
     property <length> start: root.margin + (root.horizontal ? root.inset-leading : root.inset-top) + Tokens.rail-logo-size + 10px;
     property <length> end: (root.horizontal ? root.width : root.height) - root.margin - Tokens.button-sm - 10px;
 
-    background: root.reveal > 0 || ShellLayout.opaque-navigation ? Theme.paper : Theme.background;
+    // Only the base and preset materials fade. Navigation items, chips,
+    // keyboard focus, logo and avatar remain completely independent.
+    property <float> blending: ShellLayout.navigation-blend;
+    property <color> base-material: root.look == NavigationLook.classic
+        ? (root.reveal > 0 || ShellLayout.opaque-navigation ? Theme.paper : Theme.background)
+        : ShellLayout.opaque-navigation || root.expanded ? Theme.paper : Theme.background;
+    // Floating navigation shares the page backdrop; it never sits on a
+    // separate opaque strip. The side treatment is a scrim, not a framed pill.
+    property <bool> solid: ShellLayout.opaque-navigation;
+    property <float> floating-strength: 1 - root.blending;
+    property <color> side-tint: Theme.background.with-alpha(0.38 * root.floating-strength);
+    background: root.look == NavigationLook.floating ? transparent
+        : root.blending > 0 ? root.base-material.with-alpha(1 - root.blending) : root.base-material;
+    backdrop-blur: root.look == NavigationLook.classic ? ShellLayout.navigation-blur-radius : 0px;
     drop-shadow-blur: ShellLayout.pinned-navigation ? 0px : root.reveal * 32px;
     drop-shadow-color: #00000099;
 
     animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+
+    if root.look == NavigationLook.floating && !root.horizontal && !root.solid: Rectangle {
+        background: root.edge == NavigationEdge.left
+            ? @linear-gradient(90deg, root.side-tint 0%, root.side-tint 48%, transparent 100%)
+            : @linear-gradient(90deg, transparent 0%, root.side-tint 52%, root.side-tint 100%);
+        backdrop-blur: ShellLayout.navigation-blur-radius;
+    }
+
+    if root.look == NavigationLook.floating && (root.horizontal-dock || root.solid): Rectangle {
+        x: root.horizontal-dock ? root.dock-gutter + root.inset-leading
+            : root.edge == NavigationEdge.right ? -4px : 8px;
+        y: root.horizontal-dock ? 5px : 8px + root.inset-top;
+        width: max(0px, root.horizontal-dock ? root.width - self.x - root.dock-gutter : root.width - 4px);
+        height: max(0px, root.height - self.y - (root.horizontal-dock ? 5px : 8px));
+        border-radius: root.horizontal-dock ? self.height / 2 : 23px;
+        border-width: 1px;
+        border-color: root.solid
+            ? (root.horizontal-dock ? Theme.ink.with-alpha(0.13) : Theme.border)
+            : Theme.ink.with-alpha(0.09 * root.floating-strength);
+        background: Theme.paper-lighter.with-alpha(root.solid ? 1 : 0.45 * root.floating-strength);
+        backdrop-blur: ShellLayout.navigation-blur-radius;
+        drop-shadow-blur: root.horizontal-dock ? 8px : 12px;
+        drop-shadow-offset-y: root.horizontal-dock ? 2px : 3px;
+        drop-shadow-color: #000000.with-alpha(0.19 * root.floating-strength);
+    }
 
     Timer {
         interval: ShellLayout.reduced-motion ? 1ms : 160ms;
@@ -248,7 +301,7 @@ export component Rail inherits Rectangle {
     }
     }
 
-    Rectangle {
+    if root.look == NavigationLook.classic: Rectangle {
         x: root.edge == NavigationEdge.left ? parent.width - 1px : 0px;
         y: root.edge == NavigationEdge.top ? parent.height - 1px : 0px;
         width: root.horizontal ? parent.width : 1px;

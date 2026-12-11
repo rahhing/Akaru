@@ -62,6 +62,12 @@ pub enum ExtensionError {
     Bundled(#[from] akaru_market::IndexError),
     #[error("the repository does not contain a valid marketplace document")]
     Document(#[from] akaru_market::DocumentError),
+    #[error(
+        "a marketplace pointer must link to a public HTTPS URL with no credentials, query, or fragment"
+    )]
+    PointerUrl,
+    #[error("a marketplace pointer must link directly to a Seanime marketplace list")]
+    PointerTarget,
     #[error("this signed repository needs its minisign public key")]
     MissingKey,
     #[error("the repository is signed with an unsupported or invalid signature")]

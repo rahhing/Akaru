@@ -11,9 +11,10 @@ pub use selections::{
     PersonName, Recommendation, RecommendationConnection, RelatedMedia, RelationConnection,
     ReleaseDate, ScoreDistribution, ScoreFormat, Staff, StaffConnection, StaffCredit, StaffImage,
     StaffName, Stats, StatusDistribution, StreamingEpisode, Studio, StudioConnection,
-    StudioDetails, StudioEdge, Trailer, TypeOptions, UserAvatar, UserFormatStatistic,
-    UserGenreStatistic, UserReleaseYearStatistic, UserScoreStatistic, UserStartYearStatistic,
-    UserStatistics, UserStats, UserStatusStatistic, UserStudioStatistic, Viewer,
+    StudioDetails, StudioEdge, TitleRankType, Trailer, TypeOptions, UserAvatar,
+    UserFormatStatistic, UserGenreStatistic, UserReleaseYearStatistic, UserScoreStatistic,
+    UserStartYearStatistic, UserStatistics, UserStats, UserStatusStatistic, UserStudioStatistic,
+    Viewer,
 };
 pub(crate) use selections::{
     AiringQuery, AiringSort, AiringVariables, BaseById, BrowseQuery, BrowseVariables,
@@ -472,12 +473,52 @@ mod selections {
         pub stats: Option<Stats>,
     }
 
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, cynic::Enum)]
+    #[cynic(graphql_type = "MediaRankType")]
+    pub enum TitleRankType {
+        Rated,
+        Popular,
+    }
+
+    #[derive(Clone, Debug, cynic::QueryFragment)]
+    #[cynic(graphql_type = "MediaRank")]
+    pub struct TitleRank {
+        pub rank: i32,
+        #[cynic(rename = "type")]
+        pub kind: TitleRankType,
+        pub all_time: Option<bool>,
+        pub year: Option<i32>,
+    }
+
+    #[derive(Clone, Debug, cynic::QueryFragment)]
+    #[cynic(graphql_type = "Character")]
+    pub struct TitleCharacter {
+        pub id: i32,
+        pub name: Option<PersonName>,
+        pub image: Option<PersonImage>,
+        pub age: Option<String>,
+    }
+
+    #[derive(Clone, Debug, cynic::QueryFragment)]
+    #[cynic(graphql_type = "CharacterEdge")]
+    pub struct TitleCastMember {
+        pub node: Option<TitleCharacter>,
+        pub role: Option<CharacterRole>,
+    }
+
+    #[derive(Clone, Debug, cynic::QueryFragment)]
+    #[cynic(graphql_type = "CharacterConnection")]
+    pub struct TitleCast {
+        #[cynic(flatten)]
+        pub edges: Vec<TitleCastMember>,
+    }
+
     #[derive(Clone, Debug, cynic::QueryFragment)]
     #[cynic(graphql_type = "Media")]
     pub struct MediaTitleInfo {
         id: i32,
-        title: Option<MediaTitle>,
-        format: Option<MediaFormat>,
+        pub title: Option<MediaTitle>,
+        pub format: Option<MediaFormat>,
         cover_image: Option<CoverImage>,
         banner_image: Option<String>,
         episodes: Option<i32>,
@@ -486,12 +527,20 @@ mod selections {
         #[cynic(flatten)]
         genres: Vec<String>,
         season_year: Option<i32>,
-        start_date: Option<ReleaseDate>,
+        pub start_date: Option<ReleaseDate>,
+        pub season: Option<MediaSeason>,
         weighted_score: Option<i32>,
-        is_adult: Option<bool>,
+        pub is_adult: Option<bool>,
         description: Option<String>,
         #[cynic(flatten)]
         synonyms: Vec<String>,
+        #[arguments(isMain: true)]
+        pub studios: Option<StudioConnection>,
+        pub trailer: Option<Trailer>,
+        #[cynic(flatten)]
+        pub rankings: Vec<TitleRank>,
+        #[arguments(page: 1, perPage: 10, sort: [ROLE, RELEVANCE])]
+        pub characters: Option<TitleCast>,
     }
 
     impl MediaTitleInfo {
@@ -512,7 +561,7 @@ mod selections {
                 chapters: self.chapters,
                 volumes: self.volumes,
                 genres: self.genres,
-                season: None,
+                season: self.season,
                 season_year: self.season_year,
                 start_date: self.start_date,
                 weighted_score: self.weighted_score,
@@ -601,6 +650,7 @@ mod selections {
     pub struct ListCardMedia {
         pub id: i32,
         pub cover_image: Option<CoverImage>,
+        pub banner_image: Option<String>,
         pub format: Option<MediaFormat>,
         #[arguments(version: 2)]
         pub status: Option<MediaStatus>,
@@ -642,19 +692,36 @@ mod selections {
         pub page: i32,
         pub per_page: i32,
         pub kind: MediaKind,
+        // Omitted filters and explicitly null variables are not equivalent in AniList.
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub search: Option<String>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub season: Option<MediaSeason>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub year: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub start_date_like: Option<String>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub formats: Option<Vec<MediaFormat>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub statuses: Option<Vec<MediaStatus>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub genres: Option<Vec<String>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub excluded_genres: Option<Vec<String>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub tags: Option<Vec<String>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub excluded_tags: Option<Vec<String>>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub minimum_tag_rank: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
+        pub minimum_score_exclusive: Option<i32>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub is_adult: Option<bool>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub on_list: Option<bool>,
+        #[cynic(skip_serializing_if = "Option::is_none")]
         pub sort: Option<Vec<MediaSort>>,
     }
 
@@ -665,7 +732,7 @@ mod selections {
         #[arguments(type: $kind, search: $search, season: $season, seasonYear: $year,
             startDate_like: $start_date_like, format_in: $formats, status_in: $statuses, genre_in: $genres,
             genre_not_in: $excluded_genres, tag_in: $tags, tag_not_in: $excluded_tags,
-            minimumTagRank: $minimum_tag_rank, isAdult: $is_adult, onList: $on_list, sort: $sort)]
+            minimumTagRank: $minimum_tag_rank, weightedScore_greater: $minimum_score_exclusive, isAdult: $is_adult, onList: $on_list, sort: $sort)]
         #[cynic(flatten)]
         pub media: Vec<MediaSummary>,
     }

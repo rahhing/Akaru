@@ -3,7 +3,7 @@ use std::path::Path;
 use akaru_app::{
     App, ProfileSettings,
     extensions::InstalledPalette,
-    settings::{MotionPreference, NavigationPosition, Rgb, ThemePreset, ThemeScheme},
+    settings::{CardSize, MotionPreference, NavigationPosition, NavigationStyle, Rgb, ThemePreset, ThemeScheme},
 };
 use akaru_theme::{
     PRESETS, Rgb as ColorValue, Rgba, Scheme, Shade, Theme as Palette, ThemeInput, preset,
@@ -11,9 +11,21 @@ use akaru_theme::{
 use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
 
 use crate::{
-    AccentOption, AppWindow, AppearancePreview, NavigationEdge, SettingsData, ShellLayout, Theme,
+    AccentOption, AppWindow, AppearancePreview, NavigationEdge, NavigationLook, NavigationStyleOption, SettingsData, ShellLayout, Theme,
     ThemeGroup, ThemeOption,
 };
+
+pub const NAVIGATION_STYLES: [(NavigationStyle, &str, &str); 2] = [
+    (NavigationStyle::Classic, "Classic", "The original Akaru navigation."),
+    (NavigationStyle::Floating, "Floating Dock", "A borderless sidebar, or a slim dock along the top or bottom."),
+];
+
+pub fn navigation_look(style: NavigationStyle) -> NavigationLook {
+    match style {
+        NavigationStyle::Classic => NavigationLook::Classic,
+        NavigationStyle::Floating => NavigationLook::Floating,
+    }
+}
 
 const ACCENTS: [(&str, u32); 7] = [
     ("Iris", 0x6152df),
@@ -256,6 +268,14 @@ pub fn apply_palette(ui: &AppWindow, palette: &Palette) {
     }
 }
 
+fn card_scale(size: CardSize) -> f32 {
+    match size {
+        CardSize::Compact => 0.8,
+        CardSize::Default => 1.0,
+        CardSize::Large => 1.25,
+    }
+}
+
 pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[InstalledPalette]) {
     let layout = ui.global::<ShellLayout>();
     let interface = &settings.interface;
@@ -264,6 +284,21 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
 
     apply_palette(ui, &palette);
     layout.set_edge(edge(settings.appearance.navigation_position));
+    layout.set_navigation_look(navigation_look(settings.appearance.navigation_style));
+    layout.set_navigation_transparency(f32::from(settings.appearance.navigation_transparency));
+    layout.set_navigation_blur(settings.appearance.navigation_blur);
+    data.set_navigation_styles(ModelRc::new(VecModel::from(
+        NAVIGATION_STYLES
+            .into_iter()
+            .map(|(style, label, detail)| NavigationStyleOption {
+                look: navigation_look(style),
+                label: label.into(),
+                detail: detail.into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    layout.set_continue_card_scale(card_scale(settings.appearance.continue_watching_card_size));
+    layout.set_media_card_scale(card_scale(settings.appearance.media_card_size));
     layout.set_hide_top_menu(interface.navigation.hides_top_navbar(false));
     layout.set_opaque_navigation(interface.navigation.disable_sidebar_transparency);
     layout.set_expand_navigation(interface.navigation.expand_sidebar_on_hover);

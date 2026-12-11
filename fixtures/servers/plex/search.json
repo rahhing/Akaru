@@ -1,0 +1,5 @@
+[
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"method":"GET","path":"/library/search","query":{"query":"Sample & Co","searchTypes":"movies,tv","limit":"3","includeExternalMedia":"0","includeCollections":"0"},"response":{"MediaContainer":{"SearchResult":[{"Metadata":{"ratingKey":"42","title":"Sample & Co","thumb":"/library/metadata/42/thumb","type":"movie"}},{"Metadata":{"ratingKey":"7","title":"Sample & Co Returns","type":"show"}},{"Metadata":{"ratingKey":"42","title":"Duplicate","type":"movie"}}]}}},
+  {"method":"GET","path":"/library/search","query":{"query":"Sample & Co","searchTypes":"movies","limit":"3","includeExternalMedia":"0","includeCollections":"0"},"response":{"MediaContainer":{"SearchResult":[{"Metadata":{"ratingKey":"42","title":"Sample & Co","type":"movie"}},{"Metadata":{"ratingKey":"7","title":"Sample & Co Returns","type":"show"}}]}}}
+]

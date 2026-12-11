@@ -6,9 +6,11 @@ use std::{
 };
 
 use akaru_app::{
-    HomeView, LocalLibraryError, QueueItem, RailKind, TitleKey, TodayLayout, TodayRow,
+    HomeLibrary, HomePageLayout, HomeSection, HomeView, LocalLibraryError, QueueItem, RailKind,
+    ServerLibraryQuery, TitleKey, TodayRow,
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
+use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use super::{Context, Controller, Saved, backdrop::Backdrop};
@@ -23,7 +25,9 @@ use crate::{
 
 struct Rail {
     row: RowId,
-    kind: RailKind,
+    kind: Option<RailKind>,
+    library: Option<HomeLibrary>,
+    empty: RefCell<String>,
     title: String,
     model: Rc<DiffModel<Poster>>,
     wide: Rc<DiffModel<Episode>>,
@@ -31,7 +35,7 @@ struct Rail {
 
 impl Rail {
     fn is_wide(&self) -> bool {
-        self.kind == RailKind::OnDeck
+        self.kind == Some(RailKind::OnDeck)
     }
 
     fn len(&self) -> usize {
@@ -69,7 +73,7 @@ pub struct HomeController {
     continue_row: RowId,
     aired_row: RowId,
     resume: Rc<DiffModel<Episode>>,
-    layout: RefCell<TodayLayout>,
+    layout: RefCell<HomePageLayout>,
     panel_busy: Cell<bool>,
     panel_keys: RefCell<Vec<QueueItem>>,
     playlist: RefCell<Option<TitleKey>>,
@@ -77,6 +81,7 @@ pub struct HomeController {
     aired: Rc<DiffModel<Episode>>,
     backdrop: Rc<Backdrop>,
     pending_scroll: Cell<Option<f32>>,
+    libraries_task: RefCell<Option<tokio::task::AbortHandle>>,
     bindings: RefCell<Vec<Box<dyn Any>>>,
     no_sources: bool,
 }
@@ -84,6 +89,7 @@ pub struct HomeController {
 impl HomeController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow, view: HomeView) -> Rc<Self> {
         let ids = ui.global::<Ids>();
+        let layout = ctx.app.home_page_layout().unwrap_or_default();
         let series: HashMap<TitleKey, String> = view
             .trending
             .view()
@@ -129,7 +135,7 @@ impl HomeController {
             continue_row: focus::row(ids.get_home_continue_row()),
             aired_row: focus::row(ids.get_home_aired_row()),
             resume: observed(me),
-            layout: RefCell::new(ctx.app.today_layout().unwrap_or_default()),
+            layout: RefCell::new(layout.clone()),
             panel_busy: Cell::new(false),
             panel_keys: RefCell::new(Vec::new()),
             playlist: RefCell::new(None),
@@ -137,11 +143,36 @@ impl HomeController {
                 .iter()
                 .map(|(row, kind, title, _)| Rail {
                     row: *row,
-                    kind: *kind,
+                    kind: Some(*kind),
+                    library: None,
+                    empty: RefCell::new(String::new()),
                     title: title.clone(),
                     model: observed(me),
                     wide: observed(me),
                 })
+                .chain(
+                    layout
+                        .items()
+                        .iter()
+                        .filter_map(|item| {
+                            let HomeSection::Library { source, name } = &item.section else {
+                                return None;
+                            };
+                            Some((source, name))
+                        })
+                        .enumerate()
+                        .map(|(index, (source, name))| Rail {
+                            row: focus::row(
+                                first_rail + i32::try_from(rails.len() + index).unwrap_or_default(),
+                            ),
+                            kind: None,
+                            library: Some(source.clone()),
+                            title: name.clone(),
+                            empty: RefCell::new("Loading this library…".to_owned()),
+                            model: observed(me),
+                            wide: observed(me),
+                        }),
+                )
                 .collect(),
             aired: observed(me),
             backdrop: Backdrop::new(
@@ -156,8 +187,16 @@ impl HomeController {
                             .map_or_else(Vec::new, |home| home.backdrop_candidates())
                     }
                 },
+                {
+                    let me = me.clone();
+                    move |url| {
+                        me.upgrade()
+                            .map_or_else(crate::Slide::default, |home| home.spotlight_subject(url))
+                    }
+                },
             ),
             pending_scroll: Cell::new(None),
+            libraries_task: RefCell::new(None),
             bindings: RefCell::new(Vec::new()),
             no_sources,
         });
@@ -167,6 +206,7 @@ impl HomeController {
         controller.backdrop.connect(ui, banner_url);
         data.set_continue_watching(ModelRc::from(controller.resume.clone()));
         data.set_no_sources(no_sources);
+        data.set_managed_layout(true);
         data.set_panel(0);
         controller.display_layout(&data);
         data.set_aired(ModelRc::from(controller.aired.clone()));
@@ -214,6 +254,9 @@ impl HomeController {
 
         *controller.bindings.borrow_mut() = bindings;
         controller.connect(ui);
+        controller.load_libraries();
+        controller.display_layout(&data);
+        controller.backdrop.refresh();
 
         let content = controller.focus.borrow().content();
 
@@ -232,6 +275,14 @@ impl HomeController {
         data.on_open_title(move |id| {
             if let Some(controller) = weak.upgrade() {
                 controller.open_title(id);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_open_library(move |row| {
+            if let Some(controller) = weak.upgrade() {
+                controller.open_library(row);
             }
         });
 
@@ -256,14 +307,6 @@ impl HomeController {
         data.on_open_panel(move |panel| {
             if let Some(controller) = weak.upgrade() {
                 controller.open_panel(panel);
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_edit_layout(move |index, action| {
-            if let Some(controller) = weak.upgrade() {
-                controller.edit_layout(index, action);
             }
         });
 
@@ -297,6 +340,29 @@ impl HomeController {
         });
 
         wide.chain(posters).collect()
+    }
+
+    fn spotlight_subject(&self, url: &str) -> crate::Slide {
+        for rail in &self.rails {
+            if let Some(poster) = rail
+                .model
+                .rows()
+                .iter()
+                .find(|poster| poster.banner_url == url)
+            {
+                return super::backdrop::poster_subject(&self.ctx, poster);
+            }
+        }
+        for model in std::iter::once(&self.resume).chain(self.rails.iter().map(|rail| &rail.wide)) {
+            if let Some(episode) = model
+                .rows()
+                .iter()
+                .find(|episode| episode.backdrop_url == url)
+            {
+                return super::backdrop::episode_subject(&self.ctx, episode);
+            }
+        }
+        crate::Slide::default()
     }
 
     fn add_source(self: &Rc<Self>, kind: i32) {
@@ -340,76 +406,185 @@ impl HomeController {
         ));
     }
 
-    fn display_layout(&self, data: &HomeData<'_>) {
-        let layout = self.layout.borrow();
-        let mut rows = layout
-            .items()
-            .iter()
-            .filter(|item| item.visible)
-            .map(|item| match item.row {
-                TodayRow::ContinueWatching => HomeRail {
-                    kind: 1,
-                    row: i32::try_from(self.continue_row.0).unwrap_or_default(),
-                    title: item.row.label().into(),
-                    empty: "Start watching a title to pick up here.".into(),
-                    episodes: ModelRc::from(self.resume.clone()),
-                    ..Default::default()
-                },
-                TodayRow::AiringNext => HomeRail {
-                    kind: 2,
-                    title: item.row.label().into(),
-                    empty: "No upcoming episodes. AniList schedule data is unavailable.".into(),
-                    ..Default::default()
-                },
-                TodayRow::NextUp => self.server_rail(
-                    RailKind::OnDeck,
-                    item.row,
-                    "No next episodes from your servers.",
-                ),
-                TodayRow::RecentlyAdded => self.server_rail(
-                    RailKind::RecentlyAdded,
-                    item.row,
-                    "No recently added titles from your servers.",
-                ),
-            })
-            .collect::<Vec<_>>();
-
-        rows.extend(
-            self.rails
-                .iter()
-                .filter(|rail| !matches!(rail.kind, RailKind::OnDeck | RailKind::RecentlyAdded))
-                .map(|rail| self.poster_rail(rail, "")),
-        );
-
-        if self.no_sources {
-            rows.clear();
-        }
-
-        data.set_rails(ModelRc::new(VecModel::from(rows)));
-        data.set_layout_rows(menu_rows(layout.items().iter().map(|item| {
-            (
-                item.row.label(),
-                if item.visible { "Shown" } else { "Hidden" },
-            )
-        })));
+    fn rail_for(&self, section: &HomeSection) -> Option<&Rail> {
+        let kind = match section {
+            HomeSection::Today(TodayRow::NextUp) => RailKind::OnDeck,
+            HomeSection::Today(TodayRow::RecentlyAdded) => RailKind::RecentlyAdded,
+            HomeSection::Trending => RailKind::Trending,
+            HomeSection::NewThisSeason => RailKind::NewThisSeason,
+            HomeSection::Movies => RailKind::Movies,
+            HomeSection::Library { source, .. } => {
+                return self
+                    .rails
+                    .iter()
+                    .find(|rail| rail.library.as_ref() == Some(source));
+            }
+            _ => return None,
+        };
+        self.rails.iter().find(|rail| rail.kind == Some(kind))
     }
 
-    fn server_rail(&self, kind: RailKind, row: TodayRow, empty: &str) -> HomeRail {
-        self.rails
-            .iter()
-            .find(|rail| rail.kind == kind)
-            .map_or_else(
-                || HomeRail {
-                    title: row.label().into(),
-                    empty: empty.into(),
-                    ..Default::default()
-                },
-                |rail| self.poster_rail(rail, empty),
-            )
+    fn display_layout(&self, data: &HomeData<'_>) {
+        let layout = self.layout.borrow();
+        data.set_backdrop_enabled(layout.backdrop);
+        let rows =
+            layout
+                .items()
+                .iter()
+                .filter(|item| item.visible)
+                .filter_map(|item| {
+                    let section = &item.section;
+                    if self.no_sources
+                        && !matches!(
+                            section,
+                            HomeSection::Library { .. } | HomeSection::AiredRecently
+                        )
+                    {
+                        return None;
+                    }
+                    let title: SharedString = section.label().into();
+                    let missing = |empty: &str| HomeRail {
+                        title: title.clone(),
+                        empty: empty.into(),
+                        ..Default::default()
+                    };
+                    match section {
+                        HomeSection::Today(TodayRow::ContinueWatching) => Some(HomeRail {
+                            kind: 1,
+                            row: i32::try_from(self.continue_row.0).unwrap_or_default(),
+                            title,
+                            empty: "Start watching a title to pick up here.".into(),
+                            episodes: ModelRc::from(self.resume.clone()),
+                            ..Default::default()
+                        }),
+                        HomeSection::Today(TodayRow::AiringNext) => Some(HomeRail {
+                            kind: 2,
+                            ..missing("No upcoming episodes. AniList schedule data is unavailable.")
+                        }),
+                        HomeSection::AiredRecently => (!self.aired.is_empty()).then(|| HomeRail {
+                            kind: 1,
+                            row: i32::try_from(self.aired_row.0).unwrap_or_default(),
+                            title,
+                            episodes: ModelRc::from(self.aired.clone()),
+                            ..Default::default()
+                        }),
+                        HomeSection::Today(TodayRow::NextUp) => {
+                            let empty = "No next episodes from your servers.";
+                            Some(self.rail_for(section).map_or_else(
+                                || missing(empty),
+                                |rail| self.poster_rail(rail, empty),
+                            ))
+                        }
+                        HomeSection::Today(TodayRow::RecentlyAdded) => {
+                            let empty = "No recently added titles from your servers.";
+                            Some(self.rail_for(section).map_or_else(
+                                || missing(empty),
+                                |rail| self.poster_rail(rail, empty),
+                            ))
+                        }
+                        _ => self
+                            .rail_for(section)
+                            .map(|rail| self.poster_rail(rail, &rail.empty.borrow())),
+                    }
+                })
+                .collect::<Vec<_>>();
+
+        data.set_rails(ModelRc::new(VecModel::from(rows)));
+    }
+
+    fn load_libraries(self: &Rc<Self>) {
+        let mut remote = Vec::new();
+        for (index, rail) in self.rails.iter().enumerate() {
+            let Some(source) = &rail.library else {
+                continue;
+            };
+            if !self.layout.borrow().items().iter().any(|item| item.visible
+                && matches!(&item.section, HomeSection::Library { source: pinned, .. } if source == pinned))
+            {
+                continue;
+            }
+            match source {
+                HomeLibrary::Local(id) => {
+                    if let Some(shelf) = super::libraries::Shelf::find(id) {
+                        let library = self.ctx.app.library(akaru_app::LibraryQuery {
+                            page_size: Some(20),
+                            ..shelf.query()
+                        });
+                        self.bind_library(rail, library);
+                    } else {
+                        rail.empty
+                            .replace("This library is no longer available.".into());
+                    }
+                }
+                HomeLibrary::Server { server, library } => {
+                    if self.ctx.offline.get() {
+                        rail.empty
+                            .replace("Connect to your server to show this library.".into());
+                    } else {
+                        remote.push((index, server.clone(), library.clone()));
+                    }
+                }
+            }
+        }
+        if remote.is_empty() {
+            return;
+        }
+
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+        *self.libraries_task.borrow_mut() = Some(self.ctx.spawn(
+            async move {
+                stream::iter(remote)
+                    .map(|(index, server, library)| {
+                        let app = app.clone();
+                        async move {
+                            let query = ServerLibraryQuery {
+                                page_size: Some(20),
+                                ..Default::default()
+                            };
+                            let collection = app.server_library(server, library, query).await;
+                            (index, collection)
+                        }
+                    })
+                    .buffer_unordered(3)
+                    .collect::<Vec<_>>()
+                    .await
+            },
+            move |results| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+                for (index, collection) in results {
+                    let rail = &controller.rails[index];
+                    match collection {
+                        Ok(collection) => controller.bind_library(rail, collection),
+                        Err(_) => {
+                            rail.empty
+                                .replace("This library is unavailable right now.".into());
+                        }
+                    }
+                }
+                if let Some(ui) = controller.ctx.ui.upgrade() {
+                    controller.display_layout(&ui.global::<HomeData>());
+                    controller.rebuild();
+                }
+            },
+        ));
+    }
+
+    fn bind_library(&self, rail: &Rail, collection: akaru_app::CollectionView) {
+        let cards = self.ctx.cards.clone();
+        if let Ok(binding) = bind(&rail.model, collection.view(), move |card| {
+            cards.poster(&card, Fetch::Now)
+        }) {
+            self.bindings.borrow_mut().push(Box::new(binding));
+        }
+        rail.empty.replace("No titles in this library yet.".into());
     }
 
     fn poster_rail(&self, rail: &Rail, empty: &str) -> HomeRail {
         let rail_row = HomeRail {
+            kind: if rail.library.is_some() { 3 } else { 0 },
             row: i32::try_from(rail.row.0).unwrap_or_default(),
             title: rail.title.as_str().into(),
             empty: empty.into(),
@@ -430,53 +605,6 @@ impl HomeController {
         }
     }
 
-    fn edit_layout(self: &Rc<Self>, index: i32, action: i32) {
-        let Ok(index) = usize::try_from(index) else {
-            return;
-        };
-        let Some(profile) = self.ctx.app.active_profile() else {
-            return;
-        };
-
-        if !self.begin_panel_work() {
-            return;
-        }
-
-        let mut layout = self.layout.borrow().clone();
-
-        match action {
-            -1 => layout.move_row(index, index.saturating_sub(1)),
-            1 => layout.move_row(index, index.saturating_add(1)),
-            _ => layout.toggle(index),
-        }
-
-        let app = self.ctx.app.clone();
-        let persisted = layout.clone();
-        let weak = Rc::downgrade(self);
-
-        self.ctx.spawn(
-            async move { app.set_today_layout(profile.id, persisted).await },
-            move |result| {
-                let Some(controller) = weak.upgrade() else {
-                    return;
-                };
-
-                controller.end_panel_work();
-
-                match result {
-                    Ok(()) => {
-                        controller.layout.replace(layout);
-                        if let Some(ui) = controller.ctx.ui.upgrade() {
-                            controller.display_layout(&ui.global::<HomeData>());
-                            controller.rebuild();
-                        }
-                    }
-                    Err(error) => controller.ctx.toast(&error.to_string()),
-                }
-            },
-        );
-    }
-
     fn open_panel(self: &Rc<Self>, panel: i32) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
@@ -484,6 +612,10 @@ impl HomeController {
         let data = ui.global::<HomeData>();
 
         if self.panel_busy.get() {
+            return;
+        }
+        if panel == 1 {
+            self.ctx.open(Page::Settings(akaru_app::SettingsTab::Home));
             return;
         }
         if data.get_panel() == panel {
@@ -707,6 +839,23 @@ impl HomeController {
         self.panel_keys.replace(items);
     }
 
+    fn open_library(&self, row: i32) {
+        let row = focus::row(row);
+        let source = self
+            .rails
+            .iter()
+            .find(|rail| rail.row == row)
+            .and_then(|rail| rail.library.as_ref());
+        match source {
+            Some(HomeLibrary::Local(id)) => self.ctx.open(Page::library(id.as_str())),
+            Some(HomeLibrary::Server { server, library }) => self.ctx.open(Page::Library {
+                server: server.clone(),
+                library: library.clone(),
+            }),
+            None => {}
+        }
+    }
+
     fn open_title(&self, id: i32) {
         match self.ctx.cards.key(id) {
             Some(key) => self.ctx.open(Page::title(key)),
@@ -742,39 +891,29 @@ impl HomeController {
             .iter()
             .filter(|item| item.visible)
         {
-            if item.row == TodayRow::ContinueWatching {
-                rows.push(Row::new(
+            if self.no_sources
+                && !matches!(
+                    item.section,
+                    HomeSection::Library { .. } | HomeSection::AiredRecently
+                )
+            {
+                continue;
+            }
+
+            match item.section {
+                HomeSection::Today(TodayRow::ContinueWatching) => rows.push(Row::new(
                     self.continue_row,
                     Flow::Horizontal,
                     focus::indexed(self.resume.len()),
-                ));
+                )),
+                HomeSection::AiredRecently => rows.push(Row::new(
+                    self.aired_row,
+                    Flow::Horizontal,
+                    focus::indexed(self.aired.len()),
+                )),
+                _ => rows.extend(self.rail_for(&item.section).map(focus_row)),
             }
-
-            let kind = match item.row {
-                TodayRow::NextUp => RailKind::OnDeck,
-                TodayRow::RecentlyAdded => RailKind::RecentlyAdded,
-                _ => continue,
-            };
-
-            rows.extend(
-                self.rails
-                    .iter()
-                    .filter(|rail| rail.kind == kind)
-                    .map(focus_row),
-            );
         }
-
-        rows.extend(
-            self.rails
-                .iter()
-                .filter(|rail| !matches!(rail.kind, RailKind::OnDeck | RailKind::RecentlyAdded))
-                .map(focus_row),
-        );
-        rows.push(Row::new(
-            self.aired_row,
-            Flow::Horizontal,
-            focus::indexed(self.aired.len()),
-        ));
 
         let mut focus = self.focus.borrow_mut();
 
@@ -844,6 +983,9 @@ fn observed<T: Clone + 'static>(me: &Weak<HomeController>) -> Rc<DiffModel<T>> {
             .any(|change| !matches!(change, crate::diff_model::RowChange::Changed { .. }));
 
         if structural && let Some(controller) = weak.upgrade() {
+            if let Some(ui) = controller.ctx.ui.upgrade() {
+                controller.display_layout(&ui.global::<HomeData>());
+            }
             controller.rebuild();
         }
     });
@@ -867,6 +1009,12 @@ impl Controller for HomeController {
                 true
             }
             None => false,
+        }
+    }
+
+    fn leave(&self) {
+        if let Some(task) = self.libraries_task.borrow_mut().take() {
+            task.abort();
         }
     }
 

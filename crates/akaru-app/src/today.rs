@@ -1,9 +1,10 @@
 use akaru_store::{Record, StoreError, TableSpec};
 use serde::{Deserialize, Serialize};
 
-use crate::{App, ProfileError, ProfileId, settings::BingeSettings};
+use crate::{App, LibraryId, ProfileError, ProfileId, ServerId, settings::BingeSettings};
 
 const TODAY: TableSpec<&str, TodayLayout> = TableSpec::new("today_layout");
+const HOME_PAGE: TableSpec<&str, HomePageLayout> = TableSpec::new("home_page_layout");
 const PLAYBACK: TableSpec<&str, PlaybackPreferences> = TableSpec::new("playback_preferences");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -103,6 +104,134 @@ impl TodayLayout {
     }
 }
 
+/// A library's stable identity, independent of its display name.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub enum HomeLibrary {
+    Local(String),
+    Server {
+        server: ServerId,
+        library: LibraryId,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub enum HomeSection {
+    Today(TodayRow),
+    Trending,
+    NewThisSeason,
+    Movies,
+    AiredRecently,
+    Library { source: HomeLibrary, name: String },
+}
+
+impl HomeSection {
+    pub fn label(&self) -> &str {
+        match self {
+            Self::Today(row) => row.label(),
+            Self::Trending => "Trending",
+            Self::NewThisSeason => "New This Season",
+            Self::Movies => "Movies",
+            Self::AiredRecently => "Aired Recently",
+            Self::Library { name, .. } => name,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct HomeSectionItem {
+    pub section: HomeSection,
+    pub visible: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct HomePageLayout {
+    pub backdrop: bool,
+    items: Vec<HomeSectionItem>,
+}
+
+impl Record for HomePageLayout {}
+
+impl Default for HomePageLayout {
+    fn default() -> Self {
+        Self::from_today(TodayLayout::default())
+    }
+}
+
+impl HomePageLayout {
+    pub const MAX_PINNED_LIBRARIES: usize = 32;
+
+    fn from_today(today: TodayLayout) -> Self {
+        let items = today
+            .items()
+            .iter()
+            .map(|item| HomeSectionItem {
+                section: HomeSection::Today(item.row),
+                visible: item.visible,
+            })
+            .chain(
+                [
+                    HomeSection::Trending,
+                    HomeSection::NewThisSeason,
+                    HomeSection::Movies,
+                    HomeSection::AiredRecently,
+                ]
+                .into_iter()
+                .map(|section| HomeSectionItem {
+                    section,
+                    visible: true,
+                }),
+            )
+            .collect();
+        Self {
+            backdrop: true,
+            items,
+        }
+    }
+
+    pub fn items(&self) -> &[HomeSectionItem] {
+        &self.items
+    }
+
+    pub fn is_pinned(&self, source: &HomeLibrary) -> bool {
+        self.items.iter().any(|item| matches!(&item.section, HomeSection::Library { source: existing, .. } if existing == source))
+    }
+
+    pub fn pin_library(&mut self, source: HomeLibrary, name: String) -> bool {
+        if self.is_pinned(&source)
+            || self
+                .items
+                .iter()
+                .filter(|item| matches!(item.section, HomeSection::Library { .. }))
+                .count()
+                >= Self::MAX_PINNED_LIBRARIES
+        {
+            return false;
+        }
+        self.items.push(HomeSectionItem {
+            section: HomeSection::Library { source, name },
+            visible: true,
+        });
+        true
+    }
+
+    pub fn unpin_library(&mut self, source: &HomeLibrary) {
+        self.items.retain(|item| !matches!(&item.section, HomeSection::Library { source: existing, .. } if existing == source));
+    }
+
+    pub fn move_row(&mut self, from: usize, to: usize) {
+        if from < self.items.len() && to < self.items.len() && from != to {
+            let item = self.items.remove(from);
+            self.items.insert(to, item);
+        }
+    }
+
+    pub fn set_visible(&mut self, index: usize, visible: bool) {
+        if let Some(item) = self.items.get_mut(index) {
+            item.visible = visible;
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ProfilePreferenceError {
     #[error(transparent)]
@@ -126,6 +255,36 @@ impl App {
         layout: TodayLayout,
     ) -> Result<(), ProfilePreferenceError> {
         self.write_profile_preference(profile, TODAY, layout).await
+    }
+
+    pub fn home_page_layout(&self) -> Result<HomePageLayout, ProfilePreferenceError> {
+        let profile = self.active_profile().ok_or(ProfileError::NoActiveProfile)?;
+        let read = self.scope.store().read()?;
+        let saved = read
+            .open_if_exists(&HOME_PAGE)?
+            .map(|table| table.get(profile.id.as_str()))
+            .transpose()?
+            .flatten();
+
+        Ok(match saved {
+            Some(layout) => layout,
+            None => HomePageLayout::from_today(
+                read.open_if_exists(&TODAY)?
+                    .map(|table| table.get(profile.id.as_str()))
+                    .transpose()?
+                    .flatten()
+                    .unwrap_or_default(),
+            ),
+        })
+    }
+
+    pub async fn set_home_page_layout(
+        &self,
+        profile: ProfileId,
+        layout: HomePageLayout,
+    ) -> Result<(), ProfilePreferenceError> {
+        self.write_profile_preference(profile, HOME_PAGE, layout)
+            .await
     }
 
     pub fn playback_preferences(&self) -> Result<PlaybackPreferences, ProfilePreferenceError> {
@@ -259,5 +418,66 @@ mod tests {
         assert_eq!(layout.items()[0].row, TodayRow::RecentlyAdded);
         assert_eq!(layout.items()[1].row, TodayRow::ContinueWatching);
         assert!(!layout.items()[1].visible);
+    }
+    #[tokio::test]
+    async fn home_sections_migrate_legacy_order_and_keep_library_pins_per_profile() {
+        use crate::{HomeLibrary, HomePageLayout, HomeSection, LibraryId, ServerId};
+
+        let directory = tempfile::tempdir().unwrap();
+        let config = StartConfig {
+            database_path: directory.path().join("home.redb"),
+            synthetic_catalog: false,
+        };
+        let secrets = Arc::new(MemorySecretStore::default());
+        let app = App::start(config.clone(), secrets.clone()).await.unwrap();
+        let first = app.active_profile().unwrap();
+        let guest = app.create_profile("Guest".into(), None).await.unwrap();
+        let mut legacy = app.today_layout().unwrap();
+        legacy.move_row(2, 0);
+        legacy.toggle(1);
+        app.set_today_layout(first.id.clone(), legacy)
+            .await
+            .unwrap();
+
+        let mut layout = app.home_page_layout().unwrap();
+        assert_eq!(
+            layout.items()[0].section,
+            HomeSection::Today(TodayRow::RecentlyAdded)
+        );
+        assert_eq!(
+            layout.items()[1].section,
+            HomeSection::Today(TodayRow::ContinueWatching)
+        );
+        assert!(!layout.items()[1].visible);
+        assert!(layout.backdrop);
+
+        let library = HomeLibrary::Server {
+            server: ServerId::new("home-style-server"),
+            library: LibraryId::new("library-42"),
+        };
+        assert!(layout.pin_library(library.clone(), "Screening Room".into()));
+        assert!(!layout.pin_library(library.clone(), "Same library".into()));
+        layout.move_row(layout.items().len() - 1, 0);
+        layout.backdrop = false;
+        app.set_home_page_layout(first.id.clone(), layout.clone())
+            .await
+            .unwrap();
+
+        app.switch_profile(guest.id, None).await.unwrap();
+        assert_eq!(app.home_page_layout().unwrap(), HomePageLayout::default());
+        assert!(
+            app.set_home_page_layout(first.id.clone(), layout.clone())
+                .await
+                .is_err()
+        );
+        app.switch_profile(first.id, None).await.unwrap();
+        app.shutdown().await;
+        drop(app);
+
+        let app = App::start(config, secrets).await.unwrap();
+        assert_eq!(app.home_page_layout().unwrap(), layout);
+        assert!(layout.is_pinned(&library));
+        layout.unpin_library(&library);
+        assert!(!layout.is_pinned(&library));
     }
 }

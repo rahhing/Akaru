@@ -594,3 +594,25 @@ sha256 = "{hash}"
 
     assert!(profile.store.secrets.get(&secret).unwrap().is_none());
 }
+
+#[tokio::test]
+async fn marketplace_pointer_cannot_replace_a_signed_index() {
+    let fixture = RepositoryServer::new();
+    let signing = KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap();
+    let (_app, profile) = profile().await;
+    fixture.set(
+        "/repository.json",
+        br#"{"akaruMarketplacePointer":1,"name":"Marketplace","source":"https://example.org/list.json"}"#,
+        None,
+    );
+
+    assert!(matches!(
+        profile
+            .add_repository(&fixture.url("/repository.json"), Some(key(&signing)))
+            .await,
+        Err(ExtensionError::Signature(
+            akaru_market::SignatureError::Untrusted
+        ))
+    ));
+    assert_eq!(fixture.requests.lock().len(), 1);
+}

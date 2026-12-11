@@ -1,8 +1,14 @@
-use std::{cell::RefCell, collections::HashMap, num::NonZeroUsize, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    num::NonZeroUsize,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use akaru_app::{
-    HistoryChartKind, HistoryPoint, HistoryProvider, LibraryInventory, LibraryQuery, ServerLibrary,
-    ServerLibraryKind, ServerLibraryQuery, TitleKind,
+    Card, HistoryChartKind, HistoryPoint, HistoryProvider, LibraryId, LibraryInventory,
+    LibraryQuery, ProfileId, ServerId, ServerLibrary, ServerLibraryKind, TitleKind,
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
 use futures_util::{StreamExt, stream};
@@ -24,6 +30,135 @@ pub struct Shelf {
 }
 
 const LOCAL_SOURCE: &str = "On this device";
+const COVER_TTL: Duration = Duration::from_secs(600);
+const EMPTY_COVER_TTL: Duration = Duration::from_secs(45);
+const COVER_CACHE_LIMIT: usize = 128;
+type CoverKey = (Option<ProfileId>, ServerId, LibraryId);
+
+struct CoverSample {
+    cards: Vec<Card>,
+    total: Option<usize>,
+    sampled: Instant,
+}
+
+#[derive(Default)]
+pub(crate) struct LibraryCoverCache {
+    samples: HashMap<CoverKey, CoverSample>,
+    previous: HashMap<CoverKey, String>,
+}
+
+impl LibraryCoverCache {
+    fn sample(&self, key: &CoverKey) -> Option<&CoverSample> {
+        self.samples.get(key).filter(|sample| {
+            let ttl = if sample.cards.len() > 1 {
+                COVER_TTL
+            } else {
+                EMPTY_COVER_TTL
+            };
+            sample.sampled.elapsed() < ttl
+        })
+    }
+
+    fn insert(&mut self, key: CoverKey, cards: Vec<Card>, total: Option<usize>) {
+        if self.samples.len() >= COVER_CACHE_LIMIT
+            && let Some(oldest) = self
+                .samples
+                .iter()
+                .min_by_key(|(_, entry)| entry.sampled)
+                .map(|(key, _)| key.clone())
+        {
+            self.samples.remove(&oldest);
+            self.previous.remove(&oldest);
+        }
+        self.samples.insert(
+            key,
+            CoverSample {
+                cards,
+                total,
+                sampled: Instant::now(),
+            },
+        );
+    }
+}
+
+fn entropy() -> u64 {
+    uuid::Uuid::new_v4().as_u128() as u64
+}
+
+// Prefer fresh artwork, with a bias for landscapes; a library with only one
+// usable image can always reuse it.
+fn choose_artwork(
+    choices: &[(String, bool)],
+    previous: Option<&str>,
+    seed: u64,
+) -> Option<(String, bool)> {
+    let pick = |wide_only: bool, new_only: bool| {
+        let eligible = choices.iter().filter(|(url, wide)| {
+            !url.is_empty()
+                && (!wide_only || *wide)
+                && (!new_only || previous != Some(url.as_str()))
+        });
+        let count = eligible.clone().count();
+        (count > 0).then(|| {
+            eligible
+                .clone()
+                .nth((seed as usize) % count)
+                .unwrap()
+                .clone()
+        })
+    };
+    pick(true, true)
+        .or_else(|| pick(false, true))
+        .or_else(|| pick(false, false))
+}
+
+#[cfg(test)]
+#[test]
+fn library_cover_prefers_landscapes_without_repeating_the_previous_pick() {
+    let titles = vec![
+        ("poster".to_owned(), false),
+        ("landscape-one".to_owned(), true),
+        ("".to_owned(), true),
+        ("landscape-two".to_owned(), true),
+    ];
+    assert_eq!(
+        choose_artwork(&titles, None, 0),
+        Some(("landscape-one".to_owned(), true))
+    );
+    assert_eq!(
+        choose_artwork(&titles, None, 1),
+        Some(("landscape-two".to_owned(), true))
+    );
+    assert_eq!(
+        choose_artwork(&titles, Some("landscape-one"), 0),
+        Some(("landscape-two".to_owned(), true))
+    );
+    assert_eq!(
+        choose_artwork(&titles[..2], Some("landscape-one"), 0),
+        Some(("poster".to_owned(), false))
+    );
+    assert_eq!(
+        choose_artwork(&titles[1..2], Some("landscape-one"), 0),
+        Some(("landscape-one".to_owned(), true))
+    );
+    assert_eq!(choose_artwork(&titles[2..3], None, 0), None);
+}
+
+fn tile_cover(ctx: &Context, key: &CoverKey, titles: &[Card]) -> (Image, String) {
+    let choices = titles
+        .iter()
+        .map(|card| ctx.cards.library_tile_artwork(card))
+        .collect::<Vec<_>>();
+    let mut cache = ctx.library_covers.borrow_mut();
+    let previous = cache.previous.get(key).map(String::as_str);
+    if let Some((url, wide)) = choose_artwork(&choices, previous, entropy()) {
+        cache.previous.insert(key.clone(), url.clone());
+        let kind = if wide { Kind::Banner } else { Kind::Cover };
+        (ctx.cards.artwork.image(&url, kind), url)
+    } else {
+        (Image::default(), String::new())
+    }
+}
 
 pub const SHELVES: [Shelf; 4] = [
     Shelf {
@@ -85,6 +220,7 @@ pub struct LibrariesController {
 impl LibrariesController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow, remote: Option<Vec<ServerLibrary>>) -> Rc<Self> {
         let ids = ui.global::<Ids>();
+        let profile = ctx.app.active_profile().map(|profile| profile.id);
         let mut banner_url = String::new();
 
         let mut heading = LOCAL_SOURCE.to_owned();
@@ -143,16 +279,15 @@ impl LibrariesController {
                 .iter()
                 .enumerate()
                 .map(|(index, shelf)| {
-                    let collection = ctx.app.library(LibraryQuery {
-                        page_size: Some(1),
-                        ..shelf.query()
-                    });
-                    let artwork_url = collection
-                        .view()
-                        .snapshot()
-                        .front()
-                        .map(|card| ctx.cards.banner(card))
-                        .unwrap_or_default();
+                    let (candidates, count) = ctx
+                        .app
+                        .local_library_cover_candidates(&shelf.query(), entropy());
+                    let cover_key = (
+                        profile.clone(),
+                        ServerId::new(crate::navigation::SYNTHETIC_SERVER),
+                        LibraryId::new(shelf.id),
+                    );
+                    let (artwork, artwork_url) = tile_cover(ctx, &cover_key, &candidates);
 
                     if banner_url.is_empty() {
                         banner_url = artwork_url.clone();
@@ -161,9 +296,9 @@ impl LibrariesController {
                     let tile = LibraryTile {
                         key: i32::try_from(index).unwrap_or_default(),
                         name: shelf.name.into(),
-                        detail: count_text(collection.total_count().unwrap_or_default()).into(),
+                        detail: count_text(count).into(),
                         source: LOCAL_SOURCE.into(),
-                        artwork: ctx.cards.artwork.image(&artwork_url, Kind::Banner),
+                        artwork,
                         artwork_url: artwork_url.into(),
                     };
 
@@ -196,6 +331,26 @@ impl LibrariesController {
                                 .map(|tile| tile.artwork_url.to_string())
                                 .collect()
                         })
+                    }
+                },
+                {
+                    let weak = weak.clone();
+                    move |url| {
+                        weak.upgrade()
+                            .and_then(|this| {
+                                this.tiles
+                                    .iter()
+                                    .find(|tile| tile.artwork_url == url)
+                                    .map(|tile| crate::Slide {
+                                        id: tile.key,
+                                        title: tile.name,
+                                        cover: tile.artwork,
+                                        episodes: tile.detail,
+                                        synopsis: tile.source,
+                                        ..Default::default()
+                                    })
+                            })
+                            .unwrap_or_default()
                     }
                 },
             ),
@@ -247,70 +402,96 @@ impl LibrariesController {
     }
 
     fn load_previews(self: &Rc<Self>) {
-        let pages = self.destinations.clone();
+        let profile = self.ctx.app.active_profile().map(|profile| profile.id);
+        let mut missing = Vec::new();
+        for (index, page) in self.destinations.iter().enumerate() {
+            let Page::Library { server, library } = page else {
+                continue;
+            };
+            if server.as_str() == crate::navigation::SYNTHETIC_SERVER {
+                continue;
+            }
+            let key = (profile.clone(), server.clone(), library.clone());
+            let cached = self
+                .ctx
+                .library_covers
+                .borrow()
+                .sample(&key)
+                .map(|sample| (sample.cards.clone(), sample.total));
+            if let Some((cards, total)) = cached {
+                self.set_tile_cover(index, &key, &cards, total);
+            } else {
+                missing.push((index, key));
+            }
+        }
+        self.backdrop.refresh();
+        if missing.is_empty() {
+            return;
+        }
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
 
-        let task =
-            self.ctx.spawn(
-                async move {
-                    stream::iter(pages.into_iter().enumerate().filter_map(
-                        |(index, page)| match page {
-                            Page::Library { server, library }
-                                if server.as_str() != crate::navigation::SYNTHETIC_SERVER =>
-                            {
-                                Some((index, server, library))
-                            }
-                            _ => None,
-                        },
-                    ))
-                    .map(|(index, server, library)| {
+        let task = self.ctx.spawn(
+            async move {
+                stream::iter(missing)
+                    .map(|(index, key)| {
                         let app = app.clone();
 
                         async move {
-                            let query = ServerLibraryQuery {
-                                page_size: Some(1),
-                                ..Default::default()
-                            };
-                            let collection =
-                                app.server_library(server, library, query).await.ok()?;
-                            let card = collection.view().snapshot().front().cloned();
-
-                            Some((index, card, collection.total_count()))
+                            let result = app
+                                .server_library_cover_candidates(key.1.clone(), key.2.clone())
+                                .await;
+                            (index, key, result)
                         }
                     })
                     .buffered(4)
-                    .filter_map(std::future::ready)
                     .collect::<Vec<_>>()
                     .await
-                },
-                move |previews| {
-                    let Some(controller) = weak.upgrade() else {
-                        return;
-                    };
+            },
+            move |previews| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
 
-                    for (index, card, count) in previews {
-                        let Some(mut tile) = controller.tiles.row_data(index) else {
-                            continue;
-                        };
-
-                        if let Some(count) = count {
-                            tile.detail = count_text(count).into();
+                for (index, key, result) in previews {
+                    if let Ok((cards, total)) = result {
+                        controller.set_tile_cover(index, &key, &cards, total);
+                        controller
+                            .ctx
+                            .library_covers
+                            .borrow_mut()
+                            .insert(key, cards, total);
+                    } else {
+                        let cached = controller
+                            .ctx
+                            .library_covers
+                            .borrow()
+                            .samples
+                            .get(&key)
+                            .map(|sample| (sample.cards.clone(), sample.total));
+                        if let Some((cards, total)) = cached {
+                            controller.set_tile_cover(index, &key, &cards, total);
                         }
-                        if let Some(card) = card {
-                            let url = controller.ctx.cards.banner(&card);
-
-                            tile.artwork = controller.ctx.cards.artwork.image(&url, Kind::Banner);
-                            tile.artwork_url = url.as_str().into();
-                        }
-
-                        controller.tiles.set_row_data(index, tile);
                     }
-                    controller.backdrop.refresh();
-                },
-            );
+                }
+                controller.backdrop.refresh();
+            },
+        );
 
         *self.previews.borrow_mut() = Some(task);
+    }
+
+    fn set_tile_cover(&self, index: usize, key: &CoverKey, cards: &[Card], count: Option<usize>) {
+        let Some(mut tile) = self.tiles.row_data(index) else {
+            return;
+        };
+        if let Some(count) = count {
+            tile.detail = count_text(count).into();
+        }
+        let (artwork, url) = tile_cover(&self.ctx, key, cards);
+        tile.artwork = artwork;
+        tile.artwork_url = url.into();
+        self.tiles.set_row_data(index, tile);
     }
 
     fn load_inventory(self: &Rc<Self>, targets: Option<Vec<ServerLibrary>>) {

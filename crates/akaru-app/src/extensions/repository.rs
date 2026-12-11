@@ -9,7 +9,10 @@ use akaru_market::{
     MarketIndex, Permissions, RepositoryDocument, SignatureError, akaru_id_for_seanime, sha256_hex,
     verify_payload, verify_signed,
 };
-use akaru_net::{ClientProfile, FetchError, FetchRequest, FetchResponse, ScopedClient};
+use akaru_net::{
+    ClientProfile, FetchError, FetchRequest, FetchResponse, RedirectMode, ScopedClient,
+    is_public_address,
+};
 use parking_lot::{Mutex, RwLock};
 use url::Url;
 
@@ -184,6 +187,29 @@ impl Catalogs {
         let base = source_url(&response.url, None).ok_or(ExtensionError::SourceUrl)?;
         let etag = response.header("etag").map(str::to_owned);
         let document = RepositoryDocument::detect(&response.body)?;
+
+        if let RepositoryDocument::MarketplacePointer(pointer) = document {
+            if repository.key.is_some() {
+                return Err(SignatureError::Untrusted.into());
+            }
+            let source = pointer_url(&pointer.source)?;
+            let client = ScopedClient::public_uncredentialed(self.profile.clone())
+                .map_err(ExtensionError::Client)?;
+            let (entries, base) = fetch_pointer_list(source, |request| async move {
+                client
+                    .fetch(request)
+                    .await
+                    .map_err(|error| ExtensionError::Fetch(redact_fetch_error(error)))
+            })
+            .await?;
+            // The pointer's ETag does not cover the upstream list. Refresh must fetch both.
+            return Ok(RepositoryCatalog {
+                name: pointer.name,
+                trust: ExtensionTrust::Unverified,
+                etag: None,
+                offers: seanime_list_offers(entries, &repository.details.id, &base),
+            });
+        }
         let id = &repository.details.id;
 
         if let RepositoryDocument::AkaruIndex(index) = document {
@@ -228,24 +254,12 @@ impl Catalogs {
                 name.clone_from(&offer.entry.name);
                 vec![offer]
             }
-            RepositoryDocument::SeanimeMarketplace { entries, .. } => entries
-                .into_iter()
-                .map(
-                    |MarketplaceEntry {
-                         manifest,
-                         community,
-                     }| {
-                        seanime_offer(
-                            manifest,
-                            id,
-                            &base,
-                            community.broken_tag,
-                            community.deprecated_tag,
-                        )
-                    },
-                )
-                .collect(),
-            RepositoryDocument::AkaruIndex(_) => unreachable!(),
+            RepositoryDocument::SeanimeMarketplace { entries, .. } => {
+                seanime_list_offers(entries, id, &base)
+            }
+            RepositoryDocument::AkaruIndex(_) | RepositoryDocument::MarketplacePointer(_) => {
+                unreachable!()
+            }
         };
 
         Ok(RepositoryCatalog {
@@ -399,6 +413,61 @@ impl Catalogs {
         *client = Some(created.clone());
 
         Ok(created)
+    }
+}
+
+fn seanime_list_offers(entries: Vec<MarketplaceEntry>, id: &str, base: &Url) -> Vec<Offer> {
+    entries
+        .into_iter()
+        .map(
+            |MarketplaceEntry {
+                 manifest,
+                 community,
+             }| {
+                seanime_offer(
+                    manifest,
+                    id,
+                    base,
+                    community.broken_tag,
+                    community.deprecated_tag,
+                )
+            },
+        )
+        .collect()
+}
+
+fn pointer_url(value: &str) -> Result<Url, ExtensionError> {
+    repository_url(value)
+        .ok()
+        .filter(|url| url.scheme() == "https" && url.query().is_none())
+        .filter(|url| match url.host() {
+            Some(url::Host::Ipv4(address)) => is_public_address(address.into()),
+            Some(url::Host::Ipv6(address)) => is_public_address(address.into()),
+            Some(url::Host::Domain(host)) => host.contains('.') && !host.ends_with(".localhost"),
+            None => false,
+        })
+        .ok_or(ExtensionError::PointerUrl)
+}
+
+async fn fetch_pointer_list<F>(
+    source: Url,
+    fetch: impl FnOnce(FetchRequest) -> F,
+) -> Result<(Vec<MarketplaceEntry>, Url), ExtensionError>
+where
+    F: std::future::Future<Output = Result<FetchResponse, ExtensionError>>,
+{
+    let mut request = FetchRequest::get(source.as_str());
+    // Do not allow the upstream to redirect to credentialed or lower-trust endpoints.
+    request.redirect = RedirectMode::Error;
+    let response = fetch(request).await?;
+    ensure_success(&response)?;
+    let base = pointer_url(&response.url)?;
+    if let RepositoryDocument::SeanimeMarketplace { entries, .. } =
+        RepositoryDocument::detect(&response.body)?
+    {
+        Ok((entries, base))
+    } else {
+        Err(ExtensionError::PointerTarget)
     }
 }
 
@@ -770,4 +839,69 @@ fn sorted_values(values: Vec<String>) -> Vec<String> {
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
+}
+
+#[cfg(test)]
+mod pointer_tests {
+    use super::*;
+
+    const LIST: &str = "https://raw.githubusercontent.com/user/market/main/list.json";
+
+    fn response(body: &'static [u8]) -> FetchResponse {
+        FetchResponse {
+            status: 200,
+            status_text: "OK".to_owned(),
+            url: LIST.to_owned(),
+            redirected: false,
+            headers: vec![],
+            body: body.into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn marketplace_pointer_fetches_a_direct_list_without_credentials() {
+        let list = br#"[{"id":"a","name":"A","version":"1.0.0","type":"anime-torrent-provider","language":"javascript","payloadURI":"a.js"}]"#;
+        let (entries, base) =
+            fetch_pointer_list(pointer_url(LIST).unwrap(), |request| async move {
+                assert_eq!(request.url, LIST);
+                assert_eq!(request.method, "GET");
+                assert!(request.headers.is_empty());
+                assert_eq!(request.redirect, RedirectMode::Error);
+                Ok(response(list))
+            })
+            .await
+            .unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            source_url("a.js", Some(&base)).unwrap().as_str(),
+            "https://raw.githubusercontent.com/user/market/main/a.js"
+        );
+    }
+
+    #[tokio::test]
+    async fn marketplace_pointer_rejects_nested_lists_and_unsafe_targets() {
+        for address in [
+            "http://example.org/list.json",
+            "https://username:password@example.org/list.json",
+            "https://example.org/list.json?token=something",
+            "https://example.org/list.json#fragment",
+            "https://127.0.0.1/list.json",
+            "https://[::1]/list.json",
+            "https://server.localhost/list.json",
+            "/marketplace/list.json",
+        ] {
+            assert!(matches!(
+                pointer_url(address),
+                Err(ExtensionError::PointerUrl)
+            ));
+        }
+        let nested = br#"{"akaruMarketplacePointer":1,"name":"Nested","source":"https://example.org/list.json"}"#;
+        assert!(matches!(
+            fetch_pointer_list(pointer_url(LIST).unwrap(), |_| async {
+                Ok(response(nested))
+            })
+            .await,
+            Err(ExtensionError::PointerTarget)
+        ));
+    }
 }

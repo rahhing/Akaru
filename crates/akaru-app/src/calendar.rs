@@ -393,6 +393,20 @@ impl App {
                     entry.artwork.backdrop = Some(image);
                 }
 
+                // Calendar results can identify a public AniList title even
+                // when it is not present in the user's local/server library.
+                let catalog_key = entry.title_key.take().filter(|key| {
+                    matches!(key, TitleKey::AniList(id) if id.get() != 0)
+                        || context.resolvable_keys.contains(key)
+                        || self.title(key).is_some()
+                });
+                entry.title_key = catalog_key.or_else(|| {
+                    entry
+                        .anilist_id
+                        .filter(|id| id.get() != 0)
+                        .map(TitleKey::AniList)
+                });
+
                 let watched = entry
                     .anilist_id
                     .and_then(|id| context.progress_by_id.get(&id.get()))
@@ -412,9 +426,7 @@ impl App {
                                     .is_ok_and(|state| state.watched.is_some())
                             })
                     });
-                let resolvable = entry.title_key.as_ref().is_some_and(|key| {
-                    context.resolvable_keys.contains(key) || self.title(key).is_some()
-                });
+                let resolvable = entry.title_key.is_some();
 
                 ResolvedCalendarEntry {
                     entry,
@@ -495,6 +507,56 @@ mod tests {
         });
 
         addr
+    }
+
+    #[tokio::test]
+    async fn calendar_dubs_open_anilist_titles_without_a_local_library() {
+        let directory = tempfile::tempdir().unwrap();
+        let app = App::start(
+            StartConfig {
+                database_path: directory.path().join("calendar-dubs.redb"),
+                synthetic_catalog: false,
+            },
+            Arc::new(MemorySecretStore::default()),
+        )
+        .await
+        .unwrap();
+        let context = app.collect_tracked_calendar();
+        let entry = super::CalendarEntry {
+            title_key: None,
+            anilist_id: Some(AniListId::new(21)),
+            mal_id: None,
+            title: "ONE PIECE".into(),
+            episode_number: 1164,
+            total_episodes: None,
+            air_time: crate::Timestamp::from_unix_millis(1797354000000),
+            release_kind: crate::ReleaseKind::Dub,
+            flags: crate::ReleaseFlags::default(),
+            delayed: false,
+            artwork: crate::ArtworkSet::default(),
+            source: crate::CalendarSourceKind::RockinChaosDub,
+            is_movie: false,
+        };
+        let snapshot = app.build_calendar_snapshot(
+            &context,
+            vec![super::SourceOutcome {
+                entries: vec![entry],
+                ..Default::default()
+            }],
+            ReleaseFilter::DubOnly,
+            true,
+        );
+        assert_eq!(snapshot.tracked_count, 0);
+        let release = &snapshot.entries[0];
+        assert_eq!(
+            release.entry.title_key,
+            Some(TitleKey::AniList(AniListId::new(21)))
+        );
+        assert!(
+            release.resolvable,
+            "public calendar titles must not require a local match"
+        );
+        app.shutdown().await;
     }
 
     #[tokio::test]

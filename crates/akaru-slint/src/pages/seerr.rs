@@ -16,7 +16,7 @@ use akaru_app::{
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, PlexDiscoverData, SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason,
+    AppWindow, PlexDiscoverData, Poster, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, Slide,
     artwork::Kind, pages::Context, shell::Shell,
 };
 
@@ -30,6 +30,7 @@ const FEEDS: [(Feed, &str); 5] = [
 const DISCOVER_TABS: [&str; 3] = ["Anime", "Schedule", "Manga"];
 const MOVIES_TAB: &str = "Movies & TV";
 const TITLED_REQUESTS: usize = 12;
+const RAIL_STRIDE: i32 = 1024;
 pub const REQUEST_MOVIE: i32 = 0;
 pub const REQUEST_SHOW: i32 = 1;
 
@@ -79,7 +80,8 @@ struct State {
     account: Option<SeerrAccount>,
     probe: Option<SeerrProbe>,
     rails: Vec<Vec<MediaSummary>>,
-    rail_models: Vec<Rc<VecModel<SeerrCard>>>,
+    rail_models: Vec<Rc<VecModel<Poster>>>,
+    featured_art: Vec<(String, String)>,
     requests: Vec<Listed>,
     sheet: Option<Sheet>,
 }
@@ -89,6 +91,7 @@ pub struct SeerrUi {
     discover: Weak<Shell>,
     state: RefCell<State>,
     request_rows: Rc<VecModel<SeerrRequestRow>>,
+    featured: Rc<VecModel<Slide>>,
     generation: Cell<u64>,
     rails_loading: Cell<bool>,
 }
@@ -100,6 +103,7 @@ impl SeerrUi {
             discover,
             state: RefCell::default(),
             request_rows: Rc::new(VecModel::default()),
+            featured: Rc::new(VecModel::default()),
             generation: Cell::new(0),
             rails_loading: Cell::new(false),
         })
@@ -109,6 +113,7 @@ impl SeerrUi {
         let data = ui.global::<SeerrData>();
 
         data.set_requests(ModelRc::from(self.request_rows.clone()));
+        data.set_featured(ModelRc::from(self.featured.clone()));
 
         macro_rules! on {
             ($method:ident, |$this:ident $(, $arg:ident)*| $body:expr) => {{
@@ -131,6 +136,13 @@ impl SeerrUi {
         on!(on_cancel, |this, index| this.cancel(index));
         on!(on_open_request, |this, index| this.open_request(index));
         on!(on_open_card, |this, rail, card| this.open_card(rail, card));
+        on!(on_open_preview, |this, id| {
+            if id >= 0 {
+                this.open_card(id / RAIL_STRIDE, id % RAIL_STRIDE);
+            }
+        });
+        on!(on_request_art, |this, rail, card| this
+            .request_art(rail, card));
         on!(on_request_title, |this, kind, id| this
             .request_title(kind, id));
         on!(on_toggle_season, |this, index| this.toggle_season(index));
@@ -173,10 +185,17 @@ impl SeerrUi {
             state.account = account;
             state.probe = None;
             state.rails.clear();
+            state.rail_models.clear();
+            state.featured_art.clear();
             state.requests.clear();
             state.sheet = None;
         }
 
+        self.featured.clear();
+        self.data(|data| {
+            data.set_rails(ModelRc::default());
+            data.set_featured_index(0);
+        });
         self.apply_account();
 
         if self.state.borrow().account.is_some() {
@@ -216,6 +235,8 @@ impl SeerrUi {
             None => {
                 data.set_discover_tab(-1);
                 data.set_rails(ModelRc::default());
+                self.featured.clear();
+                data.set_featured_index(0);
                 self.request_rows.clear();
 
                 if ui.get_tab() >= DISCOVER_TABS.len() as i32 {
@@ -493,59 +514,113 @@ impl SeerrUi {
             }
         }
 
-        let models = rails
-            .iter()
-            .map(|items| {
-                Rc::new(VecModel::from(
-                    items.iter().map(|item| self.card(item)).collect::<Vec<_>>(),
-                ))
-            })
-            .collect::<Vec<_>>();
-        let shown = FEEDS
-            .iter()
-            .zip(&models)
-            .filter(|(_, model)| model.row_count() > 0)
-            .map(|((_, title), model)| SeerrRail {
+        let mut kept = Vec::new();
+        let mut models = Vec::new();
+        let mut shown = Vec::new();
+        let mut featured = Vec::new();
+        let mut featured_art = Vec::new();
+        let mut featured_ids = BTreeSet::new();
+        for ((_, title), items) in FEEDS.iter().zip(rails) {
+            if items.is_empty() {
+                continue;
+            }
+            let row = models.len() as i32;
+            let cards = items
+                .iter()
+                .take(RAIL_STRIDE as usize)
+                .enumerate()
+                .map(|(index, item)| {
+                    let id = row * RAIL_STRIDE + index as i32;
+                    let card = self.card(id, item);
+                    if featured.len() < 5
+                        && !card.banner_url.is_empty()
+                        && (row == 0 || index < 3)
+                        && featured_ids.insert((item.kind == MediaKind::Movie, item.tmdb_id))
+                    {
+                        let cover = card.cover_url.to_string();
+                        let backdrop = card.banner_url.to_string();
+                        featured.push(Slide {
+                            id,
+                            title: card.title.clone(),
+                            episodes: card.format_line.clone(),
+                            synopsis: item.overview.as_str().into(),
+                            cover: self.ctx.cards.artwork.image(&cover, Kind::Cover),
+                            banner: self.ctx.cards.artwork.image(&backdrop, Kind::Banner),
+                            has_banner: true,
+                            ..Default::default()
+                        });
+                        featured_art.push((cover, backdrop));
+                    }
+                    card
+                })
+                .collect::<Vec<_>>();
+            let model = Rc::new(VecModel::from(cards));
+            shown.push(SeerrRail {
                 title: (*title).into(),
                 cards: ModelRc::from(model.clone()),
-            })
-            .collect::<Vec<_>>();
+            });
+            models.push(model);
+            kept.push(items);
+        }
         let status = match (&failure, shown.is_empty()) {
             (Some(failure), true) => failure.clone(),
             (None, true) => "Seerr returned nothing to discover.".to_owned(),
             _ => String::new(),
         };
-        let kept = models
-            .iter()
-            .zip(&rails)
-            .filter(|(model, _)| model.row_count() > 0)
-            .map(|(model, items)| (model.clone(), items.clone()))
-            .unzip();
-
         {
             let mut state = self.state.borrow_mut();
-
-            (state.rail_models, state.rails) = kept;
+            state.rail_models = models;
+            state.rails = kept;
+            state.featured_art = featured_art;
         }
-
+        self.featured.set_vec(featured);
         self.data(|data| {
+            data.set_featured_index(0);
             data.set_rails(ModelRc::new(VecModel::from(shown)));
             data.set_rails_status(status.into());
         });
         self.refresh_discover_focus();
     }
 
-    fn card(&self, item: &MediaSummary) -> SeerrCard {
-        let poster = poster_url(item.poster_path.as_deref());
+    fn card(&self, id: i32, item: &MediaSummary) -> Poster {
+        let cover = poster_url(item.poster_path.as_deref());
+        let banner = item
+            .backdrop_path
+            .as_deref()
+            .and_then(|path| tmdb_image(path, ImageSize::Backdrop))
+            .unwrap_or_default();
         let badge = badge(item.kind, item.media.as_ref(), None);
+        let detail = subtitle(item.kind, item.year);
+        Poster {
+            id,
+            title: item.title.as_str().into(),
+            season: detail.as_str().into(),
+            format_line: detail.into(),
+            status_label: badge.map(|badge| badge.label()).unwrap_or_default().into(),
+            cover: self.ctx.cards.artwork.cached(&cover),
+            banner: self.ctx.cards.artwork.cached(&banner),
+            has_banner: !banner.is_empty(),
+            cover_url: cover.into(),
+            banner_url: banner.into(),
+            action: if badge.is_some() {
+                "Details"
+            } else {
+                "Request"
+            }
+            .into(),
+            ..Default::default()
+        }
+    }
 
-        SeerrCard {
-            title: item.title.clone().into(),
-            subtitle: subtitle(item.kind, item.year).into(),
-            badge: badge.map(|badge| badge.label()).unwrap_or_default().into(),
-            available: badge.is_some_and(|badge| badge.is_available()),
-            poster: self.image(&poster),
-            poster_url: poster.into(),
+    fn request_art(&self, rail: i32, card: i32) {
+        let item = self
+            .state
+            .borrow()
+            .rail_models
+            .get(rail as usize)
+            .and_then(|model| model.row_data(card as usize));
+        if let Some(item) = item {
+            self.ctx.cards.artwork.request(&item.cover_url, Kind::Cover);
         }
     }
 
@@ -559,11 +634,25 @@ impl SeerrUi {
         for model in &state.rail_models {
             for index in 0..model.row_count() {
                 if let Some(mut card) = model.row_data(index)
-                    && card.poster_url == url
+                    && card.cover_url == url
                 {
-                    card.poster = image.clone();
+                    card.cover = image.clone();
                     model.set_row_data(index, card);
                 }
+            }
+        }
+
+        for (index, (cover, banner)) in state.featured_art.iter().enumerate() {
+            if (cover == url || banner == url)
+                && let Some(mut slide) = self.featured.row_data(index)
+            {
+                if cover == url {
+                    slide.cover = image.clone();
+                }
+                if banner == url {
+                    slide.banner = image.clone();
+                }
+                self.featured.set_row_data(index, slide);
             }
         }
 
@@ -1376,7 +1465,7 @@ fn names<'a>(items: impl Iterator<Item = &'a str>) -> ModelRc<SharedString> {
     ))
 }
 
-fn poster_url(path: Option<&str>) -> String {
+pub(super) fn poster_url(path: Option<&str>) -> String {
     path.and_then(|path| tmdb_image(path, ImageSize::Poster))
         .unwrap_or_default()
 }

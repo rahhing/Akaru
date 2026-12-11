@@ -37,7 +37,7 @@ use crate::{
     HomeRail, HoverCard, Ids, LibraryData, ListFilter, ListRow, ListSection, LiveTvData, MatchRow,
     MenuRow, MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, OnboardingData,
     Options, PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData,
-    SearchData, SeekSegment, SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason,
+    SearchData, SeekSegment, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason,
     SettingRow, SettingsData, SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData,
     StatsData, StatsDay, StatsMetric, SyncRuleRow, Theme, TitleData, TitleHeader, TitleMenu,
     TrackerCard, TrackerMark, VideoData, VideoMenuKind,
@@ -244,8 +244,8 @@ fn library_shots(shots: &Shots) {
 
     shots.ui.window().dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(
-            shots.size.width as f32 * 0.33,
-            360.0_f32.min(shots.size.height as f32 - 24.0),
+            shots.size.width as f32 * 0.65,
+            shots.size.height as f32 * 0.55,
         ),
     });
     shots.pump.step();
@@ -1219,11 +1219,12 @@ fn review_schedule(shots: &Shots) {
     shots.ui.set_rail_current(crate::navigation::RAIL_SCHEDULE);
     shots.ui.set_menu_current(Page::Schedule.menu_index());
     data.set_month_label("December 2026".into());
-    data.set_status_line("20 releases this month · 11 dub".into());
+    data.set_status_line("20 releases this month".into());
     data.set_anilist_signed_in(true);
     data.set_upcoming(ModelRc::new(VecModel::from(upcoming)));
     data.set_day_modal_title(days[11].date_label.clone());
     data.set_day_modal_entries(days[11].entries.clone());
+    data.set_week_count(5);
     data.set_days(ModelRc::new(VecModel::from(days)));
     shots.take("25-schedule.png");
 
@@ -1814,14 +1815,16 @@ fn strings(items: &[&str]) -> ModelRc<slint::SharedString> {
     ))
 }
 
-fn seerr_card(index: u8, title: &str, subtitle: &str, badge: &str) -> SeerrCard {
-    SeerrCard {
+fn seerr_card(index: u8, title: &str, subtitle: &str, badge: &str) -> Poster {
+    Poster {
+        id: i32::from(index),
         title: title.into(),
-        subtitle: subtitle.into(),
-        badge: badge.into(),
-        available: badge.starts_with("Available") || badge.contains("seasons"),
-        poster: still(index.wrapping_mul(37)),
-        poster_url: "".into(),
+        season: subtitle.into(),
+        format_line: subtitle.into(),
+        status_label: badge.into(),
+        action: "Request".into(),
+        cover: still(index.wrapping_mul(37)),
+        ..Default::default()
     }
 }
 
@@ -2144,10 +2147,16 @@ fn review_search(shots: &Shots) {
     search.set_status("6 results".into());
     search.set_rows(search_rows(&results));
     search.set_selected(3);
+    search.set_cards(ModelRc::new(VecModel::from(results.iter().filter(|entry| entry.page.is_some())
+        .enumerate().map(|(index, entry)| crate::SearchCard {
+            row: index as i32,
+            poster: Poster { id: index as i32, title: entry.row.title.clone(), season: entry.row.detail.clone(), cover: music_art(index, false), ..Default::default() },
+        }).collect::<Vec<_>>())));
     shots.take("71-search-results.png");
 
     search.set_rows(ModelRc::default());
     search.set_selected(-1);
+    search.set_cards(ModelRc::default());
     search.set_status("Searching…".into());
     shots.take("72-search-loading.png");
 
@@ -3056,7 +3065,6 @@ fn review_manga(shots: &Shots) {
         cover: cover.clone(),
         banner: Image::from_rgba8(banner),
         from_list: true,
-        cycle: true,
     });
     let rows = vec![
         section("Continue reading"),
@@ -3649,7 +3657,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     let pixel = |x: usize, y: usize| shots.pump.pixels.borrow()[y * options.width as usize + x];
     assert!(pixel(1270, 100).r > 140);
     assert!(
-        pixel(1270, 443).r < 30,
+        pixel(1270, 626).r < 30,
         "the Discover hero must fade before the visible bottom edge"
     );
 
@@ -3664,7 +3672,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     shots.pump.step();
     // Sample in the outer gutter; scrolling can legitimately move a
     // bright card, label or control onto the old hero edge elsewhere.
-    let gutter = options.width as usize - 12;
+    let gutter = options.width as usize - 5;
     let starting_brightness = pixel(gutter, 210).r;
     let mut saw_scroll = false;
     for delta_y in [-67.5, -81.25, 81.25, 500.0] {
@@ -3673,9 +3681,9 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
             delta_x: 0.0,
             delta_y,
         });
-        shots.pump.step();
+        shots.advance(Duration::from_millis(330));
         saw_scroll |= pixel(gutter, 210).r < starting_brightness.saturating_sub(15);
-        for y in 440..451 {
+        for y in 624..635 {
             let value = pixel(gutter, y).r;
             let nearby = pixel(gutter, y - 2).r.max(pixel(gutter, y + 2).r);
             assert!(
@@ -3687,14 +3695,16 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     assert!(saw_scroll, "wheel events must scroll the Discover page");
     shots.advance(Duration::from_millis(300));
 
-    click(760.0, 445.0);
-    assert_eq!(session.router.current(), Page::Schedule);
-    assert!(session.router.back());
-    click(849.0, 445.0);
-    assert_eq!(session.router.current(), Page::Manga);
-    assert!(session.router.back());
-    click(1355.0, 445.0);
-    click(1290.0, 526.0);
+    click(760.0, 485.0);
+    assert_eq!(session.router.current(), Page::Discover);
+    assert_eq!(ui.get_tab(), 1);
+    click(849.0, 92.0);
+    assert_eq!(session.router.current(), Page::Discover);
+    assert_eq!(ui.get_tab(), 2);
+    click(682.0, 92.0);
+    assert_eq!(ui.get_tab(), 0);
+    click(1355.0, 485.0);
+    click(1290.0, 566.0);
     assert_eq!(
         ui.get_tab(),
         ui.global::<crate::PlexDiscoverData>().get_tab_index()
@@ -4024,10 +4034,15 @@ fn review_provider_dashboard() {
     ui.set_tab(4);
     plex.set_tab_index(4);
     let artwork = reading_art(150);
-    let card = crate::PlexDiscoverCard {
-        name: "Futures on film".into(),
-        detail: "Film · 2025".into(),
-        poster: artwork.clone(),
+    let card = Poster {
+        id: 1,
+        title: "Futures on film".into(),
+        season: "Film · 2025".into(),
+        format_line: "Film · 2025".into(),
+        action: "Details".into(),
+        cover: artwork.clone(),
+        banner: artwork.clone(),
+        has_banner: true,
         ..Default::default()
     };
     plex.set_featured(ModelRc::from(
@@ -4208,4 +4223,1510 @@ fn refresh_rail_keeps_navigation_history_and_refreshes_the_selected_discover_fee
     ui.invoke_navigate(RAIL_REFRESH);
     assert_eq!(router.current(), Page::Home);
     assert!(!router.back(), "refresh must not add another history entry");
+}
+
+#[test]
+fn my_lists_uses_native_hover_and_a_separate_context_menu() {
+    use crate::pages::autodl::model;
+    use slint::platform::PointerEventButton;
+
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<MyListsData>();
+    data.set_groups(strings(&["All lists", "Reading"]));
+    data.set_sections(model([ListSection {
+        name: "Current".into(),
+        entries: model((7..=8).map(|id| ListRow {
+            index: id,
+            name: format!("Test show {id}").into(),
+            caption: "Winter 2026".into(),
+            cover: reading_art(145),
+            show_progress: true,
+            detail: "3/12".into(),
+            score_value: 88,
+            score: "8.8".into(),
+            ..Default::default()
+        })),
+    }]));
+    ui.set_page(PageKind::MyLists);
+    pump.step();
+
+    let hover = ui.global::<HoverCard>();
+    let pointer = |x, y| {
+        ui.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        });
+        pump.step();
+    };
+    let position = (225..670)
+        .step_by(12)
+        .find_map(|y| {
+            pointer(165.0, y as f32);
+            (hover.get_open() && hover.get_owner() == 1 && hover.get_poster().id == 7)
+                .then(|| LogicalPosition::new(167.0, y as f32 + 3.0))
+        })
+        .expect("visible list poster must open the shared preview");
+    assert_eq!(hover.get_poster().progress_text, "3/12");
+    assert_eq!(hover.get_poster().score_text, "8.8");
+
+    pointer(position.x, position.y);
+    for event in [
+        WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Right,
+        },
+        WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Right,
+        },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    pump.step();
+    assert!(
+        data.get_menu_open(),
+        "right-click should show only quick actions"
+    );
+    assert_eq!(data.get_menu_index(), 7);
+    assert!(!data.get_editing());
+    assert!(!hover.get_open());
+
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: slint::platform::Key::Escape.into(),
+    });
+    pump.step();
+    assert!(!data.get_menu_open());
+
+    let opened = Rc::new(std::cell::Cell::new(-1));
+    data.on_open_row({
+        let opened = opened.clone();
+        move |id| opened.set(id)
+    });
+    let position = (225..670)
+        .step_by(12)
+        .find_map(|y| {
+            pointer(420.0, y as f32);
+            (hover.get_open() && hover.get_owner() == 1 && hover.get_poster().id == 8)
+                .then(|| LogicalPosition::new(423.0, y as f32 + 3.0))
+        })
+        .expect("second poster must remain interactive after closing the quick menu");
+    pointer(position.x, position.y);
+    for event in [
+        WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        },
+        WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    pump.step();
+    assert_eq!(opened.get(), 8);
+    assert!(
+        !hover.get_open(),
+        "clicked preview should not immediately reopen"
+    );
+}
+
+#[test]
+fn discover_public_card_opens_native_title_with_cached_metadata_when_offline() {
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui, _context) = review_window(options.width, options.height);
+    let session = crate::start_session(&ui, &options, crate::router::Video::Still).unwrap();
+    session.router.start(Page::Discover);
+    session.shell.install_catalog(crate::catalog::synthetic());
+    pump.step();
+    let card = ui.get_trending().row_data(0).expect("sample Discover card");
+    ui.invoke_open_title(card.id);
+    pump.run_for(Duration::from_millis(450));
+    assert_eq!(
+        session.router.current(),
+        Page::Title(akaru_app::TitleKey::AniList(akaru_app::AniListId::new(
+            card.id as u32
+        ))),
+    );
+    assert_eq!(ui.global::<TitleData>().get_header().title, card.title);
+}
+
+#[test]
+#[ignore = "renders the torrent selector and batch file picker into AKARU_REVIEW_SHOTS"]
+fn review_torrent_selector() {
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+    std::fs::create_dir_all(&output).unwrap();
+    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1440x900".into());
+    let options = Options::parse(["--size".to_owned(), dimensions].into_iter()).unwrap();
+    let (pump, ui, _platform) = review_window(options.width, options.height);
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size: PhysicalSize::new(options.width, options.height),
+    };
+    shots.ui.set_page(PageKind::Title);
+    let data = shots.ui.global::<crate::StreamingData>();
+    data.set_episode_caption("Episode 7 / 12".into());
+    data.set_episode_name("The Night of the Festival".into());
+    data.set_episode_length("24m".into());
+    data.set_episode_image(still(126));
+    data.set_release_labels(ModelRc::new(VecModel::from(vec![
+        "Episode 7".into(),
+        "Batch release".into(),
+    ])));
+    review_streaming_title(&shots);
+}
+
+#[test]
+fn shared_hover_preview_action_spans_the_art_width() {
+    let (pump, ui, _context) = review_window(900, 680);
+    let hover = ui.global::<HoverCard>();
+    hover.invoke_show(
+        Poster {
+            id: 8,
+            title: "Test film".into(),
+            format_line: "2006 · Movie".into(),
+            action: "Play".into(),
+            ..Default::default()
+        },
+        300.0,
+        180.0,
+        248.0,
+        415.0,
+    );
+    pump.step();
+    pump.run_for(Duration::from_millis(330));
+
+    // Sample the button near both ends, well away from its icon and label.
+    // The old left-aligned pill only lit the sample on the left.
+    let pixels = pump.pixels.borrow();
+    let filled = (300..430)
+        .filter(|&y| {
+            let at = |x: usize| pixels[y * 900 + x].r;
+            let surface = at(304);
+            at(322) >= surface.saturating_add(5) && at(526) >= surface.saturating_add(5)
+        })
+        .count();
+    assert!(
+        filled >= 24,
+        "expected a full-width action, found {filled} matching rows"
+    );
+    drop(pixels);
+    if let Some(path) = std::env::var_os("AKARU_HOVER_QA") {
+        save(&PathBuf::from(path), &pump, PhysicalSize::new(900, 680)).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "renders the release calendar into AKARU_REVIEW_SHOTS"]
+fn review_release_calendar() {
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+    std::fs::create_dir_all(&output).unwrap();
+    let (pump, ui, _context) = review_window(1440, 900);
+    review_schedule(&Shots {
+        pump,
+        ui,
+        output,
+        size: PhysicalSize::new(1440, 900),
+    });
+}
+
+#[test]
+fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
+    use slint::platform::PointerEventButton;
+
+    let size = PhysicalSize::new(1440, 900);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    let layout = ui.global::<ShellLayout>();
+    layout.set_reduced_motion(true);
+    ui.set_page(PageKind::Title);
+    let data = ui.global::<TitleData>();
+    let title = TitleHeader {
+        title: "Glass Orchard".into(),
+        format_line: "2018 · Movie".into(),
+        kind: "Movie".into(),
+        cover: music_art(4, false),
+        banner: still(176),
+        playable: true,
+        play_label: "Play".into(),
+        ..TitleHeader::default()
+    };
+    data.set_header(title.clone());
+    let episode = crate::EpisodeRow {
+        key: 42,
+        title: title.title.clone(),
+        playable: true,
+        length: "1h 55m".into(),
+        sources: ModelRc::new(VecModel::from(vec!["Home server".into()])),
+        ..crate::EpisodeRow::default()
+    };
+    data.set_episodes(ModelRc::new(VecModel::from(vec![episode])));
+    pump.step();
+    data.set_scroll(-200.0);
+    pump.run_for(Duration::from_millis(330));
+
+    let primary_played = Rc::new(std::cell::Cell::new(0));
+    data.on_play({
+        let primary_played = primary_played.clone();
+        move || primary_played.set(primary_played.get() + 1)
+    });
+    let played = Rc::new(std::cell::Cell::new(-1));
+    data.on_play_episode({
+        let played = played.clone();
+        move |key| played.set(key)
+    });
+    let download = Rc::new(std::cell::Cell::new(-1));
+    data.on_download_episode({
+        let download = download.clone();
+        move |key| download.set(key)
+    });
+    let source = Rc::new(std::cell::Cell::new(-1));
+    data.on_play_from({
+        let source = source.clone();
+        move |key| source.set(key)
+    });
+
+    let hover = |x, y| {
+        ui.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        });
+        pump.step();
+    };
+    let click = |position: LogicalPosition| {
+        hover(position.x, position.y);
+        for event in [
+            WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            ui.window().dispatch_event(event);
+        }
+        pump.step();
+    };
+
+    let origin = layout.get_left() + 32.0;
+    let tail = origin + (size.width as f32 - layout.get_left() - layout.get_right() - 80.0) / 2.0;
+    let tip = ui.global::<crate::Tip>();
+    let action_at = |x: f32, label: &str| {
+        let hits: Vec<_> = (170..900)
+            .step_by(4)
+            .filter(|&y| {
+                hover(x, y as f32);
+                tip.get_open() && tip.get_text() == label
+            })
+            .collect();
+        assert!(!hits.is_empty(), "expected {label} at x={x}");
+        LogicalPosition::new(x, hits[hits.len() / 2] as f32)
+    };
+    let download_at = action_at(tail - 65.0, "Download movie");
+    let source_at = action_at(tail - 28.0, "Play from…");
+    assert!((download_at.y - source_at.y).abs() <= 4.0);
+    click(download_at);
+    assert_eq!(download.get(), 42);
+    click(source_at);
+    assert_eq!(source.get(), 42);
+    assert_eq!(played.get(), -1, "controls should not also play the card");
+
+    click(LogicalPosition::new(origin + 235.0, download_at.y));
+    assert_eq!(played.get(), -1, "episode metadata should not start playback");
+    let art = LogicalPosition::new(origin + 85.0, download_at.y);
+    click(art);
+    assert_eq!(played.get(), 42);
+
+    let art_pixel = || {
+        hover(8.0, 60.0);
+        pump.run_for(Duration::from_millis(250));
+        pump.pixels.borrow()[art.y as usize * size.width as usize + art.x as usize]
+    };
+    let backdrop_pixel = art_pixel();
+    assert!(
+        backdrop_pixel.b > backdrop_pixel.g.saturating_add(45),
+        "the movie image should carry the landscape fixture’s blue channel"
+    );
+
+    data.set_scroll(0.0);
+    pump.run_for(Duration::from_millis(330));
+
+    // Let the scroll-driven fade settle before comparing hover frames.
+    let sample = || {
+        let pixels = pump.pixels.borrow();
+        (390..980)
+            .step_by(7)
+            .map(|x| pixels[190 * size.width as usize + x].b)
+            .collect::<Vec<_>>()
+    };
+    hover(8.0, 60.0);
+    pump.run_for(Duration::from_millis(850));
+    let before = sample();
+    let poster = LogicalPosition::new(origin + 100.0, 200.0);
+    hover(poster.x, poster.y);
+    pump.run_for(Duration::from_millis(850));
+    let difference = sample()
+        .into_iter()
+        .zip(before)
+        .map(|(hovered, rested)| hovered.abs_diff(rested))
+        .max()
+        .unwrap();
+    assert!(difference <= 1, "hover changed backdrop intensity by {difference}");
+    click(poster);
+    assert_eq!(primary_played.get(), 1, "the movie poster should play or resume");
+
+    played.set(-1);
+    click(LogicalPosition::new(origin + 110.0, 610.0));
+    assert_eq!(played.get(), 42, "the featured movie thumbnail should play the exact item");
+
+    let mut show = title;
+    show.kind = "Show".into();
+    data.set_header(show);
+    data.set_scroll(-200.0);
+    pump.run_for(Duration::from_millis(330));
+    let placeholder = pump.pixels.borrow()[
+        (art.y as usize).saturating_sub(223) * size.width as usize + art.x as usize
+    ];
+    assert!(
+        placeholder.b < placeholder.g.saturating_add(30),
+        "a regular episode with no still must not borrow a show banner"
+    );
+}
+
+#[test]
+fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
+    use slint::platform::PointerEventButton;
+
+    let size = PhysicalSize::new(2048, 1152);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    ui.set_page(PageKind::Title);
+    let data = ui.global::<TitleData>();
+    data.set_header(TitleHeader {
+        title: "Backstage".into(),
+        alt_title: "Live at the venue".into(),
+        cover: music_art(4, false),
+        banner: still(176),
+        kind: "Show".into(),
+        format_line: "Oct 2004 · Fall".into(),
+        status: "Watching".into(),
+        progress_text: "7".into(),
+        total_text: "26".into(),
+        playable: true,
+        in_library: true,
+        ..Default::default()
+    });
+    let text = "A musician finds a band and begins practicing after school. ";
+    let rows = |long: bool| (1..=12).map(|id| crate::EpisodeRow {
+        key: id,
+        number: id,
+        label: format!("Episode {id}").into(),
+        title: format!("After school, part {id}").into(),
+        summary: if long && id <= 4 { text.repeat(30).into() } else { text.into() },
+        length: "24m".into(),
+        playable: true,
+        thumbnail: still((20 * id) as u8),
+        sources: ModelRc::new(VecModel::from(vec!["Home server".into()])),
+        ..Default::default()
+    }).collect::<Vec<_>>();
+    data.set_episodes(ModelRc::new(VecModel::from(rows(true))));
+    data.set_up_next(ModelRc::new(VecModel::from((8..12).map(|id| crate::Episode {
+        id,
+        key: id,
+        series: "Backstage".into(),
+        title: format!("After school, part {id}").into(),
+        episode: id,
+        total: "26".into(),
+        length: "24m".into(),
+        thumbnail: still((20 * id) as u8),
+        ..Default::default()
+    }).collect::<Vec<_>>())));
+    pump.run_for(Duration::from_millis(420));
+    if let Some(output) = std::env::var_os("AKARU_REVIEW_SHOTS") {
+        save(&PathBuf::from(output).join("detail-series-wide.png"), &pump, size).unwrap();
+    }
+    data.set_scroll(-90.0);
+    pump.run_for(Duration::from_millis(650));
+    let layout = ui.global::<ShellLayout>();
+    let x = layout.get_left() + 32.0 + (size.width as f32 - layout.get_left() - layout.get_right() - 112.0) / 4.0 - 29.0;
+    let tip = ui.global::<crate::Tip>();
+    let hover = |x, y| {
+        let position = LogicalPosition::new(x, y);
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        pump.step();
+        position
+    };
+    let hits: Vec<_> = (650..1152).step_by(5).filter(|&y| {
+        hover(x, y as f32);
+        tip.get_open() && tip.get_text() == "Episode information"
+    }).collect();
+    let first = *hits.first().expect("episode information control is reachable");
+    let second = *hits.iter().find(|&&y| y > first + 70).expect("second row is reachable");
+    let position = hover(x, first as f32 + 5.0);
+    for event in [
+        WindowEvent::PointerPressed { position, button: PointerEventButton::Left },
+        WindowEvent::PointerReleased { position, button: PointerEventButton::Left },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    pump.step();
+    assert!(data.get_episode_info_open());
+    assert_eq!(data.get_episode_info().key, 1);
+    assert_eq!(data.get_episode_info().summary.as_str(), text.repeat(30));
+    data.set_episode_info_open(false);
+    hover(5.0, 60.0);
+    pump.run_for(Duration::from_millis(500));
+    let pixels = || {
+        let pixels = pump.pixels.borrow();
+        ((second + 8)..usize::min(second + 92, size.height as usize))
+            .flat_map(|y| pixels[y * size.width as usize + 100..y * size.width as usize + 2000].iter().copied())
+            .collect::<Vec<_>>()
+    };
+    let before = pixels();
+    data.set_episodes(ModelRc::new(VecModel::from(rows(false))));
+    pump.run_for(Duration::from_millis(500));
+    assert!(pixels() == before, "the first row must not draw into or move later rows");
+}
+
+#[test]
+fn calendar_popup_clicks_open_the_selected_show() {
+    use slint::platform::PointerEventButton;
+
+    let (pump, ui, _context) = review_window(1440, 900);
+    ui.set_page(PageKind::Schedule);
+    let calendar = ui.global::<crate::ScheduleData>();
+    calendar.set_day_modal_title("Friday, Dec 4".into());
+    calendar.set_day_modal_entries(ModelRc::new(VecModel::from(vec![
+        crate::CalendarCellEntry {
+            id: 21,
+            title: "First series".into(),
+            episode_label: "Ep. 5".into(),
+            time_label: "17:00".into(),
+            resolvable: true,
+            ..Default::default()
+        },
+        crate::CalendarCellEntry {
+            id: 51,
+            title: "Second series".into(),
+            episode_label: "Ep. 6".into(),
+            time_label: "18:00".into(),
+            resolvable: true,
+            ..Default::default()
+        },
+    ])));
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    calendar.on_open_entry({
+        let opened = opened.clone();
+        move |key| opened.borrow_mut().push(key)
+    });
+    calendar.set_day_modal_open(true);
+    pump.run_for(Duration::from_millis(330));
+    // Both actions use the entire row, including its blank space past the title.
+    for y in [485.0, 573.0] {
+        let position = LogicalPosition::new(900.0, y);
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button: PointerEventButton::Left },
+            WindowEvent::PointerReleased { position, button: PointerEventButton::Left },
+        ] {
+            ui.window().dispatch_event(event);
+            pump.step();
+        }
+    }
+    assert_eq!(*opened.borrow(), [21, 51]);
+}
+
+#[test]
+#[ignore = "renders movie, poster-only and missing-still cards into AKARU_REVIEW_SHOTS"]
+fn review_title_episode_art() {
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+    std::fs::create_dir_all(&output).unwrap();
+    let size = PhysicalSize::new(1440, 900);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size,
+    };
+    let data = shots.ui.global::<TitleData>();
+    shots.ui.set_page(PageKind::Title);
+    let mut title = TitleHeader {
+        title: "Glass Orchard".into(),
+        alt_title: "Glass Orchard: The Full Story".into(),
+        format_line: "Nov 2018 · Fall · Movie".into(),
+        progress_text: "0".into(),
+        total_text: "1".into(),
+        status: "Watching".into(),
+        studio: "Studio Example".into(),
+        score: 81,
+        score_text: "8.1".into(),
+        rankings: ModelRc::new(VecModel::from(vec!["#86 highest-rated movie".into(), "#5 in 2018".into()])),
+        genres: ModelRc::new(VecModel::from(vec!["Fantasy".into(), "Adventure".into()])),
+        synopsis: "A train arrives only once every twenty years. When it stops outside her town, Aya finds a world worth crossing.".into(),
+        trailer_url: "https://www.youtube.com/watch?v=fixture".into(),
+        kind: "Movie".into(),
+        cover: music_art(4, false),
+        banner: still(176),
+        playable: true,
+        play_label: "Play".into(),
+        ..TitleHeader::default()
+    };
+    data.set_episodes(ModelRc::new(VecModel::from(vec![crate::EpisodeRow {
+        key: 42,
+        title: title.title.clone(),
+        playable: true,
+        length: "1h 55m".into(),
+        sources: ModelRc::new(VecModel::from(vec![
+            "Home server".into(),
+            "Secondary server".into(),
+        ])),
+        ..crate::EpisodeRow::default()
+    }])));
+    data.set_header(title.clone());
+    data.set_characters(ModelRc::new(VecModel::from((0..5).map(|index| crate::TitlePersonRow {
+        name: ["Aya", "Jun", "Taro", "Yuki", "Mio"][index].into(),
+        detail: if index == 0 { "17 years old · Main" } else { "Supporting" }.into(),
+        portrait: music_art(index, false),
+        ..Default::default()
+    }).collect::<Vec<_>>())));
+    shots.take("detail-movie-full.png");
+    shots.pump.step();
+    data.set_scroll(-200.0);
+    shots.take("detail-movie-landscape.png");
+    title.banner = Image::default();
+    data.set_header(title.clone());
+    shots.take("detail-movie-contained-poster.png");
+    title.kind = "Show".into();
+    title.banner = still(176);
+    data.set_header(title);
+    shots.take("detail-show-missing-still.png");
+}
+
+#[test]
+fn manga_uses_a_dark_readable_scrim_and_fades_without_a_bottom_seam() {
+    let (pump, ui, _context) = review_window(1280, 900);
+    let data = ui.global::<crate::MangaData>();
+    ui.set_page(PageKind::Manga);
+    data.set_shelves(crate::pages::autodl::model((1..=4).map(|id| crate::MangaShelf {
+        title: format!("Shelf {id}").into(),
+        entries: crate::pages::autodl::model([Poster {
+            id,
+            title: format!("Manga {id}").into(),
+            ..Default::default()
+        }]),
+    })));
+    let mut banner = SharedPixelBuffer::<Rgba8Pixel>::new(1200, 480);
+    banner.make_mut_slice().fill(Rgba8Pixel {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    });
+    data.set_spotlight(crate::MangaSpotlight {
+        index: 1,
+        name: "A bright manga banner".into(),
+        description: "Manga spotlight text must not spill onto the shelves. ".repeat(24).into(),
+        banner: Image::from_rgba8(banner),
+        ..Default::default()
+    });
+    pump.step();
+    pump.run_for(Duration::from_millis(330));
+    if let Some(path) = std::env::var_os("AKARU_MANGA_BACKDROP_QA") {
+        save(&PathBuf::from(path), &pump, PhysicalSize::new(1280, 900)).unwrap();
+    }
+    let px = |x: usize, y: usize| pump.pixels.borrow()[y * 1280 + x].r;
+    assert!(px(1240, 120) > 145, "the image should remain visible to the right");
+    assert!(px(290, 130) < 120, "text area should get a dark scrim");
+    for y in 625..634 {
+        assert!(px(1170, y) < 12, "bright seam at y={y}");
+    }
+
+    let selected = Rc::new(std::cell::Cell::new(-1));
+    data.on_select({
+        let selected = selected.clone();
+        move |key| selected.set(key)
+    });
+    let position = LogicalPosition::new(155.0, 270.0);
+    for event in [
+        WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left },
+        WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left },
+    ] {
+        ui.window().dispatch_event(event);
+        pump.step();
+    }
+    assert_eq!(selected.get(), 1, "the cover replaces the old Details button");
+
+    data.set_scroll(-130.0);
+    pump.run_for(Duration::from_millis(260));
+    assert!(data.get_scroll() < -100.0);
+    if let Some(path) = std::env::var_os("AKARU_MANGA_BACKDROP_QA") {
+        save(&PathBuf::from(path).with_extension("scrolled.png"), &pump, PhysicalSize::new(1280, 900)).unwrap();
+    }
+    // A scroll can carry controls across the former edge. Check for an
+    // isolated bright line in the gutter, not a particular fill color.
+    for y in 625..634 {
+        let nearby = px(1270, y - 2).max(px(1270, y + 2));
+        assert!(px(1270, y) <= nearby.saturating_add(12), "scrolling exposed a bright seam at y={y}");
+    }
+}
+
+
+#[test]
+fn discover_manga_and_inline_schedule_render_the_warmed_artwork() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let session = crate::start_session(&ui, &options, crate::router::Video::Still).unwrap();
+    session.router.start(Page::Discover);
+    let mut catalog = crate::catalog::synthetic();
+    catalog.shelves.push(crate::catalog::Shelf {
+        kind: crate::catalog::ShelfKind::MissedSequels,
+        titles: vec![crate::catalog::Title {
+            id: 7000,
+            title: "An unwatched sequel".into(),
+            ..Default::default()
+        }],
+    });
+    let mut identities = Vec::new();
+    for (index, shelf) in catalog.shelves.iter_mut().enumerate() {
+        shelf.titles[0].id = 6000 + index as i32;
+        identities.push((shelf.kind.label(), shelf.titles[0].id));
+    }
+    let manga = catalog.shelves.iter_mut().find(|shelf|
+        shelf.kind == crate::catalog::ShelfKind::Manga).unwrap();
+    let manga_id = manga.titles[0].id;
+    let anime_id = catalog.scheduled[0].title.id;
+    manga.titles[0].banner = Some("fixture://discover-manga-banner".into());
+    session.shell.install_catalog(catalog);
+    ui.invoke_tab_selected(2);
+    pump.step();
+
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("anilist-artwork.png");
+    image::RgbaImage::from_pixel(120, 74, image::Rgba([90, 40, 190, 255])).save(&file).unwrap();
+    let url = url::Url::from_file_path(file).unwrap().to_string();
+    let saved = std::cell::RefCell::new(Vec::new());
+    let jobs = identities.iter().map(|(_, id)| (*id, crate::artwork::Kind::Cover))
+        .chain([
+            (manga_id, crate::artwork::Kind::Banner),
+            (anime_id, crate::artwork::Kind::Cover),
+        ])
+        .map(|(id, kind)| crate::artwork::Job { id, kind, url: url.clone() }).collect();
+    session.runtime.block_on(crate::loader::shelf_art(jobs, |_, artwork| {
+        saved.borrow_mut().push(artwork.expect("fixture artwork must decode"));
+    }));
+    for artwork in saved.into_inner() {
+        session.shell.install_artwork(artwork);
+    }
+    pump.step();
+    let discover = ui.global::<crate::DiscoverControls>();
+    let hero = discover.get_manga_slides().row_data(0).expect("Manga hero");
+    assert_eq!(hero.id, manga_id);
+    assert!(hero.cover.size().width > 0 && hero.banner.size().width > 0);
+    let rail = discover.get_manga_shelves().row_data(0).expect("Manga rail");
+    let card = rail.cards.row_data(0).expect("Manga poster");
+    assert_eq!(card.id, manga_id);
+    assert!(card.cover.size().width > 0);
+    for rail in discover.get_anime_shelves().iter().chain(discover.get_manga_shelves().iter()) {
+        let expected = identities.iter().find(|(heading, _)| *heading == rail.heading.as_str())
+            .expect("fixture shelf identity");
+        let poster = rail.cards.row_data(0).expect("supplemental poster");
+        assert_eq!(poster.id, expected.1);
+        assert!(poster.cover.size().width > 0, "{} artwork was not published", rail.heading);
+    }
+
+    ui.invoke_tab_selected(1);
+    pump.step();
+    assert_eq!(session.router.current(), Page::Discover);
+    assert_eq!(ui.get_tab(), 1);
+    let first = discover.get_schedule_days().row_data(0).expect("scheduled day");
+    let entry = first.entries.row_data(0).expect("scheduled airing");
+    assert_eq!(entry.id, anime_id);
+    assert!(entry.thumbnail.size().width > 0);
+    assert!(entry.time.contains("Episode"));
+    let opened = Rc::new(std::cell::Cell::new(-1));
+    ui.on_open_title({
+        let opened = opened.clone();
+        move |id| opened.set(id)
+    });
+    let position = LogicalPosition::new(175.0, 290.0);
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left },
+        WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    pump.step();
+    assert_eq!(opened.get(), anime_id, "schedule card opens its anime ID");
+    if std::env::var_os("AKARU_REVIEW_SHOTS").is_some() {
+        let shots = Shots { pump, ui, output: PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").unwrap()),
+            size: PhysicalSize::new(1440, 900) };
+        shots.take("discover-inline-schedule.png");
+    }
+}
+
+
+#[test]
+#[ignore = "queries actual public AniList and captures the native provider search with cover art"]
+fn review_live_provider_search() {
+    use akaru_app::{SearchFilters, SearchScope};
+    let options = Options::parse(["--size".to_owned(), "1440x900".into()].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let app = runtime.block_on(async {
+        let app = std::sync::Arc::new(akaru_app::App::start(
+            akaru_app::StartConfig { database_path: directory.path().join("search.redb"), synthetic_catalog: false },
+            std::sync::Arc::new(akaru_app::MemorySecretStore::default()),
+        ).await.unwrap());
+        crate::prepare_profile(&app).await.unwrap();
+        app
+    });
+    let artwork = crate::artwork_store::ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+    let cards = crate::cards::Cards::new(artwork.clone(), crate::frames::Frames::open(directory.path().join("frames")));
+    let ctx = Context::new(&ui, app.clone(), runtime.handle().clone(), cards,
+        StoryboardStore::new(directory.path().join("storyboards"), 0), None, false);
+    let opened = Rc::new(RefCell::new(None));
+    ctx.set_navigator({
+        let opened = opened.clone();
+        move |command| { opened.replace(Some(command)); }
+    });
+    let controller = crate::pages::search::SearchController::open(&ctx, &ui, &SearchFilters::default(), &SearchScope::Anime);
+    artwork.set_sink({
+        let controller = Rc::downgrade(&controller);
+        move |url, image| { if let Some(controller) = controller.upgrade() { controller.artwork(url, image); } }
+    });
+    ui.set_page(PageKind::Search);
+    ui.set_rail_current(crate::navigation::RAIL_SEARCH);
+    let data = ui.global::<SearchData>();
+    let wait = |label: &str, check: &dyn Fn() -> bool| {
+        let timeout = Instant::now() + Duration::from_secs(14);
+        while Instant::now() < timeout {
+            pump.run_for(Duration::from_millis(55));
+            if check() { return; }
+        }
+        panic!("{label}: {} | {}", data.get_status(), data.get_notice());
+    };
+    wait("ranked anime and art", &|| data.get_cards().row_count() >= 30 && data.get_cards().iter()
+        .take(8).filter(|card| card.poster.cover.size().width > 0).count() >= 6);
+    assert_eq!(data.get_heading(), "Highest rated anime");
+    assert!(data.get_facets().row_count() >= 8);
+    assert!(data.get_has_more());
+    save(&output.join("provider-search-anilist.png"), &pump, PhysicalSize::new(1440, 900)).unwrap();
+
+    let pos = LogicalPosition::new(412.0, 242.0);
+    for event in [
+        WindowEvent::PointerMoved { position: pos },
+        WindowEvent::PointerPressed { position: pos, button: slint::platform::PointerEventButton::Left },
+        WindowEvent::PointerReleased { position: pos, button: slint::platform::PointerEventButton::Left },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    wait("poster opens native title", &|| matches!(*opened.borrow(), Some(crate::pages::Command::Open(Page::Title(_)))));
+
+    data.invoke_more();
+    wait("next ranked anime page", &|| data.get_cards().row_count() > 48);
+
+    data.set_source(1);
+    data.invoke_source_changed();
+    wait("ranked manga", &|| data.get_heading() == "Highest rated manga" && data.get_cards().row_count() >= 30);
+    data.set_query("Death Note".into());
+    data.invoke_edited();
+    wait("manga title search", &|| data.get_cards().iter().any(|card| card.poster.title.eq_ignore_ascii_case("Death Note")));
+    let matching = data.get_cards().iter().find(|card| card.poster.title.eq_ignore_ascii_case("Death Note")).unwrap();
+    opened.borrow_mut().take();
+    data.invoke_open_row(matching.row);
+    wait("manga opens reading page", &|| matches!(*opened.borrow(), Some(crate::pages::Command::Open(Page::MangaTitle(_)))));
+    controller.leave();
+    runtime.block_on(app.shutdown());
+}
+
+#[test]
+fn library_continue_watching_matches_home_card_sizing_and_click() {
+    use slint::platform::PointerEventButton;
+
+    const CHILD: &str = "AKARU_CONTINUE_RAIL_PARITY_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::review_shots::library_continue_watching_matches_home_card_sizing_and_click",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    let options = Options::parse(
+        ["--offline", "--size", "1280x720"].into_iter().map(str::to_owned),
+    )
+    .unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let ids = ui.global::<Ids>();
+    let home = ui.global::<HomeData>();
+    let library = ui.global::<LibraryData>();
+    let rail = HomeRail {
+        title: "Continue Watching".into(),
+        kind: 1,
+        row: ids.get_home_continue_row(),
+        episodes: ModelRc::new(VecModel::from(
+            (1..=4)
+                .map(|id| Episode {
+                    id,
+                    series: format!("Series {id}").into(),
+                    title: "Part one".into(),
+                    progress: 0.5,
+                    thumbnail: still(45),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>(),
+        )),
+        ..Default::default()
+    };
+
+    home.set_rails(ModelRc::new(VecModel::from(vec![rail.clone()])));
+    library.set_continue_watching(HomeRail {
+        row: ids.get_library_continue_row(),
+        ..rail
+    });
+    let clicked = Rc::new(std::cell::Cell::new(0));
+    let handler = clicked.clone();
+    home.on_open_episode(move |id| handler.set(id));
+    let handler = clicked.clone();
+    library.on_open_episode(move |id| handler.set(id));
+
+    // The old Library width-dependent override fit three cards at this width.
+    // These clicks straddle the two-card boundary and must select the same
+    // exact episodes in both views.
+    for page in [PageKind::Home, PageKind::Library] {
+        ui.set_page(page);
+        pump.run_for(Duration::from_millis(150));
+        for (x, expected) in [(530., 1), (870., 2)] {
+            clicked.set(0);
+            let position = LogicalPosition::new(x, 550.);
+            ui.window().dispatch_event(WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            });
+            ui.window().dispatch_event(WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            });
+            pump.step();
+            assert_eq!(clicked.get(), expected, "{page:?} click at {x}");
+        }
+    }
+}
+
+#[test]
+fn shared_hover_preview_does_not_flash_the_cover_or_accept_old_banner_art() {
+    let (pump, ui, _context) = review_window(900, 640);
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let session = crate::start_session(&ui, &options, crate::router::Video::Still).unwrap();
+    let art = |r, g, b| {
+        let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(80, 40);
+        pixels.make_mut_slice().fill(Rgba8Pixel { r, g, b, a: 255 });
+        Image::from_rgba8(pixels)
+    };
+    ui.set_page(PageKind::Discover);
+    pump.step();
+    let hover = ui.global::<HoverCard>();
+    hover.set_owner(4);
+    hover.set_x(160.0);
+    hover.set_y(166.0);
+    hover.set_width(220.0);
+    hover.set_height(285.0);
+    hover.set_poster(Poster {
+        id: 21,
+        title: "Previous poster".into(),
+        has_banner: true,
+        banner: art(245, 0, 0),
+        banner_url: "test://previous-banner".into(),
+        ..Default::default()
+    });
+    hover.set_open(true);
+    pump.step();
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(225.0, 187.0) });
+    pump.run_for(Duration::from_millis(220));
+    let samples = |matches: &dyn Fn(slint::Rgb8Pixel) -> bool| {
+        let pixels = pump.pixels.borrow();
+        (170..230).map(|y| pixels[y * 900 + 180..y * 900 + 350]
+            .iter().copied().filter(|pixel| matches(*pixel)).count()).sum::<usize>()
+    };
+    let red = |pixel: slint::Rgb8Pixel| pixel.r > 130 && pixel.g < 80;
+    let green = |pixel: slint::Rgb8Pixel| pixel.g > 130 && pixel.r < 80;
+    let blue = |pixel: slint::Rgb8Pixel| pixel.b > 130 && pixel.r < 80;
+    assert!(hover.get_open() && samples(&red) > 400, "cached red banner should render");
+    hover.set_poster(Poster {
+        id: 22,
+        title: "Current poster".into(),
+        cover: art(0, 245, 0),
+        cover_url: "test://current-cover".into(),
+        has_banner: true,
+        banner_url: "test://current-banner".into(),
+        ..Default::default()
+    });
+    pump.step();
+    assert!(samples(&red) < 20 && samples(&green) < 20, "pending backdrop should not flash red or green");
+    session.artwork.seed("test://previous-banner", &art(245, 0, 0));
+    pump.step();
+    assert_eq!(hover.get_poster().banner.size().width, 0);
+    session.artwork.seed("test://current-banner", &art(0, 0, 245));
+    pump.step();
+    assert_eq!(hover.get_poster().banner.size().width, 80);
+    assert!(samples(&blue) > 400, "the current banner should render as soon as it arrives");
+}
+
+#[test]
+fn provider_discover_rails_use_shared_hover_and_dispatch_the_right_title() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let (plex, seerr) = (ui.global::<crate::PlexDiscoverData>(), ui.global::<SeerrData>());
+    plex.set_tab_index(4);
+    seerr.set_discover_tab(3);
+    let card = |id, title: &str, action: &str| Poster {
+        id,
+        title: title.into(),
+        season: "2025 · Movie".into(),
+        format_line: "2025 · Movie".into(),
+        action: action.into(),
+        cover: reading_art(170),
+        banner: still(190),
+        has_banner: true,
+        ..Default::default()
+    };
+    plex.set_rails(ModelRc::new(VecModel::from(vec![crate::PlexDiscoverRail {
+        name: "Popular on Plex".into(),
+        entries: ModelRc::new(VecModel::from(vec![card(71, "Plex fixture", "Details")])),
+    }])));
+    seerr.set_rails(ModelRc::new(VecModel::from(vec![SeerrRail {
+        title: "Trending movies".into(),
+        cards: ModelRc::new(VecModel::from(vec![card(1030, "Seerr fixture", "Request")])),
+    }])));
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    plex.on_select({
+        let opened = opened.clone();
+        move |id| opened.borrow_mut().push((4, id))
+    });
+    seerr.on_open_preview({
+        let opened = opened.clone();
+        move |id| opened.borrow_mut().push((5, id))
+    });
+
+    ui.set_page(PageKind::Discover);
+    let hover = ui.global::<HoverCard>();
+    for (tab, owner, id, action) in [(4, 4, 71, "Details"), (3, 5, 1030, "Request")] {
+        ui.set_tab(tab);
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(47.0, 500.0) });
+        pump.run_for(Duration::from_millis(220));
+        let position = LogicalPosition::new(180.0, 286.0);
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        pump.run_for(Duration::from_millis(220));
+        assert!(hover.get_open(), "provider tab {tab} should use the shared preview");
+        assert_eq!(hover.get_owner(), owner);
+        assert_eq!(hover.get_poster().id, id);
+        assert_eq!(hover.get_poster().action.as_str(), action);
+        if let Some(output) = std::env::var_os("AKARU_REVIEW_SHOTS") {
+            save(&PathBuf::from(output).join(format!("discover-provider-{owner}.png")), &pump, PhysicalSize::new(1440, 900)).unwrap();
+        }
+        let button = slint::platform::PointerEventButton::Left;
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        pump.step();
+        assert_eq!(opened.borrow().last(), Some(&(owner, id)));
+        assert!(!hover.get_open(), "activating the preview should dismiss it");
+    }
+}
+
+#[test]
+fn the_shared_backdrop_crop_keeps_the_upper_artwork_visible() {
+    let size = PhysicalSize::new(1440, 900);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    ui.set_page(PageKind::Home);
+    let mut art = SharedPixelBuffer::<Rgba8Pixel>::new(640, 420);
+    for (y, line) in art.make_mut_slice().chunks_exact_mut(640).enumerate() {
+        let color = if y < 94 {
+            Rgba8Pixel { r: 235, g: 88, b: 25, a: 255 }
+        } else {
+            Rgba8Pixel { r: 25, g: 88, b: 235, a: 255 }
+        };
+        line.fill(color);
+    }
+    ui.global::<HomeData>().set_banner(Image::from_rgba8(art));
+    pump.run_for(Duration::from_millis(650));
+    let pixels = pump.pixels.borrow();
+    let top = pixels[120 * size.width as usize + 1250];
+    let below = pixels[290 * size.width as usize + 1250];
+    assert!(top.r > top.b.saturating_add(100), "the top of the composition should remain in frame");
+    assert!(below.b > below.r.saturating_add(75), "the rest of the artwork still fills the backdrop");
+}
+
+#[test]
+fn libraries_tiles_start_in_the_lower_backdrop_fade() {
+    let size = PhysicalSize::new(2048, 1152);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    ui.set_page(PageKind::Libraries);
+    let data = ui.global::<crate::LibrariesData>();
+    data.set_heading("Home server".into());
+    let solid = |r: u8, g: u8, b: u8| {
+        let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(80, 40);
+        pixels.make_mut_slice().fill(Rgba8Pixel { r, g, b, a: 255 });
+        Image::from_rgba8(pixels)
+    };
+    data.set_banner(solid(250, 192, 97));
+    data.set_tiles(ModelRc::new(VecModel::from((1..=4).map(|key| crate::LibraryTile {
+        key,
+        name: format!("Library {key}").into(),
+        detail: "30 titles".into(),
+        artwork: solid(25, 68, 238),
+        ..Default::default()
+    }).collect::<Vec<_>>())));
+    pump.run_for(Duration::from_millis(650));
+    let layout = ui.global::<ShellLayout>();
+    let x = layout.get_left() as usize + 85;
+    let first_tile = {
+        let pixels = pump.pixels.borrow();
+        (150..850).find(|&y| {
+            let px = pixels[y * size.width as usize + x];
+            px.b > 170 && px.b > px.r.saturating_add(100)
+        }).unwrap()
+    };
+    let before_art = pump.pixels.borrow()[(first_tile - 50) * size.width as usize + 1700];
+    assert!((605..675).contains(&first_tile), "expected tiles down in the fade, got {first_tile}");
+    assert!(before_art.r < 160, "the backdrop above the tile is already fading");
+    if let Some(output) = std::env::var_os("AKARU_REVIEW_SHOTS") {
+        save(&PathBuf::from(output).join("libraries-lower-tiles.png"), &pump, size).unwrap();
+    }
+}
+
+#[test]
+fn shared_backdrop_spotlight_uses_the_right_cover_action_on_each_page() {
+    use slint::platform::PointerEventButton;
+
+    let size = PhysicalSize::new(1280, 900);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    let solid = |r: u8, g: u8, b: u8| {
+        let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(80, 120);
+        pixels.make_mut_slice().fill(Rgba8Pixel { r, g, b, a: 255 });
+        Image::from_rgba8(pixels)
+    };
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    ui.global::<HomeData>().on_open_title({
+        let calls = calls.clone();
+        move |id| calls.borrow_mut().push((PageKind::Home, id))
+    });
+    ui.global::<crate::LibrariesData>().on_open_library({
+        let calls = calls.clone();
+        move |id| calls.borrow_mut().push((PageKind::Libraries, id))
+    });
+    ui.global::<LibraryData>().on_open_title({
+        let calls = calls.clone();
+        move |id| calls.borrow_mut().push((PageKind::Library, id))
+    });
+    let shared = ui.global::<crate::BackdropSpotlightData>();
+    shared.set_count(3);
+    shared.set_index(1);
+    shared.set_item(crate::Slide {
+        id: 21,
+        title: "An unusually long spotlight title that can run to the next line".into(),
+        synopsis: "Long descriptions end with an ellipsis at a complete line. ".repeat(20).into(),
+        cover: solid(20, 85, 235),
+        ..Default::default()
+    });
+    for page in [PageKind::Home, PageKind::Libraries, PageKind::Library] {
+        ui.set_page(page);
+        pump.run_for(Duration::from_millis(120));
+        let position = LogicalPosition::new(155.0, 240.0);
+        let sample = pump.pixels.borrow()[240 * size.width as usize + 155];
+        assert!(sample.b > sample.r.saturating_add(100), "cover in {page:?}");
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button: PointerEventButton::Left },
+            WindowEvent::PointerReleased { position, button: PointerEventButton::Left },
+        ] {
+            ui.window().dispatch_event(event);
+            pump.step();
+        }
+        assert_eq!(calls.borrow().last(), Some(&(page, 21)));
+    }
+}
+
+#[test]
+fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
+    let (pump, ui, _context) = review_window(1280, 900);
+    let mut banner = SharedPixelBuffer::<Rgba8Pixel>::new(1200, 500);
+    banner.make_mut_slice().fill(Rgba8Pixel {
+        r: 250,
+        g: 192,
+        b: 97,
+        a: 255,
+    });
+    let banner = Image::from_rgba8(banner);
+    let slides = || ModelRc::new(VecModel::from(vec![crate::Slide {
+        id: 1,
+        title: "Shared backdrop".into(),
+        banner: banner.clone(),
+        has_banner: true,
+        ..Default::default()
+    }]));
+    ui.global::<HomeData>().set_banner(banner.clone());
+    ui.global::<crate::LibrariesData>().set_banner(banner.clone());
+    ui.global::<LibraryData>().set_banner(banner.clone());
+    ui.global::<TitleData>().set_header(TitleHeader {
+        title: "Title".into(),
+        banner: banner.clone(),
+        ..Default::default()
+    });
+    ui.global::<crate::MangaData>().set_spotlight(crate::MangaSpotlight {
+        name: "Shared manga backdrop".into(),
+        banner: banner.clone(),
+        ..Default::default()
+    });
+    ui.set_slides(slides());
+    let plex = ui.global::<crate::PlexDiscoverData>();
+    plex.set_tab_index(4);
+    plex.set_featured(slides());
+    let movies = ui.global::<SeerrData>();
+    movies.set_discover_tab(3);
+    movies.set_featured(slides());
+
+    let output = std::env::var_os("AKARU_BACKDROP_QA").map(PathBuf::from);
+    let layout = ui.global::<ShellLayout>();
+    layout.set_edge(crate::NavigationEdge::Top);
+    layout.set_reduced_motion(true);
+    pump.step();
+    let top = layout.get_top() as usize;
+    let edge = top + ((900 - top) as f32 * 0.7) as usize;
+    let sample_y = top + 225;
+    let baseline = RefCell::new(None::<Vec<u8>>);
+    let check = |name: &str| {
+        pump.run_for(Duration::from_millis(160));
+        let px = |x: usize, y: usize| pump.pixels.borrow()[y * 1280 + x].r;
+        let (left, right) = (px(350, sample_y), px(1245, sample_y));
+        if let Some(output) = &output {
+            save(&output.join(format!("{name}.png")), &pump, PhysicalSize::new(1280, 900)).unwrap();
+        }
+        assert!(right > 145, "{name}: readable art on the right, got {right}");
+        assert!(left + 48 < right, "{name}: text area darker than art ({left}, {right})");
+        for y in (edge - 7)..=(edge + 4) {
+            assert!(px(1245, y) < 12, "{name}: bright lower edge at {y}");
+        }
+        let signature = [145, 245, 345, 445, 525].map(|y| px(1245, top + y)).to_vec();
+        let mut baseline = baseline.borrow_mut();
+        if let Some(home) = baseline.as_ref() {
+            assert_eq!(signature, *home, "{name}: full-height backdrop must match Home");
+        } else {
+            *baseline = Some(signature);
+        }
+    };
+    for (page, name) in [
+        (PageKind::Home, "home"),
+        (PageKind::Libraries, "libraries"),
+        (PageKind::Library, "library"),
+        (PageKind::Title, "title"),
+        (PageKind::Manga, "manga"),
+    ] {
+        ui.set_page(page);
+        check(name);
+    }
+    ui.set_page(PageKind::Discover);
+    for (tab, name) in [(0, "anilist"), (4, "plex"), (3, "movies")] {
+        ui.set_tab(tab);
+        check(name);
+    }
+    let music = ui.global::<MusicData>();
+    music.set_backdrop(banner);
+    music.set_has_backdrop(true);
+    music.set_visible(true);
+    music.set_expanded(true);
+    // The full-window player may sit above or below the chrome. Its surface
+    // still uses the shared crop and must fade into uninterrupted black.
+    pump.run_for(Duration::from_millis(160));
+    assert!(pump.pixels.borrow()[185 * 1280 + 1245].r > 145);
+    assert!(pump.pixels.borrow()[675 * 1280 + 1245].r < 12);
+    if let Some(output) = &output {
+        save(&output.join("now-playing.png"), &pump, PhysicalSize::new(1280, 900)).unwrap();
+    }
+
+}
+
+#[test]
+fn appearance_card_sizes_update_independently_and_persist() {
+    use akaru_app::settings::CardSize;
+
+    const CHILD: &str = "AKARU_CARD_DENSITY_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::review_shots::appearance_card_sizes_update_independently_and_persist",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    let options = Options::parse(["--offline"].into_iter().map(str::to_owned)).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let session = crate::start_session(&ui, &options, crate::router::Video::Headless).unwrap();
+    session.router.open(Page::Settings(akaru_app::SettingsTab::Appearance));
+    pump.run_for(Duration::from_millis(100));
+    let data = ui.global::<SettingsData>();
+    let layout = ui.global::<ShellLayout>();
+    let row_value = |id| {
+        data.get_rows().iter().find(|row| row.id == id).unwrap().value
+    };
+    let resume = "appearance.continue-card-size";
+    let poster = "appearance.media-card-size";
+    assert_eq!(row_value(resume), "Default");
+    assert_eq!(row_value(poster), "Default");
+    assert_eq!(layout.get_continue_card_scale(), 1.0);
+    assert_eq!(layout.get_media_card_scale(), 1.0);
+
+    data.invoke_change(resume.into(), "Compact".into());
+    assert_eq!(layout.get_continue_card_scale(), 0.8);
+    assert_eq!(layout.get_media_card_scale(), 1.0);
+    pump.run_for(Duration::from_millis(200));
+    data.invoke_change(poster.into(), "Large".into());
+    assert_eq!(layout.get_continue_card_scale(), 0.8);
+    assert_eq!(layout.get_media_card_scale(), 1.25);
+    pump.run_for(Duration::from_millis(700));
+    let appearance = session.app.settings().unwrap().appearance;
+    assert_eq!(appearance.continue_watching_card_size, CardSize::Compact);
+    assert_eq!(appearance.media_card_size, CardSize::Large);
+
+    data.invoke_change(resume.into(), "Default".into());
+    assert_eq!(layout.get_continue_card_scale(), 1.0);
+    assert_eq!(layout.get_media_card_scale(), 1.25);
+}
+
+#[test]
+fn a_partly_scrolled_poster_keeps_its_preview_below_navigation() {
+    let (pump, ui, _context) = review_window(900, 640);
+    ui.set_page(PageKind::MyLists);
+    let my_lists = ui.global::<MyListsData>();
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    my_lists.on_open_row({
+        let picked = picked.clone();
+        move |id| picked.borrow_mut().push(id)
+    });
+
+    let mut banner = SharedPixelBuffer::<Rgba8Pixel>::new(80, 40);
+    banner.make_mut_slice().fill(Rgba8Pixel { r: 245, g: 10, b: 10, a: 255 });
+    let poster = Poster {
+        id: 21,
+        title: "Partly scrolled poster".into(),
+        format_line: "Winter 2014".into(),
+        banner: Image::from_rgba8(banner),
+        has_banner: true,
+        action: "View anime".into(),
+        ..Default::default()
+    };
+    let hover = ui.global::<HoverCard>();
+    let click = |x, y| {
+        let position = LogicalPosition::new(x, y);
+        let button = slint::platform::PointerEventButton::Left;
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        pump.step();
+    };
+    pump.step();
+    hover.invoke_show_for(poster.clone(), 270.0, -122.0, 226.0, 358.0, 1);
+    pump.step();
+    ui.window().dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(350.0, 127.0),
+    });
+    pump.run_for(Duration::from_millis(250));
+    let px = |x: usize, y: usize| pump.pixels.borrow()[y * 900 + x].r;
+    assert!(hover.get_open());
+    assert!(px(350, 45) < 70, "the preview image painted over navigation");
+    assert!(px(350, 107) > 160, "the preview should start below the top bar");
+    // Its source row's visible portion is 156px. The preview keeps a small
+    // usable minimum rather than expanding a full-height poster over the grid.
+    assert!(px(500, 324) < 12, "the compact preview should leave the next row visible");
+    click(350.0, 45.0);
+    assert!(picked.borrow().is_empty(), "the preview intercepted a top bar click");
+    click(350.0, 127.0);
+    assert_eq!(&*picked.borrow(), &[21]);
+
+    // Hover a different card that's clipped at the bottom of the same view.
+    let mut last = poster;
+    last.id = 22;
+    hover.invoke_show_for(last, 270.0, 559.0, 226.0, 358.0, 1);
+    pump.step();
+    click(350.0, 579.0);
+    assert_eq!(&*picked.borrow(), &[21, 22], "bottom-clipped cards still open");
+}
+
+#[path = "nav_look_tests.rs"]
+mod nav_look_tests;
+
+#[test]
+fn discover_manga_genres_filter_only_the_japanese_trending_shelf() {
+    use crate::catalog::{Catalog, Shelf, ShelfKind, Title};
+
+    let (pump, ui, _context) = review_window(1440, 900);
+    let options = Options::parse(["--offline"].into_iter().map(str::to_owned)).unwrap();
+    let session = crate::start_session(&ui, &options, crate::router::Video::Still).unwrap();
+    session.router.start(Page::Discover);
+
+    let entry = |id, name: &str, genre: &str| Title {
+        id,
+        title: name.into(),
+        genres: vec![genre.into()],
+        ..Default::default()
+    };
+    let shelf = |kind, titles| Shelf { kind, titles };
+    let catalog = Catalog {
+        trending: vec![
+            entry(1, "Anime Fantasy", "Fantasy"),
+            entry(2, "Anime Mystery", "Mystery"),
+        ],
+        shelves: vec![
+            shelf(
+                ShelfKind::Manga,
+                vec![
+                    entry(50, "Manga Adventure", "Adventure"),
+                    Title {
+                        year: Some(2024),
+                        ..entry(51, "Manga Comedy", "Comedy")
+                    },
+                ],
+            ),
+            shelf(ShelfKind::Manhwa, vec![entry(60, "Manhwa", "Action")]),
+            shelf(ShelfKind::Manhua, vec![entry(70, "Manhua", "Action")]),
+        ],
+        ..Default::default()
+    };
+
+    let discover = ui.global::<crate::DiscoverControls>();
+    let ids = |heading: &str| {
+        discover
+            .get_manga_shelves()
+            .iter()
+            .find(|row| row.heading == heading)
+            .unwrap()
+            .cards
+            .iter()
+            .map(|card| card.id)
+            .collect::<Vec<_>>()
+    };
+
+    session.shell.install_catalog(catalog.clone());
+    ui.set_genre(2);
+    ui.invoke_genre_selected(2);
+    assert_eq!(ui.get_trending().row_data(0).unwrap().id, 2);
+
+    ui.invoke_tab_selected(2);
+    pump.step();
+    let options = discover.get_manga_genres().iter().collect::<Vec<_>>();
+    assert_eq!(options, ["All", "Adventure", "Comedy"].map(slint::SharedString::from));
+    assert_eq!(ids("Trending Manga"), [50, 51]);
+    assert_eq!(discover.get_manga_genre(), 0);
+    let manga = discover.get_manga_shelves().row_data(0).unwrap();
+    assert!(manga.cards.row_data(0).unwrap().season.is_empty());
+    assert_eq!(manga.cards.row_data(1).unwrap().season, "2024");
+
+    let pixels = SharedPixelBuffer::<Rgba8Pixel>::new(120, 180);
+    session.shell.install_artwork(crate::artwork::Artwork {
+        id: 51,
+        kind: crate::artwork::Kind::Cover,
+        pixels,
+    });
+    discover.invoke_manga_genre_selected(2);
+    assert_eq!(discover.get_manga_genre(), 2);
+    assert_eq!(ids("Trending Manga"), [51]);
+    assert_eq!(ids("Trending Manhwa"), [60]);
+    assert_eq!(ids("Trending Manhua"), [70]);
+    let card = discover.get_manga_shelves().row_data(0).unwrap().cards.row_data(0).unwrap();
+    assert!(card.cover.size().width > 0, "filter must retain loaded poster artwork");
+
+    if let Some(output) = std::env::var_os("AKARU_DISCOVER_MANGA_GENRE_QA") {
+        pump.run_for(Duration::from_millis(440));
+        save(&PathBuf::from(output), &pump, PhysicalSize::new(1440, 900)).unwrap();
+    }
+
+    session.shell.install_catalog(catalog);
+    assert_eq!(discover.get_manga_genre(), 2);
+    assert_eq!(ids("Trending Manga"), [51]);
+
+    ui.invoke_tab_selected(0);
+    assert_eq!(ui.get_genre(), 2);
+    assert_eq!(ui.get_trending().row_data(0).unwrap().id, 2);
+    ui.invoke_tab_selected(2);
+    assert_eq!(discover.get_manga_genre(), 2);
+
+    discover.invoke_manga_genre_selected(0);
+    assert_eq!(ids("Trending Manga"), [50, 51]);
+}
+
+#[test]
+fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
+    use slint::platform::PointerEventButton;
+
+    let (pump, ui, _context) = review_window(1440, 900);
+    ui.set_page(PageKind::Discover);
+    ui.global::<crate::PlexDiscoverData>().set_tab_index(4);
+    ui.global::<SeerrData>().set_discover_tab(3);
+    let controls = ui.global::<crate::DiscoverControls>();
+    let edge_pixels = || {
+        let pixels = pump.pixels.borrow();
+        // All three triggers are right-aligned, but have different widths.
+        // Look inside the identical right-hand curve, beyond text and
+        // chevron. Outside this edge, the renderer samples the page behind it.
+        (86..100)
+            .flat_map(|y| (1403..1408).map(move |x| (x, y)))
+            .map(|(x, y)| pixels[y * 1440 + x].r)
+            .collect::<Vec<_>>()
+    };
+
+    let mut baseline = None;
+    for (tab, name) in [(2, "AniList"), (4, "Plex"), (3, "Seerr")] {
+        ui.set_tab(tab);
+        ui.window().dispatch_event(WindowEvent::PointerExited);
+        pump.run_for(Duration::from_millis(220));
+        let edge = edge_pixels();
+        assert!(
+            edge.iter().any(|pixel| *pixel > 20),
+            "{name} outlined edge is not visible"
+        );
+        if let Some(baseline) = &baseline {
+            assert_eq!(edge, *baseline, "{name} trigger should match AniList");
+        } else {
+            baseline = Some(edge);
+        }
+
+        let position = LogicalPosition::new(1360., 92.);
+        ui.window().dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+        ui.window().dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
+        pump.step();
+        assert!(controls.get_provider_open(), "{name} selector should open");
+        controls.set_provider_open(false);
+    }
 }

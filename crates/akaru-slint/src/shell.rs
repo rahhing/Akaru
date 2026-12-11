@@ -1,25 +1,35 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     rc::Rc,
+    sync::{Arc, Weak},
+    time::{Duration, Instant},
 };
 
 use akaru_focus::{
     Boundary, Direction, Flow, Intent, Item, ItemKey, Navigator, Outcome, Rect, Row, RowId,
     Section, SectionId, Target,
 };
+use jiff::{Timestamp as JiffTimestamp, ZonedDateTime, civil::Date, tz::TimeZone};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, Episode, FocusState, HoverCard, Ids, Poster, SeerrData, Slide,
-    artwork::{Artwork, Kind},
-    catalog::{Aired, Catalog, Title, now_seconds},
+    AppWindow, DiscoverControls, DiscoverScheduleDay, DiscoverScheduleEntry, Episode, FocusState,
+    HoverCard, Ids, Poster, SeerrData, Slide,
+    artwork::{Artwork, Job, Kind},
+    catalog::{Aired, Catalog, Shelf, ShelfKind, Title, now_seconds},
     keys::Pressed,
     loader::{self, Source, Update},
     text,
 };
 
 const SLIDE_LIMIT: usize = 12;
+const EXTRA_ROW: u64 = 10;
+const SCHEDULE_ROW: u64 = 120;
+const SCHEDULE_DAY_ROWS: u64 = 256; // Four API pages put a hard upper bound at 200 events.
+const ART_RETRY: Duration = Duration::from_secs(60);
+const MAX_SEQUEL_SOURCES: usize = 24;
+const SEQUEL_CACHE_AGE: Duration = Duration::from_secs(4 * 60 * 60);
 const GENRE_LIMIT: usize = 14;
 const RAIL_WIDTH: f32 = 80.0;
 const PAGE_PADDING: f32 = 32.0;
@@ -27,9 +37,6 @@ const POSTER_WIDTH: f32 = 250.0;
 const POSTER_PITCH: f32 = 266.0;
 const POSTER_BODY: f32 = POSTER_WIDTH * 4.0 / 3.0;
 const EPISODE_GAP: f32 = 16.0;
-const SEERR_CARD_WIDTH: f32 = 160.0;
-const SEERR_CARD_HEIGHT: f32 = 240.0;
-const SEERR_CARD_PITCH: f32 = 176.0;
 
 #[derive(Clone, Copy)]
 struct Graph {
@@ -45,6 +52,17 @@ struct Graph {
     seerr_rail_row: RowId,
 }
 
+struct DiscoverShelf {
+    kind: ShelfKind,
+    focus: RowId,
+    model: Rc<VecModel<Poster>>,
+}
+
+struct ScheduleDay {
+    first_row: RowId,
+    model: Rc<VecModel<DiscoverScheduleEntry>>,
+}
+
 pub struct Shell {
     ui: slint::Weak<AppWindow>,
     graph: Graph,
@@ -57,9 +75,24 @@ pub struct Shell {
     offsets: RefCell<HashMap<RowId, f32>>,
     slides: Rc<VecModel<Slide>>,
     genres: Rc<VecModel<SharedString>>,
+    manga_genres: Rc<VecModel<SharedString>>,
     trending: Rc<VecModel<Poster>>,
     aired: Rc<VecModel<Episode>>,
+    shelves: RefCell<Vec<DiscoverShelf>>,
+    manga_slides: Rc<VecModel<Slide>>,
+    schedule: RefCell<Vec<ScheduleDay>>,
+    schedule_columns: Cell<usize>,
+    jobs_failed: RefCell<HashMap<JobKey, Instant>>,
+    discover_runtime: RefCell<Option<tokio::runtime::Handle>>,
+    jobs_started: RefCell<HashSet<JobKey>>,
+    discover_app: RefCell<Option<Weak<akaru_app::App>>>,
+    sequel_owner: RefCell<Option<SequelOwner>>,
+    sequel_next: Cell<Option<Instant>>,
+    sequel_loading: Cell<bool>,
 }
+
+type JobKey = (i32, Kind, String);
+type SequelOwner = (akaru_app::ProfileId, i32);
 
 impl Graph {
     fn read(ui: &AppWindow) -> Self {
@@ -106,8 +139,20 @@ impl Shell {
             offsets: RefCell::new(HashMap::new()),
             slides: Rc::new(VecModel::default()),
             genres: Rc::new(VecModel::default()),
+            manga_genres: Rc::new(VecModel::default()),
             trending: Rc::new(VecModel::default()),
             aired: Rc::new(VecModel::default()),
+            shelves: RefCell::default(),
+            manga_slides: Rc::new(VecModel::default()),
+            schedule: RefCell::default(),
+            schedule_columns: Cell::new(1),
+            jobs_failed: RefCell::default(),
+            discover_runtime: RefCell::default(),
+            jobs_started: RefCell::default(),
+            discover_app: RefCell::default(),
+            sequel_owner: RefCell::default(),
+            sequel_next: Cell::new(None),
+            sequel_loading: Cell::new(false),
         });
 
         ui.set_slides(ModelRc::from(shell.slides.clone()));
@@ -115,6 +160,46 @@ impl Shell {
         ui.set_trending(ModelRc::from(shell.trending.clone()));
         ui.set_aired(ModelRc::from(shell.aired.clone()));
         ui.set_status("Loading".into());
+        ui.global::<DiscoverControls>()
+            .set_manga_slides(ModelRc::from(shell.manga_slides.clone()));
+        let discover = ui.global::<DiscoverControls>();
+        discover.set_manga_genres(ModelRc::from(shell.manga_genres.clone()));
+        let weak = Rc::downgrade(&shell);
+        discover.on_manga_genre_selected(move |index| {
+            if let Some(shell) = weak.upgrade() {
+                shell.select_manga_genre(index);
+            }
+        });
+        let weak = Rc::downgrade(&shell);
+        ui.global::<DiscoverControls>()
+            .on_need_shelf_art(move |row| {
+                if let Some(shell) = weak.upgrade() {
+                    shell.load_shelf_art(row);
+                    if row == (EXTRA_ROW + ShelfKind::PastSeason as u64) as i32 {
+                        shell.load_recommendations();
+                    }
+                }
+            });
+
+        let weak = Rc::downgrade(&shell);
+        ui.global::<DiscoverControls>()
+            .on_schedule_size(move |columns| {
+                if let Some(shell) = weak.upgrade() {
+                    let columns = columns.clamp(1, 4) as usize;
+                    if shell.schedule_columns.replace(columns) != columns {
+                        shell.refresh_content();
+                    }
+                }
+            });
+        let weak = Rc::downgrade(&shell);
+        ui.global::<DiscoverControls>()
+            .on_need_schedule_art(move |day| {
+                if let Some(shell) = weak.upgrade()
+                    && let Ok(day) = usize::try_from(day)
+                {
+                    shell.load_schedule_art(day);
+                }
+            });
 
         shell.build_static_sections(ui);
         shell.refresh_content();
@@ -130,6 +215,150 @@ impl Shell {
         shell
     }
 
+    pub fn set_discover_app(&self, app: &Arc<akaru_app::App>) {
+        *self.discover_app.borrow_mut() = Some(Arc::downgrade(app));
+    }
+
+    fn discover_profile(&self) -> Option<(SequelOwner, Arc<akaru_app::TrackingProfile>)> {
+        let app = self.discover_app.borrow().as_ref()?.upgrade()?;
+        let tracking = app.tracking().ok()?;
+        let akaru_app::AniListAuthState::SignedIn { account, .. } =
+            tracking.anilist_state().ok()?
+        else {
+            return None;
+        };
+        Some(((tracking.profile_id().clone(), account.user_id), tracking))
+    }
+
+    fn reconcile_sequel_owner(&self) {
+        let current = self.discover_profile().map(|(owner, _)| owner);
+        let mut previous = self.sequel_owner.borrow_mut();
+        if *previous == current {
+            return;
+        }
+        *previous = current;
+        self.sequel_next.set(None);
+        let mut catalog = self.catalog.borrow_mut();
+        catalog
+            .shelves
+            .retain(|shelf| shelf.kind != ShelfKind::MissedSequels);
+        self.shelves
+            .borrow_mut()
+            .retain(|shelf| shelf.kind != ShelfKind::MissedSequels);
+    }
+
+    fn load_recommendations(self: &Rc<Self>) {
+        let Some(runtime) = self.discover_runtime.borrow().clone() else {
+            return;
+        };
+        self.reconcile_sequel_owner();
+        if self.sequel_loading.get()
+            || self
+                .sequel_next
+                .get()
+                .is_some_and(|next| Instant::now() < next)
+        {
+            return;
+        }
+        let Some((owner, profile)) = self.discover_profile() else {
+            return;
+        };
+        let Ok(view) = profile.anilist_list(
+            akaru_app::AniListScope::Account,
+            akaru_app::AniListKind::Anime,
+        ) else {
+            return;
+        };
+        let snapshot = view.snapshot();
+        let already_listed = snapshot
+            .iter()
+            .filter_map(|entry| i32::try_from(entry.key.id.get()).ok())
+            .collect::<HashSet<_>>();
+        let mut finished = snapshot
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    entry.status,
+                    akaru_app::AniListStatus::Completed
+                        | akaru_app::AniListStatus::Repeating
+                        | akaru_app::AniListStatus::Paused
+                )
+            })
+            .collect::<Vec<_>>();
+        finished.sort_by_key(|entry| std::cmp::Reverse(entry.updated_at));
+        let sources = finished
+            .into_iter()
+            .filter_map(|entry| i32::try_from(entry.key.id.get()).ok())
+            .take(MAX_SEQUEL_SOURCES)
+            .collect::<Vec<_>>();
+        if sources.is_empty() {
+            self.sequel_next
+                .set(Some(Instant::now() + Duration::from_secs(60)));
+            return;
+        }
+        self.sequel_loading.set(true);
+        let task = runtime.spawn(crate::catalog::missed_sequels(sources, already_listed));
+        let weak = Rc::downgrade(self);
+        let _ = slint::spawn_local(async move {
+            let result = task.await;
+            let Some(shell) = weak.upgrade() else { return };
+            shell.sequel_loading.set(false);
+            if shell
+                .discover_profile()
+                .is_none_or(|(current, _)| current != owner)
+            {
+                shell.reconcile_sequel_owner();
+                return;
+            }
+            if let Ok(Ok(titles)) = result {
+                shell
+                    .sequel_next
+                    .set(Some(Instant::now() + SEQUEL_CACHE_AGE));
+                shell.install_sequels(titles);
+            } else {
+                shell
+                    .sequel_next
+                    .set(Some(Instant::now() + Duration::from_secs(15 * 60)));
+            }
+        });
+    }
+
+    fn install_sequels(&self, titles: Vec<Title>) {
+        let mut catalog = self.catalog.borrow_mut();
+        let mut shelves = self.shelves.borrow_mut();
+        catalog
+            .shelves
+            .retain(|shelf| shelf.kind != ShelfKind::MissedSequels);
+        shelves.retain(|shelf| shelf.kind != ShelfKind::MissedSequels);
+        if !titles.is_empty() {
+            let index = catalog
+                .shelves
+                .iter()
+                .position(|shelf| shelf.kind == ShelfKind::Upcoming)
+                .unwrap_or(catalog.shelves.len());
+            catalog.shelves.insert(
+                index,
+                Shelf {
+                    kind: ShelfKind::MissedSequels,
+                    titles,
+                },
+            );
+            shelves.insert(
+                index,
+                DiscoverShelf {
+                    kind: ShelfKind::MissedSequels,
+                    focus: RowId(EXTRA_ROW + ShelfKind::MissedSequels as u64),
+                    model: Rc::new(VecModel::default()),
+                },
+            );
+        }
+        drop(shelves);
+        drop(catalog);
+        if let Some(ui) = self.ui.upgrade() {
+            self.select_genre(ui.get_genre());
+        }
+    }
+
     pub fn set_active(&self, active: bool) {
         self.active.set(active);
     }
@@ -140,6 +369,7 @@ impl Shell {
         source: Source,
         refresh: bool,
     ) {
+        *self.discover_runtime.borrow_mut() = (source == Source::AniList).then(|| runtime.clone());
         if self.loading_discover.replace(true) {
             return;
         }
@@ -181,8 +411,17 @@ impl Shell {
     }
 
     pub fn resume(&self) {
+        self.reconcile_sequel_owner();
         if let Some(ui) = self.ui.upgrade() {
             self.build_static_sections(&ui);
+            self.publish_shelves(
+                self.genres
+                    .row_data(ui.get_genre().max(0) as usize)
+                    .as_ref()
+                    .filter(|_| ui.get_genre() > 0),
+                now_seconds(),
+            );
+            self.refresh_content();
             self.sync_focus(&ui);
         }
     }
@@ -193,13 +432,44 @@ impl Shell {
         }
     }
 
-    pub fn install_catalog(&self, catalog: Catalog) {
+    pub fn install_catalog(self: &Rc<Self>, mut catalog: Catalog) {
+        self.reconcile_sequel_owner();
+        if let Some(sequels) = self
+            .catalog
+            .borrow()
+            .shelves
+            .iter()
+            .find(|shelf| shelf.kind == ShelfKind::MissedSequels)
+            .cloned()
+        {
+            let index = catalog
+                .shelves
+                .iter()
+                .position(|shelf| shelf.kind == ShelfKind::Upcoming)
+                .unwrap_or(catalog.shelves.len());
+            catalog.shelves.insert(index, sequels);
+        }
+        let live_ids = catalog
+            .trending
+            .iter()
+            .chain(catalog.aired.iter().map(|item| &item.title))
+            .chain(catalog.scheduled.iter().map(|item| &item.title))
+            .chain(catalog.shelves.iter().flat_map(|shelf| &shelf.titles))
+            .map(|title| title.id)
+            .collect::<HashSet<_>>();
+        self.images
+            .borrow_mut()
+            .retain(|(id, _), _| live_ids.contains(id));
+        self.jobs_failed
+            .borrow_mut()
+            .retain(|(id, _, _), _| live_ids.contains(id));
         let now = now_seconds();
 
         *self.banners.borrow_mut() = catalog
             .trending
             .iter()
             .chain(catalog.aired.iter().map(|aired| &aired.title))
+            .chain(catalog.shelves.iter().flat_map(|shelf| &shelf.titles))
             .filter(|title| title.banner.is_some())
             .map(|title| title.id)
             .collect();
@@ -214,6 +484,43 @@ impl Shell {
         let genres: Vec<SharedString> = std::iter::once("All".into())
             .chain(top_genres(&catalog.trending).into_iter().map(Into::into))
             .collect();
+        let manga_genres = catalog
+            .shelves
+            .iter()
+            .find(|shelf| shelf.kind == ShelfKind::Manga)
+            .map_or_else(Vec::new, |shelf| manga_genres(&shelf.titles));
+        let manga_genre = self
+            .ui
+            .upgrade()
+            .and_then(|ui| usize::try_from(ui.global::<DiscoverControls>().get_manga_genre()).ok())
+            .and_then(|index| self.manga_genres.row_data(index))
+            .and_then(|selected| manga_genres.iter().position(|label| *label == selected))
+            .unwrap_or_default() as i32;
+        let manga_slides: Vec<Slide> = catalog
+            .shelves
+            .iter()
+            .find(|shelf| shelf.kind == ShelfKind::Manga)
+            .map(|shelf| {
+                let mut titles = shelf
+                    .titles
+                    .iter()
+                    .filter(|title| title.banner.is_some() || title.cover.is_none())
+                    .take(6)
+                    .collect::<Vec<_>>();
+                if titles.is_empty() {
+                    titles.extend(shelf.titles.iter().take(6));
+                }
+                titles
+                    .into_iter()
+                    .map(|title| {
+                        let mut slide = self.slide(title, now);
+                        slide.episodes = "Manga".into();
+                        slide.releasing = false;
+                        slide
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let aired: Vec<Episode> = catalog
             .aired
             .iter()
@@ -232,16 +539,261 @@ impl Shell {
 
         self.slides.set_vec(slides);
         self.genres.set_vec(genres);
+        self.manga_genres.set_vec(manga_genres);
         self.aired.set_vec(aired);
+        self.manga_slides.set_vec(manga_slides);
+        let shelves = catalog
+            .shelves
+            .iter()
+            .map(|shelf| DiscoverShelf {
+                kind: shelf.kind,
+                focus: RowId(EXTRA_ROW + shelf.kind as u64),
+                model: Rc::new(VecModel::default()),
+            })
+            .collect::<Vec<_>>();
+        let current = shelves
+            .iter()
+            .map(|shelf| shelf.focus)
+            .collect::<HashSet<_>>();
+        self.offsets
+            .borrow_mut()
+            .retain(|row, _| !current.contains(row));
+        *self.shelves.borrow_mut() = shelves;
         *self.catalog.borrow_mut() = catalog;
 
         if let Some(ui) = self.ui.upgrade() {
             ui.set_genre(genre);
+            ui.global::<DiscoverControls>().set_manga_genre(manga_genre);
+            let last_slide = if ui.get_tab() == 2 {
+                self.manga_slides.row_count().saturating_sub(1) as i32
+            } else {
+                last_slide
+            };
             ui.set_slide_index(ui.get_slide_index().clamp(0, last_slide));
             ui.set_status(SharedString::new());
         }
 
+        self.install_schedule();
         self.select_genre(genre);
+        self.warm_discover_tab();
+    }
+
+    pub fn title_for_id(&self, id: i32) -> Option<(Title, akaru_app::AniListKind)> {
+        use akaru_app::AniListKind;
+        let catalog = self.catalog.borrow();
+        catalog
+            .trending
+            .iter()
+            .chain(catalog.aired.iter().map(|item| &item.title))
+            .chain(catalog.scheduled.iter().map(|item| &item.title))
+            .find(|title| title.id == id)
+            .map(|title| (title.clone(), AniListKind::Anime))
+            .or_else(|| {
+                catalog.shelves.iter().find_map(|shelf| {
+                    shelf
+                        .titles
+                        .iter()
+                        .find(|title| title.id == id)
+                        .map(|title| {
+                            let kind = if shelf.kind.manga() {
+                                AniListKind::Manga
+                            } else {
+                                AniListKind::Anime
+                            };
+                            (title.clone(), kind)
+                        })
+                })
+            })
+    }
+
+    /// Seed the visible tab through Rust as well as the viewport callbacks.
+    /// This covers a tab change before its repeater has completed layout.
+    pub fn warm_discover_tab(self: &Rc<Self>) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        match ui.get_tab() {
+            1 => {
+                self.load_schedule_art(0);
+                self.load_schedule_art(1);
+            }
+            2 => {
+                self.load_shelf_art(-1);
+                self.load_shelf_art((EXTRA_ROW + ShelfKind::Manga as u64) as i32);
+            }
+            _ => {}
+        }
+    }
+
+    fn install_schedule(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let timezone = TimeZone::system();
+        let now = JiffTimestamp::now();
+        let today = now.to_zoned_datetime(timezone.clone()).date();
+        let catalog = self.catalog.borrow();
+        let days = grouped_airings(&catalog.scheduled, now, &timezone);
+        let mut models = Vec::new();
+        let mut rows = Vec::new();
+        for (index, (date, entries)) in days.into_iter().enumerate() {
+            let first_row = RowId(SCHEDULE_ROW + index as u64 * SCHEDULE_DAY_ROWS);
+            let cards = entries
+                .into_iter()
+                .map(|(slot, entry, zoned)| {
+                    let id = entry.title.id;
+                    let image = self.image(id, Kind::Cover);
+                    let image = if image.size().width > 0 {
+                        image
+                    } else {
+                        self.image(id, Kind::Banner)
+                    };
+                    let time = format!("{:02}:{:02}", zoned.hour(), zoned.minute());
+                    let when = if zoned.timestamp() <= now {
+                        "aired at"
+                    } else {
+                        "airs at"
+                    };
+                    DiscoverScheduleEntry {
+                        key: slot as i32,
+                        id,
+                        title: entry.title.title.as_str().into(),
+                        time: format!("Episode {} {when} {time}", entry.episode).into(),
+                        thumbnail: image,
+                        synopsis: text::strip_markup(&entry.title.synopsis).into(),
+                    }
+                })
+                .collect::<Vec<_>>();
+            let model = Rc::new(VecModel::from(cards));
+            rows.push(DiscoverScheduleDay {
+                heading: date.strftime("%A, %b %-d").to_string().into(),
+                today: date == today,
+                first_row: first_row.0 as i32,
+                entries: ModelRc::from(model.clone()),
+            });
+            models.push(ScheduleDay { first_row, model });
+        }
+        drop(catalog);
+        *self.schedule.borrow_mut() = models;
+        ui.global::<DiscoverControls>()
+            .set_schedule_days(ModelRc::from(rows.as_slice()));
+    }
+
+    fn load_schedule_art(self: &Rc<Self>, day: usize) {
+        let schedule = self.schedule.borrow();
+        let Some(day) = schedule.get(day) else { return };
+        let catalog = self.catalog.borrow();
+        let jobs = day
+            .model
+            .iter()
+            .filter_map(|card| {
+                let entry = catalog.scheduled.get(usize::try_from(card.key).ok()?)?;
+                let (kind, url) = if let Some(cover) = &entry.title.cover {
+                    (Kind::Cover, cover.clone())
+                } else {
+                    (Kind::Banner, entry.title.banner.clone()?)
+                };
+                Some(Job {
+                    id: entry.title.id,
+                    kind,
+                    url,
+                })
+            })
+            .collect::<Vec<_>>();
+        drop(schedule);
+        drop(catalog);
+        self.queue_art(jobs);
+    }
+
+    fn load_shelf_art(self: &Rc<Self>, row: i32) {
+        let row = u64::try_from(row).ok().map(RowId);
+        let catalog = self.catalog.borrow();
+        let mut jobs = Vec::new();
+        if let Some(row) = row {
+            let Some(shelf) = catalog
+                .shelves
+                .iter()
+                .find(|shelf| RowId(EXTRA_ROW + shelf.kind as u64) == row)
+            else {
+                return;
+            };
+            for title in &shelf.titles {
+                if let Some(url) = title.cover.clone() {
+                    jobs.push(Job {
+                        id: title.id,
+                        kind: Kind::Cover,
+                        url,
+                    });
+                }
+            }
+        } else {
+            for slide in self.manga_slides.iter() {
+                if let Some(title) = catalog
+                    .shelves
+                    .iter()
+                    .flat_map(|shelf| &shelf.titles)
+                    .find(|title| title.id == slide.id)
+                {
+                    for (kind, url) in [(Kind::Cover, &title.cover), (Kind::Banner, &title.banner)]
+                    {
+                        if let Some(url) = url {
+                            jobs.push(Job {
+                                id: title.id,
+                                kind,
+                                url: url.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        drop(catalog);
+        self.queue_art(jobs);
+    }
+
+    fn queue_art(self: &Rc<Self>, mut jobs: Vec<Job>) {
+        let Some(runtime) = self.discover_runtime.borrow().clone() else {
+            return;
+        };
+        let mut started = self.jobs_started.borrow_mut();
+        let images = self.images.borrow();
+        let failed = self.jobs_failed.borrow();
+        let now = Instant::now();
+        jobs.retain(|job| {
+            let key = (job.id, job.kind, job.url.clone());
+            !images.contains_key(&(job.id, job.kind))
+                && failed.get(&key).is_none_or(|retry| now >= *retry)
+                && started.insert(key)
+        });
+        drop(failed);
+        drop(images);
+        drop(started);
+        if jobs.is_empty() {
+            return;
+        }
+        let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+        let task = runtime.spawn(async move {
+            loader::shelf_art(jobs, |job, artwork| {
+                let _ = send.send((job, artwork));
+            })
+            .await;
+        });
+        let weak = Rc::downgrade(self);
+        let _ = slint::spawn_local(async move {
+            while let Some((job, art)) = receive.recv().await {
+                let Some(shell) = weak.upgrade() else {
+                    task.abort();
+                    return;
+                };
+                let key = (job.id, job.kind, job.url);
+                shell.jobs_started.borrow_mut().remove(&key);
+                if let Some(art) = art {
+                    shell.jobs_failed.borrow_mut().remove(&key);
+                    shell.install_artwork(art);
+                } else {
+                    shell
+                        .jobs_failed
+                        .borrow_mut()
+                        .insert(key, Instant::now() + ART_RETRY);
+                }
+            }
+        });
     }
 
     pub fn install_artwork(&self, artwork: Artwork) {
@@ -267,18 +819,47 @@ impl Shell {
             self.trending.set_row_data(row, poster);
         }
 
-        for row in 0..self.slides.row_count() {
-            let Some(mut slide) = self.slides.row_data(row).filter(|slide| slide.id == id) else {
-                continue;
-            };
-
-            match kind {
-                Kind::Cover => slide.cover = image.clone(),
-                Kind::Banner => slide.banner = image.clone(),
-                Kind::Square => {}
+        for shelf in self.shelves.borrow().iter() {
+            for row in 0..shelf.model.row_count() {
+                let Some(mut poster) = shelf.model.row_data(row).filter(|poster| poster.id == id)
+                else {
+                    continue;
+                };
+                match kind {
+                    Kind::Cover => poster.cover = image.clone(),
+                    Kind::Banner => poster.banner = image.clone(),
+                    Kind::Square => continue,
+                }
+                shelf.model.set_row_data(row, poster);
             }
+        }
+        for slides in [&self.slides, &self.manga_slides] {
+            for row in 0..slides.row_count() {
+                let Some(mut slide) = slides.row_data(row).filter(|slide| slide.id == id) else {
+                    continue;
+                };
+                match kind {
+                    Kind::Cover => slide.cover = image.clone(),
+                    Kind::Banner => slide.banner = image.clone(),
+                    Kind::Square => continue,
+                }
+                slides.set_row_data(row, slide);
+            }
+        }
 
-            self.slides.set_row_data(row, slide);
+        if kind == Kind::Cover || kind == Kind::Banner {
+            for day in self.schedule.borrow().iter() {
+                for row in 0..day.model.row_count() {
+                    let Some(mut card) = day.model.row_data(row).filter(|card| card.id == id)
+                    else {
+                        continue;
+                    };
+                    if kind == Kind::Cover || card.thumbnail.size().width == 0 {
+                        card.thumbnail = image.clone();
+                        day.model.set_row_data(row, card);
+                    }
+                }
+            }
         }
 
         if kind == Kind::Banner || !has_banner {
@@ -297,7 +878,7 @@ impl Shell {
             let hover = ui.global::<HoverCard>();
             let mut poster = hover.get_poster();
 
-            if poster.id == id {
+            if self.active.get() && hover.get_open() && poster.id == id {
                 match kind {
                     Kind::Cover => poster.cover = image,
                     Kind::Banner => poster.banner = image,
@@ -380,6 +961,20 @@ impl Shell {
             return true;
         }
 
+        if focus.section == graph.content && focus.row.0 >= SCHEDULE_ROW && ui.get_tab() == 1 {
+            let id = usize::try_from(key).ok().and_then(|slot| {
+                self.catalog
+                    .borrow()
+                    .scheduled
+                    .get(slot)
+                    .map(|entry| entry.title.id)
+            });
+            if let Some(id) = id {
+                ui.invoke_open_title(id);
+            }
+            return true;
+        }
+
         if focus.section == graph.content
             && let Some(rail) = graph.seerr_rail(focus.row)
         {
@@ -397,8 +992,12 @@ impl Shell {
                 }
             }
             (section, row) if section == graph.content && row == graph.chips_row => {
-                ui.set_genre(key);
-                self.select_genre(key);
+                if ui.get_tab() == 2 {
+                    self.select_manga_genre(key);
+                } else {
+                    ui.set_genre(key);
+                    self.select_genre(key);
+                }
             }
             (section, _) if section == graph.content => ui.invoke_open_title(key),
             (section, _) if section == graph.rail => ui.invoke_navigate(key),
@@ -433,7 +1032,103 @@ impl Shell {
 
         self.trending.set_vec(posters);
         self.offsets.borrow_mut().remove(&self.graph.trending_row);
+        self.publish_shelves(genre.as_ref(), now);
         self.refresh_content();
+    }
+
+    fn selected_manga_genre(&self, index: i32) -> Option<SharedString> {
+        (index > 0)
+            .then(|| self.manga_genres.row_data(index as usize))
+            .flatten()
+    }
+
+    fn select_manga_genre(&self, index: i32) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let discover = ui.global::<DiscoverControls>();
+        if index < 0 || index as usize >= self.manga_genres.row_count() {
+            return;
+        }
+        let genre = self.selected_manga_genre(index);
+        let prepared = {
+            let catalog = self.catalog.borrow();
+            let shelves = self.shelves.borrow();
+            catalog
+                .shelves
+                .iter()
+                .zip(shelves.iter())
+                .find(|(_, state)| state.kind == ShelfKind::Manga)
+                .map(|(shelf, state)| {
+                    (
+                        state.focus,
+                        state.model.clone(),
+                        self.shelf_cards(shelf, genre.as_ref(), now_seconds()),
+                    )
+                })
+        };
+        discover.set_manga_genre(index);
+        if let Some((row, model, cards)) = prepared {
+            model.set_vec(cards);
+            self.offsets.borrow_mut().remove(&row);
+        }
+        self.refresh_content();
+    }
+
+    fn shelf_cards(&self, shelf: &Shelf, genre: Option<&SharedString>, now: i64) -> Vec<Poster> {
+        shelf
+            .titles
+            .iter()
+            .filter(|title| {
+                genre.is_none_or(|selected| {
+                    title.genres.iter().any(|label| label == selected.as_str())
+                })
+            })
+            .map(|title| {
+                let mut poster = self.poster(title, now);
+                if shelf.kind.manga() {
+                    poster.action = "Read".into();
+                    poster.releasing = false;
+                    poster.next_episode = SharedString::new();
+                }
+                poster
+            })
+            .collect()
+    }
+
+    fn publish_shelves(&self, genre: Option<&SharedString>, now: i64) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let catalog = self.catalog.borrow();
+        let shelves = self.shelves.borrow();
+        let mut anime = Vec::new();
+        let mut manga = Vec::new();
+        let manga_genre =
+            self.selected_manga_genre(ui.global::<DiscoverControls>().get_manga_genre());
+        for (shelf, state) in catalog.shelves.iter().zip(shelves.iter()) {
+            let selected = if state.kind == ShelfKind::Manga {
+                manga_genre.as_ref()
+            } else if state.kind.filters_by_genre() {
+                genre
+            } else {
+                None
+            };
+            let cards = self.shelf_cards(shelf, selected, now);
+            state.model.set_vec(cards);
+            let rail = crate::DiscoverShelfRow {
+                heading: state.kind.label().into(),
+                cards: ModelRc::from(state.model.clone()),
+                row_id: state.focus.0 as i32,
+                has_manga_genres: state.kind == ShelfKind::Manga,
+            };
+            if state.kind.manga() {
+                manga.push(rail);
+            } else {
+                anime.push(rail);
+            }
+        }
+        drop(shelves);
+        drop(catalog);
+        let discover = ui.global::<DiscoverControls>();
+        discover.set_anime_shelves(ModelRc::from(anime.as_slice()));
+        discover.set_manga_shelves(ModelRc::from(manga.as_slice()));
     }
 
     fn scrolled(&self, row: i32, offset: f32) {
@@ -487,7 +1182,9 @@ impl Shell {
         let offset = |row: RowId| offsets.get(&row).copied().unwrap_or_default();
         let seerr = ui.global::<SeerrData>();
         let plex = ui.global::<crate::PlexDiscoverData>();
-        let visible_tabs = if plex.get_tab_index() >= 0 && ui.get_tab() == plex.get_tab_index() {
+        let provider_tab = (plex.get_tab_index() >= 0 && ui.get_tab() == plex.get_tab_index())
+            || (seerr.get_discover_tab() >= 0 && ui.get_tab() == seerr.get_discover_tab());
+        let visible_tabs = if provider_tab {
             &[3][..]
         } else {
             &[0, 1, 2, 3][..]
@@ -504,7 +1201,7 @@ impl Shell {
                 let items = rail.entries.iter().enumerate().map(|(col, item)| {
                     Item::at(
                         item_key(item.id),
-                        Rect::new(col as f32 * 150.0, 0.0, 138.0, 249.0),
+                        Rect::new(col as f32 * POSTER_PITCH, 0.0, POSTER_WIDTH, POSTER_BODY),
                     )
                 });
                 Row::new(RowId(80 + index as u64), Flow::Horizontal, items)
@@ -532,12 +1229,7 @@ impl Shell {
                 let cards = (0..rail.cards.row_count()).map(|card| {
                     Item::at(
                         ItemKey(card as u64),
-                        Rect::new(
-                            card as f32 * SEERR_CARD_PITCH,
-                            0.0,
-                            SEERR_CARD_WIDTH,
-                            SEERR_CARD_HEIGHT,
-                        ),
+                        Rect::new(card as f32 * POSTER_PITCH, 0.0, POSTER_WIDTH, POSTER_BODY),
                     )
                 });
 
@@ -547,10 +1239,80 @@ impl Shell {
                 .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
                 .with_rows(rails);
 
-            self.install_content(&ui, section, graph.seerr_row(0));
+            let preferred = if rail_models.row_count() == 0 {
+                graph.tabs_row
+            } else {
+                graph.seerr_row(0)
+            };
+            self.install_content(&ui, section, preferred);
             return;
         }
 
+        if ui.get_tab() == 1 {
+            let columns = self.schedule_columns.get();
+            let dates = self.schedule.borrow();
+            let mut rows = Vec::new();
+            for day in dates.iter() {
+                let cards = day.model.iter().collect::<Vec<_>>();
+                for (line, cards) in cards.chunks(columns).enumerate() {
+                    rows.push(Row::new(
+                        RowId(day.first_row.0 + line as u64),
+                        Flow::Horizontal,
+                        cards.iter().map(|card| Item::new(item_key(card.key))),
+                    ));
+                }
+            }
+            let preferred = dates.first().map_or(graph.tabs_row, |day| day.first_row);
+            let section = Section::new(graph.content)
+                .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
+                .with_rows(rows);
+            drop(dates);
+            drop(offsets);
+            self.install_content(&ui, section, preferred);
+            return;
+        }
+
+        let manga_tab = ui.get_tab() == 2;
+        let shelves = self.shelves.borrow();
+        let shelf_rows = shelves
+            .iter()
+            .filter(|shelf| shelf.kind.manga() == manga_tab)
+            .filter(|shelf| shelf.model.row_count() > 0)
+            .map(|shelf| {
+                let row_offset = offset(shelf.focus);
+                Row::new(
+                    shelf.focus,
+                    Flow::Horizontal,
+                    shelf.model.iter().enumerate().map(|(index, poster)| {
+                        Item::at(
+                            item_key(poster.id),
+                            Rect::new(
+                                index as f32 * POSTER_PITCH + row_offset,
+                                0.0,
+                                POSTER_WIDTH,
+                                POSTER_BODY,
+                            ),
+                        )
+                    }),
+                )
+            })
+            .collect::<Vec<_>>();
+        if manga_tab {
+            let preferred = shelves
+                .iter()
+                .find(|shelf| shelf.kind.manga() && shelf.model.row_count() > 0)
+                .map_or(graph.tabs_row, |shelf| shelf.focus);
+            let chips =
+                (0..self.manga_genres.row_count()).map(|index| Item::new(ItemKey(index as u64)));
+            let section = Section::new(graph.content)
+                .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
+                .with_row(Row::new(graph.chips_row, Flow::Horizontal, chips))
+                .with_rows(shelf_rows);
+            drop(shelves);
+            drop(offsets);
+            self.install_content(&ui, section, preferred);
+            return;
+        }
         let chips = (0..self.genres.row_count()).map(|index| Item::new(ItemKey(index as u64)));
 
         let trending_offset = offset(graph.trending_row);
@@ -577,7 +1339,8 @@ impl Shell {
             .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
             .with_row(Row::new(graph.chips_row, Flow::Horizontal, chips))
             .with_row(Row::new(graph.trending_row, Flow::Horizontal, trending))
-            .with_row(Row::new(graph.aired_row, Flow::Horizontal, aired));
+            .with_row(Row::new(graph.aired_row, Flow::Horizontal, aired))
+            .with_rows(shelf_rows);
 
         drop(offsets);
 
@@ -677,6 +1440,7 @@ impl Shell {
             progress: 0.0,
             progress_text: SharedString::new(),
             library: false,
+            status_label: SharedString::new(),
         }
     }
 
@@ -744,6 +1508,31 @@ impl Shell {
     }
 }
 
+fn grouped_airings<'a>(
+    airing: &'a [Aired],
+    now: JiffTimestamp,
+    timezone: &TimeZone,
+) -> BTreeMap<Date, Vec<(usize, &'a Aired, ZonedDateTime)>> {
+    let today = now.to_zoned_datetime(timezone.clone()).date();
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for (index, entry) in airing.iter().enumerate() {
+        let Ok(at) = JiffTimestamp::from_second(entry.aired_at) else {
+            continue;
+        };
+        let zoned = at.to_zoned_datetime(timezone.clone());
+        if zoned.date() >= today {
+            groups
+                .entry(zoned.date())
+                .or_default()
+                .push((index, entry, zoned));
+        }
+    }
+    for day in groups.values_mut() {
+        day.sort_by_key(|(_, entry, _)| entry.aired_at);
+    }
+    groups
+}
+
 fn episode_metrics(ui: &AppWindow) -> (f32, f32) {
     let window = ui.window();
     let width = window.size().width as f32 / window.scale_factor();
@@ -759,6 +1548,19 @@ fn episode_metrics(ui: &AppWindow) -> (f32, f32) {
     let card = (column - (per_view - 1.0) * EPISODE_GAP) / per_view;
 
     (card, card + EPISODE_GAP)
+}
+
+fn manga_genres(titles: &[Title]) -> Vec<SharedString> {
+    let labels = titles
+        .iter()
+        .flat_map(|title| &title.genres)
+        .filter(|label| !label.is_empty() && label.as_str() != "All")
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>();
+    std::iter::once("All")
+        .chain(labels)
+        .map(Into::into)
+        .collect()
 }
 
 fn top_genres(titles: &[Title]) -> Vec<String> {
@@ -811,5 +1613,42 @@ mod tests {
     fn episode_keys_stay_unique_per_title_and_episode() {
         assert_ne!(episode_key(171_018, 3), episode_key(171_018, 4));
         assert_ne!(episode_key(171_018, 3), episode_key(171_019, 3));
+    }
+}
+
+#[cfg(test)]
+mod inline_schedule_tests {
+    use super::*;
+
+    #[test]
+    fn discover_airings_group_in_local_time_and_sort_across_dst() {
+        let format = |date: &str| date.parse::<JiffTimestamp>().unwrap();
+        let event = |date: &str| Aired {
+            title: Title::default(),
+            episode: 3,
+            aired_at: format(date).as_second(),
+        };
+        let rows = [
+            event("2026-03-08T10:30:00Z"),
+            event("2026-03-08T07:30:00Z"),
+            event("2026-03-08T08:15:00Z"),
+            event("2026-03-09T08:15:00Z"),
+        ];
+        let groups = grouped_airings(
+            &rows,
+            format("2026-03-08T19:00:00Z"),
+            &TimeZone::get("America/Los_Angeles").unwrap(),
+        );
+        let days = groups.into_iter().collect::<Vec<_>>();
+        assert_eq!(days.len(), 2);
+        let (first, events) = &days[0];
+        assert_eq!(first.to_string(), "2026-03-08");
+        assert_eq!(
+            events
+                .iter()
+                .map(|(index, _, when)| (*index, when.hour(), when.minute()))
+                .collect::<Vec<_>>(),
+            vec![(2, 0, 15), (0, 3, 30)]
+        );
     }
 }

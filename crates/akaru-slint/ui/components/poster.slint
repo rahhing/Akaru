@@ -1,11 +1,21 @@
+import { ShellLayout } from "../settings-data.slint";
+import { Button, ButtonIntent, IconButton } from "buttons.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Poster } from "../data.slint";
-import { FocusState, HoverCard, PageBackdrop, TitleMenu } from "../state.slint";
-import { AudienceScore, FocusRing, Icon, PillButton } from "basics.slint";
+import { FocusState, HoverCard, Ids, PageBackdrop, TitleMenu } from "../state.slint";
+import { AudienceScore, FocusRing, Icon, PillButton, SectionHeader } from "basics.slint";
 
 export global PosterMetrics {
     out property <length> caption-height: Tokens.poster-caption-top + 2 * 20px + Tokens.poster-caption-gap + 20px;
+
+    public pure function scaled-width(width: length) -> length {
+        return width * ShellLayout.media-card-scale;
+    }
+
+    public pure function column-limit(default-limit: int) -> int {
+        return max(1, round(default-limit / ShellLayout.media-card-scale));
+    }
 
     public pure function body-height(width: length) -> length {
         return width / Tokens.poster-aspect;
@@ -29,13 +39,37 @@ component AiringBadge inherits Rectangle {
     }
 }
 
+component StatusPill inherits Rectangle {
+    in property <string> text;
+    width: label.preferred-width + 16px;
+    height: 24px;
+    border-radius: self.height / 2;
+    background: #101016dc;
+    label := Text {
+        text: root.text;
+        color: #ffffff;
+        font-size: Tokens.text-xs;
+        font-weight: Tokens.weight-medium;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 export component PosterCard inherits Rectangle {
     in property <Poster> poster;
     in property <bool> focused;
     in property <bool> popups: true;
+    in property <bool> show-date-icon: true;
+    in property <int> owner;
+    in property <bool> list-badges;
+    in property <color> progress-color: Theme.brand-text;
+    in property <image> empty-icon;
+    in property <bool> show-empty-icon;
     callback open(int);
+    callback menu(int, string, length, length);
+    callback pointer-preview(int);
 
-    width: Tokens.poster-width-wide;
+    width: PosterMetrics.scaled-width(Tokens.poster-width-wide);
     height: PosterMetrics.card-height(self.width);
 
     body := Rectangle {
@@ -45,6 +79,12 @@ export component PosterCard inherits Rectangle {
         border-radius: Tokens.radius;
         clip: true;
         background: Theme.gray-900;
+
+        if root.show-empty-icon && root.poster.cover.width == 0: Icon {
+            source: root.empty-icon;
+            size: min(42px, parent.width / 4);
+            tint: Theme.muted;
+        }
 
         Image {
             property <float> zoom: touch.has-hover ? Tokens.poster-zoom : 1;
@@ -56,13 +96,41 @@ export component PosterCard inherits Rectangle {
             y: (parent.height - self.height) / 2;
             image-fit: cover;
 
-            animate zoom { duration: Tokens.zoom; easing: ease-out; }
+            animate zoom { duration: ShellLayout.reduced-motion ? 0ms : Tokens.zoom; easing: ease-out; }
         }
 
         Rectangle {
             y: parent.height / 2;
             height: parent.height / 2;
             background: @linear-gradient(0deg, #0c0c0ce6 0%, #0c0c0c00 100%);
+        }
+
+        if root.list-badges && root.poster.progress > 0: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width * root.poster.progress;
+            height: 3px;
+            background: root.progress-color;
+        }
+        if root.list-badges && root.poster.progress-text != "": Text {
+            x: 9px;
+            y: parent.height - self.height - 8px;
+            text: root.poster.progress-text;
+            color: #ffffff;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
+        }
+        if root.list-badges && root.poster.score > 0: AudienceScore {
+            x: parent.width - self.width - 8px;
+            y: parent.height - self.height - 8px;
+            score: root.poster.score;
+            text: root.poster.score-text;
+        }
+
+        if root.poster.status-label != "": StatusPill {
+            x: 8px;
+            y: 8px;
+            text: root.poster.status-label;
         }
 
         if root.poster.releasing: AiringBadge {
@@ -96,12 +164,12 @@ export component PosterCard inherits Rectangle {
             vertical-alignment: top;
         }
 
-        HorizontalLayout {
+        if root.poster.season != "": HorizontalLayout {
             height: 20px;
             spacing: 4px;
             alignment: start;
 
-            Icon {
+            if root.show-date-icon: Icon {
                 source: @image-url("../assets/icons/schedule.svg");
                 size: 14px;
                 tint: Theme.muted;
@@ -117,6 +185,10 @@ export component PosterCard inherits Rectangle {
         }
     }
 
+    accessible-role: button;
+    accessible-label: root.poster.title;
+    accessible-description: root.poster.status-label;
+    accessible-action-default => { root.open(root.poster.id); }
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => {
@@ -125,18 +197,26 @@ export component PosterCard inherits Rectangle {
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
                 HoverCard.open = false;
-                TitleMenu.request(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                if root.owner == 0 {
+                    TitleMenu.request(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                } else {
+                    root.menu(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                }
             }
         }
         changed has-hover => {
+            if !self.has-hover { HoverCard.pointer-left(root.owner, root.poster.id); }
             if self.has-hover && root.popups {
-                HoverCard.show(root.poster, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+                HoverCard.show-for(root.poster, root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.owner);
                 FocusState.visible = false;
             }
-            if self.has-hover {
-                PageBackdrop.hover(root.poster.banner-url);
-            } else {
-                PageBackdrop.leave();
+            if root.owner == 0 {
+                if self.has-hover { PageBackdrop.hover(root.poster.banner-url); }
+                else { PageBackdrop.leave(); }
+            } else if self.has-hover {
+                root.pointer-preview(root.poster.id);
+            } else if !HoverCard.open || HoverCard.owner != root.owner {
+                root.pointer-preview(-1);
             }
         }
     }
@@ -176,7 +256,17 @@ export component PosterRail inherits Rectangle {
     in property <[Poster]> posters;
     in property <int> section-id;
     in property <int> row-id;
-    in property <length> card-width: Tokens.poster-width-wide;
+    in property <bool> show-date-icon: true;
+    in property <int> reset-scroll-key;
+    in property <length> card-width: PosterMetrics.scaled-width(Tokens.poster-width-wide);
+    in property <int> owner;
+    in property <bool> auto-advance: true;
+    in property <bool> focus-by-id;
+    in property <bool> lazy-art;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    callback need-art(int);
+    callback pointer-preview(int);
     callback open(int);
     callback scrolled(int, length);
 
@@ -194,6 +284,8 @@ export component PosterRail inherits Rectangle {
 
     height: Tokens.poster-top + PosterMetrics.card-height(root.card-width);
 
+    changed reset-scroll-key => { self.scroll-to(0px); }
+
     changed focused-index => {
         if self.focused-index >= 0 {
             let left = self.focused-index * self.pitch;
@@ -207,7 +299,7 @@ export component PosterRail inherits Rectangle {
 
     Timer {
         interval: Tokens.carousel-interval;
-        running: root.positions > 1 && !root.hovered && root.focused-index < 0;
+        running: root.auto-advance && root.positions > 1 && !root.hovered && root.focused-index < 0;
         triggered => {
             root.scroll-to(-mod(root.position + 1, root.positions) * root.pitch);
         }
@@ -241,8 +333,28 @@ export component PosterRail inherits Rectangle {
         for poster[index] in root.posters: PosterCard {
             x: index * root.pitch;
             width: root.card-width;
+            property <length> y-in-view: self.absolute-position.y - root.viewport-top;
+            property <length> x-in-rail: self.x + flick.content-x;
+            property <bool> near-view: root.lazy-art
+                && self.y-in-view > -self.height * 1.65 && self.y-in-view < root.viewport-height + self.height * 0.6
+                && self.x-in-rail > -2 * self.width && self.x-in-rail < root.width + self.width;
+            init => { if self.near-view { root.need-art(index); } }
+            changed near-view => { if self.near-view { root.need-art(index); } }
+            changed poster => { if self.near-view && self.poster.cover.width == 0 { root.need-art(index); } }
             poster: poster;
-            focused: index == root.focused-index;
+            show-date-icon: root.show-date-icon;
+            owner: root.owner;
+            focused: root.focus-by-id ? FocusState.is(root.section-id, poster.id + 1, 0) : index == root.focused-index;
+            pointer-preview(id) => { root.pointer-preview(id); }
+            changed focused => {
+                if self.focused && root.focus-by-id {
+                    let left = index * root.pitch;
+                    if left < -flick.content-x { root.scroll-to(-left); }
+                    else if left + root.card-width > -flick.content-x + root.width {
+                        root.scroll-to(root.width - left - root.card-width);
+                    }
+                }
+            }
             open(id) => {
                 root.open(id);
             }
@@ -250,28 +362,76 @@ export component PosterRail inherits Rectangle {
     }
 }
 
+// Provider feeds share the exact same cards and carousel as AniList Discover.
+export component ProviderPosterShelf inherits VerticalLayout {
+    in property <string> heading;
+    in property <[Poster]> posters;
+    in property <int> row-id;
+    in property <int> owner;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    callback reveal(length, length);
+    callback need-art(int);
+    callback preview(int);
+    callback open(int);
+
+    property <bool> focused: FocusState.row-in(Ids.content) == root.row-id;
+    changed focused => { if self.focused { self.reveal(self.y, self.height); } }
+    spacing: 8px;
+    alignment: start;
+    SectionHeader { text: root.heading; }
+    PosterRail {
+        posters: root.posters;
+        owner: root.owner;
+        section-id: Ids.content;
+        row-id: root.row-id;
+        lazy-art: true;
+        viewport-top: root.viewport-top;
+        viewport-height: root.viewport-height;
+        need-art(index) => { root.need-art(index); }
+        pointer-preview(id) => { root.preview(id); }
+        open(id) => { root.open(id); }
+    }
+}
+
 export component HoverPopup inherits Rectangle {
     in property <Poster> poster;
+    in property <int> owner;
     callback open(int);
+    callback edit(int, length, length);
+    callback menu(int, string, length, length);
     callback hover-changed(bool);
 
-    property <bool> banner-ready: root.poster.has-banner && root.poster.banner.width > 0;
+    property <bool> compact: root.height < 288px;
+    property <length> preview-padding: root.compact ? 9px : 12px;
+    property <length> thumbnail-height: min(max(0px, (root.width - 2 * root.preview-padding) / 2.15),
+        root.compact ? root.height * 0.29 : root.height * 0.43);
+    property <length> action-height: root.compact ? Tokens.button-sm : Tokens.button-md;
 
-    background: Theme.popup;
+    property <bool> banner-ready: root.poster.has-banner && root.poster.banner.width > 0;
+    property <string> art-key: root.owner + ":" + root.poster.id;
+    property <bool> use-cover;
+    property <bool> waiting-for-banner: root.poster.has-banner && !root.banner-ready && !root.use-cover;
+
+    changed art-key => { root.use-cover = false; }
+
+    Timer {
+        // Keep the landscape area stable while loading; do not flash the
+        // portrait just to replace it a fraction of a second later.
+        interval: 850ms;
+        running: root.waiting-for-banner;
+        triggered => { root.use-cover = root.poster.cover.width > 0; }
+    }
+
+    // Keep the entire surface opaque from frame one. Fading the panel
+    // lets the card underneath bleed through behind the new title's art.
+    background: Theme.popup.with-alpha(1.0);
     border-radius: Tokens.radius-popup;
     border-width: 1px;
     border-color: #ffffff0d;
     clip: true;
     drop-shadow-blur: 24px;
     drop-shadow-color: #00000080;
-    opacity: 0;
-
-    init => {
-        self.opacity = 1;
-    }
-
-    animate opacity { duration: Tokens.fade-fast; easing: ease-in-out; }
-
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => {
@@ -279,8 +439,12 @@ export component HoverPopup inherits Rectangle {
         }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                HoverCard.open = false;
-                TitleMenu.request(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                HoverCard.dismiss-for-click();
+                if root.owner == 0 {
+                    TitleMenu.request(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                } else {
+                    root.menu(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                }
             }
         }
         changed has-hover => {
@@ -288,20 +452,20 @@ export component HoverPopup inherits Rectangle {
         }
 
         VerticalLayout {
-            padding: 12px;
-            spacing: 10px;
+            padding: root.preview-padding;
+            spacing: root.compact ? 6px : 10px;
 
             Rectangle {
-                height: (root.width - 24px) / 2.15;
+                height: root.thumbnail-height;
                 border-radius: Tokens.radius;
                 clip: true;
                 background: Theme.gray-900;
 
-                Image {
-                    source: root.banner-ready ? root.poster.banner : root.poster.cover;
+                if !root.waiting-for-banner: Image {
+                    source: root.banner-ready && !root.use-cover ? root.poster.banner : root.poster.cover;
                     width: parent.width;
                     height: parent.height;
-                    image-fit: cover;
+                    image-fit: root.banner-ready && !root.use-cover ? cover : contain;
                 }
 
                 Rectangle {
@@ -331,6 +495,12 @@ export component HoverPopup inherits Rectangle {
                     }
                 }
 
+                if root.poster.status-label != "": StatusPill {
+                    x: 8px;
+                    y: 8px;
+                    text: root.poster.status-label;
+                }
+
                 if root.poster.releasing: AiringBadge {
                     x: parent.width - self.width - 8px;
                     y: 8px;
@@ -348,10 +518,10 @@ export component HoverPopup inherits Rectangle {
                     horizontal-alignment: center;
                     wrap: word-wrap;
                     overflow: elide;
-                    max-height: 2 * 22px;
+                    max-height: root.compact ? 34px : 2 * 22px;
                 }
 
-                if root.poster.alt-title != "": Text {
+                if !root.compact && root.poster.alt-title != "": Text {
                     text: root.poster.alt-title;
                     color: Theme.muted;
                     font-size: Tokens.text-xs;
@@ -382,45 +552,26 @@ export component HoverPopup inherits Rectangle {
                 }
             }
 
+            // The shared button defaults to its label width. Give it a
+            // full-width row here so the action aligns with the preview art.
             Rectangle {
-                height: Tokens.button-md;
-                border-radius: Tokens.radius;
-                background: watch.has-hover ? #ffffff24 : #ffffff14;
+                height: root.action-height;
+                width: parent.width - 2 * root.preview-padding;
 
-                animate background { duration: Tokens.press; }
-
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 8px;
-
-                    VerticalLayout {
-                        alignment: center;
-
-                        Icon {
-                            source: @image-url("../assets/icons/play.svg");
-                            size: 14px;
-                            tint: Theme.ink;
-                        }
-                    }
-
-                    Text {
-                        text: root.poster.action;
-                        color: Theme.ink;
-                        font-size: Tokens.text-sm;
-                        font-weight: Tokens.weight-medium;
-                        vertical-alignment: center;
-                    }
-                }
-
-                watch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.open(root.poster.id);
-                    }
+                Button {
+                    width: parent.width;
+                    size: root.action-height;
+                    text: root.poster.action;
+                    has-icon: true;
+                    icon: root.owner == 2 || root.poster.action == "Read" ? @image-url("../assets/icons/book-open.svg")
+                        : root.owner == 5 && root.poster.action == "Request" ? @image-url("../assets/icons/plus.svg")
+                        : root.owner == 1 || root.owner >= 4 ? @image-url("../assets/icons/chevron-right.svg")
+                        : @image-url("../assets/icons/play.svg");
+                    clicked => { root.open(root.poster.id); }
                 }
             }
 
-            if root.poster.next-episode != "": Text {
+            if !root.compact && root.poster.next-episode != "": Text {
                 text: root.poster.next-episode;
                 color: Theme.foreground;
                 font-size: Tokens.text-xs;
@@ -431,14 +582,51 @@ export component HoverPopup inherits Rectangle {
                 vertical-stretch: 1;
             }
 
-            if root.poster.score > 0: HorizontalLayout {
+            if root.owner == 1 || root.poster.score > 0: HorizontalLayout {
+                spacing: 7px;
                 alignment: start;
-
-                AudienceScore {
+                if root.owner == 1: IconButton {
+                    size: root.action-height;
+                    icon: @image-url("../assets/icons/pencil.svg");
+                    tip: "Edit list entry";
+                    clicked => { root.edit(root.poster.id, self.absolute-position.x, self.absolute-position.y); }
+                }
+                if root.poster.score > 0: AudienceScore {
                     score: root.poster.score;
                     text: root.poster.score-text;
                 }
             }
         }
+    }
+}
+
+// A portal for preview cards, clipped to usable content rather than
+// the whole window. Anchor measurements are in window coordinates.
+export component HoverViewport inherits Rectangle {
+    callback open(int);
+    callback edit(int, length, length);
+    callback menu(int, string, length, length);
+    callback hover-changed(bool);
+    clip: true;
+
+    property <length> anchor-x: HoverCard.x - self.absolute-position.x;
+    property <length> anchor-y: HoverCard.y - self.absolute-position.y;
+    property <length> shown-height: max(0px, min(self.height, self.anchor-y + HoverCard.height) - max(0px, self.anchor-y));
+    property <length> wanted-height: HoverCard.height * 1.05;
+    property <length> preview-height: min(self.height, self.shown-height < HoverCard.height
+        ? clamp(self.shown-height + 16px, min(self.wanted-height, 238px), self.wanted-height)
+        : self.wanted-height);
+
+    if root.shown-height > 0px && root.anchor-x < root.width && root.anchor-x + HoverCard.width > 0px: HoverPopup {
+        width: min(root.width, HoverCard.width * 1.03);
+        height: root.preview-height;
+        x: clamp(root.anchor-x - HoverCard.width * 0.015, 0px, max(0px, root.width - self.width));
+        y: clamp(root.anchor-y - HoverCard.height * 0.05, 0px, max(0px, root.height - self.height));
+        poster: HoverCard.poster;
+        owner: HoverCard.owner;
+        open(id) => { root.open(id); }
+        edit(id, x, y) => { root.edit(id, x, y); }
+        menu(id, title, x, y) => { root.menu(id, title, x, y); }
+        hover-changed(inside) => { root.hover-changed(inside); }
     }
 }

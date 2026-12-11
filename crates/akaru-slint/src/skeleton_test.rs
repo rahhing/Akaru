@@ -630,14 +630,52 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     });
     capture_page(&pump, &session, output.as_deref(), "home.png");
     home.invoke_open_panel(1);
-    capture_page(&pump, &session, output.as_deref(), "today-customize.png");
-    home.invoke_edit_layout(2, -1);
-    wait_for(&pump, "the saved Today row order", || {
-        home.get_rails()
-            .row_data(1)
-            .is_some_and(|row| row.title == "Recently Added")
+    let home_settings = Page::Settings(akaru_app::SettingsTab::Home);
+    let settings = ui.global::<crate::SettingsData>();
+    wait_for(&pump, "Home settings with server library choices", || {
+        session.router.current() == home_settings
+            && settings
+                .get_rows()
+                .iter()
+                .any(|row| row.label == LIBRARY && row.id.starts_with("home.pin:"))
     });
-    home.invoke_open_panel(1);
+    capture_page(&pump, &session, output.as_deref(), "home-settings.png");
+
+    let pin = settings
+        .get_rows()
+        .iter()
+        .find(|row| row.label == LIBRARY && row.id.starts_with("home.pin:"))
+        .unwrap();
+    settings.invoke_change(pin.id.clone(), "true".into());
+    wait_for(&pump, "the pinned library setting", || {
+        settings
+            .get_rows()
+            .iter()
+            .any(|row| row.id == pin.id && row.checked)
+    });
+    settings.invoke_change("home.section:2".into(), "Position 2".into());
+    wait_for(&pump, "the saved Home row order", || {
+        settings
+            .get_rows()
+            .iter()
+            .any(|row| row.label == "Recently Added" && row.value == "Position 2")
+    });
+    session.router.open(Page::Home);
+    wait_for(
+        &pump,
+        "Home with the pinned library and reordered rows",
+        || {
+            session.router.current() == Page::Home
+                && home
+                    .get_rails()
+                    .row_data(1)
+                    .is_some_and(|row| row.title == "Recently Added")
+                && home
+                    .get_rails()
+                    .iter()
+                    .any(|row| row.title == LIBRARY && row.posters.row_count() > 0)
+        },
+    );
 
     assert!(home.get_banner().size().width > 0);
 

@@ -75,7 +75,7 @@ pub enum LaunchError {
     #[error("{0} is not a number of seconds")]
     InvalidSeconds(String),
     #[error(
-        "{0} is not a route; use home, libraries, library[:id], discover, title[:index], match-inbox, my-lists, stats, accounts, extensions, player or sign-in"
+        "{0} is not a route; use home, libraries, library[:id], discover, search[:title], title[:index], match-inbox, my-lists, stats, accounts, extensions, player or sign-in"
     )]
     UnknownRoute(String),
     #[error("the player route needs a clip from --play or --clip")]
@@ -114,6 +114,7 @@ pub enum RouteName {
     Libraries,
     Library(String),
     Discover,
+    Search(String),
     Title(String),
     MatchInbox(MatchInboxTab),
     Player,
@@ -196,6 +197,7 @@ impl RouteName {
                 Ok(Self::Library(argument.unwrap_or_else(|| "all".to_owned())))
             }
             ("discover", None) => Ok(Self::Discover),
+            ("search", argument) => Ok(Self::Search(argument.unwrap_or_default())),
             ("title", argument) => Ok(Self::Title(
                 argument.unwrap_or_else(|| DEFAULT_TITLE.to_owned()),
             )),
@@ -257,6 +259,7 @@ impl RouteName {
             Self::Library(id) if options.offline() => Page::library(id),
             Self::Library(id) => Page::FirstLibrary(LibraryId::new(id)),
             Self::Discover => Page::Discover,
+            Self::Search(query) => pages::search::query_page(query, akaru_app::SearchScope::All),
             Self::Title(item) if options.offline() => Page::title(synthetic_key(item)),
             Self::Title(item) => Page::ServerTitle(item.clone()),
             Self::MatchInbox(tab) => Page::MatchInbox(*tab),
@@ -450,6 +453,7 @@ fn bind_session(
     let shell = Shell::new(ui);
 
     if !options.offline() {
+        shell.set_discover_app(&app);
         let _ = app.start_auto_downloader();
     }
 
@@ -732,6 +736,10 @@ mod tests {
         assert_eq!(
             RouteName::parse("title").ok(),
             Some(RouteName::Title(DEFAULT_TITLE.to_owned()))
+        );
+        assert_eq!(
+            RouteName::parse("search:Orbit").ok(),
+            Some(RouteName::Search("Orbit".to_owned()))
         );
         assert_eq!(RouteName::parse("schedule").ok(), Some(RouteName::Schedule));
     }

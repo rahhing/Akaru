@@ -1,3 +1,6 @@
+mod read_cache;
+pub use read_cache::ReadCache;
+
 use std::{borrow::Borrow, marker::PhantomData, path::Path};
 
 use redb::{

@@ -1,6 +1,8 @@
 use std::{
     collections::{BTreeMap, VecDeque},
+    hash::{DefaultHasher, Hash, Hasher},
     sync::Arc,
+    time::Duration,
 };
 
 use akaru_types::{AniListId, MalId, Timestamp};
@@ -20,6 +22,9 @@ use crate::{
     },
 };
 
+const TITLE_FRESH: Duration = Duration::from_secs(24 * 3600);
+const TRENDING_FRESH: Duration = Duration::from_secs(6 * 3600);
+const PUBLIC_STALE: Duration = Duration::from_secs(30 * 86400);
 const MEDIA_BATCH: usize = 20;
 const MAX_PAGE_SIZE: u8 = 50;
 
@@ -60,6 +65,7 @@ pub struct BrowseFilter {
     pub tags: Vec<String>,
     pub excluded_tags: Vec<String>,
     pub minimum_tag_rank: Option<u8>,
+    pub minimum_score: Option<u8>,
     pub is_adult: bool,
     pub on_list: Option<bool>,
     pub sort: Vec<MediaSort>,
@@ -166,7 +172,7 @@ impl AniList {
             id: media_id(id)?,
             kind,
         });
-        match self.query(operation, None).await {
+        match self.public_query(operation, TITLE_FRESH).await {
             Ok(data) => Ok(data.media),
             Err(Error::Request(error)) if error.is_not_found() => Ok(None),
             Err(error) => Err(error),
@@ -176,7 +182,7 @@ impl AniList {
     pub async fn trending_manga(&self) -> Result<Vec<MediaSummary>, Error> {
         // Sending generic browse operators with null arguments may be
         // rejected by the upstream Manga feed. Nothing here needs a token.
-        self.query(TrendingMangaQuery::build(()), None)
+        self.public_query(TrendingMangaQuery::build(()), TRENDING_FRESH)
             .await?
             .page
             .map(|page| page.media)
@@ -266,11 +272,13 @@ impl AniList {
         ids: &[AniListId],
         kind: MediaKind,
     ) -> Result<Vec<ListCardMedia>, Error> {
-        let ids = ids
+        let mut ids = ids
             .iter()
             .copied()
             .map(media_id)
             .collect::<Result<Vec<_>, _>>()?;
+        ids.sort_unstable();
+        ids.dedup();
         let mut media = Vec::new();
 
         for batch in ids.chunks(40) {
@@ -279,7 +287,7 @@ impl AniList {
                 kind,
                 per_page: batch.len() as i32,
             });
-            let data = self.query(query, None).await?;
+            let data = self.public_query(query, TITLE_FRESH).await?;
 
             media.extend(data.page.ok_or_else(|| missing("ListCardsQuery"))?.media);
         }
@@ -328,6 +336,7 @@ impl AniList {
             tags: nonempty(filter.tags),
             excluded_tags: nonempty(filter.excluded_tags),
             minimum_tag_rank: filter.minimum_tag_rank.map(|rank| i32::from(rank.min(100))),
+            minimum_score_exclusive: filter.minimum_score.map(|score| i32::from(score) - 1),
             is_adult: (!filter.is_adult).then_some(false),
             on_list: filter.on_list,
             sort: Some(sort),
@@ -469,6 +478,45 @@ impl AniList {
             .await?;
 
         data.viewer.ok_or(AuthError::ViewerMissing)
+    }
+
+    // Only the explicitly public read methods use this cache. Signed-in queries
+    // and all mutations still go through their normal account and sync paths.
+    async fn public_query<T: DeserializeOwned, V: Serialize>(
+        &self,
+        operation: Operation<T, V>,
+        fresh: Duration,
+    ) -> Result<T, Error> {
+        let request = serde_json::to_string(&operation).map_err(RequestError::Encode)?;
+        let key = format!("{}\n{request}", self.transport.endpoint());
+        let load = |age| {
+            let bytes = self.public_cache.get(&key, age)?;
+            serde_json::from_slice::<T>(&bytes).ok()
+        };
+        if let Some(value) = load(fresh) {
+            return Ok(value);
+        }
+
+        let mut hash = DefaultHasher::new();
+        key.hash(&mut hash);
+        let _fetch = self.public_fetch[(hash.finish() as usize) % self.public_fetch.len()]
+            .lock()
+            .await;
+        if let Some(value) = load(fresh) {
+            return Ok(value);
+        }
+
+        match self.transport.query_value(operation).await {
+            Ok(raw) => {
+                let value = serde_json::from_slice::<T>(&raw).map_err(RequestError::Decode)?;
+                self.public_cache.put(&key, raw);
+                Ok(value)
+            }
+            Err(error) if error.allows_cached_public_data() => {
+                load(PUBLIC_STALE).ok_or_else(|| error.into())
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub(crate) async fn query<T: DeserializeOwned, V: Serialize>(

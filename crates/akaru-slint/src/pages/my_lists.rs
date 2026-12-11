@@ -1004,13 +1004,27 @@ fn list_card(
         |total| format!("{}/{total}", entry.progress),
     );
 
+    let name = title(entry);
+    let alternative = entry
+        .media
+        .as_ref()
+        .and_then(|media| media.original_title.as_deref())
+        .filter(|alt| *alt != name.as_str())
+        .unwrap_or_default();
+
     ListRow {
         index: i32::try_from(index).unwrap_or(i32::MAX),
-        name: title(entry).into(),
+        name: name.into(),
         caption: caption.into(),
         cover: Image::default(),
         cover_url: cover_url.into(),
-        show_progress: entry.progress > 0,
+        show_progress: total.is_some() || entry.progress > 0,
+        score_value: i32::from(entry.score_raw),
+        alt_title: alternative.into(),
+        banner_url: meta
+            .and_then(|media| media.banner_image.as_deref())
+            .unwrap_or_default()
+            .into(),
         detail: detail.into(),
         score: if entry.score_raw == 0 {
             SharedString::new()

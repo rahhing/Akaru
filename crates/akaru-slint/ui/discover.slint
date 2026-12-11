@@ -1,31 +1,69 @@
+import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Episode, Poster, Slide } from "data.slint";
 import { FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { Icon, SectionHeader } from "components/basics.slint";
 import { Button, ButtonIntent, Glass } from "components/buttons.slint";
-import { DiscoverBackdrop, DiscoverHero } from "components/hero.slint";
+import { BackdropSpotlight } from "components/hero.slint";
+import { BackdropLayout, MediaBackdrop } from "components/banner.slint";
 import { EpisodeRail } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
 import { GenreChips, Segmented } from "components/tabs.slint";
 import { TopBar } from "components/top-bar.slint";
 import { SeerrData, SeerrRails } from "seerr.slint";
 import { PlexDiscoverData, PlexDiscoverPane } from "plex-discover.slint";
+import { TitleMenuPopup } from "metadata.slint";
+import { Modal } from "components/overlay.slint";
+
+export struct DiscoverShelfRow {
+    heading: string,
+    cards: [Poster],
+    row-id: int,
+    has-manga-genres: bool,
+}
+
+export struct DiscoverScheduleEntry {
+    key: int,
+    id: int,
+    title: string,
+    time: string,
+    thumbnail: image,
+    synopsis: string,
+}
+
+export struct DiscoverScheduleDay {
+    heading: string,
+    today: bool,
+    first-row: int,
+    entries: [DiscoverScheduleEntry],
+}
 
 export global DiscoverControls {
     in-out property <bool> provider-open;
+    in-out property <[DiscoverShelfRow]> anime-shelves;
+    in-out property <[DiscoverShelfRow]> manga-shelves;
+    in-out property <[Slide]> manga-slides;
+    in-out property <[string]> manga-genres;
+    in-out property <int> manga-genre;
+    callback manga-genre-selected(int);
+    in-out property <[DiscoverScheduleDay]> schedule-days;
+    callback need-shelf-art(int);
+    callback schedule-size(int);
+    callback need-schedule-art(int);
 }
 
 component SourceChoice inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
     in property <bool> focused;
+    in property <bool> outlined: true;
     callback picked();
 
     height: 38px;
     border-radius: 9px;
     background: touch.has-hover || root.focused ? Theme.subtle-highlight : root.selected ? Theme.subtle : transparent;
-    border-width: root.focused ? 1px : 0px;
+    border-width: root.outlined && root.focused ? 1px : 0px;
     border-color: Theme.ink.with-alpha(0.18);
     Text {
         x: 12px;
@@ -49,6 +87,72 @@ component SourceChoice inherits Rectangle {
     accessible-description: root.selected ? "Current source" : "";
     accessible-action-default => { root.picked(); }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+}
+
+component AiringCard inherits Rectangle {
+    in property <DiscoverScheduleEntry> entry;
+    in property <bool> focused;
+    callback opened(int);
+    callback context(DiscoverScheduleEntry, length, length);
+
+    height: 100px;
+    horizontal-stretch: 1;
+    border-radius: Tokens.radius-lg;
+    background: root.focused ? Theme.subtle-highlight : touch.has-hover ? Theme.subtle : transparent;
+    animate background { duration: Tokens.fade-fast; }
+    accessible-role: button;
+    accessible-label: root.entry.title + ", " + root.entry.time;
+    accessible-action-default => { root.opened(root.entry.id); }
+
+    HorizontalLayout {
+        spacing: 12px;
+        padding: 8px;
+        Rectangle {
+            width: self.height;
+            border-radius: Tokens.radius;
+            background: Theme.subtle-highlight;
+            clip: true;
+            if root.entry.thumbnail.width > 0: Image {
+                source: root.entry.thumbnail;
+                image-fit: cover;
+            }
+            if root.entry.thumbnail.width == 0: Icon {
+                source: @image-url("assets/icons/film.svg");
+                size: 23px;
+                tint: Theme.muted;
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            spacing: 7px;
+            padding-top: 6px;
+            Text {
+                text: root.entry.title;
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 2 * 21px;
+            }
+            Text {
+                text: root.entry.time;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                overflow: elide;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.opened(root.entry.id); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                root.context(root.entry, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
 }
 
 export component DiscoverPage inherits Rectangle {
@@ -82,6 +186,17 @@ export component DiscoverPage inherits Rectangle {
     property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
     property <int> content-row: FocusState.row-in(Ids.content);
     property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <bool> schedule: root.tab == 1;
+    property <int> schedule-columns: clamp(floor(root.column-width / 290px), 1, 4);
+    property <bool> schedule-menu;
+    property <bool> schedule-preview;
+    property <DiscoverScheduleEntry> schedule-entry;
+    property <length> schedule-x;
+    property <length> schedule-y;
+    property <bool> manga: root.tab == 2;
+    property <[Slide]> active-slides: root.manga ? DiscoverControls.manga-slides : root.slides;
+    property <[DiscoverShelfRow]> active-shelves: root.manga ? DiscoverControls.manga-shelves : DiscoverControls.anime-shelves;
+    property <bool> manga-featured: DiscoverControls.manga-slides.length > 0;
     property <bool> movies: root.tab == SeerrData.discover-tab;
     property <bool> plex: root.tab == PlexDiscoverData.tab-index;
 
@@ -100,6 +215,8 @@ export component DiscoverPage inherits Rectangle {
         }
     }
     property <bool> scrolling;
+    property <length> hero-inset: BackdropLayout.showcase-inset(Tokens.hero-container-height);
+    property <length> featured-controls-y: max(Tokens.hero-container-height + root.hero-inset - Tokens.segment-overlap + 16px, backdrop.content-start - 28px);
     background: Theme.background;
 
     settle := Timer {
@@ -108,22 +225,43 @@ export component DiscoverPage inherits Rectangle {
         triggered => { self.running = false; root.scrolling = false; }
     }
 
-    DiscoverBackdrop {
+    backdrop := MediaBackdrop {
         x: 0px;
         y: 0px;
         width: root.width;
-        opacity: clamp(1.0 + page.content-y / 210px, 0.0, 1.0);
-        current: root.plex ? PlexDiscoverData.featured[PlexDiscoverData.featured-index] : root.slides[root.slide-index];
-        transitioning: root.plex ? plex-hero.swapping : hero.swapping;
+        viewport-height: root.height;
+        visible: !root.schedule;
+        scroll: -page.content-y;
+        property <Slide> feature: root.plex ? PlexDiscoverData.featured[PlexDiscoverData.featured-index]
+            : root.movies ? SeerrData.featured[SeerrData.featured-index] : root.active-slides[root.slide-index];
+        source: self.feature.banner;
     }
     property <bool> compact-controls: root.column-width < 660px;
     property <bool> plex-featured: PlexDiscoverData.featured.length > 0;
-    property <length> controls-y: root.plex && !root.plex-featured ? 72px : Tokens.hero-container-height - Tokens.segment-overlap + 16px;
+    property <bool> seerr-featured: SeerrData.featured.length > 0;
+    property <bool> flat-controls: root.schedule || root.plex || root.movies;
+    property <length> controls-y: root.schedule || (root.plex && !root.plex-featured) || (root.movies && !root.seerr-featured) || (root.manga && !root.manga-featured) ? 72px : root.featured-controls-y;
     property <length> controls-extra: root.compact-controls ? 44px : 0px;
 
     changed plex => { page.content-y = 0px; }
     changed movies => { page.content-y = 0px; }
-    changed tab => { root.source-menu = false; }
+    changed manga => { page.content-y = 0px; root.slide-index = 0; }
+    changed schedule-columns => { if self.schedule { DiscoverControls.schedule-size(self.schedule-columns); } }
+    changed schedule => {
+        page.content-y = 0px;
+        root.schedule-menu = false;
+        root.schedule-preview = false;
+        if self.schedule { DiscoverControls.schedule-size(self.schedule-columns); }
+    }
+    changed schedule-menu => {
+        if self.schedule-menu { schedule-keys.focus(); }
+        else if !self.schedule-preview { root.reclaim(); }
+    }
+    changed schedule-preview => {
+        if self.schedule-preview { schedule-keys.focus(); }
+        else if !self.schedule-menu { root.reclaim(); }
+    }
+    changed tab => { HoverCard.open = false; root.source-menu = false; }
     init => { root.source-menu = false; }
 
     function choose-source(index: int) {
@@ -136,18 +274,14 @@ export component DiscoverPage inherits Rectangle {
         let bottom = target-top + target-height + 32px;
         if top < -page.content-y {
             page.content-y = -max(0px, top);
-        } else if bottom > -page.content-y + page.height {
-            page.content-y = max(page.height - page.content-height, page.height - bottom);
+        } else if bottom > -page.content-y + page.height - ShellLayout.bottom-overlay {
+            page.content-y = max(page.height - page.content-height, page.height - ShellLayout.bottom-overlay - bottom);
         }
     }
 
     changed content-row => {
         if self.content-row == Ids.tabs-row {
             page.content-y = 0px;
-        } else if self.content-row == Ids.chips-row || self.content-row == Ids.trending-row {
-            self.reveal(trending.y + column.y, trending.height);
-        } else if self.content-row == Ids.aired-row {
-            self.reveal(aired.y + column.y, aired.height);
         }
     }
 
@@ -159,24 +293,26 @@ export component DiscoverPage inherits Rectangle {
 
     page := Flickable {
         content-width: root.width;
-        content-height: (root.plex ? plex-pane.y + plex-pane.preferred-height : root.movies ? seerr.y + seerr.preferred-height : column.y + column.preferred-height) + Tokens.section-gap-wide;
+        content-height: (root.plex ? plex-pane.y + plex-pane.preferred-height : root.movies ? seerr.y + seerr.preferred-height : root.schedule ? schedule-pane.y + schedule-pane.preferred-height : column.y + column.preferred-height) + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
         changed content-y => {
             HoverCard.open = false;
             Tip.open = false;
+            root.schedule-menu = false;
             root.source-menu = false;
             root.scrolling = true;
             settle.running = false;
             settle.running = true;
         }
 
-        hero := DiscoverHero {
-            visible: !root.plex;
+        hero := BackdropSpotlight {
+            visible: !root.plex && !root.movies && !root.schedule && (!root.manga || root.manga-featured);
             x: 0;
-            y: 0;
+            y: root.hero-inset;
             width: root.width;
             content-x: root.content-x;
-            slides: root.slides;
+            preview-focused: FocusState.is(Ids.content, Ids.tabs-row, -2);
+            slides: root.active-slides;
             index <=> root.slide-index;
             open(id) => {
                 root.open-title(id);
@@ -186,10 +322,10 @@ export component DiscoverPage inherits Rectangle {
             }
         }
 
-        plex-hero := DiscoverHero {
+        plex-hero := BackdropSpotlight {
             visible: root.plex && root.plex-featured;
             x: 0px;
-            y: 0px;
+            y: root.hero-inset;
             width: root.width;
             content-x: root.content-x;
             slides: root.plex ? PlexDiscoverData.featured : [];
@@ -200,10 +336,26 @@ export component DiscoverPage inherits Rectangle {
             preview(id) => { PlexDiscoverData.select(id); }
         }
 
+        seerr-hero := BackdropSpotlight {
+            visible: root.movies && root.seerr-featured;
+            x: 0px;
+            y: root.hero-inset;
+            width: root.width;
+            content-x: root.content-x;
+            slides: root.movies ? SeerrData.featured : [];
+            index <=> SeerrData.featured-index;
+            preview-label: "Details";
+            fade-in: false;
+            open(id) => { SeerrData.open-preview(id); }
+            preview(id) => { SeerrData.open-preview(id); }
+        }
+
         seerr := SeerrRails {
             x: root.column-x;
-            y: Tokens.hero-container-height + Tokens.page-padding-wide + 16px + root.controls-extra;
+            y: (root.seerr-featured ? root.featured-controls-y + 72px : 145px) + root.controls-extra;
             width: root.column-width;
+            viewport-top: page.absolute-position.y;
+            viewport-height: page.height;
             shown: root.movies;
             visible: root.movies;
             reveal(top, height) => {
@@ -213,7 +365,7 @@ export component DiscoverPage inherits Rectangle {
 
         plex-pane := PlexDiscoverPane {
             x: root.column-x;
-            y: (root.plex-featured ? Tokens.hero-container-height + Tokens.page-padding-wide + 16px : 145px) + root.controls-extra;
+            y: (root.plex-featured ? root.featured-controls-y + 72px : 145px) + root.controls-extra;
             width: root.column-width;
             height: self.preferred-height;
             visible: root.plex;
@@ -225,14 +377,18 @@ export component DiscoverPage inherits Rectangle {
 
         column := VerticalLayout {
             x: root.column-x;
-            y: Tokens.hero-container-height + Tokens.page-padding-wide + 16px + root.controls-extra;
+            y: (root.manga && !root.manga-featured ? 145px : root.featured-controls-y + 72px) + root.controls-extra;
             width: root.column-width;
-            visible: !root.movies && !root.plex;
+            visible: !root.movies && !root.plex && !root.schedule;
             spacing: Tokens.section-gap;
             alignment: start;
 
-            trending := VerticalLayout {
+            if !root.manga: VerticalLayout {
                 spacing: 8px;
+                property <bool> focused: root.content-row == Ids.chips-row || root.content-row == Ids.trending-row;
+                changed focused => {
+                    if self.focused { root.reveal(self.y + column.y, self.height); }
+                }
 
                 SectionHeader {
                     text: "Trending Right Now";
@@ -268,8 +424,12 @@ export component DiscoverPage inherits Rectangle {
                 }
             }
 
-            aired := VerticalLayout {
+            if !root.manga: VerticalLayout {
                 spacing: 8px;
+                property <bool> focused: root.content-row == Ids.aired-row;
+                changed focused => {
+                    if self.focused { root.reveal(self.y + column.y, self.height); }
+                }
 
                 SectionHeader {
                     text: "Aired Recently";
@@ -289,6 +449,150 @@ export component DiscoverPage inherits Rectangle {
                 }
             }
 
+            if root.manga && root.status != "": Text {
+                text: root.status;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
+            }
+
+            for shelf in root.active-shelves: VerticalLayout {
+                spacing: 8px;
+                property <length> top: self.absolute-position.y - page.absolute-position.y;
+                property <bool> near-view: !root.movies && !root.plex && !root.schedule
+                    && self.top + self.height > -180px && self.top < page.height + 300px;
+                property <bool> focused: root.content-row == shelf.row-id
+                    || (shelf.has-manga-genres && root.content-row == Ids.chips-row);
+                function warm() {
+                    if self.near-view {
+                        DiscoverControls.need-shelf-art(shelf.row-id);
+                    }
+                }
+                changed near-view => { self.warm(); }
+                init => { self.warm(); }
+                changed focused => {
+                    if self.focused {
+                        root.reveal(self.top - page.content-y, self.height);
+                    }
+                }
+
+                SectionHeader { text: shelf.heading; }
+                if shelf.has-manga-genres: GenreChips {
+                    genres: DiscoverControls.manga-genres;
+                    current <=> DiscoverControls.manga-genre;
+                    section-id: Ids.content;
+                    row-id: Ids.chips-row;
+                    selected(index) => { DiscoverControls.manga-genre-selected(index); }
+                }
+                if shelf.cards.length == 0: Text {
+                    text: "No matches for this genre";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                }
+                if shelf.cards.length > 0: PosterRail {
+                    posters: shelf.cards;
+                    section-id: Ids.content;
+                    row-id: shelf.row-id;
+                    reset-scroll-key: shelf.has-manga-genres ? DiscoverControls.manga-genre : 0;
+                    show-date-icon: !root.manga;
+                    open(id) => { root.open-title(id); }
+                    scrolled(row, offset) => { root.scrolled(row, offset); }
+                }
+            }
+
+        }
+
+        schedule-pane := VerticalLayout {
+            x: root.column-x;
+            y: 145px + root.controls-extra;
+            width: root.column-width;
+            visible: root.schedule;
+            spacing: 22px;
+            alignment: start;
+
+            VerticalLayout {
+                spacing: 4px;
+                Text {
+                    text: "Airing Schedule";
+                    color: Theme.ink;
+                    font-size: Tokens.text-3xl;
+                    font-weight: Tokens.weight-semibold;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Upcoming anime premieres · Times shown in your time zone";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+
+            if root.status != "": Text {
+                text: root.status;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if DiscoverControls.schedule-days.length == 0 && root.status == "": Text {
+                text: "No upcoming airings are available yet.";
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-base;
+                horizontal-alignment: center;
+            }
+
+            if root.schedule: VerticalLayout {
+                spacing: 26px;
+                for day[index] in DiscoverControls.schedule-days: VerticalLayout {
+                    spacing: 12px;
+                    property <length> top: self.absolute-position.y - page.absolute-position.y;
+                    property <bool> near-view: self.top + self.height > -160px && self.top < page.height + 240px;
+                    changed near-view => { if self.near-view { DiscoverControls.need-schedule-art(index); } }
+                    init => { if self.near-view { DiscoverControls.need-schedule-art(index); } }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+                        Text {
+                            text: day.heading;
+                            color: Theme.ink;
+                            font-size: Tokens.text-lg;
+                            font-weight: Tokens.weight-semibold;
+                            vertical-alignment: center;
+                        }
+                        if day.today: Text {
+                            text: "Today";
+                            color: Theme.brand-text;
+                            font-size: Tokens.text-sm;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    for line in ceil(day.entries.length / root.schedule-columns): HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+                        for cell in min(root.schedule-columns, day.entries.length - line * root.schedule-columns): AiringCard {
+                            entry: day.entries[line * root.schedule-columns + cell];
+                            width: (root.column-width - (root.schedule-columns - 1) * 12px) / root.schedule-columns;
+                            horizontal-stretch: 0;
+                            focused: FocusState.is(Ids.content, day.first-row + line, self.entry.key);
+                            changed focused => {
+                                if self.focused {
+                                    root.reveal(self.absolute-position.y - page.absolute-position.y - page.content-y, self.height);
+                                }
+                            }
+                            opened(id) => { root.open-title(id); }
+                            context(item, x, y) => {
+                                root.schedule-entry = item;
+                                root.schedule-x = x - root.absolute-position.x;
+                                root.schedule-y = y - root.absolute-position.y;
+                                root.schedule-menu = true;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         TopBar {
@@ -317,10 +621,11 @@ export component DiscoverPage inherits Rectangle {
         }
 
         Segmented {
-            visible: !root.plex;
+            visible: !root.plex && !root.movies;
             x: root.content-x + (root.width - root.content-x - self.width) / 2;
             y: root.controls-y;
             items: ["Anime", "Schedule", "Manga"];
+            outlined: !root.flat-controls;
             current: root.tab == 1 || root.tab == 2 ? root.tab : 0;
             glass: true;
             blur-enabled: !root.scrolling;
@@ -341,11 +646,86 @@ export component DiscoverPage inherits Rectangle {
             accessible-description: "Choose a Discover source";
             size: Tokens.chip-height;
             rounded: true;
+            property <bool> source-focused: root.source-menu || FocusState.is(Ids.content, Ids.tabs-row, 3);
             glass: true;
             blur-enabled: !root.scrolling;
             intent: ButtonIntent.gray-outline;
-            focused: root.source-menu || (FocusState.row-in(Ids.content) == Ids.tabs-row && FocusState.item == 3);
+            focused: self.source-focused;
             clicked => { root.source-menu = !root.source-menu; }
+        }
+    }
+
+    schedule-keys := FocusScope {
+        enabled: root.schedule-menu || root.schedule-preview;
+        key-pressed(event) => {
+            if event.text == Key.Escape || event.text == Key.Back {
+                root.schedule-menu = false;
+                root.schedule-preview = false;
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+
+    if root.schedule-menu: TitleMenuPopup {
+        outlined: false;
+        anchor-x: root.schedule-x;
+        anchor-y: root.schedule-y;
+        title: root.schedule-entry.title;
+        detail: root.schedule-entry.time;
+        items: [
+            { key: 0, label: "Preview", icon: 2, divider: false },
+            { key: 1, label: "Open title", icon: 0, divider: false },
+        ];
+        dismiss => { root.schedule-menu = false; }
+        picked(key) => {
+            if key == 0 { root.schedule-preview = true; }
+            else { root.open-title(root.schedule-entry.id); }
+        }
+    }
+
+    if root.schedule-preview: Modal {
+        outlined: false;
+        title: root.schedule-entry.title;
+        panel-width: 640px;
+        close => { root.schedule-preview = false; }
+        HorizontalLayout {
+            spacing: 16px;
+            if root.schedule-entry.thumbnail.width > 0: Rectangle {
+                width: 108px;
+                height: 152px;
+                border-radius: Tokens.radius;
+                clip: true;
+                Image { source: root.schedule-entry.thumbnail; image-fit: cover; }
+            }
+            VerticalLayout {
+                spacing: 10px;
+                Text {
+                    text: root.schedule-entry.time;
+                    color: Theme.brand-text;
+                    font-size: Tokens.text-sm;
+                }
+                if root.schedule-entry.synopsis != "": Text {
+                    text: root.schedule-entry.synopsis;
+                    color: Theme.foreground;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 140px;
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            Button {
+                text: "Open title";
+                rounded: true;
+                intent: ButtonIntent.white;
+                clicked => {
+                    root.schedule-preview = false;
+                    root.open-title(root.schedule-entry.id);
+                }
+            }
         }
     }
 
@@ -381,7 +761,7 @@ export component DiscoverPage inherits Rectangle {
         height: options.preferred-height;
         background: Theme.popup;
         backdrop-blur: Glass.blur;
-        border-width: 1px;
+        border-width: root.flat-controls ? 0px : 1px;
         border-color: Theme.border;
         border-radius: 12px;
         drop-shadow-blur: 20px;
@@ -393,18 +773,21 @@ export component DiscoverPage inherits Rectangle {
             spacing: 2px;
             SourceChoice {
                 label: "AniList";
+                outlined: !root.flat-controls;
                 selected: !root.plex && !root.movies;
                 focused: root.source-index == 0;
                 picked => { root.choose-source(0); }
             }
             if root.has-plex: SourceChoice {
                 label: "Plex Discover";
+                outlined: !root.flat-controls;
                 selected: root.plex;
                 focused: root.source-index == 1;
                 picked => { root.choose-source(PlexDiscoverData.tab-index); }
             }
             if root.has-seerr: SourceChoice {
                 label: "Movies & TV";
+                outlined: !root.flat-controls;
                 selected: root.movies;
                 focused: root.source-index == root.movies-source-index;
                 picked => { root.choose-source(SeerrData.discover-tab); }

@@ -11,6 +11,7 @@ export component TextField inherits VerticalLayout {
     in property <bool> focused;
     in property <image> icon;
     in property <bool> has-icon;
+    in property <bool> quiet;
     in-out property <string> text;
     callback claimed();
     callback accepted();
@@ -33,10 +34,10 @@ export component TextField inherits VerticalLayout {
 
     box := Rectangle {
         height: Tokens.button-lg;
-        border-radius: 9px;
-        background: Theme.ink.with-alpha(input.has-focus ? 0.06 : 0.035);
+        border-radius: root.quiet ? 12px : 9px;
+        background: Theme.ink.with-alpha(input.has-focus ? 0.06 : root.quiet ? 0.025 : 0.035);
         border-width: 1px;
-        border-color: input.has-focus || root.focused ? Theme.brand-text.with-alpha(0.65) : Theme.ink.with-alpha(0.12);
+        border-color: input.has-focus || root.focused ? Theme.brand-text.with-alpha(0.65) : Theme.ink.with-alpha(root.quiet ? 0.08 : 0.12);
 
         animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
 
@@ -85,6 +86,173 @@ export component TextField inherits VerticalLayout {
                         if self.has-focus {
                             FieldFocus.editing = true;
                             root.claimed();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A themed select shared by filter bars and dialogs. The popup lives
+// outside scrolling layouts, so long dropdowns aren't clipped by a rail.
+export component SelectField inherits Rectangle {
+    in property <[string]> model;
+    in property <int> current-index;
+    in property <bool> enabled: true;
+    in property <bool> has-icon;
+    in property <image> icon;
+    in property <length> size: Tokens.button-lg;
+    callback selected(int);
+
+    property <int> highlight;
+    property <bool> expanded;
+    property <bool> hot: hit.has-hover || expanded;
+    height: root.size;
+    min-width: 90px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: keys.has-focus || expanded ? Theme.ring.with-alpha(0.65) : Theme.ink.with-alpha(hot ? 0.18 : 0.08);
+    background: Theme.ink.with-alpha(hit.pressed ? 0.10 : hot ? 0.065 : 0.025);
+    opacity: root.enabled ? 1 : 0.55;
+    animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; easing: ease-out; }
+
+    accessible-role: combobox;
+    accessible-enabled: root.enabled;
+    accessible-expandable: true;
+    accessible-expanded: root.expanded;
+    accessible-value: root.model[root.current-index];
+    accessible-action-expand => { root.open(); }
+
+    public function open() {
+        if root.enabled && root.model.length > 0 {
+            root.highlight = clamp(root.current-index, 0, root.model.length - 1);
+            menu.show();
+        }
+    }
+
+    function choose(index: int) {
+        menu.close();
+        keys.focus();
+        root.selected(index);
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        if root.has-icon: Icon {
+            source: root.icon;
+            size: 15px;
+            cross-axis-self-alignment: center;
+            tint: root.hot ? Theme.foreground : Theme.muted;
+        }
+        Text {
+            text: root.model[root.current-index];
+            horizontal-stretch: 1;
+            color: root.hot ? Theme.ink : Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Icon {
+            source: @image-url("../assets/icons/chevron-down.svg");
+            size: 14px;
+            cross-axis-self-alignment: center;
+            tint: root.hot ? Theme.foreground : Theme.muted;
+            transform-rotation: root.expanded ? 180deg : 0deg;
+            animate transform-rotation { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+        }
+    }
+
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space || event.text == Key.DownArrow {
+                root.open();
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); root.open(); }
+    }
+
+    menu := PopupWindow {
+        x: 0px;
+        y: root.height + 5px;
+        width: max(root.width, 172px);
+        height: min(root.model.length, 7) * 35px + 12px;
+        close-policy: close-on-click-outside;
+        forward-focus: choices;
+
+        choices := FocusScope {
+            focus-changed-event => { root.expanded = self.has-focus; }
+            key-pressed(event) => {
+                if event.text == Key.Escape || event.text == Key.Tab {
+                    menu.close();
+                    keys.focus();
+                    return EventResult.accept;
+                }
+                if event.text == Key.Return || event.text == Key.Space {
+                    root.choose(root.highlight);
+                    return EventResult.accept;
+                }
+                if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                    root.highlight = clamp(root.highlight + (event.text == Key.UpArrow ? -1 : 1), 0, root.model.length - 1);
+                    return EventResult.accept;
+                }
+                return EventResult.reject;
+            }
+            Rectangle {
+                border-radius: 12px;
+                background: Theme.popup;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+                Flickable {
+                    x: 6px;
+                    y: 6px;
+                    width: parent.width - 12px;
+                    height: parent.height - 12px;
+                    content-width: self.width;
+                    content-height: root.model.length * 35px;
+                    content-y: -clamp(root.highlight * 35px - (self.height - 35px), 0px, max(0px, self.content-height - self.height));
+                    for option[index] in root.model: Rectangle {
+                        y: index * 35px;
+                        height: 35px;
+                        border-radius: 7px;
+                        background: option-hit.has-hover || index == root.highlight ? Theme.subtle-highlight : transparent;
+                        HorizontalLayout {
+                            padding-left: 9px;
+                            padding-right: 8px;
+                            spacing: 8px;
+                            Text {
+                                text: option;
+                                color: index == root.current-index ? Theme.ink : Theme.foreground;
+                                horizontal-stretch: 1;
+                                font-size: Tokens.text-sm;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            if index == root.current-index: Icon {
+                                source: @image-url("../assets/icons/check.svg");
+                                size: 14px;
+                                cross-axis-self-alignment: center;
+                                tint: Theme.brand-text;
+                            }
+                        }
+                        accessible-role: button;
+                        accessible-label: option;
+                        accessible-action-default => { root.choose(index); }
+                        option-hit := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.choose(index); }
                         }
                     }
                 }

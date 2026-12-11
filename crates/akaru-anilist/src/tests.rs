@@ -453,7 +453,7 @@ async fn public_fixtures_use_checked_anime_manga_and_batch_selections() {
 #[tokio::test]
 async fn list_card_query_fetches_metadata_by_ids_without_changing_list_records() {
     let server = Server::start([Reply::ok(r#"{"data":{"Page":{"media":[
-        {"id":1,"coverImage":null,"format":"TV","status":"FINISHED","genres":["Action"],
+        {"id":1,"coverImage":null,"bannerImage":null,"format":"TV","status":"FINISHED","genres":["Action"],
         "tags":[{"name":"Space","isGeneralSpoiler":false,"isMediaSpoiler":false}],
         "season":"SPRING","seasonYear":1998,"startDate":{"year":1998,"month":4,"day":3},"isAdult":false}
     ]}}}"#)]).await;
@@ -1474,4 +1474,113 @@ fn finishing_known_chapters_and_volumes_updates_only_the_selected_counter() {
         chapter.advance(Some(&entry), None),
         ProgressDecision::Unchanged
     );
+}
+
+#[tokio::test]
+async fn concurrent_anilist_card_reads_are_coalesced_and_saved_for_a_new_client() {
+    let server = Server::start([Reply::ok(
+        r#"{"data":{"Page":{"media":[
+        {"id":1,"coverImage":null,"bannerImage":null,"format":"TV","status":"FINISHED","genres":["Action"],
+        "tags":[],"season":"SPRING","seasonYear":1998,"startDate":null,"isAdult":false}
+    ]}}}"#,
+    )])
+    .await;
+    let store = Arc::new(Store::in_memory().unwrap());
+    let open = |profile| {
+        server.open(
+            store.clone(),
+            Arc::new(MemorySecretStore::default()),
+            Transport::loopback(server.endpoint.clone()),
+            profile,
+        )
+    };
+
+    {
+        let client = open("first");
+        let ids = [id(1)];
+        let (one, two) = tokio::join!(
+            client.list_card_media(&ids, MediaKind::Anime),
+            client.list_card_media(&ids, MediaKind::Anime),
+        );
+        assert_eq!(one.unwrap()[0].id, 1);
+        assert_eq!(two.unwrap()[0].id, 1);
+    }
+    let next = open("second");
+    let saved = next
+        .list_card_media(&[id(1), id(1)], MediaKind::Anime)
+        .await
+        .unwrap();
+    assert_eq!(saved[0].season_year, Some(1998));
+    assert_eq!(server.requests.lock().len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "queries the public AniList catalogue"]
+async fn verifies_live_ranked_browse() {
+    let client = AniList::new(
+        ProfileId::new("search-probe"),
+        Arc::new(Store::in_memory().unwrap()),
+        Arc::new(MemorySecretStore::default()),
+    )
+    .unwrap();
+    let page = client
+        .browse(
+            crate::BrowseFilter {
+                sort: vec![crate::MediaSort::ScoreDesc],
+                ..Default::default()
+            },
+            Page {
+                number: 1,
+                size: 48,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(page.media.len() > 25);
+    assert!(page.page_info.unwrap().has_next_page.unwrap_or_default());
+}
+
+#[tokio::test]
+async fn browse_omits_empty_variables_and_sends_only_selected_filters() {
+    let reply = r#"{"data":{"Page":{"pageInfo":{"currentPage":1,"perPage":24,"hasNextPage":false},"media":[]}}}"#;
+    let server = Server::start([Reply::ok(reply), Reply::ok(reply)]).await;
+    let client = server.client();
+
+    client
+        .browse(
+            crate::BrowseFilter::default(),
+            Page {
+                number: 1,
+                size: 24,
+            },
+        )
+        .await
+        .unwrap();
+    client
+        .browse(
+            crate::BrowseFilter {
+                minimum_score: Some(80),
+                search: Some("Frieren".to_owned()),
+                formats: vec![crate::MediaFormat::Tv],
+                ..Default::default()
+            },
+            Page {
+                number: 1,
+                size: 24,
+            },
+        )
+        .await
+        .unwrap();
+
+    let requests = server.requests.lock();
+    assert_eq!(
+        requests[0]["variables"],
+        json!({"page": 1, "perPage": 24, "kind": "ANIME", "isAdult": false, "sort": ["POPULARITY_DESC"]})
+    );
+    let filtered = &requests[1]["variables"];
+    assert_eq!(filtered["minimumScoreExclusive"], 79);
+    assert_eq!(filtered["formats"], json!(["TV"]));
+    assert_eq!(filtered["search"], "Frieren");
+    assert_eq!(filtered["sort"], json!(["SEARCH_MATCH"]));
+    assert!(filtered.get("startDateLike").is_none());
 }

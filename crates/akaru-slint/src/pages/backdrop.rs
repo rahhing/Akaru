@@ -7,7 +7,10 @@ use std::{
 
 use slint::{ComponentHandle, Image, Timer, TimerMode, Weak};
 
-use crate::{AppWindow, PageBackdrop, artwork::Kind, artwork_store::ArtworkStore};
+use crate::{
+    AppWindow, BackdropSpotlightData, Episode, PageBackdrop, Poster, Slide, artwork::Kind,
+    artwork_store::ArtworkStore,
+};
 
 const ROTATION: Duration = Duration::from_secs(9);
 const HOVER_SETTLE: Duration = Duration::from_millis(140);
@@ -18,8 +21,11 @@ pub(super) struct Backdrop {
     artwork: Rc<ArtworkStore>,
     draw: fn(&AppWindow, Image),
     candidates: Box<dyn Fn() -> Vec<String>>,
+    subject: Box<dyn Fn(&str) -> Slide>,
+    spotlight_hovered: Cell<bool>,
     initial: RefCell<String>,
     shown: RefCell<String>,
+    published: RefCell<String>,
     hovered: RefCell<String>,
     popup: RefCell<String>,
     focused: RefCell<String>,
@@ -35,14 +41,18 @@ impl Backdrop {
         artwork: Rc<ArtworkStore>,
         draw: fn(&AppWindow, Image),
         candidates: impl Fn() -> Vec<String> + 'static,
+        subject: impl Fn(&str) -> Slide + 'static,
     ) -> Rc<Self> {
         Rc::new(Self {
             ui: ui.as_weak(),
             artwork,
             draw,
             candidates: Box::new(candidates),
+            subject: Box::new(subject),
+            spotlight_hovered: Cell::new(false),
             initial: RefCell::default(),
             shown: RefCell::default(),
+            published: RefCell::default(),
             hovered: RefCell::default(),
             popup: RefCell::default(),
             focused: RefCell::default(),
@@ -57,6 +67,34 @@ impl Backdrop {
         self.initial.replace(initial.clone());
         self.shown.replace(initial.clone());
         (self.draw)(ui, self.artwork.image(&initial, Kind::Banner));
+
+        let spotlight = ui.global::<BackdropSpotlightData>();
+        spotlight.set_item(Slide::default());
+        spotlight.set_count(0);
+        spotlight.set_index(-1);
+
+        let weak = Rc::downgrade(self);
+        spotlight.on_choose(move |index| {
+            let Some(backdrop) = weak.upgrade() else {
+                return;
+            };
+            let Ok(index) = usize::try_from(index) else {
+                return;
+            };
+            let candidates = backdrop.rotation_candidates();
+            if let Some(url) = candidates.get(index) {
+                backdrop.rotation.set(index);
+                backdrop.settle.stop();
+                backdrop.show(url);
+                backdrop.rotate.restart();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        spotlight.on_hovering(move |hovered| {
+            if let Some(backdrop) = weak.upgrade() {
+                backdrop.spotlight_hovered.set(hovered);
+            }
+        });
 
         let backdrop = ui.global::<PageBackdrop>();
         let weak = Rc::downgrade(self);
@@ -89,6 +127,7 @@ impl Backdrop {
 
         self.rotate.start(TimerMode::Repeated, ROTATION, move || {
             if let Some(backdrop) = weak.upgrade()
+                && !backdrop.spotlight_hovered.get()
                 && backdrop.target().is_none()
                 && !backdrop.settle.running()
             {
@@ -150,8 +189,11 @@ impl Backdrop {
         if self.target().is_none() && !self.settle.running() {
             let candidates = self.rotation_candidates();
 
-            if !candidates.iter().any(|url| *self.shown.borrow() == *url) {
+            let shown = self.shown.borrow().clone();
+            if !candidates.contains(&shown) {
                 self.show_candidates(&candidates);
+            } else if let Some(image) = self.artwork.get(&shown) {
+                self.publish_spotlight(&shown, &image);
             }
         }
     }
@@ -161,6 +203,7 @@ impl Backdrop {
         let mut seen = HashSet::new();
 
         candidates.retain(|url| !url.is_empty() && seen.insert(url.clone()));
+        candidates.truncate(12);
         candidates
     }
 
@@ -202,6 +245,98 @@ impl Backdrop {
             && let Some(ui) = self.ui.upgrade()
         {
             (self.draw)(&ui, image.clone());
+            self.publish_spotlight(url, image);
+        } else if let Some(ui) = self.ui.upgrade()
+            && ui
+                .global::<BackdropSpotlightData>()
+                .get_item()
+                .cover
+                .size()
+                .width
+                == 0
+            && let Some(backdrop) = self.artwork.get(&self.shown.borrow())
+        {
+            self.publish_spotlight(&self.shown.borrow(), &backdrop);
         }
+    }
+
+    fn publish_spotlight(&self, url: &str, image: &Image) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let data = ui.global::<BackdropSpotlightData>();
+        let candidates = self.rotation_candidates();
+        data.set_count(candidates.len() as i32);
+        data.set_index(
+            candidates
+                .iter()
+                .position(|candidate| candidate == url)
+                .map_or(-1, |index| index as i32),
+        );
+        if *self.published.borrow() == url && data.get_item().cover.size().width > 0 {
+            return;
+        }
+        let mut subject = if url.is_empty() || image.size().width == 0 {
+            Slide::default()
+        } else {
+            (self.subject)(url)
+        };
+        subject.has_banner = !subject.title.is_empty();
+        self.published.replace(url.to_owned());
+        data.set_item(subject);
+    }
+}
+
+pub(super) fn poster_subject(ctx: &super::Context, poster: &Poster) -> Slide {
+    let details = ctx.cards.key(poster.id).and_then(|key| ctx.app.title(&key));
+    Slide {
+        id: poster.id,
+        title: poster.title.clone(),
+        cover: if poster.cover.size().width > 0 {
+            poster.cover.clone()
+        } else {
+            ctx.cards
+                .artwork
+                .image(poster.cover_url.as_str(), Kind::Cover)
+        },
+        synopsis: details
+            .as_ref()
+            .map(|view| crate::text::strip_markup(&view.overview).into())
+            .unwrap_or_default(),
+        genres: details
+            .map(|view| {
+                slint::ModelRc::new(slint::VecModel::from(
+                    view.card
+                        .genres
+                        .into_iter()
+                        .take(4)
+                        .map(slint::SharedString::from)
+                        .collect::<Vec<_>>(),
+                ))
+            })
+            .unwrap_or_default(),
+        score: poster.score,
+        score_text: poster.score_text.clone(),
+        episodes: poster.format_line.clone(),
+        ..Default::default()
+    }
+}
+
+pub(super) fn episode_subject(ctx: &super::Context, episode: &Episode) -> Slide {
+    if let Some(view) = ctx
+        .cards
+        .key(episode.id)
+        .and_then(|key| ctx.app.title(&key))
+    {
+        let poster = ctx.cards.poster(&view.card, crate::cards::Fetch::Now);
+        let mut slide = poster_subject(ctx, &poster);
+        slide.id = episode.id;
+        slide.title = episode.series.clone();
+        return slide;
+    }
+    Slide {
+        id: episode.id,
+        title: episode.series.clone(),
+        cover: episode.thumbnail.clone(),
+        episodes: episode.title.clone(),
+        ..Default::default()
     }
 }

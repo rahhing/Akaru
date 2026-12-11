@@ -5,6 +5,7 @@ import { FocusRing, Icon, SectionHeader } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { Modal } from "components/overlay.slint";
 import { FocusState, Ids } from "state.slint";
+import { ShellLayout } from "settings-data.slint";
 
 export struct CalendarCellEntry {
     id: int,
@@ -40,6 +41,7 @@ export global ScheduleData {
     in-out property <string> status-line;
     in-out property <[string]> weekday-labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     in-out property <[CalendarDayCell]> days;
+    in-out property <int> week-count: 6;
     in-out property <[CalendarCellEntry]> upcoming;
     in-out property <[CalendarCellEntry]> recent;
     in-out property <bool> loading;
@@ -78,15 +80,26 @@ component ReleaseTag inherits Rectangle {
     in property <int> kind;
     in property <bool> delayed;
 
+    property <bool> english-dub: root.kind == 1 && root.tag == "DUB";
     height: 16px;
-    width: label.preferred-width + 8px;
+    width: root.english-dub ? 21px : label.preferred-width + 8px;
     border-radius: 4px;
-    background: root.delayed ? Hues.amber-500.with-alpha(0.18) : root.kind == 1 ? Hues.indigo-500.with-alpha(0.24) : root.kind == 2 ? Hues.red-500.with-alpha(0.24) : Theme.subtle-highlight;
-    border-width: 1px;
+    background: root.english-dub ? transparent : root.delayed ? Hues.amber-500.with-alpha(0.18) : root.kind == 1 ? Hues.indigo-500.with-alpha(0.24) : root.kind == 2 ? Hues.red-500.with-alpha(0.24) : Theme.subtle-highlight;
+    border-width: root.english-dub ? 0px : 1px;
     border-color: root.delayed ? Hues.amber-400.with-alpha(0.45) : root.kind == 1 ? Hues.indigo-400.with-alpha(0.5) : root.kind == 2 ? Hues.red-400.with-alpha(0.45) : Theme.border;
 
+
+    if root.english-dub: Image {
+        accessible-role: image;
+        accessible-label: "English dub";
+        source: @image-url("assets/icons/flag-us.svg");
+        width: parent.width;
+        height: parent.height;
+        image-fit: contain;
+    }
+
     label := Text {
-        text: root.tag;
+        text: root.english-dub ? "" : root.tag;
         color: root.delayed ? Hues.amber-300 : root.kind == 1 ? Hues.indigo-200 : root.kind == 2 ? Hues.red-200 : Theme.foreground;
         font-size: 9.5px;
         font-weight: Tokens.weight-bold;
@@ -119,9 +132,9 @@ component DayEntryLine inherits Rectangle {
     in property <bool> show-watched;
     out property <bool> hovered: release-touch.has-hover;
 
-    height: 23px;
+    height: 25px;
     border-radius: 5px;
-    background: release-touch.has-hover ? Theme.background.with-alpha(0.85) : Theme.background.with-alpha(0.55);
+    background: release-touch.has-hover ? Theme.ink.with-alpha(0.12) : transparent;
 
     HorizontalLayout {
         padding-left: 5px;
@@ -141,16 +154,16 @@ component DayEntryLine inherits Rectangle {
             min-width: 0px;
             text: root.entry.title;
             color: root.entry.watched && root.show-watched ? Theme.muted : Theme.ink;
-            font-size: 11px;
+            font-size: Tokens.text-xs;
             font-weight: Tokens.weight-medium;
             vertical-alignment: center;
             overflow: elide;
         }
 
         Text {
-            text: "— " + root.entry.episode-label;
+            text: root.entry.episode-label;
             color: root.entry.watched && root.show-watched ? Theme.muted : Theme.foreground;
-            font-size: 10px;
+            font-size: Tokens.text-xs;
             vertical-alignment: center;
         }
 
@@ -184,33 +197,35 @@ component CalendarDayTile inherits Rectangle {
     property <int> active-entry: -1;
     property <image> preview: self.active-entry >= 0 && self.active-entry < root.day.entries.length && root.day.entries[self.active-entry].feature.width > 0
         ? root.day.entries[self.active-entry].feature : root.day.bg;
-    property <int> visible-entries: self.height >= 160px ? 4 : 3;
+    property <int> line-capacity: clamp(floor((self.height - 50px) / 28px), 1, 4);
+    // Reserve room for the overflow count on busy days in a shorter month grid.
+    property <int> visible-entries: root.day.entry-count > self.line-capacity
+        ? clamp(floor((self.height - 67px) / 28px), 1, 4) : self.line-capacity;
 
     height: 160px;
-    border-radius: 9px;
+    border-radius: Tokens.radius;
     clip: true;
-    background: touch.has-hover ? Theme.subtle : Theme.paper;
-    border-width: 1px;
-    border-color: root.day.is-today ? Theme.brand-text : touch.has-hover ? Theme.muted : Theme.border;
-    opacity: root.day.in-month ? 1 : 0.43;
+    background: touch.has-hover ? Theme.ink.with-alpha(0.055)
+        : root.day.entry-count > 0 && (!root.show-stills || root.preview.width == 0) ? Theme.ink.with-alpha(0.025) : transparent;
+    opacity: root.day.in-month ? 1 : 0.34;
     accessible-role: button;
     accessible-label: root.day.date-label + ", " + root.day.entry-count + " releases";
 
-    animate border-color, background { duration: Tokens.fade-fast; }
+    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
 
     if root.show-stills && root.preview.width > 0: Image {
         width: parent.width;
         height: parent.height;
         source: root.preview;
         image-fit: cover;
-        opacity: root.day.is-today || root.active-entry >= 0 ? 0.76 : touch.has-hover ? 0.63 : 0.45;
-        animate opacity { duration: Tokens.fade-fast; }
+        opacity: root.day.is-today || root.active-entry >= 0 ? 0.82 : touch.has-hover ? 0.72 : 0.55;
+        animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
     }
 
     if root.show-stills && root.preview.width > 0: Rectangle {
         width: parent.width;
         height: parent.height;
-        background: @linear-gradient(0deg, #0a0a0af2 0%, #0a0a0ab9 38%, #0a0a0a26 100%);
+        background: @linear-gradient(0deg, #000000ed 0%, #00000078 36%, #00000018 100%);
     }
 
     touch := TouchArea {
@@ -230,13 +245,13 @@ component CalendarDayTile inherits Rectangle {
                 width: 25px;
                 height: 25px;
                 border-radius: 13px;
-                background: root.day.is-today ? Theme.ink : root.day.entry-count > 0 ? #11111185 : transparent;
+                background: root.day.is-today ? Theme.ink : transparent;
 
                 Text {
                     text: root.day.day-number;
-                    color: root.day.is-today ? Theme.background : root.day.in-month ? Theme.ink : Theme.muted;
+                    color: root.day.is-today ? Theme.background : root.day.entry-count > 0 ? Theme.foreground : Theme.muted-highlight;
                     font-size: Tokens.text-sm;
-                    font-weight: root.day.is-today ? Tokens.weight-bold : Tokens.weight-semibold;
+                    font-weight: root.day.is-today ? Tokens.weight-bold : Tokens.weight-medium;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -245,7 +260,7 @@ component CalendarDayTile inherits Rectangle {
             Text {
                 horizontal-stretch: 1;
                 text: root.active-entry >= 0 && root.active-entry < root.day.entries.length
-                    ? root.day.entries[root.active-entry].time-label : root.day.is-today ? "Today" : "";
+                    ? root.day.entries[root.active-entry].time-label : "";
                 color: Theme.foreground;
                 font-size: Tokens.text-xs;
                 horizontal-alignment: right;
@@ -290,9 +305,14 @@ component UpcomingCard inherits Rectangle {
     in property <bool> show-watched;
     in property <bool> focused;
     in property <bool> compact;
+    in property <bool> show-open-arrow;
     callback open(int);
 
     height: root.compact ? 68px : 80px;
+    accessible-role: button;
+    accessible-label: "Open " + root.entry.title;
+    accessible-enabled: root.entry.resolvable;
+    accessible-action-default => { if root.entry.resolvable { root.open(root.entry.id); } }
     border-radius: Tokens.radius;
     background: touch.has-hover ? Theme.hover-from : Theme.paper;
     border-width: 1px;
@@ -392,6 +412,12 @@ component UpcomingCard inherits Rectangle {
                     overflow: elide;
                 }
             }
+        }
+        if root.show-open-arrow && root.entry.resolvable: Icon {
+            source: @image-url("assets/icons/chevron-right.svg");
+            size: 15px;
+            tint: touch.has-hover ? Theme.ink : Theme.muted;
+            cross-axis-self-alignment: center;
         }
     }
 
@@ -683,7 +709,7 @@ export component SchedulePage inherits Rectangle {
     property <bool> compact: root.width < 1024px;
     property <length> page-padding: clamp(root.width * 0.028, 16px, 52px);
     property <length> inner-width: max(0px, root.width - 2 * root.page-padding);
-    property <length> grid-height: clamp((root.inner-width - 60px) / 7 * 0.71, 136px, 181px);
+    property <length> grid-height: clamp((page.height - 270px) / clamp(ScheduleData.week-count, 4, 6), 108px, 180px);
     property <length> release-height: root.compact ? 80px : clamp(((root.inner-width - (root.upcoming-columns - 1) * 12px) / root.upcoming-columns) * 0.49, 142px, 235px);
     property <int> upcoming-columns: root.width >= 1780px ? 4 : root.width >= 1280px ? 3 : root.compact ? 1 : 2;
     property <int> upcoming-rows: Math.ceil(ScheduleData.upcoming.length / root.upcoming-columns);
@@ -717,7 +743,7 @@ export component SchedulePage inherits Rectangle {
             padding-left: root.page-padding;
             padding-right: root.page-padding;
             padding-top: 34px;
-            padding-bottom: 48px;
+            padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 24px;
 
             VerticalLayout {
@@ -726,7 +752,7 @@ export component SchedulePage inherits Rectangle {
                 Text {
                     text: "Release schedule";
                     color: Theme.ink;
-                    font-size: Tokens.text-4xl;
+                    font-size: Tokens.text-3xl;
                     font-weight: Tokens.weight-bold;
                 }
 
@@ -768,44 +794,6 @@ export component SchedulePage inherits Rectangle {
                 }
             }
 
-            if !ScheduleData.loading && ScheduleData.recent.length > 0: VerticalLayout {
-                spacing: 11px;
-                SectionHeader {
-                    text: "Recently aired";
-                    count: ScheduleData.recent.length + "";
-                }
-                Text {
-                    text: "Recent releases you haven’t marked watched.";
-                    color: Theme.muted-highlight;
-                    font-size: Tokens.text-sm;
-                }
-                for line in ceil(ScheduleData.recent.length / root.upcoming-columns): HorizontalLayout {
-                    spacing: 12px;
-                    alignment: start;
-
-                    for col in min(root.upcoming-columns, ScheduleData.recent.length - line * root.upcoming-columns): Rectangle {
-                        property <int> index: line * root.upcoming-columns + col;
-                        property <bool> focus-here: FocusState.is(Ids.schedule, root.recent-row, self.index);
-                        property <CalendarCellEntry> item: ScheduleData.recent[self.index];
-                        width: (root.inner-width - (root.upcoming-columns - 1) * 12px) / root.upcoming-columns;
-                        height: root.release-height;
-                        changed focus-here => {
-                            if self.focus-here { root.reveal(self.absolute-position.y, self.height); }
-                        }
-                        if root.compact: UpcomingCard {
-                            entry: item;
-                            focused: focus-here;
-                            open(id) => { ScheduleData.open-entry(id); }
-                        }
-                        if !root.compact: FeatureRelease {
-                            entry: item;
-                            focused: focus-here;
-                            open(id) => { ScheduleData.open-entry(id); }
-                        }
-                    }
-                }
-            }
-
             Rectangle {
                 border-radius: Tokens.radius-lg;
                 background: Theme.background;
@@ -816,66 +804,82 @@ export component SchedulePage inherits Rectangle {
                     padding: 12px;
                     spacing: 12px;
 
-                    month-bar := HorizontalLayout {
-                        spacing: 8px;
-
-                        Text {
-                            horizontal-stretch: 1;
-                            text: ScheduleData.month-label;
-                            color: Theme.ink;
-                            font-size: root.compact ? Tokens.text-base : Tokens.text-xl;
-                            font-weight: Tokens.weight-bold;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-
-                        Text {
-                            text: ScheduleData.refreshing ? "Updating…" : "";
-                            color: Theme.muted-highlight;
-                            font-size: Tokens.text-xs;
-                            vertical-alignment: center;
-                        }
+                    month-bar := Rectangle {
+                        height: 44px;
 
                         Button {
+                            x: 2px;
+                            y: (parent.height - self.height) / 2;
+                            width: Tokens.button-sm;
                             text: "←";
+                            accessible-label: "Previous month";
                             size: Tokens.button-sm;
-                            intent: ButtonIntent.gray-subtle;
+                            rounded: true;
+                            intent: ButtonIntent.gray-outline;
                             focused: root.header-focus == 0;
                             clicked => { ScheduleData.prev-month(); }
                         }
 
-                        Button {
-                            text: "→";
-                            size: Tokens.button-sm;
-                            intent: ButtonIntent.gray-subtle;
-                            focused: root.header-focus == 1;
-                            clicked => { ScheduleData.next-month(); }
+                        Text {
+                            x: root.compact ? 42px : (parent.width - self.width) / 2;
+                            width: root.compact ? max(0px, parent.width - calendar-tools.width - 56px) : self.preferred-width;
+                            text: ScheduleData.month-label;
+                            color: Theme.ink;
+                            font-size: root.compact ? Tokens.text-base : Tokens.text-lg;
+                            font-weight: Tokens.weight-semibold;
+                            vertical-alignment: center;
+                            horizontal-alignment: root.compact ? left : center;
+                            overflow: elide;
                         }
 
-                        Button {
-                            text: "Today";
-                            size: Tokens.button-sm;
-                            intent: ButtonIntent.gray-outline;
-                            focused: root.header-focus == 2;
-                            clicked => { ScheduleData.go-today(); }
-                        }
+                        calendar-tools := HorizontalLayout {
+                            x: parent.width - self.width - 2px;
+                            y: (parent.height - self.height) / 2;
+                            height: Tokens.button-sm;
+                            width: self.preferred-width;
+                            spacing: 7px;
+                            alignment: end;
 
-                        IconButton {
-                            size: Tokens.button-sm;
-                            icon: @image-url("assets/icons/refresh.svg");
-                            tip: "Refresh schedule";
-                            focused: root.header-focus == 3;
-                            clicked => { ScheduleData.refresh(); }
-                        }
+                            Button {
+                                text: "Today";
+                                size: Tokens.button-sm;
+                                rounded: true;
+                                intent: ButtonIntent.gray-outline;
+                                focused: root.header-focus == 1;
+                                clicked => { ScheduleData.go-today(); }
+                            }
 
-                        IconButton {
-                            size: Tokens.button-sm;
-                            icon: @image-url("assets/icons/settings.svg");
-                            tip: "Calendar settings";
-                            focused: root.header-focus == 4;
-                            clicked => { ScheduleData.toggle-settings(); }
+                            IconButton {
+                                size: Tokens.button-sm;
+                                icon: @image-url("assets/icons/refresh.svg");
+                                tip: ScheduleData.refreshing ? "Updating schedule" : "Refresh schedule";
+                                enabled: !ScheduleData.refreshing;
+                                focused: root.header-focus == 2;
+                                clicked => { ScheduleData.refresh(); }
+                            }
+
+                            Button {
+                                width: Tokens.button-sm;
+                                text: "→";
+                                accessible-label: "Next month";
+                                size: Tokens.button-sm;
+                                rounded: true;
+                                intent: ButtonIntent.gray-outline;
+                                focused: root.header-focus == 3;
+                                clicked => { ScheduleData.next-month(); }
+                            }
+
+                            IconButton {
+                                size: Tokens.button-sm;
+                                icon: @image-url("assets/icons/settings.svg");
+                                tip: "Calendar settings";
+                                focused: root.header-focus == 4;
+                                clicked => { ScheduleData.toggle-settings(); }
+                            }
                         }
                     }
+
+                    Rectangle { height: 1px; background: Theme.ink.with-alpha(0.07); }
 
                     if !root.compact: VerticalLayout {
                         spacing: 8px;
@@ -889,8 +893,8 @@ export component SchedulePage inherits Rectangle {
 
                                 Text {
                                     text: day-name;
-                                    color: Theme.muted;
-                                    font-size: Tokens.text-xs;
+                                    color: Theme.muted-highlight;
+                                    font-size: Tokens.text-sm;
                                     font-weight: Tokens.weight-semibold;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
@@ -901,7 +905,7 @@ export component SchedulePage inherits Rectangle {
                         if ScheduleData.loading: VerticalLayout {
                             spacing: 8px;
 
-                            for row in 6: HorizontalLayout {
+                            for row in clamp(ScheduleData.week-count, 4, 6): HorizontalLayout {
                                 spacing: 8px;
 
                                 for col in 7: Rectangle {
@@ -918,7 +922,7 @@ export component SchedulePage inherits Rectangle {
                         if !ScheduleData.loading: VerticalLayout {
                             spacing: 8px;
 
-                            for row in 6: Rectangle {
+                            for row in clamp(ScheduleData.week-count, 4, 6): Rectangle {
                                 property <length> cell-width: (self.width - 48px) / 7;
 
                                 height: root.grid-height;
@@ -1015,6 +1019,44 @@ export component SchedulePage inherits Rectangle {
 
                         }
 
+                    }
+                }
+            }
+
+            if !ScheduleData.loading && ScheduleData.recent.length > 0: VerticalLayout {
+                spacing: 11px;
+                SectionHeader {
+                    text: "Recently aired";
+                    count: ScheduleData.recent.length + "";
+                }
+                Text {
+                    text: "Recent releases you haven’t marked watched.";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                }
+                for line in ceil(ScheduleData.recent.length / root.upcoming-columns): HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    for col in min(root.upcoming-columns, ScheduleData.recent.length - line * root.upcoming-columns): Rectangle {
+                        property <int> index: line * root.upcoming-columns + col;
+                        property <bool> focus-here: FocusState.is(Ids.schedule, root.recent-row, self.index);
+                        property <CalendarCellEntry> item: ScheduleData.recent[self.index];
+                        width: (root.inner-width - (root.upcoming-columns - 1) * 12px) / root.upcoming-columns;
+                        height: root.release-height;
+                        changed focus-here => {
+                            if self.focus-here { root.reveal(self.absolute-position.y, self.height); }
+                        }
+                        if root.compact: UpcomingCard {
+                            entry: item;
+                            focused: focus-here;
+                            open(id) => { ScheduleData.open-entry(id); }
+                        }
+                        if !root.compact: FeatureRelease {
+                            entry: item;
+                            focused: focus-here;
+                            open(id) => { ScheduleData.open-entry(id); }
+                        }
                     }
                 }
             }
@@ -1141,6 +1183,7 @@ export component SchedulePage inherits Rectangle {
 
                 for item[index] in ScheduleData.day-modal-entries: UpcomingCard {
                     entry: item;
+                    show-open-arrow: true;
                     show-watched: ScheduleData.show-watched-marks;
                     focused: FocusState.visible && ScheduleData.overlay-focus == index;
                     changed focused => {

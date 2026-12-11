@@ -5,7 +5,7 @@ mod permissions;
 mod signature;
 mod version;
 
-pub use document::{DocumentError, RepositoryDocument};
+pub use document::{DocumentError, MarketplacePointer, RepositoryDocument};
 pub use index::{
     CompatSummary, ConfigEntry, ConfigKind, ConfigOption, INDEX_FORMAT, IndexEntry, IndexError,
     LiveCheck, LiveOutcome, LiveRequest, MarketIndex, Permissions, UpstreamReference,

@@ -1,3 +1,4 @@
+import { ShellLayout } from "settings-data.slint";
 import { ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -320,7 +321,7 @@ export component AutoDownloaderPage inherits Rectangle {
             x: (parent.width - self.width) / 2;
             spacing: 15px;
             padding-top: 21px;
-            padding-bottom: 32px;
+            padding-bottom: 32px + ShellLayout.bottom-overlay;
 
             HorizontalLayout {
                 spacing: 14px;

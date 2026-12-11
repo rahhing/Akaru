@@ -67,6 +67,8 @@ pub enum ProfileError {
     DeleteUncommittedVerifier,
     #[error("could not encode a watch state key")]
     WatchKey,
+    #[error("navigation transparency {percent}% is outside 0–100%")]
+    NavigationTransparency { percent: u8 },
     #[error("background opacity {percent}% is outside 0–100%")]
     BackgroundOpacity { percent: u8 },
     #[error("banner opacity {percent}% is outside 0–100%")]
@@ -110,6 +112,9 @@ impl From<AppProfileError> for ProfileError {
             AppProfileError::Secret(_) => Self::Secret,
             AppProfileError::DeleteUncommittedVerifier { .. } => Self::DeleteUncommittedVerifier,
             AppProfileError::WatchKey(_) => Self::WatchKey,
+            AppProfileError::Settings(SettingsError::NavigationTransparency(percent)) => {
+                Self::NavigationTransparency { percent }
+            }
             AppProfileError::Settings(SettingsError::BackgroundOpacity(percent)) => {
                 Self::BackgroundOpacity { percent }
             }

@@ -2,18 +2,19 @@ use std::{collections::BTreeSet, future::Future};
 
 use akaru_servers::{MediaRequest, ServerResult, scalar};
 use futures_util::{StreamExt, stream};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 
 pub(crate) const PROVIDER: &str = "https://discover.provider.plex.tv";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct DiscoverHub {
     pub name: String,
     pub titles: Vec<DiscoverTitle>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct DiscoverTitle {
     pub title: String,
     pub detail: String,

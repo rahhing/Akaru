@@ -3,14 +3,16 @@ use std::{
     time::Duration,
 };
 
-use akaru_anilist::{BrowseFilter, MediaFormat, MediaKind as AniListKind, MediaSummary, Page};
+use akaru_anilist::{
+    BrowseFilter, MediaFormat, MediaKind as AniListKind, MediaSort, MediaSummary, Page,
+};
 use akaru_servers::{MediaKind, Search, SearchQuery, ServerSession};
 use futures_util::{StreamExt, stream};
 
 use crate::{
     AniListId, App, ArtworkSet, Card, CatalogError, ConnectionStatus, LocalLibraryError,
-    MediaError, Route, ScopeClosed, SearchFilters, ServerError, ServerId, ServerTitleView,
-    TitleKey, TitleKind, TitleTab, TitleView, TrackingError, View,
+    MediaError, Route, ScopeClosed, SearchFilters, SearchOrder, ServerError, ServerId,
+    ServerTitleView, TitleKey, TitleKind, TitleTab, TitleView, TrackingError, View,
     extensions::ExtensionError,
     media::MediaProfile,
     seerr::{MediaKind as RequestKind, MediaSummary as RequestSummary, SeerrAppError},
@@ -71,6 +73,22 @@ impl SearchHit {
 pub struct SearchGroup {
     pub source: SearchSource,
     pub hits: Vec<SearchHit>,
+}
+
+#[derive(Clone, Debug)]
+pub struct BrowseSearchHit {
+    pub card: Card,
+    pub route: Route,
+    pub alternate_title: Option<String>,
+    pub season: Option<akaru_anilist::MediaSeason>,
+    pub releasing: bool,
+    pub tracked_progress: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BrowseSearchPage {
+    pub hits: Vec<BrowseSearchHit>,
+    pub has_more: bool,
 }
 
 #[derive(Debug)]
@@ -206,6 +224,28 @@ impl Provider {
     }
 }
 
+/// Optional display data for an AniList-linked title. Playback and library
+/// availability remain independent of metadata lookups.
+#[derive(Clone, Debug, Default)]
+pub struct TitlePresentation {
+    pub title: Option<String>,
+    pub alternate_title: Option<String>,
+    pub release: Option<String>,
+    pub studio: Option<String>,
+    pub rankings: Vec<String>,
+    pub characters: Vec<TitleCharacter>,
+    pub trailer_url: Option<String>,
+    pub list_status: Option<String>,
+    pub tracked_progress: Option<u32>,
+}
+
+#[derive(Clone, Debug)]
+pub struct TitleCharacter {
+    pub name: String,
+    pub detail: String,
+    pub portrait: Option<String>,
+}
+
 impl App {
     pub async fn search(
         &self,
@@ -245,11 +285,151 @@ impl App {
         Ok(merge(&filters.query, results))
     }
 
+    pub async fn anilist_search_facets(
+        &self,
+    ) -> Result<(Vec<String>, Vec<String>), SearchSourceError> {
+        if self.synthetic_catalog || self.is_offline_mode() {
+            return Ok(Default::default());
+        }
+        let client = self.tracking()?.anilist()?;
+        let facets = with_timeout(async { Ok(client.facets().await?) }).await?;
+        Ok((
+            facets.genres,
+            facets
+                .tags
+                .into_iter()
+                .filter(|tag| tag.is_adult != Some(true))
+                .map(|tag| tag.name)
+                .collect(),
+        ))
+    }
+
+    pub async fn browse_search_anilist(
+        &self,
+        filters: &SearchFilters,
+        kind: AniListKind,
+        number: u16,
+    ) -> Result<BrowseSearchPage, SearchSourceError> {
+        if self.synthetic_catalog || self.is_offline_mode() {
+            return Ok(BrowseSearchPage::default());
+        }
+        let tracking = self.tracking()?;
+        let client = tracking.anilist()?;
+        let filter = browse_filter(filters, kind, false);
+        let page = with_timeout(async {
+            Ok(client
+                .browse(
+                    filter,
+                    Page {
+                        number,
+                        size: LIMIT,
+                    },
+                )
+                .await?)
+        })
+        .await?;
+        let progress = client
+            .snapshot(tracking.anilist_active_scope()?, kind)
+            .map(|snapshot| {
+                snapshot
+                    .entries
+                    .into_iter()
+                    .map(|entry| (entry.key.id, entry.progress))
+                    .collect::<BTreeMap<_, _>>()
+            })
+            .unwrap_or_default();
+        let has_more = page
+            .page_info
+            .and_then(|info| info.has_next_page)
+            .unwrap_or_default();
+        let hits = page
+            .media
+            .into_iter()
+            .filter_map(|media| {
+                let id = media.id();
+                let season = media.season;
+                let releasing = media.status == Some(akaru_anilist::MediaStatus::Releasing);
+                let (card, aliases) = anilist_card(media, kind)?;
+                let route = match kind {
+                    AniListKind::Anime => Route::Title {
+                        key: card.key.clone(),
+                        tab: TitleTab::Library,
+                    },
+                    AniListKind::Manga => Route::MangaTitle { id },
+                };
+                let alternate_title = aliases.into_iter().find(|alias| alias != &card.title);
+                Some(BrowseSearchHit {
+                    card,
+                    route,
+                    alternate_title,
+                    season,
+                    releasing,
+                    tracked_progress: progress.get(&id).copied(),
+                })
+            })
+            .collect();
+        Ok(BrowseSearchPage { hits, has_more })
+    }
+
+    pub async fn title_presentation(&self, key: &TitleKey) -> Option<TitlePresentation> {
+        if self.synthetic_catalog || self.is_offline_mode() {
+            return None;
+        }
+        let id = self.catalog_links(key).anilist?;
+        let tracking = self.tracking().ok()?;
+        let anilist = tracking.anilist().ok()?;
+        let kind = AniListKind::Anime;
+        let info = tokio::time::timeout(SOURCE_TIMEOUT, anilist.public_title_info(id, kind))
+            .await
+            .ok()?
+            .ok()??;
+        if info.is_adult == Some(true) && !tracking.allows_adult_content() {
+            return None;
+        }
+
+        let mut data = title_presentation(info);
+        if let Ok(scope) = tracking.anilist_active_scope()
+            && let Ok(snapshot) = anilist.snapshot(scope, kind)
+            && let Some(entry) = snapshot
+                .entries
+                .into_iter()
+                .find(|entry| entry.key.id == id)
+        {
+            use akaru_anilist::ListStatus;
+            data.list_status = Some(
+                match entry.status {
+                    ListStatus::Current => "Watching",
+                    ListStatus::Planning => "Planning",
+                    ListStatus::Completed => "Completed",
+                    ListStatus::Dropped => "Dropped",
+                    ListStatus::Paused => "Paused",
+                    ListStatus::Repeating => "Rewatching",
+                }
+                .to_owned(),
+            );
+            data.tracked_progress = Some(entry.progress);
+        }
+
+        Some(data)
+    }
+
     pub async fn anilist_search_title(
         &self,
         id: AniListId,
         kind: AniListKind,
     ) -> Result<ServerTitleView, SearchTitleError> {
+        self.anilist_search_title_with_preview(id, kind, None).await
+    }
+
+    /// The public Discover feed can seed native title details during an
+    /// outage, before AniList can provide the full record.
+    pub async fn anilist_search_title_with_preview(
+        &self,
+        id: AniListId,
+        kind: AniListKind,
+        preview: Option<(Card, String)>,
+    ) -> Result<ServerTitleView, SearchTitleError> {
+        let preview = preview.filter(|(card, _)| card.key == TitleKey::AniList(id));
         let profile = self.scope.current_profile().ok_or(ScopeClosed)?;
         let cancellation = profile.cancellation();
         let resolve_catalog = async {
@@ -287,17 +467,21 @@ impl App {
                 (card, description.unwrap_or_default())
             }
             Err(error @ (SearchTitleError::Offline | SearchTitleError::AniList(_))) => {
-                let tracking = self.tracking()?;
-                let scope = tracking.anilist_active_scope()?;
-                let available = tracking.anilist_list(scope, kind)?.snapshot();
-                let card = available
-                    .iter()
-                    .find(|entry| entry.key.id == id)
-                    .and_then(cached_list_card);
-                let Some(card) = card else {
-                    return catalog.ok_or(error);
-                };
-                (card, "Showing saved list details. More information will be available when AniList reconnects.".into())
+                if let Some((card, synopsis)) = preview {
+                    (card, synopsis)
+                } else {
+                    let tracking = self.tracking()?;
+                    let scope = tracking.anilist_active_scope()?;
+                    let available = tracking.anilist_list(scope, kind)?.snapshot();
+                    let card = available
+                        .iter()
+                        .find(|entry| entry.key.id == id)
+                        .and_then(cached_list_card);
+                    let Some(card) = card else {
+                        return catalog.ok_or(error);
+                    };
+                    (card, "Showing saved list details. More information will be available when AniList reconnects.".into())
+                }
             }
             Err(error @ SearchTitleError::UnknownTitle(_)) => return catalog.ok_or(error),
             Err(error) => return Err(error),
@@ -502,15 +686,10 @@ impl App {
             (AniListKind::Anime, _, false, true) => vec![MediaFormat::Movie],
             _ => Vec::new(),
         };
-        let filter = BrowseFilter {
-            kind,
-            search: Some(filters.query.trim().to_owned()),
-            year: filters.year,
-            genres: filters.genres.clone(),
-            is_adult: adult,
-            formats,
-            ..Default::default()
-        };
+        let mut filter = browse_filter(filters, kind, adult);
+        if filter.formats.is_empty() {
+            filter.formats = formats;
+        }
         let anilist = self.tracking()?.anilist()?;
 
         let page = anilist
@@ -597,6 +776,175 @@ impl App {
     }
 }
 
+fn title_presentation(info: akaru_anilist::MediaTitleInfo) -> TitlePresentation {
+    use akaru_anilist::{CharacterRole, MediaSeason, TitleRankType};
+
+    let title = info.title.as_ref().and_then(|title| {
+        [
+            &title.english,
+            &title.user_preferred,
+            &title.romaji,
+            &title.native,
+        ]
+        .into_iter()
+        .filter_map(|value| value.as_ref())
+        .find(|value| !value.trim().is_empty())
+        .cloned()
+    });
+    let alternate_title = info.title.as_ref().and_then(|titles| {
+        [&titles.romaji, &titles.english, &titles.native]
+            .into_iter()
+            .filter_map(|value| value.as_ref())
+            .find(|value| {
+                !value.trim().is_empty()
+                    && title
+                        .as_ref()
+                        .is_none_or(|name| !name.eq_ignore_ascii_case(value))
+            })
+            .cloned()
+    });
+    let season = info.season.map(|season| match season {
+        MediaSeason::Winter => "Winter",
+        MediaSeason::Spring => "Spring",
+        MediaSeason::Summer => "Summer",
+        MediaSeason::Fall => "Fall",
+    });
+    let year = info.start_date.as_ref().and_then(|date| date.year);
+    let release = year.map(|year| {
+        let month = info
+            .start_date
+            .as_ref()
+            .and_then(|date| date.month)
+            .and_then(|month| usize::try_from(month - 1).ok())
+            .and_then(|index| {
+                [
+                    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+                    "Dec",
+                ]
+                .get(index)
+            })
+            .map_or_else(String::new, |month| format!("{month} "));
+        if let Some(season) = season {
+            format!("{month}{year} · {season}")
+        } else {
+            format!("{month}{year}")
+        }
+    });
+    let studio = info.studios.and_then(|studios| {
+        studios
+            .edges
+            .into_iter()
+            .filter_map(|edge| edge.node)
+            .find(|studio| studio.is_animation_studio)
+            .map(|studio| studio.name)
+    });
+    let mut rankings = Vec::new();
+    if let Some(entry) = info
+        .rankings
+        .iter()
+        .find(|rank| rank.kind == TitleRankType::Rated && rank.all_time == Some(true))
+    {
+        rankings.push(if info.format == Some(MediaFormat::Movie) {
+            format!("#{} highest-rated movie", entry.rank)
+        } else {
+            format!("#{} highest-rated anime", entry.rank)
+        });
+    }
+    if let Some(entry) = info
+        .rankings
+        .iter()
+        .find(|rank| rank.kind == TitleRankType::Rated && year.is_some() && rank.year == year)
+        && let Some(year) = entry.year
+    {
+        rankings.push(format!("#{} in {year}", entry.rank));
+    }
+    let characters = info
+        .characters
+        .into_iter()
+        .flat_map(|cast| cast.edges)
+        .filter_map(|edge| {
+            let node = edge.node?;
+            let name = node.name?.full?.trim().to_owned();
+            if name.is_empty() {
+                return None;
+            }
+            let role = match edge.role {
+                Some(CharacterRole::Main) => "Main",
+                Some(CharacterRole::Supporting) => "Supporting",
+                Some(CharacterRole::Background) => "Background",
+                None => "",
+            };
+            let age = node.age.filter(|age| age.len() <= 20);
+            let detail = match (age, role) {
+                (Some(age), "") => age,
+                (Some(age), role) if age.bytes().all(|byte| byte.is_ascii_digit()) => {
+                    format!("{age} years old · {role}")
+                }
+                (Some(age), role) => format!("{age} · {role}"),
+                (None, role) => role.to_owned(),
+            };
+            Some(TitleCharacter {
+                name,
+                detail,
+                portrait: node.image.and_then(|image| image.medium.or(image.large)),
+            })
+        })
+        .collect();
+    let trailer_url = info.trailer.and_then(|trailer| {
+        let id = trailer.id?;
+        if id.is_empty()
+            || id.len() > 40
+            || !id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            return None;
+        }
+        match trailer.site?.to_ascii_lowercase().as_str() {
+            "youtube" => Some(format!("https://www.youtube.com/watch?v={id}")),
+            "dailymotion" => Some(format!("https://www.dailymotion.com/video/{id}")),
+            _ => None,
+        }
+    });
+    TitlePresentation {
+        title,
+        alternate_title,
+        release,
+        studio,
+        rankings,
+        characters,
+        trailer_url,
+        ..Default::default()
+    }
+}
+
+fn browse_filter(filters: &SearchFilters, kind: AniListKind, adult: bool) -> BrowseFilter {
+    let query = filters.query.trim();
+    let sort = match filters.order {
+        SearchOrder::Relevant if query.is_empty() => MediaSort::ScoreDesc,
+        SearchOrder::Relevant => MediaSort::SearchMatch,
+        SearchOrder::Score => MediaSort::ScoreDesc,
+        SearchOrder::Popular => MediaSort::PopularityDesc,
+        SearchOrder::Trending => MediaSort::TrendingDesc,
+        SearchOrder::Newest => MediaSort::StartDateDesc,
+        SearchOrder::Title => MediaSort::TitleRomaji,
+    };
+    BrowseFilter {
+        kind,
+        search: (!query.is_empty()).then(|| query.to_owned()),
+        year: filters.year,
+        genres: filters.genres.clone(),
+        season: filters.season,
+        formats: filters.format.into_iter().collect(),
+        statuses: filters.release.into_iter().collect(),
+        tags: filters.tag.clone().into_iter().collect(),
+        minimum_score: filters.minimum_score,
+        is_adult: filters.include_adult.unwrap_or(adult),
+        sort: vec![sort],
+        ..Default::default()
+    }
+}
+
 async fn with_timeout<T>(
     work: impl Future<Output = Result<T, SearchSourceError>>,
 ) -> Result<T, SearchSourceError> {
@@ -659,6 +1007,9 @@ fn allows_kind(filters: &SearchFilters, kind: TitleKind) -> bool {
 fn matches_filters(filters: &SearchFilters, card: &Card) -> bool {
     allows_kind(filters, card.kind)
         && filters.year.is_none_or(|year| card.year == year)
+        && filters
+            .minimum_score
+            .is_none_or(|score| card.score.is_some_and(|value| value >= score))
         && filters.genres.iter().all(|wanted| {
             card.genres
                 .iter()
@@ -781,6 +1132,9 @@ fn wanted_request(filters: &SearchFilters, summary: &RequestSummary) -> bool {
 
     (filters.kinds.is_empty() || filters.kinds.contains(&kind))
         && filters.year.is_none_or(|year| summary.year == Some(year))
+        && filters
+            .minimum_score
+            .is_none_or(|score| summary.vote_average * 10.0 >= f64::from(score))
 }
 
 fn normalize(value: &str) -> String {

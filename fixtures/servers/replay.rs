@@ -211,7 +211,12 @@ fn replay(stream: &mut (impl Read + Write), step: &Value) {
             .map_or_else(Vec::new, |value| value.to_string().into_bytes())
     };
 
-    write!(stream, "HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n", response.len()).unwrap();
+    let content_type = if step["bytes"].is_array() {
+        "application/octet-stream"
+    } else {
+        "application/json"
+    };
+    write!(stream, "HTTP/1.1 {status} Fixture\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n", response.len()).unwrap();
 
     if let Some(extra) = step["response_headers"].as_object() {
         for (key, value) in extra {

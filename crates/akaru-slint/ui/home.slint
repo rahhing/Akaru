@@ -1,19 +1,16 @@
+import { ShellLayout } from "settings-data.slint";
+import { BackdropSpotlight } from "components/hero.slint";
+import { BackdropSpotlightData } from "pages.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Episode, HomeRail, MenuRow } from "data.slint";
 import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "state.slint";
 import { SectionHeader } from "components/basics.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
-import { HomeBanner } from "components/banner.slint";
+import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeRail, EpisodeRailSection } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
 import { TopBar } from "components/top-bar.slint";
-
-export global PageMetrics {
-    public pure function episodes-per-view(width: length) -> int {
-        return width >= 2000px ? 4 : width >= 1536px ? 3 : 2;
-    }
-}
 
 component RevealedRow inherits Rectangle {
     in property <bool> current;
@@ -57,6 +54,8 @@ export component HomePage inherits Rectangle {
     in property <bool> maximized;
     in property <bool> window-buttons;
     in property <image> banner;
+    in property <bool> backdrop-enabled: true;
+    in property <bool> managed-layout;
     in property <[Episode]> continue-watching;
     in property <[HomeRail]> rails;
     in property <[Episode]> aired;
@@ -64,14 +63,12 @@ export component HomePage inherits Rectangle {
     in property <bool> no-sources;
     in property <int> panel;
     in property <bool> panel-busy;
-    in property <[MenuRow]> layout-rows;
     in property <[MenuRow]> panel-rows;
     in property <string> panel-status;
     in property <string> playlist-title;
     in-out property <length> scroll;
     callback open-panel(int);
     callback add-source(int);
-    callback edit-layout(int, int);
     callback panel-action(int, int);
     callback menu-navigate(int);
     callback drag();
@@ -79,6 +76,7 @@ export component HomePage inherits Rectangle {
     callback toggle-maximize();
     callback close();
     callback open-title(int);
+    callback open-library(int);
     callback open-episode(int);
     callback scrolled(int, length);
 
@@ -92,8 +90,8 @@ export component HomePage inherits Rectangle {
         let bottom = column.y + target-top + target-height + 32px;
         if top < -page.content-y {
             page.content-y = -max(0px, top);
-        } else if bottom > -page.content-y + page.height {
-            page.content-y = max(page.height - page.content-height, page.height - bottom);
+        } else if bottom > -page.content-y + page.height - ShellLayout.bottom-overlay {
+            page.content-y = max(page.height - page.content-height, page.height - ShellLayout.bottom-overlay - bottom);
         }
     }
 
@@ -103,19 +101,20 @@ export component HomePage inherits Rectangle {
         }
     }
 
-    banner := HomeBanner {
+    banner := MediaBackdrop {
         x: 0;
         y: 0;
         width: root.width;
-        limit: root.height * 0.7;
-        source: root.banner;
+        viewport-height: root.height;
+        visible: root.backdrop-enabled;
+        source: root.backdrop-enabled ? root.banner : @image-url("");
         scroll: -page.content-y;
     }
 
     page := Flickable {
         content-y <=> root.scroll;
         content-width: root.width;
-        content-height: column.y + column.preferred-height + Tokens.section-gap-wide;
+        content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
         changed content-y => {
             HoverCard.open = false;
@@ -148,9 +147,25 @@ export component HomePage inherits Rectangle {
             }
         }
 
+        BackdropSpotlight {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: max(285px, banner.content-start);
+            top-inset: Tokens.top-bar-height + 22px;
+            item: root.backdrop-enabled ? BackdropSpotlightData.item : { };
+            marks: BackdropSpotlightData.count;
+            active-mark: BackdropSpotlightData.index;
+            preview-label: "View title";
+            open(id) => { root.open-title(id); }
+            preview(id) => { root.open-title(id); }
+            choose(index) => { BackdropSpotlightData.choose(index); }
+            hovering(hovered) => { BackdropSpotlightData.hovering(hovered); }
+        }
+
         column := VerticalLayout {
             x: root.column-x;
-            y: Tokens.top-bar-height + 112px + banner.grown * 0.75;
+            y: root.backdrop-enabled ? banner.content-start : Tokens.top-bar-height + 32px;
             width: root.column-width;
             spacing: Tokens.section-gap;
             alignment: start;
@@ -246,17 +261,27 @@ export component HomePage inherits Rectangle {
                     if rail.kind == 1: EpisodeRailSection {
                         rail: rail;
                         section-id: Ids.home;
-                        per-view: PageMetrics.episodes-per-view(root.width);
+                        viewport-width: root.width;
                         open(id) => { root.open-episode(id); }
                         scrolled(row, offset) => { root.scrolled(row, offset); }
                     }
 
                     if rail.kind != 1: VerticalLayout {
-                        SectionHeader {
-                            text: rail.title;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            SectionHeader {
+                                text: rail.title;
+                                horizontal-stretch: 1;
+                            }
+                            if rail.kind == 3: Button {
+                                text: "View library";
+                                size: Tokens.button-sm;
+                                intent: ButtonIntent.gray-subtle;
+                                clicked => { root.open-library(rail.row); }
+                            }
                         }
 
-                        if rail.kind == 0 && rail.posters.length > 0: PosterRail {
+                        if (rail.kind == 0 || rail.kind == 3) && rail.posters.length > 0: PosterRail {
                             posters: rail.posters;
                             section-id: Ids.home;
                             row-id: rail.row;
@@ -273,7 +298,7 @@ export component HomePage inherits Rectangle {
                 }
             }
 
-            if root.aired.length > 0: RevealedRow {
+            if !root.managed-layout && root.aired.length > 0: RevealedRow {
                 current: root.content-row == Ids.home-aired-row;
                 reveal(top, height) => {
                     root.reveal(top, height);
@@ -290,7 +315,7 @@ export component HomePage inherits Rectangle {
                         episodes: root.aired;
                         section-id: Ids.home;
                         row-id: Ids.home-aired-row;
-                        per-view: PageMetrics.episodes-per-view(root.width);
+                        viewport-width: root.width;
                         open(id) => {
                             root.open-episode(id);
                         }
@@ -337,7 +362,7 @@ export component HomePage inherits Rectangle {
                     spacing: 8px;
 
                     SectionHeader {
-                        text: root.panel == 1 ? "Customize Today" : root.panel == 3 ? "Play queue" : root.playlist-title == "" ? "Playlists" : root.playlist-title;
+                        text: root.panel == 3 ? "Play queue" : root.playlist-title == "" ? "Playlists" : root.playlist-title;
                         horizontal-stretch: 1;
                     }
 
@@ -345,32 +370,6 @@ export component HomePage inherits Rectangle {
                         text: "Close";
                         enabled: !root.panel-busy;
                         clicked => { root.open-panel(root.panel); }
-                    }
-                }
-
-                if root.panel == 1: VerticalLayout {
-                    spacing: 6px;
-
-                    for row[index] in root.layout-rows: HomeControlRow {
-                        label: row.label;
-
-                        Button {
-                            text: "Move up";
-                            enabled: !root.panel-busy && index > 0;
-                            clicked => { root.edit-layout(index, -1); }
-                        }
-
-                        Button {
-                            text: "Move down";
-                            enabled: !root.panel-busy && index + 1 < root.layout-rows.length;
-                            clicked => { root.edit-layout(index, 1); }
-                        }
-
-                        Button {
-                            text: row.detail == "Shown" ? "Hide" : "Show";
-                            enabled: !root.panel-busy;
-                            clicked => { root.edit-layout(index, 0); }
-                        }
                     }
                 }
 
@@ -404,14 +403,14 @@ export component HomePage inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
 
-                if root.panel != 1 && root.panel-status != "": Text {
+                if root.panel-status != "": Text {
                     text: root.panel-status;
                     color: Theme.muted;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
                 }
 
-                if root.panel != 1 && root.panel-rows.length > 0: Flickable {
+                if root.panel-rows.length > 0: Flickable {
                     height: min(root.height - 300px, panel-list.preferred-height);
                     content-height: panel-list.preferred-height;
                     content-width: self.width;

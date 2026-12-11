@@ -1,4 +1,5 @@
 import { Theme } from "../generated/theme.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 
 global Hue {
@@ -99,10 +100,12 @@ export component PillButton inherits Rectangle {
     border-radius: self.height / 2;
     background: root.outline ? (touch.has-hover ? Theme.subtle : transparent) : (touch.has-hover ? #ffffff1f : #ffffff14);
     border-width: root.outline ? 1px : 0px;
-    border-color: #8f8f8f33;
-    transform-scale: touch.pressed ? Tokens.press-scale-button : touch.has-hover ? Tokens.hover-scale-button : 1;
-
-    animate background, transform-scale { duration: Tokens.press; easing: cubic-bezier(0.25, 1, 0.5, 1); }
+    border-color: Theme.ink.with-alpha(touch.has-hover ? 0.25 : 0.12);
+    transform-scale: ShellLayout.reduced-motion ? 1 : touch.pressed ? 0.97 : 1;
+    animate background, border-color, transform-scale { duration: ShellLayout.reduced-motion ? 0ms : Tokens.press; easing: Tokens.ease-press; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
 
     label := Text {
         text: root.text;

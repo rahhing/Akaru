@@ -4,7 +4,7 @@ use akaru_net::{ClientProfile, ScopedClient};
 use futures_util::{StreamExt, stream};
 
 use crate::{
-    artwork::{self, Artwork, ArtworkCache},
+    artwork::{self, Artwork, ArtworkCache, Job},
     catalog::{self, Catalog},
 };
 
@@ -39,7 +39,14 @@ pub async fn run(source: Source, refresh: bool, deliver: impl Fn(Update)) {
     };
     let cache = cache_directory();
 
-    let catalog = match catalog::load(&client, &cache, refresh).await {
+    if !refresh && let Some(saved) = catalog::saved_stale(&cache) {
+        deliver(Update::Catalog(saved));
+        deliver(Update::Status(
+            "Showing saved Discover while checking AniList…".into(),
+        ));
+    }
+
+    let (catalog, stale) = match catalog::load(&client, &cache, refresh).await {
         Ok(catalog) => catalog,
         Err(error) => {
             deliver(Update::Status(format!(
@@ -67,7 +74,11 @@ pub async fn run(source: Source, refresh: bool, deliver: impl Fn(Update)) {
         })
         .await;
 
-    if failures > 0 {
+    if stale {
+        deliver(Update::Status(
+            "Showing saved Discover. AniList couldn’t check for updates.".into(),
+        ));
+    } else if failures > 0 {
         deliver(Update::Status(format!(
             "{failures} images could not be loaded"
         )));
@@ -78,4 +89,29 @@ pub fn cache_directory() -> PathBuf {
     akaru_app::cache_directory()
         .unwrap_or_else(|_| std::env::temp_dir().join("akaru"))
         .join("interface")
+}
+
+/// Supplemental rails only queue artwork once they enter the viewport.
+pub async fn shelf_art(jobs: Vec<Job>, deliver: impl Fn(Job, Option<Artwork>)) {
+    let Ok(client) = ScopedClient::new(ClientProfile::default()) else {
+        for job in jobs {
+            deliver(job, None);
+        }
+        return;
+    };
+    let artwork = ArtworkCache::new(client, cache_directory().join("artwork"));
+    stream::iter(jobs)
+        .map(|job| {
+            let artwork = &artwork;
+            async move {
+                let result = artwork.load(job.clone()).await.ok();
+                (job, result)
+            }
+        })
+        .buffer_unordered(4)
+        .for_each(|(job, art)| {
+            deliver(job, art);
+            ready(())
+        })
+        .await;
 }

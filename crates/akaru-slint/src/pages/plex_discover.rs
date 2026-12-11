@@ -2,28 +2,43 @@ use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     rc::{Rc, Weak},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use akaru_app::{MediaError, PlexDiscoverHub, ProfileId, ServerError};
+use akaru_app::{ImageFit, ImageSize, MediaError, PlexDiscoverHub, ProfileId, ServerError};
 use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
 use crate::{
-    AppWindow, PlexDiscoverCard, PlexDiscoverData, PlexDiscoverRail, Slide, artwork, browser,
-    pages::Context,
+    AppWindow, HoverCard, PlexDiscoverCard, PlexDiscoverData, PlexDiscoverRail, Poster, Slide,
+    browser, pages::Context,
 };
 
-type ArtJob = (usize, usize, bool, Vec<String>);
-type ArtResult = (usize, usize, bool, Option<SharedPixelBuffer<Rgba8Pixel>>);
+#[derive(Clone, Copy)]
+enum ArtTarget {
+    Cover { row: usize, col: usize },
+    Hero { index: usize, banner: bool },
+    Preview { row: usize, col: usize },
+}
+
+impl ArtTarget {
+    fn is_banner(self) -> bool {
+        matches!(self, Self::Hero { banner: true, .. } | Self::Preview { .. })
+    }
+}
+
+type ArtJob = (ArtTarget, Vec<String>);
+type ArtResult = (ArtTarget, Option<SharedPixelBuffer<Rgba8Pixel>>);
 
 pub struct PlexDiscoverUi {
     ctx: Rc<Context>,
     profile: RefCell<Option<ProfileId>>,
     links: RefCell<Vec<String>>,
-    rows: RefCell<Vec<Rc<VecModel<PlexDiscoverCard>>>>,
+    rows: RefCell<Vec<Rc<VecModel<Poster>>>>,
+    details: RefCell<Vec<PlexDiscoverCard>>,
+    preview_jobs: RefCell<HashMap<i32, ArtJob>>,
     featured: Rc<VecModel<Slide>>,
-    loaded: Cell<bool>,
+    next_check: Cell<Option<Instant>>,
     generation: Cell<u64>,
     art_poll: slint::Timer,
     art_pending: RefCell<HashMap<(usize, usize), ArtJob>>,
@@ -42,8 +57,10 @@ impl PlexDiscoverUi {
             profile: RefCell::default(),
             links: RefCell::default(),
             rows: RefCell::default(),
+            details: RefCell::default(),
+            preview_jobs: RefCell::default(),
             featured: Rc::new(VecModel::default()),
-            loaded: Cell::default(),
+            next_check: Cell::default(),
             generation: Cell::default(),
             art_poll: slint::Timer::default(),
             art_pending: RefCell::default(),
@@ -59,7 +76,7 @@ impl PlexDiscoverUi {
         let weak = Rc::downgrade(&this);
         data.on_refresh(move || {
             if let Some(this) = weak.upgrade() {
-                this.load();
+                this.load(true);
             }
         });
         let weak = Rc::downgrade(&this);
@@ -71,17 +88,20 @@ impl PlexDiscoverUi {
             }
         });
         let weak = Rc::downgrade(&this);
+        data.on_preview(move |id| {
+            if let Some(this) = weak.upgrade() {
+                this.request_preview(id);
+            }
+        });
+        let weak = Rc::downgrade(&this);
         data.on_select(move |id| {
             let Some(this) = weak.upgrade() else { return };
             let Some(ui) = this.ctx.ui.upgrade() else {
                 return;
             };
-            let Some(card) = this
-                .rows
-                .borrow()
-                .iter()
-                .flat_map(|rows| rows.iter())
-                .find(|card| card.id == id)
+            let Some(card) = usize::try_from(id)
+                .ok()
+                .and_then(|index| this.details.borrow().get(index).cloned())
             else {
                 return;
             };
@@ -114,11 +134,12 @@ impl PlexDiscoverUi {
         let profile = self.ctx.app.active_profile().map(|profile| profile.id);
         if *self.profile.borrow() != profile {
             self.profile.replace(profile);
-            self.loaded.set(false);
+            self.next_check.set(None);
             self.clear_art();
             self.generation.set(self.generation.get().wrapping_add(1));
             self.links.borrow_mut().clear();
             self.rows.borrow_mut().clear();
+            self.details.borrow_mut().clear();
             if let Some(ui) = self.ctx.ui.upgrade() {
                 let data = ui.global::<PlexDiscoverData>();
                 self.featured.set_vec(Vec::new());
@@ -135,13 +156,13 @@ impl PlexDiscoverUi {
         if let Some(ui) = self.ctx.ui.upgrade()
             && index >= 0
             && index == ui.global::<PlexDiscoverData>().get_tab_index()
-            && !self.loaded.get()
+            && self.next_check.get().is_none_or(|at| Instant::now() >= at)
         {
-            self.load();
+            self.load(false);
         }
     }
 
-    fn load(self: &Rc<Self>) {
+    fn load(self: &Rc<Self>, refresh: bool) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
@@ -149,30 +170,33 @@ impl PlexDiscoverUi {
         if data.get_loading() {
             return;
         }
-        if self.ctx.offline.get() {
-            data.set_status("Connect to Plex to browse its Discover feed.".into());
-            self.loaded.set(true);
+        let offline = self.ctx.offline.get();
+        if refresh && offline {
+            data.set_status("Connect to Plex to refresh Discover.".into());
             return;
         }
-        self.clear_art();
         let epoch = self.generation.get().wrapping_add(1);
-        self.generation.set(epoch);
         data.set_loading(true);
         data.set_status("Loading Plex Discover…".into());
         let weak = Rc::downgrade(self);
         let app = self.ctx.app.clone();
-        self.ctx.spawn(async move { tokio::time::timeout(Duration::from_secs(30), app.plex_discover_feed()).await }, move |result| {
-            let Some(this) = weak.upgrade().filter(|this| this.generation.get() == epoch) else { return };
+        self.ctx.spawn(async move { tokio::time::timeout(Duration::from_secs(30), app.load_plex_discover(refresh, offline)).await }, move |result| {
+            let Some(this) = weak.upgrade().filter(|this| this.generation.get().wrapping_add(1) == epoch) else { return };
             let Some(ui) = this.ctx.ui.upgrade() else { return };
             let data = ui.global::<PlexDiscoverData>();
             data.set_loading(false);
-            this.loaded.set(true);
+            this.next_check.set(Some(Instant::now() + Duration::from_secs(60)));
             match result {
-                Ok(Ok(Some(hubs))) => {
+                Ok(Ok(Some((hubs, stale)))) => {
+                    if !stale {
+                        this.next_check.set(Some(Instant::now() + Duration::from_secs(30 * 60)));
+                    }
+                    this.generation.set(epoch);
                     this.clear_art();
                     let artwork = this.show(&data, hubs);
                     this.load_art(epoch, artwork);
                 }
+                Ok(Ok(None)) if offline => data.set_status("No saved Plex Discover feed. Connect to Plex to load it.".into()),
                 Ok(Ok(None)) => data.set_status("Sign into Plex under Settings → Media servers to browse Discover.".into()),
                 Ok(Err(MediaError::Server(ServerError::Status { code: 401 | 403 }))) => data.set_status("Plex didn't authorize Discover for this account. Sign in again under Settings → Media servers.".into()),
                 Ok(Err(error)) => data.set_status(format!("Could not load Plex Discover: {error}. Use Refresh to try again.").into()),
@@ -187,6 +211,10 @@ impl PlexDiscoverUi {
         let mut links = self.links.borrow_mut();
         models.clear();
         links.clear();
+        let mut details = self.details.borrow_mut();
+        details.clear();
+        let mut previews = self.preview_jobs.borrow_mut();
+        previews.clear();
         let mut rails = Vec::new();
         let mut slides = Vec::new();
         let mut featured_names = std::collections::BTreeSet::new();
@@ -202,9 +230,7 @@ impl PlexDiscoverUi {
                     links.push(item.link.to_string());
                     if !item.posters.is_empty() || !item.backdrops.is_empty() {
                         covers.push((
-                            row,
-                            col,
-                            false,
+                            ArtTarget::Cover { row, col },
                             if item.posters.is_empty() {
                                 item.backdrops.clone()
                             } else {
@@ -226,17 +252,41 @@ impl PlexDiscoverUi {
                             synopsis: item.summary.as_str().into(),
                             ..Default::default()
                         });
-                        featured_jobs.push((slide, 0, true, item.backdrops.clone()));
+                        featured_jobs.push((
+                            ArtTarget::Hero {
+                                index: slide,
+                                banner: true,
+                            },
+                            item.backdrops.clone(),
+                        ));
                         if !item.posters.is_empty() {
-                            featured_jobs.push((slide, 1, true, item.posters.clone()));
+                            featured_jobs.push((
+                                ArtTarget::Hero {
+                                    index: slide,
+                                    banner: false,
+                                },
+                                item.posters.clone(),
+                            ));
                         }
                     }
-                    PlexDiscoverCard {
+                    if !item.backdrops.is_empty() {
+                        previews.insert(id, (ArtTarget::Preview { row, col }, item.backdrops));
+                    }
+                    details.push(PlexDiscoverCard {
                         id,
-                        name: item.title.into(),
-                        detail: item.detail.into(),
+                        name: item.title.as_str().into(),
+                        detail: item.detail.as_str().into(),
                         summary: item.summary.into(),
-                        poster: Image::default(),
+                        ..Default::default()
+                    });
+                    Poster {
+                        id,
+                        title: item.title.into(),
+                        season: item.detail.as_str().into(),
+                        format_line: item.detail.into(),
+                        action: "Details".into(),
+                        has_banner: previews.contains_key(&id),
+                        ..Default::default()
                     }
                 })
                 .collect::<Vec<_>>();
@@ -247,6 +297,10 @@ impl PlexDiscoverUi {
             });
             models.push(model);
         }
+        drop(previews);
+        drop(details);
+        drop(models);
+        drop(links);
         data.set_featured_index(0);
         self.featured.set_vec(slides);
         data.set_rails(ModelRc::from(rails.as_slice()));
@@ -266,6 +320,7 @@ impl PlexDiscoverUi {
     fn clear_art(&self) {
         self.art_poll.stop();
         self.art_pending.borrow_mut().clear();
+        self.preview_jobs.borrow_mut().clear();
         self.art_wanted.borrow_mut().clear();
         self.art_dispatch.borrow_mut().take();
         self.art_results.borrow_mut().take();
@@ -292,41 +347,54 @@ impl PlexDiscoverUi {
         self.art_dispatch.replace(Some(send_jobs));
         self.art_results.replace(Some(recv_results));
         let app = self.ctx.app.clone();
+        let offline = self.ctx.offline.get();
         let job = self.ctx.runtime.spawn(async move {
             stream::unfold(recv_jobs, |mut recv| async {
                 recv.recv().await.map(|job| (job, recv))
             })
-            .for_each_concurrent(8, |(row, col, featured, candidates)| {
+            .for_each_concurrent(8, |(target, candidates)| {
                 let app = app.clone();
                 let send = send_results.clone();
                 async move {
-                    let width = if featured && col == 0 { 1600 } else { 360 };
+                    let (width, height) = if target.is_banner() {
+                        (1600, 900)
+                    } else {
+                        (360, 540)
+                    };
+                    let size = ImageSize {
+                        width,
+                        height,
+                        fit: ImageFit::Contain,
+                        blurred: false,
+                    };
                     let mut image = None;
                     for path in candidates {
-                        if let Ok(Ok(Some(bytes))) = tokio::time::timeout(
+                        if let Ok(Ok(Some(cached))) = tokio::time::timeout(
                             Duration::from_secs(8),
-                            app.plex_discover_artwork(&path),
+                            app.plex_discover_image(&path, size, offline),
                         )
                         .await
-                            && let Ok(Ok(pixels)) =
-                                tokio::task::spawn_blocking(move || artwork::decode(&bytes, width))
-                                    .await
                         {
-                            image = Some(pixels);
+                            image = Some(SharedPixelBuffer::clone_from_slice(
+                                cached.rgba(),
+                                cached.width(),
+                                cached.height(),
+                            ));
                             break;
                         }
                     }
-                    let _ = send.send((row, col, featured, image));
+                    let _ = send.send((target, image));
                 }
             })
             .await;
         });
         self.art_job.replace(Some(job));
         for item in pending {
-            if item.2 {
-                self.send_art(item);
-            } else {
-                self.art_pending.borrow_mut().insert((item.0, item.1), item);
+            match item.0 {
+                ArtTarget::Cover { row, col } => {
+                    self.art_pending.borrow_mut().insert((row, col), item);
+                }
+                _ => self.send_art(item),
             }
         }
         let wanted = std::mem::take(&mut *self.art_wanted.borrow_mut());
@@ -344,6 +412,40 @@ impl PlexDiscoverUi {
         if let Some(job) = self.art_pending.borrow_mut().remove(&(row, col)) {
             self.send_art(job);
             self.poll_art(self.generation.get());
+        }
+    }
+
+    fn request_preview(self: &Rc<Self>, id: i32) {
+        if self.art_dispatch.borrow().is_none() {
+            return;
+        }
+        let job = self.preview_jobs.borrow_mut().remove(&id);
+        if let Some(job) = job {
+            self.send_art(job);
+            self.poll_art(self.generation.get());
+        }
+    }
+
+    fn set_card_art(&self, row: usize, col: usize, banner: bool, image: Option<Image>) {
+        let model = self.rows.borrow().get(row).cloned();
+        let Some(model) = model else { return };
+        let Some(mut item) = model.row_data(col) else {
+            return;
+        };
+        if banner {
+            item.has_banner = image.is_some();
+            item.banner = image.unwrap_or_default();
+        } else if let Some(image) = image {
+            item.cover = image;
+        } else {
+            return;
+        }
+        model.set_row_data(col, item.clone());
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let hover = ui.global::<HoverCard>();
+            if hover.get_open() && hover.get_owner() == 4 && hover.get_poster().id == item.id {
+                hover.set_poster(item);
+            }
         }
     }
 
@@ -365,26 +467,28 @@ impl PlexDiscoverUi {
                 let Some(results) = results.as_mut() else {
                     return;
                 };
-                while let Ok((row, col, featured, pixels)) = results.try_recv() {
+                while let Ok((target, pixels)) = results.try_recv() {
                     this.art_inflight
                         .set(this.art_inflight.get().saturating_sub(1));
-                    let Some(pixels) = pixels else { continue };
-                    let image = Image::from_rgba8(pixels);
-                    if featured {
-                        if let Some(mut item) = this.featured.row_data(row) {
-                            if col == 0 {
-                                item.banner = image;
-                                item.has_banner = true;
-                            } else {
-                                item.cover = image;
+                    let image = pixels.map(Image::from_rgba8);
+                    match target {
+                        ArtTarget::Hero { index, banner } => {
+                            if let Some(mut item) = this.featured.row_data(index)
+                                && let Some(image) = image
+                            {
+                                if banner {
+                                    item.banner = image;
+                                    item.has_banner = true;
+                                } else {
+                                    item.cover = image;
+                                }
+                                this.featured.set_row_data(index, item);
                             }
-                            this.featured.set_row_data(row, item);
                         }
-                    } else if let Some(rows) = this.rows.borrow().get(row)
-                        && let Some(mut item) = rows.row_data(col)
-                    {
-                        item.poster = image;
-                        rows.set_row_data(col, item);
+                        ArtTarget::Cover { row, col } => this.set_card_art(row, col, false, image),
+                        ArtTarget::Preview { row, col, .. } => {
+                            this.set_card_art(row, col, true, image)
+                        }
                     }
                 }
                 if this.art_inflight.get() == 0 {

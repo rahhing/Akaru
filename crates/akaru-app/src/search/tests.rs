@@ -163,3 +163,39 @@ fn merges_sources_in_order_and_uses_normalized_aliases() {
     assert_eq!(response.groups[0].source, source);
     assert_eq!(titles, ["L’Orbite", "The Orbit Returns"]);
 }
+
+#[test]
+fn ranked_search_maps_the_complete_anilist_filter_and_keeps_best_match_when_typing() {
+    use akaru_anilist::{MediaFormat, MediaKind, MediaSeason, MediaSort, MediaStatus};
+
+    let filters = SearchFilters {
+        genres: vec!["Adventure".to_owned()],
+        tag: Some("Swordplay".to_owned()),
+        format: Some(MediaFormat::Tv),
+        season: Some(MediaSeason::Fall),
+        release: Some(MediaStatus::Finished),
+        year: Some(2023),
+        include_adult: Some(false),
+        minimum_score: Some(80),
+        ..Default::default()
+    };
+    let default = super::browse_filter(&filters, MediaKind::Anime, true);
+    assert_eq!(default.search, None);
+    assert_eq!(default.sort, [MediaSort::ScoreDesc]);
+    assert_eq!(default.formats, [MediaFormat::Tv]);
+    assert_eq!(default.season, Some(MediaSeason::Fall));
+    assert_eq!(default.year, Some(2023));
+    assert_eq!(default.statuses, [MediaStatus::Finished]);
+    assert_eq!(default.tags, ["Swordplay"]);
+    assert_eq!(default.genres, ["Adventure"]);
+    assert_eq!(default.minimum_score, Some(80));
+    assert!(!default.is_adult);
+
+    let query = SearchFilters {
+        query: "  Frieren  ".to_owned(),
+        ..filters
+    };
+    let search = super::browse_filter(&query, MediaKind::Anime, true);
+    assert_eq!(search.search.as_deref(), Some("Frieren"));
+    assert_eq!(search.sort, [MediaSort::SearchMatch]);
+}

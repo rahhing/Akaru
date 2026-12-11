@@ -1,4 +1,5 @@
 import { ComboBox, ScrollView } from "std-widgets.slint";
+import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, Glass } from "components/buttons.slint";
@@ -78,13 +79,14 @@ export global MetadataData {
 
 component MenuItem inherits Rectangle {
     in property <TitleMenuItem> item;
+    in property <bool> focused;
     callback clicked();
 
     height: 36px;
     border-radius: Tokens.radius;
-    background: touch.has-hover ? Theme.subtle-highlight : transparent;
+    background: touch.has-hover || root.focused ? Theme.subtle-highlight : transparent;
 
-    animate background { duration: Tokens.fade-fast; }
+    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
 
     HorizontalLayout {
         padding-left: 10px;
@@ -117,26 +119,57 @@ component MenuItem inherits Rectangle {
 }
 
 export component TitleMenuPopup inherits Rectangle {
+    in property <length> anchor-x: TitleMenu.x;
+    in property <bool> outlined: true;
+    in property <length> anchor-y: TitleMenu.y;
+    in property <string> title: MetadataData.menu-title;
+    in property <string> detail: MetadataData.menu-detail;
+    in property <[TitleMenuItem]> items: MetadataData.menu-items;
+    callback dismiss();
+    callback picked(int);
+    property <int> active: -1;
+    init => { menu-keys.focus(); }
+
+    menu-keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.dismiss();
+                return EventResult.accept;
+            }
+            if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                root.active = clamp(root.active + (event.text == Key.DownArrow ? 1 : -1), 0, root.items.length - 1);
+                return EventResult.accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) && root.active >= 0 {
+                let key = root.items[root.active].key;
+                root.dismiss();
+                root.picked(key);
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+
     TouchArea {
         clicked => {
-            TitleMenu.open = false;
+            root.dismiss();
         }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button != PointerEventButton.left {
-                TitleMenu.open = false;
+                root.dismiss();
             }
         }
     }
 
     panel := Rectangle {
-        x: clamp(TitleMenu.x + 2px, 8px, root.width - self.width - 8px);
-        y: TitleMenu.y + self.height + 8px > root.height ? max(8px, TitleMenu.y - self.height) : TitleMenu.y + 2px;
+        x: clamp(root.anchor-x + 2px, 8px, root.width - self.width - 8px);
+        y: root.anchor-y + self.height + 8px > root.height ? max(8px, root.anchor-y - self.height) : root.anchor-y + 2px;
         width: 268px;
         height: list.preferred-height;
         background: Glass.live ? Theme.popup.with-alpha(0.72) : Theme.popup;
         backdrop-blur: Glass.blur;
         border-radius: Tokens.radius-lg;
-        border-width: 1px;
+        border-width: root.outlined ? 1px : 0px;
         border-color: Theme.border;
         drop-shadow-blur: 24px;
         drop-shadow-offset-y: 12px;
@@ -148,7 +181,7 @@ export component TitleMenuPopup inherits Rectangle {
             self.opacity = 1;
         }
 
-        animate opacity { duration: Tokens.fade-fast; easing: ease-out; }
+        animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; easing: ease-out; }
 
         TouchArea { }
 
@@ -164,22 +197,22 @@ export component TitleMenuPopup inherits Rectangle {
                 spacing: 2px;
 
                 Text {
-                    text: MetadataData.menu-title;
+                    text: root.title;
                     color: Theme.ink;
                     font-size: Tokens.text-sm;
                     font-weight: Tokens.weight-semibold;
                     overflow: elide;
                 }
 
-                if MetadataData.menu-detail != "": Text {
-                    text: MetadataData.menu-detail;
+                if root.detail != "": Text {
+                    text: root.detail;
                     color: Theme.muted;
                     font-size: Tokens.text-xs;
                     overflow: elide;
                 }
             }
 
-            for entry in MetadataData.menu-items: VerticalLayout {
+            for entry[index] in root.items: VerticalLayout {
                 spacing: 2px;
 
                 if entry.divider: Rectangle {
@@ -194,9 +227,10 @@ export component TitleMenuPopup inherits Rectangle {
 
                 MenuItem {
                     item: entry;
+                    focused: root.active == index;
                     clicked => {
-                        TitleMenu.open = false;
-                        MetadataData.pick(entry.key);
+                        root.dismiss();
+                        root.picked(entry.key);
                     }
                 }
             }

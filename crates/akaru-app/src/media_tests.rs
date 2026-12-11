@@ -1020,3 +1020,95 @@ async fn connected_jellyfin_stats_keep_server_plays_and_measured_client_time_sep
     assert_eq!(inventory.known_bytes, 3072);
     replay.finish();
 }
+
+#[tokio::test]
+async fn episode_detail_opens_verified_series_but_direct_item_remains_the_episode() {
+    let directory = tempfile::tempdir().unwrap();
+    let auth = recording(JELLYFIN_SIGN_IN);
+    let response = |id: &str, body| json!({"method":"GET", "path":format!("/Users/viewer/Items/{id}"), "response":body});
+    let episode = json!({
+        "Id":"episode-1", "Name":"Loud Night", "Type":"Episode", "IndexNumber":2,
+        "SeriesId":"series-a", "SeriesName":"The Parent Show"
+    });
+    let second = json!({
+        "Id":"episode-2", "Name":"Quiet Morning", "Type":"Episode", "IndexNumber":3,
+        "SeasonId":"season-a"
+    });
+    let orphan =
+        json!({"Id":"orphan", "Name":"Lone Episode", "Type":"Episode", "SeriesId":"orphan"});
+    let series = json!({"Id":"series-a", "Name":"The Parent Show", "Type":"Series","Overview":"Series summary"});
+    let season_lookup =
+        json!({"Id":"season-a", "Name":"Season 1", "Type":"Season","SeriesId":"series-a"});
+    let series_children = json!({
+        "method":"GET", "path":"/Shows/series-a/Seasons",
+        "response":{"TotalRecordCount":1, "Items":[{"Id":"season-a", "Name":"Season 1", "Type":"Season","IndexNumber":1}]}
+    });
+    let season_probe = json!({"method":"GET","path":"/Shows/season-a/Seasons","status":404});
+    let season_children = json!({
+        "method":"GET", "path":"/Items", "query":{"ParentId":"season-a"},
+        "response":{"TotalRecordCount":1, "Items":[episode.clone()]}
+    });
+    let steps = [
+        auth[0].clone(),
+        auth[1].clone(),
+        response("episode-1", episode.clone()),
+        response("series-a", series.clone()),
+        series_children,
+        season_probe.clone(),
+        season_children,
+        response("episode-2", second),
+        response("season-a", season_lookup),
+        response("series-a", series),
+        season_probe,
+        response("episode-1", episode),
+        response("orphan", orphan),
+    ];
+    let server = Replay::start(&serde_json::to_string(&steps).unwrap());
+    let app = start(
+        directory.path(),
+        Arc::new(MemorySecretStore::default()),
+        MediaOptions::default(),
+    )
+    .await;
+    let connected = app
+        .sign_in_with_password(
+            MediaBrowserKind::Jellyfin,
+            vec![server.base.to_string()],
+            "test-user".into(),
+            "test-password".into(),
+            true,
+        )
+        .await
+        .unwrap();
+    let episode = key(&connected.id, "episode-1");
+    let parent = key(&connected.id, "series-a");
+
+    for input in [episode.clone(), key(&connected.id, "episode-2")] {
+        let detail = app.catalog_title(input.clone()).await.unwrap();
+        assert_eq!(detail.title.card.key, parent);
+        assert!(detail.title.card.episode.is_none());
+        assert_eq!(detail.title.card.title, "The Parent Show");
+        assert_eq!(detail.title.overview, "Series summary");
+        assert_eq!(detail.seasons.snapshot().len(), 1);
+        assert_eq!(app.server_episode_has_parent(&input), Some(true));
+    }
+
+    // The raw item API is used by playback/link paths and retains the exact key.
+    let direct = app.server_title(episode.clone()).await.unwrap();
+    assert_eq!(direct.title.card.key, episode);
+    assert_eq!(direct.title.card.title, "Loud Night");
+    assert!(matches!(
+        direct.title.card.playable_sources.as_slice(),
+        [crate::Availability::ServerItem { item, .. }] if item.as_str() == "episode-1"
+    ));
+
+    let orphan = key(&connected.id, "orphan");
+    assert!(matches!(
+        app.catalog_title(orphan.clone()).await,
+        Err(crate::CatalogError::Media(
+            MediaError::EpisodeSeriesUnavailable
+        ))
+    ));
+    assert_eq!(app.server_episode_has_parent(&orphan), Some(false));
+    server.finish();
+}

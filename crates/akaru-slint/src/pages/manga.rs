@@ -15,7 +15,7 @@ use akaru_focus::{Flow, Focus, Row};
 use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
-    AppWindow, Ids, MangaData, MangaRow, MangaShelf, MangaSpotlight,
+    AppWindow, HoverCard, Ids, MangaData, MangaRow, MangaShelf, MangaSpotlight, Poster,
     artwork::Kind,
     focus::{self, Exit, PageFocus},
     navigation::Page,
@@ -148,15 +148,6 @@ impl MangaController {
         data.on_preview(move |index| {
             if let Some(this) = weak.upgrade() {
                 this.preview(index);
-            }
-        });
-        let weak = Rc::downgrade(self);
-        data.on_cycle(move |direction| {
-            if let Some(this) = weak.upgrade() {
-                this.hover_debounce.stop();
-                this.hovered.set(None);
-                this.cycle(direction);
-                this.rotation.restart();
             }
         });
         let weak = Rc::downgrade(self);
@@ -766,9 +757,6 @@ impl MangaController {
 
         for (row, cover) in &mut rows {
             row.cover = self.ctx.cards.artwork.image(cover, Kind::Cover);
-            if row.banner_url.is_empty() {
-                row.banner_url = cover.as_str().into();
-            }
         }
 
         publish_rows(&ui.global::<MangaData>(), &rows, self.id.is_some());
@@ -945,6 +933,19 @@ impl MangaController {
                 }
             }
         }
+        // A hover initially uses the saved cover; a real landscape can
+        // arrive later alongside the same title’s spotlight metadata.
+        let hover = ui.global::<HoverCard>();
+        let mut poster = hover.get_poster();
+        if hover.get_open()
+            && hover.get_owner() == 2
+            && poster.id == index
+            && banner.size().width > banner.size().height
+        {
+            poster.banner = banner.clone();
+            poster.has_banner = true;
+            hover.set_poster(poster);
+        }
         let own = id.is_some_and(|id| self.entries.iter().any(|entry| entry.key.id == id));
         data.set_spotlight(MangaSpotlight {
             index,
@@ -954,7 +955,6 @@ impl MangaController {
             cover,
             banner,
             from_list: own,
-            cycle: self.choices.borrow().len() > 1,
         });
     }
 
@@ -1182,7 +1182,7 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows, title: bool
     let mut shelves = Vec::new();
     let mut entries = Vec::new();
     let mut name = slint::SharedString::new();
-    for (row, _) in rows {
+    for (row, url) in rows {
         if row.heading {
             if !entries.is_empty() {
                 shelves.push(MangaShelf {
@@ -1193,7 +1193,18 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows, title: bool
             }
             name = row.label.clone();
         } else {
-            entries.push(row.clone());
+            entries.push(Poster {
+                id: row.index,
+                title: row.label.clone(),
+                season: row.detail.clone(),
+                format_line: row.detail.clone(),
+                cover: row.cover.clone(),
+                cover_url: url.as_str().into(),
+                banner_url: row.banner_url.clone(),
+                has_banner: !row.banner_url.is_empty(),
+                action: "View manga".into(),
+                ..Poster::default()
+            });
         }
     }
     if !entries.is_empty() {

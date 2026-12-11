@@ -93,6 +93,18 @@ impl PlexAuth {
     }
 
     pub async fn discover_artwork(&self, token: &Token, path: &str) -> ServerResult<Vec<u8>> {
+        Ok(self
+            .fetch_discover_artwork(token, path)
+            .await?
+            .body
+            .to_vec())
+    }
+
+    pub async fn fetch_discover_artwork(
+        &self,
+        token: &Token,
+        path: &str,
+    ) -> ServerResult<akaru_servers::FetchResponse> {
         let (url, authenticated) =
             crate::discover::artwork_url(path).ok_or(ServerError::InvalidInput {
                 field: "Plex Discover artwork path",
@@ -109,11 +121,7 @@ impl PlexAuth {
         } else {
             Vec::new()
         };
-        let response = self
-            .http
-            .configured_service(&base, &request, headers)
-            .await?;
-        Ok(response.body.to_vec())
+        self.http.configured_service(&base, &request, headers).await
     }
 
     pub async fn create_pin(&self) -> ServerResult<PlexPin> {

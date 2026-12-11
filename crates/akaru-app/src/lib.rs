@@ -123,8 +123,9 @@ pub use presence::PresencePreferences;
 pub use reading::*;
 pub use routes::*;
 pub use search::{
-    SearchError, SearchFailure, SearchGroup, SearchHit, SearchResponse, SearchScope, SearchSource,
-    SearchSourceError, SearchTitleError,
+    BrowseSearchHit, BrowseSearchPage, SearchError, SearchFailure, SearchGroup, SearchHit,
+    SearchResponse, SearchScope, SearchSource, SearchSourceError, SearchTitleError, TitleCharacter,
+    TitlePresentation,
 };
 pub use server_catalog::{
     ServerLibrary, ServerLibraryKind, ServerLibraryQuery, ServerLibrarySort, ServerSeason,
@@ -136,7 +137,7 @@ pub use title_metadata::{
     MatchCandidate, MatchProvider, MetadataArtworkOption, MetadataEditError, MetadataEditor,
     MetadataFields, MetadataImageKind, MetadataMenu, MetadataOverride, MetadataTarget,
 };
-pub use today::{PlaybackPreferences, ProfilePreferenceError, TodayItem, TodayLayout, TodayRow};
+pub use today::{HomeLibrary, HomePageLayout, HomeSection, HomeSectionItem, PlaybackPreferences, ProfilePreferenceError, TodayItem, TodayLayout, TodayRow};
 pub use tracking::{
     DeviceAuthorization, DevicePoll, MalAuthorization, MalListEntry, MalListPatch, MalListStatus,
     MediaIds, MediaTarget, OAuthTokens, TrackerConnection, TrackerService, TrackerSettings,
@@ -510,6 +511,26 @@ impl App {
         };
 
         self.collection(cards, page_size, &profile)
+    }
+
+    /// Sample the entire indexed local shelf, not just its first display page.
+    pub fn local_library_cover_candidates(&self, query: &LibraryQuery, seed: u64) -> (Vec<Card>, usize) {
+        let cards = if self.synthetic_catalog {
+            self.catalog.query(query)
+        } else {
+            self.graph_cards(query)
+        };
+        let count = cards.len();
+        let mut sample = cards.into_iter().filter(|card| {
+            card.artwork.backdrop.as_ref().is_some_and(|url| !url.is_empty())
+                || card.artwork.poster.as_ref().is_some_and(|url| !url.is_empty())
+        }).collect::<Vec<_>>();
+        if !sample.is_empty() {
+            let start = (seed as usize) % sample.len();
+            sample.rotate_left(start);
+            sample.truncate(24);
+        }
+        (sample, count)
     }
 
     pub fn title(&self, key: &TitleKey) -> Option<TitleView> {

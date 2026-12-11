@@ -356,6 +356,30 @@ impl MediaProfile {
             .collect())
     }
 
+    pub(crate) async fn library_cover_candidates(
+        &self,
+        media: &Media,
+        server: ServerId,
+        library: LibraryId,
+    ) -> Result<(Vec<Card>, Option<usize>), MediaError> {
+        self.restore(media).await?;
+        let session = self.session(&server)?;
+        let query = BrowseQuery {
+            page: PageRequest {
+                offset: 0,
+                limit: 24,
+            },
+            sort: Some(SortBy::Random),
+            ..Default::default()
+        };
+        let page = self.library_page(&session, &library, query).await?;
+        self.ensure_current(&session)?;
+        Ok((
+            page.cards,
+            page.total.and_then(|total| usize::try_from(total).ok()),
+        ))
+    }
+
     pub(crate) async fn library(
         self: &Arc<Self>,
         media: &Media,
@@ -441,6 +465,7 @@ impl MediaProfile {
         &self,
         media: &Media,
         key: TitleKey,
+        resolve_episode: bool,
     ) -> Result<ServerTitleView, MediaError> {
         self.restore(media).await?;
 
@@ -450,10 +475,21 @@ impl MediaProfile {
             .browse()
             .ok_or_else(|| capability(&session, "title metadata"))?;
 
-        let item = browse
+        let mut item = browse
             .item(&id)
             .await?
             .ok_or_else(|| MediaError::UnknownTitle(key.clone()))?;
+
+        let (key, item) = if resolve_episode && item.kind == MediaKind::Episode {
+            self.enrich_episode_parent(&mut item);
+            self.remember(item.clone());
+            let series = episode_series(browse, &item)
+                .await?
+                .ok_or(MediaError::EpisodeSeriesUnavailable)?;
+            (series.key.clone(), series)
+        } else {
+            (key, item)
+        };
         let mut episodes = Vec::new();
         let mut seasons = Vec::new();
 
@@ -468,7 +504,7 @@ impl MediaProfile {
                             let cards = children
                                 .into_iter()
                                 .filter(|item| item.kind == MediaKind::Episode)
-                                .map(|item| self.remember_episode(item, &key))
+                                .map(|item| self.remember_episode(item, &key, MediaKind::Series))
                                 .collect::<Vec<_>>();
 
                             episodes.extend(cards.iter().cloned());
@@ -481,7 +517,9 @@ impl MediaProfile {
 
                             self.remember(child);
                         }
-                        MediaKind::Episode => episodes.push(self.remember_episode(child, &key)),
+                        MediaKind::Episode => {
+                            episodes.push(self.remember_episode(child, &key, MediaKind::Series))
+                        }
                         _ => {}
                     }
                 }
@@ -493,7 +531,7 @@ impl MediaProfile {
                     children
                         .into_iter()
                         .filter(|item| item.kind == MediaKind::Episode)
-                        .map(|item| self.remember_episode(item, &key)),
+                        .map(|item| self.remember_episode(item, &key, MediaKind::Season)),
                 );
             }
             _ => {}
@@ -569,7 +607,26 @@ impl MediaProfile {
         Some(card)
     }
 
-    pub(crate) fn remember(&self, item: Item) -> Card {
+    fn enrich_episode_parent(&self, item: &mut Item) {
+        if item.kind != MediaKind::Episode {
+            return;
+        }
+        let items = self.items.read();
+        if let Some(cached) = items
+            .get(&item.key)
+            .filter(|cached| cached.kind == MediaKind::Episode)
+        {
+            item.series = item.series.take().or_else(|| cached.series.clone());
+            item.parent = item.parent.take().or_else(|| cached.parent.clone());
+            item.series_title = item
+                .series_title
+                .take()
+                .or_else(|| cached.series_title.clone());
+        }
+    }
+
+    pub(crate) fn remember(&self, mut item: Item) -> Card {
+        self.enrich_episode_parent(&mut item);
         let mut card = item_card(&item);
 
         apply_server_watch(&self.profile, &mut card);
@@ -578,7 +635,22 @@ impl MediaProfile {
         card
     }
 
-    fn remember_episode(&self, item: Item, title: &TitleKey) -> EpisodeCard {
+    fn remember_episode(
+        &self,
+        mut item: Item,
+        title: &TitleKey,
+        container: MediaKind,
+    ) -> EpisodeCard {
+        if let TitleKey::Server {
+            item: container_id, ..
+        } = title
+        {
+            if container == MediaKind::Series && item.series.is_none() {
+                item.series = Some(container_id.clone());
+            } else if container == MediaKind::Season && item.parent.is_none() {
+                item.parent = Some(container_id.clone());
+            }
+        }
         let card = EpisodeCard {
             title_key: title.clone(),
             reference: episode_ref(&item),
@@ -593,6 +665,55 @@ impl MediaProfile {
 
         card
     }
+}
+
+pub(crate) fn episode_has_parent(item: &Item) -> bool {
+    episode_parent_ids(item, &item.id).next().is_some()
+}
+
+fn episode_parent_ids<'a>(
+    item: &'a Item,
+    episode: &'a ServerItemId,
+) -> impl Iterator<Item = &'a ServerItemId> {
+    item.series
+        .iter()
+        .chain(
+            item.parent
+                .iter()
+                .filter(|parent| item.series.as_ref() != Some(*parent)),
+        )
+        .filter(move |id| **id != item.id && *id != episode && !id.as_str().trim().is_empty())
+}
+
+/// Episode metadata may point directly to the series or only to a season.
+async fn episode_series(
+    browse: &dyn akaru_servers::Browse,
+    episode: &Item,
+) -> Result<Option<Item>, MediaError> {
+    let mut seen = BTreeSet::new();
+    for parent in episode_parent_ids(episode, &episode.id) {
+        if !seen.insert(parent.clone()) {
+            continue;
+        }
+        let Some(item) = browse.item(parent).await? else {
+            continue;
+        };
+        match item.kind {
+            MediaKind::Series => return Ok(Some(item)),
+            MediaKind::Season => {
+                for series in episode_parent_ids(&item, &episode.id) {
+                    if seen.insert(series.clone())
+                        && let Some(show) = browse.item(series).await?
+                        && show.kind == MediaKind::Series
+                    {
+                        return Ok(Some(show));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(None)
 }
 
 fn last_watched(value: &str) -> Option<i128> {
