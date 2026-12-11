@@ -1,4 +1,4 @@
-mod clients;
+pub(crate) mod clients;
 mod online;
 mod torrents;
 
@@ -109,7 +109,7 @@ pub enum StreamingError {
 pub struct StreamingProvider {
     pub id: String,
     pub name: String,
-    revision: Uuid,
+    pub(crate) revision: Uuid,
 }
 
 #[derive(Clone, Debug)]
@@ -189,7 +189,7 @@ pub enum ResolvedStream {
 }
 
 pub(crate) struct StreamingState {
-    secrets: Arc<dyn SecretStore>,
+    pub(crate) secrets: Arc<dyn SecretStore>,
     online: online::OnlineCache,
     torrent_results: Mutex<HashMap<torrents::SearchKey, (Instant, Vec<TorrentRelease>)>>,
     torrent_session: OnceCell<Arc<TorrentSession>>,
@@ -536,7 +536,7 @@ impl App {
         }
     }
 
-    async fn torrent_session(&self) -> Result<Arc<TorrentSession>, StreamingError> {
+    pub(crate) async fn torrent_session(&self) -> Result<Arc<TorrentSession>, StreamingError> {
         let root = self.downloads.root().join(".stream-cache");
 
         self.streaming
@@ -612,7 +612,7 @@ pub(crate) fn debrid_secret(
     ))?)
 }
 
-fn video_path(path: &std::path::Path) -> bool {
+pub(crate) fn video_path(path: &std::path::Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {

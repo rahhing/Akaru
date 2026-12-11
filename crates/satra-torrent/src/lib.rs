@@ -103,6 +103,22 @@ pub struct TorrentSession {
     cursors: Arc<Semaphore>,
 }
 
+pub fn magnet_from_torrent(bytes: &[u8]) -> Option<String> {
+    let torrent = librqbit_core::torrent_metainfo::torrent_from_bytes(bytes).ok()?;
+    let trackers = torrent
+        .iter_announce()
+        .filter_map(|tracker| std::str::from_utf8(tracker.as_ref()).ok())
+        .filter(|tracker| {
+            tracker.starts_with("https:")
+                || tracker.starts_with("http:")
+                || tracker.starts_with("udp:")
+        })
+        .map(str::to_owned)
+        .collect();
+
+    Some(Magnet::from_id20(torrent.info_hash, trackers, None).to_string())
+}
+
 pub async fn download_file(
     magnet: &str,
     file: usize,

@@ -118,7 +118,7 @@ remote_enums! {
         App, Interface, ProfilesAndAccounts, MediaServers, LocalLibrary, Playback, Player,
         ExternalPlayers, TorrentProvider, TorrentClient, TorrentStreaming, OnlineStreaming, Manga,
         DownloadsAndOffline, LiveTv, SatraLink, RemoteControl, Discord, Requests, LogsAndCache,
-        Appearance, KeyboardShortcuts, ExportAndImport, About,
+        Appearance, KeyboardShortcuts, ExportAndImport, About, AutoDownloader,
     }
     NavigationPosition { Left, Right, Top, Bottom }
     ThemeScheme { Dark, Light, System }

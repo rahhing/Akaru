@@ -209,6 +209,24 @@ pub(crate) struct LocalProfile {
 }
 
 impl LocalLibrary {
+    pub(crate) fn downloaded_file(
+        &self,
+        path: &std::path::Path,
+        title: TitleKey,
+        episode: satra_types::EpisodeRef,
+    ) -> Result<(), crate::autodl::AutoDownloadError> {
+        let fingerprint = satra_library::FileFingerprint::read(path)
+            .map_err(crate::autodl::AutoDownloadError::Fingerprint)?;
+
+        self.library.record_download_hint(
+            fingerprint,
+            title,
+            satra_library::EpisodeSpan::single(episode),
+        )?;
+
+        Ok(())
+    }
+
     pub(crate) fn new(
         store: Arc<Store>,
         metadata: MetadataPipeline,

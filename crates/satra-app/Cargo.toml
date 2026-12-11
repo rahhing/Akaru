@@ -6,6 +6,7 @@ publish.workspace = true
 version.workspace = true
 
 [dependencies]
+satra-autodl.workspace = true
 satra-anilist.path = "../satra-anilist"
 satra-calendar.workspace = true
 satra-core.workspace = true
@@ -28,7 +29,6 @@ satra-servers.workspace = true
 satra-store.workspace = true
 satra-trackers.workspace = true
 satra-types.workspace = true
-base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 eyeball-im = { version = "0.9.1", default-features = false }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 parking_lot = { version = "0.13.0", default-features = false }

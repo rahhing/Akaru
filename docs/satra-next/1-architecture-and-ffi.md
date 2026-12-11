@@ -78,7 +78,7 @@ crates/
   satra-torrent                librqbit session, indexed startup gate, seekable mpv streams
   satra-debrid                 TorBox, Real-Debrid, AllDebrid, Premiumize
   satra-stream                 source resolver, loopback gateway, HLS rewrite fallback
-  satra-autodl                 auto-downloader rules, profiles, clients
+  satra-autodl                 release evaluation, scoring profiles, RSS, queue, torrent client APIs
   satra-downloads              server-media download engine and platform adapters
   satra-offline                watch-state operation log and sync
   satra-player                 libmpv sessions, commands, snapshots, read-only stream protocols

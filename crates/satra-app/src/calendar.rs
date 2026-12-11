@@ -95,6 +95,36 @@ struct TrackedContext {
 }
 
 impl App {
+    pub(crate) async fn autodl_airings(
+        &self,
+        range: TimeRange,
+    ) -> Result<Vec<CalendarEntry>, CalendarError> {
+        let Ok(tracking) = self.tracking() else {
+            return Ok(Vec::new());
+        };
+        let Ok(anilist) = tracking.anilist() else {
+            return Ok(Vec::new());
+        };
+        let config = CalendarSourceConfig::default();
+        let cache = self.calendar_feed_cache(&config)?;
+        let key = format!("anilist:{}", tracking.profile_id().as_str());
+
+        let source = AniListAiringSource::new(anilist, cache, key, !self.synthetic_catalog);
+        let query = CalendarQuery {
+            ranges: vec![range],
+            tracked: self.collect_tracked_calendar().titles,
+            force_refresh: false,
+        };
+
+        match source.fetch(&query).await {
+            Ok(outcome) => Ok(outcome.entries),
+            Err(error) => source
+                .cached(&query)?
+                .map(|value| value.entries)
+                .ok_or(error),
+        }
+    }
+
     pub fn calendar_preferences(&self) -> Result<CalendarPreferences, ProfilePreferenceError> {
         self.read_profile_preference(&CALENDAR_PREFS)
     }

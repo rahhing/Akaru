@@ -542,19 +542,30 @@ sharing and casting are outside the desktop playback relay's scope.
 
 ## 2.7 Auto-downloader
 
-- **Rules and profiles** port Seanime's model: title comparison (contains or likely), release
-  groups, resolutions, episode selection, additional and excluded terms, seeders, size limits,
-  absolute-offset correction, providers, and scored, required or blocking profile conditions with
-  a minimum score and a delay.
-- **Evaluation** is a pure function over candidate releases, unit-tested with recorded feeds.
-- **Inputs**: each provider's `getLatest`, targeted searches, and RSS feeds through a first-party
-  RSS provider built on `feed-rs` (Seanime removed RSS; Satra keeps it as a built-in extension on
-  the public provider contract).
-- **Schedule-aware polling**: instead of polling every 20 minutes all day, poll densely in the
-  hours after each tracked title's AniList airing time and sparsely otherwise.
-- **Targets**: the built-in librqbit client, qBittorrent (Web API v2), Transmission (RPC), or a
-  debrid provider. Completed downloads carry hints into the library, so matching is exact.
-- **Notifications**: queued, started, finished and failed, with a link to the title.
+`satra-autodl` evaluates candidate releases against a rule's titles, groups, resolutions,
+required and excluded terms, seed count, byte limits, providers, and episode selection. Rules
+add a signed offset to release episode numbers. Scoring profiles can award points, require a
+match, or block a release, and can impose a minimum score and wait before dispatch. The wait
+starts at the known airing time for the matching next episode and at first observation for other
+releases. A higher-scoring match can replace a pending release during the wait.
+
+Auto Downloader combines installed anime torrent providers' latest results and targeted
+searches with RSS feeds entered in Settings. RSS uses `feed-rs` and reads seed counts and sizes
+when the feed provides them. Rule simulation uses the same inputs and evaluator and returns
+ranked matches without creating download jobs. Feed URLs and transfer sources are held in the
+profile's secret store.
+
+Automatic polling runs while the desktop app is open. Rules for tracked titles are checked
+every five minutes during the four hours after their AniList airing and hourly outside that
+window. The poller also checks at the airing itself. Rules, scoring profiles, preferences, queue
+items, and terminal history are stored per profile. The queue retains transfer identifiers so
+Satra can resume observing a job after restart.
+
+Built-in librqbit and debrid jobs use the unified Downloads engine and carry canonical title
+and episode references. qBittorrent Web API v2 and Transmission RPC jobs write under the
+selected library folder. A path mapping covers clients that mount the same folder at a
+different location. Satra records completed file fingerprints with their exact match hints.
+Notifications for queued, started, finished, and failed jobs can open the title.
 
 ## 2.8 Media servers
 

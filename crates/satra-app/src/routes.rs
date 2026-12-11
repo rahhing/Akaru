@@ -70,6 +70,18 @@ route_tab!(AutoDownloaderTab {
     Queue,
     Settings
 });
+impl AutoDownloaderTab {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "rules" => Some(Self::Rules),
+            "profiles" => Some(Self::Profiles),
+            "queue" => Some(Self::Queue),
+            "settings" => Some(Self::Settings),
+            _ => None,
+        }
+    }
+}
+
 route_tab!(DownloadsTab {
     Queue,
     Saved,
@@ -104,6 +116,7 @@ route_tab!(SettingsTab {
     KeyboardShortcuts,
     ExportAndImport,
     About,
+    AutoDownloader,
 });
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -213,6 +226,8 @@ pub enum DeepLink {
 pub enum RouteError {
     #[error("invalid deep link URL")]
     InvalidUrl(#[from] url::ParseError),
+    #[error("unknown Auto Downloader tab")]
+    AutoDownloaderTab,
     #[error("expected the satra URL scheme")]
     Scheme,
     #[error("unknown Satra deep link host")]

@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<rss version="2.0" xmlns:nyaa="urn:fixture:tracker">
+  <channel><title>Release feed</title><link>https://feed.invalid/</link><description>Anime releases</description>
+    <item><title>[North] Glass Harbor - 27 (1080p) [AAC]</title><enclosure url="https://feed.invalid/torrents/27.torrent" length="666" type="application/x-bittorrent"/><nyaa:size>1.5 GiB</nyaa:size><nyaa:seeders>42</nyaa:seeders></item>
+    <item><title>[North] Glass Harbor - 27 (720p) [AAC]</title><link>https://feed.invalid/torrents/27-720.torrent</link><nyaa:size>400 MiB</nyaa:size><nyaa:seeders>35</nyaa:seeders></item>
+    <item><title>[North] Glass Harbor - 27 (1080p) [AAC] [Dub]</title><link>https://feed.invalid/torrents/27-dub.torrent</link><nyaa:size>1.2 GiB</nyaa:size><nyaa:seeders>30</nyaa:seeders></item>
+    <item><title>[South] Orbit of Ash - 03 (1080p)</title><link>magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567</link><nyaa:size>720 MiB</nyaa:size><nyaa:seeders>90</nyaa:seeders></item>
+  </channel>
+</rss>

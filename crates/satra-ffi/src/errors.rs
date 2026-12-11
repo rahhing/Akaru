@@ -171,6 +171,8 @@ pub enum RouteError {
     MissingChannel,
     #[error("unknown live start position")]
     LiveStart,
+    #[error("unknown Auto Downloader tab")]
+    AutoDownloaderTab,
 }
 
 impl From<AppRouteError> for RouteError {
@@ -191,6 +193,7 @@ impl From<AppRouteError> for RouteError {
             AppRouteError::PlexHash => Self::PlexHash,
             AppRouteError::MissingChannel => Self::MissingChannel,
             AppRouteError::LiveStart => Self::LiveStart,
+            AppRouteError::AutoDownloaderTab => Self::AutoDownloaderTab,
         }
     }
 }

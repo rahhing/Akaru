@@ -1,5 +1,6 @@
 mod actions;
 mod anilist;
+pub mod autodl;
 mod binge;
 mod calendar;
 mod catalog;
@@ -161,6 +162,7 @@ pub struct App {
     streaming: streaming::StreamingState,
     extensions: extensions::ExtensionStore,
     seerr: Arc<seerr::SeerrHub>,
+    autodl: autodl::AutoDownloader,
 }
 
 impl App {
@@ -311,6 +313,7 @@ impl App {
             streaming,
             extensions,
             seerr,
+            autodl: autodl::AutoDownloader::default(),
         })
     }
 
@@ -358,6 +361,7 @@ impl App {
             streaming,
             extensions,
             seerr,
+            autodl: autodl::AutoDownloader::default(),
         })
     }
 
@@ -475,6 +479,22 @@ impl App {
     }
 
     pub fn resolve_route(&self, url: &str) -> Result<Route, RouteError> {
+        let path = url.split_once('?').map_or(url, |(path, _)| path);
+
+        if path == "/auto-downloader" || path == "satra://auto-downloader" {
+            let tab = url.split_once('?').and_then(|(_, query)| {
+                url::form_urlencoded::parse(query.as_bytes()).find(|(key, _)| key == "tab")
+            });
+            let tab = match tab {
+                Some((_, tab)) => {
+                    AutoDownloaderTab::parse(&tab).ok_or(RouteError::AutoDownloaderTab)?
+                }
+                None => AutoDownloaderTab::Rules,
+            };
+
+            return Ok(Route::AutoDownloader { tab });
+        }
+
         Ok(DeepLink::parse(url)?.into())
     }
 
@@ -791,6 +811,7 @@ impl App {
     }
 
     pub async fn shutdown(&self) {
+        self.stop_auto_downloader().await;
         self.downloads.shutdown().await;
         self.streaming.stop().await;
         self.tracking.shutdown().await;

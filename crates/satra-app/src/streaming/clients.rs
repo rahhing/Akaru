@@ -1,14 +1,10 @@
 #[cfg(test)]
 mod tests;
 
-use base64::{Engine, engine::general_purpose::STANDARD};
-use satra_net::{
-    AddressPolicy, ClientProfile, FetchRequest, FetchResponse, RedirectMode, ScopedClient,
-};
+use satra_autodl::{ClientError, ClientKind, ExternalClient};
+use satra_net::{AddressPolicy, ClientProfile, ScopedClient};
 use satra_secrets::{SecretId, SecretValue};
-use serde::Deserialize;
-use url::{Url, form_urlencoded};
-use zeroize::Zeroizing;
+use url::Url;
 
 use crate::{
     App, ProfileId,
@@ -118,7 +114,10 @@ impl App {
     }
 }
 
-fn client_secret(profile: &ProfileId, client: TorrentClient) -> Result<SecretId, StreamingError> {
+pub(crate) fn client_secret(
+    profile: &ProfileId,
+    client: TorrentClient,
+) -> Result<SecretId, StreamingError> {
     let name = match client {
         TorrentClient::QBittorrent => "qbittorrent",
         TorrentClient::Transmission => "transmission",
@@ -137,17 +136,6 @@ fn client_url(value: &str) -> Result<Url, StreamingError> {
         .ok_or(StreamingError::TorrentClientUrl)
 }
 
-fn api_url(base: &Url, path: &[&str]) -> Result<Url, StreamingError> {
-    let mut url = base.clone();
-
-    url.path_segments_mut()
-        .map_err(|()| StreamingError::TorrentClientUrl)?
-        .pop_if_empty()
-        .extend(path.iter().copied());
-
-    Ok(url)
-}
-
 async fn qbittorrent(
     http: &ScopedClient,
     base: &Url,
@@ -155,60 +143,18 @@ async fn qbittorrent(
     password: &str,
     magnet: &str,
 ) -> Result<(), StreamingError> {
-    let mut headers = vec![("Referer".to_owned(), base.to_string())];
-
-    if !username.is_empty() || !password.is_empty() {
-        let login = api_url(base, &["api", "v2", "auth", "login"])?;
-        let result = post(
-            http,
-            &login,
-            headers.clone(),
-            "application/x-www-form-urlencoded",
-            form(&[("username", username), ("password", password)]),
+    submit(
+        ExternalClient::with_http(
+            ClientKind::QBittorrent,
+            http.clone(),
+            base.as_str(),
+            username,
+            password,
         )
-        .await?;
-
-        if !result.is_success() || result.text_lossy().trim() != "Ok." {
-            return Err(StreamingError::TorrentClientAuthentication);
-        }
-
-        let cookie = result
-            .headers
-            .iter()
-            .filter(|(name, _)| name.eq_ignore_ascii_case("set-cookie"))
-            .find_map(|(_, value)| {
-                value
-                    .split(';')
-                    .next()
-                    .filter(|item| item.starts_with("SID="))
-            })
-            .ok_or(StreamingError::TorrentClientAuthentication)?;
-
-        headers.push(("Cookie".to_owned(), cookie.to_owned()));
-    }
-
-    let add = api_url(base, &["api", "v2", "torrents", "add"])?;
-    let result = post(
-        http,
-        &add,
-        headers,
-        "application/x-www-form-urlencoded",
-        form(&[("urls", magnet)]),
+        .await,
+        magnet,
     )
-    .await?;
-
-    check_status(&result)?;
-
-    if result.text_lossy().trim() == "Fails." {
-        return Err(StreamingError::TorrentClientSubmission);
-    }
-
-    Ok(())
-}
-
-#[derive(Deserialize)]
-struct TransmissionResponse {
-    result: String,
+    .await
 }
 
 async fn transmission(
@@ -218,90 +164,35 @@ async fn transmission(
     password: &str,
     magnet: &str,
 ) -> Result<(), StreamingError> {
-    let endpoint = if base.path() == "/" {
-        api_url(&base, &["transmission", "rpc"])?
-    } else {
-        base
-    };
-    let mut headers = Vec::new();
-
-    if !username.is_empty() || !password.is_empty() {
-        let credentials = Zeroizing::new(format!("{username}:{password}"));
-
-        headers.push((
-            "Authorization".to_owned(),
-            format!("Basic {}", STANDARD.encode(credentials.as_bytes())),
-        ));
-    }
-
-    let body = serde_json::json!({
-        "method": "torrent-add",
-        "arguments": { "filename": magnet },
-    })
-    .to_string()
-    .into_bytes();
-    let mut result = post(
-        http,
-        &endpoint,
-        headers.clone(),
-        "application/json",
-        body.clone(),
+    submit(
+        ExternalClient::with_http(
+            ClientKind::Transmission,
+            http.clone(),
+            base.as_str(),
+            username,
+            password,
+        )
+        .await,
+        magnet,
     )
-    .await?;
-
-    if result.status == 409 {
-        let session = result
-            .header("x-transmission-session-id")
-            .ok_or(StreamingError::TransmissionSession)?;
-
-        headers.push(("X-Transmission-Session-Id".to_owned(), session.to_owned()));
-        result = post(http, &endpoint, headers, "application/json", body).await?;
-    }
-
-    check_status(&result)?;
-
-    let reply: TransmissionResponse =
-        serde_json::from_slice(&result.body).map_err(StreamingError::TorrentClientResponse)?;
-
-    if reply.result == "success" {
-        Ok(())
-    } else {
-        Err(StreamingError::TorrentClientSubmission)
-    }
-}
-
-async fn post(
-    http: &ScopedClient,
-    url: &Url,
-    mut headers: Vec<(String, String)>,
-    content_type: &str,
-    body: Vec<u8>,
-) -> Result<FetchResponse, StreamingError> {
-    headers.push(("Content-Type".to_owned(), content_type.to_owned()));
-
-    http.fetch(FetchRequest {
-        url: url.to_string(),
-        method: "POST".to_owned(),
-        headers,
-        body: Some(body),
-        redirect: RedirectMode::Error,
-        timeout: None,
-    })
     .await
-    .map_err(StreamingError::Network)
 }
 
-fn form(values: &[(&str, &str)]) -> Vec<u8> {
-    form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(values.iter().copied())
-        .finish()
-        .into_bytes()
-}
-
-fn check_status(response: &FetchResponse) -> Result<(), StreamingError> {
-    match response.status {
-        200..=299 => Ok(()),
-        401 | 403 => Err(StreamingError::TorrentClientAuthentication),
-        status => Err(StreamingError::TorrentClientHttp(status)),
-    }
+async fn submit(
+    client: Result<ExternalClient, ClientError>,
+    magnet: &str,
+) -> Result<(), StreamingError> {
+    async { client?.submit(magnet, None).await }
+        .await
+        .map_err(|error| match error {
+            ClientError::Endpoint => StreamingError::TorrentClientUrl,
+            ClientError::Network(error) => StreamingError::Network(error),
+            ClientError::Authentication => StreamingError::TorrentClientAuthentication,
+            ClientError::Http(status) => StreamingError::TorrentClientHttp(status),
+            ClientError::Session => StreamingError::TransmissionSession,
+            ClientError::Decode(error) => StreamingError::TorrentClientResponse(error),
+            ClientError::Rejected | ClientError::Directory => {
+                StreamingError::TorrentClientSubmission
+            }
+        })
 }
