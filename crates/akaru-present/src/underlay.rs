@@ -4,6 +4,7 @@ use std::{
     num::NonZeroU32,
     ptr::NonNull,
     rc::Rc,
+    sync::atomic::AtomicBool,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -15,7 +16,11 @@ use akaru_player::{GlRenderContext, GlRenderOptions, GlTarget, PlayerError, Rend
 use glow::HasContext;
 use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use slint::{ComponentHandle, GraphicsAPI, RenderingState, SetRenderingNotifierError, Window};
+#[cfg(target_os = "macos")]
+use slint::{Timer, TimerMode};
 
+#[cfg(target_os = "macos")]
+use crate::capture::FrameCapture;
 use crate::{
     frost::{FrostFrame, FrostPass, FrostRegion},
     host::{PresentationPath, PresenterStatistics},
@@ -158,6 +163,196 @@ impl SavedGlState {
     }
 }
 
+#[cfg(target_os = "macos")]
+const CAPTURE_POLL: std::time::Duration = std::time::Duration::from_millis(4);
+
+/// Makes Slint's OpenGL context current outside its rendering callbacks, so
+/// picture-in-picture frames keep flowing while the window is hidden,
+/// occluded or minimised.
+#[cfg(target_os = "macos")]
+mod cgl {
+    use std::ffi::c_void;
+
+    #[link(name = "OpenGL", kind = "framework")]
+    unsafe extern "C" {
+        fn CGLGetCurrentContext() -> *mut c_void;
+        fn CGLSetCurrentContext(context: *mut c_void) -> i32;
+    }
+
+    pub(super) fn current() -> Option<usize> {
+        let context = unsafe { CGLGetCurrentContext() };
+
+        (!context.is_null()).then_some(context as usize)
+    }
+
+    pub(super) struct Current {
+        previous: *mut c_void,
+    }
+
+    impl Current {
+        pub(super) fn make(context: usize) -> Option<Self> {
+            let previous = unsafe { CGLGetCurrentContext() };
+
+            if unsafe { CGLSetCurrentContext(context as *mut c_void) } != 0 {
+                return None;
+            }
+            Some(Self { previous })
+        }
+    }
+
+    impl Drop for Current {
+        fn drop(&mut self) {
+            unsafe { CGLSetCurrentContext(self.previous) };
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+struct GlCapture {
+    target: Box<dyn FrameCapture>,
+    force: bool,
+    surface: Option<CaptureSurface>,
+}
+
+#[cfg(target_os = "macos")]
+struct CaptureSurface {
+    framebuffer: glow::NativeFramebuffer,
+    texture: glow::NativeTexture,
+    size: (u32, u32),
+}
+
+#[cfg(target_os = "macos")]
+impl GlCapture {
+    unsafe fn surface(
+        &mut self,
+        gl: &glow::Context,
+        size: (u32, u32),
+    ) -> Option<glow::NativeFramebuffer> {
+        if let Some(surface) = &self.surface
+            && surface.size == size
+        {
+            return Some(surface.framebuffer);
+        }
+
+        unsafe {
+            self.release(gl);
+
+            let texture = gl.create_texture().ok()?;
+            let Ok(framebuffer) = gl.create_framebuffer() else {
+                gl.delete_texture(texture);
+                return None;
+            };
+
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                size.0 as i32,
+                size.1 as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(None),
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MIN_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MAG_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(texture),
+                0,
+            );
+
+            if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
+                gl.delete_framebuffer(framebuffer);
+                gl.delete_texture(texture);
+                return None;
+            }
+
+            self.surface = Some(CaptureSurface {
+                framebuffer,
+                texture,
+                size,
+            });
+            Some(framebuffer)
+        }
+    }
+
+    unsafe fn release(&mut self, gl: &glow::Context) {
+        if let Some(surface) = self.surface.take() {
+            unsafe {
+                gl.delete_framebuffer(surface.framebuffer);
+                gl.delete_texture(surface.texture);
+            }
+        }
+    }
+}
+
+/// Reads an opaque, top-down BGRA frame back from `framebuffer` straight
+/// into `pixels`, honouring the destination's row stride.
+#[cfg(target_os = "macos")]
+unsafe fn read_back(
+    gl: &glow::Context,
+    framebuffer: glow::NativeFramebuffer,
+    (width, height): (u32, u32),
+    pixels: &mut [u8],
+    stride: usize,
+) -> bool {
+    let row = width as usize * 4;
+    let fits = stride >= row
+        && stride.is_multiple_of(4)
+        && height > 0
+        && stride
+            .checked_mul(height as usize - 1)
+            .and_then(|start| start.checked_add(row))
+            .is_some_and(|needed| needed <= pixels.len());
+    let Ok(row_length) = i32::try_from(stride / 4) else {
+        return false;
+    };
+
+    if !fits {
+        return false;
+    }
+
+    unsafe {
+        let pack_buffer = gl.get_parameter_i32(glow::PIXEL_PACK_BUFFER_BINDING);
+        let pack_row_length = gl.get_parameter_i32(glow::PACK_ROW_LENGTH);
+        let pack_alignment = gl.get_parameter_i32(glow::PACK_ALIGNMENT);
+
+        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(framebuffer));
+        gl.pixel_store_i32(glow::PACK_ROW_LENGTH, row_length);
+        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
+        gl.read_pixels(
+            0,
+            0,
+            width as i32,
+            height as i32,
+            glow::BGRA,
+            glow::UNSIGNED_INT_8_8_8_8_REV,
+            glow::PixelPackData::Slice(Some(pixels)),
+        );
+        gl.pixel_store_i32(glow::PACK_ROW_LENGTH, pack_row_length);
+        gl.pixel_store_i32(glow::PACK_ALIGNMENT, pack_alignment);
+        gl.bind_buffer(
+            glow::PIXEL_PACK_BUFFER,
+            name(pack_buffer, glow::NativeBuffer),
+        );
+    }
+    true
+}
+
 struct UnderlayState {
     source: RenderSource,
     wayland_display: Option<usize>,
@@ -177,6 +372,12 @@ struct UnderlayState {
     detached: bool,
     hidden: bool,
     renderer_name: Option<String>,
+    capturing: Arc<AtomicBool>,
+    capture_pending: Arc<AtomicBool>,
+    #[cfg(target_os = "macos")]
+    capture: Option<GlCapture>,
+    #[cfg(target_os = "macos")]
+    context: Option<usize>,
 }
 
 impl UnderlayState {
@@ -205,10 +406,16 @@ impl UnderlayState {
             Ok(mut render) => {
                 let redraw = Arc::clone(&self.redraw);
                 let requests = Arc::clone(&self.redraw_requests);
+                let capturing = Arc::clone(&self.capturing);
+                let pending = Arc::clone(&self.capture_pending);
 
                 render.set_update_callback(move || {
                     requests.fetch_add(1, Ordering::Relaxed);
-                    redraw();
+                    if capturing.load(Ordering::Acquire) {
+                        pending.store(true, Ordering::Release);
+                    } else {
+                        redraw();
+                    }
                 });
                 self.render = Some(render);
                 self.gl = Some(Rc::new(gl));
@@ -233,7 +440,7 @@ impl UnderlayState {
     }
 
     fn render_video(&mut self) {
-        if self.detached || self.hidden {
+        if self.detached || self.hidden || self.capturing.load(Ordering::Acquire) {
             return;
         }
 
@@ -296,7 +503,102 @@ impl UnderlayState {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn capture_frame(&mut self) {
+        if self.detached {
+            return;
+        }
+
+        let (Some(render), Some(gl), Some(context), Some(capture)) =
+            (&self.render, &self.gl, self.context, self.capture.as_mut())
+        else {
+            return;
+        };
+        let forced = std::mem::take(&mut capture.force);
+
+        if !self.capture_pending.swap(false, Ordering::AcqRel) && !forced {
+            return;
+        }
+
+        let Some(size) = capture.target.frame_size() else {
+            capture.force = forced;
+            return;
+        };
+        let Some(_current) = cgl::Current::make(context) else {
+            capture.force = true;
+            return;
+        };
+        let started = Instant::now();
+        let new_frame = render.update().new_frame;
+
+        unsafe {
+            let saved = SavedGlState::capture(gl, false);
+            let mut clear = [0.0f32; 4];
+
+            gl.get_parameter_f32_slice(glow::COLOR_CLEAR_VALUE, &mut clear);
+
+            let rendered = match capture.surface(gl, size) {
+                Some(framebuffer) => {
+                    let result = render.render(GlTarget {
+                        framebuffer: framebuffer.0.get() as i32,
+                        width: size.0 as i32,
+                        height: size.1 as i32,
+                        flip_y: false,
+                    });
+
+                    if result.is_ok() {
+                        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+                        gl.disable(glow::SCISSOR_TEST);
+                        gl.color_mask(false, false, false, true);
+                        gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                        gl.clear(glow::COLOR_BUFFER_BIT);
+                        gl.color_mask(true, true, true, true);
+                        capture
+                            .target
+                            .deliver(size.0, size.1, &mut |pixels, stride| {
+                                read_back(gl, framebuffer, size, pixels, stride)
+                            });
+                    }
+                    result.is_ok()
+                }
+                None => false,
+            };
+
+            gl.clear_color(clear[0], clear[1], clear[2], clear[3]);
+            saved.restore(gl);
+
+            if rendered {
+                // The window path reports swaps, and once it has mpv paces
+                // every frame on them, so captured frames must as well.
+                render.report_swap();
+                if new_frame {
+                    self.statistics.video_frames += 1;
+                    self.first_video_frame.get_or_insert_with(Instant::now);
+                }
+            } else {
+                self.statistics.render_failures += 1;
+            }
+        }
+        self.statistics.slowest_render = self.statistics.slowest_render.max(started.elapsed());
+    }
+
+    #[cfg(target_os = "macos")]
+    fn release_capture(&mut self, capture: &mut GlCapture) {
+        if let (Some(gl), Some(context)) = (&self.gl, self.context)
+            && let Some(_current) = cgl::Current::make(context)
+        {
+            unsafe { capture.release(gl) };
+        }
+    }
+
     fn teardown(&mut self) {
+        #[cfg(target_os = "macos")]
+        {
+            if let (Some(capture), Some(gl)) = (self.capture.as_mut(), &self.gl) {
+                unsafe { capture.release(gl) };
+            }
+            self.context = None;
+        }
         self.frost = FrostPass::default();
         self.render = None;
         self.gl = None;
@@ -326,6 +628,8 @@ fn run_frame_hooks(state: &RefCell<UnderlayState>) {
 
 pub struct GlUnderlayPresenter {
     state: Rc<RefCell<UnderlayState>>,
+    #[cfg(target_os = "macos")]
+    capture_timer: Timer,
 }
 
 impl GlUnderlayPresenter {
@@ -361,6 +665,12 @@ impl GlUnderlayPresenter {
             detached: false,
             hidden: false,
             renderer_name: None,
+            capturing: Arc::new(AtomicBool::new(false)),
+            capture_pending: Arc::new(AtomicBool::new(false)),
+            #[cfg(target_os = "macos")]
+            capture: None,
+            #[cfg(target_os = "macos")]
+            context: None,
         }));
 
         let notifier_state = Rc::clone(&state);
@@ -376,6 +686,10 @@ impl GlUnderlayPresenter {
                     run_ready_hooks(ready);
                 }
                 RenderingState::BeforeRendering => {
+                    #[cfg(target_os = "macos")]
+                    {
+                        notifier_state.borrow_mut().context = cgl::current();
+                    }
                     let ready = notifier_state.borrow_mut().prepare(*get_proc_address);
 
                     run_ready_hooks(ready);
@@ -388,7 +702,69 @@ impl GlUnderlayPresenter {
             }
         })?;
         window.request_redraw();
-        Ok(Self { state })
+        Ok(Self {
+            state,
+            #[cfg(target_os = "macos")]
+            capture_timer: Timer::default(),
+        })
+    }
+
+    /// Whether this platform can render frames off-window for a capture.
+    pub fn supports_capture(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    /// Stops drawing video into the window and renders frames into `capture`
+    /// instead, independently of window redraws, until
+    /// [`stop_capture`](Self::stop_capture). Returns false where unsupported.
+    #[cfg(target_os = "macos")]
+    pub fn start_capture(&self, capture: Box<dyn FrameCapture>) -> bool {
+        {
+            let mut state = self.state.borrow_mut();
+
+            if let Some(mut previous) = state.capture.take() {
+                state.release_capture(&mut previous);
+            }
+            state.capture = Some(GlCapture {
+                target: capture,
+                force: true,
+                surface: None,
+            });
+            state.capturing.store(true, Ordering::Release);
+            state.capture_pending.store(true, Ordering::Release);
+            (state.redraw)();
+        }
+
+        let state = Rc::downgrade(&self.state);
+
+        self.capture_timer
+            .start(TimerMode::Repeated, CAPTURE_POLL, move || {
+                if let Some(state) = state.upgrade() {
+                    state.borrow_mut().capture_frame();
+                }
+            });
+        true
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn start_capture(&self, capture: Box<dyn crate::capture::FrameCapture>) -> bool {
+        drop(capture);
+        false
+    }
+
+    pub fn stop_capture(&self) {
+        #[cfg(target_os = "macos")]
+        {
+            self.capture_timer.stop();
+
+            let mut state = self.state.borrow_mut();
+
+            if let Some(mut capture) = state.capture.take() {
+                state.release_capture(&mut capture);
+            }
+            state.capturing.store(false, Ordering::Release);
+            (state.redraw)();
+        }
     }
 
     pub fn attach_component<C: ComponentHandle + 'static>(

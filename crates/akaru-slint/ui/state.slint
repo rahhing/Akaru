@@ -79,15 +79,6 @@ export global Toast {
     callback open-link();
 }
 
-export global Frost {
-    in-out property <image> backdrop;
-    in-out property <length> width;
-    in-out property <length> height;
-    in-out property <int> generation;
-    in-out property <bool> capturing;
-    callback capture();
-}
-
 export global PageBackdrop {
     callback hover(string);
     callback leave();

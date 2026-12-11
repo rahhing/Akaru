@@ -15,6 +15,7 @@ struct SectionLink {
     panel: SettingsPanel,
 }
 
+// Keep this order in sync with SECTION_ORDER in src/pages/settings.rs (search hits).
 export global SettingsSections {
     out property <[SectionLink]> links: [
         { label: "App", icon: @image-url("assets/icons/settings.svg"), panel: SettingsPanel.app },
@@ -45,7 +46,8 @@ export component SettingsSidebar inherits Rectangle {
 
         VerticalLayout {
             padding: 18px;
-            spacing: 5px;
+            // Hidden sections keep their slot in the layout, so drop the gaps while searching.
+            spacing: SettingsData.searching ? 0px : 5px;
             alignment: start;
 
             Text {
@@ -57,16 +59,30 @@ export component SettingsSidebar inherits Rectangle {
                 vertical-alignment: center;
             }
 
-            for section in SettingsSections.links: Rectangle {
-                height: 38px;
+            TextField {
+                placeholder: "Search settings";
+                has-icon: true;
+                icon: @image-url("assets/icons/search.svg");
+                text <=> SettingsData.search;
+                edited(text) => { SettingsData.search-changed(text); }
+            }
+
+            Rectangle { height: 4px; }
+
+            for section[index] in SettingsSections.links: Rectangle {
+                property <bool> shown: !SettingsData.searching || (index < SettingsData.section-hits.length && SettingsData.section-hits[index]);
+                property <bool> current: !SettingsData.searching && SettingsData.panel == section.panel;
+
+                height: self.shown ? 38px : 0px;
+                visible: self.shown;
                 border-radius: 8px;
-                background: SettingsData.panel == section.panel || select.has-focus ? Theme.subtle-highlight : select-touch.has-hover ? Theme.subtle : transparent;
+                background: self.current || select.has-focus ? Theme.subtle-highlight : select-touch.has-hover ? Theme.subtle : transparent;
 
                 Icon {
                     x: 10px;
                     size: 17px;
                     source: section.icon;
-                    tint: SettingsData.panel == section.panel ? Theme.brand-text : Theme.muted-highlight;
+                    tint: parent.current ? Theme.brand-text : Theme.muted-highlight;
                 }
 
                 Text {
@@ -74,9 +90,9 @@ export component SettingsSidebar inherits Rectangle {
                     width: parent.width - self.x - 6px;
                     height: parent.height;
                     text: section.label;
-                    color: SettingsData.panel == section.panel ? Theme.ink : Theme.muted-highlight;
+                    color: parent.current ? Theme.ink : Theme.muted-highlight;
                     font-size: Tokens.text-sm;
-                    font-weight: SettingsData.panel == section.panel ? Tokens.weight-semibold : Tokens.weight-medium;
+                    font-weight: parent.current ? Tokens.weight-semibold : Tokens.weight-medium;
                     vertical-alignment: center;
                     overflow: elide;
                 }
@@ -489,7 +505,7 @@ export component SettingsContent inherits Rectangle {
 
     property <SettingsPanel> panel: SettingsData.panel;
 
-    if root.panel == SettingsPanel.appearance: ScrollView {
+    if !SettingsData.searching && root.panel == SettingsPanel.appearance: ScrollView {
         content-width: self.width;
 
         VerticalLayout {
@@ -510,12 +526,12 @@ export component SettingsContent inherits Rectangle {
         }
     }
 
-    if root.panel == SettingsPanel.requests: SeerrSettingsPanel {
+    if !SettingsData.searching && root.panel == SettingsPanel.requests: SeerrSettingsPanel {
         heading: root.heading;
         description: root.description;
     }
 
-    if root.panel != SettingsPanel.appearance && root.panel != SettingsPanel.requests: ScrollView {
+    if SettingsData.searching || (root.panel != SettingsPanel.appearance && root.panel != SettingsPanel.requests): ScrollView {
         content-width: self.width;
 
         VerticalLayout {
@@ -547,14 +563,65 @@ export component SettingsContent inherits Rectangle {
             }
         }
     }
-    if root.panel == SettingsPanel.streaming && SettingsData.streaming-login: Modal {
-        title: "Connect " + SettingsData.streaming-account-label;
+    if SettingsData.streaming-login: Modal {
+        title: (SettingsData.streaming-linkable && !SettingsData.streaming-use-key ? "Link " : "Connect ") + SettingsData.streaming-account-label;
         close => {
             SettingsData.streaming-api-key = "";
             SettingsData.streaming-login = false;
+            SettingsData.cancel-streaming-link();
         }
 
-        TextField {
+        if SettingsData.streaming-linkable && !SettingsData.streaming-use-key: VerticalLayout {
+            spacing: 16px;
+
+            SettingsDescription {
+                text: SettingsData.streaming-link-code == ""
+                    ? "Sign in on the " + SettingsData.streaming-account-label + " website to link it to Akaru. You won't need to copy an API key."
+                    : "Approve this code on " + SettingsData.streaming-account-label + ". If the page didn't open, go to " + SettingsData.streaming-link-address + " and enter it there.";
+            }
+
+            if SettingsData.streaming-link-code != "": Text {
+                text: SettingsData.streaming-link-code;
+                color: Theme.ink;
+                font-size: 40px;
+                font-weight: Tokens.weight-bold;
+                letter-spacing: 6px;
+                horizontal-alignment: center;
+            }
+
+            if SettingsData.streaming-link-status != "": SettingsDescription {
+                text: SettingsData.streaming-link-status;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                if SettingsData.streaming-link-code == "": Button {
+                    text: "Link with " + SettingsData.streaming-account-label;
+                    intent: ButtonIntent.white;
+                    enabled: !SettingsData.working;
+                    clicked => { SettingsData.start-streaming-link(); }
+                }
+
+                if SettingsData.streaming-link-code != "": Button {
+                    text: "Open " + SettingsData.streaming-account-label + " again";
+                    intent: ButtonIntent.gray-outline;
+                    clicked => { SettingsData.open-streaming-link(); }
+                }
+
+                Button {
+                    text: "Use an API key instead";
+                    intent: ButtonIntent.gray-subtle;
+                    clicked => {
+                        SettingsData.cancel-streaming-link();
+                        SettingsData.streaming-use-key = true;
+                    }
+                }
+            }
+        }
+
+        if !SettingsData.streaming-linkable || SettingsData.streaming-use-key: TextField {
             label: "API key";
             password: true;
             text <=> SettingsData.streaming-api-key;
@@ -566,17 +633,31 @@ export component SettingsContent inherits Rectangle {
             }
         }
 
-        Button {
-            text: "Connect";
-            intent: ButtonIntent.white;
-            enabled: SettingsData.streaming-api-key != "";
-            clicked => {
-                SettingsData.save-streaming-key(SettingsData.streaming-api-key);
-                SettingsData.streaming-api-key = "";
+        if !SettingsData.streaming-linkable || SettingsData.streaming-use-key: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            Button {
+                text: "Connect";
+                intent: ButtonIntent.white;
+                enabled: SettingsData.streaming-api-key != "";
+                clicked => {
+                    SettingsData.save-streaming-key(SettingsData.streaming-api-key);
+                    SettingsData.streaming-api-key = "";
+                }
+            }
+
+            if SettingsData.streaming-linkable: Button {
+                text: "Link through the website instead";
+                intent: ButtonIntent.gray-subtle;
+                clicked => {
+                    SettingsData.streaming-api-key = "";
+                    SettingsData.streaming-use-key = false;
+                }
             }
         }
     }
-    if root.panel == SettingsPanel.streaming && SettingsData.torrent-client-edit: Modal {
+    if SettingsData.torrent-client-edit: Modal {
         title: SettingsData.torrent-client-label;
         close => {
             SettingsData.torrent-client-password = "";

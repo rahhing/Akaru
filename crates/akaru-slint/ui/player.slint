@@ -253,6 +253,10 @@ export component PlayerPage inherits Rectangle {
     in property <string> status;
     in property <image> still;
     in property <string> toast;
+    // The video is showing in the system picture-in-picture window.
+    in property <bool> pip-active;
+    // The window itself has become a small always-on-top mini player.
+    in property <bool> compact;
     callback back();
     callback toggle-pause();
     callback toggle-mute();
@@ -263,6 +267,8 @@ export component PlayerPage inherits Rectangle {
     callback open-menu(VideoMenuKind);
     callback pick(int);
     callback toggle-fullscreen();
+    callback toggle-pip();
+    callback drag();
     callback pointer-moved(length, length);
     callback skip-marker();
     callback play-next();
@@ -293,6 +299,7 @@ export component PlayerPage inherits Rectangle {
     property <length> zone: 112px;
 
     Image {
+        visible: !root.pip-active;
         width: parent.width;
         height: parent.height;
         source: root.still;
@@ -305,7 +312,11 @@ export component PlayerPage inherits Rectangle {
             root.toggle-pause();
         }
         double-clicked => {
-            root.toggle-fullscreen();
+            if root.compact {
+                root.toggle-pip();
+            } else {
+                root.toggle-fullscreen();
+            }
         }
         changed mouse-x => {
             root.pointer-moved(self.mouse-x, self.mouse-y);
@@ -315,7 +326,10 @@ export component PlayerPage inherits Rectangle {
         }
     }
 
-    if root.status != "": Text {
+    // While native picture in picture is active, AVKit draws its own
+    // placeholder over the video area, so nothing is drawn here.
+
+    if root.status != "" && !root.pip-active: Text {
         text: root.status;
         color: Overlay.light.with-alpha(0.7);
         font-size: Tokens.text-base;
@@ -342,6 +356,7 @@ export component PlayerPage inherits Rectangle {
     }
 
     chrome := Rectangle {
+        visible: !root.compact;
         opacity: root.controls-visible || root.menu != VideoMenuKind.none ? 1 : 0;
 
         animate opacity { duration: Tokens.zoom; }
@@ -521,6 +536,14 @@ export component PlayerPage inherits Rectangle {
                 }
 
                 ControlButton {
+                    icon: root.pip-active ? @image-url("assets/icons/picture-in-picture-exit.svg") : @image-url("assets/icons/picture-in-picture.svg");
+                    focused: root.control-focus == 12;
+                    clicked => {
+                        root.toggle-pip();
+                    }
+                }
+
+                ControlButton {
                     icon: root.fullscreen ? @image-url("assets/icons/minimize.svg") : @image-url("assets/icons/maximize.svg");
                     focused: root.control-focus == 7;
                     clicked => {
@@ -632,7 +655,7 @@ export component PlayerPage inherits Rectangle {
         picked(key) => { root.pick(key); }
     }
 
-    if root.skip-label != "" && root.menu == VideoMenuKind.none: PlaybackButton {
+    if root.skip-label != "" && root.menu == VideoMenuKind.none && !root.compact: PlaybackButton {
         x: parent.width - self.width - (root.up-next == "" ? 32px : next-width + 48px);
         y: parent.height - root.zone - self.height - 16px;
         width: self.min-width;
@@ -645,7 +668,7 @@ export component PlayerPage inherits Rectangle {
     property <length> next-width: root.width >= 1280px ? 400px : 300px;
 
     next-panel := Rectangle {
-        visible: root.up-next != "" && root.menu == VideoMenuKind.none;
+        visible: root.up-next != "" && root.menu == VideoMenuKind.none && !root.compact;
         x: parent.width - self.width - 24px;
         y: parent.height - root.zone - self.height - 16px;
         width: root.next-width;
@@ -689,6 +712,77 @@ export component PlayerPage inherits Rectangle {
                     focused: root.control-focus == 11;
                     clicked => { root.cancel-next(); }
                 }
+            }
+        }
+    }
+
+    if root.compact: Rectangle {
+        opacity: root.controls-visible ? 1 : 0;
+
+        animate opacity { duration: Tokens.zoom; }
+
+        Rectangle {
+            y: 0;
+            height: 48px;
+            background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
+
+            TouchArea {
+                mouse-cursor: move;
+                pointer-event(event) => {
+                    if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                        root.drag();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                alignment: space-between;
+
+                ControlButton {
+                    icon: @image-url("assets/icons/close.svg");
+                    clicked => {
+                        root.back();
+                    }
+                }
+
+                ControlButton {
+                    icon: @image-url("assets/icons/picture-in-picture-exit.svg");
+                    clicked => {
+                        root.toggle-pip();
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 52px;
+            height: 52px;
+            border-radius: self.width / 2;
+            background: Overlay.dark.with-alpha(0.5);
+        }
+
+        ControlButton {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            icon: root.paused ? @image-url("assets/icons/play.svg") : @image-url("assets/icons/pause.svg");
+            clicked => {
+                root.toggle-pause();
+            }
+        }
+
+        if root.can-seek: Rectangle {
+            y: parent.height - self.height;
+            height: 3px;
+            background: Overlay.light.with-alpha(0.22);
+
+            Rectangle {
+                x: 0;
+                width: parent.width * max(0, min(1, root.progress));
+                background: Theme.media-accent;
             }
         }
     }

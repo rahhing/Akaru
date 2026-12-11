@@ -6,7 +6,6 @@ export global HomeData {
     in-out property <bool> no-sources;
     callback add-source(int);
     in-out property <image> banner;
-    in-out property <image> banner-glass;
     in-out property <[Episode]> continue-watching;
     in-out property <[HomeRail]> rails;
     in-out property <[Episode]> aired;
@@ -42,7 +41,6 @@ export global LibraryData {
     in-out property <[string]> tabs;
     in-out property <[string]> sorts;
     in-out property <image> banner;
-    in-out property <image> banner-glass;
     in-out property <[Poster]> posters;
     in-out property <HomeRail> continue-watching;
     in-out property <int> sort;
@@ -113,6 +111,8 @@ export global VideoData {
     in-out property <image> still;
     in-out property <string> toast;
     in-out property <[VideoFrostRect]> frost-regions;
+    in-out property <bool> pip-active;
+    in-out property <bool> compact;
     callback back();
     callback toggle-pause();
     callback toggle-mute();
@@ -123,6 +123,7 @@ export global VideoData {
     callback open-menu(VideoMenuKind);
     callback pick(int);
     callback toggle-fullscreen();
+    callback toggle-pip();
     callback pointer-moved(length, length);
     callback skip-marker();
     callback play-next();

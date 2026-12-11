@@ -27,7 +27,7 @@ pub use crate::{
     media::{ExternalSubtitle, LoadMode, MediaSource},
     mpv::{ProtocolStream, ReadSeek},
     profile::StartupProfile,
-    render::{GlRenderContext, GlRenderOptions, GlTarget, RgbaFrame, SwRenderContext},
+    render::{GlRenderContext, GlRenderOptions, GlTarget, RgbaFrame, SwFormat, SwRenderContext},
     session::{PlayerSession, RenderSource, SessionConfig},
     snapshot::{PlaybackPhase, PlayerSnapshot, SessionId, SnapshotChanges},
     storyboard::{

@@ -6,8 +6,9 @@ import "assets/fonts/Inter-ExtraBold.ttf";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader } from "data.slint";
-import { FieldFocus, FocusState, Frost, HoverCard, Ids, PageBackdrop, PageKind, Tip, Toast } from "state.slint";
+import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, Toast } from "state.slint";
 import { HoverPopup } from "components/poster.slint";
+import { Glass } from "components/buttons.slint";
 import { ToastCard } from "components/overlay.slint";
 import { Rail } from "components/rail.slint";
 import { TopBar } from "components/top-bar.slint";
@@ -37,7 +38,7 @@ import { SettingsContent, SettingsLicense, SettingsSidebar } from "settings.slin
 export { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
-export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Frost, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
+export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
 
 import { StreamRow, StreamingData } from "streaming.slint";
 
@@ -115,8 +116,8 @@ export component AppWindow inherits Window {
     icon: @image-url("../../../assets/akaru.svg");
     preferred-width: 1440px;
     preferred-height: 900px;
-    min-width: 1024px;
-    min-height: 640px;
+    min-width: VideoData.compact ? 200px : 1024px;
+    min-height: VideoData.compact ? 112px : 640px;
     background: root.page == PageKind.player ? (VideoData.subsurface ? transparent : Overlay.dark) : Theme.background;
     default-font-family: "Inter";
     default-font-size: Tokens.text-base;
@@ -175,7 +176,6 @@ export component AppWindow inherits Window {
             maximized: root.is-maximized;
             window-buttons: root.window-buttons;
             banner: HomeData.banner;
-            banner-glass: HomeData.banner-glass;
             continue-watching: HomeData.continue-watching;
             rails: HomeData.rails;
             aired: HomeData.aired;
@@ -263,7 +263,6 @@ export component AppWindow inherits Window {
             tabs: LibraryData.tabs;
             sorts: LibraryData.sorts;
             banner: LibraryData.banner;
-            banner-glass: LibraryData.banner-glass;
             posters: LibraryData.posters;
             continue-watching: LibraryData.continue-watching;
             sort <=> LibraryData.sort;
@@ -438,6 +437,8 @@ export component AppWindow inherits Window {
             status: VideoData.status;
             still: VideoData.still;
             toast: VideoData.toast;
+            pip-active: VideoData.pip-active;
+            compact: VideoData.compact;
             back => {
                 VideoData.back();
             }
@@ -468,6 +469,12 @@ export component AppWindow inherits Window {
             }
             toggle-fullscreen => {
                 VideoData.toggle-fullscreen();
+            }
+            toggle-pip => {
+                VideoData.toggle-pip();
+            }
+            drag => {
+                root.drag();
             }
             pointer-moved(x, y) => {
                 VideoData.pointer-moved(x, y);
@@ -577,7 +584,7 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if root.page == PageKind.settings && SettingsData.panel == SettingsPanel.accounts: AccountsPage {
+        if root.page == PageKind.settings && SettingsData.panel == SettingsPanel.accounts && !SettingsData.searching: AccountsPage {
             x: 240px;
             y: Tokens.top-bar-height;
             width: parent.width - self.x;
@@ -585,7 +592,7 @@ export component AppWindow inherits Window {
             embedded: true;
         }
 
-        if root.page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts: SettingsContent {
+        if root.page == PageKind.settings && (SettingsData.panel != SettingsPanel.accounts || SettingsData.searching): SettingsContent {
             x: 240px;
             y: Tokens.top-bar-height;
             width: parent.width - self.x;
@@ -669,6 +676,8 @@ export component AppWindow inherits Window {
             navigate(key) => {
                 root.navigate(key);
             }
+            drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
         }
 
         if root.page == PageKind.live-tv && LiveTvData.dialog > 0: LiveTvDialog {
@@ -689,6 +698,21 @@ export component AppWindow inherits Window {
         if root.page == PageKind.onboarding: OnboardingPage {
             width: root.width;
             height: root.height;
+        }
+
+        // Pages without the rail and top bar still need somewhere to move the window from.
+        if !root.chrome && ShellLayout.titlebar-inset > 0: TouchArea {
+            y: 0px;
+            width: root.width;
+            height: ShellLayout.titlebar-inset;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    root.drag();
+                }
+            }
+            double-clicked => {
+                root.toggle-maximize();
+            }
         }
 
         if root.chrome && ProfilesData.menu-open: ProfileMenu {

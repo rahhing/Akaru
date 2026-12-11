@@ -18,7 +18,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::task::JoinHandle;
 
 use crate::{
-    AppWindow, Ids, SettingRow, SettingsData, SettingsPanel, appearance,
+    AppWindow, Ids, SettingRow, SettingsData, SettingsPanel, appearance, browser,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
@@ -161,6 +161,68 @@ struct State {
     panel: Option<SettingsPanel>,
     streaming_account: Option<DebridProvider>,
     recording: Option<String>,
+    /// Lowercased settings search query; empty when not searching.
+    search: String,
+    /// A TorBox website link waiting for approval, and the page to approve it on.
+    link: Option<(tokio::task::AbortHandle, String)>,
+}
+
+/// The settings sections in sidebar order; mirrors `SettingsSections.links` in settings.slint.
+const SECTION_ORDER: [SettingsPanel; 14] = [
+    SettingsPanel::App,
+    SettingsPanel::Appearance,
+    SettingsPanel::Accounts,
+    SettingsPanel::Servers,
+    SettingsPanel::Library,
+    SettingsPanel::Player,
+    SettingsPanel::Downloads,
+    SettingsPanel::AutoDownloader,
+    SettingsPanel::Streaming,
+    SettingsPanel::Requests,
+    SettingsPanel::Shortcuts,
+    SettingsPanel::Transfer,
+    SettingsPanel::About,
+    SettingsPanel::Link,
+];
+
+/// Extra words that find a section whose controls are not plain setting rows.
+fn section_keywords(panel: SettingsPanel) -> &'static [&'static str] {
+    match panel {
+        SettingsPanel::Appearance => &[
+            "theme",
+            "oled",
+            "dark",
+            "light",
+            "color",
+            "colour",
+            "accent",
+            "banner",
+            "background",
+            "navigation",
+            "rail",
+            "spoiler",
+            "cards",
+        ],
+        SettingsPanel::Accounts => &[
+            "profile", "account", "anilist", "trakt", "simkl", "mdblist", "tracking", "sign in",
+            "log in", "login",
+        ],
+        SettingsPanel::Servers => &["server", "plex", "jellyfin", "emby", "sign in"],
+        SettingsPanel::Requests => &["seerr", "jellyseerr", "overseerr", "request"],
+        SettingsPanel::Streaming => &[
+            "debrid",
+            "torbox",
+            "real-debrid",
+            "alldebrid",
+            "premiumize",
+            "torrent",
+        ],
+        _ => &[],
+    }
+}
+
+fn matches(query: &str, texts: &[&str]) -> bool {
+    texts.iter().any(|text| text.to_lowercase().contains(query))
 }
 
 pub struct SettingsHub {
@@ -238,6 +300,7 @@ impl SettingsHub {
         data.set_panel(panel);
         data.set_streaming_login(false);
         data.set_streaming_api_key("".into());
+        self.cancel_link(ui);
         data.set_torrent_client_edit(false);
         data.set_torrent_client_password("".into());
         data.set_message(SharedString::new());
@@ -309,7 +372,52 @@ impl SettingsHub {
 
         data.on_select(move |panel| {
             if let Some(hub) = weak.upgrade() {
+                if let Some(ui) = hub.ctx.ui.upgrade() {
+                    hub.clear_search(&ui);
+                }
                 hub.ctx.open(Page::Settings(tab(panel)));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_start_streaming_link(move || {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                hub.start_link(&ui);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_open_streaming_link(move || {
+            if let Some(hub) = weak.upgrade() {
+                let url = hub.state.borrow().link.as_ref().map(|(_, url)| url.clone());
+
+                if let Some(url) = url {
+                    hub.open_link_page(url);
+                }
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_cancel_streaming_link(move || {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                hub.cancel_link(&ui);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_search_changed(move |text| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                hub.search(&ui, &text);
             }
         });
 
@@ -536,13 +644,131 @@ impl SettingsHub {
         ui.global::<SettingsData>().set_message(text.into());
     }
 
+    fn search(&self, ui: &AppWindow, text: &str) {
+        let query = text.trim().to_lowercase();
+        let starting = {
+            let mut state = self.state.borrow_mut();
+            let starting = state.search.is_empty() && !query.is_empty();
+
+            state.search = query;
+            starting
+        };
+
+        if starting {
+            // Sections that load lazily when opened need their data for search too.
+            self.refresh_roots();
+            if let Ok(settings) = self.ctx.app.settings() {
+                self.state.borrow_mut().settings.streaming = settings.streaming;
+            }
+        }
+
+        if self.state.borrow().search.is_empty() {
+            let panel = self.state.borrow().panel;
+
+            if let Some(panel) = panel {
+                self.show(ui, panel);
+            }
+            return;
+        }
+
+        self.render(ui);
+    }
+
+    fn clear_search(&self, ui: &AppWindow) {
+        self.state.borrow_mut().search.clear();
+        ui.global::<SettingsData>().set_search(SharedString::new());
+    }
+
     fn render(&self, ui: &AppWindow) {
         let state = self.state.borrow();
+
+        if !state.search.is_empty() {
+            let (rows, hits) = self.search_results(&state);
+            let data = ui.global::<SettingsData>();
+            let description = if rows.is_empty() {
+                if hits.iter().any(|hit| *hit) {
+                    "Matching sections are listed on the left.".to_owned()
+                } else {
+                    format!("No settings match \"{}\".", state.search)
+                }
+            } else {
+                format!(
+                    "{} setting{} found.",
+                    rows.len(),
+                    if rows.len() == 1 { "" } else { "s" }
+                )
+            };
+
+            data.set_heading("Search".into());
+            data.set_description(description.into());
+            data.set_section_hits(ModelRc::new(VecModel::from(hits)));
+            data.set_rows(ModelRc::new(VecModel::from(rows)));
+            return;
+        }
+
         let Some(panel) = state.panel else {
             return;
         };
 
-        let rows = match panel {
+        ui.global::<SettingsData>()
+            .set_rows(ModelRc::new(VecModel::from(self.rows_for(&state, panel))));
+    }
+
+    /// Matching rows from every section, each titled with where it lives, and
+    /// for each sidebar section whether it matched.
+    fn search_results(&self, state: &State) -> (Vec<SettingRow>, Vec<bool>) {
+        let query = state.search.as_str();
+        let mut results = Vec::new();
+        let mut hits = Vec::with_capacity(SECTION_ORDER.len());
+
+        for panel in SECTION_ORDER {
+            let (name, description) = heading(panel);
+            let mut hit = matches(query, &[name, description])
+                || section_keywords(panel)
+                    .iter()
+                    .any(|keyword| keyword.contains(query) || query.contains(keyword));
+
+            // Rows only name their group on its first row, so carry it forward.
+            let mut group = SharedString::new();
+
+            for mut row in self.rows_for(state, panel) {
+                if !row.section.is_empty() {
+                    group = row.section.clone();
+                }
+
+                if matches(
+                    query,
+                    &[&row.label, &row.detail, &group, &row.value, &row.action],
+                ) {
+                    hit = true;
+                    row.section = if group.is_empty() {
+                        name.into()
+                    } else {
+                        format!("{name} · {group}").into()
+                    };
+                    results.push(row);
+                }
+            }
+
+            hits.push(hit);
+        }
+
+        // Only title the first row of each run that shares a section.
+        let mut previous = SharedString::new();
+
+        for row in &mut results {
+            if row.section == previous {
+                row.section = SharedString::new();
+            } else {
+                previous = row.section.clone();
+            }
+        }
+
+        (results, hits)
+    }
+
+    fn rows_for(&self, state: &State, panel: SettingsPanel) -> Vec<SettingRow> {
+        match panel {
             SettingsPanel::App => app_rows(&state.settings, state.presence),
             SettingsPanel::Player => player_rows(&binge(&state), force_opengl(&state)),
             SettingsPanel::Library => library_rows(&state.roots),
@@ -567,10 +793,7 @@ impl SettingsHub {
             | SettingsPanel::Accounts
             | SettingsPanel::Servers
             | SettingsPanel::Requests => Vec::new(),
-        };
-
-        ui.global::<SettingsData>()
-            .set_rows(ModelRc::new(VecModel::from(rows)));
+        }
     }
 
     fn change(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
@@ -813,6 +1036,128 @@ impl SettingsHub {
         );
     }
 
+    /// Links TorBox through its website: shows a code, opens the approval
+    /// page, and connects the account once the user approves it.
+    fn start_link(self: &Rc<Self>, ui: &AppWindow) {
+        self.cancel_link(ui);
+
+        let data = ui.global::<SettingsData>();
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        data.set_streaming_link_status("Asking TorBox for a link code…".into());
+
+        let task = self.ctx.spawn(
+            async move { app.start_torbox_link().await },
+            move |result| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = hub.ctx.ui.upgrade() else {
+                    return;
+                };
+                let data = ui.global::<SettingsData>();
+
+                match result {
+                    Ok(link) => {
+                        data.set_streaming_link_code(link.code.clone().into());
+                        data.set_streaming_link_address(link.short_url.clone().into());
+                        data.set_streaming_link_status("Waiting for you to approve it…".into());
+                        hub.open_link_page(link.url.clone());
+                        hub.wait_for_link(link);
+                    }
+                    Err(error) => {
+                        hub.state.borrow_mut().link = None;
+                        data.set_streaming_link_status(error.to_string().into());
+                    }
+                }
+            },
+        );
+
+        self.state.borrow_mut().link = Some((task, String::new()));
+    }
+
+    fn wait_for_link(self: &Rc<Self>, link: akaru_app::streaming::TorBoxLink) {
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+        let url = link.url.clone();
+        let task = self.ctx.spawn(
+            async move { app.finish_torbox_link(link).await.map(|_| ()) },
+            move |result| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = hub.ctx.ui.upgrade() else {
+                    return;
+                };
+
+                hub.state.borrow_mut().link = None;
+
+                if result.is_ok() {
+                    let data = ui.global::<SettingsData>();
+
+                    hub.state.borrow_mut().streaming_account = None;
+                    data.set_streaming_login(false);
+                    hub.clear_link_fields(&ui);
+                } else {
+                    // Let the user try again from the same dialog.
+                    ui.global::<SettingsData>()
+                        .set_streaming_link_code("".into());
+                }
+
+                if let Err(error) = &result {
+                    ui.global::<SettingsData>()
+                        .set_streaming_link_status(error.to_string().into());
+                }
+
+                hub.streaming_account_result(result, "TorBox linked.");
+            },
+        );
+
+        self.state.borrow_mut().link = Some((task, url));
+    }
+
+    fn open_link_page(self: &Rc<Self>, url: String) {
+        let weak = Rc::downgrade(self);
+
+        self.ctx.spawn(
+            async move { tokio::task::spawn_blocking(move || browser::open(&url)).await },
+            move |result| {
+                let notice = match result {
+                    Ok(Ok(opened)) => opened.notice("TorBox link"),
+                    _ => Some(
+                        "Your browser didn't open. Go to the address below and enter the code."
+                            .to_owned(),
+                    ),
+                };
+
+                if let Some(notice) = notice
+                    && let Some(hub) = weak.upgrade()
+                    && let Some(ui) = hub.ctx.ui.upgrade()
+                {
+                    ui.global::<SettingsData>()
+                        .set_streaming_link_status(notice.into());
+                }
+            },
+        );
+    }
+
+    fn cancel_link(&self, ui: &AppWindow) {
+        if let Some((task, _)) = self.state.borrow_mut().link.take() {
+            task.abort();
+        }
+
+        self.clear_link_fields(ui);
+    }
+
+    fn clear_link_fields(&self, ui: &AppWindow) {
+        let data = ui.global::<SettingsData>();
+
+        data.set_streaming_link_code(SharedString::new());
+        data.set_streaming_link_address(SharedString::new());
+        data.set_streaming_link_status(SharedString::new());
+    }
+
     fn disconnect_streaming_account(self: &Rc<Self>, ui: &AppWindow, provider: DebridProvider) {
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
@@ -943,9 +1288,12 @@ impl SettingsHub {
             } else {
                 let data = ui.global::<SettingsData>();
 
+                self.cancel_link(ui);
                 self.state.borrow_mut().streaming_account = Some(provider);
                 data.set_streaming_api_key("".into());
                 data.set_streaming_account_label(label.into());
+                data.set_streaming_linkable(provider == DebridProvider::TorBox);
+                data.set_streaming_use_key(false);
                 data.set_streaming_login(true);
             }
 

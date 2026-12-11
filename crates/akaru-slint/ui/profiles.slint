@@ -1,7 +1,6 @@
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
-import { Frost } from "state.slint";
-import { Button, ButtonIntent } from "components/buttons.slint";
+import { Button, ButtonIntent, Glass } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
@@ -94,30 +93,10 @@ export component Avatar inherits Rectangle {
     }
 }
 
-component Glass inherits Rectangle {
-    property <int> opened-at;
-    property <bool> frosted: Frost.generation != root.opened-at;
-
+component FrostedPanel inherits Rectangle {
     clip: true;
-    visible: !Frost.capturing;
-
-    init => {
-        self.opened-at = Frost.generation;
-        Frost.capture();
-    }
-
-    if root.frosted: Image {
-        x: -root.absolute-position.x;
-        y: -root.absolute-position.y;
-        width: Frost.width;
-        height: Frost.height;
-        source: Frost.backdrop;
-        image-fit: fill;
-    }
-
-    Rectangle {
-        background: root.frosted ? Theme.paper.with-alpha(0.6) : Theme.paper;
-    }
+    background: Glass.live ? Theme.paper.with-alpha(0.6) : Theme.paper;
+    backdrop-blur: Glass.blur;
 
     @children
 }
@@ -178,7 +157,7 @@ export component ProfileMenu inherits Rectangle {
         }
     }
 
-    Glass {
+    FrostedPanel {
         x: root.anchor-x;
         y: root.below ? root.anchor-top : root.anchor-bottom - self.height;
         width: 272px;

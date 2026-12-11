@@ -7,6 +7,7 @@ mod rate;
 mod realdebrid;
 mod selector;
 mod torbox;
+mod torbox_link;
 
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,7 @@ pub use crate::{
         Torrent, TorrentFile, TorrentId, TorrentSource, TorrentState, WaitFor,
     },
     selector::{EpisodeFileSelector, FileSelector},
+    torbox_link::{LinkPoll, TORBOX_API, TorBoxLink, poll_torbox_link, start_torbox_link},
 };
 
 #[async_trait]

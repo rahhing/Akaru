@@ -5,13 +5,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use akaru_player::{PlayerError, PlayerSession};
+use akaru_player::{PlayerError, PlayerSession, SwFormat, SwRenderContext};
 use slint::{
     ComponentHandle, Image, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode,
 };
 
 use crate::{
     PresenterStatistics,
+    capture::{FrameCapture, make_opaque},
     presenter::{FrameHook, ReadyHook},
 };
 
@@ -23,6 +24,8 @@ struct State {
     failure: RefCell<Option<PlayerError>>,
     hooks: RefCell<Vec<FrameHook>>,
     frame: RefCell<Option<FrameSink>>,
+    capture: RefCell<Option<Box<dyn FrameCapture>>>,
+    capture_pending: Cell<bool>,
 }
 
 type FrameSink = Box<dyn Fn(Image)>;
@@ -45,6 +48,10 @@ impl SoftwarePresenter {
         let timer = Timer::default();
 
         timer.start(TimerMode::Repeated, Duration::from_millis(16), move || {
+            if tick.capture.borrow().is_some() {
+                capture_frame(&tick, &render);
+                return;
+            }
             if !tick.visible.get() || !render.update().new_frame {
                 return;
             }
@@ -108,6 +115,17 @@ impl SoftwarePresenter {
         })
     }
 
+    /// Routes frames into `capture` instead of the window until
+    /// [`stop_capture`](Self::stop_capture).
+    pub fn start_capture(&self, capture: Box<dyn FrameCapture>) {
+        *self.state.capture.borrow_mut() = Some(capture);
+        self.state.capture_pending.set(true);
+    }
+
+    pub fn stop_capture(&self) {
+        self.state.capture.borrow_mut().take();
+    }
+
     pub fn set_sink(&self, sink: impl Fn(Image) + 'static) {
         *self.state.frame.borrow_mut() = Some(Box::new(sink));
     }
@@ -139,6 +157,50 @@ impl SoftwarePresenter {
             .as_ref()
             .map(ToString::to_string)
     }
+}
+
+fn capture_frame(state: &State, render: &SwRenderContext) {
+    let forced = state.capture_pending.replace(false);
+
+    if !render.update().new_frame && !forced {
+        return;
+    }
+
+    let mut capture = state.capture.borrow_mut();
+    let Some(capture) = capture.as_mut() else {
+        return;
+    };
+    let Some((width, height)) = capture.frame_size() else {
+        state.capture_pending.set(forced);
+        return;
+    };
+    let started = Instant::now();
+    let mut statistics = state.statistics.get();
+
+    capture.deliver(
+        width,
+        height,
+        &mut |pixels, stride| match render.render_into(
+            width,
+            height,
+            SwFormat::Bgr0,
+            stride,
+            pixels,
+        ) {
+            Ok(()) => {
+                make_opaque(pixels, width, height, stride);
+                statistics.video_frames += 1;
+                true
+            }
+            Err(_) => {
+                statistics.render_failures += 1;
+                false
+            }
+        },
+    );
+
+    statistics.slowest_render = statistics.slowest_render.max(started.elapsed());
+    state.statistics.set(statistics);
 }
 
 fn frame_size(window: PhysicalSize, width: u32, height: u32) -> Option<(u32, u32)> {

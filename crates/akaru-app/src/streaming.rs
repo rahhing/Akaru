@@ -8,7 +8,8 @@ pub use akaru_core::settings::{
     StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingMap,
     TitleStreamingSettings, TorrentClient, TorrentClientEndpoint,
 };
-use akaru_debrid::{AccountStatus, DebridError, DebridProvider, ProviderKind};
+pub use akaru_debrid::TorBoxLink;
+use akaru_debrid::{AccountStatus, DebridError, DebridProvider, LinkPoll, ProviderKind};
 pub use akaru_ext_seanime::types::Media as AnimeMedia;
 use akaru_ext_seanime::{ExtensionKind, ProviderError, types::FuzzyDate};
 use akaru_library::CandidateFormat;
@@ -75,6 +76,8 @@ pub enum StreamingError {
     EmptyDebridKey,
     #[error("the account requires an active debrid subscription")]
     DebridSubscription,
+    #[error("the TorBox link code expired; start linking again")]
+    LinkExpired,
     #[error("the debrid credential could not be accessed")]
     Secret(#[from] SecretError),
     #[error("the streaming network client could not be started")]
@@ -381,6 +384,54 @@ impl App {
             .await?;
 
         Ok(status)
+    }
+
+    /// Starts linking TorBox through its website: returns the code to show and
+    /// the approval page to open. Finish with [`Self::finish_torbox_link`].
+    pub async fn start_torbox_link(&self) -> Result<TorBoxLink, StreamingError> {
+        self.ensure_streaming_online()?;
+
+        let client =
+            ScopedClient::new(ClientProfile::default()).map_err(StreamingError::Network)?;
+        let base = Url::parse(akaru_debrid::TORBOX_API).expect("TorBox API URL");
+
+        Ok(akaru_debrid::start_torbox_link(&client, &base, "Akaru").await?)
+    }
+
+    /// Waits for the user to approve `link` on TorBox, then connects the
+    /// account like an entered API key. Drop the future to cancel.
+    pub async fn finish_torbox_link(
+        &self,
+        link: TorBoxLink,
+    ) -> Result<AccountStatus, StreamingError> {
+        let client =
+            ScopedClient::new(ClientProfile::default()).map_err(StreamingError::Network)?;
+        let base = Url::parse(akaru_debrid::TORBOX_API).expect("TorBox API URL");
+        let deadline = tokio::time::Instant::now() + link.expires_in;
+        let mut wait = link.interval;
+
+        loop {
+            if tokio::time::Instant::now() + wait >= deadline {
+                return Err(StreamingError::LinkExpired);
+            }
+
+            tokio::time::sleep(wait).await;
+            wait = link.interval;
+
+            match akaru_debrid::poll_torbox_link(&client, &base, &link).await {
+                Ok(LinkPoll::Pending) => {}
+                Ok(LinkPoll::Linked(token)) => {
+                    return self
+                        .connect_debrid(akaru_types::DebridProvider::TorBox, token)
+                        .await;
+                }
+                Ok(LinkPoll::Expired) => return Err(StreamingError::LinkExpired),
+                Err(DebridError::RateLimited { retry_after, .. }) => {
+                    wait = retry_after.unwrap_or(link.interval) * 2;
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
     }
 
     pub async fn disconnect_debrid(

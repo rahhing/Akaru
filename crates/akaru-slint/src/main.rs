@@ -12,7 +12,6 @@ mod desktop_instance;
 mod diff_model;
 mod focus;
 mod frames;
-mod frost;
 mod keys;
 mod loader;
 mod media_controls;
@@ -466,10 +465,12 @@ fn open_window(options: &Options) -> Result<(), LaunchError> {
     };
 
     if options.software {
-        slint::BackendSelector::new()
-            .backend_name("winit".into())
-            .renderer_name("software".into())
-            .select()?;
+        window_chrome::backend(
+            slint::BackendSelector::new()
+                .backend_name("winit".into())
+                .renderer_name("software".into()),
+        )
+        .select()?;
 
         #[cfg(target_os = "linux")]
         slint::set_xdg_app_id(mpris::desktop_entry())?;
@@ -477,10 +478,12 @@ fn open_window(options: &Options) -> Result<(), LaunchError> {
         return run_window(options, instance);
     }
 
-    slint::BackendSelector::new()
-        .backend_name("winit".into())
-        .renderer_name("femtovg".into())
-        .select()?;
+    window_chrome::backend(
+        slint::BackendSelector::new()
+            .backend_name("winit".into())
+            .renderer_name("femtovg".into()),
+    )
+    .select()?;
 
     #[cfg(target_os = "linux")]
     slint::set_xdg_app_id(mpris::DESKTOP_ENTRY)?;
@@ -498,6 +501,9 @@ fn run_window(
     instance: Option<desktop_instance::Instance>,
 ) -> Result<(), LaunchError> {
     let ui = AppWindow::new()?;
+
+    // The software renderer cannot blur what is behind a panel, so glass falls back to a tint.
+    ui.global::<Glass>().set_live(!options.software);
 
     ui.window().set_size(slint::LogicalSize::new(
         options.width as f32,

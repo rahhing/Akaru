@@ -28,22 +28,25 @@ Run it again after relocating the extracted folder.
 
 ## macOS app bundle
 
-Install Xcode command line tools, Python 3, ImageMagick, and a native build of libmpv.
+Install Xcode command line tools, Python 3, librsvg (or ImageMagick), and a native build of libmpv.
 The default libmpv location comes from Homebrew. For a development build, set
 `AKARU_MPV_LIB_DIR="$(brew --prefix mpv)/lib"` before Cargo.
 
 ```sh
-brew install mpv imagemagick
+brew install mpv librsvg
 packaging/macos/build-app.sh /path/to/output
 ```
 
 The optional second argument is a directory containing `libmpv.dylib`. The script creates
-`Akaru.app` with its Info.plist, an ICNS icon built from the project artwork, and a
+`Akaru.app` with its Info.plist, an ICNS icon rendered from `assets/akaru-macos.svg`, which follows the macOS icon grid, and a
 `Contents/Frameworks` directory. It resolves linked non-system dylibs recursively and
 rewrites their load paths to the copies within the bundle. Launch Services reads the
 `akaru://` association after the app is installed or launched.
 
-The local bundle is ad hoc signed by default. For distribution, set
+The local bundle is signed with your Apple Development certificate when one is in the
+keychain, so the signature stays the same across rebuilds and macOS remembers keychain
+access. Without one it is ad hoc signed, and `AKARU_CODESIGN_IDENTITY=-` forces that. For
+distribution, set
 `AKARU_CODESIGN_IDENTITY` to a Developer ID Application identity when building. The script
 signs the dylibs first and signs the app with hardened runtime. Archive with
 `ditto -c -k --keepParent Akaru.app Akaru.zip`, submit the zip using

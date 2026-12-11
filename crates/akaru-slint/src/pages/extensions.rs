@@ -758,10 +758,17 @@ impl ExtensionsController {
         self.ctx.spawn(
             async move { tokio::task::spawn_blocking(move || browser::open(&url)).await },
             move |result| {
-                if !matches!(result, Ok(Ok(())))
-                    && let Some(this) = weak.upgrade()
-                {
-                    this.ctx.toast("Could not open the extension link");
+                let Some(this) = weak.upgrade() else {
+                    return;
+                };
+
+                match result {
+                    Ok(Ok(opened)) => {
+                        if let Some(notice) = opened.notice("extension link") {
+                            this.ctx.toast(&notice);
+                        }
+                    }
+                    _ => this.ctx.toast("Could not open the extension link"),
                 }
             },
         );

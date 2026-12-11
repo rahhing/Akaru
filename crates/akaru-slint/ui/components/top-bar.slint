@@ -1,6 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
-import { ShellLayout } from "../settings-data.slint";
+import { NavigationEdge, ShellLayout } from "../settings-data.slint";
 import { FocusState, Ids } from "../state.slint";
 
 component MenuItem inherits Rectangle {
@@ -95,7 +95,7 @@ export component TopBar inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: Tokens.top-bar-padding;
+        padding-left: Tokens.top-bar-padding + (ShellLayout.edge == NavigationEdge.right || ShellLayout.edge == NavigationEdge.bottom ? ShellLayout.titlebar-leading : 0px);
         padding-right: Tokens.top-bar-padding;
         spacing: Tokens.top-bar-gap;
 

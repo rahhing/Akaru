@@ -1,3 +1,4 @@
+pub mod capture;
 mod frost;
 pub mod host;
 mod presenter;
@@ -9,6 +10,7 @@ pub mod underlay;
 pub mod wayland;
 
 pub use crate::{
+    capture::{FrameCapture, fit_frame},
     frost::FrostRegion,
     host::{
         DisplayModeError, DisplayModeHost, OverlayInsets, PictureInPictureHost, PresentationPath,

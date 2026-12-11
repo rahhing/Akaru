@@ -45,6 +45,7 @@ use crate::{
 
 mod labels;
 mod mpris;
+mod pip;
 mod presence;
 mod previews;
 
@@ -57,7 +58,9 @@ const WARM_UP: Duration = Duration::from_millis(500);
 const STILL_SIZE: (u32, u32) = (1920, 1080);
 const STILL_WAIT: Duration = Duration::from_secs(10);
 const FRAME_WAIT: Duration = Duration::from_secs(10);
-const CONTROL_KEYS: [i32; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+/// Focus order of the control row; picture in picture sits just before
+/// fullscreen, as it does on screen.
+const CONTROL_KEYS: [i32; 10] = [0, 1, 2, 3, 4, 5, 6, PICTURE_IN_PICTURE, 7, 8];
 const BACK: i32 = 0;
 const PLAY: i32 = 1;
 const PREVIOUS: i32 = 2;
@@ -70,6 +73,7 @@ const SETTINGS: i32 = 8;
 const SKIP_MARKER: i32 = 9;
 const PLAY_NEXT: i32 = 10;
 const CANCEL_NEXT: i32 = 11;
+const PICTURE_IN_PICTURE: i32 = 12;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayerSetupError {
@@ -632,6 +636,9 @@ pub struct PlayerController {
     now_playing: RefCell<mpris::NowPlaying>,
     presence_artwork: RefCell<Option<(akaru_app::TitleKey, Option<String>)>>,
     tuning: RefCell<Option<tokio::task::AbortHandle>>,
+    pip: RefCell<Option<pip::Pip>>,
+    #[cfg(target_os = "macos")]
+    pip_restored: Cell<bool>,
 }
 
 #[derive(Default)]
@@ -879,6 +886,9 @@ impl PlayerController {
             now_playing: RefCell::default(),
             presence_artwork: RefCell::default(),
             tuning: RefCell::default(),
+            pip: RefCell::default(),
+            #[cfg(target_os = "macos")]
+            pip_restored: Cell::new(false),
         });
         let data = ui.global::<VideoData>();
 
@@ -895,6 +905,8 @@ impl PlayerController {
         data.set_diagnostics("".into());
         data.set_up_next("".into());
         data.set_countdown(0);
+        data.set_pip_active(false);
+        data.set_compact(false);
 
         publish_kind(&data, &controller.playback.borrow());
         controller.sync_preferences(&data);
@@ -1009,6 +1021,9 @@ impl PlayerController {
         }));
         data.on_toggle_fullscreen(with(|controller| {
             controller.apply(PlayerAction::ToggleFullscreen)
+        }));
+        data.on_toggle_pip(with(|controller| {
+            controller.apply(PlayerAction::TogglePictureInPicture)
         }));
         data.on_skip_marker(with(|controller| {
             controller.send(PlayerCommand::SkipMarker)
@@ -1731,9 +1746,14 @@ impl PlayerController {
 
         match action {
             PlayerAction::TogglePause => self.flash(&ui),
+            PlayerAction::ToggleFullscreen if self.pip_compact() => {
+                self.toggle_pip();
+                self.set_fullscreen(&ui, true);
+            }
             PlayerAction::ToggleFullscreen => {
                 self.set_fullscreen(&ui, !ui.window().is_fullscreen())
             }
+            PlayerAction::Escape if self.pip_compact() => self.toggle_pip(),
             PlayerAction::Escape if ui.window().is_fullscreen() => self.set_fullscreen(&ui, false),
             PlayerAction::Escape => self.ctx.back(),
             PlayerAction::CycleSubtitle | PlayerAction::CycleAudio => self.show_controls(),
@@ -1746,9 +1766,7 @@ impl PlayerController {
             PlayerAction::PreviousEpisode | PlayerAction::NextEpisode => {
                 self.ctx.toast("No adjacent episode is available");
             }
-            PlayerAction::TogglePictureInPicture => self
-                .ctx
-                .toast("Picture in picture is not available on Linux"),
+            PlayerAction::TogglePictureInPicture => self.toggle_pip(),
             PlayerAction::CharacterStrip => self.ctx.toast("The character strip arrives later"),
             _ => self.show_controls(),
         }
@@ -2157,6 +2175,7 @@ impl PlayerController {
             SUBTITLES => data.invoke_open_menu(VideoMenuKind::Subtitles),
             AUDIO => data.invoke_open_menu(VideoMenuKind::Audio),
             FULLSCREEN => self.apply(PlayerAction::ToggleFullscreen),
+            PICTURE_IN_PICTURE => self.apply(PlayerAction::TogglePictureInPicture),
             SETTINGS => data.invoke_open_menu(VideoMenuKind::Settings),
             SKIP_MARKER => self.send(PlayerCommand::SkipMarker),
             PLAY_NEXT => self.play_next(),
@@ -2334,12 +2353,13 @@ impl PlayerController {
 
         self.auto_skip(&snapshot);
         self.update_binge(&snapshot);
+        self.sync_pip(&snapshot);
 
         match &self.host {
             Some(host) => {
                 host.mark_baseline(&snapshot);
 
-                if !host.redraws_with_video() {
+                if !host.redraws_with_video() || self.pip_native() {
                     self.sync();
                 }
 
@@ -2361,6 +2381,199 @@ impl PlayerController {
 
     fn menu_open(&self) -> bool {
         self.menu.get() != VideoMenuKind::None
+    }
+
+    fn pip_compact(&self) -> bool {
+        self.pip.borrow().as_ref().is_some_and(pip::Pip::is_compact)
+    }
+
+    fn pip_native(&self) -> bool {
+        self.pip
+            .borrow()
+            .as_ref()
+            .is_some_and(|pip| !pip.is_compact())
+    }
+
+    fn toggle_pip(&self) {
+        let active = self.pip.borrow_mut().take();
+
+        match active {
+            Some(active) => self.end_pip(active),
+            None => self.start_pip(),
+        }
+    }
+
+    fn start_pip(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let Some(host) = &self.host else {
+            self.ctx.toast("Picture in picture is not available here");
+            return;
+        };
+        let snapshot = self.session.snapshot();
+        let video = pip::video_size(&snapshot);
+
+        if self.menu_open() {
+            self.close_menu();
+        }
+
+        #[cfg(target_os = "macos")]
+        if pip::native_supported()
+            && let Some(presenter) = host.presenter()
+        {
+            let playback = pip::Playback::of(&snapshot, self.playback.borrow().live.is_some());
+
+            if let Ok(native) =
+                pip::NativePip::start(&ui, presenter, playback, video, self.pip_handler())
+            {
+                self.pip_restored.set(false);
+                self.pip.replace(Some(pip::Pip::Native(native)));
+                return;
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = host;
+
+        self.enter_compact(&ui, video);
+    }
+
+    fn enter_compact(&self, ui: &AppWindow, video: (u32, u32)) {
+        match pip::Compact::enter(ui, pip::aspect(video)) {
+            Some(compact) => {
+                self.pip.replace(Some(pip::Pip::Compact(compact)));
+                self.show_controls();
+            }
+            None => self.ctx.toast("Picture in picture is not available"),
+        }
+    }
+
+    fn end_pip(&self, active: pip::Pip) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+
+        match active {
+            #[cfg(target_os = "macos")]
+            pip::Pip::Native(native) => {
+                native.stop();
+                ui.global::<VideoData>().set_pip_active(false);
+            }
+            pip::Pip::Compact(compact) => compact.exit(&ui),
+        }
+
+        self.show_controls();
+    }
+
+    /// Keeps the system controls in step with mpv, and closes picture in
+    /// picture once there is nothing left to play.
+    fn sync_pip(&self, snapshot: &PlayerSnapshot) {
+        let finished = {
+            let active = self.pip.borrow();
+            let Some(active) = active.as_ref() else {
+                return;
+            };
+            let playback = self.playback.borrow();
+
+            #[cfg(target_os = "macos")]
+            if let pip::Pip::Native(native) = active {
+                native.sync(
+                    pip::Playback::of(snapshot, playback.live.is_some()),
+                    pip::video_size(snapshot),
+                );
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = active;
+
+            let last_part = self.part.get() + 1 >= playback.parts.len();
+            let nothing_next = self
+                .ctx
+                .ui
+                .upgrade()
+                .is_none_or(|ui| ui.global::<VideoData>().get_up_next().is_empty());
+
+            match snapshot.phase {
+                PlaybackPhase::Ended => last_part && nothing_next,
+                PlaybackPhase::Failed | PlaybackPhase::Condemned | PlaybackPhase::Closed => true,
+                _ => false,
+            }
+        };
+
+        if finished {
+            let active = self.pip.borrow_mut().take();
+
+            if let Some(active) = active {
+                self.end_pip(active);
+            }
+        }
+    }
+
+    /// Events from AVKit arrive inside AppKit callbacks; they are handled on
+    /// the next turn of the event loop so no player state is borrowed.
+    #[cfg(target_os = "macos")]
+    fn pip_handler(&self) -> pip::Handler {
+        let me = self.me.clone();
+
+        Rc::new(move |event| {
+            let me = me.clone();
+
+            Timer::single_shot(Duration::ZERO, move || {
+                if let Some(controller) = me.upgrade().filter(|page| !page.left.get()) {
+                    controller.pip_event(event);
+                }
+            });
+        })
+    }
+
+    #[cfg(target_os = "macos")]
+    fn pip_event(&self, event: pip::Event) {
+        if !self.pip_native() {
+            return;
+        }
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+
+        match event {
+            pip::Event::Started => ui.global::<VideoData>().set_pip_active(true),
+            pip::Event::Restore => {
+                self.pip_restored.set(true);
+                pip::restore_window(&ui);
+            }
+            pip::Event::Stopped => {
+                let restored = self.pip_restored.replace(false);
+                let active = self.pip.borrow_mut().take();
+
+                if let Some(active) = active {
+                    self.end_pip(active);
+                }
+                if !restored {
+                    self.send(PlayerCommand::Pause);
+                }
+            }
+            pip::Event::Failed(_) => {
+                let active = self.pip.borrow_mut().take();
+
+                if let Some(active) = active {
+                    self.end_pip(active);
+                }
+                self.enter_compact(&ui, pip::video_size(&self.session.snapshot()));
+            }
+            pip::Event::SetPlaying(playing) => self.send(if playing {
+                PlayerCommand::Play
+            } else {
+                PlayerCommand::Pause
+            }),
+            pip::Event::Skip(seconds) => self.send(PlayerCommand::Seek {
+                target: SeekTarget::Relative(seconds),
+                mode: SeekMode::Exact,
+            }),
+            pip::Event::RenderSize(width, height) => {
+                if let Some(pip::Pip::Native(native)) = self.pip.borrow().as_ref() {
+                    native.resize(width, height);
+                }
+            }
+        }
     }
 }
 
@@ -2410,6 +2623,11 @@ impl Controller for PlayerController {
             return true;
         }
 
+        if self.pip_compact() {
+            self.toggle_pip();
+            return true;
+        }
+
         if ui.window().is_fullscreen() {
             self.set_fullscreen(&ui, false);
             return true;
@@ -2419,6 +2637,12 @@ impl Controller for PlayerController {
     }
 
     fn leave(&self) {
+        let pip = self.pip.borrow_mut().take();
+
+        if let Some(pip) = pip {
+            self.end_pip(pip);
+        }
+
         self.left.set(true);
         self.ctx.presence.clear();
         self.ctx.power.player(false, false);

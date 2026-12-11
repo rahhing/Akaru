@@ -328,6 +328,51 @@ pub struct RgbaFrame {
     pub pixels: Vec<u8>,
 }
 
+/// Byte order of a software-rendered pixel, in increasing address order.
+/// The fourth byte is padding that mpv leaves undefined.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwFormat {
+    Rgb0,
+    Bgr0,
+}
+
+impl SwFormat {
+    fn name(self) -> &'static [u8; 5] {
+        match self {
+            Self::Rgb0 => b"rgb0\0",
+            Self::Bgr0 => b"bgr0\0",
+        }
+    }
+}
+
+/// Checks that `pixels` can hold a `width`×`height` frame of four-byte
+/// pixels with `stride` bytes per row, aligned as mpv requires.
+pub fn check_sw_target(
+    width: u32,
+    height: u32,
+    stride: usize,
+    pixels: &[u8],
+) -> Result<(), PlayerError> {
+    let row = width as usize * 4;
+    let fits = width > 0
+        && height > 0
+        && c_int::try_from(width).is_ok()
+        && c_int::try_from(height).is_ok()
+        && stride >= row
+        && stride.is_multiple_of(4)
+        && pixels.as_ptr().addr().is_multiple_of(4)
+        && stride
+            .checked_mul(height as usize - 1)
+            .and_then(|start| start.checked_add(row))
+            .is_some_and(|needed| needed <= pixels.len());
+
+    if fits {
+        Ok(())
+    } else {
+        Err(PlayerError::ThumbnailSize { width, height })
+    }
+}
+
 impl SwRenderContext {
     pub(crate) fn create(core: Arc<MpvHandle>) -> Result<Self, PlayerError> {
         let mut api = *sys::MPV_RENDER_API_TYPE_SW;
@@ -350,6 +395,45 @@ impl SwRenderContext {
 
     pub fn update(&self) -> RenderUpdate {
         self.inner.update()
+    }
+
+    /// Renders the current frame into caller-owned memory, such as a
+    /// reusable buffer or a locked `CVPixelBuffer`, without allocating.
+    pub fn render_into(
+        &self,
+        width: u32,
+        height: u32,
+        format: SwFormat,
+        stride: usize,
+        pixels: &mut [u8],
+    ) -> Result<(), PlayerError> {
+        check_sw_target(width, height, stride, pixels)?;
+
+        let mut size = [width as c_int, height as c_int];
+        let mut stride = stride;
+        let mut format = *format.name();
+
+        let mut params = [
+            param(
+                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_SIZE,
+                size.as_mut_ptr().cast::<c_void>(),
+            ),
+            param(
+                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_FORMAT,
+                format.as_mut_ptr().cast::<c_void>(),
+            ),
+            param(
+                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_STRIDE,
+                ptr::from_mut(&mut stride).cast::<c_void>(),
+            ),
+            param(
+                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_POINTER,
+                pixels.as_mut_ptr().cast::<c_void>(),
+            ),
+            end_param(),
+        ];
+
+        self.inner.render(&mut params)
     }
 
     pub fn render_rgba(&self, width: u32, height: u32) -> Result<RgbaFrame, PlayerError> {
@@ -399,5 +483,24 @@ impl SwRenderContext {
             height,
             pixels,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_sw_target;
+
+    #[test]
+    fn software_targets_must_hold_every_row_at_the_given_stride() {
+        let pixels = vec![0u32; 64 * 4];
+        let bytes = unsafe { std::slice::from_raw_parts(pixels.as_ptr().cast::<u8>(), 64 * 16) };
+
+        assert!(check_sw_target(16, 4, 64, bytes).is_ok());
+        assert!(check_sw_target(16, 16, 64, bytes).is_ok());
+        assert!(check_sw_target(16, 17, 64, bytes).is_err());
+        assert!(check_sw_target(16, 4, 60, bytes).is_err());
+        assert!(check_sw_target(16, 4, 66, bytes).is_err());
+        assert!(check_sw_target(0, 4, 64, bytes).is_err());
+        assert!(check_sw_target(4, 4, 16, &bytes[1..]).is_err());
     }
 }

@@ -135,6 +135,12 @@ export component Rail inherits Rectangle {
     out property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
     out property <bool> expanded: !root.horizontal && ShellLayout.expand-navigation && pointer.has-hover;
     callback navigate(int);
+    callback drag();
+    callback toggle-maximize();
+
+    // Clear the native window buttons: below them in a side rail, beside them in a top bar.
+    property <length> inset-top: root.edge == NavigationEdge.left ? ShellLayout.titlebar-inset : 0px;
+    property <length> inset-leading: root.edge == NavigationEdge.top ? ShellLayout.titlebar-leading : 0px;
 
     property <int> bottom-count: root.bottom-items.length - root.hidden-before(root.bottom-items.length);
 
@@ -147,19 +153,28 @@ export component Rail inherits Rectangle {
     }
 
     property <length> margin: root.horizontal ? 16px : 12px;
-    property <length> item-step: root.horizontal ? clamp((root.width - 126px) / max(1, root.top-items.length + root.bottom-count), 28px, 52px) : clamp((root.height - 112px) / max(1, root.top-items.length + root.bottom-count), 27px, 44px);
+    property <length> item-step: root.horizontal ? clamp((root.width - 126px - root.inset-leading) / max(1, root.top-items.length + root.bottom-count), 28px, 52px) : clamp((root.height - 112px - root.inset-top) / max(1, root.top-items.length + root.bottom-count), 27px, 44px);
     property <length> item-width: root.expanded ? root.width - 24px : root.horizontal ? min(Tokens.rail-item-width, root.item-step - 4px) : Tokens.rail-item-width;
     property <length> item-height: root.horizontal ? Tokens.rail-item-height : min(Tokens.rail-item-height, root.item-step - 3px);
-    property <length> start: root.margin + Tokens.rail-logo-size + 10px;
+    property <length> start: root.margin + (root.horizontal ? root.inset-leading : root.inset-top) + Tokens.rail-logo-size + 10px;
     property <length> end: (root.horizontal ? root.width : root.height) - root.margin - Tokens.button-sm - 10px;
 
     background: root.expanded || ShellLayout.opaque-navigation ? Theme.paper : Theme.background;
 
-    pointer := TouchArea { }
+    pointer := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.drag();
+            }
+        }
+        double-clicked => {
+            root.toggle-maximize();
+        }
+    }
 
     AkaruLogo {
-        x: root.horizontal ? root.margin : (parent.width - self.width) / 2;
-        y: root.horizontal ? (parent.height - self.height) / 2 : root.margin;
+        x: root.horizontal ? root.margin + root.inset-leading : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : root.margin + root.inset-top;
         width: Tokens.rail-logo-size;
     }
 

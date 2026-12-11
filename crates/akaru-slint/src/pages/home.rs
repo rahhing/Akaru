@@ -902,6 +902,5 @@ impl Controller for HomeController {
 }
 
 pub(crate) fn show_banner(data: &HomeData<'_>, image: Image) {
-    data.set_banner_glass(crate::frost::frosted_image(&image).unwrap_or_default());
     data.set_banner(image);
 }

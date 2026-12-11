@@ -10,13 +10,50 @@ use slint::{
     },
 };
 
-use crate::{AppWindow, VideoData};
+use crate::{AppWindow, ShellLayout, VideoData};
+
+/// Height of the macOS title bar strip that the app content now extends under.
+const MACOS_TITLEBAR_INSET: f32 = 28.0;
+/// Width the macOS close, minimise and zoom buttons occupy from the window's left edge.
+const MACOS_TITLEBAR_LEADING: f32 = 78.0;
+
+/// On macOS, hides the title bar and draws the app up to the window's top edge.
+/// The native traffic lights stay, drawn over the app, and the app's own bars
+/// handle dragging. Other platforms already draw their own frame.
+pub fn backend(selector: slint::BackendSelector) -> slint::BackendSelector {
+    #[cfg(target_os = "macos")]
+    {
+        use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
+
+        selector.with_winit_window_attributes_hook(|attributes| {
+            attributes
+                .with_titlebar_transparent(true)
+                .with_title_hidden(true)
+                .with_fullsize_content_view(true)
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    selector
+}
+
+fn set_titlebar_insets(ui: &AppWindow, fullscreen: bool) {
+    let (inset, leading) = if cfg!(target_os = "macos") && !fullscreen {
+        (MACOS_TITLEBAR_INSET, MACOS_TITLEBAR_LEADING)
+    } else {
+        (0.0, 0.0)
+    };
+    let layout = ui.global::<ShellLayout>();
+
+    layout.set_titlebar_inset(inset);
+    layout.set_titlebar_leading(leading);
+}
 
 pub fn connect(ui: &AppWindow) {
     if cfg!(target_os = "macos") {
         ui.set_native_frame(true);
         ui.set_window_buttons(false);
     }
+    set_titlebar_insets(ui, false);
 
     let weak = ui.as_weak();
     let mut resize = None;
@@ -27,9 +64,11 @@ pub fn connect(ui: &AppWindow) {
                 match event {
                     WindowEvent::Resized(_) => {
                         if let Some(ui) = weak.upgrade() {
+                            let fullscreen = native.fullscreen().is_some();
+
                             ui.set_is_maximized(native.is_maximized());
-                            ui.global::<VideoData>()
-                                .set_fullscreen(native.fullscreen().is_some());
+                            ui.global::<VideoData>().set_fullscreen(fullscreen);
+                            set_titlebar_insets(&ui, fullscreen);
                         }
                     }
                     WindowEvent::CursorMoved { position, .. } if !cfg!(target_os = "macos") => {

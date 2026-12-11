@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 use crate::{
     AccountsData, AppWindow, TrackerCard, TrackerMark,
     anilist_login::{self, LoginError},
-    browser,
+    browser::{self, Opened},
     focus::{self, Exit, PageFocus},
     navigation::Page,
     pages::{Context, Controller},
@@ -248,8 +248,16 @@ impl AccountsController {
         self.show(Flow::Browser);
 
         let weak = Rc::downgrade(self);
+        let ui = self.ctx.ui.clone();
+        let copied = move || {
+            let _ignored = ui.upgrade_in_event_loop(|ui| {
+                if let Some(notice) = Opened::Copied.notice("AniList sign-in link") {
+                    ui.global::<AccountsData>().set_notice(notice.into());
+                }
+            });
+        };
         let login = self.ctx.spawn(
-            anilist_login::sign_in(self.profile.clone()),
+            anilist_login::sign_in(self.profile.clone(), copied),
             move |result| {
                 if let Some(controller) = weak.upgrade() {
                     controller.login.borrow_mut().take();
@@ -303,7 +311,11 @@ impl AccountsController {
             move |result| {
                 if let Some(controller) = weak.upgrade() {
                     match result {
-                        Ok(Ok(())) => {}
+                        Ok(Ok(opened)) => {
+                            if let Some(notice) = opened.notice("AniList link") {
+                                controller.notice(&notice);
+                            }
+                        }
                         Ok(Err(error)) => controller.notice(&error.to_string()),
                         Err(error) => controller.notice(&error.to_string()),
                     }

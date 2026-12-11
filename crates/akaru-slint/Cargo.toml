@@ -20,6 +20,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
 akaru-app.workspace = true
+arboard = { version = "3.7.0", default-features = false }
 akaru-discord.workspace = true
 akaru-focus.workspace = true
 akaru-net.workspace = true
@@ -88,7 +89,7 @@ windows = {
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { version = "0.6.2", default-features = false, features = ["std"] }
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSImage"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSImage", "NSResponder", "NSView", "objc2-core-foundation", "objc2-quartz-core"] }
 objc2-foundation = {
     version = "0.3.2",
     default-features = false,
@@ -97,6 +98,7 @@ objc2-foundation = {
         "NSAppleEventDescriptor",
         "NSAppleEventManager",
         "NSDictionary",
+        "NSError",
         "NSGeometry",
         "NSValue",
         "NSObject",
@@ -118,3 +120,10 @@ objc2-media-player = {
         "objc2-core-foundation"
     ]
 }
+objc2-av-kit = { version = "0.3.2", default-features = false, features = ["std", "AVPictureInPictureController", "AVPictureInPictureController_AVSampleBufferDisplayLayerSupport", "objc2-av-foundation", "objc2-core-media", "block2"] }
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "AVSampleBufferDisplayLayer", "AVQueuedSampleBufferRendering", "objc2-core-media", "objc2-quartz-core"] }
+objc2-core-media = { version = "0.3.2", default-features = false, features = ["std", "CMSampleBuffer", "CMFormatDescription", "CMTime", "CMTimeRange", "CMSync", "CMBase", "CMAttachment", "objc2-core-video"] }
+objc2-core-video = { version = "0.3.2", default-features = false, features = ["std", "CVPixelBuffer", "CVPixelBufferPool", "CVImageBuffer", "CVBuffer", "CVReturn", "CVBase", "CVPixelBufferIOSurface"] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "objc2-core-foundation"] }
+raw-window-handle = { version = "0.6.2", default-features = false }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFBase", "CFDictionary", "CFNumber", "CFString", "CFArray", "CFCGTypes"] }

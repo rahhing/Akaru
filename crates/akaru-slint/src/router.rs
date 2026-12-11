@@ -16,7 +16,6 @@ use crate::{
     SpotlightData,
     artwork::Kind,
     focus::{self, Chrome},
-    frost,
     keys::Pressed,
     navigation::{History, Page, SYNTHETIC_SERVER},
     pages::{
@@ -184,8 +183,6 @@ impl Router {
     }
 
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
-        frost::connect(ui);
-
         let artwork = Rc::downgrade(&self.ctx.cards.artwork);
         let hover_ui = ui.as_weak();
 

@@ -9,6 +9,7 @@ use super::{Context, Controller};
 use crate::{
     AppWindow, Ids, OnboardingData,
     anilist_login::{self, LoginError},
+    browser::Opened,
     focus::{self, PageFocus},
     navigation::Page,
     picker,
@@ -295,9 +296,17 @@ impl OnboardingController {
         self.with_data(|data| data.set_notice(SharedString::new()));
 
         let weak = Rc::downgrade(self);
+        let ui = self.ctx.ui.clone();
+        let copied = move || {
+            let _ignored = ui.upgrade_in_event_loop(|ui| {
+                if let Some(notice) = Opened::Copied.notice("AniList sign-in link") {
+                    ui.global::<OnboardingData>().set_notice(notice.into());
+                }
+            });
+        };
         let login = self
             .ctx
-            .spawn(anilist_login::sign_in(tracking), move |result| {
+            .spawn(anilist_login::sign_in(tracking, copied), move |result| {
                 if let Some(controller) = weak.upgrade() {
                     controller.login.borrow_mut().take();
                     controller.logged_in(result);

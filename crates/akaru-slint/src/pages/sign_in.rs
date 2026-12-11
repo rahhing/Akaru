@@ -304,16 +304,18 @@ impl SignInController {
         drop(self.ctx.spawn(
             async move { tokio::task::spawn_blocking(move || browser::open(&link)).await },
             move |result| {
-                let opened = matches!(result, Ok(Ok(())));
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+                let status = match result {
+                    Ok(Ok(opened)) => opened.notice("sign-in link"),
+                    _ => {
+                        Some("Your browser didn't open. Use Copy link and open it yourself.".into())
+                    }
+                };
 
-                if let Some(controller) = weak.upgrade()
-                    && !opened
-                {
-                    controller.data(|data| {
-                        data.set_status(
-                            "Your browser didn't open. Use Copy link and open it yourself.".into(),
-                        );
-                    });
+                if let Some(status) = status {
+                    controller.data(|data| data.set_status(status.into()));
                 }
             },
         ));

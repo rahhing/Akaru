@@ -204,7 +204,6 @@ export component LibraryPage inherits Rectangle {
     in property <string> name;
     in property <string> count;
     in property <image> banner;
-    in property <image> banner-glass;
     in property <[Poster]> posters;
     in property <HomeRail> continue-watching;
     in property <string> status;
@@ -333,11 +332,7 @@ export component LibraryPage inherits Rectangle {
             y: max(Tokens.banner-custom - Tokens.segment-overlap - 16px, resume.y + resume.height + 12px);
             items: root.tabs;
             current <=> root.tab;
-            backdrop: root.banner-glass;
-            backdrop-origin: banner.absolute-position;
-            backdrop-width: banner.width;
-            backdrop-height: banner.height;
-            backdrop-opacity: banner.shown-opacity;
+            glass: true;
             section-id: Ids.library;
             row-id: Ids.library-tabs-row;
         }

@@ -12,8 +12,8 @@ use slint::{ComponentHandle, Image, PlatformError, winit_030::WinitWindowAccesso
 #[cfg(target_os = "linux")]
 use crate::subsurface::{SubsurfaceError, WaylandFeedback, WaylandSubsurfacePresenter};
 use crate::{
-    FrostRegion, GlUnderlayPresenter, PresentationPath, PresenterStatistics, UnderlayError,
-    software::SoftwarePresenter,
+    FrameCapture, FrostRegion, GlUnderlayPresenter, PresentationPath, PresenterStatistics,
+    UnderlayError, software::SoftwarePresenter,
 };
 
 pub(crate) type ReadyHook = Box<dyn FnOnce()>;
@@ -182,6 +182,42 @@ impl DesktopPresenter {
             Self::Wayland(presenter) => presenter.set_visible(visible),
             Self::OpenGl { presenter, .. } => presenter.set_visible(visible),
             Self::Software(presenter) => presenter.set_visible(visible),
+        }
+    }
+
+    /// Whether [`start_capture`](Self::start_capture) can route frames off-window.
+    pub fn supports_capture(&self) -> bool {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Wayland(_) => false,
+            Self::OpenGl { presenter, .. } => presenter.supports_capture(),
+            Self::Software(_) => true,
+        }
+    }
+
+    /// Renders video into `capture` instead of the window, for a
+    /// picture-in-picture surface. Returns false when this path cannot.
+    pub fn start_capture(&self, capture: Box<dyn FrameCapture>) -> bool {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Wayland(_) => {
+                drop(capture);
+                false
+            }
+            Self::OpenGl { presenter, .. } => presenter.start_capture(capture),
+            Self::Software(presenter) => {
+                presenter.start_capture(capture);
+                true
+            }
+        }
+    }
+
+    pub fn stop_capture(&self) {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Wayland(_) => {}
+            Self::OpenGl { presenter, .. } => presenter.stop_capture(),
+            Self::Software(presenter) => presenter.stop_capture(),
         }
     }
 

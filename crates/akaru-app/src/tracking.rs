@@ -41,8 +41,8 @@ pub(crate) const SERVICES: [TrackerService; 4] = [
     TrackerService::Simkl,
     TrackerService::Mdblist,
 ];
-const ANILIST_CLIENT_ID: &str = "";
-const ANILIST_PIN_CLIENT_ID: &str = "";
+const ANILIST_CLIENT_ID: &str = "59711";
+const ANILIST_PIN_CLIENT_ID: &str = "59713";
 const IDLE_INTERVAL: Duration = Duration::from_secs(600);
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 

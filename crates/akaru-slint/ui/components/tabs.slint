@@ -2,38 +2,26 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { FocusState, Ids } from "../state.slint";
 import { FocusRing } from "basics.slint";
-import { GlassBackdrop } from "buttons.slint";
+import { Glass } from "buttons.slint";
 
 export component Segmented inherits Rectangle {
     in property <[string]> items;
     in property <int> section-id;
     in property <int> row-id;
     in-out property <int> current;
-    in property <image> backdrop;
-    in property <Point> backdrop-origin;
-    in property <length> backdrop-width;
-    in property <length> backdrop-height;
-    in property <float> backdrop-opacity: 1;
+    in property <bool> glass;
     callback selected(int);
 
     property <length> pill-x;
     property <length> pill-width;
-    property <bool> glass: root.backdrop-width > 0 && root.backdrop-height > 0;
 
     height: Tokens.chip-height + 2px;
     width: triggers.preferred-width;
     border-radius: self.height / 2;
     border-width: 1px;
     border-color: Theme.border;
-    clip: root.glass;
-
-    if root.glass: GlassBackdrop {
-        source: root.backdrop;
-        origin: root.backdrop-origin;
-        source-width: root.backdrop-width;
-        source-height: root.backdrop-height;
-        source-opacity: root.backdrop-opacity;
-    }
+    background: root.glass ? Glass.tint : transparent;
+    backdrop-blur: root.glass ? Glass.blur : 0px;
 
     Rectangle {
         x: root.pill-x;

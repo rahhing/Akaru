@@ -308,7 +308,6 @@ stable_enum! {
 stable_enum! {
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
     pub enum ThemePreset {
-        #[default]
         Default = "default",
         Midnight = "midnight",
         DeepPurple = "deep-purple",
@@ -318,6 +317,7 @@ stable_enum! {
         Jjk = "jjk",
         Rainforest = "rainforest",
         Mono = "mono",
+        #[default]
         Oled = "oled",
         Ember = "ember",
         Glacier = "glacier",
@@ -351,8 +351,8 @@ impl Default for ThemeSettings {
             scheme: ThemeScheme::default(),
             preset: ThemePreset::default(),
             palette: Palette {
-                background: Rgb(7, 7, 7),
-                accent: Rgb(97, 82, 223),
+                background: Rgb(0, 0, 0),
+                accent: Rgb(237, 237, 237),
             },
             legacy_light_palette: None,
         }

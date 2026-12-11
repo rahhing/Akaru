@@ -356,7 +356,6 @@ fn review_screens() {
     };
     let data = shots.ui.global::<SignInData>();
 
-    crate::frost::connect(&shots.ui);
     shots.ui.set_page(PageKind::SignIn);
     data.set_step(SignInStep::Choose);
     shots.take("01-choose.png");
@@ -1705,10 +1704,34 @@ fn review_streaming_settings(shots: &Shots) {
     shots.take("67-streaming-settings.png");
 
     data.set_streaming_account_label("TorBox".into());
+    data.set_streaming_linkable(true);
+    data.set_streaming_use_key(false);
     data.set_streaming_login(true);
     shots.take("68-streaming-account.png");
 
+    data.set_streaming_link_code("231307".into());
+    data.set_streaming_link_address("tor.box/link".into());
+    data.set_streaming_link_status("Waiting for you to approve it…".into());
+    shots.take("68b-streaming-account-linking.png");
+
+    data.set_streaming_link_code("".into());
+    data.set_streaming_link_status("".into());
+    data.set_streaming_use_key(true);
+    shots.take("68c-streaming-account-key.png");
+
     data.set_streaming_login(false);
+    data.set_streaming_use_key(false);
+    data.set_search("debrid".into());
+    data.set_section_hits(ModelRc::new(VecModel::from(
+        (0..14).map(|index| index == 8).collect::<Vec<_>>(),
+    )));
+    data.set_heading("Search".into());
+    data.set_description("Matching settings from every section.".into());
+    shots.take("68d-settings-search.png");
+    data.set_search("".into());
+    data.set_heading(heading.into());
+    data.set_description(description.into());
+
     data.set_torrent_client_label("qBittorrent".into());
     data.set_torrent_client_url("http://127.0.0.1:8080".into());
     data.set_torrent_client_edit(true);

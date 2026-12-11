@@ -25,7 +25,7 @@ const ACCENTS: [(&str, u32); 7] = [
     ("Orchid", 0xb269be),
 ];
 
-const FEATURED: [&str; 4] = ["default", "glacier", "ember", "paper"];
+const FEATURED: [&str; 5] = ["oled", "default", "glacier", "ember", "paper"];
 
 pub fn extensions(app: &App) -> Vec<InstalledPalette> {
     app.extensions()

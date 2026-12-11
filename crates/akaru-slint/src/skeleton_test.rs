@@ -145,7 +145,7 @@ fn gallery() -> Vec<axum::body::Bytes> {
 }
 
 fn make_clip(path: &Path) {
-    let output = Command::new("/usr/bin/ffmpeg")
+    let output = Command::new("ffmpeg")
         .args([
             "-hide_banner",
             "-loglevel",

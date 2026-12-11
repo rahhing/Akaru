@@ -25,7 +25,7 @@ use tokio::{
 };
 use zeroize::Zeroizing;
 
-use crate::browser::{self, BrowserError};
+use crate::browser::{self, BrowserError, Opened};
 
 const PAGE: &str = include_str!("anilist-login.html");
 const TOKEN_PATH: &str = "/anilist/token";
@@ -54,7 +54,13 @@ pub enum LoginError {
     Stopped,
 }
 
-pub async fn sign_in(profile: Arc<TrackingProfile>) -> Result<(), LoginError> {
+/// Signs in to AniList through the browser. `copied` runs if the browser could
+/// not be launched and the sign-in link went to the clipboard instead; the
+/// sign-in keeps waiting, since the link still works when pasted by hand.
+pub async fn sign_in(
+    profile: Arc<TrackingProfile>,
+    copied: impl FnOnce() + Send + 'static,
+) -> Result<(), LoginError> {
     let grant = Arc::new(profile.anilist_login()?);
     let listener = listen().await?;
     let url = grant.url().to_string();
@@ -67,9 +73,13 @@ pub async fn sign_in(profile: Arc<TrackingProfile>) -> Result<(), LoginError> {
         async move { profile.anilist_complete(&grant, &callback).await }
     })?;
 
-    tokio::task::spawn_blocking(move || browser::open(&url))
+    let opened = tokio::task::spawn_blocking(move || browser::open(&url))
         .await
         .map_err(LoginError::BrowserTask)??;
+
+    if opened == Opened::Copied {
+        copied();
+    }
 
     receiver.finish(deadline).await
 }

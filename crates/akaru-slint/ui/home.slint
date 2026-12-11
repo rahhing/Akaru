@@ -57,7 +57,6 @@ export component HomePage inherits Rectangle {
     in property <bool> maximized;
     in property <bool> window-buttons;
     in property <image> banner;
-    in property <image> banner-glass;
     in property <[Episode]> continue-watching;
     in property <[HomeRail]> rails;
     in property <[Episode]> aired;
@@ -164,31 +163,19 @@ export component HomePage inherits Rectangle {
 
                 Button {
                     text: "Playlists";
-                    backdrop: root.banner-glass;
-                    backdrop-origin: banner.absolute-position;
-                    backdrop-width: banner.width;
-                    backdrop-height: banner.height;
-                    backdrop-opacity: banner.shown-opacity;
+                    glass: true;
                     clicked => { root.open-panel(2); }
                 }
 
                 Button {
                     text: "Queue";
-                    backdrop: root.banner-glass;
-                    backdrop-origin: banner.absolute-position;
-                    backdrop-width: banner.width;
-                    backdrop-height: banner.height;
-                    backdrop-opacity: banner.shown-opacity;
+                    glass: true;
                     clicked => { root.open-panel(3); }
                 }
 
                 Button {
                     text: "Customize";
-                    backdrop: root.banner-glass;
-                    backdrop-origin: banner.absolute-position;
-                    backdrop-width: banner.width;
-                    backdrop-height: banner.height;
-                    backdrop-opacity: banner.shown-opacity;
+                    glass: true;
                     clicked => { root.open-panel(1); }
                 }
             }

@@ -29,7 +29,7 @@ use tokio::time::{sleep, timeout};
 const DEADLINE: Duration = Duration::from_secs(30);
 
 fn generate_clip(path: &Path) {
-    let output = Command::new("/usr/bin/ffmpeg")
+    let output = Command::new("ffmpeg")
         .args([
             "-hide_banner",
             "-loglevel",

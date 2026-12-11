@@ -119,10 +119,7 @@ impl StartupProfile {
             log_level: LogLevel::Info,
             precise_seeks: true,
             start_paused: false,
-            extra: vec![
-                ("video-timing-offset".into(), "0".into()),
-                ("gpu-api".into(), "opengl".into()),
-            ],
+            extra: vec![("video-timing-offset".into(), "0".into())],
         }
     }
 

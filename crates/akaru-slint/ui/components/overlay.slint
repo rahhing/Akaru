@@ -1,8 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Overlay, Tokens } from "../generated/tokens.slint";
 import { MenuRow } from "../data.slint";
-import { Frost } from "../state.slint";
-import { IconButton } from "buttons.slint";
+import { Glass, IconButton } from "buttons.slint";
 
 export component Modal inherits Rectangle {
     in property <string> title;
@@ -11,17 +10,13 @@ export component Modal inherits Rectangle {
     callback close();
 
     property <bool> shown;
-    property <int> opened-at;
-    property <bool> frosted: Frost.generation != root.opened-at;
 
-    background: Frost.capturing ? transparent : Overlay.dark.with-alpha(0.8);
+    background: Overlay.dark.with-alpha(0.8);
 
     TouchArea { }
 
     init => {
-        self.opened-at = Frost.generation;
         self.shown = true;
-        Frost.capture();
     }
 
     panel := Rectangle {
@@ -29,7 +24,8 @@ export component Modal inherits Rectangle {
         y: max(24px, (parent.height - self.height) / 2);
         width: min(root.panel-width, parent.width - 32px);
         height: body.preferred-height;
-        background: Theme.paper;
+        background: Glass.live ? Theme.paper.with-alpha(0.6) : Theme.paper;
+        backdrop-blur: Glass.blur;
         border-radius: Tokens.radius-xl;
         border-width: 1px;
         border-color: Overlay.light.with-alpha(0.05);
@@ -38,23 +34,9 @@ export component Modal inherits Rectangle {
         drop-shadow-color: Overlay.dark.with-alpha(0.25);
         opacity: root.shown ? 1 : 0;
         transform-scale: root.shown ? 1 : 0.95;
-        visible: !Frost.capturing;
         clip: true;
 
         animate opacity, transform-scale { duration: Tokens.modal; }
-
-        if root.frosted: Image {
-            x: -parent.absolute-position.x;
-            y: -parent.absolute-position.y;
-            width: Frost.width;
-            height: Frost.height;
-            source: Frost.backdrop;
-            image-fit: fill;
-        }
-
-        if root.frosted: Rectangle {
-            background: Theme.paper.with-alpha(0.6);
-        }
 
         body := VerticalLayout {
             padding: 24px;
@@ -90,17 +72,12 @@ export component Drawer inherits Rectangle {
 
     property <bool> shown;
     property <length> inset: root.width >= 1024px ? 10px : 0px;
-    property <int> opened-at;
-    property <bool> frosted: Frost.generation != root.opened-at;
-
-    background: Frost.capturing ? transparent : Overlay.dark.with-alpha(root.shown ? 0.8 : 0);
+    background: Overlay.dark.with-alpha(root.shown ? 0.8 : 0);
 
     animate background { duration: Tokens.drawer; }
 
     init => {
-        self.opened-at = Frost.generation;
         self.shown = true;
-        Frost.capture();
     }
 
     TouchArea {
@@ -114,7 +91,8 @@ export component Drawer inherits Rectangle {
         height: root.height - 2 * root.inset;
         x: root.shown ? root.width - self.width - root.inset : root.width;
         y: root.inset;
-        background: Theme.paper;
+        background: Glass.live ? Theme.paper.with-alpha(0.6) : Theme.paper;
+        backdrop-blur: Glass.blur;
         border-radius: root.inset > 0 ? Tokens.radius-lg : 0;
         border-width: 1px;
         border-color: Overlay.light.with-alpha(0.05);
@@ -122,24 +100,10 @@ export component Drawer inherits Rectangle {
         drop-shadow-offset-y: 20px;
         drop-shadow-color: Overlay.dark.with-alpha(0.25);
         clip: true;
-        visible: !Frost.capturing;
 
         animate x { duration: Tokens.drawer; easing: ease-out-quint; }
 
         TouchArea { }
-
-        if root.frosted: Image {
-            x: -parent.absolute-position.x;
-            y: -parent.absolute-position.y;
-            width: Frost.width;
-            height: Frost.height;
-            source: Frost.backdrop;
-            image-fit: fill;
-        }
-
-        if root.frosted: Rectangle {
-            background: Theme.paper.with-alpha(0.6);
-        }
 
         VerticalLayout {
             padding: 24px;

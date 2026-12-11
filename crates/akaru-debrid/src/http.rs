@@ -366,7 +366,7 @@ fn retry_after(response: &FetchResponse) -> Option<Duration> {
     Some(date.duration_since(SystemTime::now()).unwrap_or_default())
 }
 
-fn map_fetch_error(provider: ProviderKind, error: FetchError) -> DebridError {
+pub(crate) fn map_fetch_error(provider: ProviderKind, error: FetchError) -> DebridError {
     match error {
         FetchError::Timeout { .. } => DebridError::RequestTimeout { provider },
         FetchError::Transport { .. } => DebridError::Network { provider },

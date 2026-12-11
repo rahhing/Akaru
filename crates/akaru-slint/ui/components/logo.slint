@@ -1,32 +1,15 @@
-import { Theme } from "../generated/theme.slint";
-
 export component AkaruLogo inherits Rectangle {
-    property <color> accent: Theme.brand-500;
-    property <color> light: self.accent.mix(#ffffff, 0.45);
-
     width: 40px;
     height: self.width;
     border-radius: self.width * 58 / 256;
+    border-width: 1px;
+    border-color: #ffffff29;
     clip: true;
-    background: @linear-gradient(135deg, root.accent.mix(#ffffff, 0.85) 0%, root.accent.mix(#000000, 0.7) 50%, root.accent.mix(#000000, 0.25) 100%);
-
-    Rectangle {
-        width: parent.width * 80 / 256;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: @radial-gradient(circle, root.light.with-alpha(0.85) 0%, root.light.with-alpha(0) 100%);
-    }
+    background: #000000;
 
     Image {
         width: parent.width;
         height: parent.height;
         source: @image-url("../assets/logo/mark.svg");
-    }
-
-    Image {
-        width: parent.width;
-        height: parent.height;
-        source: @image-url("../assets/logo/flame.svg");
-        colorize: root.light;
     }
 }
