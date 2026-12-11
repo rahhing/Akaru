@@ -1,0 +1,11 @@
+[package]
+name = "akaru-html"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+html5ever = { version = "0.40.1", default-features = false }
+regex = { version = "1.13.2", default-features = false, features = ["std", "unicode"] }
+thiserror.workspace = true

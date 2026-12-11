@@ -1,0 +1,22 @@
+[package]
+name = "akaru-calendar"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+parking_lot.workspace = true
+akaru-anilist.path = "../akaru-anilist"
+akaru-net.workspace = true
+akaru-store.workspace = true
+akaru-types.workspace = true
+serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+thiserror.workspace = true
+time = { version = "0.3.55", default-features = false, features = ["parsing"] }
+tokio = { version = "1.54.1", default-features = false, features = ["macros", "sync"] }
+
+[dev-dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1.54.1", default-features = false, features = ["macros", "net", "rt"] }

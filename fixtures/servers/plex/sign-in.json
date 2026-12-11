@@ -1,5 +1,5 @@
 [
-  {"method":"POST","path":"/api/v2/pins","query":{"strong":"true"},"headers":{"x-plex-product":"Satra","x-plex-token":null},"response":{"id":"73","code":"ABCD"}},
+  {"method":"POST","path":"/api/v2/pins","query":{"strong":"true"},"headers":{"x-plex-product":"Akaru","x-plex-token":null},"response":{"id":"73","code":"ABCD"}},
   {"method":"GET","path":"/api/v2/pins/73","headers":{"x-plex-token":null},"response":{"authToken":null}},
   {"method":"GET","path":"/api/v2/pins/73","response":{"authToken":"test-token"}},
   {"method":"GET","path":"/api/v2/resources","headers":{"x-plex-token":"test-token"},"query":{"includeHttps":"1","includeRelay":"1","includeIPv6":"1"},"response":[{"provides":"client"},{"provides":"server","name":"Fixture Plex","clientIdentifier":"plex-server","accessToken":"test-server-token","owned":true,"connections":[{"uri":"https://plex.example.com:32400","address":"192.0.2.10","local":false,"relay":false},{"uri":"https://relay.example.com","address":"198.51.100.10","local":false,"relay":true}]}]}

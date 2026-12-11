@@ -1,0 +1,513 @@
+use std::{net::IpAddr, sync::Arc, time::Duration};
+
+use bytes::{Bytes, BytesMut};
+use reqwest::{
+    Certificate, Client, Method, StatusCode,
+    cookie::Jar,
+    header::{HeaderName, HeaderValue},
+    redirect::{Attempt, Policy},
+};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use url::{Host, Url};
+
+use crate::{
+    guard::{AddressPolicy, GuardedResolver},
+    tls::ensure_crypto_provider,
+};
+
+const HEADERS_MANAGED_BY_CLIENT: [&str; 5] = [
+    "accept-encoding",
+    "connection",
+    "content-length",
+    "host",
+    "transfer-encoding",
+];
+
+pub fn akaru_user_agent() -> String {
+    format!("Akaru/{}", env!("CARGO_PKG_VERSION"))
+}
+
+#[derive(Clone, Debug)]
+pub struct ClientProfile {
+    pub default_user_agent: String,
+    pub request_timeout: Duration,
+    pub connect_timeout: Duration,
+    pub max_body_bytes: usize,
+    pub max_redirects: usize,
+    pub max_concurrent_requests: usize,
+    pub address_policy: AddressPolicy,
+}
+
+impl Default for ClientProfile {
+    fn default() -> Self {
+        Self {
+            default_user_agent: akaru_user_agent(),
+            request_timeout: Duration::from_secs(35),
+            connect_timeout: Duration::from_secs(15),
+            max_body_bytes: 32 * 1024 * 1024,
+            max_redirects: 10,
+            max_concurrent_requests: 50,
+            address_policy: AddressPolicy::PublicOnly,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RedirectMode {
+    #[default]
+    Follow,
+    Manual,
+    Error,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct FetchRequest {
+    pub url: String,
+    pub method: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Option<Vec<u8>>,
+    pub timeout: Option<Duration>,
+    pub redirect: RedirectMode,
+}
+
+impl FetchRequest {
+    pub fn get(url: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            method: "GET".to_owned(),
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct FetchStreamResponse {
+    pub status: u16,
+    pub status_text: String,
+    pub url: String,
+    pub redirected: bool,
+    pub headers: Vec<(String, String)>,
+    pub content_length: Option<u64>,
+    response: reqwest::Response,
+    _permit: OwnedSemaphorePermit,
+}
+
+impl FetchStreamResponse {
+    pub fn is_success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, FetchError> {
+        self.response
+            .chunk()
+            .await
+            .map_err(|source| classify(&self.url, source))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct FetchResponse {
+    pub status: u16,
+    pub status_text: String,
+    pub url: String,
+    pub redirected: bool,
+    pub headers: Vec<(String, String)>,
+    pub body: Bytes,
+}
+
+impl FetchResponse {
+    pub fn is_success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    pub fn text_lossy(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum FetchError {
+    #[error("invalid URL {url}: {source}")]
+    InvalidUrl {
+        url: String,
+        source: url::ParseError,
+    },
+    #[error("unsupported URL scheme {scheme}")]
+    UnsupportedScheme { scheme: String },
+    #[error("address {host} is not reachable by extensions")]
+    BlockedAddress { host: String },
+    #[error("invalid HTTP method {method}")]
+    InvalidMethod { method: String },
+    #[error("invalid header {name}")]
+    InvalidHeader { name: String },
+    #[error("response body exceeds {limit} bytes")]
+    BodyTooLarge { limit: usize },
+    #[error("request to {url} timed out")]
+    Timeout { url: String },
+    #[error("redirect from {url} rejected by redirect mode")]
+    RedirectRejected { url: String },
+    #[error("request to {url} failed: {source}")]
+    Transport { url: String, source: reqwest::Error },
+    #[error("HTTP client could not be built: {0}")]
+    ClientBuild(reqwest::Error),
+    #[error("HTTP client is shutting down")]
+    Closed,
+}
+
+#[derive(Debug, thiserror::Error)]
+enum RedirectRefusal {
+    #[error("too many redirects")]
+    TooMany,
+    #[error("redirect target is not reachable by extensions")]
+    BlockedTarget,
+    #[error("redirect mode is error")]
+    ModeIsError,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScopedClient {
+    follow: Client,
+    manual: Client,
+    refuse: Client,
+    permits: Arc<Semaphore>,
+    profile: Arc<ClientProfile>,
+}
+
+impl ScopedClient {
+    pub fn new(profile: ClientProfile) -> Result<Self, FetchError> {
+        Self::build(profile, Some(Arc::new(Jar::default())), None)
+    }
+
+    pub(crate) fn without_cookies(
+        profile: ClientProfile,
+        root: Option<&Certificate>,
+    ) -> Result<Self, FetchError> {
+        Self::build(profile, None, root)
+    }
+
+    fn build(
+        profile: ClientProfile,
+        jar: Option<Arc<Jar>>,
+        root: Option<&Certificate>,
+    ) -> Result<Self, FetchError> {
+        ensure_crypto_provider();
+
+        let max_redirects = profile.max_redirects;
+        let policy = profile.address_policy;
+
+        let follow = build_client(
+            &profile,
+            jar.as_ref(),
+            root,
+            Policy::custom(move |attempt| follow_redirect(attempt, max_redirects, policy)),
+        )?;
+        let manual = build_client(&profile, jar.as_ref(), root, Policy::none())?;
+        let refuse = build_client(
+            &profile,
+            jar.as_ref(),
+            root,
+            Policy::custom(|attempt| attempt.error(RedirectRefusal::ModeIsError)),
+        )?;
+
+        Ok(Self {
+            follow,
+            manual,
+            refuse,
+            permits: Arc::new(Semaphore::new(profile.max_concurrent_requests)),
+            profile: Arc::new(profile),
+        })
+    }
+
+    pub fn profile(&self) -> &ClientProfile {
+        &self.profile
+    }
+
+    pub async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
+        let mut streamed = self.fetch_stream(request).await?;
+        let limit = self.profile.max_body_bytes;
+        let mut body = BytesMut::new();
+
+        while let Some(chunk) = streamed.chunk().await? {
+            if body.len() + chunk.len() > limit {
+                return Err(FetchError::BodyTooLarge { limit });
+            }
+            body.extend_from_slice(&chunk);
+        }
+
+        Ok(FetchResponse {
+            status: streamed.status,
+            status_text: streamed.status_text,
+            redirected: streamed.redirected,
+            url: streamed.url,
+            headers: streamed.headers,
+            body: body.freeze(),
+        })
+    }
+
+    pub async fn fetch_stream(
+        &self,
+        request: FetchRequest,
+    ) -> Result<FetchStreamResponse, FetchError> {
+        let url = Url::parse(&request.url).map_err(|source| FetchError::InvalidUrl {
+            url: request.url.clone(),
+            source,
+        })?;
+
+        ensure_reachable(&url, self.profile.address_policy)?;
+
+        let method_name = if request.method.is_empty() {
+            "GET".to_owned()
+        } else {
+            request.method.to_ascii_uppercase()
+        };
+        let method =
+            Method::from_bytes(method_name.as_bytes()).map_err(|_| FetchError::InvalidMethod {
+                method: method_name.clone(),
+            })?;
+
+        let client = match request.redirect {
+            RedirectMode::Follow => &self.follow,
+            RedirectMode::Manual => &self.manual,
+            RedirectMode::Error => &self.refuse,
+        };
+        let mut builder = client
+            .request(method, url.clone())
+            .timeout(request.timeout.unwrap_or(self.profile.request_timeout));
+
+        for (name, value) in &request.headers {
+            if HEADERS_MANAGED_BY_CLIENT
+                .iter()
+                .any(|managed| name.eq_ignore_ascii_case(managed))
+            {
+                continue;
+            }
+
+            let header_name = HeaderName::from_bytes(name.trim().as_bytes())
+                .map_err(|_| FetchError::InvalidHeader { name: name.clone() })?;
+            let header_value = HeaderValue::from_str(value)
+                .map_err(|_| FetchError::InvalidHeader { name: name.clone() })?;
+
+            builder = builder.header(header_name, header_value);
+        }
+
+        if let Some(body) = request.body {
+            builder = builder.body(body);
+        }
+
+        let permit = Arc::clone(&self.permits)
+            .acquire_owned()
+            .await
+            .map_err(|_| FetchError::Closed)?;
+        let response = builder
+            .send()
+            .await
+            .map_err(|source| classify(&request.url, source))?;
+
+        let status = response.status();
+        let final_url = response.url().to_string();
+        let content_length = response.content_length();
+        let headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.as_str().to_owned(),
+                    String::from_utf8_lossy(value.as_bytes()).into_owned(),
+                )
+            })
+            .collect();
+
+        Ok(FetchStreamResponse {
+            status: status.as_u16(),
+            status_text: reason_phrase(status),
+            redirected: final_url != url.as_str(),
+            url: final_url,
+            headers,
+            content_length,
+            response,
+            _permit: permit,
+        })
+    }
+}
+
+pub fn public_media_client(timeout: Duration) -> Result<Client, FetchError> {
+    ensure_crypto_provider();
+
+    Client::builder()
+        .user_agent(akaru_user_agent())
+        .no_proxy()
+        .redirect(Policy::none())
+        .dns_resolver(GuardedResolver::new(AddressPolicy::PublicOnly))
+        .connect_timeout(timeout)
+        .read_timeout(timeout)
+        .tls_backend_rustls()
+        .build()
+        .map_err(FetchError::ClientBuild)
+}
+
+pub fn validate_public_url(url: &Url) -> Result<(), FetchError> {
+    ensure_reachable(url, AddressPolicy::PublicOnly)
+}
+
+fn build_client(
+    profile: &ClientProfile,
+    jar: Option<&Arc<Jar>>,
+    root: Option<&Certificate>,
+    redirect: Policy,
+) -> Result<Client, FetchError> {
+    let builder = Client::builder()
+        .user_agent(profile.default_user_agent.as_str())
+        .tls_certs_merge(root.cloned());
+    let builder = match jar {
+        Some(jar) => builder.cookie_provider(Arc::clone(jar)),
+        None => builder.no_proxy().retry(reqwest::retry::never()),
+    };
+
+    builder
+        .dns_resolver(GuardedResolver::new(profile.address_policy))
+        .connect_timeout(profile.connect_timeout)
+        .redirect(redirect)
+        .tls_backend_rustls()
+        .build()
+        .map_err(FetchError::ClientBuild)
+}
+
+fn follow_redirect(
+    attempt: Attempt<'_>,
+    max_redirects: usize,
+    policy: AddressPolicy,
+) -> reqwest::redirect::Action {
+    if attempt.previous().len() >= max_redirects {
+        return attempt.error(RedirectRefusal::TooMany);
+    }
+
+    if ensure_reachable(attempt.url(), policy).is_err() {
+        return attempt.error(RedirectRefusal::BlockedTarget);
+    }
+
+    attempt.follow()
+}
+
+fn ensure_reachable(url: &Url, policy: AddressPolicy) -> Result<(), FetchError> {
+    match url.scheme() {
+        "http" | "https" => {}
+        other => {
+            return Err(FetchError::UnsupportedScheme {
+                scheme: other.to_owned(),
+            });
+        }
+    }
+
+    let literal_address = match url.host() {
+        Some(Host::Ipv4(address)) => Some(IpAddr::V4(address)),
+        Some(Host::Ipv6(address)) => Some(IpAddr::V6(address)),
+        Some(Host::Domain(domain)) if domain.eq_ignore_ascii_case("localhost") => {
+            return match policy {
+                AddressPolicy::AllowPrivate => Ok(()),
+                AddressPolicy::PublicOnly => Err(FetchError::BlockedAddress {
+                    host: domain.to_owned(),
+                }),
+            };
+        }
+        Some(Host::Domain(_)) => None,
+        None => {
+            return Err(FetchError::BlockedAddress {
+                host: String::new(),
+            });
+        }
+    };
+
+    match literal_address {
+        Some(address) if !policy.permits(address) => Err(FetchError::BlockedAddress {
+            host: address.to_string(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+fn classify(url: &str, source: reqwest::Error) -> FetchError {
+    if source.is_timeout() {
+        return FetchError::Timeout {
+            url: url.to_owned(),
+        };
+    }
+
+    if source.is_redirect() && is_mode_refusal(&source) {
+        return FetchError::RedirectRejected {
+            url: url.to_owned(),
+        };
+    }
+
+    FetchError::Transport {
+        url: url.to_owned(),
+        source,
+    }
+}
+
+fn is_mode_refusal(error: &reqwest::Error) -> bool {
+    let mut source = std::error::Error::source(error);
+
+    while let Some(current) = source {
+        if let Some(refusal) = current.downcast_ref::<RedirectRefusal>() {
+            return matches!(refusal, RedirectRefusal::ModeIsError);
+        }
+        source = current.source();
+    }
+    false
+}
+
+fn reason_phrase(status: StatusCode) -> String {
+    status.canonical_reason().unwrap_or_default().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use url::Url;
+
+    use super::{FetchError, ensure_reachable};
+    use crate::guard::AddressPolicy;
+
+    fn check(url: &str, policy: AddressPolicy) -> Result<(), FetchError> {
+        ensure_reachable(&Url::parse(url).expect("valid url"), policy)
+    }
+
+    #[test]
+    fn literal_private_addresses_are_refused_by_default() {
+        assert!(matches!(
+            check("http://127.0.0.1:8080/", AddressPolicy::PublicOnly),
+            Err(FetchError::BlockedAddress { .. })
+        ));
+        assert!(matches!(
+            check("http://localhost/", AddressPolicy::PublicOnly),
+            Err(FetchError::BlockedAddress { .. })
+        ));
+        assert!(matches!(
+            check("http://[::1]/", AddressPolicy::PublicOnly),
+            Err(FetchError::BlockedAddress { .. })
+        ));
+        assert!(check("http://192.168.1.2/", AddressPolicy::AllowPrivate).is_ok());
+    }
+
+    #[test]
+    fn only_http_schemes_are_allowed() {
+        assert!(matches!(
+            check("file:///etc/passwd", AddressPolicy::AllowPrivate),
+            Err(FetchError::UnsupportedScheme { .. })
+        ));
+        assert!(check("https://example.org/", AddressPolicy::PublicOnly).is_ok());
+    }
+}

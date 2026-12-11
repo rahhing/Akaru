@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Satra</string>
+    <string>Akaru</string>
     <key>CFBundleExecutable</key>
-    <string>satra-slint</string>
+    <string>akaru-slint</string>
     <key>CFBundleIconFile</key>
-    <string>Satra.icns</string>
+    <string>Akaru.icns</string>
     <key>CFBundleIdentifier</key>
-    <string>app.satra.Satra</string>
+    <string>app.akaru.Akaru</string>
     <key>CFBundleName</key>
-    <string>Satra</string>
+    <string>Akaru</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -24,12 +24,12 @@
     <array>
         <dict>
             <key>CFBundleURLName</key>
-            <string>app.satra.Satra</string>
+            <string>app.akaru.Akaru</string>
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>satra</string>
+                <string>akaru</string>
             </array>
         </dict>
     </array>

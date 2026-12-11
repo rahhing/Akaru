@@ -1,4 +1,4 @@
-# Package the Satra desktop app
+# Package the Akaru desktop app
 
 Build on the deployment architecture with the Rust toolchain for that OS. Supply libmpv and
 its matching runtime libraries from a trusted source. Record the exact build and checksum,
@@ -19,18 +19,18 @@ packaging/windows/build-portable.sh /path/to/mpv-dev /path/to/output
 This needs Bash, zip, LLVM's `llvm-readobj` and `llvm-dlltool`, and the GNU Windows linker.
 For MSVC, add `x86_64-pc-windows-msvc` and pass it as the third argument. Run from an environment
 with the MSVC linker and `lib.exe`. The script can also use an existing `mpv.lib`. A development
-build can use an existing import library directory through `SATRA_MPV_LIB_DIR`. The executable
+build can use an existing import library directory through `AKARU_MPV_LIB_DIR`. The executable
 imports `libmpv-2.dll` by name and Windows loads the copy beside it.
 
-Extract the zip and run `satra-slint.exe` from the extracted directory. Run the included
-`Register-Url.ps1` from PowerShell to associate `satra://` links for your Windows account.
+Extract the zip and run `akaru-slint.exe` from the extracted directory. Run the included
+`Register-Url.ps1` from PowerShell to associate `akaru://` links for your Windows account.
 Run it again after relocating the extracted folder.
 
 ## macOS app bundle
 
 Install Xcode command line tools, Python 3, ImageMagick, and a native build of libmpv.
 The default libmpv location comes from Homebrew. For a development build, set
-`SATRA_MPV_LIB_DIR="$(brew --prefix mpv)/lib"` before Cargo.
+`AKARU_MPV_LIB_DIR="$(brew --prefix mpv)/lib"` before Cargo.
 
 ```sh
 brew install mpv imagemagick
@@ -38,17 +38,17 @@ packaging/macos/build-app.sh /path/to/output
 ```
 
 The optional second argument is a directory containing `libmpv.dylib`. The script creates
-`Satra.app` with its Info.plist, an ICNS icon built from the project artwork, and a
+`Akaru.app` with its Info.plist, an ICNS icon built from the project artwork, and a
 `Contents/Frameworks` directory. It resolves linked non-system dylibs recursively and
 rewrites their load paths to the copies within the bundle. Launch Services reads the
-`satra://` association after the app is installed or launched.
+`akaru://` association after the app is installed or launched.
 
 The local bundle is ad hoc signed by default. For distribution, set
-`SATRA_CODESIGN_IDENTITY` to a Developer ID Application identity when building. The script
+`AKARU_CODESIGN_IDENTITY` to a Developer ID Application identity when building. The script
 signs the dylibs first and signs the app with hardened runtime. Archive with
-`ditto -c -k --keepParent Satra.app Satra.zip`, submit the zip using
-`xcrun notarytool submit Satra.zip --keychain-profile <profile> --wait`, staple with
-`xcrun stapler staple Satra.app`, then recreate the distribution zip.
+`ditto -c -k --keepParent Akaru.app Akaru.zip`, submit the zip using
+`xcrun notarytool submit Akaru.zip --keychain-profile <profile> --wait`, staple with
+`xcrun stapler staple Akaru.app`, then recreate the distribution zip.
 
 ## Linux AppImage and Flatpak
 
@@ -57,20 +57,20 @@ libmpv development package. Supply `linuxdeploy` and `appimagetool` for the same
 The script deploys the executable and its libraries, preserving the desktop entry and icon.
 
 ```sh
-cargo build --locked -p satra-slint --release
-packaging/linux/build-appimage.sh target/release/satra-slint /path/to/output
+cargo build --locked -p akaru-slint --release
+packaging/linux/build-appimage.sh target/release/akaru-slint /path/to/output
 ```
 
 For Flatpak, use the matching `org.freedesktop.Sdk` and `org.freedesktop.Platform` on your
-architecture. Build Satra and libmpv against that SDK and stage libmpv with its
+architecture. Build Akaru and libmpv against that SDK and stage libmpv with its
 remaining non-platform runtime dependencies in a library directory. The script places
 them in `/app/lib` and exports an installable Flatpak bundle. The default runtime is
-`25.08`. Set `SATRA_FLATPAK_RUNTIME` when building against a different installed branch.
+`25.08`. Set `AKARU_FLATPAK_RUNTIME` when building against a different installed branch.
 
 ```sh
-packaging/linux/build-flatpak.sh /path/to/satra-slint /path/to/runtime-libs /path/to/output
-flatpak install --user /path/to/output/Satra.flatpak
+packaging/linux/build-flatpak.sh /path/to/akaru-slint /path/to/runtime-libs /path/to/output
+flatpak install --user /path/to/output/Akaru.flatpak
 ```
 
-Flatpak exports the `satra://` desktop entry. An AppImage needs desktop integration or a
+Flatpak exports the `akaru://` desktop entry. An AppImage needs desktop integration or a
 user-installed desktop entry with `Exec` pointing to the AppImage and retaining `%u`.

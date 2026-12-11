@@ -1,9 +1,9 @@
 <h1>
-  <img src="assets/satra.svg" alt="Satra Logo" height="24" style="vertical-align: middle;" />
-  Satra
+  <img src="assets/akaru.svg" alt="Akaru Logo" height="24" style="vertical-align: middle;" />
+  Akaru
 </h1>
 
-Satra 3 is a native media and anime app written in Rust. It is a client for **Plex**, **Jellyfin**
+Akaru is a native media and anime app written in Rust. It is a client for **Plex**, **Jellyfin**
 and **Emby**, and an anime platform built around **AniList**, with local libraries, torrent and
 debrid streaming, and extensions that can run Seanime marketplace providers.
 
@@ -13,7 +13,7 @@ The desktop interface is written in [Slint](https://slint.dev), playback goes th
 
 > **Status: early development.** The Linux desktop app signs in to Plex, Jellyfin and Emby,
 > browses and plays from them, and links an AniList account. Most of the plan is still ahead;
-> see [docs/satra-next](docs/satra-next/README.md).
+> see [docs/akaru-next](docs/akaru-next/README.md).
 
 ## Satra 2
 
@@ -32,7 +32,7 @@ instructions now live.
 ### Run
 
 ```bash
-cargo run --release -p satra-slint
+cargo run --release -p akaru-slint
 ```
 
 ### Check
@@ -46,28 +46,28 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 | Path | Contents |
 |---|---|
-| `crates/satra-app` | The facade every interface talks to |
-| `crates/satra-slint` | The desktop interface |
-| `crates/satra-player`, `crates/satra-present` | The libmpv player and its video presenters |
-| `crates/satra-plex`, `crates/satra-mediabrowser`, `crates/satra-servers` | Plex, Jellyfin and Emby |
-| `crates/satra-anilist`, `crates/satra-trackers`, `crates/satra-metadata` | AniList, trackers and metadata |
-| `crates/satra-library`, `crates/satra-torrent`, `crates/satra-debrid` | Local files, torrents and debrid |
-| `crates/satra-ext-runtime`, `crates/satra-ext-seanime`, `crates/satra-market` | Extensions and the marketplace |
-| `crates/satra-ffi` | The UniFFI boundary for Swift |
+| `crates/akaru-app` | The facade every interface talks to |
+| `crates/akaru-slint` | The desktop interface |
+| `crates/akaru-player`, `crates/akaru-present` | The libmpv player and its video presenters |
+| `crates/akaru-plex`, `crates/akaru-mediabrowser`, `crates/akaru-servers` | Plex, Jellyfin and Emby |
+| `crates/akaru-anilist`, `crates/akaru-trackers`, `crates/akaru-metadata` | AniList, trackers and metadata |
+| `crates/akaru-library`, `crates/akaru-torrent`, `crates/akaru-debrid` | Local files, torrents and debrid |
+| `crates/akaru-ext-runtime`, `crates/akaru-ext-seanime`, `crates/akaru-market` | Extensions and the marketplace |
+| `crates/akaru-ffi` | The UniFFI boundary for Swift |
 | `apple/` | The SwiftUI packages |
 | `tools/` | Developer tools: marketplace translation, i18n, ID tables, running extensions |
-| `marketplace/` | The default Satra marketplace index |
+| `marketplace/` | The default Akaru marketplace index |
 | `fixtures/` | Recorded server responses and test media |
-| `docs/satra-next/` | The architecture and roadmap |
+| `docs/akaru-next/` | The architecture and roadmap |
 
 ## License
 
-Satra is licensed under [GPL-3.0](LICENSE). It began as a fork of
+Akaru is licensed under [GPL-3.0](LICENSE). It began as a fork of
 [Plezy](https://github.com/edde746/plezy); see [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Acknowledgments
 
 - The upstream [Plezy](https://github.com/edde746/plezy) project
-- [Seanime](https://github.com/5rahim/seanime), whose interface and extension ecosystem Satra 3 builds on
+- [Seanime](https://github.com/5rahim/seanime), whose interface and extension ecosystem Akaru builds on
 - [mpv](https://mpv.io) and [Slint](https://slint.dev)
 - Supports [Plex Media Server](https://www.plex.tv), [Jellyfin](https://jellyfin.org) and [Emby](https://emby.media)

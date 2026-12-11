@@ -1,0 +1,16 @@
+[package]
+name = "akaru-i18n"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+thiserror = { version = "2.0.21", default-features = false }
+
+[dev-dependencies]
+gettext = { version = "0.4.0", default-features = false }
+rspolib = { version = "0.1.2", default-features = false }
+tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }

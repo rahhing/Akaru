@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Akaru
+Exec=akaru-slint %u
+Icon=akaru
+StartupWMClass=akaru
+MimeType=x-scheme-handler/akaru;
+Categories=AudioVideo;Player;

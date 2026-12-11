@@ -1,0 +1,558 @@
+use std::{path::PathBuf, time::Duration};
+
+use crate::{
+    display::{DisplayDecision, DolbyVisionMode, HdrMode},
+    error::PlayerError,
+    markers::{Marker, active_marker, next_segment_start, previous_segment_start},
+    media::{ExternalSubtitle, LoadMode, MediaSource},
+    mpv::PropertyValue,
+    snapshot::PlayerSnapshot,
+    tracks::{TrackChoice, TrackId, TrackKind, TrackSelection},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SeekTarget {
+    Absolute(Duration),
+    Relative(f64),
+    Percent(f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeekMode {
+    Exact,
+    Keyframe,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackTarget {
+    Track(TrackId),
+    Off,
+    Auto,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShaderPreset {
+    pub name: String,
+    pub shaders: Vec<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VideoMargins {
+    pub left: f64,
+    pub right: f64,
+    pub top: f64,
+    pub bottom: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlayerCommand {
+    Load {
+        media: MediaSource,
+        mode: LoadMode,
+    },
+    Play,
+    Pause,
+    TogglePause,
+    Stop,
+    ClearPlaylist,
+    Seek {
+        target: SeekTarget,
+        mode: SeekMode,
+    },
+    FrameStep,
+    FrameBackStep,
+    SetVolume(f64),
+    AdjustVolume(f64),
+    SetVolumeBoost(f64),
+    SetMute(bool),
+    ToggleMute,
+    SetSpeed(f64),
+    AdjustSpeed(f64),
+    SelectTrack {
+        kind: TrackKind,
+        target: TrackTarget,
+    },
+    CycleTrack(TrackKind),
+    ApplyTrackSelection(TrackSelection),
+    SetSubtitleDelay(f64),
+    SetAudioDelay(f64),
+    SetZoom(f64),
+    SetHdrMode(HdrMode),
+    SetDolbyVisionMode(DolbyVisionMode),
+    ApplyDisplayDecision(DisplayDecision),
+    ApplyShaderPreset(Option<ShaderPreset>),
+    SetMarkers(Vec<Marker>),
+    SkipMarker,
+    NextChapter,
+    PreviousChapter,
+    SeekChapter(usize),
+    SetVideoMargins(VideoMargins),
+    AddSubtitle(ExternalSubtitle),
+    Screenshot {
+        path: PathBuf,
+        include_subtitles: bool,
+    },
+    ReloadAudioOutput,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum MpvOp {
+    Command {
+        args: Vec<String>,
+        tolerate_failure: bool,
+    },
+    Set {
+        name: String,
+        value: PropertyValue,
+    },
+}
+
+impl MpvOp {
+    fn command(args: &[&str]) -> Self {
+        Self::Command {
+            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            tolerate_failure: false,
+        }
+    }
+
+    fn tolerant(args: &[&str]) -> Self {
+        Self::Command {
+            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            tolerate_failure: true,
+        }
+    }
+
+    fn set(name: &str, value: PropertyValue) -> Self {
+        Self::Set {
+            name: name.to_owned(),
+            value,
+        }
+    }
+
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::Command { args, .. } => args.first().cloned().unwrap_or_default(),
+            Self::Set { name, .. } => name.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum LocalUpdate {
+    Markers(Vec<Marker>),
+    Loading(Vec<Marker>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct CommandPlan {
+    pub(crate) ops: Vec<MpvOp>,
+    pub(crate) local: Option<LocalUpdate>,
+}
+
+impl CommandPlan {
+    fn ops(ops: Vec<MpvOp>) -> Self {
+        Self { ops, local: None }
+    }
+}
+
+fn seconds_arg(value: f64) -> String {
+    format!("{value:.6}")
+}
+
+fn seek_to(position: Duration) -> MpvOp {
+    MpvOp::command(&[
+        "seek",
+        &seconds_arg(position.as_secs_f64()),
+        "absolute+exact",
+    ])
+}
+
+fn track_value(target: TrackTarget) -> PropertyValue {
+    match target {
+        TrackTarget::Track(id) => PropertyValue::Int(id.0),
+        TrackTarget::Off => PropertyValue::String("no".into()),
+        TrackTarget::Auto => PropertyValue::String("auto".into()),
+    }
+}
+
+fn choice_op(kind: TrackKind, choice: TrackChoice) -> Option<MpvOp> {
+    let target = match choice {
+        TrackChoice::Keep => return None,
+        TrackChoice::Select(id) => TrackTarget::Track(id),
+        TrackChoice::Off => TrackTarget::Off,
+    };
+    Some(MpvOp::set(kind.selector_property(), track_value(target)))
+}
+
+pub(crate) const SPEED_RANGE: (f64, f64) = (0.25, 4.0);
+const DOLBY_VISION_FILTER_LABEL: &str = "@akaru-dv";
+
+pub(crate) fn compile(
+    command: &PlayerCommand,
+    snapshot: &PlayerSnapshot,
+) -> Result<CommandPlan, PlayerError> {
+    let plan = match command {
+        PlayerCommand::Load { media, mode } => {
+            let mut ops = vec![MpvOp::Command {
+                args: media.loadfile_args(*mode),
+                tolerate_failure: false,
+            }];
+
+            if *mode == LoadMode::Replace {
+                ops.extend(media.external_subtitles.iter().map(subtitle_op));
+            }
+            CommandPlan {
+                ops,
+                local: (*mode == LoadMode::Replace)
+                    .then(|| LocalUpdate::Loading(media.markers.clone())),
+            }
+        }
+        PlayerCommand::Play => {
+            CommandPlan::ops(vec![MpvOp::set("pause", PropertyValue::Flag(false))])
+        }
+        PlayerCommand::Pause => {
+            CommandPlan::ops(vec![MpvOp::set("pause", PropertyValue::Flag(true))])
+        }
+        PlayerCommand::TogglePause => CommandPlan::ops(vec![MpvOp::command(&["cycle", "pause"])]),
+        PlayerCommand::Stop => CommandPlan::ops(vec![MpvOp::command(&["stop"])]),
+        PlayerCommand::ClearPlaylist => CommandPlan::ops(vec![MpvOp::command(&["playlist-clear"])]),
+        PlayerCommand::Seek { target, mode } => {
+            let (value, reference) = match target {
+                SeekTarget::Absolute(position) => (position.as_secs_f64(), "absolute"),
+                SeekTarget::Relative(delta) => (*delta, "relative"),
+                SeekTarget::Percent(percent) => (percent.clamp(0.0, 100.0), "absolute-percent"),
+            };
+            let precision = match mode {
+                SeekMode::Exact => "exact",
+                SeekMode::Keyframe => "keyframes",
+            };
+            CommandPlan::ops(vec![MpvOp::command(&[
+                "seek",
+                &seconds_arg(value),
+                &format!("{reference}+{precision}"),
+            ])])
+        }
+        PlayerCommand::FrameStep => CommandPlan::ops(vec![MpvOp::command(&["frame-step"])]),
+        PlayerCommand::FrameBackStep => {
+            CommandPlan::ops(vec![MpvOp::command(&["frame-back-step"])])
+        }
+        PlayerCommand::SetVolume(volume) => CommandPlan::ops(vec![MpvOp::set(
+            "volume",
+            PropertyValue::Double(volume.clamp(0.0, 100.0)),
+        )]),
+        PlayerCommand::AdjustVolume(delta) => {
+            let target = (snapshot.volume + delta).clamp(0.0, 100.0);
+            CommandPlan::ops(vec![MpvOp::set("volume", PropertyValue::Double(target))])
+        }
+        PlayerCommand::SetVolumeBoost(volume) => CommandPlan::ops(vec![MpvOp::set(
+            "volume",
+            PropertyValue::Double(volume.clamp(0.0, 200.0)),
+        )]),
+        PlayerCommand::SetMute(muted) => {
+            CommandPlan::ops(vec![MpvOp::set("mute", PropertyValue::Flag(*muted))])
+        }
+        PlayerCommand::ToggleMute => CommandPlan::ops(vec![MpvOp::command(&["cycle", "mute"])]),
+        PlayerCommand::SetSpeed(speed) => CommandPlan::ops(vec![MpvOp::set(
+            "speed",
+            PropertyValue::Double(speed.clamp(SPEED_RANGE.0, SPEED_RANGE.1)),
+        )]),
+        PlayerCommand::AdjustSpeed(delta) => {
+            let target = ((snapshot.speed + delta) * 100.0).round() / 100.0;
+            CommandPlan::ops(vec![MpvOp::set(
+                "speed",
+                PropertyValue::Double(target.clamp(SPEED_RANGE.0, SPEED_RANGE.1)),
+            )])
+        }
+        PlayerCommand::SelectTrack { kind, target } => CommandPlan::ops(vec![MpvOp::set(
+            kind.selector_property(),
+            track_value(*target),
+        )]),
+        PlayerCommand::CycleTrack(kind) => {
+            CommandPlan::ops(vec![MpvOp::command(&["cycle", kind.selector_property()])])
+        }
+        PlayerCommand::ApplyTrackSelection(selection) => CommandPlan::ops(
+            [
+                choice_op(TrackKind::Audio, selection.audio),
+                choice_op(TrackKind::Subtitle, selection.subtitle),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        ),
+        PlayerCommand::SetSubtitleDelay(seconds) => CommandPlan::ops(vec![MpvOp::set(
+            "sub-delay",
+            PropertyValue::Double(*seconds),
+        )]),
+        PlayerCommand::SetAudioDelay(seconds) => CommandPlan::ops(vec![MpvOp::set(
+            "audio-delay",
+            PropertyValue::Double(*seconds),
+        )]),
+        PlayerCommand::SetZoom(zoom) => {
+            CommandPlan::ops(vec![MpvOp::set("video-zoom", PropertyValue::Double(*zoom))])
+        }
+        PlayerCommand::SetHdrMode(mode) => {
+            let hint = match mode {
+                HdrMode::Auto => "auto",
+                HdrMode::On => "yes",
+                HdrMode::Off => "no",
+            };
+            CommandPlan::ops(vec![MpvOp::set(
+                "target-colorspace-hint",
+                PropertyValue::String(hint.into()),
+            )])
+        }
+        PlayerCommand::SetDolbyVisionMode(mode) => {
+            let remove = MpvOp::tolerant(&["vf", "remove", DOLBY_VISION_FILTER_LABEL]);
+            let strip = MpvOp::command(&[
+                "vf",
+                "add",
+                &format!("{DOLBY_VISION_FILTER_LABEL}:format=dolbyvision=no"),
+            ]);
+
+            let ops = match mode {
+                DolbyVisionMode::Auto | DolbyVisionMode::Passthrough => vec![remove],
+                DolbyVisionMode::ConvertToHdr10 => vec![remove, strip],
+                DolbyVisionMode::ToneMapToSdr => vec![
+                    remove,
+                    strip,
+                    MpvOp::set("target-colorspace-hint", PropertyValue::String("no".into())),
+                ],
+            };
+            CommandPlan::ops(ops)
+        }
+        PlayerCommand::ApplyDisplayDecision(decision) => CommandPlan::ops(
+            decision
+                .properties()
+                .into_iter()
+                .map(|(name, value)| MpvOp::set(name, value))
+                .collect(),
+        ),
+        PlayerCommand::ApplyShaderPreset(preset) => {
+            let paths = preset
+                .iter()
+                .flat_map(|preset| &preset.shaders)
+                .map(|path| {
+                    path.to_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| PlayerError::ShaderPath(path.clone()))
+                })
+                .collect::<Result<_, _>>()?;
+
+            CommandPlan::ops(vec![MpvOp::set(
+                "glsl-shaders",
+                PropertyValue::StringList(paths),
+            )])
+        }
+        PlayerCommand::SetMarkers(markers) => CommandPlan {
+            ops: Vec::new(),
+            local: Some(LocalUpdate::Markers(markers.clone())),
+        },
+        PlayerCommand::SkipMarker => {
+            let marker = active_marker(&snapshot.markers, snapshot.position)
+                .ok_or(PlayerError::NoActiveMarker)?;
+            CommandPlan::ops(vec![seek_to(marker.end)])
+        }
+        PlayerCommand::NextChapter => {
+            let next = next_segment_start(&snapshot.segments, snapshot.position)
+                .ok_or(PlayerError::NoNextChapter)?;
+            CommandPlan::ops(vec![seek_to(next)])
+        }
+        PlayerCommand::PreviousChapter => CommandPlan::ops(vec![seek_to(previous_segment_start(
+            &snapshot.segments,
+            snapshot.position,
+        ))]),
+        PlayerCommand::SeekChapter(index) => {
+            let segment = snapshot
+                .segments
+                .get(*index)
+                .ok_or(PlayerError::ChapterOutOfRange(*index))?;
+            CommandPlan::ops(vec![seek_to(segment.start)])
+        }
+        PlayerCommand::SetVideoMargins(margins) => CommandPlan::ops(vec![
+            MpvOp::set(
+                "video-margin-ratio-left",
+                PropertyValue::Double(margins.left.clamp(0.0, 1.0)),
+            ),
+            MpvOp::set(
+                "video-margin-ratio-right",
+                PropertyValue::Double(margins.right.clamp(0.0, 1.0)),
+            ),
+            MpvOp::set(
+                "video-margin-ratio-top",
+                PropertyValue::Double(margins.top.clamp(0.0, 1.0)),
+            ),
+            MpvOp::set(
+                "video-margin-ratio-bottom",
+                PropertyValue::Double(margins.bottom.clamp(0.0, 1.0)),
+            ),
+        ]),
+        PlayerCommand::AddSubtitle(subtitle) => CommandPlan::ops(vec![subtitle_op(subtitle)]),
+        PlayerCommand::Screenshot {
+            path,
+            include_subtitles,
+        } => {
+            let target = path
+                .to_str()
+                .ok_or_else(|| PlayerError::ScreenshotPath(path.clone()))?;
+            let flags = if *include_subtitles {
+                "subtitles"
+            } else {
+                "video"
+            };
+            CommandPlan::ops(vec![MpvOp::command(&["screenshot-to-file", target, flags])])
+        }
+        PlayerCommand::ReloadAudioOutput => CommandPlan::ops(vec![MpvOp::command(&["ao-reload"])]),
+    };
+    Ok(plan)
+}
+
+fn subtitle_op(subtitle: &ExternalSubtitle) -> MpvOp {
+    let mut args = vec![
+        "sub-add".to_owned(),
+        subtitle.uri.clone(),
+        "auto".to_owned(),
+    ];
+
+    if subtitle.title.is_some() || subtitle.language.is_some() {
+        args.push(subtitle.title.clone().unwrap_or_default());
+    }
+    if let Some(language) = &subtitle.language {
+        args.push(language.clone());
+    }
+    MpvOp::Command {
+        args,
+        tolerate_failure: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::{
+        markers::{Chapter, MarkerKind},
+        snapshot::SessionId,
+    };
+
+    fn snapshot_at(position: u64) -> PlayerSnapshot {
+        let mut snapshot = PlayerSnapshot::new(SessionId(1));
+
+        snapshot.position = Duration::from_secs(position);
+        snapshot.duration = Some(Duration::from_secs(1400));
+        snapshot.markers = Arc::from(vec![Marker::new(
+            MarkerKind::Intro,
+            Duration::from_secs(30),
+            Duration::from_secs(120),
+        )]);
+        snapshot.rebuild_segments();
+        snapshot
+    }
+
+    fn args(plan: &CommandPlan) -> Vec<Vec<String>> {
+        plan.ops
+            .iter()
+            .filter_map(|op| match op {
+                MpvOp::Command { args, .. } => Some(args.clone()),
+                MpvOp::Set { .. } => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn seek_formats_typed_flags() {
+        let plan = compile(
+            &PlayerCommand::Seek {
+                target: SeekTarget::Relative(-2.0),
+                mode: SeekMode::Exact,
+            },
+            &snapshot_at(10),
+        )
+        .unwrap();
+
+        assert_eq!(args(&plan), [["seek", "-2.000000", "relative+exact"]]);
+    }
+
+    #[test]
+    fn skip_marker_seeks_to_the_marker_end() {
+        let inside = compile(&PlayerCommand::SkipMarker, &snapshot_at(45)).unwrap();
+        let outside = compile(&PlayerCommand::SkipMarker, &snapshot_at(200));
+
+        assert_eq!(args(&inside), [["seek", "120.000000", "absolute+exact"]]);
+        assert!(matches!(outside, Err(PlayerError::NoActiveMarker)));
+    }
+
+    #[test]
+    fn chapter_navigation_uses_markers_when_the_file_has_no_chapters() {
+        let next = compile(&PlayerCommand::NextChapter, &snapshot_at(10)).unwrap();
+
+        assert_eq!(args(&next), [["seek", "30.000000", "absolute+exact"]]);
+    }
+
+    #[test]
+    fn chapter_navigation_prefers_real_chapters() {
+        let mut snapshot = snapshot_at(10);
+
+        snapshot.chapters = Arc::from(vec![
+            Chapter {
+                index: 0,
+                title: None,
+                start: Duration::ZERO,
+            },
+            Chapter {
+                index: 1,
+                title: None,
+                start: Duration::from_secs(600),
+            },
+        ]);
+        snapshot.rebuild_segments();
+
+        let next = compile(&PlayerCommand::NextChapter, &snapshot).unwrap();
+
+        assert_eq!(args(&next), [["seek", "600.000000", "absolute+exact"]]);
+    }
+
+    #[test]
+    fn speed_and_volume_are_clamped() {
+        let mut snapshot = snapshot_at(0);
+
+        snapshot.speed = 3.95;
+        snapshot.volume = 98.0;
+
+        let speed = compile(&PlayerCommand::AdjustSpeed(0.1), &snapshot).unwrap();
+        let volume = compile(&PlayerCommand::AdjustVolume(5.0), &snapshot).unwrap();
+
+        assert_eq!(speed.ops, [MpvOp::set("speed", PropertyValue::Double(4.0))]);
+        assert_eq!(
+            volume.ops,
+            [MpvOp::set("volume", PropertyValue::Double(100.0))]
+        );
+    }
+
+    #[test]
+    fn track_selection_skips_kept_tracks() {
+        let selection = TrackSelection {
+            audio: TrackChoice::Keep,
+            subtitle: TrackChoice::Off,
+        };
+
+        let plan = compile(
+            &PlayerCommand::ApplyTrackSelection(selection),
+            &snapshot_at(0),
+        )
+        .unwrap();
+
+        assert_eq!(
+            plan.ops,
+            [MpvOp::set("sid", PropertyValue::String("no".into()))]
+        );
+    }
+
+    #[test]
+    fn markers_are_a_local_update() {
+        let plan = compile(&PlayerCommand::SetMarkers(Vec::new()), &snapshot_at(0)).unwrap();
+
+        assert!(plan.ops.is_empty());
+        assert_eq!(plan.local, Some(LocalUpdate::Markers(Vec::new())));
+    }
+}

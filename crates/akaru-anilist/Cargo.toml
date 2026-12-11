@@ -1,0 +1,31 @@
+[package]
+name = "akaru-anilist"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
+cynic = { version = "3.14.0", default-features = false }
+getrandom = { version = "0.4.4", default-features = false, features = ["std"] }
+governor = { version = "0.10.4", default-features = false, features = ["std"] }
+httpdate = { version = "1.0.3", default-features = false }
+parking_lot = { version = "0.13.0", default-features = false }
+akaru-net.workspace = true
+akaru-secrets.workspace = true
+akaru-store.workspace = true
+akaru-types.workspace = true
+serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
+time = { version = "0.3.55", default-features = false }
+tokio = { version = "1.54.1", default-features = false, features = ["sync", "time"] }
+url = { version = "2.5.9", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tokio = {
+    version = "1.54.1",
+    default-features = false,
+    features = ["io-util", "macros", "net", "rt", "test-util"]
+}

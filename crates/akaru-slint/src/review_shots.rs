@@ -1,0 +1,2775 @@
+use std::{
+    cell::RefCell,
+    path::PathBuf,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use akaru_app::{
+    ServerId, ServerItemId,
+    live_tv::{
+        ChannelEntry, ChannelKey, DvrEntry, DvrSnapshot, Guide, GuideRange, RecordingChoice,
+        RecordingMode, RecordingOption, RecordingOptionValue, RecordingRule, RecordingState,
+        TvChannel, TvProgramme, TvRecording,
+    },
+    settings::{NavigationPosition, Rgb},
+};
+use akaru_player::{
+    ContentKey, MediaSource, Storyboard, StoryboardStatus, Thumbnailer, contract::generate_clips,
+    thumbnail::ThumbnailerOptions,
+};
+use slint::{
+    Color, ComponentHandle, Image, LogicalPosition, Model, ModelRc, PhysicalSize, Rgba8Pixel,
+    SharedPixelBuffer, VecModel,
+    platform::{
+        WindowEvent,
+        software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+    },
+    private_unstable_api::re_exports::SlintContext,
+};
+
+use super::{Pump, save, setup};
+use crate::{
+    AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData,
+    Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
+    ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
+    HoverCard, LiveTvData, MenuRow, MusicCardData, MusicData, MusicMode, OnboardingData, Options,
+    PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SearchData,
+    SeekSegment, SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow,
+    SettingsData, SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData, SyncRuleRow,
+    Theme, TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
+    navigation::Page,
+    pages::{
+        live_tv,
+        search::{Entry as SearchEntry, rows as search_rows},
+    },
+};
+
+const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
+const PLEX_LINK: &str = "https://app.plex.tv/auth#?clientID=00000000-0000-0000-0000-000000000000&code=p1j0uo92u61jte5j91z8xxzet&context%5Bdevice%5D%5Bproduct%5D=Akaru";
+
+struct Shots {
+    pump: Pump,
+    ui: AppWindow,
+    output: PathBuf,
+    size: PhysicalSize,
+}
+
+impl Shots {
+    fn take(&self, name: &str) {
+        self.pump.run_for(Duration::from_millis(700));
+        save(&self.output.join(name), &self.pump, self.size).unwrap();
+    }
+}
+
+fn trackers() -> ModelRc<TrackerCard> {
+    let cards: Vec<_> = [
+        ("MyAnimeList", TrackerMark::Myanimelist),
+        ("Trakt", TrackerMark::Trakt),
+        ("Simkl", TrackerMark::Simkl),
+        ("MDBList", TrackerMark::Mdblist),
+    ]
+    .into_iter()
+    .map(|(title, mark)| TrackerCard {
+        mark,
+        title: title.into(),
+        state: "Not set up".into(),
+        connected: false,
+    })
+    .collect();
+
+    ModelRc::new(VecModel::from(cards))
+}
+
+fn lockers() -> Image {
+    let (width, height) = (1440, 560);
+
+    let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+
+    for (index, pixel) in pixels.make_mut_slice().iter_mut().enumerate() {
+        let x = u32::try_from(index).unwrap() % width;
+        let y = u32::try_from(index).unwrap() / width;
+
+        let seam = x % 120 < 6 || y % 180 < 6;
+        let vent = (x % 120 > 30 && x % 120 < 90) && (y % 180 > 30 && y % 180 < 70) && y % 8 < 3;
+        let base = u8::try_from(150 + (x * 60 / width)).unwrap();
+
+        let shade = if seam || vent { base / 3 } else { base };
+
+        *pixel = Rgba8Pixel::new(
+            shade,
+            shade,
+            u8::try_from(u32::from(shade) * 9 / 10).unwrap(),
+            255,
+        );
+    }
+
+    Image::from_rgba8(pixels)
+}
+
+fn still(hue: u8) -> Image {
+    let (width, height) = (480, 270);
+
+    let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+
+    for (index, pixel) in pixels.make_mut_slice().iter_mut().enumerate() {
+        let x = u32::try_from(index).unwrap() % width;
+        let y = u32::try_from(index).unwrap() / width;
+
+        let shade = u8::try_from((x + y) * 160 / (width + height)).unwrap();
+
+        *pixel = Rgba8Pixel::new(shade / 2 + hue / 3, shade / 3, hue / 2 + shade / 2, 255);
+    }
+
+    Image::from_rgba8(pixels)
+}
+
+fn wide(id: i32, series: &str, season: i32, episode: i32, title: &str, progress: f32) -> Episode {
+    Episode {
+        key: id,
+        id,
+        series: series.into(),
+        season,
+        episode,
+        title: title.into(),
+        thumbnail: still(u8::try_from(id * 40 % 255).unwrap()),
+        progress,
+        left: if progress > 0.0 {
+            format!("{}m left", (24.0 * (1.0 - progress)).ceil()).into()
+        } else {
+            "".into()
+        },
+        ..Default::default()
+    }
+}
+
+fn profile(key: i32, name: &str, hue: i32, locked: bool, current: bool) -> ProfileCard {
+    ProfileCard {
+        key,
+        name: name.into(),
+        initial: name.chars().next().unwrap_or_default().to_string().into(),
+        avatar: Image::default(),
+        has_avatar: false,
+        locked,
+        current,
+        hue,
+    }
+}
+
+fn pictured(key: i32, name: &str, current: bool) -> ProfileCard {
+    ProfileCard {
+        avatar: still(200),
+        has_avatar: true,
+        ..profile(key, name, 0, false, current)
+    }
+}
+
+fn rail(kind: i32, row: i32, title: &str, episodes: Vec<Episode>) -> HomeRail {
+    HomeRail {
+        kind,
+        row,
+        title: title.into(),
+        episodes: ModelRc::new(VecModel::from(episodes)),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn software_presenter_draws_video_into_the_offscreen_player() {
+    let (pump, ui, _context) = offscreen_window();
+    let mut profile = akaru_player::StartupProfile::render_api();
+
+    profile.audio_output = akaru_player::profile::AudioOutput::Null;
+
+    let session = std::sync::Arc::new(
+        akaru_player::PlayerSession::start(akaru_player::SessionConfig::new(profile)).unwrap(),
+    );
+    let presenter = akaru_present::DesktopPresenter::attach_software(&ui, &session).unwrap();
+    let clip = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/local-library/Orbit of Ash - 01 [360p H264].mp4");
+    let weak = ui.as_weak();
+
+    ui.set_page(PageKind::Player);
+    presenter.on_software_frame(move |image| {
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<VideoData>().set_still(image);
+        }
+    });
+    presenter.set_visible(true);
+
+    let load = session.load(akaru_player::MediaSource::new(clip.to_str().unwrap()));
+
+    pump.settle(|| presenter.first_video_frame().is_some());
+
+    assert!(
+        presenter.first_video_frame().is_some(),
+        "{:?}",
+        presenter.failure()
+    );
+    assert!(ui.global::<VideoData>().get_still().size().width > 0);
+
+    drop(load);
+}
+
+#[test]
+#[ignore = "renders interface screens for visual review into AKARU_REVIEW_SHOTS"]
+fn review_screens() {
+    let output = PathBuf::from(
+        std::env::var_os("AKARU_REVIEW_SHOTS").expect("AKARU_REVIEW_SHOTS names a folder"),
+    );
+
+    std::fs::create_dir_all(&output).unwrap();
+
+    let size = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1440x900".to_owned());
+    let options = Options::parse(["--size".to_owned(), size].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let size = PhysicalSize::new(options.width, options.height);
+
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size,
+    };
+    let data = shots.ui.global::<SignInData>();
+
+    crate::frost::connect(&shots.ui);
+    shots.ui.set_page(PageKind::SignIn);
+    data.set_step(SignInStep::Choose);
+    shots.take("01-choose.png");
+
+    data.set_backend("Plex".into());
+    data.set_step(SignInStep::Plex);
+    data.set_busy(true);
+    data.set_status("Getting a sign-in link from plex.tv…".into());
+    shots.take("02-plex-requesting.png");
+
+    data.set_busy(false);
+    data.set_code(PLEX_CODE.into());
+    data.set_link(PLEX_LINK.into());
+    data.set_status("Waiting for you to allow Akaru on plex.tv".into());
+    shots.take("03-plex-waiting.png");
+
+    data.set_code("".into());
+    data.set_link("".into());
+    data.set_error("Plex could not be reached. Check your connection and try again.".into());
+    data.set_status("Plex could not be reached. Check your connection and try again.".into());
+    shots.take("04-plex-failed.png");
+
+    data.set_error("".into());
+    data.set_backend("Jellyfin".into());
+    data.set_quick_connect_offered(true);
+    data.set_step(SignInStep::Server);
+    shots.take("05-jellyfin.png");
+
+    data.set_server_url("https://media.example.org".into());
+    data.set_username("viewer".into());
+    data.set_error("The server rejected the sign-in credentials.".into());
+    shots.take("06-jellyfin-error.png");
+
+    data.set_error("".into());
+    data.set_backend("Emby".into());
+    data.set_quick_connect_offered(false);
+    shots.take("07-emby.png");
+
+    data.set_backend("Jellyfin".into());
+    data.set_step(SignInStep::QuickConnect);
+    data.set_code("482913".into());
+    data.set_status("Waiting for you to approve the code".into());
+    shots.take("08-quick-connect.png");
+
+    data.set_step(SignInStep::Connected);
+    data.set_status("Connected to Living Room.".into());
+    shots.take("09-connected.png");
+
+    let accounts = shots.ui.global::<AccountsData>();
+
+    shots.ui.set_page(PageKind::Accounts);
+    shots.ui.set_menu_current(-1);
+    accounts.set_account_state("Local lists on this device".into());
+    accounts.set_trackers(trackers());
+    shots.take("10-accounts.png");
+
+    accounts.set_flow(1);
+    shots.take("11-accounts-waiting.png");
+
+    accounts.set_flow(2);
+    shots.take("11-accounts-token.png");
+
+    accounts.set_flow(0);
+
+    let home = shots.ui.global::<HomeData>();
+
+    shots.ui.set_page(PageKind::Home);
+    shots.ui.set_menu_current(0);
+    home.set_rails(ModelRc::new(VecModel::from(vec![
+        rail(
+            1,
+            1,
+            "Continue Watching",
+            vec![
+                wide(1, "Planet Earth", 2, 4, "From Deserts to Grasslands", 0.42),
+                wide(2, "Inglourious Basterds", 0, 0, "2009", 0.7),
+                wide(3, "Frieren: Beyond Journey's End", 1, 15, "Episode 15", 0.1),
+            ],
+        ),
+        rail(
+            1,
+            2,
+            "Next Up",
+            vec![
+                wide(4, "Mob Psycho 100", 3, 2, "Discord ~Splitting~", 0.0),
+                wide(5, "Bocchi the Rock!", 1, 6, "Flashing Before My Eyes", 0.0),
+            ],
+        ),
+    ])));
+    shots.take("12-home.png");
+
+    crate::pages::home::show_banner(&home, lockers());
+    shots.pump.run_for(Duration::from_secs(3));
+    shots.take("12-home-banner.png");
+    crate::pages::home::show_banner(&home, Image::default());
+
+    shots.ui.set_native_frame(true);
+    shots.ui.set_window_buttons(false);
+    shots.take("100-native-frame-content.png");
+    shots.ui.set_window_buttons(true);
+    shots.ui.set_native_frame(false);
+
+    let hover = shots.ui.global::<HoverCard>();
+
+    hover.invoke_show(
+        Poster {
+            id: 9,
+            title: "BLEACH".into(),
+            format_line: "2004 - Anime".into(),
+            cover: still(30),
+            banner: still(200),
+            has_banner: true,
+            banner_url: "banner".into(),
+            action: "Watch".into(),
+            progress: 0.04,
+            progress_text: "12/366".into(),
+            score: 82,
+            score_text: "82%".into(),
+            ..Default::default()
+        },
+        140.0,
+        330.0,
+        226.0,
+        410.0,
+    );
+    shots.take("13-hover-banner.png");
+
+    hover.invoke_show(
+        Poster {
+            id: 10,
+            title: "Heart of the Beast".into(),
+            format_line: "2026 - Movie".into(),
+            cover: still(120),
+            has_banner: true,
+            banner_url: "missing".into(),
+            action: "Play".into(),
+            ..Default::default()
+        },
+        140.0,
+        330.0,
+        226.0,
+        410.0,
+    );
+    shots.take("14-hover-cover.png");
+
+    hover.set_open(false);
+
+    let title = shots.ui.global::<TitleData>();
+
+    shots.ui.set_page(PageKind::Title);
+    title.set_header(TitleHeader {
+        id: 11,
+        title: "Planet Earth".into(),
+        kind: "show".into(),
+        format_line: "2006 - Documentary".into(),
+        synopsis: "A journey across the planet's habitats.".into(),
+        cover: still(60),
+        banner: still(240),
+        banner_url: "banner".into(),
+        playable: true,
+        play_label: "Play".into(),
+        ..Default::default()
+    });
+    title.set_source_episode("S2 E4".into());
+    title.set_source_rows(ModelRc::new(VecModel::from(vec![
+        EpisodeSourceRow {
+            name: "Living Room".into(),
+            quality: "2160p HDR".into(),
+            place: "Plex".into(),
+            local: false,
+        },
+        EpisodeSourceRow {
+            name: "This device".into(),
+            quality: "1080p".into(),
+            place: "Downloads".into(),
+            local: true,
+        },
+    ])));
+    title.set_source_drawer(true);
+    shots.take("15-title-sources.png");
+    review_streaming_title(&shots);
+
+    title.set_source_drawer(false);
+
+    let profiles = shots.ui.global::<ProfilesData>();
+    let everyone = vec![
+        pictured(0, "Jordan", true),
+        profile(1, "Sam", 2, true, false),
+        profile(2, "Kids", 4, false, false),
+    ];
+
+    profiles.set_profiles(ModelRc::new(VecModel::from(everyone.clone())));
+    profiles.set_current(everyone[0].clone());
+    profiles.set_can_delete(true);
+    shots.ui.set_page(PageKind::Profiles);
+    shots.take("16-profiles.png");
+
+    profiles.set_unlocking(1);
+    profiles.set_unlocking_name("Sam".into());
+    profiles.set_pin("12".into());
+    shots.take("17-profiles-pin.png");
+
+    profiles.set_unlocking(-1);
+    profiles.set_pin("".into());
+    shots.ui.set_page(PageKind::Home);
+    profiles.set_menu_open(true);
+    shots.take("18-profile-menu.png");
+
+    profiles.set_menu_open(false);
+    profiles.set_editor_name("Jordan".into());
+    profiles.set_editor_open(true);
+    shots.take("19-profile-editor.png");
+
+    profiles.set_confirm_delete(true);
+    shots.take("20-profile-editor-delete.png");
+
+    profiles.set_confirm_delete(false);
+    profiles.set_editor_open(false);
+
+    let home = shots.ui.global::<HomeData>();
+
+    shots.ui.set_page(PageKind::Home);
+    home.set_no_sources(true);
+    home.set_rails(ModelRc::new(VecModel::from(Vec::<HomeRail>::new())));
+    home.set_continue_watching(ModelRc::new(VecModel::from(Vec::<Episode>::new())));
+    shots.take("12-home-empty.png");
+
+    home.set_no_sources(false);
+
+    let onboarding = shots.ui.global::<OnboardingData>();
+
+    onboarding.set_profile(profile(0, "Jordan", 0, false, true));
+    onboarding.set_name("Jordan".into());
+    shots.ui.set_page(PageKind::Onboarding);
+
+    for step in 0..5 {
+        onboarding.set_step(step);
+
+        if step == 2 {
+            onboarding.set_anilist(1);
+            shots.take("21-onboarding-2-waiting.png");
+            onboarding.set_anilist(2);
+            onboarding.set_anilist_account("jordan".into());
+        }
+
+        if step == 3 {
+            onboarding.set_servers(ModelRc::new(VecModel::from(vec![
+                slint::SharedString::from("Living Room (Plex)"),
+            ])));
+            onboarding.set_folders(ModelRc::new(VecModel::from(vec![
+                slint::SharedString::from("/home/me/Videos/Anime"),
+            ])));
+        }
+
+        shots.take(&format!("21-onboarding-{step}.png"));
+    }
+
+    review_player(&shots);
+    review_seek_previews(&shots);
+    review_schedule(&shots);
+    review_downloads(&shots);
+    review_extensions(&shots);
+    review_music(&shots);
+    review_settings(&shots);
+    review_streaming_settings(&shots);
+    review_search(&shots);
+    review_seerr(&shots);
+    review_live_tv(&shots);
+    review_auto_downloader(&shots);
+    review_link(&shots);
+}
+
+fn review_extensions(shots: &Shots) {
+    let data = shots.ui.global::<ExtensionsData>();
+    let lavender = slint::Color::from_argb_encoded(0xffc7c2ff);
+    let green = slint::Color::from_argb_encoded(0xff8adab0);
+    let amber = slint::Color::from_argb_encoded(0xfffcd34d);
+    let orange = slint::Color::from_argb_encoded(0xffebad7d);
+    let gray = slint::Color::from_argb_encoded(0xffb7b7bf);
+
+    let archive = ExtensionCardData {
+        key: 0,
+        name: "Archive Index".into(),
+        author: "Archive contributors".into(),
+        version: "2.4.0".into(),
+        kind: "Anime torrent".into(),
+        description:
+            "Search seasonal releases and browse recent uploads from the community archive.".into(),
+        icon_kind: 1,
+        trust: "Bundled".into(),
+        trust_tone: lavender,
+        status: "Update available".into(),
+        status_tone: green,
+        installed: true,
+        update: true,
+        docs: true,
+        code: true,
+        ..Default::default()
+    };
+    let subtitles = ExtensionCardData {
+        key: 1,
+        name: "Night Screening".into(),
+        author: "Screening collective".into(),
+        version: "1.1.3".into(),
+        kind: "Online streaming".into(),
+        description: "Stream episodes with configurable audio and subtitle preferences.".into(),
+        icon_kind: 2,
+        trust: "Trusted".into(),
+        trust_tone: slint::Color::from_argb_encoded(0xffb8cdea),
+        status: "Enabled".into(),
+        status_tone: green,
+        installed: true,
+        ..Default::default()
+    };
+    let chapters = ExtensionCardData {
+        key: 2,
+        name: "Chapter Shelf".into(),
+        author: "Shelf contributors".into(),
+        version: "0.9.2".into(),
+        kind: "Manga".into(),
+        description: "Find chapters across community translations in multiple languages.".into(),
+        icon_kind: 3,
+        trust: "Unverified".into(),
+        trust_tone: amber,
+        status: "Invalid".into(),
+        status_tone: orange,
+        installed: true,
+        broken: true,
+        ..Default::default()
+    };
+    let palette = ExtensionCardData {
+        key: 3,
+        name: "After Dusk".into(),
+        author: "Studio Meridian".into(),
+        version: "1.0.0".into(),
+        kind: "Palettes".into(),
+        description: "A slate palette with indigo accents and warmer interface text.".into(),
+        icon_kind: 9,
+        trust: "Bundled".into(),
+        trust_tone: lavender,
+        status: "Disabled".into(),
+        status_tone: gray,
+        installed: true,
+        ..Default::default()
+    };
+    let group = |title: &str, cards: Vec<ExtensionCardData>| ExtensionGroupData {
+        title: title.into(),
+        cards: ModelRc::new(VecModel::from(cards)),
+    };
+    let note = |text: &str, tone| ExtensionNote {
+        text: text.into(),
+        tone,
+    };
+
+    shots.ui.set_page(PageKind::Extensions);
+    shots
+        .ui
+        .set_rail_current(crate::navigation::RAIL_EXTENSIONS);
+    shots.ui.set_menu_current(-1);
+    data.set_tab(0);
+    data.set_groups(ModelRc::default());
+    shots.take("30-extensions-empty.png");
+
+    data.set_update_count(1);
+    data.set_groups(ModelRc::new(VecModel::from(vec![
+        group("Needs permissions", vec![archive.clone()]),
+        group("Invalid", vec![chapters.clone()]),
+        group("Disabled", vec![palette.clone()]),
+        group("Online streaming", vec![subtitles.clone()]),
+    ])));
+    shots.take("31-extensions-installed.png");
+
+    data.set_detail(archive.clone());
+    data.set_detail_installed(true);
+    data.set_detail_enabled(true);
+    data.set_detail_updatable(true);
+    data.set_detail_open(true);
+    data.set_language("English · Multi".into());
+    data.set_permissions(ModelRc::new(VecModel::from(vec![
+        note("Connect to public websites", gray),
+        note("Known domains · archive.example.org", gray),
+        note("Save data for this extension", gray),
+    ])));
+    data.set_provider_summary("Smart search".into());
+    data.set_preferences(ModelRc::new(VecModel::from(vec![
+        ExtensionPreferenceData {
+            key: "mirror".into(),
+            label: "Preferred mirror".into(),
+            kind: 2,
+            selected: 0,
+            options: ModelRc::new(VecModel::from(vec!["Primary".into(), "Secondary".into()])),
+            option_values: ModelRc::new(VecModel::from(vec!["primary".into(), "secondary".into()])),
+            ..Default::default()
+        },
+        ExtensionPreferenceData {
+            key: "recent".into(),
+            label: "Show recent uploads".into(),
+            kind: 1,
+            value: "true".into(),
+            ..Default::default()
+        },
+        ExtensionPreferenceData {
+            key: "token".into(),
+            label: "Access token".into(),
+            kind: 3,
+            has_secret: true,
+            ..Default::default()
+        },
+    ])));
+    shots.take("32-extensions-preferences.png");
+
+    data.set_modal("consent".into());
+    data.set_modal_title("Update Archive Index?".into());
+    data.set_modal_subtitle("2.4.0 → 2.5.0 · Bundled".into());
+    data.set_modal_action("Update".into());
+    data.set_consent_notes(ModelRc::new(VecModel::from(vec![
+        note("Added domain · cdn.example.org", green),
+        note("Added sensitive permission · Access app settings", amber),
+        note("Removed domain · archive.example.org", gray),
+        note("Requested by this version", lavender),
+        note("Connect to public websites", gray),
+        note("Known domains · cdn.example.org", gray),
+        note("Sensitive · Access app settings", amber),
+    ])));
+    shots.take("33-extensions-update-consent.png");
+
+    data.set_modal("uninstall".into());
+    data.set_modal_title("Uninstall Archive Index?".into());
+    data.set_modal_subtitle(
+        "This removes the extension and its preferences from this profile.".into(),
+    );
+    data.set_modal_action("Uninstall".into());
+    data.set_consent_notes(ModelRc::default());
+    shots.take("34-extensions-uninstall.png");
+
+    data.set_modal("consent".into());
+    data.set_modal_title("Enable After Dusk?".into());
+    data.set_modal_subtitle("1.0.0 · Bundled".into());
+    data.set_modal_action("Enable".into());
+    data.set_consent_notes(ModelRc::new(VecModel::from(vec![note(
+        "No permissions declared",
+        gray,
+    )])));
+    shots.take("35-extensions-enable-consent.png");
+
+    data.set_modal("".into());
+    data.set_detail_open(false);
+    data.set_tab(1);
+
+    let marketplace: Vec<_> = [archive, subtitles, chapters.clone(), palette]
+        .into_iter()
+        .map(|mut card| {
+            card.installed = false;
+            card.update = false;
+            card.broken = false;
+            card.status = "Compatible".into();
+            card.status_tone = green;
+
+            card
+        })
+        .collect();
+
+    data.set_groups(ModelRc::new(VecModel::from(vec![group(
+        "",
+        marketplace.clone(),
+    )])));
+    shots.take("36-extensions-marketplace.png");
+
+    data.set_kind(3);
+    data.set_search("chapter".into());
+    data.set_groups(ModelRc::new(VecModel::from(vec![group(
+        "",
+        vec![marketplace[2].clone()],
+    )])));
+    shots.take("37-extensions-filtered.png");
+
+    data.set_detail(marketplace[2].clone());
+    data.set_detail_installed(false);
+    data.set_detail_enabled(false);
+    data.set_detail_updatable(false);
+    data.set_detail_open(true);
+    data.set_can_install(true);
+    data.set_language("English".into());
+    data.set_permissions(ModelRc::new(VecModel::from(vec![note(
+        "Connect to public websites",
+        gray,
+    )])));
+    shots.take("38-extensions-marketplace-detail.png");
+
+    data.set_modal_title("Install Chapter Shelf?".into());
+    data.set_modal_subtitle("0.9.2 · Unverified".into());
+    data.set_modal_action("Install".into());
+    data.set_consent_notes(ModelRc::new(VecModel::from(vec![
+        note(
+            "The repository’s identity and publisher have not been verified.",
+            amber,
+        ),
+        note("Connect to public websites", gray),
+    ])));
+    data.set_modal("consent".into());
+    shots.take("39-extensions-install-consent.png");
+
+    data.set_detail_open(false);
+    data.set_modal("repository".into());
+    data.set_repository_url("https://example.org/extensions/index.json".into());
+    data.set_repositories(ModelRc::new(VecModel::from(vec![
+        ExtensionRepositoryData {
+            key: "bundled".into(),
+            name: "Akaru default marketplace".into(),
+            address: "Included with Akaru".into(),
+            trust: "Bundled".into(),
+            removable: false,
+        },
+        ExtensionRepositoryData {
+            key: "preview".into(),
+            name: "Community archive".into(),
+            address: "https://example.org/extensions/archive.json".into(),
+            trust: "Trusted".into(),
+            removable: true,
+        },
+    ])));
+    shots.take("40-extensions-add-repository.png");
+
+    data.set_modal_notice(
+        "The repository is signed with an unsupported or invalid signature".into(),
+    );
+    shots.take("41-extensions-repository-error.png");
+}
+
+fn review_player(shots: &Shots) {
+    let video = shots.ui.global::<VideoData>();
+    let regions = Rc::new(RefCell::new(Vec::new()));
+    let reported = Rc::clone(&regions);
+    let still = std::env::var_os("AKARU_REVIEW_VIDEO")
+        .map(|path| Image::load_from_path(&PathBuf::from(path)).unwrap())
+        .unwrap_or_else(|| still(130));
+    let rows = [
+        ("Playback", "", true),
+        ("Video enhancement", "Off", false),
+        ("Automatic skip", "On", false),
+        ("Auto-play next episode", "On", false),
+    ]
+    .map(|(label, detail, heading)| MenuRow {
+        label: label.into(),
+        detail: detail.into(),
+        heading,
+        ..Default::default()
+    });
+
+    video.on_frost_changed(move |rects| {
+        let visible = rects
+            .iter()
+            .filter(|rect| rect.width > 0.0 && rect.height > 0.0)
+            .collect();
+
+        reported.replace(visible);
+    });
+
+    shots.ui.set_page(PageKind::Player);
+    video.set_series_title("Orbit of Ash".into());
+    video.set_episode_title("Episode 1".into());
+    video.set_time_text("00:02 / 00:06".into());
+    video.set_progress(0.33);
+    video.set_buffered(0.65);
+    video.set_still(still);
+    video.set_diagnostics("OpenGL underlay · 1440 × 900 · 60 fps".into());
+    video.set_menu_rows(ModelRc::new(VecModel::from(Vec::from(rows))));
+    shots.take("22-player.png");
+
+    video.set_menu(VideoMenuKind::Settings);
+    shots.take("23-player-settings.png");
+
+    let hardware_rows = video.get_menu_rows();
+    let mut software_rows = hardware_rows.iter().collect::<Vec<_>>();
+
+    let shaders = software_rows
+        .iter_mut()
+        .find(|row| row.label == "Video enhancement")
+        .unwrap();
+
+    shaders.label = "Shaders".into();
+    shaders.detail = "Unavailable".into();
+    video.set_menu_rows(ModelRc::new(VecModel::from(software_rows)));
+    video.set_diagnostics("Software video".into());
+    video.set_series_title("星降る夜 · 별이 빛나는 밤 🌙".into());
+    shots.take("101-software-player-settings.png");
+    video.set_menu_rows(hardware_rows);
+    video.set_series_title("Orbit of Ash".into());
+    video.set_diagnostics("OpenGL underlay · 1440 × 900 · 60 fps".into());
+
+    {
+        let regions = regions.borrow();
+
+        assert_eq!(regions.len(), 2);
+
+        let menu = &regions[1];
+        let diagnostics = &regions[0];
+
+        assert_eq!((menu.width, menu.height), (320.0, 176.0));
+        assert_eq!(diagnostics.x, menu.x);
+        assert_eq!(diagnostics.y + diagnostics.height + 6.0, menu.y);
+
+        println!("Player popup rectangles: {regions:?}");
+    }
+
+    if let Some(path) = std::env::var_os("AKARU_REVIEW_FROSTED_VIDEO") {
+        video.set_still(Image::load_from_path(&PathBuf::from(path)).unwrap());
+        shots.take("24-player-settings-frosted.png");
+    }
+
+    video.set_menu(VideoMenuKind::None);
+    shots.pump.step();
+
+    assert!(regions.borrow().is_empty());
+}
+
+fn hover_seek_bar(shots: &Shots, fraction: f32) {
+    let width = shots.size.width as f32;
+    let height = shots.size.height as f32;
+
+    shots.ui.window().dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(24.0 + (width - 48.0) * fraction, height - 68.0),
+    });
+}
+
+fn review_seek_previews(shots: &Shots) {
+    let video = shots.ui.global::<VideoData>();
+    let directory = tempfile::tempdir().unwrap();
+    let clips = generate_clips(directory.path()).unwrap();
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("review-seek-previews"));
+
+    let thumbnailer = Thumbnailer::open(
+        MediaSource::new(clips.chaptered.display().to_string()),
+        storyboard.clone(),
+        ThumbnailerOptions::default(),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+
+    while storyboard.status() != StoryboardStatus::Complete {
+        assert!(Instant::now() < deadline, "review previews never filled");
+
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(thumbnailer);
+
+    let preview = |seconds: u64| {
+        let frame = storyboard.frame_near(Duration::from_secs(seconds)).unwrap();
+
+        Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
+            &frame.image.pixels,
+            frame.image.width,
+            frame.image.height,
+        ))
+    };
+    let segments = [
+        (0.0, 0.3, "Opening"),
+        (0.3, 0.7, "Part A"),
+        (0.7, 1.0, "Ending"),
+    ]
+    .map(|(start, end, title)| SeekSegment {
+        start,
+        end,
+        title: title.into(),
+    });
+
+    video.set_menu(VideoMenuKind::None);
+    video.set_segments(ModelRc::new(VecModel::from(Vec::from(segments))));
+    video.set_progress(0.33);
+    video.set_buffered(0.65);
+    video.set_time_text("00:03 / 00:10".into());
+    video.set_preview_image(preview(6));
+    video.set_preview_time("00:06".into());
+    video.set_preview_chapter("Part A".into());
+    video.set_thumbnails_ready(true);
+    shots.take("22-player.png");
+
+    hover_seek_bar(shots, 0.6);
+    shots.take("50-player-seek-preview.png");
+
+    video.set_preview_image(preview(1));
+    video.set_preview_time("00:01".into());
+    video.set_preview_chapter("Opening".into());
+    hover_seek_bar(shots, 0.004);
+    shots.take("51-player-seek-preview-edge.png");
+
+    video.set_thumbnails_ready(false);
+    video.set_preview_chapter("".into());
+    video.set_preview_time("00:06".into());
+    hover_seek_bar(shots, 0.6);
+    shots.take("52-player-seek-time.png");
+
+    shots.ui.window().dispatch_event(WindowEvent::PointerExited);
+    video.set_segments(ModelRc::default());
+    shots.pump.step();
+}
+
+fn review_schedule(shots: &Shots) {
+    let releases = [
+        (2, "Dorohedoro", 1, "Dec 2 17:00", false, false, 1, 142),
+        (4, "Frieren", 8, "Dec 4 18:00", false, false, 4, 179),
+        (5, "Spy × Family", 5, "Dec 5 17:30", true, false, 5, 80),
+        (8, "ONE PIECE", 1163, "Dec 8 18:00", true, false, 5, 195),
+        (
+            9,
+            "The Detective Is Already Dead",
+            8,
+            "Dec 9 14:30",
+            true,
+            false,
+            1,
+            115,
+        ),
+        (11, "Frieren", 9, "Today 18:00", false, false, 0, 170),
+        (11, "Frieren", 7, "Today 20:30", true, false, 0, 170),
+        (11, "Dorohedoro", 2, "Today 21:00", false, false, 0, 142),
+        (11, "Spy × Family", 6, "Today 22:30", true, true, 0, 80),
+        (11, "ONE PIECE", 1167, "Today 23:00", false, false, 0, 195),
+        (12, "Dr. Stone", 12, "Tomorrow 18:30", true, false, 2, 112),
+        (13, "ONE PIECE", 1168, "Dec 13 16:00", false, false, 0, 195),
+        (15, "ONE PIECE", 1164, "Dec 15 18:00", true, false, 0, 195),
+        (16, "Dorohedoro", 3, "Dec 16 17:00", false, false, 0, 142),
+        (18, "Frieren", 10, "Dec 18 18:00", false, false, 0, 170),
+        (18, "Frieren", 8, "Dec 18 20:30", true, false, 0, 170),
+        (19, "Spy × Family", 7, "Dec 19 17:30", true, false, 0, 80),
+        (20, "ONE PIECE", 1169, "Dec 20 16:00", false, false, 0, 195),
+        (22, "ONE PIECE", 1165, "Dec 22 18:00", true, false, 0, 195),
+        (29, "ONE PIECE", 1166, "Dec 29 18:00", true, false, 0, 195),
+    ];
+    let weekdays = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    let mut upcoming = Vec::new();
+    let mut days = Vec::new();
+    let data = shots.ui.global::<ScheduleData>();
+
+    for index in 0..42 {
+        let in_month = (1..=31).contains(&index);
+        let (month, day) = match index {
+            0 => ("Nov", 30),
+            1..=31 => ("Dec", index),
+            _ => ("Jan", index - 31),
+        };
+        let mut entries = Vec::new();
+        let mut bg = Image::default();
+
+        for (id, &(date, title, episode, time, dub, delayed, flags, hue)) in
+            releases.iter().enumerate()
+        {
+            if index != date {
+                continue;
+            }
+
+            let artwork = still(hue);
+            let entry = CalendarCellEntry {
+                id: i32::try_from(id).unwrap(),
+                title: title.into(),
+                episode_label: format!("Ep. {episode}").into(),
+                time_label: time.into(),
+                tag: if dub { "DUB" } else { "SUB" }.into(),
+                release_kind: i32::from(dub),
+                delayed,
+                premiere: flags & 1 != 0,
+                finale: flags & 2 != 0,
+                watched: flags & 4 != 0,
+                resolvable: true,
+                artwork: artwork.clone(),
+                ..CalendarCellEntry::default()
+            };
+
+            if index >= 11 {
+                upcoming.push(entry.clone());
+            }
+            if entries.is_empty() {
+                bg = artwork;
+            }
+
+            entries.push(entry);
+        }
+
+        let entry_count = i32::try_from(entries.len()).unwrap();
+
+        days.push(CalendarDayCell {
+            day_number: day.to_string().into(),
+            date_label: format!("{}, {month} {day}", weekdays[index % 7]).into(),
+            in_month,
+            is_today: index == 11,
+            entry_count,
+            more_count: entry_count.saturating_sub(4),
+            entries: ModelRc::new(VecModel::from(entries)),
+            bg,
+        });
+    }
+
+    shots.ui.set_page(PageKind::Schedule);
+    shots.ui.set_rail_current(crate::navigation::RAIL_SCHEDULE);
+    shots.ui.set_menu_current(Page::Schedule.menu_index());
+    data.set_month_label("December 2026".into());
+    data.set_status_line("20 releases this month · 11 dub".into());
+    data.set_anilist_signed_in(true);
+    data.set_upcoming(ModelRc::new(VecModel::from(upcoming)));
+    data.set_day_modal_title(days[11].date_label.clone());
+    data.set_day_modal_entries(days[11].entries.clone());
+    data.set_days(ModelRc::new(VecModel::from(days)));
+    shots.take("25-schedule.png");
+
+    data.set_settings_open(true);
+    shots.take("26-schedule-settings.png");
+    data.set_settings_open(false);
+    data.set_day_modal_open(true);
+    shots.take("27-schedule-day.png");
+    data.set_day_modal_open(false);
+    data.set_scroll(-930.0);
+    shots.take("28-schedule-upcoming.png");
+}
+
+fn review_downloads(shots: &Shots) {
+    shots.ui.set_rail_current(crate::navigation::RAIL_DOWNLOADS);
+    shots
+        .ui
+        .set_menu_current(Page::Downloads(Default::default()).menu_index());
+    shots.ui.set_page(PageKind::Downloads);
+
+    let downloads = shots.ui.global::<DownloadsData>();
+
+    downloads.set_tab(0);
+    downloads.set_offline_mode(false);
+    downloads.set_summary("3 queued · 2 saved · 4.8 GB used".into());
+    downloads.set_queue(ModelRc::new(VecModel::from(vec![
+        DownloadQueueRow {
+            key: "plex:living-room:204".into(),
+            title: "Planet Earth — Episode 4: Caves".into(),
+            subtitle: "Living Room (Plex) · 1080p".into(),
+            status: "Downloading".into(),
+            progress: 0.64,
+            progress_text: "64% · 1.4 GB / 2.2 GB".into(),
+            speed: "18.4 MB/s".into(),
+            running: true,
+            paused: false,
+            failed: false,
+            waiting: false,
+            tone: Color::from_argb_u8(255, 117, 188, 160),
+        },
+        DownloadQueueRow {
+            key: "plex:living-room:205".into(),
+            title: "Planet Earth — Episode 5: Deserts".into(),
+            subtitle: "Living Room (Plex) · 1080p".into(),
+            status: "Waiting for Living Room (Plex)".into(),
+            progress: 0.0,
+            progress_text: "0% · 0 B".into(),
+            speed: "".into(),
+            running: false,
+            paused: false,
+            failed: false,
+            waiting: true,
+            tone: Color::from_argb_u8(255, 221, 170, 109),
+        },
+        DownloadQueueRow {
+            key: "manga:seanime:ch12".into(),
+            title: "Frieren — Chapter 12".into(),
+            subtitle: "Mangafire · Original".into(),
+            status: "Paused".into(),
+            progress: 0.5,
+            progress_text: "50% · 12/24 files".into(),
+            speed: "".into(),
+            running: false,
+            paused: true,
+            failed: false,
+            waiting: false,
+            tone: Color::from_argb_u8(255, 151, 165, 188),
+        },
+    ])));
+    downloads.set_saved(ModelRc::new(VecModel::from(vec![SavedDownloadCard {
+        key: "Planet Earth".into(),
+        title: "Planet Earth".into(),
+        detail: "2 items offline".into(),
+        size: "4.8 GB".into(),
+        cover: still(120),
+    }])));
+    downloads.set_rules(ModelRc::new(VecModel::from(vec![SyncRuleRow {
+        id: 1,
+        title: "Planet Earth".into(),
+        summary: "Keep 3 unwatched episodes".into(),
+        enabled: true,
+    }])));
+    shots.take("29-downloads.png");
+}
+
+fn music_art(index: usize, blur: bool) -> Image {
+    let palettes = [
+        ([7, 23, 47], [247, 148, 106], [85, 140, 180]),
+        ([28, 19, 53], [249, 159, 173], [141, 87, 136]),
+        ([14, 33, 32], [241, 199, 110], [67, 144, 116]),
+        ([33, 13, 31], [252, 119, 89], [119, 42, 75]),
+        ([15, 31, 42], [201, 209, 250], [91, 131, 175]),
+        ([25, 30, 55], [192, 154, 237], [107, 90, 163]),
+    ];
+    let (dark, bright, accent) = palettes[index % palettes.len()];
+    let side = if blur { 32 } else { 360 };
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(side, side);
+    let mix = |left: [u8; 3], right: [u8; 3], amount: f32| -> [u8; 3] {
+        std::array::from_fn(|channel| {
+            (f32::from(left[channel]) * (1.0 - amount) + f32::from(right[channel]) * amount) as u8
+        })
+    };
+
+    for (offset, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let x = (offset as u32 % side) as f32 / side as f32;
+        let y = (offset as u32 / side) as f32 / side as f32;
+        let horizon = 0.62
+            + ((x * 8.6 + index as f32).sin() * 0.08)
+            + ((x * 19.0 + index as f32).sin() * 0.025);
+
+        let sun = ((x - 0.58).powi(2) + (y - 0.46).powi(2)).sqrt();
+        let ring = (sun - 0.22).abs() < 0.003 || (sun - 0.25).abs() < 0.002;
+        let noise = ((offset.wrapping_mul(40503) % 103) as f32 / 103.0) * 0.065;
+
+        let tones = if blur {
+            mix(dark, accent, (1.09 - sun * 2.0).clamp(0.0, 0.8))
+        } else if y > horizon {
+            mix(
+                dark,
+                accent,
+                (1.0 - (y - horizon) * 6.0).clamp(0.0, 0.45) + noise,
+            )
+        } else if sun < 0.16 || ring {
+            mix(bright, accent, ((y - 0.32) * 1.2 + noise).clamp(0.0, 0.6))
+        } else {
+            mix(dark, accent, (y * 0.8 + noise).clamp(0.0, 1.0))
+        };
+
+        *pixel = Rgba8Pixel::new(tones[0], tones[1], tones[2], 255);
+    }
+
+    Image::from_rgba8(buffer)
+}
+
+fn music_card(title: &str, subtitle: &str, index: usize) -> MusicCardData {
+    MusicCardData {
+        title: title.into(),
+        subtitle: subtitle.into(),
+        has_image: true,
+        image: music_art(index, false),
+        ..MusicCardData::default()
+    }
+}
+
+fn music_cards(rows: &[MusicCardData]) -> ModelRc<MusicCardData> {
+    ModelRc::new(VecModel::from(rows.to_vec()))
+}
+
+fn review_music(shots: &Shots) {
+    let data = shots.ui.global::<MusicData>();
+    let albums = [
+        music_card("Low Orbit", "Night Atlas · 2024", 0),
+        music_card("Glass Harbor", "Mira Vale · 2025", 1),
+        music_card("Beneath the Pines", "Cedar & Coast · 2023", 2),
+        music_card("Orange Street", "Soft Weather · 2025", 3),
+        music_card("The Quiet Hours", "Northing · 2021", 4),
+        music_card("Slow Signal", "Juniper Field · 2024", 5),
+    ];
+    let artists = [
+        music_card("Night Atlas", "", 0),
+        music_card("Mira Vale", "", 1),
+        music_card("Cedar & Coast", "", 2),
+        music_card("Soft Weather", "", 3),
+        music_card("Northing", "", 4),
+        music_card("Juniper Field", "", 5),
+    ];
+    let played = [
+        music_card("Signal at Dusk", "Night Atlas", 0),
+        music_card("Salt on the Window", "Mira Vale", 1),
+        music_card("Hollow Branches", "Cedar & Coast", 2),
+        music_card("Passenger Lights", "Soft Weather", 3),
+        music_card("Upstream", "Northing", 4),
+        music_card("A Place for Rain", "Juniper Field", 5),
+    ];
+    let playlists = [
+        music_card("After Hours", "", 5),
+        music_card("Night Drive", "", 3),
+        music_card("Sunday Morning", "", 2),
+    ];
+    let tracks = [
+        ("First Light", "2:16"),
+        ("Signal at Dusk", "4:09"),
+        ("Low Orbit", "5:12"),
+        ("Blue Fluorescence", "3:27"),
+        ("The Last Frequency", "4:45"),
+        ("Southbound", "3:34"),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, (title, duration))| MusicCardData {
+        title: title.into(),
+        subtitle: "Night Atlas".into(),
+        position: (index + 1).to_string().into(),
+        duration: duration.into(),
+        ..MusicCardData::default()
+    })
+    .collect::<Vec<_>>();
+
+    shots.ui.set_page(PageKind::Music);
+    shots.ui.set_rail_current(3);
+    shots.ui.set_menu_current(3);
+    data.set_mode(MusicMode::Library);
+    data.set_status("Loading music…".into());
+    shots.take("42-music-loading.png");
+
+    data.set_status("No artists found on your connected music libraries.".into());
+    shots.take("42-music-empty.png");
+
+    data.set_status("".into());
+    data.set_played(music_cards(&played));
+    data.set_added(music_cards(&albums));
+    data.set_cards(music_cards(&artists));
+    data.set_tab(0);
+    shots.take("42-music-home.png");
+
+    data.set_tab(1);
+    data.set_cards(music_cards(&albums));
+    shots.take("42-music-albums.png");
+
+    data.set_tab(2);
+    data.set_cards(music_cards(&playlists));
+    shots.take("42-music-playlists.png");
+
+    data.set_tab(3);
+    data.set_cards(ModelRc::default());
+    data.set_tracks(music_cards(&tracks));
+    shots.take("42-music-songs.png");
+
+    data.set_scroll(0.0);
+    data.set_mode(MusicMode::Artist);
+    data.set_header(music_card("Night Atlas", "", 0));
+    data.set_cards(music_cards(&[
+        albums[0].clone(),
+        music_card("Between Satellites", "Night Atlas · 2022", 4),
+        music_card("Transmission", "Night Atlas · 2019", 5),
+    ]));
+    shots.take("42-music-artist.png");
+
+    data.set_mode(MusicMode::Album);
+    data.set_cards(ModelRc::default());
+    data.set_header(albums[0].clone());
+    shots.take("42-music-album.png");
+
+    data.set_mode(MusicMode::Playlist);
+    data.set_header(playlists[0].clone());
+    shots.take("42-music-playlist.png");
+
+    data.set_visible(true);
+    data.set_current(played[0].clone());
+    data.set_album("Low Orbit".into());
+    data.set_backdrop(music_art(0, true));
+    data.set_has_backdrop(true);
+    data.set_volume(0.76);
+    data.set_progress(0.36);
+    data.set_elapsed("1:30".into());
+    data.set_total("4:09".into());
+    data.set_can_next(true);
+    data.set_seekable(true);
+    data.set_queue_index(1);
+    data.set_queue(music_cards(&tracks));
+    shots.take("42-music-mini-playing.png");
+
+    data.set_mode(MusicMode::Album);
+    data.set_header(albums[0].clone());
+    data.set_paused(true);
+    shots.take("42-music-mini-paused.png");
+
+    data.set_paused(false);
+    data.set_expanded(true);
+    data.set_lyric_status("Lyrics are unavailable for this track.".into());
+    shots.take("42-music-now-playing-no-lyrics.png");
+
+    data.set_lyrics(ModelRc::new(VecModel::from(
+        [
+            "The windows hold the last of the day",
+            "And the streetlights come on one by one",
+            "Send a signal through the blue",
+            "I can hear it coming back to you",
+            "Somewhere past the quiet hour",
+            "Count the lights along the shoreline",
+            "I can hear it coming back to you",
+            "Stay until the morning comes",
+        ]
+        .map(slint::SharedString::from)
+        .to_vec(),
+    )));
+    data.set_lyric(2);
+    shots.take("42-music-now-playing.png");
+
+    data.set_queue_open(true);
+    shots.take("42-music-queue.png");
+
+    data.set_queue_open(false);
+    data.set_expanded(false);
+    data.set_visible(false);
+}
+
+fn review_settings(shots: &Shots) {
+    let ui = &shots.ui;
+    let data = ui.global::<SettingsData>();
+    let mut settings = akaru_app::ProfileSettings::default();
+    let bindings: Vec<_> = crate::shortcuts::bindings().collect();
+    let show = |panel: SettingsPanel, rows: Vec<SettingRow>| {
+        let (heading, description) = crate::pages::settings::heading(panel);
+
+        data.set_panel(panel);
+        data.set_heading(heading.into());
+        data.set_description(description.into());
+        data.set_rows(ModelRc::new(VecModel::from(rows)));
+    };
+    let restyle = |settings: &akaru_app::ProfileSettings| {
+        crate::appearance::apply(ui, settings, &[]);
+        crate::appearance::choices(ui, settings, &[]);
+    };
+
+    ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
+    ui.set_menu_current(-1);
+    ui.set_page(PageKind::Settings);
+    restyle(&settings);
+    show(SettingsPanel::Appearance, Vec::new());
+    shots.take("43-settings-appearance.png");
+
+    for (position, name) in [
+        (NavigationPosition::Right, "right"),
+        (NavigationPosition::Top, "top"),
+        (NavigationPosition::Bottom, "bottom"),
+    ] {
+        settings.appearance.navigation_position = position;
+        restyle(&settings);
+        shots.take(&format!("43-settings-appearance-bar-{name}.png"));
+    }
+
+    for (theme, accent) in [("paper", None), ("ember", Some((0x39, 0xa7, 0x74)))] {
+        crate::appearance::choose_theme(&mut settings, theme, &[]);
+        settings.appearance.accent = accent.map(|(red, green, blue)| Rgb(red, green, blue));
+        restyle(&settings);
+        shots.take(&format!("44-settings-theme-{theme}.png"));
+    }
+
+    show(
+        SettingsPanel::App,
+        crate::pages::settings::app_rows(&settings, Default::default()),
+    );
+    shots.take("45-settings-app.png");
+
+    settings = akaru_app::ProfileSettings::default();
+    restyle(&settings);
+    show(
+        SettingsPanel::Shortcuts,
+        crate::pages::settings::shortcut_rows(&bindings, &settings),
+    );
+    data.set_recording("shortcut:player.ToggleMute".into());
+    shots.take("46-settings-shortcuts.png");
+
+    data.set_recording("".into());
+    show(
+        SettingsPanel::Player,
+        crate::pages::settings::player_rows(&Default::default(), false),
+    );
+    shots.take("47-settings-player.png");
+
+    show(
+        SettingsPanel::Downloads,
+        crate::pages::settings::download_rows(&Default::default()),
+    );
+    shots.take("48-settings-downloads.png");
+
+    show(SettingsPanel::About, crate::pages::settings::about_rows());
+    shots.take("49-settings-about.png");
+
+    ui.set_rail_current(crate::navigation::RAIL_SCHEDULE);
+    ui.set_page(PageKind::Schedule);
+
+    for (position, name) in [
+        (NavigationPosition::Right, "right"),
+        (NavigationPosition::Top, "top"),
+        (NavigationPosition::Bottom, "bottom"),
+    ] {
+        settings.appearance.navigation_position = position;
+        restyle(&settings);
+        shots.take(&format!("49-schedule-bar-{name}.png"));
+    }
+
+    crate::appearance::choose_theme(&mut settings, "paper", &[]);
+    restyle(&settings);
+    shots.take("49-schedule-bar-bottom-paper.png");
+
+    restyle(&akaru_app::ProfileSettings::default());
+}
+
+fn review_streaming_title(shots: &Shots) {
+    let title = shots.ui.global::<TitleData>();
+    let data = shots.ui.global::<crate::StreamingData>();
+
+    let original = title.get_header();
+    let mut fixture = original.clone();
+
+    fixture.title = "Skyline Festival".into();
+    fixture.format_line = "2024 · Music · Anime".into();
+
+    title.set_header(fixture);
+    title.set_source_episode("Episode 7".into());
+    title.set_source_drawer(true);
+    data.set_available(true);
+    data.set_needs_provider(true);
+
+    for (tab, message, name) in [
+        (
+            1,
+            "Install an online streaming provider to find episodes.",
+            "60-streaming-online-empty.png",
+        ),
+        (
+            2,
+            "Install a torrent provider to search for releases.",
+            "61-streaming-torrent-empty.png",
+        ),
+        (
+            3,
+            "Install a torrent provider to find releases for your debrid account.",
+            "62-streaming-debrid-empty.png",
+        ),
+    ] {
+        data.set_tab(tab);
+        data.set_message(message.into());
+        data.set_needs_account(tab == 3);
+        shots.take(name);
+    }
+
+    data.set_needs_provider(false);
+    data.set_needs_account(false);
+    data.set_message("".into());
+    data.set_providers(ModelRc::new(VecModel::from(vec![
+        "Across providers".into(),
+        "Sample Library".into(),
+    ])));
+    data.set_provider_index(1);
+    data.set_tab(1);
+    data.set_mapping_open(true);
+    data.set_mapped_series("sample-series".into());
+    data.set_episode_offset("12".into());
+    data.set_rows(ModelRc::new(VecModel::from(vec![
+        crate::StreamRow {
+            title: "Sample Library · Main server".into(),
+            detail: "1080p".into(),
+            action: "Play".into(),
+            secondary: "Always use".into(),
+            download: "".into(),
+        },
+        crate::StreamRow {
+            title: "Sample Library · Backup".into(),
+            detail: "720p".into(),
+            action: "Play".into(),
+            secondary: "Always use".into(),
+            download: "".into(),
+        },
+    ])));
+    shots.take("63-streaming-online.png");
+
+    data.set_mapping_open(false);
+    data.set_tab(2);
+    data.set_auto_select(true);
+    data.set_search_open(true);
+    data.set_provider_index(0);
+    data.set_query("Skyline Festival".into());
+    data.set_resolution("1080p".into());
+    data.set_rows(ModelRc::new(VecModel::from(vec![
+        crate::StreamRow {
+            title: "[North Star] Skyline Festival – 07 (1080p)".into(),
+            detail: "Sample Library · Episode 7 · North Star · 1080p · 240 seeders · 1.2 GiB"
+                .into(),
+            action: "Play".into(),
+            secondary: "Download via debrid".into(),
+            download: "Download torrent".into(),
+        },
+        crate::StreamRow {
+            title: "[North Star] Skyline Festival – 01–12 (1080p)".into(),
+            detail: "Sample Library · Batch · 1080p · 154 seeders · 12.6 GiB".into(),
+            action: "Play".into(),
+            secondary: "Download via debrid".into(),
+            download: "Download torrent".into(),
+        },
+    ])));
+    shots.take("64-streaming-torrent-search.png");
+
+    data.set_file_picker(true);
+    data.set_rows(ModelRc::new(VecModel::from(vec![
+        crate::StreamRow {
+            title: "Skyline Festival – 06.mkv".into(),
+            detail: "1100.0 MiB".into(),
+            action: "Play".into(),
+            secondary: "".into(),
+            download: "Download torrent".into(),
+        },
+        crate::StreamRow {
+            title: "Skyline Festival – 07.mkv".into(),
+            detail: "1240.0 MiB".into(),
+            action: "Play".into(),
+            secondary: "".into(),
+            download: "Download torrent".into(),
+        },
+    ])));
+    shots.take("65-streaming-batch-picker.png");
+
+    data.set_file_picker(false);
+    data.set_search_open(false);
+    data.set_tab(3);
+    data.set_cached_debrid(true);
+    shots.take("66-streaming-debrid.png");
+
+    data.set_tab(0);
+    data.set_available(false);
+    data.set_rows(ModelRc::default());
+    title.set_header(original);
+}
+
+fn review_streaming_settings(shots: &Shots) {
+    let ui = &shots.ui;
+    let data = ui.global::<SettingsData>();
+    let app = akaru_app::App::synthetic().unwrap();
+    let settings = akaru_app::streaming::StreamingSettings {
+        torrent_client: akaru_app::streaming::TorrentClient::QBittorrent,
+        ..Default::default()
+    };
+    let (heading, description) = crate::pages::settings::heading(SettingsPanel::Streaming);
+
+    ui.set_page(PageKind::Settings);
+    ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
+    data.set_panel(SettingsPanel::Streaming);
+    data.set_heading(heading.into());
+    data.set_description(description.into());
+    data.set_rows(ModelRc::new(VecModel::from(
+        crate::pages::settings::streaming_rows(&app, &settings),
+    )));
+    shots.take("67-streaming-settings.png");
+
+    data.set_streaming_account_label("TorBox".into());
+    data.set_streaming_login(true);
+    shots.take("68-streaming-account.png");
+
+    data.set_streaming_login(false);
+    data.set_torrent_client_label("qBittorrent".into());
+    data.set_torrent_client_url("http://127.0.0.1:8080".into());
+    data.set_torrent_client_edit(true);
+    shots.take("69-streaming-client.png");
+    data.set_torrent_client_edit(false);
+}
+
+fn strings(items: &[&str]) -> ModelRc<slint::SharedString> {
+    ModelRc::new(VecModel::from(
+        items
+            .iter()
+            .map(|item| slint::SharedString::from(*item))
+            .collect::<Vec<_>>(),
+    ))
+}
+
+fn seerr_card(index: u8, title: &str, subtitle: &str, badge: &str) -> SeerrCard {
+    SeerrCard {
+        title: title.into(),
+        subtitle: subtitle.into(),
+        badge: badge.into(),
+        available: badge.starts_with("Available") || badge.contains("seasons"),
+        poster: still(index.wrapping_mul(37)),
+        poster_url: "".into(),
+    }
+}
+
+fn seerr_request(title: &str, detail: &str, status: &str, hue: u8) -> SeerrRequestRow {
+    SeerrRequestRow {
+        title: title.into(),
+        detail: detail.into(),
+        status: status.into(),
+        cancellable: status == "Pending approval",
+        poster: still(hue),
+        poster_url: "".into(),
+    }
+}
+
+fn seerr_season(label: &str, detail: &str, selectable: bool, selected: bool) -> SeerrSeason {
+    SeerrSeason {
+        label: label.into(),
+        detail: detail.into(),
+        selectable,
+        selected,
+    }
+}
+
+fn seerr_rails() -> Vec<SeerrRail> {
+    [("Trending", 0), ("Popular films", 8), ("Popular shows", 16)]
+        .into_iter()
+        .map(|(title, offset)| {
+            let cards = (0..8)
+                .map(|index| {
+                    let number = offset + index;
+                    let badge = match number % 5 {
+                        0 => "Available",
+                        1 => "Requested",
+                        2 => "1/3 seasons",
+                        3 => "Pending approval",
+                        _ => "",
+                    };
+                    let subtitle = if number % 2 == 0 {
+                        "Film · 2025"
+                    } else {
+                        "Show · 2024"
+                    };
+
+                    seerr_card(
+                        number,
+                        &format!("Sample title {}", number + 1),
+                        subtitle,
+                        badge,
+                    )
+                })
+                .collect::<Vec<_>>();
+
+            SeerrRail {
+                title: title.into(),
+                cards: ModelRc::new(VecModel::from(cards)),
+            }
+        })
+        .collect()
+}
+
+fn review_seerr(shots: &Shots) {
+    let ui = &shots.ui;
+    let seerr = ui.global::<SeerrData>();
+    let settings = ui.global::<SettingsData>();
+    let (heading, description) = crate::pages::settings::heading(SettingsPanel::Requests);
+    let requests = vec![
+        seerr_request(
+            "Skyline Festival",
+            "Show · Season 2 · asked 2026-12-10",
+            "Pending approval",
+            40,
+        ),
+        seerr_request(
+            "Northern Lights",
+            "Film · 4K · asked 2026-12-02",
+            "Approved",
+            120,
+        ),
+        seerr_request(
+            "The Quiet Harbour",
+            "Film · asked 2026-11-20",
+            "Available",
+            200,
+        ),
+    ];
+    let seasons = vec![
+        seerr_season("Season 1", "Available", false, false),
+        seerr_season("Season 2", "12 episodes", true, true),
+        seerr_season("Season 3", "12 episodes", true, false),
+    ];
+
+    ui.set_page(PageKind::Settings);
+    ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
+    settings.set_panel(SettingsPanel::Requests);
+    settings.set_heading(heading.into());
+    settings.set_description(description.into());
+    seerr.set_connected(false);
+    seerr.set_address("requests.home.arpa".into());
+    seerr.set_methods(strings(&["Jellyfin account", "Seerr account"]));
+    seerr.set_method(0);
+    seerr.set_identity_label("Username".into());
+    seerr.set_message("Found Requests (Jellyseerr). Choose how to sign in.".into());
+    shots.take("110-seerr-connect.png");
+
+    seerr.set_connected(true);
+    seerr.set_message("".into());
+    seerr.set_account_line("Ana on Requests".into());
+    seerr.set_server_line("https://requests.home.arpa/".into());
+    seerr.set_abilities_line(
+        "Can request films and shows · 4K shows · chooses server, quality and folder".into(),
+    );
+    seerr.set_requests(ModelRc::new(VecModel::from(requests)));
+    shots.take("111-seerr-requests.png");
+
+    ui.set_page(PageKind::Discover);
+    ui.set_menu_current(-1);
+    ui.set_tabs(strings(&["Anime", "Schedule", "Manga", "Movies & TV"]));
+    ui.set_tab(3);
+    seerr.set_discover_tab(3);
+    seerr.set_rails(ModelRc::new(VecModel::from(seerr_rails())));
+    shots.take("112-seerr-discover.png");
+
+    seerr.set_sheet_open(true);
+    seerr.set_sheet_title("Skyline Festival".into());
+    seerr.set_sheet_subtitle("Show · 2024 · 3 seasons · Animation, Drama".into());
+    seerr.set_sheet_overview(
+        "A summer festival on a floating city brings three friends back together.".into(),
+    );
+    seerr.set_sheet_poster(still(40));
+    seerr.set_sheet_status("1/3 seasons".into());
+    seerr.set_sheet_requestable(true);
+    seerr.set_sheet_pick_seasons(true);
+    seerr.set_sheet_seasons(ModelRc::new(VecModel::from(seasons)));
+    seerr.set_sheet_can_4k(true);
+    seerr.set_sheet_advanced(true);
+    seerr.set_sheet_servers(strings(&["Sonarr"]));
+    seerr.set_sheet_server("Sonarr".into());
+    seerr.set_sheet_profiles(strings(&["HD-1080p", "Anime"]));
+    seerr.set_sheet_profile("Anime".into());
+    seerr.set_sheet_folders(strings(&["/tv", "/anime"]));
+    seerr.set_sheet_folder("/anime".into());
+    seerr.set_sheet_submit_label("Request 1 season".into());
+    shots.take("113-seerr-request-show.png");
+
+    seerr.set_sheet_title("Northern Lights".into());
+    seerr.set_sheet_subtitle("Film · 2025 · Drama".into());
+    seerr.set_sheet_overview("Two strangers chase the aurora across a frozen coast.".into());
+    seerr.set_sheet_poster(still(120));
+    seerr.set_sheet_status("Available".into());
+    seerr.set_sheet_requestable(false);
+    seerr.set_sheet_pick_seasons(false);
+    seerr.set_sheet_can_4k(false);
+    seerr.set_sheet_advanced(false);
+    seerr.set_sheet_submit_label("Request".into());
+    shots.take("114-seerr-request-film.png");
+
+    seerr.set_sheet_open(false);
+    seerr.set_discover_tab(-1);
+    ui.set_tab(0);
+
+    let search = ui.global::<SearchData>();
+    let request = |title: &str, detail: &str, tmdb_id: u32| {
+        SearchEntry::request(title, detail, akaru_app::seerr::MediaKind::Movie, tmdb_id)
+    };
+    let results = [
+        SearchEntry::heading("Home media server"),
+        SearchEntry::page("Orbit", "Movie · 2021", "title", Page::Home),
+        SearchEntry::heading("Request with Seerr"),
+        request("Orbit Line", "Film · 2025", 11),
+        request("Orbital Station", "Show · 2024 · 1/3 seasons", 22),
+        request("Orbit Run", "Film · 2019 · Requested", 33),
+    ];
+
+    ui.set_page(PageKind::Search);
+    ui.set_rail_current(7);
+    ui.set_menu_current(-1);
+    search.set_sources(strings(&[
+        "All sources",
+        "Media servers",
+        "Request with Seerr",
+    ]));
+    search.set_source(0);
+    search.set_query("orbit".into());
+    search.set_status("4 results".into());
+    search.set_rows(search_rows(&results));
+    search.set_selected(3);
+    shots.take("115-seerr-search.png");
+    search.set_rows(ModelRc::default());
+    search.set_selected(-1);
+}
+
+fn offscreen_window() -> (Pump, AppWindow, SlintContext) {
+    let (sender, events) = std::sync::mpsc::channel();
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clock = Rc::new(std::cell::Cell::new(Duration::ZERO));
+
+    let context = SlintContext::new(Box::new(super::CapturePlatform {
+        window: window.clone(),
+        clock: clock.clone(),
+        events: sender,
+    }));
+    let pump = Pump {
+        clock,
+        events,
+        window: window.clone(),
+        pixels: RefCell::new(vec![slint::Rgb8Pixel::default(); 640 * 400]),
+        width: 640,
+    };
+    let ui = AppWindow::new().unwrap();
+
+    window.set_size(PhysicalSize::new(640, 400));
+    ui.show().unwrap();
+
+    (pump, ui, context)
+}
+
+#[test]
+fn every_bar_position_insets_the_content_on_its_own_edge() {
+    let (_pump, ui, _context) = offscreen_window();
+    let layout = ui.global::<ShellLayout>();
+    let mut settings = akaru_app::ProfileSettings::default();
+
+    for position in [
+        NavigationPosition::Left,
+        NavigationPosition::Right,
+        NavigationPosition::Top,
+        NavigationPosition::Bottom,
+    ] {
+        settings.appearance.navigation_position = position;
+        crate::appearance::apply(&ui, &settings, &[]);
+
+        let insets = [
+            layout.get_left(),
+            layout.get_right(),
+            layout.get_top(),
+            layout.get_bottom(),
+        ];
+        let occupied: Vec<_> = insets.iter().map(|inset| *inset > 0.0).collect();
+        let expected = match position {
+            NavigationPosition::Left => [true, false, false, false],
+            NavigationPosition::Right => [false, true, false, false],
+            NavigationPosition::Top => [false, false, true, false],
+            NavigationPosition::Bottom => [false, false, false, true],
+        };
+
+        assert_eq!(occupied, expected, "{position:?}");
+    }
+}
+
+#[test]
+fn choosing_a_theme_restyles_the_window_without_a_restart() {
+    let (_pump, ui, _context) = offscreen_window();
+    let theme = ui.global::<Theme>();
+    let mut settings = akaru_app::ProfileSettings::default();
+
+    crate::appearance::apply(&ui, &settings, &[]);
+
+    let dark = theme.get_background();
+
+    crate::appearance::choose_theme(&mut settings, "paper", &[]);
+    crate::appearance::apply(&ui, &settings, &[]);
+
+    let light = theme.get_background();
+    let brightness =
+        |color: Color| u32::from(color.red()) + u32::from(color.green()) + u32::from(color.blue());
+
+    assert_ne!(dark, light);
+    assert!(brightness(light) > brightness(dark));
+
+    settings.appearance.accent = Some(Rgb(0x39, 0xa7, 0x74));
+    crate::appearance::apply(&ui, &settings, &[]);
+
+    assert_eq!(
+        ui.global::<SettingsData>().get_preview().accent,
+        Color::from_rgb_u8(0x39, 0xa7, 0x74)
+    );
+}
+
+fn review_search(shots: &Shots) {
+    let ui = &shots.ui;
+    let search = ui.global::<SearchData>();
+    let palette = ui.global::<SpotlightData>();
+    let navigation = Page::Home;
+    let result = |title: &str, detail: &str, kind: &str| {
+        SearchEntry::page(title, detail, kind, navigation.clone())
+    };
+    let results = [
+        SearchEntry::heading("Local library"),
+        result("The Last Orbit", "Anime · 2022", "title"),
+        SearchEntry::heading("Home media server"),
+        result("Orbit", "Movie · 2021", "title"),
+        result("Orbital Station", "Show · 2024", "title"),
+        SearchEntry::heading("AniList · Anime"),
+        result("Orbit Breakers", "Anime · 2025", "title"),
+        SearchEntry::heading("AniList · Manga"),
+        result("Life in Orbit", "Manga · 2020", "manga"),
+        SearchEntry::heading("Installed extensions"),
+        result("Orbital Catalog", "Metadata provider", "extension"),
+    ];
+
+    ui.set_page(PageKind::Search);
+    ui.global::<ExtensionsData>().set_update_count(0);
+    ui.set_rail_current(7);
+    ui.set_menu_current(-1);
+    search.set_sources(ModelRc::new(VecModel::from(vec![
+        "All sources".into(),
+        "Local library".into(),
+        "Media servers".into(),
+        "AniList anime".into(),
+        "AniList manga".into(),
+    ])));
+    search.set_source(0);
+    search.set_query("".into());
+    search.set_status("Enter a title to search your sources.".into());
+    search.set_rows(ModelRc::default());
+    search.set_selected(-1);
+    shots.take("70-search-empty.png");
+
+    search.set_query("orbit".into());
+    search.set_status("6 results".into());
+    search.set_rows(search_rows(&results));
+    search.set_selected(3);
+    shots.take("71-search-results.png");
+
+    search.set_rows(ModelRc::default());
+    search.set_selected(-1);
+    search.set_status("Searching…".into());
+    shots.take("72-search-loading.png");
+
+    search.set_query("distant constellations".into());
+    search.set_status("No results from the available sources.".into());
+    search.set_notice("Unavailable: Home media server".into());
+    shots.take("73-search-unavailable.png");
+
+    search.set_query("orbit".into());
+    search.set_status("6 results".into());
+    search.set_notice("".into());
+    search.set_rows(search_rows(&results));
+    palette.set_open(true);
+    palette.set_rows(search_rows(&[
+        SearchEntry::heading("Continue watching"),
+        result("The Last Orbit", "", "title"),
+        SearchEntry::heading("Go to"),
+        result("Search", "", "search"),
+        result("Home", "", "home"),
+        result("Libraries", "", "libraries"),
+        result("Discover", "", "discover"),
+    ]));
+    palette.set_selected(1);
+    shots.take("74-spotlight-navigation.png");
+
+    palette.set_query("/".into());
+    palette.set_rows(search_rows(&[
+        SearchEntry::heading("Commands"),
+        result("/anime", "Search AniList anime", "command"),
+        result("/manga", "Search AniList manga", "command"),
+        result("/library", "Search the local library", "command"),
+        result("/search", "Search all sources", "command"),
+        result("/magnet", "Send a magnet link", "command"),
+        result("/logs", "Show recent logs", "command"),
+    ]));
+    palette.set_selected(2);
+    palette.set_scroll(0.0);
+    shots.take("75-spotlight-commands.png");
+
+    let mut appearance = akaru_app::settings::ProfileSettings::default();
+
+    appearance.appearance.navigation_position = NavigationPosition::Bottom;
+    appearance.interface.theme.scheme = akaru_app::settings::ThemeScheme::Light;
+    crate::appearance::apply(ui, &appearance, &[]);
+
+    palette.set_query("/manga orbit".into());
+    palette.set_status("1 result".into());
+    palette.set_rows(search_rows(&[
+        results[7].clone(),
+        results[8].clone(),
+        result("Open in Search", "orbit", "search"),
+    ]));
+    palette.set_selected(1);
+    palette.set_scroll(0.0);
+    shots.take("76-spotlight-results-paper.png");
+
+    crate::appearance::apply(ui, &akaru_app::settings::ProfileSettings::default(), &[]);
+
+    palette.set_query("/logs".into());
+    palette.set_status("".into());
+    palette.set_rows(search_rows(&[
+        SearchEntry::heading("Recent logs"),
+        result("INFO · Catalog", "Local library indexed", "log"),
+        result("INFO · Akaru", "Application started", "log"),
+    ]));
+    palette.set_selected(1);
+    shots.take("77-spotlight-logs.png");
+
+    palette
+        .set_query("/magnet magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567".into());
+    palette.set_rows(search_rows(&[result(
+        "Send magnet link",
+        "Use the configured torrent client",
+        "command",
+    )]));
+    palette.set_selected(0);
+    shots.take("78-spotlight-magnet.png");
+    palette.set_open(false);
+
+    let data = ui.global::<TitleData>();
+
+    ui.set_page(PageKind::Title);
+    data.set_header(TitleHeader {
+        title: "Life in Orbit".into(),
+        kind: "Manga".into(),
+        format_line: "2020 - Manga · 28 chapters".into(),
+        synopsis: "A young engineer chronicles everyday life aboard a station on the edge of the solar system.".into(),
+        banner: still(145),
+        cover: still(100),
+        ..Default::default()
+    });
+    data.set_actions(ModelRc::default());
+    data.set_up_next(ModelRc::default());
+    data.set_episodes(ModelRc::default());
+    shots.take("79-search-manga-title.png");
+}
+
+const GUIDE_START: i64 = 1_799_971_200;
+const GUIDE_NOW: i64 = GUIDE_START + 20 * 3_600 + 1_260;
+
+fn live_channels() -> Vec<ChannelEntry> {
+    let server = ServerId::new("living-room");
+
+    [
+        ("2.1", "KTVU"),
+        ("4.1", "KRON"),
+        ("5.1", "KPIX"),
+        ("7.1", "KGO"),
+        ("9.1", "KQED"),
+        ("11.1", "KNTV"),
+        ("14.1", "KDTV"),
+        ("20.1", "KOFY"),
+        ("26.1", "KTSF"),
+        ("32.1", "KMTP"),
+        ("36.1", "KICU"),
+        ("44.1", "KBCW"),
+        ("54.1", "KTEH"),
+        ("60.1", "KCSM"),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, (number, name))| {
+        let id = ServerItemId::new(format!("channel-{index}"));
+
+        ChannelEntry {
+            key: ChannelKey {
+                server: server.clone(),
+                channel: id.clone(),
+            },
+            channel: TvChannel {
+                id,
+                identifier: Some(number.to_owned()),
+                name: name.to_owned(),
+                number: Some(number.to_owned()),
+                logo: None,
+            },
+            favourite: matches!(index, 4 | 6),
+        }
+    })
+    .collect()
+}
+
+fn live_programmes(channels: &[ChannelEntry]) -> Vec<DvrEntry<TvProgramme>> {
+    let shows = [
+        ("Evening News", Some("Bay Area Tonight"), 3_600),
+        ("The Harbour", Some("Coastline"), 1_800),
+        ("Night Market", None, 5_400),
+        ("Weather Watch", Some("Weather Watch"), 1_800),
+        ("City Council Live", None, 7_200),
+        ("Late Film: Fog Bound", None, 6_300),
+        ("Kitchen Lab", Some("Kitchen Lab"), 2_700),
+        ("Night Shift", Some("Night Shift"), 3_600),
+    ];
+    let mut programmes = Vec::new();
+
+    for (row, entry) in channels.iter().enumerate() {
+        let mut start = GUIDE_START + 16 * 3_600 + (row as i64 % 3) * 900;
+        let mut index = row;
+
+        while start < GUIDE_START + 26 * 3_600 {
+            let (title, series, length) = shows[index % shows.len()];
+
+            programmes.push(DvrEntry {
+                server: entry.key.server.clone(),
+                value: TvProgramme {
+                    id: ServerItemId::new(format!("{row}-{start}")),
+                    channel: entry.key.channel.clone(),
+                    title: title.to_owned(),
+                    series: series.map(str::to_owned),
+                    summary: Some("Stories from around the bay, live from the newsroom.".into()),
+                    airtime: GuideRange {
+                        start,
+                        end: start + length,
+                    },
+                    can_record_series: series.is_some(),
+                },
+            });
+            start += length;
+            index += 3;
+        }
+    }
+
+    programmes
+}
+
+fn review_live_tv(shots: &Shots) {
+    let data = shots.ui.global::<LiveTvData>();
+    let channels = live_channels();
+    let programmes = live_programmes(&channels);
+
+    let guide = Guide::new(
+        GuideRange {
+            start: GUIDE_START,
+            end: GUIDE_START + 7 * 86_400,
+        },
+        channels,
+        programmes,
+        Vec::new(),
+    );
+    let logos = std::collections::BTreeMap::new();
+    let offset = ((GUIDE_NOW - GUIDE_START - 1_800) as f32 / 1_800.0) * 240.0;
+
+    shots.ui.set_page(PageKind::LiveTv);
+    shots.ui.set_rail_current(crate::navigation::RAIL_LIVE_TV);
+    data.set_tab(0);
+    data.set_status("".into());
+    data.set_dialog(0);
+    live_tv::setup_guide(&data, &guide);
+    live_tv::paint_channels(&data, &guide, GUIDE_NOW, &logos);
+    data.set_time_offset(-offset);
+    data.set_channel_offset(0.0);
+    live_tv::paint_window(
+        &data,
+        &guide,
+        live_tv::viewport(offset, 0.0, 1_100.0, 640.0),
+        GUIDE_NOW,
+        &logos,
+    );
+    shots.take("80-live-tv-guide.png");
+
+    data.set_tab(1);
+    shots.take("81-live-tv-channels.png");
+
+    let server = ServerId::new("living-room");
+    let recording = |id: &str, title: &str, series: Option<&str>, hours: i64, state| DvrEntry {
+        server: server.clone(),
+        value: TvRecording {
+            id: ServerItemId::new(id),
+            title: title.to_owned(),
+            series: series.map(str::to_owned),
+            start: Some(GUIDE_START + hours * 3_600),
+            state,
+            playable: (state == RecordingState::Recorded).then(|| ServerItemId::new(id)),
+        },
+    };
+    let rule = |id: &str, title: &str, mode, options: Vec<RecordingOption>| DvrEntry {
+        server: server.clone(),
+        value: RecordingRule {
+            id: ServerItemId::new(id),
+            title: title.to_owned(),
+            mode,
+            options,
+        },
+    };
+    let padding = RecordingOption {
+        id: "PrePaddingSeconds".into(),
+        label: "Start early (seconds)".into(),
+        value: RecordingOptionValue::Number {
+            value: 120,
+            minimum: Some(0),
+        },
+    };
+    let new_only = RecordingOption {
+        id: "RecordNewOnly".into(),
+        label: "New episodes only".into(),
+        value: RecordingOptionValue::Toggle(true),
+    };
+    let quality = RecordingOption {
+        id: "minVideoQuality".into(),
+        label: "Quality".into(),
+        value: RecordingOptionValue::Choice {
+            value: "720".into(),
+            choices: vec![
+                RecordingChoice {
+                    value: "0".into(),
+                    label: "Any".into(),
+                },
+                RecordingChoice {
+                    value: "720".into(),
+                    label: "HD only".into(),
+                },
+            ],
+        },
+    };
+
+    let snapshot = DvrSnapshot {
+        recordings: vec![
+            recording(
+                "r1",
+                "Evening News",
+                Some("Bay Area Tonight"),
+                44,
+                RecordingState::Scheduled,
+            ),
+            recording(
+                "r2",
+                "Kitchen Lab",
+                Some("Kitchen Lab"),
+                20,
+                RecordingState::Recording,
+            ),
+            recording(
+                "r3",
+                "City Council Live",
+                None,
+                70,
+                RecordingState::Scheduled,
+            ),
+            recording(
+                "r4",
+                "Night Shift",
+                Some("Night Shift"),
+                -24,
+                RecordingState::Recorded,
+            ),
+            recording(
+                "r5",
+                "Night Shift",
+                Some("Night Shift"),
+                -48,
+                RecordingState::Recorded,
+            ),
+            recording(
+                "r6",
+                "Late Film: Fog Bound",
+                None,
+                -30,
+                RecordingState::Failed,
+            ),
+        ],
+        rules: vec![
+            rule(
+                "s1",
+                "Bay Area Tonight",
+                RecordingMode::Series,
+                vec![new_only.clone(), padding.clone()],
+            ),
+            rule(
+                "s2",
+                "Kitchen Lab",
+                RecordingMode::Series,
+                vec![new_only.clone()],
+            ),
+            rule("s3", "City Council Live", RecordingMode::Airing, Vec::new()),
+        ],
+        failures: Vec::new(),
+    };
+
+    live_tv::paint_dvr(&data, &snapshot);
+    data.set_tab(2);
+    shots.take("82-live-tv-recordings.png");
+
+    data.set_tab(3);
+    shots.take("83-live-tv-rules.png");
+
+    data.set_tab(0);
+    data.set_dialog_title("Evening News".into());
+    data.set_dialog_detail(
+        "20:00–21:00\n\nStories from around the bay, live from the newsroom.".into(),
+    );
+    data.set_dialog_airing("Record programme".into());
+    data.set_dialog_series("Record series".into());
+    data.set_editing_series(true);
+    data.set_dialog_watch(true);
+    data.set_confirm_action("Schedule".into());
+    data.set_options(live_tv::option_rows(&[new_only, padding, quality]));
+    data.set_dialog(1);
+    shots.take("84-live-tv-record.png");
+
+    data.set_dialog(0);
+    data.set_lineup(ModelRc::default());
+    data.set_shelf(ModelRc::default());
+    data.set_banner_title("".into());
+    data.set_banner_detail("".into());
+    data.set_banner_channel(-1);
+    data.set_status("No channels found on connected media servers.".into());
+    shots.take("85-live-tv-empty.png");
+
+    let video = shots.ui.global::<VideoData>();
+
+    shots.ui.set_page(PageKind::Player);
+    video.set_menu(VideoMenuKind::None);
+    video.set_diagnostics("".into());
+    video.set_series_title("9.1 · KQED".into());
+    video.set_episode_title("Evening News".into());
+    video.set_live(true);
+    video.set_can_seek(false);
+    video.set_can_advance(true);
+    video.set_time_text("Live".into());
+    video.set_still(still(200));
+    shots.take("86-live-player.png");
+
+    video.set_can_seek(true);
+    video.set_progress(0.82);
+    video.set_buffered(1.0);
+    video.set_time_text("Live · 04:12 behind".into());
+    shots.take("87-live-player-timeshift.png");
+
+    video.set_live(false);
+    video.set_can_seek(true);
+}
+
+#[test]
+fn seerr_rails_take_the_discover_focus_on_the_movies_tab() {
+    let (_pump, ui, _context) = offscreen_window();
+    let shell = crate::shell::Shell::new(&ui);
+    let seerr = ui.global::<SeerrData>();
+    let focus = ui.global::<crate::FocusState>();
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let press = |name: &str| shell.handle_key(&crate::keys::named(name).unwrap(), false);
+    let mut rows = Vec::new();
+
+    let sink = opened.clone();
+
+    seerr.on_open_card(move |rail, card| sink.borrow_mut().push((rail, card)));
+    seerr.set_discover_tab(3);
+    seerr.set_rails(ModelRc::new(VecModel::from(seerr_rails())));
+    ui.set_tabs(strings(&["Anime", "Schedule", "Manga", "Movies & TV"]));
+    ui.set_tab(3);
+    shell.set_active(true);
+    shell.refresh_discover();
+
+    for _ in 0..6 {
+        press("down");
+        rows.push(focus.get_row());
+    }
+
+    press("right");
+    press("enter");
+
+    assert!(
+        rows.iter().all(|row| *row == 1 || (60..=62).contains(row)),
+        "{rows:?}"
+    );
+    assert_eq!(rows.last(), Some(&62), "{rows:?}");
+    assert_eq!(focus.get_index(), 1);
+    assert_eq!(opened.borrow().as_slice(), &[(2, 1)]);
+}
+
+fn review_auto_downloader(shots: &Shots) {
+    use akaru_app::{
+        AniListId, AutoDownloaderTab, EpisodeRef, Timestamp, TitleKey,
+        autodl::{
+            AutoDownloadSnapshot, Condition, ConditionMode, Configuration, Destination,
+            EpisodeSelection, EvaluationContext, Failure, Feed, Filters, MatchHint,
+            MatchedEpisodes, ProfileCondition, QueueItem, QueueState, Release, Rule,
+            ScoringProfile, Settings, Target, Ticket, TitleComparison, evaluate,
+        },
+    };
+
+    use crate::{
+        AutoDownloaderData, AutoListRow,
+        pages::autodl::{
+            condition_fields, feed_fields, model, profile_row, queue_row, rule_fields, rule_row,
+            scoring_fields, settings_fields, show_simulation,
+        },
+    };
+
+    let ui = &shots.ui;
+    let data = ui.global::<AutoDownloaderData>();
+    let title = TitleKey::AniList(AniListId::new(9851));
+    let now = Timestamp::now();
+    let rule = Rule {
+        id: 33,
+        title: title.clone(),
+        name: "Glass Harbor".to_owned(),
+        cover: None,
+        aliases: vec!["The Glass Harbor".to_owned()],
+        comparison: TitleComparison::Likely,
+        episodes: EpisodeSelection::Next,
+        offset: -12,
+        filters: Filters {
+            groups: vec!["North".to_owned()],
+            resolutions: vec![1080],
+            excluded_terms: vec!["Dub".to_owned()],
+            min_seeders: Some(5),
+            ..Filters::default()
+        },
+        providers: vec!["rss:4".into()],
+        profile: Some(12),
+        enabled: true,
+    };
+    let second = Rule {
+        id: 34,
+        name: "Orbit of Ash".to_owned(),
+        title: TitleKey::AniList(AniListId::new(9852)),
+        episodes: EpisodeSelection::Range { first: 1, last: 12 },
+        offset: 0,
+        ..rule.clone()
+    };
+    let third = Rule {
+        id: 35,
+        name: "The Last Lantern".to_owned(),
+        title: TitleKey::AniList(AniListId::new(9853)),
+        episodes: EpisodeSelection::Movie,
+        offset: 0,
+        enabled: false,
+        ..rule.clone()
+    };
+    let profile = ScoringProfile {
+        id: 12,
+        name: "Preferred 1080p".into(),
+        conditions: vec![
+            ProfileCondition {
+                mode: ConditionMode::Required,
+                condition: Condition::Resolution(1080),
+                points: 15,
+            },
+            ProfileCondition {
+                mode: ConditionMode::Score,
+                condition: Condition::Group("North".into()),
+                points: 10,
+            },
+            ProfileCondition {
+                mode: ConditionMode::Blocking,
+                condition: Condition::Term("dub".into()),
+                points: 0,
+            },
+        ],
+        minimum_score: 15,
+        delay_minutes: 20,
+    };
+
+    let queue = QueueItem {
+        id: 31,
+        rule: 33,
+        title: rule.name.clone(),
+        release: "[North] Glass Harbor - 19 (1080p)".into(),
+        provider: "rss:4".into(),
+        resolution: Some(1080),
+        hint: MatchHint {
+            title,
+            episodes: MatchedEpisodes::Single {
+                episode: EpisodeRef::Main { number: 7 },
+                release_number: Some(19),
+            },
+        },
+        score: 25,
+        seeders: Some(42),
+        ready_at: Timestamp::from_unix_millis(now.unix_millis() + 720_000),
+        added_at: now,
+        updated_at: now,
+        source_secret: "review-item".into(),
+        destination: Destination {
+            target: Target::BuiltIn,
+            root: None,
+            client_directory: String::new(),
+        },
+        state: QueueState::Queued,
+    };
+    let snapshot = AutoDownloadSnapshot {
+        configuration: Configuration {
+            rules: vec![rule.clone(), second.clone(), third.clone()],
+            profiles: vec![profile.clone()],
+        },
+        settings: Settings {
+            enabled: true,
+            target: Target::QBittorrent,
+            feeds: vec![Feed {
+                id: 4,
+                name: "North releases".into(),
+            }],
+            library_root: Some("review".into()),
+            client_directory: "/shared/anime".into(),
+        },
+        queue: vec![
+            queue.clone(),
+            QueueItem {
+                id: 32,
+                title: second.name.clone(),
+                release: "[North] Orbit of Ash - 04 (1080p)".into(),
+                state: QueueState::Running(Ticket::Downloads(vec!["review-32".into()])),
+                ..queue.clone()
+            },
+            QueueItem {
+                id: 33,
+                release: "[North] Glass Harbor - 18 (1080p)".into(),
+                state: QueueState::Finished,
+                ..queue.clone()
+            },
+            QueueItem {
+                id: 34,
+                title: third.name.clone(),
+                release: "[North] The Last Lantern (1080p)".into(),
+                state: QueueState::Failed {
+                    reason: Failure::Client,
+                    ticket: None,
+                },
+                ..queue
+            },
+        ],
+        providers: vec![("rss:4".into(), "North releases".into())],
+        library_folders: vec![("review".into(), "/Media/Anime".into())],
+    };
+    let rule_rows = vec![
+        rule_row(&rule, still(130)),
+        rule_row(&second, still(74)),
+        rule_row(&third, still(205)),
+    ];
+
+    ui.set_page(PageKind::AutoDownloader);
+    ui.set_rail_current(Page::AutoDownloader(AutoDownloaderTab::Rules).rail_key());
+    data.set_available(true);
+    data.set_pending(2);
+    data.set_tab(0);
+    data.set_editor(0);
+    data.set_busy(false);
+    data.set_notice("".into());
+    data.set_rules(model(rule_rows.clone()));
+    data.set_profiles(model(
+        snapshot.configuration.profiles.iter().map(profile_row),
+    ));
+    data.set_queue(model(snapshot.queue.iter().map(queue_row)));
+    shots.take("90-auto-downloader-rules.png");
+
+    let [identity, episodes, filters, sources] =
+        rule_fields(&rule, &snapshot.configuration.profiles);
+
+    data.set_editor(1);
+    data.set_editor_title("Edit Glass Harbor".into());
+    data.set_editing_existing(true);
+    data.set_identity(model(identity));
+    data.set_episodes(model(episodes));
+    data.set_filters(model(filters));
+    data.set_sources(model(sources));
+    data.set_providers("North releases (rss:4)".into());
+    shots.take("91-auto-downloader-rule-editor.png");
+
+    let mut release = Release::parse("rss:4", "[North] Glass Harbor - 19 (1080p)");
+
+    release.seeders = Some(42);
+
+    let results = evaluate(
+        &rule,
+        Some(&profile),
+        &[release],
+        EvaluationContext {
+            now,
+            next_episode: Some(7),
+            aired_at: Some(Timestamp::from_unix_millis(now.unix_millis() - 3_600_000)),
+            episode_count: Some(12),
+        },
+    );
+
+    show_simulation(&data, &results);
+    shots.take("92-auto-downloader-simulation.png");
+
+    data.set_editor(0);
+    data.set_tab(1);
+    data.set_simulation_summary("".into());
+    shots.take("93-auto-downloader-profiles.png");
+
+    data.set_editor(2);
+    data.set_editor_title("Edit Preferred 1080p".into());
+    data.set_scoring(model(scoring_fields(&profile)));
+    data.set_conditions(model(condition_fields(&profile.conditions)));
+    data.set_condition_count(3);
+    shots.take("94-auto-downloader-profile-editor.png");
+
+    data.set_editor(0);
+    data.set_tab(2);
+    shots.take("95-auto-downloader-queue.png");
+
+    data.set_tab(3);
+    data.set_settings(model(settings_fields(&snapshot)));
+    data.set_feed_form(model(feed_fields()));
+    data.set_feeds(model([AutoListRow {
+        id: "4".into(),
+        title: "North releases".into(),
+        detail: "rss:4".into(),
+        state: "RSS feed".into(),
+        ..Default::default()
+    }]));
+    shots.take("96-auto-downloader-settings.png");
+
+    data.set_tab(0);
+    data.set_rules(ModelRc::default());
+    data.set_available(false);
+    shots.take("97-auto-downloader-setup.png");
+
+    let mut appearance = akaru_app::settings::ProfileSettings::default();
+
+    appearance.appearance.navigation_position = NavigationPosition::Bottom;
+    appearance.interface.theme.scheme = akaru_app::settings::ThemeScheme::Light;
+    crate::appearance::apply(ui, &appearance, &[]);
+    data.set_notice("".into());
+    data.set_available(true);
+    data.set_rules(model(rule_rows));
+    shots.take("98-auto-downloader-rules-paper.png");
+
+    crate::appearance::apply(ui, &akaru_app::settings::ProfileSettings::default(), &[]);
+
+    let settings = ui.global::<SettingsData>();
+    let (heading, description) = crate::pages::settings::heading(SettingsPanel::AutoDownloader);
+
+    ui.set_page(PageKind::Settings);
+    ui.set_rail_current(Page::Settings(akaru_app::SettingsTab::AutoDownloader).rail_key());
+    settings.set_panel(SettingsPanel::AutoDownloader);
+    settings.set_heading(heading.into());
+    settings.set_description(description.into());
+    settings.set_rows(model(crate::pages::settings::auto_download_rows(
+        &snapshot.settings,
+    )));
+    shots.take("99-auto-downloader-preferences.png");
+}
+
+fn review_link(shots: &Shots) {
+    use akaru_app::{
+        LibraryRoot, LibraryRootId,
+        link::{LinkPreferences, PairQr},
+        settings::ThemeScheme,
+    };
+
+    use crate::{LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkPanel};
+
+    let ui = &shots.ui;
+    let data = ui.global::<LinkData>();
+    let settings = ui.global::<SettingsData>();
+    let video = ui.global::<VideoData>();
+
+    crate::appearance::apply(ui, &akaru_app::ProfileSettings::default(), &[]);
+    ui.set_page(PageKind::Home);
+    ui.set_rail_current(crate::navigation::RAIL_HOME);
+    data.set_enabled(true);
+    data.set_open(true);
+    shots.take("120-link-empty.png");
+
+    data.set_connected(1);
+    data.set_devices(ModelRc::new(VecModel::from(vec![
+        LinkDeviceRow {
+            index: 0,
+            name: "Living room".into(),
+            detail: "Connected · a9c721".into(),
+            online: true,
+            remote: true,
+            approved: true,
+            party: "Orbit Station · Episode 4".into(),
+        },
+        LinkDeviceRow {
+            index: 1,
+            name: "Travel laptop".into(),
+            detail: "Offline · 17f333".into(),
+            ..Default::default()
+        },
+    ])));
+    shots.take("121-link-devices.png");
+
+    let payload =
+        "akaru-link:1:Zml4dHVyZS1hZGRyZXNzLWZvci1hLWRpc3BsYXktb25seS1zYXRyYS1saW5rLWludml0ZQ";
+    let qr = PairQr::encode(payload).unwrap();
+
+    data.set_panel(LinkPanel::Invite);
+    data.set_invite_address(payload.into());
+    data.set_invite_code("41803571".into());
+    data.set_invite_qr(crate::pages::link::qr_image(qr));
+    shots.take("122-link-qr-invite.png");
+
+    data.set_panel(LinkPanel::Join);
+    shots.take("123-link-join-invite.png");
+
+    data.set_panel(LinkPanel::Confirm);
+    data.set_confirm_peer("Living room · a9c721".into());
+    shots.take("124-link-confirm.png");
+
+    data.set_panel(LinkPanel::Overview);
+    data.set_tab(1);
+    data.set_local_library(true);
+    data.set_library("Anime".into());
+    data.set_files(ModelRc::new(VecModel::from(vec![
+        LinkFileRow {
+            index: 0,
+            name: "Orbit Station · Episode 4.mkv".into(),
+            size: "624.1 MB".into(),
+        },
+        LinkFileRow {
+            index: 1,
+            name: "Orbit Station · Episode 5.mkv".into(),
+            size: "598.7 MB".into(),
+        },
+        LinkFileRow {
+            index: 2,
+            name: "Cloud Circuit · Episode 1.mkv".into(),
+            size: "704.2 MB".into(),
+        },
+    ])));
+    shots.take("125-link-shared-library.png");
+
+    data.set_tab(2);
+    data.set_party("Cloud Circuit · Episode 1".into());
+    data.set_hosting(true);
+    shots.take("126-link-watch-parties.png");
+
+    data.set_open(false);
+    data.set_chat_open(true);
+    data.set_participant_label("2 participants".into());
+    data.set_chat(ModelRc::new(VecModel::from(vec![
+        LinkChatRow {
+            sender: "Living room".into(),
+            message: "Ready when you are.".into(),
+        },
+        LinkChatRow {
+            sender: "Travel laptop".into(),
+            message: "Let’s start with the opening this time.".into(),
+        },
+    ])));
+    ui.set_page(PageKind::Player);
+    video.set_series_title("Cloud Circuit".into());
+    video.set_episode_title("Episode 1".into());
+    video.set_time_text("08:36 / 23:40".into());
+    video.set_can_advance(false);
+    video.set_progress(0.36);
+    video.set_buffered(0.52);
+    video.set_still(still(70));
+    shots.take("127-link-watch-party-chat.png");
+
+    data.set_party("".into());
+    data.set_chat_open(false);
+    ui.set_page(PageKind::Settings);
+    ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
+
+    let (heading, description) = crate::pages::settings::heading(SettingsPanel::Link);
+    let id = LibraryRootId::new("anime");
+    let preferences = LinkPreferences {
+        enabled: true,
+        shared_root: Some(id.clone()),
+        companion_remote: true,
+    };
+    let roots = [LibraryRoot::new(id, "/Media/Anime")];
+
+    let rows = crate::pages::settings::link_rows(&preferences, &roots);
+
+    settings.set_panel(SettingsPanel::Link);
+    settings.set_heading(heading.into());
+    settings.set_description(description.into());
+    settings.set_rows(ModelRc::new(VecModel::from(rows)));
+    shots.take("128-link-settings.png");
+
+    let mut appearance = akaru_app::ProfileSettings::default();
+
+    appearance.appearance.navigation_position = NavigationPosition::Bottom;
+    appearance.interface.theme.scheme = ThemeScheme::Light;
+    crate::appearance::apply(ui, &appearance, &[]);
+    data.set_open(true);
+    data.set_panel(LinkPanel::Waiting);
+    shots.take("129-link-waiting-paper.png");
+
+    data.set_open(false);
+    data.set_enabled(false);
+}

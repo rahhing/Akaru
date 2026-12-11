@@ -1,8 +1,8 @@
 {
   "format": 1,
-  "name": "Satra default marketplace",
+  "name": "Akaru default marketplace",
   "generatedAt": "2026-12-10T18:10:17Z",
-  "generator": "satra-market-translate/3.0.0-dev.1",
+  "generator": "akaru-market-translate/3.0.0-dev.1",
   "seanimeCompatVersion": "3.10.5",
   "entries": [
     {

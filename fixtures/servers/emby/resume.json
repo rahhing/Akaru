@@ -4,5 +4,5 @@
   {"method":"GET","path":"/Items","query":{"SortBy":"DatePlayed"},"response":{"Items":[{"Id":"previous","Name":"Previous episode","SeriesId":"series","Type":"Episode","UserData":{"LastPlayedDate":"2020-01-02T00:00:00Z","Played":true}}]}},
   {"method":"GET","path":"/Users/viewer/Items/Latest","response":[]},
   {"method":"POST","path":"/Users/viewer/Items/next/HideFromResume","query":{"Hide":"true"},"status":204},
-  {"method":"POST","path":"/Sessions/Playing/Progress","body":{"ItemId":"next","PlaySessionId":"satra-replay-next","PositionTicks":70000000},"status":204}
+  {"method":"POST","path":"/Sessions/Playing/Progress","body":{"ItemId":"next","PlaySessionId":"akaru-replay-next","PositionTicks":70000000},"status":204}
 ]

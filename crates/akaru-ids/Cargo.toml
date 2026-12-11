@@ -1,0 +1,12 @@
+[package]
+name = "akaru-ids"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+minisign = { version = "0.11.0", default-features = false }
+postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
+serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+thiserror = { version = "2.0.21", default-features = false }

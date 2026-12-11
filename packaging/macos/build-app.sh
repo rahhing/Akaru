@@ -9,8 +9,8 @@ fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 mkdir -p -- "$1"
 output="$(cd -- "$1" && pwd)"
-if [[ -e "$output/Satra.app" ]]; then
-    printf 'The output directory already contains Satra.app. Choose another directory.\n' >&2
+if [[ -e "$output/Akaru.app" ]]; then
+    printf 'The output directory already contains Akaru.app. Choose another directory.\n' >&2
     exit 1
 fi
 if (( $# == 2 )); then
@@ -23,37 +23,37 @@ test -f "$libmpv/libmpv.dylib"
 
 work="$(mktemp -d "$output/.bundle.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-contents="$work/Satra.app/Contents"
-mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources" "$work/Satra.iconset"
-export SATRA_MPV_LIB_DIR="$libmpv"
+contents="$work/Akaru.app/Contents"
+mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources" "$work/Akaru.iconset"
+export AKARU_MPV_LIB_DIR="$libmpv"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
 
 cd -- "$root"
-cargo build --locked -p satra-slint --release
-install -m 755 "$CARGO_TARGET_DIR/release/satra-slint" "$contents/MacOS/satra-slint"
+cargo build --locked -p akaru-slint --release
+install -m 755 "$CARGO_TARGET_DIR/release/akaru-slint" "$contents/MacOS/akaru-slint"
 install -m 644 "$root/packaging/macos/Info.plist" "$contents/Info.plist"
 install -m 644 "$root/LICENSE" "$contents/Resources/LICENSE"
-python3 "$root/packaging/macos/bundle-libraries.py" "$contents/MacOS/satra-slint" "$contents/Frameworks" "$libmpv"
+python3 "$root/packaging/macos/bundle-libraries.py" "$contents/MacOS/akaru-slint" "$contents/Frameworks" "$libmpv"
 
 for size in 16 32 128 256 512; do
-    magick -background none "$root/assets/satra.svg" -resize "${size}x${size}" "$work/Satra.iconset/icon_${size}x${size}.png"
+    magick -background none "$root/assets/akaru.svg" -resize "${size}x${size}" "$work/Akaru.iconset/icon_${size}x${size}.png"
     double=$((size * 2))
-    magick -background none "$root/assets/satra.svg" -resize "${double}x${double}" "$work/Satra.iconset/icon_${size}x${size}@2x.png"
+    magick -background none "$root/assets/akaru.svg" -resize "${double}x${double}" "$work/Akaru.iconset/icon_${size}x${size}@2x.png"
 done
-iconutil -c icns -o "$contents/Resources/Satra.icns" "$work/Satra.iconset"
+iconutil -c icns -o "$contents/Resources/Akaru.icns" "$work/Akaru.iconset"
 
-identity="${SATRA_CODESIGN_IDENTITY:--}"
+identity="${AKARU_CODESIGN_IDENTITY:--}"
 if [[ "$identity" == "-" ]]; then
     for library in "$contents/Frameworks/"*.dylib; do
         codesign --force --sign - "$library"
     done
-    codesign --force --sign - "$work/Satra.app"
+    codesign --force --sign - "$work/Akaru.app"
 else
     for library in "$contents/Frameworks/"*.dylib; do
         codesign --force --timestamp --options runtime --sign "$identity" "$library"
     done
-    codesign --force --timestamp --options runtime --sign "$identity" "$work/Satra.app"
+    codesign --force --timestamp --options runtime --sign "$identity" "$work/Akaru.app"
 fi
-codesign --verify --deep --strict "$work/Satra.app"
-mv -- "$work/Satra.app" "$output/"
+codesign --verify --deep --strict "$work/Akaru.app"
+mv -- "$work/Akaru.app" "$output/"

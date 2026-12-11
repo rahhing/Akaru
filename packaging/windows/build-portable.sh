@@ -16,8 +16,8 @@ test -f "$dll"
 
 work="$(mktemp -d "$output/.portable.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-mkdir "$work/link" "$work/Satra"
-export SATRA_MPV_LIB_DIR="$work/link"
+mkdir "$work/link" "$work/Akaru"
+export AKARU_MPV_LIB_DIR="$work/link"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
 
@@ -48,22 +48,22 @@ case "$target" in
 esac
 
 cd -- "$root"
-cargo build --locked -p satra-slint --release --target "$target"
-cp -- "$CARGO_TARGET_DIR/$target/release/satra-slint.exe" "$work/Satra/"
-cp -- "$mpv/"*.dll "$work/Satra/"
-cp -- "$root/LICENSE" "$work/Satra/"
-cp -- "$root/packaging/windows/Register-Url.ps1" "$work/Satra/"
+cargo build --locked -p akaru-slint --release --target "$target"
+cp -- "$CARGO_TARGET_DIR/$target/release/akaru-slint.exe" "$work/Akaru/"
+cp -- "$mpv/"*.dll "$work/Akaru/"
+cp -- "$root/LICENSE" "$work/Akaru/"
+cp -- "$root/packaging/windows/Register-Url.ps1" "$work/Akaru/"
 if [[ -d "$mpv/licenses" ]]; then
-    cp -R -- "$mpv/licenses" "$work/Satra/"
+    cp -R -- "$mpv/licenses" "$work/Akaru/"
 fi
 for name in LICENSE LICENSE.txt COPYING COPYING.txt; do
     if [[ -f "$mpv/$name" ]]; then
-        cp -- "$mpv/$name" "$work/Satra/libmpv-$name"
+        cp -- "$mpv/$name" "$work/Akaru/libmpv-$name"
     fi
 done
 
 (
     cd -- "$work"
-    zip -qr "$work/Satra-windows.zip" Satra
+    zip -qr "$work/Akaru-windows.zip" Akaru
 )
-mv -f -- "$work/Satra-windows.zip" "$output/Satra-windows.zip"
+mv -f -- "$work/Akaru-windows.zip" "$output/Akaru-windows.zip"

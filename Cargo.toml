@@ -1,46 +1,46 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/satra-anilist",
-    "crates/satra-app",
-    "crates/satra-autodl",
-    "crates/satra-calendar",
-    "crates/satra-core",
-    "crates/satra-debrid",
-    "crates/satra-discord",
-    "crates/satra-downloads",
-    "crates/satra-export",
-    "crates/satra-ext-runtime",
-    "crates/satra-ext-seanime",
-    "crates/satra-ffi",
-    "crates/satra-focus",
-    "crates/satra-html",
-    "crates/satra-ids",
-    "crates/satra-images",
-    "crates/satra-library",
-    "crates/satra-link",
-    "crates/satra-market",
-    "crates/satra-mediabrowser",
-    "crates/satra-metadata",
-    "crates/satra-net",
-    "crates/satra-parse",
-    "crates/satra-player",
-    "crates/satra-plex",
-    "crates/satra-present",
-    "crates/satra-secrets",
-    "crates/satra-seerr",
-    "crates/satra-servers",
-    "crates/satra-slint",
-    "crates/satra-store",
-    "crates/satra-theme",
-    "crates/satra-torrent",
-    "crates/satra-torrent/sha1-wrapper",
-    "crates/satra-trackers",
-    "crates/satra-types",
-    "tools/satra-ext",
-    "tools/satra-i18n",
-    "tools/satra-ids-build",
-    "tools/satra-market-translate",
+    "crates/akaru-anilist",
+    "crates/akaru-app",
+    "crates/akaru-autodl",
+    "crates/akaru-calendar",
+    "crates/akaru-core",
+    "crates/akaru-debrid",
+    "crates/akaru-discord",
+    "crates/akaru-downloads",
+    "crates/akaru-export",
+    "crates/akaru-ext-runtime",
+    "crates/akaru-ext-seanime",
+    "crates/akaru-ffi",
+    "crates/akaru-focus",
+    "crates/akaru-html",
+    "crates/akaru-ids",
+    "crates/akaru-images",
+    "crates/akaru-library",
+    "crates/akaru-link",
+    "crates/akaru-market",
+    "crates/akaru-mediabrowser",
+    "crates/akaru-metadata",
+    "crates/akaru-net",
+    "crates/akaru-parse",
+    "crates/akaru-player",
+    "crates/akaru-plex",
+    "crates/akaru-present",
+    "crates/akaru-secrets",
+    "crates/akaru-seerr",
+    "crates/akaru-servers",
+    "crates/akaru-slint",
+    "crates/akaru-store",
+    "crates/akaru-theme",
+    "crates/akaru-torrent",
+    "crates/akaru-torrent/sha1-wrapper",
+    "crates/akaru-trackers",
+    "crates/akaru-types",
+    "tools/akaru-ext",
+    "tools/akaru-i18n",
+    "tools/akaru-ids-build",
+    "tools/akaru-market-translate"
 ]
 
 [workspace.package]
@@ -50,32 +50,32 @@ publish = false
 version = "3.0.0-dev.1"
 
 [workspace.dependencies]
-satra-app.path = "crates/satra-app"
-satra-autodl.path = "crates/satra-autodl"
-satra-calendar.path = "crates/satra-calendar"
-satra-core.path = "crates/satra-core"
-satra-debrid.path = "crates/satra-debrid"
-satra-discord.path = "crates/satra-discord"
-satra-downloads.path = "crates/satra-downloads"
-satra-ext-runtime.path = "crates/satra-ext-runtime"
-satra-ext-seanime.path = "crates/satra-ext-seanime"
-satra-focus.path = "crates/satra-focus"
-satra-html.path = "crates/satra-html"
-satra-ids.path = "crates/satra-ids"
-satra-images.path = "crates/satra-images"
-satra-library.path = "crates/satra-library"
-satra-link.path = "crates/satra-link"
-satra-market.path = "crates/satra-market"
-satra-metadata.path = "crates/satra-metadata"
-satra-net.path = "crates/satra-net"
-satra-parse.path = "crates/satra-parse"
-satra-player.path = "crates/satra-player"
-satra-secrets.path = "crates/satra-secrets"
-satra-seerr.path = "crates/satra-seerr"
-satra-servers.path = "crates/satra-servers"
-satra-store.path = "crates/satra-store"
-satra-trackers.path = "crates/satra-trackers"
-satra-types.path = "crates/satra-types"
+akaru-app.path = "crates/akaru-app"
+akaru-autodl.path = "crates/akaru-autodl"
+akaru-calendar.path = "crates/akaru-calendar"
+akaru-core.path = "crates/akaru-core"
+akaru-debrid.path = "crates/akaru-debrid"
+akaru-discord.path = "crates/akaru-discord"
+akaru-downloads.path = "crates/akaru-downloads"
+akaru-ext-runtime.path = "crates/akaru-ext-runtime"
+akaru-ext-seanime.path = "crates/akaru-ext-seanime"
+akaru-focus.path = "crates/akaru-focus"
+akaru-html.path = "crates/akaru-html"
+akaru-ids.path = "crates/akaru-ids"
+akaru-images.path = "crates/akaru-images"
+akaru-library.path = "crates/akaru-library"
+akaru-link.path = "crates/akaru-link"
+akaru-market.path = "crates/akaru-market"
+akaru-metadata.path = "crates/akaru-metadata"
+akaru-net.path = "crates/akaru-net"
+akaru-parse.path = "crates/akaru-parse"
+akaru-player.path = "crates/akaru-player"
+akaru-secrets.path = "crates/akaru-secrets"
+akaru-seerr.path = "crates/akaru-seerr"
+akaru-servers.path = "crates/akaru-servers"
+akaru-store.path = "crates/akaru-store"
+akaru-trackers.path = "crates/akaru-trackers"
+akaru-types.path = "crates/akaru-types"
 
 parking_lot = { version = "0.13.0", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -84,7 +84,7 @@ thiserror = "2.0.21"
 tracing = "0.1.44"
 
 [patch.crates-io]
-librqbit-sha1-wrapper.path = "crates/satra-torrent/sha1-wrapper"
+librqbit-sha1-wrapper.path = "crates/akaru-torrent/sha1-wrapper"
 
 [profile.release]
 codegen-units = 1

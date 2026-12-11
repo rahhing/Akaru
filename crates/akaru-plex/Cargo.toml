@@ -1,0 +1,22 @@
+[package]
+name = "akaru-plex"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+akaru-servers.workspace = true
+akaru-types.workspace = true
+async-trait = { version = "0.1.92", default-features = false }
+serde_json = { workspace = true, default-features = false, features = ["std"] }
+roxmltree = { version = "0.21.2", default-features = false, features = ["std"] }
+uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
+url = { version = "2.5.9", default-features = false }
+
+tokio = { version = "1.54.1", default-features = false, features = ["sync", "time"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt-multi-thread"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

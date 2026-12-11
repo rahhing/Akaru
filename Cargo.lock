@@ -191,6 +191,687 @@ dependencies = [
 ]
 
 [[package]]
+name = "akaru-anilist"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-net",
+ "akaru-secrets",
+ "akaru-store",
+ "akaru-types",
+ "base64 0.23.1",
+ "cynic",
+ "getrandom 0.4.4",
+ "governor",
+ "httpdate",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "akaru-app"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-anilist",
+ "akaru-autodl",
+ "akaru-calendar",
+ "akaru-core",
+ "akaru-debrid",
+ "akaru-downloads",
+ "akaru-ext-seanime",
+ "akaru-ids",
+ "akaru-images",
+ "akaru-library",
+ "akaru-link",
+ "akaru-market",
+ "akaru-mediabrowser",
+ "akaru-metadata",
+ "akaru-net",
+ "akaru-parse",
+ "akaru-plex",
+ "akaru-secrets",
+ "akaru-seerr",
+ "akaru-servers",
+ "akaru-store",
+ "akaru-torrent",
+ "akaru-trackers",
+ "akaru-types",
+ "axum",
+ "eyeball-im",
+ "futures-util",
+ "minisign",
+ "parking_lot 0.13.0",
+ "percent-encoding",
+ "postcard",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tungstenite",
+ "url",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "akaru-autodl"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-ext-seanime",
+ "akaru-net",
+ "akaru-parse",
+ "akaru-store",
+ "akaru-types",
+ "axum",
+ "base64 0.23.1",
+ "feed-rs",
+ "quick-xml 0.42.0",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "zeroize",
+]
+
+[[package]]
+name = "akaru-calendar"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-anilist",
+ "akaru-net",
+ "akaru-store",
+ "akaru-types",
+ "axum",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+]
+
+[[package]]
+name = "akaru-core"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-export",
+ "akaru-secrets",
+ "akaru-store",
+ "akaru-types",
+ "argon2",
+ "dirs",
+ "os_info",
+ "parking_lot 0.13.0",
+ "percent-encoding",
+ "postcard",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "akaru-debrid"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-net",
+ "akaru-parse",
+ "akaru-secrets",
+ "akaru-types",
+ "async-trait",
+ "fastrand",
+ "httpdate",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "akaru-discord"
+version = "3.0.0-dev.1"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "akaru-downloads"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-core",
+ "akaru-export",
+ "akaru-net",
+ "akaru-store",
+ "akaru-torrent",
+ "akaru-types",
+ "axum",
+ "bytes",
+ "fs4",
+ "futures-util",
+ "md-5",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "akaru-export"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-store",
+ "md-5",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "akaru-ext"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-ext-runtime",
+ "akaru-ext-seanime",
+ "akaru-net",
+ "clap",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "akaru-ext-runtime"
+version = "3.0.0-dev.1"
+dependencies = [
+ "aes",
+ "akaru-html",
+ "akaru-net",
+ "base64 0.23.1",
+ "boa_engine",
+ "boa_gc",
+ "bytes",
+ "cbc",
+ "futures-lite",
+ "getrandom 0.4.4",
+ "hex",
+ "md-5",
+ "parking_lot 0.13.0",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "akaru-ext-seanime"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-ext-runtime",
+ "akaru-net",
+ "akaru-parse",
+ "base64 0.23.1",
+ "hex",
+ "oxc",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "akaru-ffi"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-app",
+ "camino",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uniffi",
+ "uniffi_bindgen",
+]
+
+[[package]]
+name = "akaru-focus"
+version = "3.0.0-dev.1"
+
+[[package]]
+name = "akaru-html"
+version = "3.0.0-dev.1"
+dependencies = [
+ "html5ever",
+ "regex",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "akaru-i18n"
+version = "3.0.0-dev.1"
+dependencies = [
+ "gettext",
+ "rspolib",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "akaru-ids"
+version = "3.0.0-dev.1"
+dependencies = [
+ "minisign",
+ "postcard",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "akaru-ids-build"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-ids",
+ "minisign",
+ "reqwest",
+ "roxmltree",
+ "rustls-rustcrypto",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "akaru-images"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-net",
+ "blake3",
+ "image",
+ "parking_lot 0.13.0",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "akaru-library"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-ids",
+ "akaru-parse",
+ "akaru-store",
+ "akaru-types",
+ "blake3",
+ "globset",
+ "ignore",
+ "notify",
+ "notify-debouncer-full",
+ "parking_lot 0.13.0",
+ "postcard",
+ "quick-xml 0.42.0",
+ "regex",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "akaru-link"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-secrets",
+ "base64 0.23.1",
+ "getrandom 0.4.4",
+ "hmac",
+ "iroh",
+ "parking_lot 0.13.0",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "sha2",
+ "spake2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "akaru-market"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-ext-seanime",
+ "minisign-verify",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "akaru-market-translate"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-ext-runtime",
+ "akaru-ext-seanime",
+ "akaru-market",
+ "akaru-net",
+ "clap",
+ "hex",
+ "humantime",
+ "minisign",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "akaru-mediabrowser"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-servers",
+ "akaru-types",
+ "async-trait",
+ "futures-util",
+ "rcgen",
+ "rustls",
+ "serde_json",
+ "time",
+ "tokio",
+ "tungstenite",
+ "url",
+]
+
+[[package]]
+name = "akaru-metadata"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-ids",
+ "akaru-net",
+ "akaru-store",
+ "akaru-types",
+ "futures-util",
+ "scraper",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "akaru-net"
+version = "3.0.0-dev.1"
+dependencies = [
+ "bytes",
+ "fastrand",
+ "futures-util",
+ "governor",
+ "reqwest",
+ "rustls",
+ "rustls-native-certs",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "akaru-parse"
+version = "3.0.0-dev.1"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "akaru-player"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-core",
+ "arc-swap",
+ "image",
+ "khronos-egl",
+ "libmpv2-sys",
+ "parking_lot 0.13.0",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "akaru-plex"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-servers",
+ "akaru-types",
+ "async-trait",
+ "futures-util",
+ "roxmltree",
+ "serde_json",
+ "tokio",
+ "tungstenite",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "akaru-present"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-player",
+ "glow",
+ "khronos-egl",
+ "parking_lot 0.13.0",
+ "raw-window-handle",
+ "slint",
+ "thiserror 2.0.21",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-egl",
+ "wayland-protocols",
+]
+
+[[package]]
+name = "akaru-secrets"
+version = "3.0.0-dev.1"
+dependencies = [
+ "keyring",
+ "parking_lot 0.13.0",
+ "serde",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "akaru-seerr"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-net",
+ "axum",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "akaru-servers"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-net",
+ "akaru-secrets",
+ "akaru-types",
+ "async-trait",
+ "futures-util",
+ "parking_lot 0.13.0",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "akaru-slint"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-app",
+ "akaru-discord",
+ "akaru-focus",
+ "akaru-net",
+ "akaru-player",
+ "akaru-present",
+ "akaru-theme",
+ "ashpd",
+ "axum",
+ "block2 0.6.2",
+ "futures-util",
+ "image",
+ "jiff 1.1.1",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-media-player",
+ "parking_lot 0.13.0",
+ "reqwest",
+ "rfd",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tungstenite",
+ "url",
+ "uuid",
+ "windows 0.101.0",
+ "zbus 6.6.0",
+ "zeroize",
+]
+
+[[package]]
+name = "akaru-store"
+version = "3.0.0-dev.1"
+dependencies = [
+ "postcard",
+ "redb",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "akaru-theme"
+version = "3.0.0-dev.1"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "akaru-torrent"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-player",
+ "anyhow",
+ "librqbit",
+ "librqbit-core",
+ "parking_lot 0.13.0",
+ "reqwest",
+ "rustls-rustcrypto",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "akaru-trackers"
+version = "3.0.0-dev.1"
+dependencies = [
+ "akaru-net",
+ "akaru-secrets",
+ "akaru-store",
+ "akaru-types",
+ "futures-util",
+ "getrandom 0.4.4",
+ "httpdate",
+ "indexmap 2.14.2",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "akaru-types"
+version = "3.0.0-dev.1"
+dependencies = [
+ "language-tags",
+ "postcard",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "aliasable"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8513,687 +9194,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "satra-anilist"
-version = "3.0.0-dev.1"
-dependencies = [
- "base64 0.23.1",
- "cynic",
- "getrandom 0.4.4",
- "governor",
- "httpdate",
- "parking_lot 0.13.0",
- "satra-net",
- "satra-secrets",
- "satra-store",
- "satra-types",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "satra-app"
-version = "3.0.0-dev.1"
-dependencies = [
- "axum",
- "eyeball-im",
- "futures-util",
- "minisign",
- "parking_lot 0.13.0",
- "percent-encoding",
- "postcard",
- "satra-anilist",
- "satra-autodl",
- "satra-calendar",
- "satra-core",
- "satra-debrid",
- "satra-downloads",
- "satra-ext-seanime",
- "satra-ids",
- "satra-images",
- "satra-library",
- "satra-link",
- "satra-market",
- "satra-mediabrowser",
- "satra-metadata",
- "satra-net",
- "satra-parse",
- "satra-plex",
- "satra-secrets",
- "satra-seerr",
- "satra-servers",
- "satra-store",
- "satra-torrent",
- "satra-trackers",
- "satra-types",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tungstenite",
- "url",
- "uuid",
- "zeroize",
-]
-
-[[package]]
-name = "satra-autodl"
-version = "3.0.0-dev.1"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "feed-rs",
- "quick-xml 0.42.0",
- "satra-ext-seanime",
- "satra-net",
- "satra-parse",
- "satra-store",
- "satra-types",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "url",
- "zeroize",
-]
-
-[[package]]
-name = "satra-calendar"
-version = "3.0.0-dev.1"
-dependencies = [
- "axum",
- "parking_lot 0.13.0",
- "satra-anilist",
- "satra-net",
- "satra-store",
- "satra-types",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "time",
- "tokio",
-]
-
-[[package]]
-name = "satra-core"
-version = "3.0.0-dev.1"
-dependencies = [
- "argon2",
- "dirs",
- "os_info",
- "parking_lot 0.13.0",
- "percent-encoding",
- "postcard",
- "regex",
- "satra-export",
- "satra-secrets",
- "satra-store",
- "satra-types",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "url",
- "uuid",
- "zeroize",
-]
-
-[[package]]
-name = "satra-debrid"
-version = "3.0.0-dev.1"
-dependencies = [
- "async-trait",
- "fastrand",
- "httpdate",
- "parking_lot 0.13.0",
- "satra-net",
- "satra-parse",
- "satra-secrets",
- "satra-types",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "satra-discord"
-version = "3.0.0-dev.1"
-dependencies = [
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "satra-downloads"
-version = "3.0.0-dev.1"
-dependencies = [
- "axum",
- "bytes",
- "fs4",
- "futures-util",
- "md-5",
- "parking_lot 0.13.0",
- "satra-core",
- "satra-export",
- "satra-net",
- "satra-store",
- "satra-torrent",
- "satra-types",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "satra-export"
-version = "3.0.0-dev.1"
-dependencies = [
- "md-5",
- "satra-store",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "url",
-]
-
-[[package]]
-name = "satra-ext"
-version = "3.0.0-dev.1"
-dependencies = [
- "clap",
- "satra-ext-runtime",
- "satra-ext-seanime",
- "satra-net",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "satra-ext-runtime"
-version = "3.0.0-dev.1"
-dependencies = [
- "aes",
- "base64 0.23.1",
- "boa_engine",
- "boa_gc",
- "bytes",
- "cbc",
- "futures-lite",
- "getrandom 0.4.4",
- "hex",
- "md-5",
- "parking_lot 0.13.0",
- "satra-html",
- "satra-net",
- "serde_json",
- "sha1",
- "sha2",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "satra-ext-seanime"
-version = "3.0.0-dev.1"
-dependencies = [
- "base64 0.23.1",
- "hex",
- "oxc",
- "regex",
- "satra-ext-runtime",
- "satra-net",
- "satra-parse",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "satra-ffi"
-version = "3.0.0-dev.1"
-dependencies = [
- "camino",
- "satra-app",
- "tempfile",
- "thiserror 2.0.21",
- "uniffi",
- "uniffi_bindgen",
-]
-
-[[package]]
-name = "satra-focus"
-version = "3.0.0-dev.1"
-
-[[package]]
-name = "satra-html"
-version = "3.0.0-dev.1"
-dependencies = [
- "html5ever",
- "regex",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "satra-i18n"
-version = "3.0.0-dev.1"
-dependencies = [
- "gettext",
- "rspolib",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "satra-ids"
-version = "3.0.0-dev.1"
-dependencies = [
- "minisign",
- "postcard",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "satra-ids-build"
-version = "3.0.0-dev.1"
-dependencies = [
- "minisign",
- "reqwest",
- "roxmltree",
- "rustls-rustcrypto",
- "satra-ids",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "satra-images"
-version = "3.0.0-dev.1"
-dependencies = [
- "blake3",
- "image",
- "parking_lot 0.13.0",
- "satra-net",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "satra-library"
-version = "3.0.0-dev.1"
-dependencies = [
- "blake3",
- "globset",
- "ignore",
- "notify",
- "notify-debouncer-full",
- "parking_lot 0.13.0",
- "postcard",
- "quick-xml 0.42.0",
- "regex",
- "satra-ids",
- "satra-parse",
- "satra-store",
- "satra-types",
- "serde",
- "tempfile",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "satra-link"
-version = "3.0.0-dev.1"
-dependencies = [
- "base64 0.23.1",
- "getrandom 0.4.4",
- "hmac",
- "iroh",
- "parking_lot 0.13.0",
- "qrcode",
- "satra-secrets",
- "serde",
- "serde_json",
- "sha2",
- "spake2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "zeroize",
-]
-
-[[package]]
-name = "satra-market"
-version = "3.0.0-dev.1"
-dependencies = [
- "minisign-verify",
- "satra-ext-seanime",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "satra-market-translate"
-version = "3.0.0-dev.1"
-dependencies = [
- "clap",
- "hex",
- "humantime",
- "minisign",
- "satra-ext-runtime",
- "satra-ext-seanime",
- "satra-market",
- "satra-net",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "tokio",
- "toml",
-]
-
-[[package]]
-name = "satra-mediabrowser"
-version = "3.0.0-dev.1"
-dependencies = [
- "async-trait",
- "futures-util",
- "rcgen",
- "rustls",
- "satra-servers",
- "satra-types",
- "serde_json",
- "time",
- "tokio",
- "tungstenite",
- "url",
-]
-
-[[package]]
-name = "satra-metadata"
-version = "3.0.0-dev.1"
-dependencies = [
- "futures-util",
- "satra-ids",
- "satra-net",
- "satra-store",
- "satra-types",
- "scraper",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "satra-net"
-version = "3.0.0-dev.1"
-dependencies = [
- "bytes",
- "fastrand",
- "futures-util",
- "governor",
- "reqwest",
- "rustls",
- "rustls-native-certs",
- "thiserror 2.0.21",
- "tokio",
- "tokio-tungstenite",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "satra-parse"
-version = "3.0.0-dev.1"
-dependencies = [
- "regex",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "unicode-normalization",
-]
-
-[[package]]
-name = "satra-player"
-version = "3.0.0-dev.1"
-dependencies = [
- "arc-swap",
- "image",
- "khronos-egl",
- "libmpv2-sys",
- "parking_lot 0.13.0",
- "satra-core",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "satra-plex"
-version = "3.0.0-dev.1"
-dependencies = [
- "async-trait",
- "futures-util",
- "roxmltree",
- "satra-servers",
- "satra-types",
- "serde_json",
- "tokio",
- "tungstenite",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "satra-present"
-version = "3.0.0-dev.1"
-dependencies = [
- "glow",
- "khronos-egl",
- "parking_lot 0.13.0",
- "raw-window-handle",
- "satra-player",
- "slint",
- "thiserror 2.0.21",
- "wayland-backend",
- "wayland-client",
- "wayland-egl",
- "wayland-protocols",
-]
-
-[[package]]
-name = "satra-secrets"
-version = "3.0.0-dev.1"
-dependencies = [
- "keyring",
- "parking_lot 0.13.0",
- "serde",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
-name = "satra-seerr"
-version = "3.0.0-dev.1"
-dependencies = [
- "axum",
- "futures-util",
- "satra-net",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "satra-servers"
-version = "3.0.0-dev.1"
-dependencies = [
- "async-trait",
- "futures-util",
- "parking_lot 0.13.0",
- "satra-net",
- "satra-secrets",
- "satra-types",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "satra-slint"
-version = "3.0.0-dev.1"
-dependencies = [
- "ashpd",
- "axum",
- "block2 0.6.2",
- "futures-util",
- "image",
- "jiff 1.1.1",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "objc2-media-player",
- "parking_lot 0.13.0",
- "reqwest",
- "rfd",
- "satra-app",
- "satra-discord",
- "satra-focus",
- "satra-net",
- "satra-player",
- "satra-present",
- "satra-theme",
- "serde",
- "serde_json",
- "slint",
- "slint-build",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tungstenite",
- "url",
- "uuid",
- "windows 0.101.0",
- "zbus 6.6.0",
- "zeroize",
-]
-
-[[package]]
-name = "satra-store"
-version = "3.0.0-dev.1"
-dependencies = [
- "postcard",
- "redb",
- "serde",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "satra-theme"
-version = "3.0.0-dev.1"
-dependencies = [
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "satra-torrent"
-version = "3.0.0-dev.1"
-dependencies = [
- "anyhow",
- "librqbit",
- "librqbit-core",
- "parking_lot 0.13.0",
- "reqwest",
- "rustls-rustcrypto",
- "satra-player",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
-name = "satra-trackers"
-version = "3.0.0-dev.1"
-dependencies = [
- "futures-util",
- "getrandom 0.4.4",
- "httpdate",
- "indexmap 2.14.2",
- "parking_lot 0.13.0",
- "satra-net",
- "satra-secrets",
- "satra-store",
- "satra-types",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "satra-types"
-version = "3.0.0-dev.1"
-dependencies = [
- "language-tags",
- "postcard",
- "serde",
- "thiserror 2.0.21",
 ]
 
 [[package]]

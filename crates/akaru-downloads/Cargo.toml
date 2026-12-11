@@ -1,0 +1,40 @@
+[package]
+name = "akaru-downloads"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+bytes = { version = "1.12.2", default-features = false, features = ["std"] }
+fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+md-5 = { version = "0.11.0", default-features = false }
+parking_lot.workspace = true
+akaru-core.workspace = true
+akaru-torrent.path = "../akaru-torrent"
+akaru-net.workspace = true
+akaru-store.workspace = true
+akaru-types.workspace = true
+serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+sha2 = { version = "0.11.3", default-features = false }
+thiserror.workspace = true
+tokio = {
+    version = "1.54.1",
+    default-features = false,
+    features = ["fs", "io-util", "macros", "rt", "sync", "time"]
+}
+tokio-util = { version = "0.7.20", default-features = false, features = ["rt"] }
+tracing.workspace = true
+url = { version = "2.5.9", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+akaru-export.path = "../akaru-export"
+tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
+tokio = {
+    version = "1.54.1",
+    default-features = false,
+    features = ["macros", "net", "rt-multi-thread", "test-util"]
+}

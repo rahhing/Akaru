@@ -1,0 +1,750 @@
+import { Theme } from "generated/theme.slint";
+import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Frost } from "state.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { Icon } from "components/basics.slint";
+import { TextField } from "components/field.slint";
+import { Modal } from "components/overlay.slint";
+
+export struct ProfileCard {
+    key: int,
+    name: string,
+    initial: string,
+    avatar: image,
+    has-avatar: bool,
+    locked: bool,
+    current: bool,
+    hue: int,
+}
+
+export global ProfilesData {
+    in-out property <[ProfileCard]> profiles;
+    in-out property <ProfileCard> current;
+    in-out property <bool> menu-open;
+    in-out property <bool> editor-open;
+    in-out property <string> editor-name;
+    in-out property <string> editor-pin;
+    in-out property <bool> confirm-delete;
+    in-out property <bool> can-delete;
+    in-out property <string> notice;
+    in-out property <bool> busy;
+    in-out property <int> unlocking: -1;
+    in-out property <string> unlocking-name;
+    in-out property <string> pin;
+    callback switch-to(int);
+    callback unlock(int, string);
+    callback add-profile();
+    callback edit-profile();
+    callback manage();
+    callback save-name(string);
+    callback choose-picture();
+    callback remove-picture();
+    callback save-pin(string);
+    callback remove-pin();
+    callback delete-profile();
+    callback close-editor();
+}
+
+global AvatarLook {
+    public pure function fill(hue: int) -> brush {
+        if Math.mod(hue, 6) == 1 {
+            return @linear-gradient(135deg, #f472b6 0%, #9d174d 100%);
+        }
+        if Math.mod(hue, 6) == 2 {
+            return @linear-gradient(135deg, #34d399 0%, #047857 100%);
+        }
+        if Math.mod(hue, 6) == 3 {
+            return @linear-gradient(135deg, #fbbf24 0%, #b45309 100%);
+        }
+        if Math.mod(hue, 6) == 4 {
+            return @linear-gradient(135deg, #38bdf8 0%, #1d4ed8 100%);
+        }
+        if Math.mod(hue, 6) == 5 {
+            return @linear-gradient(135deg, #fb7185 0%, #be123c 100%);
+        }
+        return @linear-gradient(135deg, Theme.brand-400 0%, Theme.brand-700 100%);
+    }
+}
+
+export component Avatar inherits Rectangle {
+    in property <ProfileCard> profile;
+    in property <length> size: 32px;
+
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    clip: true;
+    background: root.profile.has-avatar ? Theme.gray-800 : AvatarLook.fill(root.profile.hue);
+
+    if !root.profile.has-avatar: Text {
+        text: root.profile.initial;
+        color: Theme.ink;
+        font-size: root.size * 0.42;
+        font-weight: Tokens.weight-semibold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.profile.has-avatar: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.profile.avatar;
+        image-fit: cover;
+    }
+}
+
+component Glass inherits Rectangle {
+    property <int> opened-at;
+    property <bool> frosted: Frost.generation != root.opened-at;
+
+    clip: true;
+    visible: !Frost.capturing;
+
+    init => {
+        self.opened-at = Frost.generation;
+        Frost.capture();
+    }
+
+    if root.frosted: Image {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: Frost.width;
+        height: Frost.height;
+        source: Frost.backdrop;
+        image-fit: fill;
+    }
+
+    Rectangle {
+        background: root.frosted ? Theme.paper.with-alpha(0.6) : Theme.paper;
+    }
+
+    @children
+}
+
+component MenuEntry inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    callback clicked();
+
+    height: 40px;
+    border-radius: Tokens.radius;
+    background: touch.has-hover ? Theme.subtle-highlight : transparent;
+
+    animate background { duration: Tokens.fade-fast; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+
+        if root.has-icon: Icon {
+            source: root.icon;
+            size: 16px;
+            tint: Theme.muted-highlight;
+            y: (parent.height - self.height) / 2;
+        }
+
+        @children
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component ProfileMenu inherits Rectangle {
+    in property <length> anchor-x;
+    in property <length> anchor-bottom;
+    in property <length> anchor-top;
+    in property <bool> below;
+
+    TouchArea {
+        clicked => {
+            ProfilesData.menu-open = false;
+        }
+    }
+
+    Glass {
+        x: root.anchor-x;
+        y: root.below ? root.anchor-top : root.anchor-bottom - self.height;
+        width: 272px;
+        height: list.preferred-height;
+        border-radius: Tokens.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Overlay.dark.with-alpha(0.4);
+
+        TouchArea { }
+
+        list := VerticalLayout {
+            padding: 8px;
+            spacing: 2px;
+
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 12px;
+
+                Avatar {
+                    profile: ProfilesData.current;
+                    size: 44px;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+
+                    Text {
+                        text: ProfilesData.current.name;
+                        color: Theme.ink;
+                        font-size: Tokens.text-base;
+                        font-weight: Tokens.weight-semibold;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: ProfilesData.current.locked ? "Locked with a PIN" : "Signed in";
+                        color: Theme.muted;
+                        font-size: Tokens.text-xs;
+                    }
+                }
+            }
+
+            MenuEntry {
+                text: "Edit profile";
+                icon: @image-url("assets/icons/pencil.svg");
+                clicked => {
+                    ProfilesData.menu-open = false;
+                    ProfilesData.edit-profile();
+                }
+            }
+
+            Rectangle {
+                height: 9px;
+
+                Rectangle {
+                    y: 4px;
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+
+            for profile in ProfilesData.profiles: MenuEntry {
+                visible: !profile.current;
+                height: profile.current ? 0 : 44px;
+                text: profile.name;
+                has-icon: false;
+                clicked => {
+                    ProfilesData.menu-open = false;
+                    ProfilesData.switch-to(profile.key);
+                }
+
+                Avatar {
+                    profile: profile;
+                    size: 26px;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+
+            MenuEntry {
+                text: "Add profile";
+                icon: @image-url("assets/icons/plus.svg");
+                clicked => {
+                    ProfilesData.menu-open = false;
+                    ProfilesData.add-profile();
+                }
+            }
+
+            MenuEntry {
+                text: "Switch profile";
+                icon: @image-url("assets/icons/switch.svg");
+                clicked => {
+                    ProfilesData.menu-open = false;
+                    ProfilesData.manage();
+                }
+            }
+        }
+    }
+}
+
+export component ProfileEditor inherits Modal {
+    title: "Edit profile";
+    panel-width: 480px;
+    close => {
+        ProfilesData.close-editor();
+    }
+
+    HorizontalLayout {
+        spacing: 20px;
+
+        Rectangle {
+            width: 96px;
+            height: 96px;
+
+            Avatar {
+                profile: ProfilesData.current;
+                size: 96px;
+            }
+
+            Rectangle {
+                x: parent.width - self.width + 2px;
+                y: parent.height - self.height + 2px;
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: camera.has-hover ? Theme.gray-200 : Theme.ink;
+                border-width: 3px;
+                border-color: Theme.paper;
+
+                Icon {
+                    source: @image-url("assets/icons/camera.svg");
+                    size: 14px;
+                    tint: Theme.background;
+                }
+
+                camera := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        ProfilesData.choose-picture();
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+
+            Text {
+                text: "Profile picture";
+                color: Theme.ink;
+                font-size: Tokens.text-sm;
+                font-weight: Tokens.weight-semibold;
+            }
+
+            Text {
+                text: "PNG, JPEG or WebP. Akaru crops it to a circle.";
+                color: Theme.muted;
+                font-size: Tokens.text-xs;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                Button {
+                    text: "Choose picture";
+                    size: Tokens.button-sm;
+                    enabled: !ProfilesData.busy;
+                    clicked => {
+                        ProfilesData.choose-picture();
+                    }
+                }
+
+                if ProfilesData.current.has-avatar: Button {
+                    text: "Remove";
+                    size: Tokens.button-sm;
+                    intent: ButtonIntent.gray-outline;
+                    enabled: !ProfilesData.busy;
+                    clicked => {
+                        ProfilesData.remove-picture();
+                    }
+                }
+            }
+        }
+    }
+
+    TextField {
+        label: "Name";
+        placeholder: "Your name";
+        text <=> ProfilesData.editor-name;
+        accepted => {
+            ProfilesData.save-name(ProfilesData.editor-name);
+        }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+
+        Text {
+            text: "PIN lock";
+            color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        Text {
+            text: ProfilesData.current.locked ? "Akaru asks for this profile's PIN before opening it." : "Ask for a four-digit PIN before anyone opens this profile.";
+            color: Theme.muted;
+            font-size: Tokens.text-xs;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            TextField {
+                horizontal-stretch: 1;
+                placeholder: ProfilesData.current.locked ? "New PIN" : "Four digits";
+                password: true;
+                text <=> ProfilesData.editor-pin;
+                accepted => {
+                    ProfilesData.save-pin(ProfilesData.editor-pin);
+                }
+            }
+
+            VerticalLayout {
+                alignment: end;
+
+                Button {
+                    text: ProfilesData.current.locked ? "Change" : "Set PIN";
+                    size: Tokens.button-lg;
+                    enabled: !ProfilesData.busy && ProfilesData.editor-pin != "";
+                    clicked => {
+                        ProfilesData.save-pin(ProfilesData.editor-pin);
+                    }
+                }
+            }
+
+            if ProfilesData.current.locked: VerticalLayout {
+                alignment: end;
+
+                Button {
+                    text: "Remove";
+                    size: Tokens.button-lg;
+                    intent: ButtonIntent.gray-outline;
+                    enabled: !ProfilesData.busy;
+                    clicked => {
+                        ProfilesData.remove-pin();
+                    }
+                }
+            }
+        }
+    }
+
+    if ProfilesData.notice != "": Text {
+        text: ProfilesData.notice;
+        color: Theme.brand-text;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.border;
+    }
+
+    if ProfilesData.can-delete && !ProfilesData.confirm-delete: HorizontalLayout {
+        alignment: space-between;
+
+        Button {
+            text: "Delete profile";
+            has-icon: true;
+            icon: @image-url("assets/icons/trash.svg");
+            intent: ButtonIntent.gray-outline;
+            enabled: !ProfilesData.busy;
+            clicked => {
+                ProfilesData.confirm-delete = true;
+            }
+        }
+
+        Button {
+            text: "Done";
+            intent: ButtonIntent.white;
+            enabled: !ProfilesData.busy;
+            clicked => {
+                ProfilesData.save-name(ProfilesData.editor-name);
+                ProfilesData.close-editor();
+            }
+        }
+    }
+
+    if !ProfilesData.can-delete: HorizontalLayout {
+        alignment: end;
+
+        Button {
+            text: "Done";
+            intent: ButtonIntent.white;
+            enabled: !ProfilesData.busy;
+            clicked => {
+                ProfilesData.save-name(ProfilesData.editor-name);
+                ProfilesData.close-editor();
+            }
+        }
+    }
+
+    if ProfilesData.confirm-delete: Rectangle {
+        height: confirm.preferred-height;
+        border-radius: Tokens.radius-lg;
+        background: Hues.red-900.with-alpha(0.6);
+        border-width: 1px;
+        border-color: Hues.red-700;
+
+        confirm := VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: "Delete " + ProfilesData.current.name + "?";
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+            }
+
+            Text {
+                text: "This signs the profile out of its media servers and trackers on this device and removes its picture, settings and watch history. Your accounts themselves are not touched.";
+                color: Hues.red-100;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                Button {
+                    text: "Keep it";
+                    intent: ButtonIntent.gray-subtle;
+                    clicked => {
+                        ProfilesData.confirm-delete = false;
+                    }
+                }
+
+                Button {
+                    text: ProfilesData.busy ? "Deleting…" : "Delete profile";
+                    intent: ButtonIntent.danger;
+                    enabled: !ProfilesData.busy;
+                    clicked => {
+                        ProfilesData.delete-profile();
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ProfileTile inherits VerticalLayout {
+    in property <ProfileCard> profile;
+    in property <bool> selected;
+    in property <bool> dimmed;
+    callback clicked();
+
+    spacing: 14px;
+    alignment: start;
+    opacity: root.dimmed && !touch.has-hover ? 0.4 : 1;
+
+    animate opacity { duration: Tokens.fade-fast; }
+
+    Rectangle {
+        width: 132px;
+        height: 132px;
+
+        Rectangle {
+            x: -5px;
+            y: -5px;
+            width: parent.width + 10px;
+            height: parent.height + 10px;
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: root.selected ? Theme.brand-400 : Theme.ink;
+            opacity: touch.has-hover || root.selected ? 1 : 0;
+
+            animate opacity, border-color { duration: Tokens.fade-fast; }
+        }
+
+        Avatar {
+            profile: root.profile;
+            size: 132px;
+        }
+
+        if root.profile.locked: Rectangle {
+            x: parent.width - self.width;
+            y: parent.height - self.height;
+            width: 34px;
+            height: 34px;
+            border-radius: 17px;
+            background: Theme.gray-900;
+            border-width: 3px;
+            border-color: Theme.background;
+
+            Icon {
+                source: @image-url("assets/icons/lock.svg");
+                size: 14px;
+                tint: Theme.foreground;
+            }
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+
+    Text {
+        width: 132px;
+        text: root.profile.name;
+        color: touch.has-hover ? Theme.ink : Theme.muted-highlight;
+        font-size: Tokens.text-base;
+        font-weight: Tokens.weight-medium;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component ProfilePickerPage inherits Rectangle {
+    background: @radial-gradient(circle, Theme.brand-900.with-alpha(0.4) 0%, Theme.background 70%);
+
+    TouchArea { }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 40px;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Image {
+                width: 56px;
+                height: 56px;
+                source: @image-url("../../../assets/akaru.svg");
+                image-fit: contain;
+            }
+        }
+
+        Text {
+            text: "Who's watching?";
+            color: Theme.ink;
+            font-size: Tokens.text-4xl;
+            font-weight: Tokens.weight-bold;
+            horizontal-alignment: center;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: 36px;
+
+            for profile in ProfilesData.profiles: ProfileTile {
+                profile: profile;
+                selected: ProfilesData.unlocking == profile.key;
+                dimmed: ProfilesData.unlocking >= 0 && ProfilesData.unlocking != profile.key;
+                clicked => {
+                    ProfilesData.notice = "";
+                    ProfilesData.pin = "";
+                    if profile.locked {
+                        ProfilesData.unlocking = profile.key;
+                        ProfilesData.unlocking-name = profile.name;
+                    } else {
+                        ProfilesData.unlocking = -1;
+                        ProfilesData.switch-to(profile.key);
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 14px;
+                alignment: start;
+
+                Rectangle {
+                    width: 132px;
+                    height: 132px;
+                    border-radius: 66px;
+                    background: add.has-hover ? Theme.subtle-highlight : Theme.subtle;
+                    border-width: 2px;
+                    border-color: add.has-hover ? Theme.muted-highlight : Theme.border;
+
+                    animate background, border-color { duration: Tokens.fade-fast; }
+
+                    Icon {
+                        source: @image-url("assets/icons/plus.svg");
+                        size: 40px;
+                        tint: add.has-hover ? Theme.ink : Theme.muted-highlight;
+                    }
+
+                    add := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            ProfilesData.unlocking = -1;
+                            ProfilesData.add-profile();
+                        }
+                    }
+                }
+
+                Text {
+                    width: 132px;
+                    text: "Add profile";
+                    color: add.has-hover ? Theme.ink : Theme.muted;
+                    font-size: Tokens.text-base;
+                    font-weight: Tokens.weight-medium;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            height: 112px;
+
+            if ProfilesData.unlocking >= 0: VerticalLayout {
+                width: 320px;
+                spacing: 12px;
+
+                Text {
+                    text: "Enter the PIN for " + ProfilesData.unlocking-name;
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    TextField {
+                        horizontal-stretch: 1;
+                        placeholder: "Enter the PIN";
+                        password: true;
+                        focused: true;
+                        text <=> ProfilesData.pin;
+                        accepted => {
+                            ProfilesData.unlock(ProfilesData.unlocking, ProfilesData.pin);
+                        }
+                    }
+
+                    Button {
+                        text: ProfilesData.busy ? "Opening…" : "Open";
+                        size: Tokens.button-lg;
+                        intent: ButtonIntent.white;
+                        enabled: !ProfilesData.busy && ProfilesData.pin != "";
+                        clicked => {
+                            ProfilesData.unlock(ProfilesData.unlocking, ProfilesData.pin);
+                        }
+                    }
+                }
+
+                Text {
+                    text: ProfilesData.notice;
+                    color: Hues.red-300;
+                    font-size: Tokens.text-sm;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

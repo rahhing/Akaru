@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akaru</title>
+<style>
+:root { color-scheme: dark; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #070707;
+  color: #e5e5e5;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main {
+  max-width: 420px;
+  padding: 32px;
+  text-align: center;
+  background: #111111;
+  border: 1px solid #ffffff14;
+  border-radius: 16px;
+}
+h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
+p { margin: 0; color: #a3a3a3; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Connecting to AniList…</h1>
+<p id="detail">Keep this tab open for a moment.</p>
+</main>
+<script>
+const show = (title, detail) => {
+  document.getElementById("title").textContent = title;
+  document.getElementById("detail").textContent = detail;
+};
+const fragment = location.hash.slice(1);
+history.replaceState(null, "", location.pathname);
+if (!fragment) {
+  show("Nothing to finish here", "Start signing in from Akaru.");
+} else {
+  fetch("/anilist/token", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: fragment,
+  })
+    .then((response) => response.ok
+      ? show("Akaru is connected to AniList", "You can close this tab and return to Akaru.")
+      : show("AniList sign-in failed", "Return to Akaru and try again."))
+    .catch(() => show("Akaru is no longer waiting", "Return to Akaru and sign in again."));
+}
+</script>
+</body>
+</html>

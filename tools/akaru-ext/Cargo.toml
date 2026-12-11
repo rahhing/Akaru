@@ -1,0 +1,19 @@
+[package]
+name = "akaru-ext"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+clap = {
+    version = "4.6.10",
+    default-features = false,
+    features = ["derive", "error-context", "help", "std", "usage"]
+}
+akaru-ext-runtime.workspace = true
+akaru-ext-seanime.workspace = true
+akaru-net.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1.54.1", features = ["fs", "macros", "rt-multi-thread"] }

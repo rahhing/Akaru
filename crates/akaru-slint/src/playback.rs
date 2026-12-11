@@ -1,0 +1,881 @@
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use akaru_app::{
+    App, CatalogError, CatalogPlayback, CustomItemId, EpisodeCard, EpisodeRef, ExtensionId,
+    LiveLink, MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions, PlayTarget,
+    PlaybackEvent, PlaybackIdentity, PlaybackProgress, PlaybackSession, TitleKey,
+    TitleShaderPreferences, TrackingPlayback,
+    link::{LinkAppError, LinkPlayback},
+    live_tv::{ChannelEntry, LiveTvError, TunedChannel},
+    streaming::{
+        PreparedTorrent, ResolvedStream, StreamSelection, StreamingError, StreamingSource,
+        TorrentSession,
+    },
+};
+use akaru_player::{
+    ExternalSubtitle, MediaSource, PlaybackPhase, PlayerCommand, PlayerSession, PlayerSnapshot,
+    TrackTarget,
+    markers::{Marker, MarkerKind},
+    tracks::{Track, TrackKind},
+};
+use tokio::{sync::mpsc, task::JoinHandle};
+
+use crate::{
+    navigation::PlayRequest,
+    pages::Context,
+    stream::{StreamError, StreamRelay},
+};
+
+const UPDATE_INTERVAL: Duration = Duration::from_secs(10);
+const COMPLETION_FRACTION: f64 = 0.9;
+
+#[derive(Debug, thiserror::Error)]
+pub enum PlayError {
+    #[error("launch with --clip to play a file from the offline catalog")]
+    MissingClip,
+    #[error("the local playback file is unavailable")]
+    LocalFile(#[source] std::io::Error),
+    #[error("the server provided no media parts")]
+    NoParts,
+    #[error(transparent)]
+    Link(#[from] PlayLinkError),
+    #[error(transparent)]
+    Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Stream(#[from] StreamError),
+    #[error(transparent)]
+    Streaming(Box<StreamingError>),
+    #[error(transparent)]
+    Live(Box<LiveTvError>),
+    #[error(transparent)]
+    AkaruLink(Box<LinkAppError>),
+}
+
+impl From<StreamingError> for PlayError {
+    fn from(error: StreamingError) -> Self {
+        Self::Streaming(Box::new(error))
+    }
+}
+
+impl From<LiveTvError> for PlayError {
+    fn from(error: LiveTvError) -> Self {
+        Self::Live(Box::new(error))
+    }
+}
+
+impl From<LinkAppError> for PlayError {
+    fn from(error: LinkAppError) -> Self {
+        Self::AkaruLink(Box::new(error))
+    }
+}
+
+pub struct Prepared {
+    pub series: String,
+    pub episode: String,
+    pub parts: Vec<Part>,
+    pub initial_part: usize,
+    pub local: Option<PathBuf>,
+    pub remote: Option<Remote>,
+    pub tracking: Option<Arc<TrackingPlayback>>,
+    pub shader_preferences: Option<TitleShaderPreferences>,
+    pub streaming: Option<Box<StreamingPlayback>>,
+    pub live: Option<Box<LivePlayback>>,
+    pub link: Option<Box<LinkPlayback>>,
+}
+
+pub struct LivePlayback {
+    tuned: TunedChannel,
+    _relay: StreamRelay,
+}
+
+impl LivePlayback {
+    pub fn channels(&self) -> &[ChannelEntry] {
+        &self.tuned.channels
+    }
+
+    pub fn selected(&self) -> usize {
+        self.tuned.selected
+    }
+
+    pub fn release(&mut self) -> Option<JoinHandle<()>> {
+        self.tuned.release()
+    }
+}
+
+pub struct StreamPreview {
+    pub identity: String,
+    pub segmented: bool,
+}
+
+pub struct StreamingPlayback {
+    pub episode: EpisodeCard,
+    pub source: StreamingSource,
+    pub torrent: Option<(Arc<TorrentSession>, PreparedTorrent)>,
+    pub preview: StreamPreview,
+    _relay: Option<StreamRelay>,
+}
+
+pub struct Part {
+    pub source: MediaSource,
+    pub(crate) offset: Duration,
+    pub(crate) duration: Option<Duration>,
+}
+
+pub struct Remote {
+    playback: Arc<PlaybackSession>,
+    _relay: Option<StreamRelay>,
+    subtitles: Vec<(i32, String)>,
+}
+
+pub async fn prepare(
+    app: &App,
+    request: PlayRequest,
+    clip: Option<PathBuf>,
+) -> Result<Prepared, PlayError> {
+    match request {
+        PlayRequest::Catalog {
+            episode,
+            chosen,
+            series,
+        } => {
+            let playback = app
+                .prepare_catalog_playback(&episode, chosen, PlayOptions::default())
+                .await?;
+
+            match playback {
+                CatalogPlayback::Local {
+                    path,
+                    source,
+                    tracking,
+                } => {
+                    let shader_preferences =
+                        app.title_shader_preferences(&episode.title_key, Some(&episode.reference));
+                    let part = source.parts.first().ok_or(PlayError::NoParts)?;
+                    let media = MediaSource::new(part.url.clone())
+                        .with_title(source.title)
+                        .starting_at(source.start_in_part.into());
+
+                    Ok(Prepared {
+                        series,
+                        episode: episode.title,
+                        parts: vec![Part {
+                            source: media,
+                            offset: part.timeline_offset.into(),
+                            duration: part.duration.map(Duration::from),
+                        }],
+                        initial_part: 0,
+                        local: Some(path),
+                        remote: None,
+                        tracking,
+                        shader_preferences,
+                        streaming: None,
+                        live: None,
+                        link: None,
+                    })
+                }
+                CatalogPlayback::Server(playback) => {
+                    let mut prepared = remote(*playback, Some(series), Some(episode.title)).await?;
+
+                    if prepared.shader_preferences().is_none() {
+                        prepared.shader_preferences = app
+                            .title_shader_preferences(&episode.title_key, Some(&episode.reference));
+                    }
+
+                    Ok(prepared)
+                }
+            }
+        }
+        PlayRequest::Streaming {
+            episode,
+            series,
+            selection,
+        } => streaming(app, *episode, series, selection.0.as_ref().clone()).await,
+        PlayRequest::Local(path) => local(app, path, None, None, None).await,
+        PlayRequest::Title {
+            key: TitleKey::Server { server, item },
+            series,
+            episode,
+        } => {
+            let link = PlayLink {
+                target: PlayTarget::Item { server, item },
+                mode: Default::default(),
+                profile: None,
+            };
+            let playback = app.prepare_play_link(link, PlayOptions::default()).await?;
+
+            remote(playback, series, episode).await
+        }
+        PlayRequest::Title {
+            key,
+            series,
+            episode,
+        } => {
+            local(
+                app,
+                clip.ok_or(PlayError::MissingClip)?,
+                Some(key),
+                series,
+                episode,
+            )
+            .await
+        }
+        PlayRequest::Link(link) => {
+            let playback = app.prepare_play_link(link, PlayOptions::default()).await?;
+
+            remote(playback, None, None).await
+        }
+        PlayRequest::Live(link) => live(app, link).await,
+        PlayRequest::PeerFile { peer, file, .. } => {
+            let playback = app.prepare_link_playback(peer, file).await?;
+            let episode = playback.file.name.clone();
+
+            let source = MediaSource::new(playback.uri()).with_title(episode.clone());
+
+            Ok(Prepared {
+                series: "Akaru Link".to_owned(),
+                episode,
+                parts: vec![Part {
+                    source,
+                    offset: Duration::ZERO,
+                    duration: None,
+                }],
+                initial_part: 0,
+                local: None,
+                remote: None,
+                tracking: None,
+                shader_preferences: None,
+                streaming: None,
+                live: None,
+                link: Some(Box::new(playback)),
+            })
+        }
+        PlayRequest::PartyLocal { file, .. } => {
+            let path = app.link_local_file(&file)?;
+
+            local(
+                app,
+                path,
+                None,
+                Some("Watch Together".to_owned()),
+                Some(file.name),
+            )
+            .await
+        }
+    }
+}
+
+pub async fn live(app: &App, link: LiveLink) -> Result<Prepared, PlayError> {
+    let tuned = app.tune_live_link(link).await?;
+
+    live_prepared(tuned).await
+}
+
+pub async fn live_channel(
+    app: &App,
+    channels: Vec<ChannelEntry>,
+    selected: usize,
+    released: Option<JoinHandle<()>>,
+) -> Result<Prepared, PlayError> {
+    if let Some(released) = released {
+        let _ = released.await;
+    }
+
+    let tuned = app.tune_live_channel(channels, selected).await?;
+
+    live_prepared(tuned).await
+}
+
+async fn live_prepared(tuned: TunedChannel) -> Result<Prepared, PlayError> {
+    let relay = StreamRelay::live(tuned.access.clone()).await?;
+    let stream = &tuned.stream;
+
+    let uri = if stream.hls {
+        relay.playlist(&stream.url)?
+    } else {
+        relay.resource(stream.url.as_str())?
+    };
+    let series = tuned
+        .channels
+        .get(tuned.selected)
+        .map(|entry| channel_label(&entry.channel))
+        .unwrap_or_default();
+    let episode = tuned
+        .programme
+        .as_ref()
+        .map_or_else(|| "Live".to_owned(), |programme| programme.title.clone());
+
+    let source = MediaSource::new(uri).with_title(&episode);
+
+    Ok(Prepared {
+        series,
+        episode,
+        parts: vec![Part {
+            source,
+            offset: Duration::ZERO,
+            duration: None,
+        }],
+        initial_part: 0,
+        local: None,
+        remote: None,
+        tracking: None,
+        shader_preferences: None,
+        streaming: None,
+        live: Some(Box::new(LivePlayback {
+            tuned,
+            _relay: relay,
+        })),
+        link: None,
+    })
+}
+
+pub fn channel_label(channel: &akaru_app::live_tv::TvChannel) -> String {
+    match &channel.number {
+        Some(number) => format!("{number} · {}", channel.name),
+        None => channel.name.clone(),
+    }
+}
+
+pub async fn streaming(
+    app: &App,
+    episode: EpisodeCard,
+    series: String,
+    selection: StreamSelection,
+) -> Result<Prepared, PlayError> {
+    let anime = app.streaming_episode(&series, &episode)?;
+    let resolved = app.resolve_stream(&anime, selection).await?;
+    let (mut media, source, torrent, relay, preview) = match resolved {
+        ResolvedStream::Online(stream) => {
+            let preview = StreamPreview {
+                identity: format!("online:{:?}:{:?}", episode.title_key, episode.reference),
+                segmented: stream.hls,
+            };
+            let relay = StreamRelay::public(&stream.url, stream.headers).await?;
+            let uri = if stream.hls {
+                relay.playlist(&stream.url)?
+            } else {
+                relay.resource(stream.url.as_str())?
+            };
+            let mut media = MediaSource::new(uri);
+            let mut subtitles = stream.subtitles;
+
+            subtitles.sort_by_key(|subtitle| !subtitle.preferred);
+
+            for subtitle in subtitles {
+                let uri = relay.resource(subtitle.url.as_str())?;
+                let language = (!subtitle.language.is_empty()).then_some(subtitle.language);
+
+                media.external_subtitles.push(ExternalSubtitle {
+                    uri,
+                    title: None,
+                    language,
+                });
+            }
+
+            (media, StreamingSource::Online, None, Some(relay), preview)
+        }
+        ResolvedStream::Debrid(stream) => {
+            let url = stream.link.url();
+            let relay = StreamRelay::public(url, Vec::new()).await?;
+
+            let media = MediaSource::new(relay.resource(url.as_str())?);
+            let preview = StreamPreview {
+                identity: format!("debrid:{}:{}", stream.filename, stream.size),
+                segmented: false,
+            };
+
+            (media, StreamingSource::Debrid, None, Some(relay), preview)
+        }
+        ResolvedStream::Torrent { session, prepared } => {
+            let media = prepared.media_source();
+            let preview = StreamPreview {
+                identity: format!("torrent:{}", media.uri),
+                segmented: false,
+            };
+
+            (
+                media,
+                StreamingSource::Torrent,
+                Some((session, prepared)),
+                None,
+                preview,
+            )
+        }
+    };
+    let identity = PlaybackIdentity::new(episode.title_key.clone(), episode.reference.clone());
+    let tracking = app.track_playback(identity).ok().map(Arc::new);
+    let shader_preferences =
+        app.title_shader_preferences(&episode.title_key, Some(&episode.reference));
+    let resume = tracking
+        .as_ref()
+        .and_then(|tracking| tracking.resume().ok())
+        .and_then(|state| state.resume);
+    let duration = episode.duration.map(Duration::from);
+
+    media = media.with_title(&episode.title);
+    if let Some(resume) = resume {
+        media = media.starting_at(resume.position.into());
+    }
+
+    Ok(Prepared {
+        series,
+        episode: episode.title.clone(),
+        parts: vec![Part {
+            source: media,
+            offset: Duration::ZERO,
+            duration,
+        }],
+        initial_part: 0,
+        local: None,
+        remote: None,
+        tracking,
+        shader_preferences,
+        streaming: Some(Box::new(StreamingPlayback {
+            episode,
+            source,
+            torrent,
+            preview,
+            _relay: relay,
+        })),
+        live: None,
+        link: None,
+    })
+}
+
+async fn local(
+    app: &App,
+    path: PathBuf,
+    key: Option<TitleKey>,
+    series: Option<String>,
+    episode: Option<String>,
+) -> Result<Prepared, PlayError> {
+    let path = tokio::fs::canonicalize(path)
+        .await
+        .map_err(PlayError::LocalFile)?;
+    let episode = episode.unwrap_or_else(|| {
+        path.file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    });
+
+    let catalog_title = key.is_some();
+    let key = key.unwrap_or_else(|| TitleKey::Custom {
+        source: ExtensionId::new("local-file"),
+        item: CustomItemId::new(
+            url::Url::from_file_path(&path)
+                .map_or_else(|()| path.display().to_string(), |url| url.into()),
+        ),
+    });
+
+    let shader_preferences = if catalog_title {
+        app.title_shader_preferences(&key, None)
+    } else {
+        app.local_shader_preferences(&path, &key).await
+    };
+    let tracking = app
+        .track_playback(PlaybackIdentity::new(key, EpisodeRef::Movie))
+        .ok()
+        .map(Arc::new);
+    let start = tracking
+        .as_ref()
+        .and_then(|run| run.resume().ok())
+        .and_then(|state| state.resume)
+        .map_or(Duration::ZERO, |point| point.position.into());
+    let source = MediaSource::new(path.display().to_string())
+        .with_title(episode.clone())
+        .starting_at(start);
+
+    Ok(Prepared {
+        series: series.unwrap_or_else(|| "Local file".to_owned()),
+        episode,
+        parts: vec![Part {
+            source,
+            offset: Duration::ZERO,
+            duration: None,
+        }],
+        initial_part: 0,
+        local: Some(path),
+        remote: None,
+        tracking,
+        shader_preferences,
+        streaming: None,
+        live: None,
+        link: None,
+    })
+}
+
+pub(crate) async fn remote(
+    playback: impl Into<Arc<PlaybackSession>>,
+    series: Option<String>,
+    episode: Option<String>,
+) -> Result<Prepared, PlayError> {
+    let playback = playback.into();
+    let planned = &playback.source;
+    let initial_part = usize::try_from(planned.initial_part).map_err(|_| PlayError::NoParts)?;
+
+    if planned.parts.get(initial_part).is_none() {
+        return Err(PlayError::NoParts);
+    }
+
+    let needs_relay = planned
+        .parts
+        .iter()
+        .any(|part| !part.url.starts_with("file://"))
+        || planned.subtitles.iter().any(|sub| {
+            sub.url
+                .as_deref()
+                .is_some_and(|url| !url.starts_with("file://"))
+        });
+    let relay = if needs_relay {
+        Some(StreamRelay::start(playback.clone()).await?)
+    } else {
+        None
+    };
+
+    let mut subtitles = Vec::new();
+    let mut external = Vec::new();
+
+    for subtitle in &planned.subtitles {
+        let Some(url) = &subtitle.url else {
+            continue;
+        };
+        let uri = if url.starts_with("file://") {
+            url.clone()
+        } else if let Some(relay) = &relay {
+            relay.resource(url)?
+        } else {
+            continue;
+        };
+
+        subtitles.push((subtitle.index, uri.clone()));
+        external.push(ExternalSubtitle {
+            uri,
+            title: None,
+            language: subtitle.language.clone(),
+        });
+    }
+
+    let mut parts = Vec::with_capacity(planned.parts.len());
+
+    for (index, part) in planned.parts.iter().enumerate() {
+        let offset = Duration::from(part.timeline_offset);
+        let duration = part.duration.map(Duration::from);
+        let markers = planned
+            .cues
+            .iter()
+            .filter_map(|cue| {
+                let kind = match cue.kind.to_ascii_lowercase().as_str() {
+                    "intro" => MarkerKind::Intro,
+                    "recap" => MarkerKind::Recap,
+                    "credit" | "credits" => MarkerKind::Credits,
+                    "preview" => MarkerKind::Preview,
+                    "commercial" => MarkerKind::Commercial,
+                    _ => return None,
+                };
+                let start = Duration::from(cue.start).saturating_sub(offset);
+                let end = Duration::from(cue.end).saturating_sub(offset);
+                let end = duration.map_or(end, |duration| duration.min(end));
+
+                (start < end).then(|| Marker::new(kind, start, end))
+            })
+            .collect();
+        let part_uri = if part.url.starts_with("file://") {
+            part.url.clone()
+        } else if let Some(relay) = &relay {
+            relay.resource(&part.url)?
+        } else {
+            return Err(PlayError::NoParts);
+        };
+
+        let mut source = MediaSource::new(part_uri)
+            .with_title(planned.title.clone())
+            .with_markers(markers);
+
+        source.external_subtitles.clone_from(&external);
+
+        if index == initial_part && planned.start_in_part.as_millis() != 0 {
+            source = source.starting_at(planned.start_in_part.into());
+        }
+
+        parts.push(Part {
+            source,
+            offset,
+            duration,
+        });
+    }
+
+    let series = series.or_else(|| playback.episode()?.series.clone());
+    let episode = episode.or_else(|| playback.episode().map(|_| planned.title.clone()));
+
+    Ok(Prepared {
+        series: series.unwrap_or_else(|| planned.title.clone()),
+        episode: episode.unwrap_or_default(),
+        parts,
+        initial_part,
+        local: None,
+        tracking: playback.tracking().cloned(),
+        shader_preferences: None,
+        streaming: None,
+        live: None,
+        link: None,
+        remote: Some(Remote {
+            playback,
+            _relay: relay,
+            subtitles,
+        }),
+    })
+}
+
+impl Prepared {
+    pub fn shader_preferences(&self) -> Option<&TitleShaderPreferences> {
+        self.remote
+            .as_ref()
+            .and_then(|remote| remote.session().shader_preferences())
+            .or(self.shader_preferences.as_ref())
+    }
+}
+
+impl Remote {
+    pub(crate) fn session(&self) -> &Arc<PlaybackSession> {
+        &self.playback
+    }
+
+    pub(crate) fn key(&self) -> &TitleKey {
+        self.playback.key()
+    }
+
+    fn index(&self, track: &Track) -> Option<i32> {
+        if let Some(uri) = &track.external_uri {
+            return self
+                .subtitles
+                .iter()
+                .find(|(_, url)| url == uri)
+                .map(|(index, _)| *index);
+        }
+
+        (self.playback.source.method == PlayMethod::DirectPlay)
+            .then_some(track.demux_index)
+            .flatten()
+    }
+
+    pub fn apply_selection(&self, session: &PlayerSession, snapshot: &PlayerSnapshot) {
+        for (kind, selected) in [
+            (TrackKind::Audio, self.playback.source.audio_stream),
+            (TrackKind::Subtitle, self.playback.source.subtitle_stream),
+        ] {
+            let target = match selected {
+                Some(index) if index < 0 => Some(TrackTarget::Off),
+                Some(index) => snapshot
+                    .tracks
+                    .iter()
+                    .find(|track| track.kind == kind && self.index(track) == Some(index))
+                    .map(|track| TrackTarget::Track(track.id)),
+                None => None,
+            };
+
+            if let Some(target) = target {
+                drop(session.send(PlayerCommand::SelectTrack { kind, target }));
+            }
+        }
+    }
+}
+
+pub struct Timeline {
+    send: mpsc::UnboundedSender<(PlaybackEvent, PlaybackProgress)>,
+    latest: PlaybackProgress,
+    started: bool,
+    ended: bool,
+    state: Option<(bool, Instant)>,
+}
+
+impl Timeline {
+    pub fn new(ctx: &Context, prepared: &Prepared) -> Option<Self> {
+        let (timeline, task) = Self::start(&ctx.runtime, prepared, None)?;
+
+        ctx.track_reporter(task);
+        Some(timeline)
+    }
+
+    pub fn start(
+        runtime: &tokio::runtime::Handle,
+        prepared: &Prepared,
+        previous: Option<tokio::task::JoinHandle<()>>,
+    ) -> Option<(Self, tokio::task::JoinHandle<()>)> {
+        let playback = prepared
+            .remote
+            .as_ref()
+            .map(|remote| remote.playback.clone());
+        let tracking = prepared.tracking.clone();
+
+        if playback.is_none() && tracking.is_none() {
+            return None;
+        }
+
+        let duration = playback.as_ref().and_then(|playback| playback.duration());
+        let (send, mut recv) = mpsc::unbounded_channel();
+
+        let task = runtime.spawn(async move {
+            if let Some(previous) = previous {
+                let _ = previous.await;
+            }
+
+            while let Some((event, progress)) = recv.recv().await {
+                let terminal = matches!(event, PlaybackEvent::Stopped | PlaybackEvent::Completed);
+
+                if let Some(playback) = &playback {
+                    let result = playback.report(event, progress).await;
+
+                    if result.is_err() && terminal {
+                        let _retry = playback.report(event, progress).await;
+                    }
+                } else if let Some(tracking) = &tracking {
+                    let result = tracking.report(event, progress);
+
+                    if result.is_err() && terminal {
+                        let _retry = tracking.report(event, progress);
+                    }
+                }
+            }
+        });
+
+        Some((
+            Self {
+                send,
+                latest: PlaybackProgress {
+                    duration,
+                    ..Default::default()
+                },
+                started: false,
+                ended: false,
+                state: None,
+            },
+            task,
+        ))
+    }
+
+    pub fn observe(
+        &mut self,
+        remote: Option<&Remote>,
+        part: &Part,
+        snapshot: &PlayerSnapshot,
+        seeked: bool,
+    ) {
+        if self.ended
+            || snapshot.path.as_deref() != Some(&part.source.uri)
+            || !matches!(snapshot.phase, PlaybackPhase::Ready | PlaybackPhase::Ended)
+        {
+            return;
+        }
+
+        let position = if snapshot.phase == PlaybackPhase::Ended {
+            snapshot
+                .duration
+                .or(part.duration)
+                .unwrap_or(snapshot.position)
+        } else {
+            snapshot.position
+        };
+        let selected = |kind| {
+            snapshot
+                .tracks
+                .iter()
+                .find(|track| track.kind == kind && track.is_selected)
+        };
+
+        self.latest.position = media_time(part.offset.saturating_add(position));
+        self.latest.duration = remote
+            .and_then(|remote| remote.playback.duration())
+            .or_else(|| {
+                snapshot
+                    .duration
+                    .map(|duration| media_time(part.offset.saturating_add(duration)))
+            });
+        self.latest.audio_stream =
+            selected(TrackKind::Audio).and_then(|track| remote?.index(track));
+        self.latest.subtitle_stream = match selected(TrackKind::Subtitle) {
+            Some(track) => remote.and_then(|remote| remote.index(track)),
+            None if snapshot
+                .tracks
+                .iter()
+                .any(|track| track.kind == TrackKind::Subtitle) =>
+            {
+                Some(-1)
+            }
+            None => None,
+        };
+
+        let paused = snapshot.paused;
+
+        if !self.started {
+            self.send(PlaybackEvent::Started);
+            self.started = true;
+
+            if paused {
+                self.send_state(true);
+            } else {
+                self.state = Some((false, Instant::now()));
+            }
+
+            return;
+        }
+
+        if self
+            .state
+            .is_none_or(|(was_paused, _)| was_paused != paused)
+        {
+            self.send_state(paused);
+        }
+        if seeked {
+            self.send(PlaybackEvent::Seeked);
+            self.state = Some((paused, Instant::now()));
+        } else if self
+            .state
+            .is_some_and(|(_, last)| last.elapsed() >= UPDATE_INTERVAL)
+        {
+            self.send_state(paused);
+        }
+    }
+
+    pub fn finish(&mut self, eof: bool) {
+        if !self.started || std::mem::replace(&mut self.ended, true) {
+            return;
+        }
+
+        if eof && let Some(duration) = self.latest.duration {
+            self.latest.position = duration;
+        }
+
+        let complete = eof
+            || self.latest.duration.is_some_and(|duration| {
+                duration.as_millis() > 0
+                    && self.latest.position.as_millis() as f64
+                        >= duration.as_millis() as f64 * COMPLETION_FRACTION
+            });
+
+        self.send(if complete {
+            PlaybackEvent::Completed
+        } else {
+            PlaybackEvent::Stopped
+        });
+    }
+
+    fn send_state(&mut self, paused: bool) {
+        self.send(if paused {
+            PlaybackEvent::Paused
+        } else {
+            PlaybackEvent::Playing
+        });
+        self.state = Some((paused, Instant::now()));
+    }
+
+    fn send(&self, event: PlaybackEvent) {
+        let _ = self.send.send((event, self.latest));
+    }
+}
+
+fn media_time(time: Duration) -> MediaDuration {
+    MediaDuration::from_millis(time.as_millis().try_into().unwrap_or(u64::MAX))
+}

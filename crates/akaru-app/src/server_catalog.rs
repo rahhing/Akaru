@@ -1,0 +1,740 @@
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
+
+use akaru_servers::{
+    BrowseQuery, Hub, HubKind, Item, MediaKind, Page, PageRequest, ServerSession, SortBy,
+    duration_millis,
+};
+use futures_util::{StreamExt, stream};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+use crate::{
+    ArtworkSet, Availability, Card, CatalogRail, CollectionView, EpisodeCard, EpisodeRef, HomeView,
+    LibraryId, MediaDuration, MediaError, Progress, RailKind, SeriesEpisode, ServerId,
+    ServerItemId, TitleKey, TitleKind, TitleView, View,
+    catalog::{RemotePage, apply_server_watch},
+    media::{Media, MediaProfile},
+};
+
+const HUB_LIMIT: u32 = 24;
+const CHILD_PAGE_SIZE: u32 = 100;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServerLibraryKind {
+    Movies,
+    Shows,
+    Mixed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerLibrary {
+    pub server: ServerId,
+    pub id: LibraryId,
+    pub name: String,
+    pub kind: ServerLibraryKind,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ServerLibrarySort {
+    #[default]
+    CatalogOrder,
+    Title,
+    Newest,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerLibraryQuery {
+    pub page_size: Option<u32>,
+    pub kind: Option<ServerLibraryKind>,
+    pub genre: Option<String>,
+    pub year: Option<u32>,
+    pub watched: Option<bool>,
+    pub sort: ServerLibrarySort,
+}
+
+#[derive(Clone)]
+pub struct ServerTitleView {
+    pub title: TitleView,
+    pub seasons: View<ServerSeason>,
+}
+
+#[derive(Clone)]
+pub struct ServerSeason {
+    pub key: TitleKey,
+    pub number: Option<u32>,
+    pub name: String,
+    pub episodes: View<EpisodeCard>,
+}
+
+impl MediaProfile {
+    pub(crate) fn home_view(&self) -> HomeView {
+        let collection =
+            || CollectionView::server(self.scope.child(), Vec::new(), self.profile.clone());
+        let hero = collection();
+        let continue_watching = collection();
+        let trending = collection();
+
+        let rails = [
+            (
+                RailKind::ContinueWatching,
+                "Continue Watching",
+                continue_watching.clone(),
+            ),
+            (RailKind::OnDeck, "Next Up", collection()),
+            (RailKind::RecentlyAdded, "Recently Added", collection()),
+        ]
+        .into_iter()
+        .map(|(kind, title, cards)| CatalogRail {
+            kind,
+            title: title.into(),
+            cards,
+        })
+        .collect();
+
+        HomeView {
+            hero,
+            continue_watching,
+            trending,
+            aired_recently: View::new(self.scope.child(), []),
+            rails,
+            genres: Vec::new(),
+            layout: self.profile.settings().home,
+        }
+    }
+
+    pub(crate) async fn fill_home(
+        &self,
+        media: &Media,
+        server: Option<ServerId>,
+        hero: CollectionView,
+        rails: Vec<CatalogRail>,
+    ) -> Result<(), MediaError> {
+        self.restore(media).await?;
+
+        let sessions = match server {
+            Some(server) => vec![self.session(&server)?],
+            None => self.sessions(),
+        };
+        let mut work = stream::iter(sessions.into_iter().map(|session| async move {
+            let hubs = session
+                .source
+                .hubs()
+                .ok_or_else(|| capability(&session, "home hubs"))?;
+
+            Ok::<_, MediaError>(hubs.hubs(None, HUB_LIMIT).await?)
+        }))
+        .buffered(4);
+        let mut hubs = Vec::new();
+        let mut error = None;
+        let mut any_success = false;
+
+        while let Some(result) = work.next().await {
+            match result {
+                Ok(found) => {
+                    any_success = true;
+                    hubs.extend(found);
+                }
+                Err(failure) => {
+                    error.get_or_insert(failure);
+                }
+            }
+        }
+
+        if let Some(error) = error.filter(|_| !any_success) {
+            return Err(error);
+        }
+
+        let mut hero_cards = Vec::new();
+
+        let continuing = continue_items(&hubs);
+
+        for rail in rails {
+            let items = match rail.kind {
+                RailKind::ContinueWatching => continuing.clone(),
+                RailKind::OnDeck => next_items(&hubs, &continuing),
+                RailKind::RecentlyAdded => hub_items(&hubs, HubKind::Latest),
+                _ => continue,
+            };
+
+            let cards = items
+                .into_iter()
+                .map(|item| self.remember(item.clone()))
+                .collect::<Vec<_>>();
+
+            if rail.kind == RailKind::RecentlyAdded {
+                hero_cards.extend(cards.iter().take(6).cloned());
+            }
+
+            rail.cards.replace(cards);
+        }
+
+        hero.replace(hero_cards);
+
+        Ok(())
+    }
+
+    pub(crate) async fn libraries(
+        &self,
+        media: &Media,
+        server: ServerId,
+    ) -> Result<Vec<ServerLibrary>, MediaError> {
+        self.restore(media).await?;
+
+        let session = self.session(&server)?;
+        let browse = session
+            .source
+            .browse()
+            .ok_or_else(|| capability(&session, "libraries"))?;
+        let libraries = browse.libraries().await?;
+
+        Ok(libraries
+            .into_iter()
+            .map(|library| ServerLibrary {
+                server: server.clone(),
+                id: library.id,
+                name: library.name,
+                kind: match library.kind {
+                    MediaKind::Movie => ServerLibraryKind::Movies,
+                    MediaKind::Series => ServerLibraryKind::Shows,
+                    _ => ServerLibraryKind::Mixed,
+                },
+            })
+            .collect())
+    }
+
+    pub(crate) async fn library(
+        self: &Arc<Self>,
+        media: &Media,
+        server: ServerId,
+        library: LibraryId,
+        settings: ServerLibraryQuery,
+    ) -> Result<CollectionView, MediaError> {
+        self.restore(media).await?;
+
+        let session = self.session(&server)?;
+        let limit = settings.page_size.unwrap_or(48).clamp(1, 200);
+        let query = BrowseQuery {
+            page: PageRequest { offset: 0, limit },
+            kind: match settings.kind {
+                Some(ServerLibraryKind::Movies) => Some(MediaKind::Movie),
+                Some(ServerLibraryKind::Shows) => Some(MediaKind::Series),
+                _ => None,
+            },
+            genre: settings.genre,
+            year: settings.year,
+            watched: settings.watched,
+            sort: match settings.sort {
+                ServerLibrarySort::Title => Some(SortBy::Name),
+                ServerLibrarySort::Newest => Some(SortBy::DateAdded),
+                _ => None,
+            },
+            descending: settings.sort == ServerLibrarySort::Newest,
+        };
+
+        let first = self.library_page(&session, &library, query.clone()).await?;
+        let owner = Arc::downgrade(self);
+        let session = Arc::downgrade(&session);
+
+        Ok(CollectionView::paged(
+            self.scope.child(),
+            first,
+            self.profile.clone(),
+            Arc::new(move |offset| {
+                let owner = owner.clone();
+                let session = session.clone();
+                let library = library.clone();
+                let mut query = query.clone();
+
+                query.page.offset = offset;
+
+                Box::pin(async move {
+                    let owner = owner.upgrade().ok_or(crate::ScopeClosed)?;
+                    let session = session.upgrade().ok_or(MediaError::ConnectionChanged)?;
+
+                    owner.ensure_current(&session)?;
+                    owner.library_page(&session, &library, query).await
+                })
+            }),
+        ))
+    }
+
+    async fn library_page(
+        &self,
+        session: &ServerSession,
+        library: &LibraryId,
+        query: BrowseQuery,
+    ) -> Result<RemotePage, MediaError> {
+        let browse = session
+            .source
+            .browse()
+            .ok_or_else(|| capability(session, "library browsing"))?;
+        let page = browse.library_items(library, &query).await?;
+        let next = next_offset(query.page, &page);
+        let cards = page
+            .items
+            .into_iter()
+            .map(|item| self.remember(item))
+            .collect();
+
+        Ok(RemotePage {
+            cards,
+            next,
+            total: page.total,
+        })
+    }
+
+    pub(crate) async fn title(
+        &self,
+        media: &Media,
+        key: TitleKey,
+    ) -> Result<ServerTitleView, MediaError> {
+        self.restore(media).await?;
+
+        let (session, id) = self.target(&key)?;
+        let browse = session
+            .source
+            .browse()
+            .ok_or_else(|| capability(&session, "title metadata"))?;
+
+        let item = browse
+            .item(&id)
+            .await?
+            .ok_or_else(|| MediaError::UnknownTitle(key.clone()))?;
+        let mut episodes = Vec::new();
+        let mut seasons = Vec::new();
+
+        match item.kind {
+            MediaKind::Series => {
+                let children = all_children(browse, &item.id).await?;
+
+                for child in children {
+                    match child.kind {
+                        MediaKind::Season => {
+                            let children = all_children(browse, &child.id).await?;
+                            let cards = children
+                                .into_iter()
+                                .filter(|item| item.kind == MediaKind::Episode)
+                                .map(|item| self.remember_episode(item, &key))
+                                .collect::<Vec<_>>();
+
+                            episodes.extend(cards.iter().cloned());
+                            seasons.push(ServerSeason {
+                                key: child.key.clone(),
+                                number: child.season,
+                                name: child.title.clone(),
+                                episodes: View::new(self.scope.child(), cards),
+                            });
+
+                            self.remember(child);
+                        }
+                        MediaKind::Episode => episodes.push(self.remember_episode(child, &key)),
+                        _ => {}
+                    }
+                }
+            }
+            MediaKind::Season => {
+                let children = all_children(browse, &item.id).await?;
+
+                episodes.extend(
+                    children
+                        .into_iter()
+                        .filter(|item| item.kind == MediaKind::Episode)
+                        .map(|item| self.remember_episode(item, &key)),
+                );
+            }
+            _ => {}
+        }
+
+        let overview = item.overview.clone().unwrap_or_default();
+        let mut card = self.remember(item);
+
+        card.episode_count = episodes.len().try_into().unwrap_or(u32::MAX);
+
+        Ok(ServerTitleView {
+            title: TitleView {
+                card,
+                overview,
+                episodes: View::new(self.scope.child(), episodes),
+            },
+            seasons: View::new(self.scope.child(), seasons),
+        })
+    }
+
+    pub(crate) async fn watch(
+        &self,
+        media: &Media,
+        key: TitleKey,
+        watched: bool,
+    ) -> Result<(), MediaError> {
+        self.restore(media).await?;
+
+        let (session, item) = self.target(&key)?;
+
+        self.set_server_watch(&session, key, &item, watched).await
+    }
+
+    pub(crate) async fn set_server_watch(
+        &self,
+        session: &Arc<ServerSession>,
+        key: TitleKey,
+        item: &ServerItemId,
+        watched: bool,
+    ) -> Result<(), MediaError> {
+        self.ensure_current(session)?;
+
+        let watch = session
+            .source
+            .watch_state()
+            .ok_or_else(|| capability(session, "watch state"))?;
+
+        watch.set_watched(item, watched).await?;
+
+        self.ensure_current(session)?;
+        self.record_watch(key, watched);
+
+        Ok(())
+    }
+
+    pub(crate) fn ensure_current(&self, session: &Arc<ServerSession>) -> Result<(), MediaError> {
+        if self
+            .session(&session.id)
+            .is_ok_and(|current| Arc::ptr_eq(&current, session))
+        {
+            return Ok(());
+        }
+
+        Err(MediaError::ConnectionChanged)
+    }
+
+    pub(crate) fn cached_card(&self, key: &TitleKey) -> Option<Card> {
+        let items = self.items.read();
+        let mut card = item_card(items.get(key)?);
+
+        apply_server_watch(&self.profile, &mut card);
+
+        Some(card)
+    }
+
+    pub(crate) fn remember(&self, item: Item) -> Card {
+        let mut card = item_card(&item);
+
+        apply_server_watch(&self.profile, &mut card);
+        self.items.write().insert(item.key.clone(), item);
+
+        card
+    }
+
+    fn remember_episode(&self, item: Item, title: &TitleKey) -> EpisodeCard {
+        let card = EpisodeCard {
+            title_key: title.clone(),
+            reference: episode_ref(&item),
+            title: item.title.clone(),
+            overview: item.overview.clone().unwrap_or_default(),
+            thumbnail: item.artwork.poster.clone(),
+            duration: item.duration.map(media_time),
+            availability: availability(&item),
+        };
+
+        self.remember(item);
+
+        card
+    }
+}
+
+fn last_watched(value: &str) -> Option<i128> {
+    if let Ok(seconds) = value.parse::<i64>() {
+        return Some(i128::from(seconds) * 1_000_000_000);
+    }
+
+    OffsetDateTime::parse(value, &Rfc3339)
+        .ok()
+        .map(OffsetDateTime::unix_timestamp_nanos)
+}
+
+fn hub_items(hubs: &[Hub], kind: HubKind) -> Vec<&Item> {
+    let mut seen = BTreeSet::new();
+
+    hubs.iter()
+        .filter(|hub| hub.kind == kind)
+        .flat_map(|hub| hub.items.iter())
+        .filter(|item| seen.insert(item.key.clone()))
+        .collect()
+}
+
+fn continue_items(hubs: &[Hub]) -> Vec<&Item> {
+    let mut items = hub_items(hubs, HubKind::ContinueWatching);
+
+    let mut seen: BTreeSet<_> = items.iter().map(|item| item.key.clone()).collect();
+
+    items.extend(
+        hub_items(hubs, HubKind::NextUp)
+            .into_iter()
+            .filter(|item| !item.progress.is_zero() && seen.insert(item.key.clone())),
+    );
+    items.sort_by_cached_key(|item| {
+        std::cmp::Reverse(item.last_played.as_deref().and_then(last_watched))
+    });
+
+    let mut unique = Vec::new();
+
+    for item in items {
+        if !unique.iter().any(|other| same_continue_title(item, other)) {
+            unique.push(item);
+        }
+    }
+
+    unique
+}
+
+fn next_items<'a>(hubs: &'a [Hub], continuing: &[&Item]) -> Vec<&'a Item> {
+    hub_items(hubs, HubKind::NextUp)
+        .into_iter()
+        .filter(|item| {
+            item.progress.is_zero()
+                && !continuing
+                    .iter()
+                    .any(|other| same_continue_title(item, other))
+        })
+        .collect()
+}
+
+fn same_continue_title(item: &Item, other: &&Item) -> bool {
+    if item.kind != other.kind {
+        return false;
+    }
+
+    if let (
+        TitleKey::Server { server, .. },
+        TitleKey::Server {
+            server: other_server,
+            ..
+        },
+    ) = (&item.key, &other.key)
+        && server == other_server
+        && item.series.is_some()
+        && item.series == other.series
+    {
+        return true;
+    }
+
+    let (a, b) = (&item.ids, &other.ids);
+
+    (a.imdb.is_some() && a.imdb == b.imdb)
+        || (a.tmdb.is_some() && a.tmdb == b.tmdb)
+        || (a.tvdb.is_some() && a.tvdb == b.tvdb)
+        || (a.anidb.is_some() && a.anidb == b.anidb)
+        || (a.mal.is_some() && a.mal == b.mal)
+        || (a.anilist.is_some() && a.anilist == b.anilist)
+}
+
+fn next_offset<T>(request: PageRequest, page: &Page<T>) -> Option<u32> {
+    let count = u32::try_from(page.items.len()).unwrap_or(u32::MAX);
+    let offset = request.offset.checked_add(count)?;
+
+    (count != 0
+        && page
+            .total
+            .map_or(count >= request.limit, |total| offset < total))
+    .then_some(offset)
+}
+
+pub(crate) async fn all_children(
+    browse: &dyn akaru_servers::Browse,
+    id: &ServerItemId,
+) -> Result<Vec<Item>, MediaError> {
+    let mut request = PageRequest {
+        offset: 0,
+        limit: CHILD_PAGE_SIZE,
+    };
+    let mut items = Vec::new();
+    let mut seen = BTreeSet::new();
+
+    loop {
+        let page = browse.children(id, request).await?;
+        let next = next_offset(request, &page);
+        let before = items.len();
+
+        items.extend(
+            page.items
+                .into_iter()
+                .filter(|item| seen.insert(item.id.clone())),
+        );
+
+        match next {
+            Some(offset) if items.len() > before => request.offset = offset,
+            _ => return Ok(items),
+        }
+    }
+}
+
+pub(crate) fn capability(session: &ServerSession, capability: &'static str) -> MediaError {
+    MediaError::Capability {
+        server: session.id.clone(),
+        capability,
+    }
+}
+
+pub(crate) fn media_time(time: Duration) -> MediaDuration {
+    MediaDuration::from_millis(duration_millis(time))
+}
+
+fn availability(item: &Item) -> Vec<Availability> {
+    if matches!(item.kind, MediaKind::Movie | MediaKind::Episode)
+        && let TitleKey::Server { server, item } = &item.key
+    {
+        return vec![Availability::ServerItem {
+            server: server.clone(),
+            item: item.clone(),
+            version: None,
+        }];
+    }
+
+    Vec::new()
+}
+
+fn episode_ref(item: &Item) -> EpisodeRef {
+    if item.kind == MediaKind::Movie {
+        return EpisodeRef::Movie;
+    }
+
+    item.episode.map_or_else(
+        || EpisodeRef::Special {
+            code: crate::SpecialCode::new(item.id.to_string()),
+        },
+        |number| EpisodeRef::Main { number },
+    )
+}
+
+fn item_card(item: &Item) -> Card {
+    let progress = item
+        .duration
+        .filter(|duration| !duration.is_zero() && !item.progress.is_zero())
+        .map(|duration| Progress {
+            episode: episode_ref(item),
+            position: media_time(item.progress.min(duration)),
+            duration: media_time(duration),
+        });
+    let artwork = ArtworkSet {
+        poster: item.artwork.poster.clone(),
+        backdrop: item.artwork.backdrop.clone(),
+        logo: item.artwork.logo.clone(),
+    };
+
+    Card {
+        key: item.key.clone(),
+        title: item.title.clone(),
+        kind: if item.kind == MediaKind::Movie {
+            TitleKind::Movie
+        } else {
+            TitleKind::Show
+        },
+        year: item
+            .year
+            .and_then(|year| year.try_into().ok())
+            .unwrap_or_default(),
+        score: None,
+        artwork,
+        genres: item.genres.clone(),
+        episode_count: 0,
+        watched: item.played,
+        progress,
+        playable_sources: availability(item),
+        episode: (item.kind == MediaKind::Episode).then(|| SeriesEpisode {
+            series: item.series_title.clone(),
+            season: item.season,
+            number: item.episode,
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use akaru_servers::{Artwork, Hub, HubKind, Item, MediaKind};
+    use akaru_types::{HubId, IdLinks, ServerId, ServerItemId, TitleKey};
+
+    use super::{continue_items, next_items};
+
+    fn episode(id: &str, series: &str, progress: u64, last_played: Option<&str>) -> Item {
+        let item = ServerItemId::new(id);
+
+        Item {
+            key: TitleKey::Server {
+                server: ServerId::new("plex"),
+                item: item.clone(),
+            },
+            id: item,
+            title: format!("Episode {id}"),
+            overview: None,
+            genres: Vec::new(),
+            kind: MediaKind::Episode,
+            library: None,
+            parent: None,
+            series: Some(ServerItemId::new(series)),
+            series_title: Some(format!("Show {series}")),
+            year: None,
+            season: Some(1),
+            episode: Some(1),
+            duration: Some(Duration::from_secs(1440)),
+            progress: Duration::from_secs(progress),
+            played: false,
+            last_played: last_played.map(str::to_owned),
+            date_added: None,
+            album_title: None,
+            ids: IdLinks::default(),
+            artwork: Artwork::default(),
+        }
+    }
+
+    fn hub(kind: HubKind, items: Vec<Item>) -> Hub {
+        Hub {
+            id: HubId::new(format!("{kind:?}")),
+            title: String::new(),
+            kind,
+            items,
+        }
+    }
+
+    #[test]
+    fn in_progress_on_deck_items_continue_and_the_rest_come_next() {
+        let hubs = vec![hub(
+            HubKind::NextUp,
+            vec![
+                episode("a2", "a", 0, None),
+                episode("b5", "b", 600, Some("1700000100")),
+                episode("c1", "c", 0, None),
+                episode("d3", "d", 90, Some("1700000200")),
+            ],
+        )];
+
+        let continuing = continue_items(&hubs);
+        let next = next_items(&hubs, &continuing);
+
+        let continuing: Vec<_> = continuing.iter().map(|item| item.id.as_str()).collect();
+        let next: Vec<_> = next.iter().map(|item| item.id.as_str()).collect();
+
+        assert_eq!(continuing, ["d3", "b5"]);
+        assert_eq!(next, ["a2", "c1"]);
+    }
+
+    #[test]
+    fn a_show_already_continuing_is_not_offered_again_as_next() {
+        let hubs = vec![
+            hub(
+                HubKind::ContinueWatching,
+                vec![episode("a2", "a", 0, Some("1700000300"))],
+            ),
+            hub(
+                HubKind::NextUp,
+                vec![episode("a3", "a", 0, None), episode("b1", "b", 0, None)],
+            ),
+        ];
+
+        let continuing = continue_items(&hubs);
+        let next = next_items(&hubs, &continuing);
+
+        assert_eq!(continuing.len(), 1);
+        assert_eq!(next.len(), 1);
+        assert_eq!(next[0].id.as_str(), "b1");
+    }
+}

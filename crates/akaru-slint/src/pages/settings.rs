@@ -1,0 +1,1896 @@
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+};
+
+use akaru_app::{
+    DebridProvider, EngineSettings, LibraryRoot, PlaybackPreferences, PresencePreferences,
+    ProfileId, ProfileSettings, SettingsTab,
+    extensions::InstalledPalette,
+    link::LinkPreferences,
+    settings::{BingeSettings, MotionPreference},
+    streaming::{StreamingSettings, StreamingSource, TorrentClient, TorrentClientEndpoint},
+};
+use akaru_focus::Focus;
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use tokio::task::JoinHandle;
+
+use crate::{
+    AppWindow, Ids, SettingRow, SettingsData, SettingsPanel, appearance,
+    focus::{self, Exit, PageFocus},
+    keys::Pressed,
+    navigation::Page,
+    pages::{Context, Controller},
+    picker,
+    shortcuts::{self, Action, Binding, GlobalAction, ShortcutError},
+};
+
+const TOGGLE: i32 = 0;
+const CHOICE: i32 = 1;
+const BUTTON: i32 = 3;
+const INFORMATION: i32 = 4;
+
+const EXPORT_NAME: &str = "akaru-settings.json";
+const GIGABYTE: u64 = 1024 * 1024 * 1024;
+const FREE_SPACE_CHOICES: [u64; 5] = [1, 5, 10, 20, 50];
+const CONCURRENCY_CHOICES: [usize; 6] = [1, 2, 3, 4, 5, 6];
+const SERVER_CONCURRENCY_CHOICES: [usize; 4] = [1, 2, 3, 4];
+
+const LICENSES: [(&str, &str); 11] = [
+    (
+        "Anime4K",
+        include_str!("../../../../assets/licenses/Anime4K-MIT.txt"),
+    ),
+    (
+        "Anime4K AutoDownscalePre",
+        include_str!("../../../../assets/licenses/Anime4K-AutoDownscalePre-Unlicense.txt"),
+    ),
+    (
+        "ArtCNN",
+        include_str!("../../../../assets/licenses/ArtCNN-MIT.txt"),
+    ),
+    (
+        "NVIDIA Image Scaling",
+        include_str!("../../../../assets/licenses/NVIDIA-Image-Scaling-MIT.txt"),
+    ),
+    (
+        "Inter",
+        include_str!("../../../../assets/licenses/inter-OFL-1.1.txt"),
+    ),
+    (
+        "Lucide",
+        include_str!("../../../../assets/licenses/lucide-ISC.txt"),
+    ),
+    (
+        "Feather",
+        include_str!("../../../../assets/licenses/feather-MIT.txt"),
+    ),
+    (
+        "Boxicons",
+        include_str!("../../../../assets/licenses/boxicons-MIT.txt"),
+    ),
+    (
+        "Ionicons",
+        include_str!("../../../../assets/licenses/ionicons-MIT.txt"),
+    ),
+    (
+        "Material Design Icons",
+        include_str!("../../../../assets/licenses/material-design-icons-Apache-2.0.txt"),
+    ),
+    (
+        "Remix Icon",
+        include_str!("../../../../assets/licenses/remixicon-1.0.txt"),
+    ),
+];
+
+pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
+    Some(match tab {
+        SettingsTab::App | SettingsTab::Interface => SettingsPanel::App,
+        SettingsTab::Appearance => SettingsPanel::Appearance,
+        SettingsTab::ProfilesAndAccounts => SettingsPanel::Accounts,
+        SettingsTab::MediaServers => SettingsPanel::Servers,
+        SettingsTab::LocalLibrary => SettingsPanel::Library,
+        SettingsTab::Playback | SettingsTab::Player => SettingsPanel::Player,
+        SettingsTab::DownloadsAndOffline => SettingsPanel::Downloads,
+        SettingsTab::OnlineStreaming
+        | SettingsTab::TorrentStreaming
+        | SettingsTab::TorrentClient
+        | SettingsTab::TorrentProvider => SettingsPanel::Streaming,
+        SettingsTab::KeyboardShortcuts => SettingsPanel::Shortcuts,
+        SettingsTab::ExportAndImport => SettingsPanel::Transfer,
+        SettingsTab::About => SettingsPanel::About,
+        SettingsTab::Requests => SettingsPanel::Requests,
+        SettingsTab::AutoDownloader => SettingsPanel::AutoDownloader,
+        SettingsTab::AkaruLink | SettingsTab::RemoteControl => SettingsPanel::Link,
+        _ => return None,
+    })
+}
+
+pub fn tab(panel: SettingsPanel) -> SettingsTab {
+    match panel {
+        SettingsPanel::App => SettingsTab::App,
+        SettingsPanel::Appearance => SettingsTab::Appearance,
+        SettingsPanel::Accounts => SettingsTab::ProfilesAndAccounts,
+        SettingsPanel::Servers => SettingsTab::MediaServers,
+        SettingsPanel::Library => SettingsTab::LocalLibrary,
+        SettingsPanel::Player => SettingsTab::Player,
+        SettingsPanel::Downloads => SettingsTab::DownloadsAndOffline,
+        SettingsPanel::Streaming => SettingsTab::OnlineStreaming,
+        SettingsPanel::Shortcuts => SettingsTab::KeyboardShortcuts,
+        SettingsPanel::Transfer => SettingsTab::ExportAndImport,
+        SettingsPanel::About => SettingsTab::About,
+        SettingsPanel::Requests => SettingsTab::Requests,
+        SettingsPanel::AutoDownloader => SettingsTab::AutoDownloader,
+        SettingsPanel::Link => SettingsTab::AkaruLink,
+    }
+}
+
+pub fn parse_tab(text: &str) -> Option<SettingsTab> {
+    Some(match text {
+        "app" => SettingsTab::App,
+        "appearance" => SettingsTab::Appearance,
+        "accounts" => SettingsTab::ProfilesAndAccounts,
+        "servers" => SettingsTab::MediaServers,
+        "library" => SettingsTab::LocalLibrary,
+        "player" => SettingsTab::Player,
+        "downloads" => SettingsTab::DownloadsAndOffline,
+        "streaming" => SettingsTab::OnlineStreaming,
+        "auto-downloader" => SettingsTab::AutoDownloader,
+        "shortcuts" => SettingsTab::KeyboardShortcuts,
+        "transfer" => SettingsTab::ExportAndImport,
+        "about" => SettingsTab::About,
+        "requests" => SettingsTab::Requests,
+        "link" => SettingsTab::AkaruLink,
+        _ => return None,
+    })
+}
+
+type Change = Arc<dyn Fn(&mut ProfileSettings) + Send + Sync>;
+
+#[derive(Default)]
+struct State {
+    loaded: bool,
+    profile: Option<ProfileId>,
+    settings: ProfileSettings,
+    playback: PlaybackPreferences,
+    presence: PresencePreferences,
+    palettes: Arc<Vec<InstalledPalette>>,
+    roots: Vec<LibraryRoot>,
+    panel: Option<SettingsPanel>,
+    streaming_account: Option<DebridProvider>,
+    recording: Option<String>,
+}
+
+pub struct SettingsHub {
+    ctx: Rc<Context>,
+    bindings: Vec<Binding>,
+    state: RefCell<State>,
+    write: RefCell<Option<JoinHandle<()>>>,
+}
+
+impl SettingsHub {
+    pub fn new(ctx: &Rc<Context>, ui: &AppWindow) -> Rc<Self> {
+        let hub = Rc::new(Self {
+            ctx: ctx.clone(),
+            bindings: shortcuts::bindings().collect(),
+            state: RefCell::new(State::default()),
+            write: RefCell::new(None),
+        });
+
+        hub.bind(ui);
+        hub.sync(ui);
+        hub
+    }
+
+    pub fn sync(&self, ui: &AppWindow) {
+        let profile = self.ctx.app.active_profile().map(|profile| profile.id);
+
+        {
+            let state = self.state.borrow();
+
+            if state.loaded && state.profile == profile {
+                return;
+            }
+        }
+
+        self.load(ui, profile);
+    }
+
+    fn load(&self, ui: &AppWindow, profile: Option<ProfileId>) {
+        let settings = self.ctx.app.settings().unwrap_or_default();
+        let playback = self.ctx.app.playback_preferences().unwrap_or_default();
+        let presence = self.ctx.app.presence_preferences().unwrap_or_default();
+        let palettes = Arc::new(appearance::extensions(&self.ctx.app));
+
+        {
+            let mut state = self.state.borrow_mut();
+
+            state.loaded = true;
+            state.profile = profile;
+            state.settings = settings;
+            state.playback = playback;
+            state.presence = presence;
+            state.palettes = palettes;
+            state.recording = None;
+        }
+
+        self.ctx.presence.enable(presence.discord);
+        self.apply(ui);
+    }
+
+    pub fn global(&self, pressed: &Pressed) -> Option<GlobalAction> {
+        let chord = pressed.chord()?;
+        let state = self.state.borrow();
+
+        match shortcuts::active(&self.bindings, &state.settings.shortcuts, chord, false)? {
+            Action::Global(action) => Some(action),
+            Action::Player(_) => None,
+        }
+    }
+
+    pub fn show(&self, ui: &AppWindow, panel: SettingsPanel) {
+        let data = ui.global::<SettingsData>();
+
+        self.state.borrow_mut().panel = Some(panel);
+        self.stop_recording(ui);
+        data.set_panel(panel);
+        data.set_streaming_login(false);
+        data.set_streaming_api_key("".into());
+        data.set_torrent_client_edit(false);
+        data.set_torrent_client_password("".into());
+        data.set_message(SharedString::new());
+
+        match panel {
+            SettingsPanel::Appearance => self.refresh_palettes(ui),
+            SettingsPanel::Library | SettingsPanel::Link => self.refresh_roots(),
+            SettingsPanel::Streaming => {
+                if let Ok(settings) = self.ctx.app.settings() {
+                    self.state.borrow_mut().settings.streaming = settings.streaming;
+                }
+            }
+            _ => {}
+        }
+
+        let (heading, description) = heading(panel);
+
+        data.set_heading(heading.into());
+        data.set_description(description.into());
+        self.render(ui);
+    }
+
+    pub fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let id = self.state.borrow().recording.clone()?;
+
+        if pressed.repeat {
+            return Some(true);
+        }
+
+        if matches!(
+            pressed.routed().intent,
+            Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
+        ) && pressed.modifiers == Default::default()
+        {
+            self.stop_recording(ui);
+            return Some(true);
+        }
+
+        let chord = pressed.chord()?;
+        let mut overrides = self.state.borrow().settings.shortcuts.clone();
+
+        match shortcuts::rebind(&mut overrides, &id, chord) {
+            Ok(()) => {
+                self.stop_recording(ui);
+                self.update(ui, move |settings| {
+                    settings.shortcuts.clone_from(&overrides)
+                });
+            }
+            Err(ShortcutError::UnsupportedKey) => {}
+            Err(error) => {
+                self.stop_recording(ui);
+                self.message(ui, &error.to_string());
+            }
+        }
+
+        Some(true)
+    }
+
+    fn stop_recording(&self, ui: &AppWindow) {
+        self.state.borrow_mut().recording = None;
+        ui.global::<SettingsData>()
+            .set_recording(SharedString::new());
+    }
+
+    fn bind(self: &Rc<Self>, ui: &AppWindow) {
+        let data = ui.global::<SettingsData>();
+
+        let weak = Rc::downgrade(self);
+
+        data.on_select(move |panel| {
+            if let Some(hub) = weak.upgrade() {
+                hub.ctx.open(Page::Settings(tab(panel)));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_select_theme(move |id| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                let palettes = hub.state.borrow().palettes.clone();
+
+                hub.update(&ui, move |settings| {
+                    appearance::choose_theme(settings, &id, &palettes);
+                });
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_select_edge(move |edge| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                let position = appearance::position(edge);
+
+                hub.update(&ui, move |settings| {
+                    settings.appearance.navigation_position = position;
+                });
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_select_accent(move |text| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                hub.select_accent(&ui, text.trim());
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_select_background(move |text| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                let Some(background) = appearance::parse_color(&text) else {
+                    hub.message(&ui, "Enter a six-digit hex colour such as #101014");
+                    return;
+                };
+                let palettes = hub.state.borrow().palettes.clone();
+
+                hub.update(&ui, move |settings| {
+                    appearance::choose_background(settings, background, &palettes);
+                });
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_change(move |id, value| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                hub.change(&ui, &id, &value);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_action(move |id| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                hub.action(&ui, &id);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_save_streaming_key(move |key| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                hub.connect_streaming_account(
+                    &ui,
+                    akaru_app::SecretValue::new(key.trim().as_bytes().to_vec()),
+                );
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_save_torrent_client(move |url, user, password| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                let password = (!password.is_empty())
+                    .then(|| akaru_app::SecretValue::new(password.as_bytes().to_vec()));
+                let endpoint = TorrentClientEndpoint {
+                    url: url.trim().to_owned(),
+                    username: user.trim().to_owned(),
+                };
+
+                hub.save_torrent_client(&ui, endpoint, password);
+            }
+        });
+    }
+
+    fn select_accent(&self, ui: &AppWindow, text: &str) {
+        if text.is_empty() {
+            self.update(ui, |settings| settings.appearance.accent = None);
+            return;
+        }
+
+        let Some(accent) = appearance::parse_color(text) else {
+            self.message(ui, "Enter a six-digit hex colour such as #6152df");
+            return;
+        };
+
+        self.update(ui, move |settings| {
+            settings.appearance.accent = Some(accent)
+        });
+    }
+
+    fn update(
+        &self,
+        ui: &AppWindow,
+        change: impl Fn(&mut ProfileSettings) + Send + Sync + 'static,
+    ) {
+        let change: Change = Arc::new(change);
+        let profile = {
+            let mut state = self.state.borrow_mut();
+
+            let mut next = state.settings.clone();
+
+            change(&mut next);
+
+            if let Err(error) = next.validate() {
+                drop(state);
+                self.message(ui, &error.to_string());
+                return;
+            }
+
+            state.settings = next;
+            state.profile.clone()
+        };
+
+        self.apply(ui);
+
+        let Some(profile) = profile else {
+            return;
+        };
+        let app = self.ctx.app.clone();
+        let window = self.ctx.ui.clone();
+        let previous = self.write.borrow_mut().take();
+
+        let task = self.ctx.runtime.spawn(async move {
+            if let Some(previous) = previous {
+                let _ = previous.await;
+            }
+
+            let saved = app
+                .update_profile_settings(profile, move |mut settings| {
+                    change(&mut settings);
+                    settings
+                })
+                .await;
+
+            if let Err(error) = saved {
+                let text = format!("Could not save settings: {error}");
+                let _ = window.upgrade_in_event_loop(move |ui| {
+                    ui.global::<SettingsData>().set_message(text.into());
+                });
+            }
+        });
+
+        *self.write.borrow_mut() = Some(task);
+    }
+
+    pub fn toggle_spoilers(&self, ui: &AppWindow) {
+        self.update(ui, |settings| {
+            let content = &mut settings.interface.content;
+
+            content.hide_spoilers = !content.hide_spoilers;
+        });
+
+        let enabled = self.state.borrow().settings.interface.content.hide_spoilers;
+
+        self.ctx.toast(if enabled {
+            "Spoiler protection enabled"
+        } else {
+            "Spoiler protection disabled"
+        });
+    }
+
+    fn apply(&self, ui: &AppWindow) {
+        {
+            let state = self.state.borrow();
+
+            appearance::apply(ui, &state.settings, &state.palettes);
+            appearance::choices(ui, &state.settings, &state.palettes);
+        }
+
+        self.render(ui);
+    }
+
+    fn refresh_palettes(&self, ui: &AppWindow) {
+        let palettes = Arc::new(appearance::extensions(&self.ctx.app));
+        let changed = *self.state.borrow().palettes != *palettes;
+
+        if changed {
+            self.state.borrow_mut().palettes = palettes;
+            self.apply(ui);
+        }
+    }
+
+    fn refresh_roots(&self) {
+        self.state.borrow_mut().roots = self.ctx.app.library_roots().unwrap_or_default();
+    }
+
+    fn message(&self, ui: &AppWindow, text: &str) {
+        ui.global::<SettingsData>().set_message(text.into());
+    }
+
+    fn render(&self, ui: &AppWindow) {
+        let state = self.state.borrow();
+        let Some(panel) = state.panel else {
+            return;
+        };
+
+        let rows = match panel {
+            SettingsPanel::App => app_rows(&state.settings, state.presence),
+            SettingsPanel::Player => player_rows(&binge(&state), force_opengl(&state)),
+            SettingsPanel::Library => library_rows(&state.roots),
+            SettingsPanel::Downloads => download_rows(&self.ctx.app.download_settings()),
+            SettingsPanel::Streaming => streaming_rows(&self.ctx.app, &state.settings.streaming),
+            SettingsPanel::AutoDownloader => auto_download_rows(
+                &self
+                    .ctx
+                    .app
+                    .auto_download_snapshot()
+                    .map(|snapshot| snapshot.settings)
+                    .unwrap_or_default(),
+            ),
+            SettingsPanel::Shortcuts => shortcut_rows(&self.bindings, &state.settings),
+            SettingsPanel::Transfer => transfer_rows(),
+            SettingsPanel::About => about_rows(),
+            SettingsPanel::Link => link_rows(
+                &self.ctx.app.link_preferences().unwrap_or_default(),
+                &state.roots,
+            ),
+            SettingsPanel::Appearance
+            | SettingsPanel::Accounts
+            | SettingsPanel::Servers
+            | SettingsPanel::Requests => Vec::new(),
+        };
+
+        ui.global::<SettingsData>()
+            .set_rows(ModelRc::new(VecModel::from(rows)));
+    }
+
+    fn change(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
+        if matches!(id, "autodl.enabled" | "autodl.target") {
+            let app = self.ctx.app.clone();
+            let Some(owner) = app.active_profile().map(|profile| profile.id) else {
+                return;
+            };
+            let Ok(snapshot) = app.auto_download_snapshot() else {
+                return;
+            };
+            let mut settings = snapshot.settings;
+            let weak = Rc::downgrade(self);
+
+            if id == "autodl.enabled" {
+                settings.enabled = value == "true";
+            } else {
+                settings.target = super::autodl::target(value);
+            }
+
+            self.ctx.spawn(
+                async move { app.set_auto_download_settings(owner, settings).await },
+                move |result| {
+                    if let Some(hub) = weak.upgrade()
+                        && let Some(ui) = hub.ctx.ui.upgrade()
+                    {
+                        let message = result
+                            .err()
+                            .map_or_else(String::new, |error| error.to_string());
+
+                        hub.message(&ui, &message);
+                        hub.render(&ui);
+                    }
+                },
+            );
+
+            return;
+        }
+
+        let on = value == "true";
+
+        match id {
+            "link.enabled" | "link.library" | "link.remote" => self.change_link(ui, id, value),
+            "navigation.expand" => self.update(ui, move |settings| {
+                settings.interface.navigation.expand_sidebar_on_hover = on;
+            }),
+            "navigation.solid" => self.update(ui, move |settings| {
+                settings.interface.navigation.disable_sidebar_transparency = on;
+            }),
+            "navigation.hide-menu" => self.update(ui, move |settings| {
+                settings.interface.navigation.hide_top_navbar = Some(on);
+            }),
+            "motion.reduce" => self.update(ui, move |settings| {
+                settings.interface.accessibility.motion = if on {
+                    MotionPreference::Reduce
+                } else {
+                    MotionPreference::System
+                };
+            }),
+            "discord" => self.set_discord(ui, on),
+            "player.opengl" => self.update(ui, move |settings| {
+                settings.player.force_opengl = Some(on);
+            }),
+            "binge.intro" | "binge.recap" | "binge.credits" | "binge.next" => {
+                let mut next = binge(&self.state.borrow());
+
+                match id {
+                    "binge.intro" => next.auto_skip_intro = on,
+                    "binge.recap" => next.auto_skip_recap = on,
+                    "binge.credits" => next.auto_skip_credits = on,
+                    _ => next.auto_play_next = on,
+                }
+
+                self.update(ui, move |settings| settings.player.binge = Some(next));
+            }
+            "streaming.active-debrid" => {
+                if let Some((account, _)) = DEBRID_ACCOUNTS.into_iter().find(|(account, label)| {
+                    *label == value && self.ctx.app.has_debrid_key(*account)
+                }) {
+                    self.update(ui, move |settings| {
+                        settings.streaming.debrid = Some(account)
+                    });
+                }
+            }
+            "streaming.client" => {
+                let client = match value {
+                    "qBittorrent" => TorrentClient::QBittorrent,
+                    "Transmission" => TorrentClient::Transmission,
+                    _ => TorrentClient::BuiltIn,
+                };
+
+                self.update(ui, move |settings| {
+                    settings.streaming.torrent_client = client
+                });
+            }
+            "streaming.dub" => self.update(ui, move |settings| settings.streaming.dub = on),
+            "streaming.auto" => self.update(ui, move |settings| {
+                settings.streaming.manual_torrent_selection = !on
+            }),
+            "streaming.resolution" => {
+                let value = if value == "Any" {
+                    String::new()
+                } else {
+                    value.to_owned()
+                };
+
+                self.update(ui, move |settings| {
+                    settings.streaming.torrent_resolution.clone_from(&value)
+                });
+            }
+            "streaming.online-provider" | "streaming.torrent-provider" => {
+                let source = if id == "streaming.online-provider" {
+                    StreamingSource::Online
+                } else {
+                    StreamingSource::Torrent
+                };
+                let provider = self
+                    .ctx
+                    .app
+                    .streaming_providers(source)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find(|provider| provider_label(&provider.name, &provider.id) == value)
+                    .map(|provider| provider.id)
+                    .unwrap_or_default();
+
+                self.update(ui, move |settings| match source {
+                    StreamingSource::Online => {
+                        settings.streaming.online_provider.clone_from(&provider)
+                    }
+                    _ => settings.streaming.torrent_provider.clone_from(&provider),
+                });
+            }
+            "downloads.concurrency" | "downloads.per-server" | "downloads.free" => {
+                self.change_downloads(ui, id, value);
+            }
+            _ => {}
+        }
+    }
+
+    fn set_discord(&self, ui: &AppWindow, enabled: bool) {
+        let preferences = PresencePreferences { discord: enabled };
+        let profile = {
+            let mut state = self.state.borrow_mut();
+
+            state.presence = preferences;
+            state.profile.clone()
+        };
+
+        self.ctx.presence.enable(enabled);
+        self.render(ui);
+
+        let Some(profile) = profile else {
+            return;
+        };
+        let app = self.ctx.app.clone();
+        let window = self.ctx.ui.clone();
+
+        self.ctx.runtime.spawn(async move {
+            if let Err(error) = app.set_presence_preferences(profile, preferences).await {
+                let text = format!("Could not save the Discord setting: {error}");
+                let _ = window.upgrade_in_event_loop(move |ui| {
+                    ui.global::<SettingsData>().set_message(text.into());
+                });
+            }
+        });
+    }
+
+    fn edit_torrent_client(&self, ui: &AppWindow) {
+        let data = ui.global::<SettingsData>();
+        let state = self.state.borrow();
+        let settings = &state.settings.streaming;
+        let endpoint = match settings.torrent_client {
+            TorrentClient::QBittorrent => settings.qbittorrent.as_ref(),
+            TorrentClient::Transmission => settings.transmission.as_ref(),
+            TorrentClient::BuiltIn => return,
+        };
+
+        data.set_torrent_client_label(client_label(settings.torrent_client).into());
+        data.set_torrent_client_url(endpoint.map_or("", |endpoint| endpoint.url.as_str()).into());
+        data.set_torrent_client_user(
+            endpoint
+                .map_or("", |endpoint| endpoint.username.as_str())
+                .into(),
+        );
+        data.set_torrent_client_password("".into());
+        data.set_torrent_client_edit(true);
+    }
+
+    fn save_torrent_client(
+        self: &Rc<Self>,
+        ui: &AppWindow,
+        endpoint: TorrentClientEndpoint,
+        password: Option<akaru_app::SecretValue>,
+    ) {
+        let client = self.state.borrow().settings.streaming.torrent_client;
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+        let previous = self.write.borrow_mut().take();
+        let data = ui.global::<SettingsData>();
+
+        data.set_torrent_client_edit(false);
+        data.set_torrent_client_password("".into());
+
+        self.ctx.spawn(
+            async move {
+                if let Some(previous) = previous {
+                    let _ = previous.await;
+                }
+
+                app.configure_torrent_client(client, endpoint, password)
+                    .await
+            },
+            move |result| {
+                if let Some(hub) = weak.upgrade() {
+                    hub.streaming_account_result(result, "Torrent client saved.");
+                }
+            },
+        );
+    }
+
+    fn connect_streaming_account(self: &Rc<Self>, ui: &AppWindow, key: akaru_app::SecretValue) {
+        let Some(provider) = self.state.borrow_mut().streaming_account.take() else {
+            return;
+        };
+        let data = ui.global::<SettingsData>();
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        data.set_streaming_login(false);
+        self.working(ui, true, "Checking the debrid account…");
+
+        self.ctx.spawn(
+            async move { app.connect_debrid(provider, key).await.map(|_| ()) },
+            move |result| {
+                if let Some(hub) = weak.upgrade() {
+                    hub.streaming_account_result(result, "Account connected.");
+                }
+            },
+        );
+    }
+
+    fn disconnect_streaming_account(self: &Rc<Self>, ui: &AppWindow, provider: DebridProvider) {
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.working(ui, true, "Disconnecting the debrid account…");
+        self.ctx.spawn(
+            async move { app.disconnect_debrid(provider).await },
+            move |result| {
+                if let Some(hub) = weak.upgrade() {
+                    hub.streaming_account_result(result, "Account disconnected.");
+                }
+            },
+        );
+    }
+
+    fn streaming_account_result(
+        &self,
+        result: Result<(), akaru_app::streaming::StreamingError>,
+        message: &str,
+    ) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let detail = result
+            .err()
+            .map_or_else(|| message.to_owned(), |error| error.to_string());
+
+        if let Ok(settings) = self.ctx.app.settings() {
+            self.state.borrow_mut().settings.streaming = settings.streaming;
+        }
+
+        self.working(&ui, false, &detail);
+        self.render(&ui);
+    }
+
+    fn change_link(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
+        if ui.global::<SettingsData>().get_working() {
+            return;
+        }
+
+        let Some(profile) = self.ctx.app.active_profile() else {
+            return;
+        };
+        let Ok(mut preferences) = self.ctx.app.link_preferences() else {
+            return;
+        };
+
+        match id {
+            "link.enabled" => preferences.enabled = value == "true",
+            "link.remote" => preferences.companion_remote = value == "true",
+            "link.library" => {
+                preferences.shared_root = self
+                    .state
+                    .borrow()
+                    .roots
+                    .iter()
+                    .find(|root| root.directory.to_string_lossy() == value)
+                    .map(|root| root.id.clone());
+            }
+            _ => return,
+        }
+
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.working(ui, true, "");
+        self.ctx.spawn(
+            async move { app.set_link_preferences(profile.id, preferences).await },
+            move |result| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = hub.ctx.ui.upgrade() else {
+                    return;
+                };
+                let message = result
+                    .err()
+                    .map(|error| error.to_string())
+                    .unwrap_or_default();
+
+                hub.working(&ui, false, &message);
+
+                if hub.state.borrow().panel == Some(SettingsPanel::Link) {
+                    hub.render(&ui);
+                }
+            },
+        );
+    }
+
+    fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
+        let mut settings = self.ctx.app.download_settings();
+        let number = value
+            .split_whitespace()
+            .next()
+            .and_then(|number| number.parse::<u64>().ok());
+        let Some(number) = number else {
+            return;
+        };
+
+        match id {
+            "downloads.concurrency" => settings.global_concurrency = number as usize,
+            "downloads.per-server" => {
+                settings.server_concurrency = number as usize;
+                settings.plex_concurrency = settings.plex_concurrency.min(number as usize);
+            }
+            _ => settings.min_free_bytes = number * GIGABYTE,
+        }
+
+        self.save_downloads(ui, settings);
+    }
+
+    fn save_downloads(&self, ui: &AppWindow, settings: EngineSettings) {
+        if let Err(error) = self.ctx.app.set_download_settings(settings) {
+            self.message(ui, &format!("Could not save download settings: {error}"));
+        }
+
+        self.render(ui);
+    }
+
+    fn action(self: &Rc<Self>, ui: &AppWindow, id: &str) {
+        if let Some(index) = id
+            .strip_prefix("streaming.account:")
+            .and_then(|index| index.parse::<usize>().ok())
+            && let Some((provider, label)) = DEBRID_ACCOUNTS.get(index).copied()
+        {
+            if self.ctx.app.has_debrid_key(provider) {
+                self.disconnect_streaming_account(ui, provider);
+            } else {
+                let data = ui.global::<SettingsData>();
+
+                self.state.borrow_mut().streaming_account = Some(provider);
+                data.set_streaming_api_key("".into());
+                data.set_streaming_account_label(label.into());
+                data.set_streaming_login(true);
+            }
+
+            return;
+        }
+
+        if let Some(binding) = id.strip_prefix("shortcut:") {
+            let recording = self.state.borrow().recording.as_deref() == Some(binding);
+
+            if recording {
+                self.stop_recording(ui);
+            } else {
+                self.state.borrow_mut().recording = Some(binding.to_owned());
+                ui.global::<SettingsData>().set_recording(id.into());
+                self.message(ui, "");
+            }
+
+            return;
+        }
+
+        if let Some(name) = id.strip_prefix("license:") {
+            if let Some((title, text)) = LICENSES.iter().find(|(title, _)| *title == name) {
+                let data = ui.global::<SettingsData>();
+
+                data.set_license_title((*title).into());
+                data.set_license(text.trim().into());
+            }
+
+            return;
+        }
+
+        if let Some(index) = id.strip_prefix("library.remove:") {
+            self.remove_root(ui, index);
+            return;
+        }
+
+        match id {
+            "shortcuts.reset" => {
+                self.stop_recording(ui);
+                self.update(ui, |settings| settings.shortcuts.clear());
+            }
+            "streaming.edit-client" => self.edit_torrent_client(ui),
+            "link.open" => ui
+                .global::<crate::LinkData>()
+                .invoke_action("open".into(), 0),
+            "streaming.extensions" => self
+                .ctx
+                .open(Page::Extensions(akaru_app::ExtensionsTab::Marketplace)),
+            "open.appearance" => self.ctx.open(Page::Settings(SettingsTab::Appearance)),
+            "open.autodl" => self
+                .ctx
+                .open(Page::AutoDownloader(akaru_app::AutoDownloaderTab::Settings)),
+            "open.inbox" => self.ctx.open(Page::MatchInbox(Default::default())),
+            "library.add" => self.add_root(ui),
+            "downloads.folder" => self.choose_download_folder(ui),
+            "downloads.folder-reset" => {
+                let mut settings = self.ctx.app.download_settings();
+
+                settings.custom_root = None;
+                self.save_downloads(ui, settings);
+            }
+            "transfer.export" => self.export(ui),
+            "transfer.import" => self.import(ui),
+            _ => {}
+        }
+    }
+
+    fn working(&self, ui: &AppWindow, working: bool, text: &str) {
+        let data = ui.global::<SettingsData>();
+
+        data.set_working(working);
+        data.set_message(text.into());
+    }
+
+    fn add_root(self: &Rc<Self>, ui: &AppWindow) {
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.working(ui, true, "Choose a folder to add");
+        drop(self.ctx.spawn(
+            async move {
+                let Some(directory) = picker::folder().await? else {
+                    return Ok(None);
+                };
+
+                Ok::<_, Failure>(Some(app.add_library_root(directory).await?))
+            },
+            move |result| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = hub.ctx.ui.upgrade() else {
+                    return;
+                };
+                let text = match result {
+                    Ok(Some((root, summary))) => format!(
+                        "Added {} and found {} files",
+                        root.directory.display(),
+                        summary.discovered
+                    ),
+                    Ok(None) => String::new(),
+                    Err(error) => error.to_string(),
+                };
+
+                hub.refresh_roots();
+                hub.working(&ui, false, &text);
+                hub.render(&ui);
+            },
+        ));
+    }
+
+    fn remove_root(self: &Rc<Self>, ui: &AppWindow, index: &str) {
+        let root = index
+            .parse::<usize>()
+            .ok()
+            .and_then(|index| self.state.borrow().roots.get(index).cloned());
+        let Some(root) = root else {
+            return;
+        };
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.working(ui, true, "Removing the folder");
+        drop(self.ctx.spawn(
+            async move { app.remove_library_root(root.id).await },
+            move |result| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = hub.ctx.ui.upgrade() else {
+                    return;
+                };
+                let text = match result {
+                    Ok(()) => String::new(),
+                    Err(error) => format!("Could not remove the folder: {error}"),
+                };
+
+                hub.refresh_roots();
+                hub.working(&ui, false, &text);
+                hub.render(&ui);
+            },
+        ));
+    }
+
+    fn choose_download_folder(self: &Rc<Self>, ui: &AppWindow) {
+        let weak = Rc::downgrade(self);
+
+        self.working(ui, true, "Choose where downloads are saved");
+        drop(self.ctx.spawn(picker::folder(), move |result| {
+            let Some(hub) = weak.upgrade() else {
+                return;
+            };
+            let Some(ui) = hub.ctx.ui.upgrade() else {
+                return;
+            };
+
+            hub.working(&ui, false, "");
+
+            match result {
+                Ok(Some(folder)) => {
+                    let mut settings = hub.ctx.app.download_settings();
+
+                    settings.custom_root = Some(folder);
+                    hub.save_downloads(&ui, settings);
+                }
+                Ok(None) => {}
+                Err(error) => hub.message(&ui, &error.to_string()),
+            }
+        }));
+    }
+
+    fn export(self: &Rc<Self>, ui: &AppWindow) {
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.working(ui, true, "Choose where to save the settings");
+        drop(self.ctx.spawn(
+            async move {
+                let document = app.export_profile_settings().await?;
+                let Some(path) = picker::settings_destination(EXPORT_NAME).await? else {
+                    return Ok(None);
+                };
+
+                tokio::fs::write(&path, document)
+                    .await
+                    .map_err(|source| Failure::Write {
+                        path: path.clone(),
+                        source,
+                    })?;
+
+                Ok::<_, Failure>(Some(path))
+            },
+            move |result| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = hub.ctx.ui.upgrade() else {
+                    return;
+                };
+                let text = match result {
+                    Ok(Some(path)) => format!("Saved the settings to {}", path.display()),
+                    Ok(None) => String::new(),
+                    Err(error) => error.to_string(),
+                };
+
+                hub.working(&ui, false, &text);
+            },
+        ));
+    }
+
+    fn import(self: &Rc<Self>, ui: &AppWindow) {
+        let Some(profile) = self.state.borrow().profile.clone() else {
+            self.message(ui, "Choose a profile before importing settings");
+            return;
+        };
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.working(ui, true, "Choose a settings file");
+        drop(self.ctx.spawn(
+            async move {
+                let Some(path) = picker::settings_file().await? else {
+                    return Ok(None);
+                };
+                let document = read_document(&path).await?;
+
+                Ok::<_, Failure>(Some(app.import_profile_settings(profile, &document).await?))
+            },
+            move |result| {
+                let Some(hub) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = hub.ctx.ui.upgrade() else {
+                    return;
+                };
+
+                match result {
+                    Ok(Some(_)) => {
+                        let profile = hub.state.borrow().profile.clone();
+
+                        hub.load(&ui, profile);
+                        hub.working(&ui, false, "Imported the settings");
+                    }
+                    Ok(None) => hub.working(&ui, false, ""),
+                    Err(error) => hub.working(&ui, false, &error.to_string()),
+                }
+            },
+        ));
+    }
+}
+
+async fn read_document(path: &Path) -> Result<Vec<u8>, Failure> {
+    tokio::fs::read(path).await.map_err(|source| Failure::Read {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+#[derive(Debug, thiserror::Error)]
+enum Failure {
+    #[error(transparent)]
+    Picker(#[from] picker::PickerError),
+    #[error("Could not add the folder: {0}")]
+    Library(#[from] akaru_app::LocalLibraryError),
+    #[error("Could not transfer the settings: {0}")]
+    Transfer(#[from] akaru_app::SettingsTransferError),
+    #[error("Could not read {path}: {source}")]
+    Read {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("Could not write {path}: {source}")]
+    Write {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+}
+
+fn binge(state: &State) -> BingeSettings {
+    state.settings.player.binge.unwrap_or(BingeSettings {
+        auto_skip_intro: state.playback.auto_skip_intro,
+        auto_skip_recap: state.playback.auto_skip_recap,
+        auto_skip_credits: state.playback.auto_skip_credits,
+        auto_play_next: state.playback.auto_play_next,
+    })
+}
+
+fn force_opengl(state: &State) -> bool {
+    state
+        .settings
+        .player
+        .force_opengl
+        .unwrap_or(state.playback.force_opengl)
+}
+
+pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
+    match panel {
+        SettingsPanel::App => ("App", "How Akaru moves, and what it shares with Discord."),
+        SettingsPanel::Appearance => (
+            "Appearance",
+            "Theme Akaru and choose where the navigation bar sits. Changes apply right away and are saved to this profile.",
+        ),
+        SettingsPanel::Accounts => ("Profiles & accounts", ""),
+        SettingsPanel::Servers => ("Media servers", ""),
+        SettingsPanel::Library => ("Library", "Folders Akaru scans for your own media."),
+        SettingsPanel::Player => ("Player", "Skipping, autoplay and video output."),
+        SettingsPanel::Streaming => (
+            "Streaming",
+            "Choose providers and connect a debrid account for anime streaming.",
+        ),
+        SettingsPanel::Downloads => (
+            "Downloads",
+            "Where downloads are saved and how many run at once. These apply to every profile.",
+        ),
+        SettingsPanel::Shortcuts => (
+            "Keyboard shortcuts",
+            "Select a shortcut, then press the new key combination. Escape cancels.",
+        ),
+        SettingsPanel::Transfer => (
+            "Export and import",
+            "Move this profile's settings, theme and shortcuts between devices.",
+        ),
+        SettingsPanel::Link => (
+            "Akaru Link",
+            "Pair your devices, share a local library, and watch together.",
+        ),
+        SettingsPanel::Requests => (
+            "Requests",
+            "Ask your Overseerr or Jellyseerr server for films and shows your media servers do not have yet.",
+        ),
+        SettingsPanel::AutoDownloader => (
+            "Auto Downloader",
+            "Find releases for your rules and send matches to your download target.",
+        ),
+        SettingsPanel::About => (
+            "About",
+            "A media client for Plex, Jellyfin, Emby and your own files.",
+        ),
+    }
+}
+
+fn row(id: &str, section: &str, label: &str, detail: &str) -> SettingRow {
+    SettingRow {
+        id: id.into(),
+        section: section.into(),
+        label: label.into(),
+        detail: detail.into(),
+        value: SharedString::new(),
+        options: ModelRc::default(),
+        checked: false,
+        kind: INFORMATION,
+        action: SharedString::new(),
+    }
+}
+
+fn toggle(id: &str, section: &str, label: &str, detail: &str, checked: bool) -> SettingRow {
+    SettingRow {
+        checked,
+        kind: TOGGLE,
+        ..row(id, section, label, detail)
+    }
+}
+
+fn choice(
+    id: &str,
+    section: &str,
+    label: &str,
+    detail: &str,
+    value: String,
+    options: Vec<String>,
+) -> SettingRow {
+    let options: Vec<SharedString> = options.into_iter().map(Into::into).collect();
+
+    SettingRow {
+        value: value.into(),
+        options: ModelRc::new(VecModel::from(options)),
+        kind: CHOICE,
+        ..row(id, section, label, detail)
+    }
+}
+
+fn button(id: &str, section: &str, label: &str, detail: &str, action: &str) -> SettingRow {
+    SettingRow {
+        action: action.into(),
+        kind: BUTTON,
+        ..row(id, section, label, detail)
+    }
+}
+
+pub(crate) fn auto_download_rows(settings: &akaru_app::autodl::Settings) -> Vec<SettingRow> {
+    vec![
+        toggle(
+            "autodl.enabled",
+            "Polling",
+            "Automatic polling",
+            "Check more often after tracked titles air.",
+            settings.enabled,
+        ),
+        choice(
+            "autodl.target",
+            "Destination",
+            "Download target",
+            "External clients and debrid use the credentials in Streaming settings.",
+            super::autodl::target_label(settings.target).to_owned(),
+            super::autodl::TARGETS
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        ),
+        button(
+            "open.autodl",
+            "Sources",
+            "RSS feeds and folders",
+            "Manage feeds and map the external client's destination folder.",
+            "Open Auto Downloader",
+        ),
+    ]
+}
+
+const DEBRID_ACCOUNTS: [(DebridProvider, &str); 4] = [
+    (DebridProvider::TorBox, "TorBox"),
+    (DebridProvider::RealDebrid, "Real-Debrid"),
+    (DebridProvider::AllDebrid, "AllDebrid"),
+    (DebridProvider::Premiumize, "Premiumize"),
+];
+
+fn client_label(client: TorrentClient) -> &'static str {
+    match client {
+        TorrentClient::BuiltIn => "Built-in",
+        TorrentClient::QBittorrent => "qBittorrent",
+        TorrentClient::Transmission => "Transmission",
+    }
+}
+
+fn provider_label(name: &str, id: &str) -> String {
+    format!("{name} · {id}")
+}
+
+pub(crate) fn streaming_rows(
+    app: &akaru_app::App,
+    settings: &StreamingSettings,
+) -> Vec<SettingRow> {
+    let provider = |source, selected: &str, id, label, section| {
+        let mut options = vec!["Any provider".to_owned()];
+
+        let mut value = options[0].clone();
+
+        for provider in app.streaming_providers(source).unwrap_or_default() {
+            let option = provider_label(&provider.name, &provider.id);
+
+            if provider.id == selected {
+                value.clone_from(&option);
+            }
+
+            options.push(option);
+        }
+
+        choice(id, section, label, "", value, options)
+    };
+    let mut rows = vec![
+        provider(
+            StreamingSource::Online,
+            &settings.online_provider,
+            "streaming.online-provider",
+            "Preferred online provider",
+            "Online streaming",
+        ),
+        toggle(
+            "streaming.dub",
+            "",
+            "Prefer dubbed episodes",
+            "Choose dubbed streams when starting a title.",
+            settings.dub,
+        ),
+        provider(
+            StreamingSource::Torrent,
+            &settings.torrent_provider,
+            "streaming.torrent-provider",
+            "Preferred torrent provider",
+            "Torrents",
+        ),
+        choice(
+            "streaming.resolution",
+            "",
+            "Preferred resolution",
+            "Give matching releases priority during auto-selection.",
+            if settings.torrent_resolution.is_empty() {
+                "Any".to_owned()
+            } else {
+                settings.torrent_resolution.clone()
+            },
+            ["Any", "720p", "1080p", "2160p"]
+                .map(str::to_owned)
+                .to_vec(),
+        ),
+        toggle(
+            "streaming.auto",
+            "",
+            "Auto-select torrent releases",
+            "Play the highest-ranked release for an episode.",
+            !settings.manual_torrent_selection,
+        ),
+        choice(
+            "streaming.client",
+            "",
+            "Torrent download client",
+            "",
+            client_label(settings.torrent_client).to_owned(),
+            [
+                TorrentClient::BuiltIn,
+                TorrentClient::QBittorrent,
+                TorrentClient::Transmission,
+            ]
+            .map(|client| client_label(client).to_owned())
+            .to_vec(),
+        ),
+        button(
+            "streaming.extensions",
+            "",
+            "Provider extensions",
+            "Install torrent or online streaming providers.",
+            "Open Extensions",
+        ),
+    ];
+
+    if settings.torrent_client != TorrentClient::BuiltIn {
+        let position = rows.len().saturating_sub(1);
+
+        rows.insert(
+            position,
+            button(
+                "streaming.edit-client",
+                "",
+                client_label(settings.torrent_client),
+                "Connection and credentials",
+                "Configure",
+            ),
+        );
+    }
+
+    let accounts = DEBRID_ACCOUNTS
+        .into_iter()
+        .filter(|(account, _)| app.has_debrid_key(*account))
+        .collect::<Vec<_>>();
+    let choose_account = accounts.len() > 1;
+
+    if choose_account {
+        let active = accounts
+            .iter()
+            .find(|(account, _)| settings.debrid == Some(*account))
+            .map_or("", |(_, label)| *label);
+        let options = accounts
+            .into_iter()
+            .map(|(_, label)| label.to_owned())
+            .collect();
+
+        rows.push(choice(
+            "streaming.active-debrid",
+            "Debrid accounts",
+            "Active account",
+            "",
+            active.to_owned(),
+            options,
+        ));
+    }
+
+    rows.extend(
+        DEBRID_ACCOUNTS
+            .into_iter()
+            .enumerate()
+            .map(|(index, (account, label))| {
+                let connected = app.has_debrid_key(account);
+                let section = if index == 0 && !choose_account {
+                    "Debrid accounts"
+                } else {
+                    ""
+                };
+                let detail = if settings.debrid == Some(account) && connected {
+                    "Active account"
+                } else if connected {
+                    "Connected"
+                } else {
+                    ""
+                };
+
+                button(
+                    &format!("streaming.account:{index}"),
+                    section,
+                    label,
+                    detail,
+                    if connected { "Disconnect" } else { "Connect" },
+                )
+            }),
+    );
+
+    rows
+}
+
+pub(crate) fn app_rows(
+    settings: &ProfileSettings,
+    presence: PresencePreferences,
+) -> Vec<SettingRow> {
+    let navigation = &settings.interface.navigation;
+    let reduced = settings.interface.accessibility.motion == MotionPreference::Reduce;
+
+    vec![
+        toggle(
+            "navigation.expand",
+            "Navigation",
+            "Expand the navigation on hover",
+            "Shows labels beside the icons while the pointer rests on the bar.",
+            navigation.expand_sidebar_on_hover,
+        ),
+        toggle(
+            "navigation.solid",
+            "",
+            "Solid navigation background",
+            "Turns off the bar's transparency.",
+            navigation.disable_sidebar_transparency,
+        ),
+        toggle(
+            "navigation.hide-menu",
+            "",
+            "Hide the top menu",
+            "Every page stays reachable from the navigation bar.",
+            navigation.hides_top_navbar(false),
+        ),
+        toggle(
+            "motion.reduce",
+            "Motion",
+            "Reduce motion",
+            "Turns off hover tilts and fades.",
+            reduced,
+        ),
+        toggle(
+            "discord",
+            "Discord",
+            "Show what's playing on Discord",
+            "Shares the title, episode and time with the Discord app on this computer. Artwork is only shown when it comes from AniList or TMDB.",
+            presence.discord,
+        ),
+        button(
+            "open.appearance",
+            "Look and layout",
+            "Themes, accent colour and navigation position",
+            "Choose them with live previews in Appearance.",
+            "Open Appearance",
+        ),
+    ]
+}
+
+pub(crate) fn player_rows(binge: &BingeSettings, force_opengl: bool) -> Vec<SettingRow> {
+    vec![
+        toggle(
+            "binge.intro",
+            "Skipping",
+            "Skip intros automatically",
+            "Uses the intro markers your server or Akaru found.",
+            binge.auto_skip_intro,
+        ),
+        toggle(
+            "binge.recap",
+            "",
+            "Skip recaps automatically",
+            "",
+            binge.auto_skip_recap,
+        ),
+        toggle(
+            "binge.credits",
+            "",
+            "Skip credits automatically",
+            "",
+            binge.auto_skip_credits,
+        ),
+        toggle(
+            "binge.next",
+            "Autoplay",
+            "Play the next episode automatically",
+            "",
+            binge.auto_play_next,
+        ),
+        toggle(
+            "player.opengl",
+            "Video output",
+            "Force OpenGL output",
+            "Use this when video stays black or stutters. It applies to the next video you open.",
+            force_opengl,
+        ),
+    ]
+}
+
+fn library_rows(roots: &[LibraryRoot]) -> Vec<SettingRow> {
+    let mut rows: Vec<SettingRow> = roots
+        .iter()
+        .enumerate()
+        .map(|(index, root)| {
+            button(
+                &format!("library.remove:{index}"),
+                if index == 0 { "Folders" } else { "" },
+                &root.directory.display().to_string(),
+                "Scanned for films, shows, anime and music.",
+                "Remove",
+            )
+        })
+        .collect();
+
+    rows.push(button(
+        "library.add",
+        if roots.is_empty() { "Folders" } else { "" },
+        "Add a folder",
+        "Akaru scans it now and watches it for changes.",
+        "Add folder",
+    ));
+    rows.push(button(
+        "open.inbox",
+        "Matching",
+        "Unmatched files",
+        "Review files Akaru could not identify on its own.",
+        "Open match inbox",
+    ));
+    rows
+}
+
+pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
+    let folder = settings.custom_root.as_ref().map_or_else(
+        || "Akaru's downloads folder".to_owned(),
+        |root| root.display().to_string(),
+    );
+    let free = settings.min_free_bytes / GIGABYTE;
+    let mut rows = vec![button(
+        "downloads.folder",
+        "Location",
+        "Download folder",
+        &folder,
+        "Change",
+    )];
+
+    if settings.custom_root.is_some() {
+        rows.push(button(
+            "downloads.folder-reset",
+            "",
+            "Use the default folder",
+            "",
+            "Reset",
+        ));
+    }
+
+    rows.push(choice(
+        "downloads.concurrency",
+        "Speed",
+        "Simultaneous downloads",
+        "How many downloads run at the same time.",
+        settings.global_concurrency.to_string(),
+        CONCURRENCY_CHOICES
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    ));
+    rows.push(choice(
+        "downloads.per-server",
+        "",
+        "Per media server",
+        "Keeps a single server from being overloaded.",
+        settings.server_concurrency.to_string(),
+        SERVER_CONCURRENCY_CHOICES
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    ));
+    rows.push(choice(
+        "downloads.free",
+        "Storage",
+        "Keep free space",
+        "Downloads pause before the disk drops below this.",
+        format!("{free} GB"),
+        FREE_SPACE_CHOICES
+            .iter()
+            .map(|size| format!("{size} GB"))
+            .collect(),
+    ));
+    rows
+}
+
+pub(crate) fn shortcut_rows(bindings: &[Binding], settings: &ProfileSettings) -> Vec<SettingRow> {
+    let mut rows = vec![button(
+        "shortcuts.reset",
+        "",
+        "Restore the default shortcuts",
+        "Removes every change you made on this profile.",
+        "Reset all",
+    )];
+    let mut section = "";
+
+    for binding in bindings {
+        let group = match binding.action {
+            Action::Global(_) => "Everywhere",
+            Action::Player(_) => "Player",
+        };
+        let heading = if group == section { "" } else { group };
+
+        section = group;
+        rows.push(button(
+            &format!("shortcut:{}", binding.id),
+            heading,
+            &binding.label,
+            "",
+            &shortcuts::display(binding.chord(&settings.shortcuts)),
+        ));
+    }
+
+    rows
+}
+
+pub(crate) fn transfer_rows() -> Vec<SettingRow> {
+    vec![
+        button(
+            "transfer.export",
+            "",
+            "Export settings",
+            "Saves this profile's settings, theme and shortcuts to a file.",
+            "Export…",
+        ),
+        button(
+            "transfer.import",
+            "",
+            "Import settings",
+            "Replaces this profile's settings with the ones in a file.",
+            "Import…",
+        ),
+    ]
+}
+
+pub(crate) fn about_rows() -> Vec<SettingRow> {
+    let mut rows = vec![row(
+        "about.version",
+        "",
+        "Akaru",
+        &format!("Version {}", env!("CARGO_PKG_VERSION")),
+    )];
+
+    for (index, (title, _)) in LICENSES.iter().enumerate() {
+        rows.push(button(
+            &format!("license:{title}"),
+            if index == 0 {
+                "Third-party licenses"
+            } else {
+                ""
+            },
+            title,
+            "",
+            "View",
+        ));
+    }
+
+    rows
+}
+
+pub struct SettingsController {
+    hub: Rc<SettingsHub>,
+    focus: RefCell<PageFocus>,
+}
+
+impl SettingsController {
+    pub fn open(ui: &AppWindow, hub: &Rc<SettingsHub>) -> Rc<Self> {
+        Rc::new(Self {
+            hub: hub.clone(),
+            focus: RefCell::new(PageFocus::with_chrome(
+                ui,
+                focus::section(ui.global::<Ids>().get_settings()),
+                Exit::ToRail,
+            )),
+        })
+    }
+}
+
+impl Controller for SettingsController {
+    fn focus(&self) -> &RefCell<PageFocus> {
+        &self.focus
+    }
+
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
+        false
+    }
+
+    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        self.hub.key(ui, pressed)
+    }
+
+    fn leave(&self) {
+        if let Some(ui) = self.hub.ctx.ui.upgrade() {
+            self.hub.stop_recording(&ui);
+        }
+    }
+}
+
+pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> Vec<SettingRow> {
+    let selected = roots
+        .iter()
+        .find(|root| Some(&root.id) == preferences.shared_root.as_ref())
+        .map_or_else(
+            || "None".to_owned(),
+            |root| root.directory.to_string_lossy().into_owned(),
+        );
+    let options = std::iter::once("None".to_owned())
+        .chain(
+            roots
+                .iter()
+                .map(|root| root.directory.to_string_lossy().into_owned()),
+        )
+        .collect();
+
+    let mut rows = vec![
+        toggle(
+            "link.enabled",
+            "Device sharing",
+            "Enable Akaru Link",
+            "Show Akaru Link in the navigation bar.",
+            preferences.enabled,
+        ),
+        choice(
+            "link.library",
+            "",
+            "Shared local library",
+            "Paired devices can browse and play files from this folder.",
+            selected,
+            options,
+        ),
+        toggle(
+            "link.remote",
+            "Companion Remote",
+            "Enable Companion Remote",
+            "Allow paired devices you approve to play and pause this device.",
+            preferences.companion_remote,
+        ),
+    ];
+
+    if preferences.enabled {
+        rows.push(button(
+            "link.open",
+            "",
+            "Paired devices",
+            "Review devices and their remote permissions.",
+            "Open Akaru Link",
+        ));
+    }
+
+    rows
+}

@@ -1,0 +1,55 @@
+[package]
+name = "akaru-app"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+akaru-autodl.workspace = true
+akaru-anilist.path = "../akaru-anilist"
+akaru-calendar.workspace = true
+akaru-core.workspace = true
+akaru-debrid.workspace = true
+akaru-parse.workspace = true
+akaru-torrent.path = "../akaru-torrent"
+akaru-downloads.workspace = true
+akaru-ext-seanime.workspace = true
+akaru-ids.workspace = true
+akaru-images.workspace = true
+akaru-library.workspace = true
+akaru-link.workspace = true
+akaru-market.workspace = true
+akaru-mediabrowser.path = "../akaru-mediabrowser"
+akaru-metadata.workspace = true
+akaru-net.workspace = true
+akaru-plex.path = "../akaru-plex"
+akaru-secrets.workspace = true
+akaru-seerr.workspace = true
+akaru-servers.workspace = true
+akaru-store.workspace = true
+akaru-trackers.workspace = true
+akaru-types.workspace = true
+eyeball-im = { version = "0.9.1", default-features = false }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+parking_lot = { version = "0.13.0", default-features = false }
+percent-encoding = { version = "2.3.2", default-features = false, features = ["alloc"] }
+postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
+serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+serde_json.workspace = true
+thiserror.workspace = true
+time = { version = "0.3.55", default-features = false, features = ["parsing"] }
+tokio = {
+    version = "1.54.1",
+    default-features = false,
+    features = ["sync", "time", "macros", "rt"]
+}
+url = { version = "2.5.9", default-features = false }
+uuid = { version = "1.29.3", default-features = false, features = ["serde", "v4"] }
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+minisign = { version = "0.11.0", default-features = false }
+tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

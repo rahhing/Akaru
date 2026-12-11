@@ -1,0 +1,30 @@
+[package]
+name = "akaru-ext-seanime"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+hex = "0.4.3"
+oxc = {
+    version = "0.162.0",
+    default-features = false,
+    features = ["ast_visit", "codegen", "semantic", "transformer"]
+}
+regex = { version = "1.13.2", default-features = false, features = ["perf", "std", "unicode"] }
+akaru-ext-runtime.workspace = true
+akaru-net.workspace = true
+akaru-parse.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+thiserror.workspace = true
+tokio = { version = "1.54.1", features = ["rt"] }
+tracing.workspace = true
+url = "2.5.9"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread"] }

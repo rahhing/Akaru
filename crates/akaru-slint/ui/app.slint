@@ -1,0 +1,807 @@
+import "assets/fonts/Inter-Regular.ttf";
+import "assets/fonts/Inter-Medium.ttf";
+import "assets/fonts/Inter-SemiBold.ttf";
+import "assets/fonts/Inter-Bold.ttf";
+import "assets/fonts/Inter-ExtraBold.ttf";
+import { Theme } from "generated/theme.slint";
+import { Overlay, Tokens } from "generated/tokens.slint";
+import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader } from "data.slint";
+import { FieldFocus, FocusState, Frost, HoverCard, Ids, PageBackdrop, PageKind, Tip, Toast } from "state.slint";
+import { HoverPopup } from "components/poster.slint";
+import { ToastCard } from "components/overlay.slint";
+import { Rail } from "components/rail.slint";
+import { TopBar } from "components/top-bar.slint";
+import { AccountsData, AccountsPage, TrackerCard, TrackerMark } from "accounts.slint";
+import { ListEdit, ListRow, MyListsData, MyListsPage } from "my-lists.slint";
+import { DiscoverPage } from "discover.slint";
+import { HomePage } from "home.slint";
+import { LibrariesPage, LibraryPage } from "libraries.slint";
+import { HomeData, LibrariesData, LibraryData, MatchInboxData, SignInData, TitleData, VideoData } from "pages.slint";
+import { PlayerPage, VideoMenuKind } from "player.slint";
+import { SignInPage, SignInStep } from "sign-in.slint";
+import { MatchInboxPage } from "match-inbox.slint";
+import { TitlePage } from "title.slint";
+import { ProfileCard, ProfileEditor, ProfileMenu, ProfilePickerPage, ProfilesData } from "profiles.slint";
+import { DownloadQueueRow, DownloadsData, DownloadsPage, SavedDownloadCard, SyncRuleDraft, SyncRuleRow } from "downloads.slint";
+import { OnboardingData, OnboardingPage } from "onboarding.slint";
+import { CalendarCellEntry, CalendarDayCell, ScheduleData, SchedulePage } from "schedule.slint";
+import { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, ExtensionsOverlay, ExtensionsPage } from "extensions.slint";
+
+import { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode, MusicOverlay, MusicPage } from "music.slint";
+
+export { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode }
+
+import { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption } from "settings-data.slint";
+import { SettingsContent, SettingsLicense, SettingsSidebar } from "settings.slint";
+
+export { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
+export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
+export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
+export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Frost, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
+
+import { StreamRow, StreamingData } from "streaming.slint";
+
+export { StreamRow, StreamingData }
+
+import { SearchData, SearchPage, SearchRow, SpotlightData, SpotlightOverlay } from "search.slint";
+import { LiveTvData, LiveTvDialog, LiveTvPage, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel } from "live-tv.slint";
+
+export { SearchData, SearchRow, SpotlightData }
+export { LiveTvData, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel }
+
+import { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SeerrSheet } from "seerr.slint";
+
+export { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason }
+
+import { AutoDownloaderData, AutoDownloaderPage, AutoField, AutoListRow, AutoRuleRow } from "autodl.slint";
+
+export { AutoDownloaderData, AutoField, AutoListRow, AutoRuleRow }
+import { LinkChatTrigger, LinkChat, LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkModal, LinkPanel } from "link.slint";
+
+export { LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkPanel }
+
+export component AppWindow inherits Window {
+    out property <[NavItem]> rail-top: [
+        { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
+        { key: 1, label: "Libraries", icon: @image-url("assets/icons/libraries.svg") },
+        { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg") },
+        { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
+        { key: 4, label: "Schedule", icon: @image-url("assets/icons/schedule.svg") },
+        { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
+        { key: 6, label: "Discover", icon: @image-url("assets/icons/discover.svg") },
+        { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
+        { key: 8, label: "Refresh", icon: @image-url("assets/icons/refresh.svg") },
+    ];
+    out property <[NavItem]> rail-bottom: [
+        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: ExtensionsData.update-count > 0 ? "" + ExtensionsData.update-count : "" },
+        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg") },
+        { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
+        { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
+        { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
+        { key: 34, label: "Akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
+    ];
+    out property <[string]> menu: ["Home", "Libraries", "Live TV", "Music", "Schedule", "My lists", "Discover"];
+    in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
+    in property <[Slide]> slides;
+    in property <[string]> genres;
+    in property <[Poster]> trending;
+    in property <[Episode]> aired;
+    in property <bool> is-maximized;
+    in property <bool> window-buttons: true;
+    in property <bool> native-frame;
+    in property <string> status;
+    in-out property <bool> route-loading;
+    in-out property <int> rail-current: 0;
+    in-out property <int> menu-current: 0;
+    in-out property <int> slide-index;
+    in-out property <int> tab;
+    in-out property <int> genre;
+    in-out property <PageKind> page: PageKind.discover;
+    callback key(string, bool, bool, bool, bool, bool) -> bool;
+    callback spotlight-shortcut(string, bool, bool, bool, bool, bool) -> bool;
+    callback navigate(int);
+    callback menu-navigate(int);
+    callback genre-selected(int);
+    callback tab-selected(int);
+    callback open-title(int);
+    callback preview(int);
+    callback scrolled(int, length);
+    callback drag();
+    callback minimize();
+    callback toggle-maximize();
+    callback close-window();
+
+    title: "Akaru";
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 1024px;
+    min-height: 640px;
+    background: root.page == PageKind.player ? (VideoData.subsurface ? transparent : Overlay.dark) : Theme.background;
+    default-font-family: "Inter";
+    default-font-size: Tokens.text-base;
+    no-frame: true;
+    changed native-frame => {
+        self.no-frame = !root.native-frame;
+    }
+    forward-focus: keys;
+
+    property <bool> editing: FieldFocus.editing;
+    property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
+    property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding;
+
+    public function reclaim-keys() {
+        FieldFocus.editing = false;
+        keys.focus();
+    }
+
+    changed editing => {
+        if !self.editing {
+            keys.focus();
+        }
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if root.editing && (event.modifiers.control || event.modifiers.meta || event.modifiers.alt)
+                && root.spotlight-shortcut(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta) {
+                return EventResult.accept;
+            }
+            if root.editing && (event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.Escape || event.text == Key.Tab) {
+                if root.key(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta) {
+                    return EventResult.accept;
+                }
+            }
+            return EventResult.reject;
+        }
+        key-pressed(event) => {
+            if root.key(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta) {
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+
+        viewport := Rectangle {
+            x: root.chrome ? ShellLayout.left : 0px;
+            y: root.chrome ? ShellLayout.top : 0px;
+            width: root.width - self.x - (root.chrome ? ShellLayout.right : 0px);
+            height: root.height - self.y - (root.chrome ? ShellLayout.bottom : 0px);
+
+        if root.page == PageKind.home: HomePage {
+            width: parent.width;
+            height: parent.height;
+            menu: root.menu;
+            menu-current: root.menu-current;
+            maximized: root.is-maximized;
+            window-buttons: root.window-buttons;
+            banner: HomeData.banner;
+            banner-glass: HomeData.banner-glass;
+            continue-watching: HomeData.continue-watching;
+            rails: HomeData.rails;
+            aired: HomeData.aired;
+            status: HomeData.status;
+            no-sources: HomeData.no-sources;
+            add-source(kind) => { HomeData.add-source(kind); }
+            panel: HomeData.panel;
+            panel-busy: HomeData.panel-busy;
+            layout-rows: HomeData.layout-rows;
+            panel-rows: HomeData.panel-rows;
+            panel-status: HomeData.panel-status;
+            playlist-title: HomeData.playlist-title;
+            open-panel(panel) => { HomeData.open-panel(panel); }
+            edit-layout(row, action) => { HomeData.edit-layout(row, action); }
+            panel-action(row, action) => { HomeData.panel-action(row, action); }
+            scroll <=> HomeData.scroll;
+            menu-navigate(index) => {
+                root.menu-navigate(index);
+            }
+            drag => {
+                root.drag();
+            }
+            minimize => {
+                root.minimize();
+            }
+            toggle-maximize => {
+                root.toggle-maximize();
+            }
+            close => {
+                root.close-window();
+            }
+            open-title(id) => {
+                HomeData.open-title(id);
+            }
+            open-episode(id) => {
+                HomeData.open-episode(id);
+            }
+            scrolled(row, offset) => {
+                HomeData.scrolled(row, offset);
+            }
+        }
+
+        if root.page == PageKind.libraries: LibrariesPage {
+            width: parent.width;
+            height: parent.height;
+            menu: root.menu;
+            menu-current: root.menu-current;
+            maximized: root.is-maximized;
+            window-buttons: root.window-buttons;
+            heading: LibrariesData.heading;
+            banner: LibrariesData.banner;
+            tiles: LibrariesData.tiles;
+            scroll <=> LibrariesData.scroll;
+            menu-navigate(index) => {
+                root.menu-navigate(index);
+            }
+            drag => {
+                root.drag();
+            }
+            minimize => {
+                root.minimize();
+            }
+            toggle-maximize => {
+                root.toggle-maximize();
+            }
+            close => {
+                root.close-window();
+            }
+            open-library(key) => {
+                LibrariesData.open-library(key);
+            }
+        }
+
+        if root.page == PageKind.library: LibraryPage {
+            width: parent.width;
+            height: parent.height;
+            menu: root.menu;
+            menu-current: root.menu-current;
+            maximized: root.is-maximized;
+            window-buttons: root.window-buttons;
+            name: LibraryData.name;
+            count: LibraryData.count;
+            status: LibraryData.status;
+            searchable: LibraryData.searchable;
+            tabs: LibraryData.tabs;
+            sorts: LibraryData.sorts;
+            banner: LibraryData.banner;
+            banner-glass: LibraryData.banner-glass;
+            posters: LibraryData.posters;
+            sort <=> LibraryData.sort;
+            search <=> LibraryData.search;
+            scroll <=> LibraryData.scroll;
+            init => {
+                LibraryData.columns = self.columns;
+            }
+            changed columns => {
+                LibraryData.columns = self.columns;
+            }
+            menu-navigate(index) => {
+                root.menu-navigate(index);
+            }
+            drag => {
+                root.drag();
+            }
+            minimize => {
+                root.minimize();
+            }
+            toggle-maximize => {
+                root.toggle-maximize();
+            }
+            close => {
+                root.close-window();
+            }
+            open-title(id) => {
+                LibraryData.open-title(id);
+            }
+            window-changed(first, last) => {
+                LibraryData.window-changed(first, last);
+            }
+            sort-selected(index) => {
+                LibraryData.sort-selected(index);
+            }
+            search-edited(text) => {
+                LibraryData.search-edited(text);
+            }
+            field-claimed(key) => {
+                LibraryData.field-claimed(key);
+            }
+        }
+
+        if root.page == PageKind.match-inbox: MatchInboxPage {
+            width: parent.width;
+            height: parent.height;
+            menu: root.menu;
+            menu-current: root.menu-current;
+            maximized: root.is-maximized;
+            window-buttons: root.window-buttons;
+            tabs: MatchInboxData.tabs;
+            groups: MatchInboxData.groups;
+            scan-rows: MatchInboxData.scan-rows;
+            roots: MatchInboxData.roots;
+            selected: MatchInboxData.selected;
+            search-focus: MatchInboxData.search-focus;
+            status: MatchInboxData.status;
+            tab <=> MatchInboxData.tab;
+            scroll <=> MatchInboxData.scroll;
+            search <=> MatchInboxData.search;
+            target <=> MatchInboxData.target;
+            directory <=> MatchInboxData.directory;
+            manage-roots <=> MatchInboxData.manage-roots;
+            confirm-remove <=> MatchInboxData.confirm-remove;
+            select-tab(index) => { MatchInboxData.select-tab(index); }
+            filter => { MatchInboxData.filter(); }
+            toggle-file(group, file) => { MatchInboxData.toggle-file(group, file); }
+            accept-guess(group, file, guess) => { MatchInboxData.accept-guess(group, file, guess); }
+            decide(action) => { MatchInboxData.decide(action); }
+            browse => { MatchInboxData.browse(); }
+            add-root(path) => { MatchInboxData.add-root(path); }
+            remove-root(index) => { MatchInboxData.remove-root(index); }
+            scan-root(index) => { MatchInboxData.scan-root(index); }
+            menu-navigate(index) => { root.menu-navigate(index); }
+            drag => { root.drag(); }
+            minimize => { root.minimize(); }
+            toggle-maximize => { root.toggle-maximize(); }
+            close => { root.close-window(); }
+        }
+
+        if root.page == PageKind.title: TitlePage {
+            width: parent.width;
+            height: parent.height;
+            menu: root.menu;
+            menu-current: root.menu-current;
+            maximized: root.is-maximized;
+            window-buttons: root.window-buttons;
+            header: TitleData.header;
+            actions: TitleData.actions;
+            up-next: TitleData.up-next;
+            episodes: TitleData.episodes;
+            source-drawer: TitleData.source-drawer;
+            source-episode: TitleData.source-episode;
+            source-rows: TitleData.source-rows;
+            source-index: TitleData.source-index;
+            play-from(key) => { TitleData.play-from(key); }
+            download-episode(key) => { TitleData.download-episode(key); }
+            download-season() => { TitleData.download-season(); }
+            choose-copy(index, pinned) => { TitleData.choose-copy(index, pinned); }
+            close-sources => { TitleData.close-sources(); }
+            season <=> TitleData.season;
+            select-season(index) => {
+                TitleData.select-season(index);
+            }
+            scroll <=> TitleData.scroll;
+            menu-navigate(index) => {
+                root.menu-navigate(index);
+            }
+            drag => {
+                root.drag();
+            }
+            minimize => {
+                root.minimize();
+            }
+            toggle-maximize => {
+                root.toggle-maximize();
+            }
+            close => {
+                root.close-window();
+            }
+            play => {
+                TitleData.play();
+            }
+            act(key) => {
+                TitleData.act(key);
+            }
+            play-episode(key) => {
+                TitleData.play-episode(key);
+            }
+            scrolled(row, offset) => {
+                TitleData.scrolled(row, offset);
+            }
+            trailer => {
+                TitleData.trailer();
+            }
+        }
+
+        if root.page == PageKind.player: PlayerPage {
+            width: parent.width;
+            height: parent.height;
+            series-title: VideoData.series-title;
+            episode-title: VideoData.episode-title;
+            paused: VideoData.paused;
+            muted: VideoData.muted;
+            volume: VideoData.volume;
+            progress: VideoData.progress;
+            buffered: VideoData.buffered;
+            time-text: VideoData.time-text;
+            segments: VideoData.segments;
+            skip-label: VideoData.skip-label;
+            diagnostics: VideoData.diagnostics;
+            up-next: VideoData.up-next;
+            countdown: VideoData.countdown;
+            can-advance: VideoData.can-advance;
+            live: VideoData.live;
+            can-seek: VideoData.can-seek;
+            controls-visible: VideoData.controls-visible;
+            flash-visible: VideoData.flash-visible;
+            thumbnails-ready: VideoData.thumbnails-ready;
+            preview-image: VideoData.preview-image;
+            preview-time: VideoData.preview-time;
+            preview-chapter: VideoData.preview-chapter;
+            menu: VideoData.menu;
+            menu-rows: VideoData.menu-rows;
+            fullscreen: VideoData.fullscreen;
+            status: VideoData.status;
+            still: VideoData.still;
+            toast: VideoData.toast;
+            back => {
+                VideoData.back();
+            }
+            toggle-pause => {
+                keys.focus();
+                VideoData.toggle-pause();
+            }
+            toggle-mute => {
+                VideoData.toggle-mute();
+            }
+            set-volume(volume) => {
+                VideoData.set-volume(volume);
+            }
+            seek-to(fraction) => {
+                VideoData.seek-to(fraction);
+            }
+            hover-at(fraction) => {
+                VideoData.hover-at(fraction);
+            }
+            hover-ended => {
+                VideoData.hover-ended();
+            }
+            open-menu(kind) => {
+                VideoData.open-menu(kind);
+            }
+            pick(key) => {
+                VideoData.pick(key);
+            }
+            toggle-fullscreen => {
+                VideoData.toggle-fullscreen();
+            }
+            pointer-moved(x, y) => {
+                VideoData.pointer-moved(x, y);
+            }
+            skip-marker => {
+                VideoData.skip-marker();
+            }
+            play-next => {
+                VideoData.play-next();
+            }
+            play-previous => {
+                VideoData.play-previous();
+            }
+            cancel-next => {
+                VideoData.cancel-next();
+            }
+            frost-changed(regions) => {
+                VideoData.frost-regions = regions;
+                VideoData.frost-changed(regions);
+            }
+        }
+
+        if root.page == PageKind.sign-in || root.page == PageKind.settings-server-sign-in: SignInPage {
+            x: root.page == PageKind.settings-server-sign-in ? 240px : 0px;
+            y: root.page == PageKind.settings-server-sign-in ? Tokens.top-bar-height : 0px;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            step: SignInData.step;
+            backend: SignInData.backend;
+            quick-connect-offered: SignInData.quick-connect-offered;
+            code: SignInData.code;
+            link: SignInData.link;
+            copy-request: SignInData.copy-request;
+            status: SignInData.status;
+            error: SignInData.error;
+            busy: SignInData.busy;
+            server-url <=> SignInData.server-url;
+            username <=> SignInData.username;
+            password <=> SignInData.password;
+            choose(index) => {
+                SignInData.choose(index);
+            }
+            activate(key) => {
+                SignInData.activate(key);
+            }
+            close => {
+                SignInData.close();
+            }
+            field-claimed(key) => {
+                SignInData.field-claimed(key);
+            }
+            submit => {
+                SignInData.submit();
+            }
+        }
+
+        if root.page == PageKind.discover: DiscoverPage {
+            width: parent.width;
+            height: parent.height;
+            slides: root.slides;
+            menu: root.menu;
+            menu-current: root.menu-current;
+            maximized: root.is-maximized;
+            window-buttons: root.window-buttons;
+            tabs: root.tabs;
+            genres: root.genres;
+            trending: root.trending;
+            aired: root.aired;
+            status: root.status;
+            slide-index <=> root.slide-index;
+            tab <=> root.tab;
+            genre <=> root.genre;
+            menu-navigate(index) => {
+                root.menu-navigate(index);
+            }
+            drag => {
+                root.drag();
+            }
+            minimize => {
+                root.minimize();
+            }
+            toggle-maximize => {
+                root.toggle-maximize();
+            }
+            close => {
+                root.close-window();
+            }
+            tab-selected(index) => {
+                root.tab-selected(index);
+            }
+            genre-selected(index) => {
+                root.genre-selected(index);
+            }
+            open-title(id) => {
+                root.open-title(id);
+            }
+            preview(id) => {
+                root.preview(id);
+            }
+            scrolled(row, offset) => {
+                root.scrolled(row, offset);
+            }
+        }
+
+        if root.page == PageKind.accounts: AccountsPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.settings && SettingsData.panel == SettingsPanel.accounts: AccountsPage {
+            x: 240px;
+            y: Tokens.top-bar-height;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            embedded: true;
+        }
+
+        if root.page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts: SettingsContent {
+            x: 240px;
+            y: Tokens.top-bar-height;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            heading: SettingsData.heading;
+            description: SettingsData.description;
+        }
+
+        if root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: SettingsSidebar {
+            x: 0px;
+            y: Tokens.top-bar-height;
+            height: parent.height - self.y;
+        }
+
+        if root.page == PageKind.my-lists: MyListsPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.live-tv: LiveTvPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.schedule: SchedulePage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.extensions: ExtensionsPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.downloads: DownloadsPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.music: MusicPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.search: SearchPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.auto-downloader: AutoDownloaderPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            menu: root.menu;
+            current: root.menu-current;
+            maximized: root.is-maximized;
+            window-buttons: root.window-buttons;
+            navigate(index) => { root.menu-navigate(index); }
+            drag => { root.drag(); }
+            minimize => { root.minimize(); }
+            toggle-maximize => { root.toggle-maximize(); }
+            close => { root.close-window(); }
+        }
+
+        }
+
+        if root.chrome: Rail {
+            x: ShellLayout.edge == NavigationEdge.right ? root.width - self.width : 0px;
+            y: ShellLayout.edge == NavigationEdge.bottom ? root.height - self.height : 0px;
+            width: self.horizontal ? root.width : self.expanded ? Tokens.rail-expanded-width : Tokens.rail-width;
+            height: self.horizontal ? ShellLayout.bar-height : root.height;
+            edge: ShellLayout.edge;
+            top-items: root.rail-top;
+            bottom-items: root.rail-bottom;
+            current: root.rail-current;
+            logo: @image-url("../../../assets/akaru.svg");
+            navigate(key) => {
+                root.navigate(key);
+            }
+        }
+
+        if root.page == PageKind.live-tv && LiveTvData.dialog > 0: LiveTvDialog {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.extensions && (ExtensionsData.detail-open || ExtensionsData.modal != ""): ExtensionsOverlay {
+            width: root.width;
+            height: root.height;
+        }
+
+        if root.page == PageKind.profiles: ProfilePickerPage {
+            width: root.width;
+            height: root.height;
+        }
+
+        if root.page == PageKind.onboarding: OnboardingPage {
+            width: root.width;
+            height: root.height;
+        }
+
+        if root.chrome && ProfilesData.menu-open: ProfileMenu {
+            width: root.width;
+            height: root.height;
+            anchor-x: ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 284px - ShellLayout.right;
+            anchor-bottom: root.height - 12px - ShellLayout.bottom;
+            below: ShellLayout.edge == NavigationEdge.top;
+            anchor-top: ShellLayout.top + 6px;
+        }
+
+        if SettingsData.license != "": SettingsLicense {
+            width: root.width;
+            height: root.height;
+        }
+
+        if SeerrData.sheet-open: SeerrSheet {
+            width: root.width;
+            height: root.height;
+        }
+
+        if ProfilesData.editor-open: ProfileEditor {
+            width: root.width;
+            height: root.height;
+        }
+
+        if HoverCard.open: HoverPopup {
+            width: HoverCard.width * 1.03;
+            height: HoverCard.height * 1.05;
+            x: clamp(HoverCard.x - HoverCard.width * 0.015, 0px, root.width - self.width);
+            y: HoverCard.y - HoverCard.height * 0.05;
+            poster: HoverCard.poster;
+            open(id) => {
+                HoverCard.open = false;
+                root.open-title(id);
+            }
+            leave => {
+                HoverCard.closing = true;
+            }
+        }
+
+        Timer {
+            interval: Tokens.popup-close-delay;
+            running: HoverCard.closing;
+            triggered => {
+                HoverCard.open = false;
+                HoverCard.closing = false;
+            }
+        }
+
+        MusicOverlay {
+            width: root.width;
+            height: root.height;
+        }
+
+        if !LinkData.chat-open && !LinkData.open && LinkData.party != "": LinkChatTrigger {
+            x: ShellLayout.left + 16px;
+            y: root.height - root.link-chat-bottom - self.height - 16px;
+        }
+
+        if LinkData.chat-open && LinkData.party != "": LinkChat {
+            x: ShellLayout.left + 16px;
+            y: root.height - root.link-chat-bottom - self.height - 16px;
+            width: min(400px, root.width - ShellLayout.left - ShellLayout.right - 32px);
+            height: min(500px, root.height - ShellLayout.top - root.link-chat-bottom - 32px);
+        }
+
+        if LinkData.open: LinkModal {
+            x: ShellLayout.left;
+            y: ShellLayout.top;
+            width: root.width - ShellLayout.left - ShellLayout.right;
+            height: root.height - ShellLayout.top - ShellLayout.bottom;
+        }
+
+        if SpotlightData.open: SpotlightOverlay {
+            width: root.width;
+            height: root.height;
+        }
+
+        if Toast.text != "": ToastCard {
+            x: root.width - self.width - 16px - (root.chrome ? ShellLayout.right : 0px);
+            y: 16px + (root.chrome ? ShellLayout.top : 0px);
+            text: Toast.text;
+            has-link: Toast.has-link;
+            open-link => { Toast.open-link(); }
+        }
+
+        if Tip.open: Rectangle {
+            x: clamp(Tip.x + (Tip.side == 1 ? -self.width : Tip.side >= 2 ? -self.width / 2 : 0px), 4px, root.width - self.width - 4px);
+            y: clamp(Tip.y + (Tip.side == 2 ? 0px : Tip.side == 3 ? -self.height : -self.height / 2), 4px, root.height - self.height - 4px);
+            width: tip-text.preferred-width + 24px;
+            height: tip-text.preferred-height + 12px;
+            border-radius: Tokens.radius-lg;
+            background: Theme.gray-900;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            tip-text := Text {
+                text: Tip.text;
+                color: Theme.foreground;
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        if root.route-loading: Rectangle {
+            x: parent.width - self.width - 24px - (root.chrome ? ShellLayout.right : 0px);
+            y: parent.height - self.height - 24px - (root.chrome ? ShellLayout.bottom : 0px);
+            width: route-status.preferred-width + 32px;
+            height: 40px;
+            background: Theme.gray-900;
+            border-radius: Tokens.radius-md;
+
+            route-status := Text {
+                x: 16px;
+                vertical-alignment: center;
+                height: parent.height;
+                text: "Loading";
+                color: Theme.foreground;
+            }
+        }
+    }
+}

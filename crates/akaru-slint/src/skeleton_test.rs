@@ -1,0 +1,1235 @@
+#[path = "../../../fixtures/servers/replay.rs"]
+mod replay;
+
+use std::{
+    io::Cursor,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use akaru_app::{
+    App, LibraryId, MediaBrowserKind, MemorySecretStore, MusicKind, PlayOptions, ServerItemId,
+    StartConfig, TitleKey,
+};
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    extract::{Request, State},
+    http::{HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
+use parking_lot::Mutex;
+use serde_json::{Value, json};
+use slint::Model;
+use tokio::net::TcpListener;
+
+use super::*;
+use crate::{
+    HomeData, LibrariesData, MusicControl, MusicData, PageKind, SignInData, SignInStep, TitleData,
+    bind_session, navigation::PlayRequest, prepare_profile, stream::StreamRelay, ui_runtime,
+};
+
+const AUTH: &str = include_str!("../../../fixtures/servers/jellyfin/sign-in.json");
+const EMBY_PLAYBACK: &str = include_str!("../../../fixtures/servers/emby/playback-lookup.json");
+const TOKEN: &str = "test-token";
+const TITLE: &str = "Signal Over the Sound";
+const LIBRARY: &str = "Screening Room";
+const CLIP_SECONDS: u64 = 20;
+const WAIT: Duration = Duration::from_secs(12);
+
+type Reports = Arc<Mutex<Vec<(String, Value)>>>;
+
+#[derive(Clone)]
+struct Fixture {
+    auth: Arc<Vec<Value>>,
+    playback: Value,
+    films: Arc<Vec<Value>>,
+    clip: axum::body::Bytes,
+    art: Arc<Vec<axum::body::Bytes>>,
+    foreign: String,
+    redirect_away: Arc<AtomicBool>,
+    media_requested: Arc<AtomicBool>,
+    reports: Reports,
+}
+
+fn films() -> Vec<Value> {
+    [
+        TITLE,
+        "Blue Hour",
+        "Glass Harbor",
+        "The Long Crossing",
+        "A City of Islands",
+        "Night Transit",
+        "The Quiet Current",
+        "Northbound",
+        "Low Water",
+        "Windward",
+        "The Field Station",
+        "Across the Inlet",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, title)| {
+        let id = if index == 0 { "movie".to_owned() } else { format!("film-{index}") };
+
+        json!({
+            "Id": id, "Name": title, "Type": "Movie", "ProductionYear": 2024 + index % 3,
+            "Overview": "A radio operator on a remote island picks up a signal that changes what she knows about the coast, and the people waiting on the other side.",
+            "RunTimeTicks": CLIP_SECONDS * 10_000_000,
+            "ImageTags": {"Primary":"poster"}, "BackdropImageTags":["backdrop"],
+            "Genres": ["Drama", "Mystery"],
+            "UserData": {"PlaybackPositionTicks": if index == 0 { 20_000_000 } else { 0 }},
+        })
+    })
+    .collect()
+}
+
+fn episode(id: &str, title: &str, number: u32) -> Value {
+    json!({
+        "Id": id, "Name": title, "Type": "Episode",
+        "ParentId": "season", "SeriesId": "series", "SeriesName": "Fixture Series",
+        "ParentIndexNumber": 1, "IndexNumber": number,
+        "RunTimeTicks": CLIP_SECONDS * 10_000_000,
+        "ImageTags": {"Primary":"poster"},
+    })
+}
+
+fn gallery() -> Vec<axum::body::Bytes> {
+    let palettes = [
+        ([26u8, 63, 91], [236u8, 149, 85]),
+        ([28, 44, 80], [95, 173, 206]),
+        ([29, 86, 85], [240, 216, 144]),
+        ([87, 38, 43], [241, 161, 98]),
+        ([41, 66, 94], [205, 178, 232]),
+        ([76, 52, 89], [225, 146, 174]),
+    ];
+
+    palettes
+        .into_iter()
+        .enumerate()
+        .map(|(index, (low, high))| {
+            let frame = RgbImage::from_fn(540, 360, |x, y| {
+                let x = f64::from(x) / 540.0;
+                let y = f64::from(y) / 360.0;
+
+                let sun = (x - (0.36 + index as f64 * 0.045)).hypot((y - 0.40) * 0.67) < 0.105;
+                let ridge = 0.60 + (x * 9.0 + index as f64).sin() * 0.07 + (x * 21.0).cos() * 0.029;
+
+                let light = if sun {
+                    1.0
+                } else if y > ridge {
+                    0.10 + ((x * 2.3 + y * 18.0).sin().abs() * 0.21 + y * 0.12)
+                } else {
+                    0.18 + y * 0.62
+                };
+
+                Rgb(std::array::from_fn(|i| {
+                    (f64::from(low[i]) * (1.0 - light) + f64::from(high[i]) * light) as u8
+                }))
+            });
+            let mut bytes = Cursor::new(Vec::new());
+
+            DynamicImage::ImageRgb8(frame)
+                .write_to(&mut bytes, ImageFormat::Jpeg)
+                .unwrap();
+
+            bytes.into_inner().into()
+        })
+        .collect()
+}
+
+fn make_clip(path: &Path) {
+    let output = Command::new("/usr/bin/ffmpeg")
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=1280x720:rate=24",
+            "-vf",
+            "format=yuv420p",
+            "-t",
+            &CLIP_SECONDS.to_string(),
+            "-c:v",
+            "libx264",
+            "-threads",
+            "2",
+            "-pix_fmt",
+            "yuv420p",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "25",
+            "-movflags",
+            "+faststart",
+        ])
+        .arg(path)
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Response {
+    let path = request.uri().path().to_owned();
+    let token = request
+        .headers()
+        .get("x-emby-token")
+        .and_then(|value| value.to_str().ok());
+
+    if path == "/System/Info/Public" {
+        assert!(token.is_none());
+
+        let mut identity = fixture.auth[0]["response"].clone();
+
+        identity["ServerName"] = json!(LIBRARY);
+
+        return json_response(identity);
+    }
+    if path == "/Users/AuthenticateByName" {
+        assert!(token.is_none());
+
+        let body = body_json(request).await;
+
+        assert_eq!(body["Username"], fixture.auth[1]["body"]["Username"]);
+        assert_eq!(body["Pw"], fixture.auth[1]["body"]["Pw"]);
+
+        return json_response(fixture.auth[1]["response"].clone());
+    }
+
+    assert_eq!(token, Some(TOKEN), "authentication missing at {path}");
+
+    if path.starts_with("/Sessions/Playing") {
+        let body = body_json(request).await;
+
+        fixture.reports.lock().push((path, body));
+
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    if let Some((id, _)) = path
+        .strip_prefix("/Items/")
+        .and_then(|path| path.split_once("/Images/"))
+    {
+        let index = id
+            .strip_prefix("film-")
+            .and_then(|index| index.parse::<usize>().ok())
+            .unwrap_or_default();
+        let image = fixture.art[index % fixture.art.len()].clone();
+
+        return ([(header::CONTENT_TYPE, "image/jpeg")], image).into_response();
+    }
+
+    match path.as_str() {
+        "/Users/Me" | "/Users/viewer" => json_response(json!({"Id":"viewer"})),
+        "/UserItems/Resume" | "/Users/viewer/Items/Resume" => json_response(json!({"Items":[fixture.films[0]]})),
+        "/Shows/NextUp" | "/MediaSegments/movie" => json_response(json!({"Items":[]})),
+        "/Users/viewer/Items/episode-1" => json_response(episode("episode-1", "Opening Signal", 1)),
+        "/Users/viewer/Items/episode-2" => json_response(episode("episode-2", "Second Signal", 2)),
+        "/Users/viewer/Items/series" => json_response(json!({
+            "Id": "series", "Name": "Fixture Series", "Type": "Series", "ProductionYear": 2024,
+        })),
+        "/Shows/series/Seasons" => json_response(json!({"Items":[
+            {"Id":"season", "Name":"Season 1", "Type":"Season", "IndexNumber":1}
+        ]})),
+        "/Shows/season/Seasons" => StatusCode::NOT_FOUND.into_response(),
+        "/Items/episode-1/PlaybackInfo" | "/Items/episode-2/PlaybackInfo" => json_response(fixture.playback.clone()),
+        "/MediaSegments/episode-1" => json_response(json!({"Items":[
+            {"Type":"Intro","StartTicks":15_000_000,"EndTicks":60_000_000},
+            {"Type":"Outro","StartTicks":170_000_000,"EndTicks":200_000_000}
+        ]})),
+        "/MediaSegments/episode-2" => json_response(json!({"Items":[]})),
+        "/Videos/episode-1/stream" | "/Videos/episode-2/stream" => clip_response(fixture.clip, &request),
+        "/Users/viewer/Items/Latest" => json_response(json!(fixture.films.as_slice())),
+        "/Users/viewer/Views" => json_response(json!({"Items":[{"Id":"movies","Name":LIBRARY,"CollectionType":"movies"}]})),
+        "/Items" => {
+            let query = request.uri().query().unwrap_or_default();
+            let query: std::collections::BTreeMap<_, _> = url::form_urlencoded::parse(query.as_bytes()).collect();
+
+            if query.get("ParentId").is_some_and(|id| id == "season") {
+                return json_response(json!({"TotalRecordCount":2,"Items":[
+                    episode("episode-1", "Opening Signal", 1),
+                    episode("episode-2", "Second Signal", 2)
+                ]}));
+            }
+            if query.get("ParentId").is_some_and(|id| id == "series") {
+                return json_response(json!({"TotalRecordCount":1,"Items":[
+                    {"Id":"season", "Name":"Season 1", "Type":"Season", "IndexNumber":1}
+                ]}));
+            }
+
+            let offset = query.get("StartIndex").and_then(|offset| offset.parse::<usize>().ok()).unwrap_or_default();
+            let limit = query.get("Limit").and_then(|limit| limit.parse::<usize>().ok()).unwrap_or(fixture.films.len());
+
+            let items = fixture.films.iter().skip(offset).take(limit).collect::<Vec<_>>();
+
+            assert_eq!(query.get("ParentId").map(|id| id.as_ref()), Some("movies"));
+            json_response(json!({"Items":items,"TotalRecordCount":fixture.films.len()}))
+        }
+        "/Items/movie" | "/Users/viewer/Items/movie" => json_response(fixture.films[0].clone()),
+        "/Items/movie/PlaybackInfo" => {
+            let body = body_json(request).await;
+
+            assert!(body["StartTimeTicks"].as_u64().is_some_and(|ticks| ticks >= 20_000_000));
+            json_response(fixture.playback.clone())
+        }
+        "/Videos/movie/master.m3u8" => (
+            [(header::CONTENT_TYPE, "application/vnd.apple.mpegurl")],
+            "#EXTM3U\n#EXT-X-MAP:URI=\"clip.mp4?token=test-token\"\n#EXTINF:20,\nclip.mp4?api_key=test-token\n#EXT-X-ENDLIST\n",
+        ).into_response(),
+        "/Videos/movie/stream" => {
+            let target = if fixture.redirect_away.load(Ordering::Relaxed) {
+                fixture.foreign.as_str()
+            } else {
+                "/Videos/movie/clip.mp4?api_key=test-token"
+            };
+
+            (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, target)]).into_response()
+        }
+        "/Videos/movie/clip.mp4" => {
+            assert!(request.uri().query().is_none());
+
+            fixture.media_requested.store(true, Ordering::Relaxed);
+            clip_response(fixture.clip, &request)
+        }
+        _ => panic!("unexpected fixture request {path}"),
+    }
+}
+
+fn clip_response(clip: axum::body::Bytes, request: &Request) -> Response {
+    let range = request
+        .headers()
+        .get(header::RANGE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("bytes="))
+        .and_then(|value| value.split_once('-'));
+    let size = clip.len();
+
+    let (start, end) = range.map_or((0, size - 1), |(start, end)| {
+        (
+            start.parse::<usize>().unwrap(),
+            end.parse::<usize>().unwrap_or(size - 1).min(size - 1),
+        )
+    });
+
+    let body = if request.method() == "HEAD" {
+        Body::empty()
+    } else {
+        Body::from(clip.slice(start..=end))
+    };
+    let mut response = Response::new(body);
+
+    let headers = response.headers_mut();
+
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(end - start + 1));
+
+    if range.is_some() {
+        headers.insert(
+            header::CONTENT_RANGE,
+            HeaderValue::from_str(&format!("bytes {start}-{end}/{size}")).unwrap(),
+        );
+        *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+    }
+
+    response
+}
+
+fn json_response(value: Value) -> Response {
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        value.to_string(),
+    )
+        .into_response()
+}
+
+async fn body_json(request: Request) -> Value {
+    let bytes = to_bytes(request.into_body(), 64 * 1024).await.unwrap();
+
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+fn wait_for(pump: &Pump, description: &str, predicate: impl Fn() -> bool) {
+    let deadline = Instant::now() + WAIT;
+
+    while !predicate() {
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {description}"
+        );
+
+        pump.step();
+        std::thread::sleep(FRAME);
+    }
+}
+
+fn capture_page(pump: &Pump, session: &crate::Session, output: Option<&Path>, file: &str) {
+    pump.settle(|| !session.router.loading() && session.artwork.pending() == 0);
+
+    if let Some(output) = output {
+        save(&output.join(file), pump, PhysicalSize::new(1440, 900)).unwrap();
+    }
+}
+
+#[test]
+fn jellyfin_sign_in_browse_artwork_and_playback_report() {
+    let output = std::env::var_os("AKARU_SKELETON_SCREENSHOTS").map(PathBuf::from);
+    let runtime = ui_runtime().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let clip = output
+        .as_deref()
+        .unwrap_or(directory.path())
+        .join("testsrc.mp4");
+
+    if let Some(output) = &output {
+        std::fs::create_dir_all(output).unwrap();
+    }
+
+    make_clip(&clip);
+
+    let foreign = replay::Replay::start("[]");
+    let mut playback: Vec<Value> = serde_json::from_str(EMBY_PLAYBACK).unwrap();
+
+    playback[4]["response"]["MediaSources"] = json!([{
+        "Id":"version-hd", "SupportsDirectPlay":true, "Container":"mp4",
+        "RunTimeTicks":CLIP_SECONDS * 10_000_000,
+    }]);
+
+    let fixture = Fixture {
+        auth: Arc::new(serde_json::from_str(AUTH).unwrap()),
+        playback: playback.remove(4)["response"].clone(),
+        films: Arc::new(films()),
+        clip: std::fs::read(&clip).unwrap().into(),
+        art: Arc::new(gallery()),
+        foreign: foreign.base.join("unexpected").unwrap().to_string(),
+        redirect_away: Arc::new(AtomicBool::new(false)),
+        media_requested: Arc::new(AtomicBool::new(false)),
+        reports: Arc::new(Mutex::new(Vec::new())),
+    };
+
+    let (address, app, server, secrets) = runtime.block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let router = Router::new()
+            .fallback(handle_fixture)
+            .with_state(fixture.clone());
+
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let secrets = Arc::new(MemorySecretStore::default());
+        let app = App::start(
+            StartConfig {
+                database_path: directory.path().join("accounts.redb"),
+                synthetic_catalog: false,
+            },
+            secrets.clone(),
+        )
+        .await
+        .unwrap();
+
+        prepare_profile(&app).await.unwrap();
+        app.finish_profile_setup().await.unwrap();
+
+        (address, Arc::new(app), server, secrets)
+    });
+
+    let options = Options::parse(std::iter::empty()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = bind_session(&ui, &options, Video::Headless, runtime, app.clone(), None).unwrap();
+
+    session.router.start(Page::SignIn);
+    wait_for(&pump, "sign-in page", || {
+        session.router.current() == Page::SignIn
+    });
+
+    let sign_in = ui.global::<SignInData>();
+
+    sign_in.invoke_choose(1);
+    sign_in.set_server_url(address.into());
+    sign_in.set_username("test-user".into());
+    sign_in.set_password("test-password".into());
+    sign_in.invoke_submit();
+
+    wait_for(&pump, "Jellyfin password sign-in", || {
+        sign_in.get_step() == SignInStep::Connected
+    });
+    sign_in.invoke_activate(0);
+
+    let home = ui.global::<HomeData>();
+
+    wait_for(&pump, "the populated Home page", || {
+        home.get_continue_watching().row_count() == 1
+    });
+    capture_page(&pump, &session, output.as_deref(), "home.png");
+    home.invoke_open_panel(1);
+    capture_page(&pump, &session, output.as_deref(), "today-customize.png");
+    home.invoke_edit_layout(2, -1);
+    wait_for(&pump, "the saved Today row order", || {
+        home.get_rails()
+            .row_data(1)
+            .is_some_and(|row| row.title == "Recently Added")
+    });
+    home.invoke_open_panel(1);
+
+    assert!(home.get_banner().size().width > 0);
+
+    let resume = home.get_continue_watching().row_data(0).unwrap();
+    let video = ui.global::<VideoData>();
+
+    home.invoke_open_episode(resume.id);
+    wait_for(&pump, "Continue Watching playback", || {
+        !fixture.reports.lock().is_empty()
+    });
+
+    assert_eq!(video.get_series_title(), TITLE);
+
+    video.invoke_back();
+    wait_for(&pump, "the stop from Continue Watching", || {
+        fixture.reports.lock().len() >= 2
+    });
+    wait_for(&pump, "Home after playback", || {
+        session.router.current() == Page::Home
+    });
+    session.runtime.block_on(session.router.flush_reports());
+
+    let resume_reports = std::mem::take(&mut *fixture.reports.lock());
+
+    assert_eq!(resume_reports[0].0, "/Sessions/Playing");
+    assert_eq!(resume_reports[1].0, "/Sessions/Playing/Stopped");
+    assert!(resume_reports[0].1["PositionTicks"].as_u64().unwrap() >= 18_000_000);
+
+    session.router.open(Page::Libraries);
+
+    let libraries = ui.global::<LibrariesData>();
+
+    wait_for(&pump, "the Libraries page", || {
+        libraries.get_tiles().row_count() == 1
+    });
+
+    let shelf = libraries.get_tiles().row_data(0).unwrap();
+
+    assert_eq!(shelf.name, LIBRARY);
+
+    libraries.invoke_open_library(shelf.key);
+
+    let library = ui.global::<LibraryData>();
+
+    wait_for(&pump, "the first library page", || {
+        library.get_posters().row_count() == 12
+    });
+    library.invoke_window_changed(0, 11);
+    capture_page(&pump, &session, output.as_deref(), "library.png");
+
+    assert_eq!(library.get_count(), "12");
+
+    let first = library.get_posters().row_data(0).unwrap();
+
+    assert_eq!(first.title, TITLE);
+    assert!(first.cover.size().width > 0);
+
+    library.invoke_open_title(first.id);
+
+    let title = ui.global::<TitleData>();
+
+    wait_for(&pump, "the server title page", || {
+        title.get_header().title == TITLE
+    });
+    capture_page(&pump, &session, output.as_deref(), "title.png");
+
+    assert!(title.get_header().banner.size().width > 0);
+
+    session.runtime.block_on(async {
+        let server_id = app.servers().unwrap()[0].id.clone();
+        let key = TitleKey::Server {
+            server: server_id.clone(),
+            item: ServerItemId::new("movie"),
+        };
+        let playback = Arc::new(
+            app.prepare_playback(key, PlayOptions::default())
+                .await
+                .unwrap(),
+        );
+        let relay = StreamRelay::start(playback.clone()).await.unwrap();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+        fixture.redirect_away.store(true, Ordering::Relaxed);
+
+        let direct = relay.resource(&playback.source.parts[0].url).unwrap();
+        let denied = client.get(direct).send().await.unwrap();
+
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+        fixture.redirect_away.store(false, Ordering::Relaxed);
+
+        let manifest = relay
+            .resource(
+                &playback.source.parts[0]
+                    .url
+                    .replace("/stream?", "/master.m3u8?"),
+            )
+            .unwrap();
+        let text = client
+            .get(manifest)
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+
+        assert!(text.contains("#EXT-X-MAP:URI=\"http://127.0.0.1:"));
+        assert!(!text.contains(TOKEN));
+        assert!(!text.contains("api_key"));
+
+        let query = akaru_app::ServerLibraryQuery {
+            page_size: Some(5),
+            ..Default::default()
+        };
+        let page = app
+            .server_library(server_id, LibraryId::new("movies"), query)
+            .await
+            .unwrap();
+        let mut updates = page.subscribe().unwrap();
+
+        assert_eq!(page.total_count(), Some(12));
+        assert_eq!(page.view().snapshot().len(), 5);
+        assert!(matches!(
+            updates.recv().await,
+            Some(akaru_app::ViewUpdate::Snapshot(_))
+        ));
+        assert!(page.load_more());
+
+        let next = tokio::time::timeout(WAIT, updates.recv()).await.unwrap();
+
+        assert!(matches!(next, Some(akaru_app::ViewUpdate::Diffs(_))));
+        assert_eq!(page.view().snapshot().len(), 10);
+    });
+
+    title.invoke_play();
+
+    wait_for(&pump, "the first timeline report", || {
+        !fixture.reports.lock().is_empty()
+    });
+    wait_for(&pump, "the periodic timeline report", || {
+        fixture.reports.lock().len() >= 2
+    });
+    video.invoke_toggle_pause();
+    wait_for(&pump, "the paused timeline report", || {
+        fixture.reports.lock().len() >= 3
+    });
+    wait_for(&pump, "the rendered player still", || {
+        video.get_still().size().width > 0
+    });
+
+    pump.run_for(Duration::from_millis(450));
+    if let Some(output) = &output {
+        save(
+            &output.join("player.png"),
+            &pump,
+            PhysicalSize::new(1440, 900),
+        )
+        .unwrap();
+    }
+
+    video.invoke_seek_to(0.55);
+    wait_for(&pump, "the seek timeline report", || {
+        fixture.reports.lock().len() >= 4
+    });
+    video.invoke_toggle_pause();
+    wait_for(&pump, "resumed playback", || {
+        fixture.reports.lock().len() >= 5
+    });
+    video.invoke_seek_to(0.94);
+    wait_for(&pump, "the near-end seek report", || {
+        fixture.reports.lock().len() >= 6
+    });
+    video.invoke_back();
+    wait_for(&pump, "the stopped timeline report", || {
+        fixture.reports.lock().len() >= 7
+    });
+
+    let reports = fixture.reports.lock();
+
+    assert_eq!(
+        reports
+            .iter()
+            .map(|(path, _)| path.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "/Sessions/Playing",
+            "/Sessions/Playing/Progress",
+            "/Sessions/Playing/Progress",
+            "/Sessions/Playing/Progress",
+            "/Sessions/Playing/Progress",
+            "/Sessions/Playing/Progress",
+            "/Sessions/Playing/Stopped",
+        ]
+    );
+    assert_eq!(reports[0].1["PlayMethod"], "DirectPlay");
+    assert_eq!(reports[0].1["PlaySessionId"], "playback-session");
+    assert!(reports[0].1["PositionTicks"].as_u64().unwrap() >= 18_000_000);
+    assert_eq!(reports[1].1["IsPaused"], false);
+    assert!(reports[1].1["PositionTicks"].as_u64().unwrap() >= 100_000_000);
+    assert_eq!(reports[2].1["IsPaused"], true);
+    assert_eq!(reports[3].1["IsPaused"], true);
+    assert!(reports[3].1["PositionTicks"].as_u64().unwrap() >= 105_000_000);
+    assert_eq!(reports[4].1["IsPaused"], false);
+    assert_eq!(reports[6].1["Failed"], false);
+    assert!(reports[6].1["PositionTicks"].as_u64().unwrap() >= 180_000_000);
+    assert!(fixture.media_requested.load(Ordering::Relaxed));
+
+    drop(reports);
+    session.runtime.block_on(session.router.flush_reports());
+
+    let key = TitleKey::Server {
+        server: app.servers().unwrap()[0].id.clone(),
+        item: ServerItemId::new("movie"),
+    };
+
+    assert_eq!(app.server_item_watched(&key), Some(true));
+
+    session
+        .runtime
+        .block_on(app.set_playback_preferences(
+            app.active_profile().unwrap().id,
+            akaru_app::PlaybackPreferences {
+                auto_play_next: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+
+    let episode = TitleKey::Server {
+        server: app.servers().unwrap()[0].id.clone(),
+        item: ServerItemId::new("episode-1"),
+    };
+
+    #[cfg(target_os = "linux")]
+    let (_bus, client) = {
+        let (bus, address) = super::mpris_test::PrivateBus::start();
+        let client = session
+            .runtime
+            .block_on(zbus::connection::Builder::address(address.clone()).build())
+            .unwrap();
+
+        session.router.set_test_mpris_bus(address);
+
+        (bus, client)
+    };
+
+    session.router.open(Page::Player(PlayRequest::Title {
+        key: episode,
+        series: Some("Fixture Series".into()),
+        episode: Some("Opening Signal".into()),
+    }));
+    wait_for(&pump, "fixture episode playback", || {
+        video.get_episode_title() == "Opening Signal" && video.get_progress() > 0.01
+    });
+    video.invoke_seek_to(0.11);
+    wait_for(&pump, "Skip intro", || {
+        video.get_skip_label() == "Skip intro"
+    });
+    video.invoke_toggle_pause();
+    wait_for(&pump, "paused episode", || video.get_paused());
+    capture_page(&pump, &session, output.as_deref(), "skip-intro.png");
+    video.invoke_skip_marker();
+    wait_for(&pump, "the exact intro end", || {
+        (video.get_progress() - 0.3).abs() < 0.006
+    });
+
+    assert!(video.get_skip_label().is_empty());
+
+    video.invoke_seek_to(0.82);
+    wait_for(&pump, "before the credits marker", || {
+        (video.get_progress() - 0.82).abs() < 0.006
+    });
+
+    assert!(video.get_up_next().is_empty());
+
+    video.invoke_toggle_pause();
+    wait_for(&pump, "the next episode countdown", || {
+        video.get_up_next() == "Second Signal" && video.get_countdown() > 0
+    });
+    capture_page(&pump, &session, output.as_deref(), "up-next.png");
+    wait_for(&pump, "automatic playback of the second episode", || {
+        video.get_episode_title() == "Second Signal" && video.get_progress() > 0.01
+    });
+
+    assert!(video.get_up_next().is_empty());
+
+    wait_for(&pump, "the second episode's start report", || {
+        fixture
+            .reports
+            .lock()
+            .iter()
+            .any(|(path, body)| path == "/Sessions/Playing" && body["ItemId"] == "episode-2")
+    });
+
+    #[cfg(target_os = "linux")]
+    {
+        use super::mpris_test::{PLAYER, has_owner, proxy, read_metadata};
+
+        let name = crate::mpris::bus_name();
+        let runtime = &session.runtime;
+
+        wait_for(&pump, "the second episode's media controls", || {
+            runtime.block_on(has_owner(&client, &name))
+        });
+
+        let player = runtime.block_on(proxy(&client, &name, PLAYER));
+        let available = |property| runtime.block_on(player.get_property::<bool>(property)).ok();
+
+        wait_for(&pump, "previous episode only", || {
+            available("CanGoPrevious") == Some(true) && available("CanGoNext") == Some(false)
+        });
+        wait_for(&pump, "cached episode artwork", || {
+            runtime.block_on(async { read_metadata(&player).await.contains_key("mpris:artUrl") })
+        });
+
+        let metadata = runtime.block_on(read_metadata(&player));
+        let artwork = <&str>::try_from(&metadata["mpris:artUrl"]).unwrap();
+        let path = url::Url::parse(artwork).unwrap().to_file_path().unwrap();
+
+        assert_eq!(
+            <&str>::try_from(&metadata["xesam:title"]).unwrap(),
+            "Second Signal"
+        );
+        assert_eq!(
+            Vec::<String>::try_from(metadata["xesam:artist"].clone()).unwrap(),
+            ["Fixture Series · S01E02"]
+        );
+        assert!(artwork.starts_with("file://"));
+        assert!(path.is_file());
+
+        runtime
+            .block_on(player.call::<_, _, ()>("Previous", &()))
+            .unwrap();
+        wait_for(
+            &pump,
+            "the first episode and the queued Next control",
+            || {
+                video.get_episode_title() == "Opening Signal"
+                    && available("CanGoNext") == Some(true)
+            },
+        );
+
+        assert_eq!(available("CanGoPrevious"), Some(false));
+        assert_eq!(app.queued_items().unwrap()[0].title, "Second Signal");
+
+        runtime
+            .block_on(player.call::<_, _, ()>("Next", &()))
+            .unwrap();
+        wait_for(&pump, "the queued episode and Previous control", || {
+            video.get_episode_title() == "Second Signal" && available("CanGoPrevious") == Some(true)
+        });
+
+        assert!(app.queued_items().unwrap().is_empty());
+
+        runtime
+            .block_on(player.call::<_, _, ()>("Stop", &()))
+            .unwrap();
+        wait_for(&pump, "the title page after MPRIS Stop", || {
+            matches!(session.router.current(), Page::Title(_))
+                && !runtime.block_on(has_owner(&client, &name))
+        });
+    }
+
+    session.router.shutdown_services();
+    session.router.leave();
+    session.runtime.block_on(session.router.flush_reports());
+    session.runtime.block_on(app.shutdown());
+
+    let runtime = session.runtime;
+
+    drop(session.router);
+    drop(session.artwork);
+    drop(session.app);
+    runtime.block_on(async move {
+        drop(app);
+    });
+    runtime.block_on(async {
+        let restored = App::start(
+            StartConfig {
+                database_path: directory.path().join("accounts.redb"),
+                synthetic_catalog: true,
+            },
+            secrets,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(restored.restore_servers().await.unwrap().len(), 1);
+        assert!(
+            restored
+                .home()
+                .rails
+                .iter()
+                .any(|rail| rail.kind == akaru_app::RailKind::Trending)
+        );
+
+        drop(restored);
+    });
+    server.abort();
+    foreign.finish();
+}
+
+#[derive(Clone)]
+struct MusicFixture {
+    clip: axum::body::Bytes,
+    art: axum::body::Bytes,
+    reports: Reports,
+}
+
+fn music_wav() -> Vec<u8> {
+    let samples = 32_000u32;
+    let rate = 8_000u32;
+    let size = samples * 2;
+    let mut wav = Vec::new();
+
+    wav.extend(b"RIFF");
+    wav.extend((36 + size).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend(1u16.to_le_bytes());
+    wav.extend(1u16.to_le_bytes());
+    wav.extend(rate.to_le_bytes());
+    wav.extend((rate * 2).to_le_bytes());
+    wav.extend(2u16.to_le_bytes());
+    wav.extend(16u16.to_le_bytes());
+    wav.extend(b"data");
+    wav.extend(size.to_le_bytes());
+
+    for sample in 0..samples {
+        let amplitude =
+            (sample as f32 * std::f32::consts::TAU * 220.0 / rate as f32).sin() * 1200.0;
+
+        wav.extend((amplitude as i16).to_le_bytes());
+    }
+
+    wav
+}
+
+fn music_song(id: &str, title: &str, index: u32) -> Value {
+    json!({
+        "Id": id, "Name": title, "Type": "Audio", "IndexNumber": index,
+        "AlbumId":"album", "Album":"Low Orbit", "Artists":["Night Atlas"],
+        "AlbumPrimaryImageTag":"cover", "RunTimeTicks":40_000_000,
+    })
+}
+
+async fn handle_music_fixture(State(fixture): State<MusicFixture>, request: Request) -> Response {
+    let path = request.uri().path().to_owned();
+    let auth: Vec<Value> = serde_json::from_str(AUTH).unwrap();
+
+    if path == "/System/Info/Public" {
+        return json_response(auth[0]["response"].clone());
+    }
+    if path == "/Users/AuthenticateByName" {
+        return json_response(auth[1]["response"].clone());
+    }
+    if path.starts_with("/Sessions/Playing") {
+        let body = body_json(request).await;
+
+        fixture.reports.lock().push((path, body));
+
+        return StatusCode::NO_CONTENT.into_response();
+    }
+
+    match path.as_str() {
+        "/Users/Me" | "/Users/viewer" => json_response(json!({"Id":"viewer"})),
+        "/Users/viewer/Items/album" => json_response(json!({
+            "Id":"album","Type":"MusicAlbum","Name":"Low Orbit","AlbumArtist":"Night Atlas","ImageTags":{"Primary":"cover"},
+        })),
+        "/Items" => json_response(json!({"Items":[
+            music_song("song-1", "Signal at Dusk", 1),
+            music_song("song-2", "The Last Frequency", 2),
+        ],"TotalRecordCount":2})),
+        "/Users/viewer/Items/song-1" => json_response(music_song("song-1", "Signal at Dusk", 1)),
+        "/Users/viewer/Items/song-2" => {
+            json_response(music_song("song-2", "The Last Frequency", 2))
+        }
+        "/Items/song-1/PlaybackInfo" | "/Items/song-2/PlaybackInfo" => json_response(json!({
+            "PlaySessionId": path,
+            "MediaSources":[{"Id":"original","Container":"wav","RunTimeTicks":40_000_000,"SupportsDirectPlay":true}],
+        })),
+        "/Items/album/Images/Primary" => {
+            ([(header::CONTENT_TYPE, "image/jpeg")], fixture.art).into_response()
+        }
+        "/Audio/song-1/Lyrics" | "/Audio/song-2/Lyrics" => json_response(json!({
+            "Lyrics":[{"Start":0,"Text":"Find the first signal"},{"Start":10000000,"Text":"Stay for the next one"}],
+        })),
+        "/Audio/song-1/stream" | "/Audio/song-2/stream" => {
+            let mut response = clip_response(fixture.clip, &request);
+
+            response
+                .headers_mut()
+                .insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/wav"));
+            response
+        }
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[test]
+fn music_advances_reports_and_stays_paused_after_video() {
+    const CHILD: &str = "AKARU_MUSIC_FLOW_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::skeleton_test::music_advances_reports_and_stays_paused_after_video",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+
+        return;
+    }
+
+    let runtime = ui_runtime().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let video = directory.path().join("music-test-video.mp4");
+    let fixture = MusicFixture {
+        clip: music_wav().into(),
+        art: gallery().remove(0),
+        reports: Arc::new(Mutex::new(Vec::new())),
+    };
+
+    make_clip(&video);
+
+    let (app, target, server) = runtime.block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let router = Router::new()
+            .fallback(handle_music_fixture)
+            .with_state(fixture.clone());
+
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let app = App::start(
+            StartConfig {
+                database_path: directory.path().join("music.redb"),
+                synthetic_catalog: false,
+            },
+            Arc::new(MemorySecretStore::default()),
+        )
+        .await
+        .unwrap();
+
+        prepare_profile(&app).await.unwrap();
+        app.finish_profile_setup().await.unwrap();
+
+        let connected = app
+            .sign_in_with_password(
+                MediaBrowserKind::Jellyfin,
+                vec![address],
+                "test-user".into(),
+                "test-password".into(),
+                true,
+            )
+            .await
+            .unwrap();
+        let key = TitleKey::Server {
+            server: connected.id,
+            item: ServerItemId::new("album"),
+        };
+
+        (Arc::new(app), key, server)
+    });
+    let options = Options::parse(std::iter::empty()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = bind_session(&ui, &options, Video::Headless, runtime, app, None).unwrap();
+    let music = ui.global::<MusicData>();
+
+    session.router.start(Page::MusicDetail {
+        key: target,
+        kind: MusicKind::Album,
+    });
+    wait_for(&pump, "the album tracks", || {
+        music.get_tracks().row_count() == 2
+    });
+    music.invoke_open(5, 0);
+    wait_for(&pump, "a music track and the current lyric", || {
+        music.get_current().title == "Signal at Dusk" && music.get_lyric() == 1
+    });
+    wait_for(&pump, "the next track and its play report", || {
+        let reports = fixture.reports.lock();
+
+        music.get_current().title == "The Last Frequency"
+            && reports
+                .iter()
+                .any(|(path, report)| path == "/Sessions/Playing" && report["ItemId"] == "song-2")
+    });
+
+    session.router.open(Page::Player(PlayRequest::Local(video)));
+    wait_for(&pump, "video with music paused", || {
+        ui.get_page() == PageKind::Player && music.get_paused() && music.get_video()
+    });
+
+    assert!(session.router.back());
+
+    wait_for(&pump, "the album with music still paused", || {
+        ui.get_page() == PageKind::Music && music.get_paused() && !music.get_video()
+    });
+
+    music.invoke_control(MusicControl::Stop);
+    wait_for(&pump, "music stopped", || !music.get_visible());
+    session.router.shutdown_services();
+    session.runtime.block_on(session.router.flush_reports());
+
+    let reports = fixture.reports.lock();
+    let first_stop = reports
+        .iter()
+        .position(|(path, report)| {
+            path == "/Sessions/Playing/Stopped" && report["ItemId"] == "song-1"
+        })
+        .unwrap();
+    let second_start = reports
+        .iter()
+        .position(|(path, report)| path == "/Sessions/Playing" && report["ItemId"] == "song-2")
+        .unwrap();
+
+    assert!(first_stop < second_start);
+    assert_eq!(reports[first_stop].1["PositionTicks"], 40_000_000);
+    assert!(reports.iter().any(|(path, report)| {
+        path == "/Sessions/Playing/Progress"
+            && report["ItemId"] == "song-2"
+            && report["IsPaused"] == true
+    }));
+
+    server.abort();
+}
+
+#[test]
+fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
+    use slint::platform::{Key, WindowEvent};
+
+    use crate::{SearchData, SpotlightData, start_session};
+
+    const CHILD: &str = "AKARU_SPOTLIGHT_FLOW_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::skeleton_test::spotlight_keyboard_opens_ranked_search_results_and_restores_the_query",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}
+{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        return;
+    }
+
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = start_session(&ui, &options, Video::Headless).unwrap();
+    let spotlight = ui.global::<SpotlightData>();
+    let search = ui.global::<SearchData>();
+    let press = |text: slint::SharedString| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        pump.step();
+    };
+    let modifier = if cfg!(target_os = "macos") {
+        Key::Meta
+    } else {
+        Key::Control
+    };
+
+    session.router.start(Page::Home);
+    pump.step();
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: modifier.into(),
+    });
+    press("j".into());
+    ui.window().dispatch_event(WindowEvent::KeyReleased {
+        text: modifier.into(),
+    });
+    wait_for(&pump, "Spotlight", || spotlight.get_open());
+
+    press(Key::Escape.into());
+
+    assert!(!spotlight.get_open());
+
+    press("s".into());
+    wait_for(&pump, "prefilled Spotlight", || spotlight.get_open());
+
+    assert_eq!(spotlight.get_query(), "/search ");
+
+    for character in "Orbit".chars() {
+        press(character.to_string().into());
+    }
+
+    wait_for(&pump, "ranked local matches", || {
+        spotlight.get_rows().row_count() >= 3
+    });
+
+    assert_eq!(spotlight.get_query(), "/search Orbit");
+
+    let count = spotlight.get_rows().row_count();
+
+    for _ in 0..count {
+        press(Key::DownArrow.into());
+    }
+
+    assert_eq!(spotlight.get_selected(), count as i32 - 1);
+
+    press(Key::Return.into());
+    wait_for(&pump, "Global Search", || ui.get_page() == PageKind::Search);
+    wait_for(&pump, "local results", || search.get_selected() >= 0);
+
+    assert_eq!(search.get_query(), "Orbit");
+
+    press(Key::Return.into());
+    wait_for(&pump, "the matching title", || {
+        ui.get_page() == PageKind::Title
+    });
+
+    assert_eq!(ui.global::<TitleData>().get_header().title, "Orbit of Ash");
+
+    press(Key::Escape.into());
+    wait_for(&pump, "restored Search", || {
+        ui.get_page() == PageKind::Search
+    });
+
+    assert_eq!(search.get_query(), "Orbit");
+
+    session.router.leave();
+    session.runtime.block_on(session.app.shutdown());
+}

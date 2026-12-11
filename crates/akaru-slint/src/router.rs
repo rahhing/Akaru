@@ -1,0 +1,1130 @@
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
+use akaru_app::{
+    AniListKind, App, CatalogError, CollectionView, ConnectionStatus, HomeView, LibraryId,
+    MediaError, SearchTitleError, ServerId, ServerItemId, ServerLibrary, ServerTitleView, TitleKey,
+    TitleView,
+};
+use akaru_focus::Focus;
+use slint::{ComponentHandle, Image};
+
+use crate::{
+    AppWindow, FieldFocus, FocusState, HomeData, HoverCard, SearchData, SettingsPanel,
+    SpotlightData,
+    artwork::Kind,
+    focus::{self, Chrome},
+    frost,
+    keys::Pressed,
+    navigation::{History, Page, SYNTHETIC_SERVER},
+    pages::{
+        Command, Context, Controller, Saved,
+        accounts::AccountsController,
+        autodl::{AutoDownloaderController, bind_auto_downloads},
+        downloads::DownloadsController,
+        extensions::{ExtensionsBadge, ExtensionsController},
+        home::HomeController,
+        libraries::{LibrariesController, Shelf},
+        library::{LibraryController, Source as LibrarySource},
+        link::LinkUi,
+        live_tv::LiveTvController,
+        match_inbox::MatchInboxController,
+        music::{MusicController, MusicPlayback},
+        my_lists::MyListsController,
+        onboarding::OnboardingController,
+        player::{PlayerController, PlayerHost, Surface},
+        profiles::ProfilePickerController,
+        schedule::ScheduleController,
+        search::SearchController,
+        seerr::SeerrUi,
+        settings::{SettingsController, SettingsHub},
+        sign_in::SignInController,
+        spotlight::Spotlight,
+        title::{TitleController, capitalized},
+    },
+    playback::{self, PlayError, Prepared},
+    profiles::Profiles,
+    shell::Shell,
+    shortcuts::GlobalAction,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Video {
+    Live,
+    Still,
+    #[cfg(test)]
+    Headless,
+}
+
+pub struct Router {
+    ctx: Rc<Context>,
+    discover: Rc<Shell>,
+    history: RefCell<History<Saved>>,
+    active: RefCell<Option<Rc<dyn Controller>>>,
+    host: RefCell<Option<Rc<PlayerHost>>>,
+    video: Video,
+    chrome: Chrome,
+    on_discover: Cell<bool>,
+    me: std::rc::Weak<Self>,
+    pending: RefCell<Option<tokio::task::AbortHandle>>,
+    generation: Cell<u64>,
+    profiles: Rc<Profiles>,
+    extensions_badge: ExtensionsBadge,
+    music: Rc<MusicPlayback>,
+    settings: Rc<SettingsHub>,
+    spotlight: Rc<Spotlight>,
+    seerr: Rc<SeerrUi>,
+    _autodl_badge: slint::Timer,
+    link: Rc<LinkUi>,
+}
+
+#[derive(Debug, thiserror::Error)]
+enum PageError {
+    #[error(transparent)]
+    Media(#[from] MediaError),
+    #[error(transparent)]
+    Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Play(#[from] PlayError),
+    #[error("there are no connected media servers")]
+    NoServer,
+    #[error(transparent)]
+    Profile(#[from] akaru_app::ProfileError),
+    #[error("this library does not exist")]
+    NoLibrary,
+    #[error("this title is not in the catalog")]
+    NoTitle,
+    #[error(transparent)]
+    SearchTitle(#[from] SearchTitleError),
+}
+
+enum Content {
+    Immediate,
+    Home(Box<HomeView>),
+    Libraries(Vec<ServerLibrary>),
+    Library(ServerLibrary, CollectionView),
+    Title(Box<ServerTitleView>),
+    Player(Prepared),
+}
+
+impl Router {
+    pub fn new(ctx: Rc<Context>, ui: &AppWindow, discover: Rc<Shell>, video: Video) -> Rc<Self> {
+        let seerr = SeerrUi::new(ctx.clone(), Rc::downgrade(&discover));
+
+        seerr.bind(ui);
+
+        let router = Rc::new_cyclic(|me| Self {
+            ctx: ctx.clone(),
+            discover,
+            history: RefCell::new(History::new(Page::Home)),
+            active: RefCell::new(None),
+            host: RefCell::new(None),
+            video,
+            chrome: Chrome::read(ui),
+            on_discover: Cell::new(false),
+            me: me.clone(),
+            pending: RefCell::new(None),
+            generation: Cell::new(0),
+            profiles: Profiles::connect(&ctx, ui),
+            extensions_badge: ExtensionsBadge::default(),
+            music: MusicPlayback::new(&ctx, ui),
+            settings: SettingsHub::new(&ctx, ui),
+            spotlight: Spotlight::new(&ctx, ui),
+            seerr,
+            _autodl_badge: bind_auto_downloads(&ctx, ui),
+            link: LinkUi::new(&ctx, ui, me.clone()),
+        });
+
+        let weak = Rc::downgrade(&router);
+
+        ctx.set_navigator(move |command| {
+            if let Some(router) = weak.upgrade() {
+                match command {
+                    Command::Open(page) => router.open(page),
+                    Command::Back => {
+                        router.back();
+                    }
+                    Command::BackOr(page) => {
+                        if !router.back() {
+                            router.open(page);
+                        }
+                    }
+                    Command::Reset(page) => router.reset(page),
+                    Command::Reload => router.reload(),
+                    Command::ToggleSpoilers => {
+                        if let Some(ui) = router.ctx.ui.upgrade() {
+                            router.settings.toggle_spoilers(&ui);
+                        }
+                    }
+                    #[cfg(target_os = "linux")]
+                    Command::StopPlayback => {
+                        if matches!(router.current(), Page::Player(_)) {
+                            router.leave();
+                            if !router.back() {
+                                router.start(Page::Home);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        let artwork_router = Rc::downgrade(&router);
+
+        ctx.cards.artwork.set_sink(move |url, image| {
+            if let Some(router) = artwork_router.upgrade() {
+                router.artwork(url, image);
+            }
+        });
+
+        router.connect(ui);
+        router
+    }
+
+    fn connect(self: &Rc<Self>, ui: &AppWindow) {
+        frost::connect(ui);
+
+        let artwork = Rc::downgrade(&self.ctx.cards.artwork);
+        let hover_ui = ui.as_weak();
+
+        ui.global::<HoverCard>().on_load_banner(move |url| {
+            let Some(artwork) = artwork.upgrade() else {
+                return;
+            };
+
+            match artwork.get(&url) {
+                Some(image) => {
+                    if let Some(ui) = hover_ui.upgrade() {
+                        show_hover_banner(&ui, &url, &image);
+                    }
+                }
+                None => artwork.request(&url, Kind::Banner),
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        ui.on_key(move |text, repeat, shift, control, alt, meta| {
+            let Some(router) = weak.upgrade() else {
+                return false;
+            };
+            let pressed = Pressed {
+                text: text.to_string(),
+                repeat,
+                modifiers: akaru_player::keymap::Modifiers {
+                    shift,
+                    control,
+                    alt,
+                    meta,
+                },
+            };
+
+            router.key(&pressed)
+        });
+
+        let weak = Rc::downgrade(self);
+
+        ui.on_spotlight_shortcut(move |text, repeat, shift, control, alt, meta| {
+            let Some(router) = weak.upgrade() else {
+                return false;
+            };
+            let Some(ui) = router.ctx.ui.upgrade() else {
+                return false;
+            };
+            let pressed = Pressed {
+                text: text.to_string(),
+                repeat,
+                modifiers: akaru_player::keymap::Modifiers {
+                    shift,
+                    control,
+                    alt,
+                    meta,
+                },
+            };
+
+            let global = router.settings.global(&pressed);
+            let open = ui.global::<SpotlightData>().get_open();
+
+            router.handle_spotlight_shortcut(&ui, &pressed, global, open)
+        });
+
+        let weak = Rc::downgrade(self);
+
+        ui.on_navigate(move |key| {
+            if let Some(router) = weak.upgrade() {
+                router.rail(key);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        ui.on_menu_navigate(move |index| {
+            if let Some(router) = weak.upgrade() {
+                router.menu(index);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        ui.on_open_title(move |id| {
+            if let Some(router) = weak.upgrade() {
+                router.open_title(id);
+            }
+        });
+    }
+
+    pub fn current(&self) -> Page {
+        self.history.borrow().current().clone()
+    }
+
+    pub fn start(&self, page: Page) {
+        let mut history = self.history.borrow().clone();
+
+        history.replace(page);
+        self.navigate(history, None);
+    }
+
+    pub fn open(&self, page: Page) {
+        if *self.history.borrow().current() == page
+            && self.active.borrow().is_some()
+            && self.pending.borrow().is_none()
+        {
+            return;
+        }
+
+        let mut history = self.history.borrow().clone();
+
+        self.checkpoint_search(&mut history);
+        history.push(page, self.save());
+        self.navigate(history, None);
+    }
+
+    pub fn open_desktop_route(self: &Rc<Self>, mut route: akaru_app::Route) {
+        let reference = match &route {
+            akaru_app::Route::Open { profile } => profile.clone(),
+            akaru_app::Route::Play { link } => link.profile.clone(),
+            _ => None,
+        };
+        let Some(reference) = reference else {
+            self.show_desktop_page(route, false);
+            return;
+        };
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.ctx.spawn(
+            async move {
+                let profiles = app.list_profiles().await?;
+                let Some(profile) = akaru_app::resolve_link_profile(&profiles, &reference) else {
+                    return Ok(None);
+                };
+                let active = app
+                    .active_profile()
+                    .is_some_and(|active| active.id == profile.id);
+
+                if !active {
+                    app.switch_profile(profile.id.clone(), None).await?;
+                }
+
+                Ok::<_, akaru_app::ProfileError>(Some((profile.id.clone(), !active)))
+            },
+            move |result| {
+                let Some(router) = weak.upgrade() else {
+                    return;
+                };
+
+                match result {
+                    Ok(Some((profile, switched))) => {
+                        if let akaru_app::Route::Play { link } = &mut route {
+                            link.profile = Some(profile.to_string());
+                        }
+
+                        router.show_desktop_page(route, switched);
+                    }
+                    Ok(None) => router.ctx.toast("The Akaru link names an unknown profile."),
+                    Err(akaru_app::ProfileError::PinRequired(_)) => {
+                        router.open(Page::Profiles);
+                        router
+                            .ctx
+                            .toast("Unlock the requested profile, then reopen the Akaru link.");
+                    }
+                    Err(error) => router.ctx.toast(&error.to_string()),
+                }
+            },
+        );
+    }
+
+    fn show_desktop_page(&self, route: akaru_app::Route, switched: bool) {
+        match Page::from_route(route) {
+            Ok(page) if switched => self.reset(page),
+            Ok(page) => self.open(page),
+            Err(error) => self.ctx.toast(&error.to_string()),
+        }
+    }
+
+    pub fn reset(&self, page: Page) {
+        self.navigate(History::new(page), None);
+    }
+
+    pub fn back(&self) -> bool {
+        if self.pending.borrow().is_some() {
+            self.cancel_navigation();
+            return true;
+        }
+
+        let mut history = self.history.borrow().clone();
+
+        self.checkpoint_search(&mut history);
+        if let Some(saved) = history.back(self.save()) {
+            self.navigate(history, Some(saved));
+            return true;
+        }
+
+        false
+    }
+
+    fn forward(&self) -> bool {
+        let mut history = self.history.borrow().clone();
+
+        self.checkpoint_search(&mut history);
+        if let Some(saved) = history.forward(self.save()) {
+            self.navigate(history, Some(saved));
+            return true;
+        }
+
+        false
+    }
+
+    fn checkpoint_search(&self, history: &mut History<Saved>) {
+        if let Some(ui) = self.ctx.ui.upgrade()
+            && let Some(page) = self
+                .active
+                .borrow()
+                .as_ref()
+                .and_then(|controller| controller.current_page(&ui))
+        {
+            history.replace(page);
+        }
+    }
+
+    fn reload(&self) {
+        let mut history = self.history.borrow().clone();
+
+        self.checkpoint_search(&mut history);
+        self.navigate(history, Some(self.save()));
+    }
+
+    pub fn loading(&self) -> bool {
+        self.pending.borrow().is_some()
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub fn set_test_mpris_bus(&self, address: zbus::Address) {
+        self.ctx.test_mpris_bus.replace(Some(address));
+    }
+
+    fn cancel_navigation(&self) {
+        if let Some(task) = self.pending.borrow_mut().take() {
+            task.abort();
+        }
+
+        self.generation.set(self.generation.get() + 1);
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.set_route_loading(false);
+        }
+    }
+
+    fn navigate(&self, history: History<Saved>, saved: Option<Saved>) {
+        self.cancel_navigation();
+
+        let page = history.current().clone();
+        let requires_load = match &page {
+            Page::Home | Page::Libraries => !self.ctx.offline.get(),
+            Page::Library { server, .. } => server.as_str() != SYNTHETIC_SERVER,
+            Page::Title(_) => !self.ctx.offline.get(),
+            Page::FirstLibrary(_) | Page::ServerTitle(_) | Page::Player(_) => true,
+            Page::MangaSearchTitle(_) => true,
+            _ => false,
+        };
+
+        if !requires_load {
+            self.finish_navigation(history, saved, page, Content::Immediate);
+            return;
+        }
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.set_route_loading(true);
+        }
+
+        let generation = self.generation.get();
+        let weak = self.me.clone();
+        let app = self.ctx.app.clone();
+        let clip = self.ctx.clip.clone();
+        let first = self.active.borrow().is_none();
+        let requested_page = page.clone();
+
+        let task = self.ctx.spawn(
+            async move { load(&app, page, clip, first).await },
+            move |result| {
+                let Some(router) = weak
+                    .upgrade()
+                    .filter(|router| router.generation.get() == generation)
+                else {
+                    return;
+                };
+
+                router.pending.borrow_mut().take();
+                if let Some(ui) = router.ctx.ui.upgrade() {
+                    ui.set_route_loading(false);
+                }
+
+                match result {
+                    Ok((page, content)) => router.finish_navigation(history, saved, page, content),
+                    Err(error) => {
+                        router.link.route_failed(&requested_page);
+
+                        if first {
+                            router.finish_navigation(
+                                history,
+                                saved,
+                                Page::Home,
+                                Content::Immediate,
+                            );
+
+                            if let Some(ui) = router.ctx.ui.upgrade() {
+                                ui.global::<HomeData>()
+                                    .set_status(capitalized(&error.to_string()).into());
+                            }
+                        } else {
+                            router.ctx.toast(&capitalized(&error.to_string()));
+                        }
+                    }
+                }
+            },
+        );
+
+        *self.pending.borrow_mut() = Some(task);
+    }
+
+    fn finish_navigation(
+        &self,
+        mut history: History<Saved>,
+        saved: Option<Saved>,
+        page: Page,
+        content: Content,
+    ) {
+        if *history.current() != page {
+            history.replace(page.clone());
+        }
+        if self.show(&page, saved, content) {
+            self.link.route_changed(&self.current(), &page);
+            *self.history.borrow_mut() = history;
+        }
+    }
+
+    fn save(&self) -> Saved {
+        self.active
+            .borrow()
+            .as_ref()
+            .map(|controller| controller.save())
+            .unwrap_or_default()
+    }
+
+    fn rail(&self, key: i32) {
+        if key == crate::navigation::RAIL_LINK {
+            self.link.open();
+            return;
+        }
+
+        match Page::from_rail(key) {
+            Ok(page) => self.open(page),
+            Err(reason) => self.ctx.toast(&capitalized(&reason.to_string())),
+        }
+    }
+
+    fn menu(&self, index: i32) {
+        match Page::from_menu(index) {
+            Ok(page) => self.open(page),
+            Err(reason) => self.ctx.toast(&capitalized(&reason.to_string())),
+        }
+    }
+
+    fn open_title(&self, id: i32) {
+        match self.ctx.cards.key(id) {
+            Some(key) => self.open(Page::title(key)),
+            None => self
+                .ctx
+                .toast("AniList titles open once the catalog facade serves them"),
+        }
+    }
+
+    fn controller(
+        &self,
+        ui: &AppWindow,
+        page: &Page,
+        content: Content,
+    ) -> Result<Option<Rc<dyn Controller>>, String> {
+        let controller: Rc<dyn Controller> = match (page, content) {
+            (_, Content::Home(view)) => HomeController::open(&self.ctx, ui, *view),
+            (_, Content::Libraries(libraries)) => {
+                LibrariesController::open(&self.ctx, ui, Some(libraries))
+            }
+            (_, Content::Library(library, collection)) => LibraryController::open(
+                &self.ctx,
+                ui,
+                LibrarySource::Server(library),
+                Some(collection),
+            ),
+            (_, Content::Title(view)) => TitleController::open(
+                &self.ctx,
+                ui,
+                view.title,
+                view.seasons.snapshot().iter().cloned().collect(),
+            ),
+            (_, Content::Player(prepared)) => {
+                let surface = match self.video {
+                    Video::Still => Surface::Still,
+                    #[cfg(test)]
+                    Video::Headless => Surface::Headless,
+                    Video::Live => Surface::Live(self.player_host(ui)?),
+                };
+
+                PlayerController::open(&self.ctx, ui, prepared, surface)
+                    .map_err(|error| capitalized(&error.to_string()))?
+            }
+            (Page::Discover, _) => return Ok(None),
+            (Page::Home, _) => {
+                let view = if self.ctx.offline.get() {
+                    self.ctx.app.home()
+                } else {
+                    let mut view = self.ctx.app.home();
+
+                    view.rails.clear();
+                    view
+                };
+
+                HomeController::open(&self.ctx, ui, view)
+            }
+            (Page::Libraries, _) => LibrariesController::open(&self.ctx, ui, None),
+            (Page::Library { library, .. }, _) => {
+                let shelf =
+                    Shelf::find(library.as_str()).ok_or(PageError::NoLibrary.to_string())?;
+
+                LibraryController::open(&self.ctx, ui, LibrarySource::Offline(shelf), None)
+            }
+            (Page::Title(key), _) => {
+                let view: TitleView = self
+                    .ctx
+                    .app
+                    .title(key)
+                    .ok_or(PageError::NoTitle.to_string())?;
+
+                TitleController::open(&self.ctx, ui, view, Vec::new())
+            }
+            (Page::MatchInbox(tab), _) => MatchInboxController::open(&self.ctx, ui, *tab),
+            (Page::SignIn, _) => SignInController::open(&self.ctx, ui),
+            (Page::Profiles, _) => ProfilePickerController::open(&self.ctx, ui, &self.profiles),
+            (Page::Onboarding, _) => {
+                OnboardingController::open(&self.ctx, ui, self.profiles.clone())
+            }
+            (Page::Accounts, _) => {
+                AccountsController::open(&self.ctx, ui).map_err(|error| error.to_string())?
+            }
+            (Page::MyLists(tab), _) => {
+                MyListsController::open(&self.ctx, ui, *tab).map_err(|error| error.to_string())?
+            }
+            (Page::Schedule, _) => ScheduleController::open(&self.ctx, ui),
+            (Page::LiveTv(tab), _) => LiveTvController::open(&self.ctx, ui, *tab),
+            (Page::Downloads(tab), _) => DownloadsController::open(&self.ctx, ui, *tab),
+            (Page::AutoDownloader(tab), _) => {
+                AutoDownloaderController::open(&self.ctx, ui, *tab, None)
+            }
+            (Page::AutoDownloadRule(key, title, cover), _) => AutoDownloaderController::open(
+                &self.ctx,
+                ui,
+                Default::default(),
+                Some((key.clone(), title.clone(), cover.clone())),
+            ),
+            (Page::Extensions(tab), _) => ExtensionsController::open(&self.ctx, ui, *tab)
+                .map_err(|error| error.to_string())?,
+            (Page::Music, _) => MusicController::open(&self.ctx, ui, &self.music, None),
+            (Page::MusicDetail { key, kind }, _) => {
+                MusicController::open(&self.ctx, ui, &self.music, Some((key.clone(), *kind)))
+            }
+            (Page::Settings(tab), _) => {
+                let panel =
+                    crate::pages::settings::panel(*tab).ok_or(PageError::NoTitle.to_string())?;
+
+                self.settings.show(ui, panel);
+
+                if panel == SettingsPanel::Requests {
+                    self.seerr.show_settings();
+                }
+
+                match panel {
+                    SettingsPanel::Accounts => AccountsController::open(&self.ctx, ui)
+                        .map_err(|error| error.to_string())?,
+                    SettingsPanel::Servers => SignInController::open(&self.ctx, ui),
+                    _ => SettingsController::open(ui, &self.settings),
+                }
+            }
+            (Page::Search { filters, scope }, _) => {
+                SearchController::open(&self.ctx, ui, filters, scope)
+            }
+            (Page::InstalledExtension(id), _) => {
+                ExtensionsController::open_installed(&self.ctx, ui, id)
+                    .map_err(|error| error.to_string())?
+            }
+            _ => return Err(PageError::NoTitle.to_string()),
+        };
+
+        Ok(Some(controller))
+    }
+
+    fn player_host(&self, ui: &AppWindow) -> Result<Rc<PlayerHost>, String> {
+        if let Some(host) = self.host.borrow().clone() {
+            return Ok(host);
+        }
+
+        let host = PlayerHost::start(ui).map_err(|error| capitalized(&error.to_string()))?;
+
+        *self.host.borrow_mut() = Some(host.clone());
+        Ok(host)
+    }
+
+    pub fn host(&self) -> Option<Rc<PlayerHost>> {
+        self.host.borrow().clone()
+    }
+
+    fn show(&self, page: &Page, saved: Option<Saved>, content: Content) -> bool {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return false;
+        };
+        let video = matches!(page, Page::Player(_));
+
+        if video && !self.music.video(true) {
+            self.music.video(matches!(self.current(), Page::Player(_)));
+            self.ctx.toast("Could not pause music playback");
+            return false;
+        }
+
+        self.settings.sync(&ui);
+        self.spotlight.close();
+        self.seerr.sync();
+        self.link.sync();
+
+        let previous = self.active.borrow_mut().take();
+
+        if let Some(previous) = &previous {
+            previous.leave();
+        }
+
+        let controller = match self.controller(&ui, page, content) {
+            Ok(controller) => controller,
+            Err(reason) => {
+                self.ctx.toast(&reason);
+                *self.active.borrow_mut() = previous;
+                self.music.video(matches!(self.current(), Page::Player(_)));
+
+                return false;
+            }
+        };
+
+        drop(previous);
+        if !video {
+            self.music.video(false);
+        }
+
+        ui.global::<HoverCard>().set_open(false);
+        ui.invoke_reclaim_keys();
+        ui.set_page(page.kind());
+        if matches!(page, Page::Search { .. }) {
+            let data = ui.global::<SearchData>();
+
+            data.set_refocus(data.get_refocus() + 1);
+        }
+        self.extensions_badge.show(&self.ctx, &ui, page);
+
+        let rail = page.rail_key();
+        let menu = page.menu_index();
+
+        if rail >= 0 {
+            ui.set_rail_current(rail);
+        }
+
+        ui.set_menu_current(menu);
+        self.on_discover.set(controller.is_none());
+        self.discover.set_active(controller.is_none());
+
+        match &controller {
+            Some(controller) => {
+                if let Some(saved) = saved {
+                    controller.restore(saved);
+                }
+
+                controller.focus().borrow().sync(&ui);
+            }
+            None => self.discover.resume(),
+        }
+
+        *self.active.borrow_mut() = controller;
+        true
+    }
+
+    fn key(&self, pressed: &Pressed) -> bool {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return false;
+        };
+
+        if ui.global::<crate::LinkData>().get_open() {
+            return matches!(
+                pressed.routed().intent,
+                Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
+            ) && self.link.close();
+        }
+        if ui.global::<crate::LinkData>().get_chat_open() && ui.global::<FieldFocus>().get_editing()
+        {
+            return false;
+        }
+
+        let global = self.settings.global(pressed);
+        let spotlight_open = ui.global::<SpotlightData>().get_open();
+
+        if self.handle_spotlight_shortcut(&ui, pressed, global, spotlight_open) {
+            return true;
+        }
+
+        if spotlight_open {
+            return self.spotlight.key(&ui, pressed);
+        }
+
+        if let Some(handled) = self.music.key(pressed) {
+            return handled;
+        }
+
+        if matches!(
+            pressed.routed().intent,
+            Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
+        ) && self.seerr.close()
+        {
+            return true;
+        }
+
+        if let Some(controller) = self.active.borrow().clone()
+            && matches!(self.current(), Page::Settings(_))
+            && let Some(handled) = controller.key(&ui, pressed)
+        {
+            return handled;
+        }
+
+        let editing = ui.global::<FieldFocus>().get_editing();
+
+        match self.settings.global(pressed) {
+            Some(GlobalAction::HistoryBack) if !editing => return self.back(),
+            Some(GlobalAction::HistoryForward) if !editing => return self.forward(),
+            _ => {}
+        }
+
+        if self.on_discover.get() {
+            if self.discover.handle_key(&pressed.text, pressed.repeat) {
+                return true;
+            }
+
+            return matches!(
+                pressed.routed().intent,
+                Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
+            ) && self.back();
+        }
+
+        let Some(controller) = self.active.borrow().clone() else {
+            return false;
+        };
+
+        if let Some(handled) = controller.key(&ui, pressed) {
+            return handled;
+        }
+
+        let step = controller.focus().borrow_mut().handle(&ui, pressed);
+        let handled = match step {
+            focus::Step::Handled => true,
+            focus::Step::Activate(focus) => self.activate(&ui, &controller, focus),
+            focus::Step::Back => controller.back() || self.back(),
+            focus::Step::Menu | focus::Step::Unhandled => false,
+        };
+
+        self.settle_field(&ui, &controller);
+        handled
+    }
+
+    fn handle_spotlight_shortcut(
+        &self,
+        ui: &AppWindow,
+        pressed: &Pressed,
+        global: Option<GlobalAction>,
+        open: bool,
+    ) -> bool {
+        let current = self.current();
+        let editing = ui.global::<FieldFocus>().get_editing();
+        let modified = pressed.modifiers.control || pressed.modifiers.alt || pressed.modifiers.meta;
+
+        if (editing && !modified)
+            || matches!(current, Page::Profiles | Page::Onboarding | Page::SignIn)
+            || (matches!(current, Page::Settings(_))
+                && ui.global::<crate::SettingsData>().get_recording() != "")
+        {
+            return false;
+        }
+
+        let search = match global {
+            Some(GlobalAction::Spotlight) => false,
+            Some(GlobalAction::SpotlightAlternate) if !matches!(current, Page::Player(_)) => false,
+            Some(GlobalAction::SpotlightSearch) if !matches!(current, Page::Player(_)) => true,
+            _ => return false,
+        };
+
+        if !pressed.repeat && (!search || !open) {
+            self.spotlight.toggle(ui, current, search);
+        }
+
+        true
+    }
+
+    fn settle_field(&self, ui: &AppWindow, controller: &Rc<dyn Controller>) {
+        let editing = ui.global::<FieldFocus>().get_editing();
+        let on_field = controller
+            .focus()
+            .borrow()
+            .focus()
+            .is_some_and(|focus| controller.field(focus))
+            && ui.global::<FocusState>().get_visible();
+
+        if editing && !on_field {
+            ui.invoke_reclaim_keys();
+        }
+    }
+
+    fn activate(&self, ui: &AppWindow, controller: &Rc<dyn Controller>, focus: Focus) -> bool {
+        if focus.section == self.chrome.rail {
+            self.rail(focus::item_value(focus));
+            return true;
+        }
+
+        if focus.section == self.chrome.top {
+            self.menu(focus::item_value(focus));
+            return true;
+        }
+
+        controller.activate(ui, focus)
+    }
+
+    fn artwork(&self, url: &str, image: &Image) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            show_hover_banner(&ui, url, image);
+        }
+
+        self.seerr.artwork(url, image);
+
+        let controller = self.active.borrow().clone();
+
+        if let Some(controller) = controller {
+            controller.artwork(url, image);
+        }
+    }
+
+    pub fn shutdown_services(&self) {
+        self.music.shutdown();
+        self.ctx.presence.shutdown();
+    }
+
+    pub async fn flush_reports(&self) {
+        for reporter in self.ctx.take_reporters() {
+            let _ = reporter.await;
+        }
+    }
+
+    pub fn leave(&self) {
+        self.cancel_navigation();
+        self.spotlight.close();
+
+        let controller = self.active.borrow_mut().take();
+
+        if let Some(controller) = controller {
+            controller.leave();
+        }
+    }
+}
+
+fn show_hover_banner(ui: &AppWindow, url: &str, image: &Image) {
+    let hover = ui.global::<HoverCard>();
+    let mut poster = hover.get_poster();
+
+    if hover.get_open() && poster.banner_url == url {
+        poster.banner = image.clone();
+        hover.set_poster(poster);
+    }
+}
+
+async fn load(
+    app: &App,
+    page: Page,
+    clip: Option<std::path::PathBuf>,
+    first: bool,
+) -> Result<(Page, Content), PageError> {
+    let (page, content) = match page {
+        Page::Home => {
+            if first && let Some(entry) = entry(app).await? {
+                return Ok((entry, Content::Immediate));
+            }
+
+            let servers = app.restore_servers().await?;
+
+            if servers.is_empty() {
+                (
+                    Page::Home,
+                    Content::Home(Box::new(app.server_home(None).await?)),
+                )
+            } else if !servers
+                .iter()
+                .any(|server| server.status == ConnectionStatus::Online)
+            {
+                return Err(PageError::NoServer);
+            } else {
+                (
+                    Page::Home,
+                    Content::Home(Box::new(app.server_home(None).await?)),
+                )
+            }
+        }
+        Page::Libraries => (Page::Libraries, Content::Libraries(libraries(app).await?)),
+        Page::FirstLibrary(id) => {
+            let libraries = libraries(app).await?;
+            let library = if id.as_str() == "all" {
+                libraries.into_iter().next()
+            } else {
+                libraries.into_iter().find(|library| library.id == id)
+            }
+            .ok_or(PageError::NoLibrary)?;
+
+            load_library(app, library).await?
+        }
+        Page::Library { server, library } => {
+            let library = one_library(app, server, library).await?;
+
+            load_library(app, library).await?
+        }
+        Page::Title(TitleKey::AniList(id)) => {
+            let mut view = app.anilist_search_title(id, AniListKind::Anime).await?;
+
+            view.title.overview = crate::text::strip_markup(&view.title.overview);
+
+            (
+                Page::Title(TitleKey::AniList(id)),
+                Content::Title(Box::new(view)),
+            )
+        }
+        Page::MangaSearchTitle(id) => {
+            let mut view = app.anilist_search_title(id, AniListKind::Manga).await?;
+
+            view.title.overview = crate::text::strip_markup(&view.title.overview);
+
+            (Page::MangaSearchTitle(id), Content::Title(Box::new(view)))
+        }
+        Page::Title(key) => {
+            let view = app.catalog_title(key.clone()).await?;
+
+            (Page::Title(key), Content::Title(Box::new(view)))
+        }
+        Page::ServerTitle(item) => {
+            let server = app
+                .restore_servers()
+                .await?
+                .into_iter()
+                .find(|server| server.status == ConnectionStatus::Online)
+                .ok_or(PageError::NoServer)?;
+            let key = TitleKey::Server {
+                server: server.id,
+                item: ServerItemId::new(item),
+            };
+            let view = app.catalog_title(key.clone()).await?;
+
+            (Page::Title(key), Content::Title(Box::new(view)))
+        }
+        Page::Player(request) => {
+            let prepared = playback::prepare(app, request.clone(), clip).await?;
+
+            (Page::Player(request), Content::Player(prepared))
+        }
+        page => (page, Content::Immediate),
+    };
+
+    Ok((page, content))
+}
+
+async fn entry(app: &App) -> Result<Option<Page>, PageError> {
+    let profiles = app.list_profiles().await?;
+
+    Ok(match app.active_profile() {
+        None => Some(Page::Profiles),
+        Some(_) if profiles.len() > 1 => Some(Page::Profiles),
+        Some(profile) if !profile.set_up => Some(Page::Onboarding),
+        Some(_) => None,
+    })
+}
+
+async fn libraries(app: &App) -> Result<Vec<ServerLibrary>, PageError> {
+    let servers = app.restore_servers().await?;
+    let mut libraries = Vec::new();
+    let mut failure = None;
+    let mut loaded = false;
+
+    for server in servers
+        .into_iter()
+        .filter(|server| server.status == ConnectionStatus::Online)
+    {
+        match app.server_libraries(server.id).await {
+            Ok(items) => {
+                loaded = true;
+                libraries.extend(items);
+            }
+            Err(error) => {
+                failure.get_or_insert(error);
+            }
+        }
+    }
+
+    if loaded {
+        Ok(libraries)
+    } else {
+        Err(failure.map_or(PageError::NoServer, PageError::from))
+    }
+}
+
+async fn one_library(
+    app: &App,
+    server: ServerId,
+    id: LibraryId,
+) -> Result<ServerLibrary, PageError> {
+    app.server_libraries(server)
+        .await?
+        .into_iter()
+        .find(|library| library.id == id)
+        .ok_or(PageError::NoLibrary)
+}
+
+async fn load_library(app: &App, library: ServerLibrary) -> Result<(Page, Content), PageError> {
+    let page = Page::Library {
+        server: library.server.clone(),
+        library: library.id.clone(),
+    };
+    let collection = app
+        .server_library(
+            library.server.clone(),
+            library.id.clone(),
+            Default::default(),
+        )
+        .await?;
+
+    Ok((page, Content::Library(library, collection)))
+}
