@@ -6,6 +6,7 @@ use std::{
 };
 
 use satra_app::TitleKey;
+use url::Url;
 
 use crate::artwork::fnv1a;
 
@@ -74,7 +75,8 @@ impl Frames {
 
     pub fn resume_frame(&self, key: &TitleKey, position: Duration) -> Option<String> {
         self.resume_path(key, position)
-            .map(|path| format!("file://{}", path.display()))
+            .and_then(|path| Url::from_file_path(path).ok())
+            .map(|url| url.to_string())
     }
 
     pub fn resume_path(&self, key: &TitleKey, position: Duration) -> Option<PathBuf> {
@@ -122,7 +124,10 @@ mod tests {
 
     #[test]
     fn a_frame_needs_a_minute_and_a_matching_resume_point() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = tempfile::Builder::new()
+            .prefix("Satra frames #")
+            .tempdir()
+            .unwrap();
         let frames = Frames::open(directory.path().to_owned());
 
         assert!(frames.target(&key("1"), Duration::from_secs(59)).is_none());
@@ -132,7 +137,7 @@ mod tests {
         std::fs::write(&path, b"frame").unwrap();
         frames.captured(&key("1"), path.clone());
 
-        let url = format!("file://{}", path.display());
+        let url = Url::from_file_path(path).unwrap().to_string();
 
         assert_eq!(
             frames.resume_frame(&key("1"), Duration::from_secs(640)),
@@ -172,7 +177,7 @@ mod tests {
 
         assert_eq!(
             reopened.resume_frame(&key("1"), Duration::from_secs(1200)),
-            Some(format!("file://{}", second.display()))
+            Some(Url::from_file_path(second).unwrap().to_string())
         );
     }
 }

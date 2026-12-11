@@ -2,16 +2,16 @@ use std::{sync::Arc, time::Duration};
 
 use satra_app::{EpisodeRef, ImageFit, ImageSize, QueueItem, TitleKey, streaming::StreamSelection};
 use satra_player::{PlaybackPhase, PlayerCommand, PlayerSnapshot, SeekMode, SeekTarget};
+#[cfg(target_os = "linux")]
 use slint::{
     ComponentHandle,
     winit_030::{WinitWindowAccessor, winit::window::UserAttentionType},
 };
 use tokio::task::AbortHandle;
-use zbus::OwnedObjectPath;
 
 use super::labels::{audio, track_labels};
 use crate::{
-    mpris::{Command, Metadata, Properties, Service, Status, micros},
+    media_controls::{Command, Metadata, Properties, Service, Status, TrackId, micros},
     navigation::{PlayRequest, StreamingPlay},
     pages::player::{PlayerController, Prepared, Remote, playback},
 };
@@ -61,7 +61,7 @@ impl NowPlaying {
         self.service.take();
     }
 
-    fn is_track(&self, id: &OwnedObjectPath) -> bool {
+    fn is_track(&self, id: &TrackId) -> bool {
         self.metadata
             .as_ref()
             .is_some_and(|metadata| metadata.id == *id)
@@ -81,7 +81,7 @@ impl PlayerController {
     ) {
         let mut playing = self.now_playing.borrow_mut();
 
-        #[cfg(test)]
+        #[cfg(all(test, target_os = "linux"))]
         let Some(address) = self.ctx.test_mpris_bus.borrow().clone() else {
             return;
         };
@@ -159,6 +159,8 @@ impl PlayerController {
                 snapshot.volume / 100.0
             },
             rate: snapshot.speed,
+            #[cfg(not(target_os = "linux"))]
+            audio: is_audio,
         };
         let jumped = (!snapshot.seeking && std::mem::take(&mut playing.seek_on_load)) || seeked;
 
@@ -173,7 +175,7 @@ impl PlayerController {
                 }
             };
 
-            #[cfg(test)]
+            #[cfg(all(test, target_os = "linux"))]
             let service = Service::start_on(
                 &self.ctx.runtime,
                 zbus::connection::Builder::address(address),
@@ -181,8 +183,11 @@ impl PlayerController {
                 position,
                 apply,
             );
-            #[cfg(not(test))]
+            #[cfg(all(not(test), target_os = "linux"))]
             let service = Service::start(&self.ctx.runtime, properties, position, apply);
+
+            #[cfg(not(target_os = "linux"))]
+            let service = Service::start(&self.ctx.ui, properties, position, apply);
 
             playing.service = Some(service);
         }
@@ -203,7 +208,7 @@ impl PlayerController {
         metadata
     }
 
-    fn load_artwork(&self, playing: &mut NowPlaying, playback: &Prepared, id: &OwnedObjectPath) {
+    fn load_artwork(&self, playing: &mut NowPlaying, playback: &Prepared, id: &TrackId) {
         let tracking_key = playback
             .tracking
             .as_ref()
@@ -283,12 +288,7 @@ impl PlayerController {
         ));
     }
 
-    fn find_episode_neighbors(
-        &self,
-        playing: &mut NowPlaying,
-        playback: &Prepared,
-        id: &OwnedObjectPath,
-    ) {
+    fn find_episode_neighbors(&self, playing: &mut NowPlaying, playback: &Prepared, id: &TrackId) {
         if let Some(stream) = &playback.streaming
             && let EpisodeRef::Main { number } = stream.episode.reference
             && let Some(number) = number.checked_add(1)
@@ -432,6 +432,7 @@ impl PlayerController {
 
     fn apply_media_command(&self, command: Command) {
         match command {
+            #[cfg(target_os = "linux")]
             Command::Raise => {
                 if let Some(ui) = self.ctx.ui.upgrade() {
                     let _ = ui.show();
@@ -445,11 +446,18 @@ impl PlayerController {
                     });
                 }
             }
+            #[cfg(target_os = "linux")]
             Command::Stop => self.ctx.stop_playback(),
+            #[cfg(not(target_os = "linux"))]
+            Command::Stop => {
+                self.send(PlayerCommand::Stop);
+                self.ctx.back_or(crate::navigation::Page::Home);
+            }
             Command::Next => self.play_next(),
             Command::Previous => self.play_previous(),
             Command::Seek(offset) => self.seek_media(None, offset),
             Command::SetPosition(track, position) => self.seek_media(Some(&track), position),
+            #[cfg(target_os = "linux")]
             Command::Volume(volume) => {
                 self.send(PlayerCommand::SetVolume(volume * 100.0));
 
@@ -457,9 +465,11 @@ impl PlayerController {
                     self.send(PlayerCommand::SetMute(false));
                 }
             }
+            #[cfg(target_os = "linux")]
             Command::Rate(rate) => self.send(PlayerCommand::SetSpeed(rate)),
             Command::Play => self.resume_media(),
             Command::Pause => self.send(PlayerCommand::Pause),
+            #[cfg(not(target_os = "windows"))]
             Command::PlayPause => {
                 if self.session.snapshot().phase == PlaybackPhase::Ended {
                     self.resume_media();
@@ -478,7 +488,7 @@ impl PlayerController {
         self.send(PlayerCommand::Play);
     }
 
-    fn seek_media(&self, track: Option<&OwnedObjectPath>, offset: i64) {
+    fn seek_media(&self, track: Option<&TrackId>, offset: i64) {
         let snapshot = self.session.snapshot();
         let playback = self.playback.borrow();
         let part = self.part.get();

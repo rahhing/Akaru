@@ -50,7 +50,6 @@ pub struct ArtworkStore {
 }
 
 impl ArtworkStore {
-    #[cfg(target_os = "linux")]
     pub fn cache(&self) -> Arc<ArtworkCache> {
         self.cache.clone()
     }

@@ -11,6 +11,7 @@ pub enum PresentationPath {
     Win32ChildWindow,
     WaylandSubsurface,
     OpenGlUnderlay,
+    Software,
     AndroidSurfaceView,
 }
 

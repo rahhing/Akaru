@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod anilist_login;
 mod appearance;
 mod artwork;
@@ -6,18 +8,23 @@ mod bench;
 mod browser;
 mod cards;
 mod catalog;
+mod desktop_instance;
 mod diff_model;
 mod focus;
 mod frames;
 mod frost;
 mod keys;
 mod loader;
+mod media_controls;
 #[cfg(target_os = "linux")]
 mod mpris;
+#[cfg(not(target_os = "linux"))]
+mod native_media;
 mod navigation;
 mod pages;
 mod picker;
 mod playback;
+mod power;
 mod presence;
 mod profiles;
 mod router;
@@ -26,6 +33,7 @@ mod shell;
 mod shortcuts;
 mod stream;
 mod text;
+mod window_chrome;
 
 use std::{cell::RefCell, path::PathBuf, process::ExitCode, rc::Rc, sync::Arc, time::Duration};
 
@@ -93,6 +101,10 @@ pub enum LaunchError {
     LocalLibrary(#[from] LocalLibraryError),
     #[error("the application data directory could not be created")]
     DataDirectory(#[source] std::io::Error),
+    #[error("could not dispatch the desktop launch")]
+    DesktopInstance(#[from] desktop_instance::InstanceError),
+    #[error("the Satra link is invalid")]
+    DeepLink,
     #[error("the default profile could not be prepared")]
     Profile(#[from] ProfileError),
     #[error("the artwork client could not be created")]
@@ -128,6 +140,8 @@ pub struct Options {
     pub clip: Option<PathBuf>,
     pub quit_after: Option<Duration>,
     pub scroll_bench: Option<Duration>,
+    pub deep_link: Option<satra_app::DeepLink>,
+    pub software: bool,
 }
 
 pub struct Session {
@@ -419,6 +433,30 @@ fn bind_session(
 }
 
 fn open_window(options: &Options) -> Result<(), LaunchError> {
+    let instance = if options.offline() {
+        None
+    } else {
+        let Some(instance) =
+            desktop_instance::Instance::acquire(&data_directory(), options.deep_link.as_ref())?
+        else {
+            return Ok(());
+        };
+
+        Some(instance)
+    };
+
+    if options.software {
+        slint::BackendSelector::new()
+            .backend_name("winit".into())
+            .renderer_name("software".into())
+            .select()?;
+
+        #[cfg(target_os = "linux")]
+        slint::set_xdg_app_id(mpris::desktop_entry())?;
+
+        return run_window(options, instance);
+    }
+
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("femtovg".into())
@@ -427,6 +465,18 @@ fn open_window(options: &Options) -> Result<(), LaunchError> {
     #[cfg(target_os = "linux")]
     slint::set_xdg_app_id(mpris::DESKTOP_ENTRY)?;
 
+    #[cfg(target_os = "linux")]
+    if mpris::desktop_entry() != mpris::DESKTOP_ENTRY {
+        slint::set_xdg_app_id(mpris::desktop_entry())?;
+    }
+
+    run_window(options, instance)
+}
+
+fn run_window(
+    options: &Options,
+    instance: Option<desktop_instance::Instance>,
+) -> Result<(), LaunchError> {
     let ui = AppWindow::new()?;
 
     ui.window().set_size(slint::LogicalSize::new(
@@ -439,6 +489,7 @@ fn open_window(options: &Options) -> Result<(), LaunchError> {
 
     SHELL.with(|slot| *slot.borrow_mut() = Some(session.shell.clone()));
     connect_window_controls(&ui);
+    window_chrome::connect(&ui);
 
     std::thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -461,6 +512,10 @@ fn open_window(options: &Options) -> Result<(), LaunchError> {
     };
 
     session.router.start(page);
+
+    let _desktop_requests = instance
+        .as_ref()
+        .map(|instance| instance.listen(&session, &ui, options.deep_link.as_ref()));
 
     let _bench = options
         .scroll_bench
@@ -579,11 +634,14 @@ impl Options {
             clip: None,
             quit_after: None,
             scroll_bench: None,
+            deep_link: None,
+            software: false,
         };
 
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
                 "--offline" => options.source = Source::Offline,
+                "--software" => options.software = true,
                 "--screenshot" => {
                     options.screenshot =
                         Some(PathBuf::from(value(&mut arguments, "--screenshot")?));
@@ -619,6 +677,13 @@ impl Options {
                 }
                 "--scroll-bench" => {
                     options.scroll_bench = Some(seconds(value(&mut arguments, "--scroll-bench")?)?);
+                }
+                uri if uri
+                    .split_once(':')
+                    .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("satra")) =>
+                {
+                    options.deep_link =
+                        Some(satra_app::DeepLink::parse(uri).map_err(|_| LaunchError::DeepLink)?);
                 }
                 _ => return Err(LaunchError::UnknownArgument(argument)),
             }

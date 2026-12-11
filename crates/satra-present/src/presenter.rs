@@ -6,13 +6,14 @@ use std::{
     time::Instant,
 };
 
-use satra_player::{PlayerSession, display::DisplayMatchSettings};
-use slint::{ComponentHandle, PlatformError, winit_030::WinitWindowAccessor};
+use satra_player::{PlayerError, PlayerSession, display::DisplayMatchSettings};
+use slint::{ComponentHandle, Image, PlatformError, winit_030::WinitWindowAccessor};
 
 #[cfg(target_os = "linux")]
 use crate::subsurface::{SubsurfaceError, WaylandFeedback, WaylandSubsurfacePresenter};
 use crate::{
     FrostRegion, GlUnderlayPresenter, PresentationPath, PresenterStatistics, UnderlayError,
+    software::SoftwarePresenter,
 };
 
 pub(crate) type ReadyHook = Box<dyn FnOnce()>;
@@ -54,6 +55,8 @@ pub enum DesktopPresenterError {
     Window(PlatformError),
     #[error(transparent)]
     Underlay(#[from] UnderlayError),
+    #[error("the software video presenter could not start: {0}")]
+    Software(#[source] PlayerError),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +70,7 @@ pub struct VideoRect {
 pub enum DesktopPresenter {
     #[cfg(target_os = "linux")]
     Wayland(WaylandSubsurfacePresenter),
+    Software(SoftwarePresenter),
     OpenGl {
         presenter: GlUnderlayPresenter,
         #[cfg(target_os = "linux")]
@@ -90,6 +94,9 @@ impl DesktopPresenter {
         let fallback = if preference == PresenterPreference::Auto {
             match WaylandSubsurfacePresenter::attach_component(component, session) {
                 Ok(presenter) => return Ok(Self::Wayland(presenter)),
+                Err(SubsurfaceError::Notifier(UnderlayError::NotifierUnsupported)) => {
+                    return Self::attach_software(component, session);
+                }
                 Err(SubsurfaceError::Notifier(error)) => return Err(error.into()),
                 Err(error) => Some(error),
             }
@@ -99,7 +106,14 @@ impl DesktopPresenter {
         #[cfg(not(target_os = "linux"))]
         let _ = preference;
 
-        let presenter = GlUnderlayPresenter::attach_component(component, session.render_source())?;
+        let presenter =
+            match GlUnderlayPresenter::attach_component(component, session.render_source()) {
+                Ok(presenter) => presenter,
+                Err(UnderlayError::NotifierUnsupported) => {
+                    return Self::attach_software(component, session);
+                }
+                Err(error) => return Err(error.into()),
+            };
 
         drop(session.set_render_output(None));
         Ok(Self::OpenGl {
@@ -109,11 +123,29 @@ impl DesktopPresenter {
         })
     }
 
+    pub fn attach_software<C: ComponentHandle + 'static>(
+        component: &C,
+        session: &Arc<PlayerSession>,
+    ) -> Result<Self, DesktopPresenterError> {
+        let presenter = SoftwarePresenter::attach(component, session)
+            .map_err(DesktopPresenterError::Software)?;
+
+        drop(session.set_render_output(None));
+        Ok(Self::Software(presenter))
+    }
+
+    pub fn on_software_frame(&self, sink: impl Fn(Image) + 'static) {
+        if let Self::Software(presenter) = self {
+            presenter.set_sink(sink);
+        }
+    }
+
     pub fn path(&self) -> PresentationPath {
         match self {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.path(),
             Self::OpenGl { presenter, .. } => presenter.path(),
+            Self::Software(_) => PresentationPath::Software,
         }
     }
 
@@ -122,6 +154,7 @@ impl DesktopPresenter {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => Some(presenter.renderer_name().into()),
             Self::OpenGl { presenter, .. } => presenter.renderer_name(),
+            Self::Software(_) => Some("libmpv software".into()),
         }
     }
 
@@ -130,6 +163,7 @@ impl DesktopPresenter {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.when_ready(hook),
             Self::OpenGl { presenter, .. } => presenter.when_ready(hook),
+            Self::Software(presenter) => presenter.when_ready(Box::new(hook)),
         }
     }
 
@@ -138,6 +172,7 @@ impl DesktopPresenter {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.on_frame(hook),
             Self::OpenGl { presenter, .. } => presenter.on_frame(hook),
+            Self::Software(presenter) => presenter.on_frame(Box::new(hook)),
         }
     }
 
@@ -146,6 +181,7 @@ impl DesktopPresenter {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.set_visible(visible),
             Self::OpenGl { presenter, .. } => presenter.set_visible(visible),
+            Self::Software(presenter) => presenter.set_visible(visible),
         }
     }
 
@@ -154,6 +190,7 @@ impl DesktopPresenter {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.set_frost_regions(regions),
             Self::OpenGl { presenter, .. } => presenter.set_frost_regions(regions),
+            Self::Software(_) => {}
         }
     }
 
@@ -172,6 +209,7 @@ impl DesktopPresenter {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.statistics(),
             Self::OpenGl { presenter, .. } => presenter.statistics(),
+            Self::Software(presenter) => presenter.statistics(),
         }
     }
 
@@ -180,6 +218,7 @@ impl DesktopPresenter {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.first_video_frame(),
             Self::OpenGl { presenter, .. } => presenter.first_video_frame(),
+            Self::Software(presenter) => presenter.first_video_frame(),
         }
     }
 
@@ -188,6 +227,7 @@ impl DesktopPresenter {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.failure(),
             Self::OpenGl { presenter, .. } => presenter.failure(),
+            Self::Software(presenter) => presenter.failure(),
         }
     }
 
@@ -196,6 +236,7 @@ impl DesktopPresenter {
         match self {
             Self::Wayland(presenter) => presenter.feedback(),
             Self::OpenGl { .. } => None,
+            Self::Software(_) => None,
         }
     }
 
@@ -204,6 +245,7 @@ impl DesktopPresenter {
         match self {
             Self::Wayland(_) => None,
             Self::OpenGl { fallback, .. } => fallback.as_ref(),
+            Self::Software(_) => None,
         }
     }
 }

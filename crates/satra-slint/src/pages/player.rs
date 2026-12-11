@@ -43,7 +43,6 @@ use crate::{
 };
 
 mod labels;
-#[cfg(target_os = "linux")]
 mod mpris;
 mod presence;
 
@@ -83,7 +82,7 @@ pub enum PlayerSetupError {
 
 pub struct PlayerHost {
     session: Arc<PlayerSession>,
-    presenter: OnceCell<Rc<DesktopPresenter>>,
+    presenter: RefCell<Option<Rc<DesktopPresenter>>>,
     attaching: Cell<bool>,
     attach_error: RefCell<Option<PlayerSetupError>>,
     current: Rc<RefCell<Weak<PlayerController>>>,
@@ -142,7 +141,7 @@ impl PlayerHost {
 
         Ok(Rc::new(Self {
             session,
-            presenter: OnceCell::new(),
+            presenter: RefCell::default(),
             attaching: Cell::new(false),
             attach_error: RefCell::new(None),
             current: Rc::new(RefCell::new(Weak::new())),
@@ -165,7 +164,7 @@ impl PlayerHost {
     }
 
     fn attach(self: &Rc<Self>, ui: &AppWindow, preference: PresenterPreference) {
-        if self.presenter.get().is_some() || self.attach_error.borrow().is_some() {
+        if self.presenter().is_some() || self.attach_error.borrow().is_some() {
             self.show();
             return;
         }
@@ -182,44 +181,7 @@ impl PlayerHost {
             };
 
             match DesktopPresenter::attach_component(&ui, &host.session, preference).await {
-                Ok(presenter) => {
-                    let dispatch = host.current.clone();
-
-                    presenter.set_visible(false);
-                    presenter.on_frame(move || {
-                        if let Some(controller) = dispatch.borrow().upgrade() {
-                            controller.sync();
-                        }
-                    });
-
-                    let video = ui.global::<VideoData>();
-                    let presenter = Rc::new(presenter);
-                    let weak = Rc::downgrade(&presenter);
-                    let update_frost = move |regions: ModelRc<VideoFrostRect>| {
-                        if let Some(presenter) = weak.upgrade() {
-                            let regions: Vec<_> = regions
-                                .iter()
-                                .filter(|region| region.width > 0.0 && region.height > 0.0)
-                                .map(|region| FrostRegion {
-                                    x: region.x,
-                                    y: region.y,
-                                    width: region.width,
-                                    height: region.height,
-                                    radius: region.radius,
-                                    scale: region.scale,
-                                })
-                                .collect();
-
-                            presenter
-                                .set_frost_regions((!regions.is_empty()).then(|| regions.into()));
-                        }
-                    };
-
-                    update_frost(video.get_frost_regions());
-                    video.on_frost_changed(update_frost);
-
-                    let _attached = host.presenter.set(presenter);
-                }
+                Ok(presenter) => host.install_presenter(&ui, presenter),
                 Err(error) => {
                     *host.attach_error.borrow_mut() = Some(error.into());
                 }
@@ -228,6 +190,77 @@ impl PlayerHost {
             host.attaching.set(false);
             host.show();
         });
+    }
+
+    fn presenter(&self) -> Option<Rc<DesktopPresenter>> {
+        self.presenter.borrow().clone()
+    }
+
+    fn install_presenter(&self, ui: &AppWindow, presenter: DesktopPresenter) {
+        let dispatch = self.current.clone();
+
+        presenter.set_visible(false);
+        presenter.on_frame(move || {
+            if let Some(controller) = dispatch.borrow().upgrade() {
+                controller.sync();
+            }
+        });
+
+        let video = ui.global::<VideoData>();
+        let presenter = Rc::new(presenter);
+        let weak = Rc::downgrade(&presenter);
+        let update_frost = move |regions: ModelRc<VideoFrostRect>| {
+            if let Some(presenter) = weak.upgrade() {
+                let regions: Vec<_> = regions
+                    .iter()
+                    .filter(|region| region.width > 0.0 && region.height > 0.0)
+                    .map(|region| FrostRegion {
+                        x: region.x,
+                        y: region.y,
+                        width: region.width,
+                        height: region.height,
+                        radius: region.radius,
+                        scale: region.scale,
+                    })
+                    .collect();
+
+                presenter.set_frost_regions((!regions.is_empty()).then(|| regions.into()));
+            }
+        };
+
+        update_frost(video.get_frost_regions());
+        video.on_frost_changed(update_frost);
+
+        let weak = ui.as_weak();
+
+        presenter.on_software_frame(move |image| {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<VideoData>().set_still(image);
+            }
+        });
+
+        self.presenter.replace(Some(presenter));
+    }
+
+    fn try_software(&self, ui: &AppWindow) {
+        let Some(presenter) = self.presenter() else {
+            return;
+        };
+
+        if presenter.path() != PresentationPath::OpenGlUnderlay || presenter.failure().is_none() {
+            return;
+        }
+
+        match DesktopPresenter::attach_software(ui, &self.session) {
+            Ok(software) => {
+                self.install_presenter(ui, software);
+                self.show();
+            }
+            Err(error) => {
+                self.presenter.take();
+                *self.attach_error.borrow_mut() = Some(error.into());
+            }
+        }
     }
 
     fn show(&self) {
@@ -249,7 +282,7 @@ impl PlayerHost {
             return;
         }
 
-        let Some(presenter) = self.presenter.get() else {
+        let Some(presenter) = self.presenter() else {
             return;
         };
 
@@ -267,18 +300,18 @@ impl PlayerHost {
     }
 
     fn redraws_with_video(&self) -> bool {
-        self.presenter
-            .get()
+        self.presenter()
             .is_some_and(|presenter| presenter.path() == PresentationPath::OpenGlUnderlay)
     }
 
     fn diagnostics(&self) -> String {
-        let Some(presenter) = self.presenter.get() else {
+        let Some(presenter) = self.presenter() else {
             return String::new();
         };
         let path = match presenter.path() {
             PresentationPath::WaylandSubsurface => "Wayland subsurface",
             PresentationPath::OpenGlUnderlay => "OpenGL underlay",
+            PresentationPath::Software => "Software video",
             _ => "Desktop video",
         };
 
@@ -301,7 +334,7 @@ impl PlayerHost {
             return;
         }
 
-        let Some(presenter) = self.presenter.get() else {
+        let Some(presenter) = self.presenter() else {
             return;
         };
         let statistics = presenter.statistics();
@@ -320,7 +353,7 @@ impl PlayerHost {
         let report = self.report.borrow();
         let baseline = report.baseline?;
         let snapshot = self.session.snapshot();
-        let presenter = self.presenter.get()?;
+        let presenter = self.presenter()?;
         let statistics = presenter.statistics();
         #[cfg(target_os = "linux")]
         let (feedback, fallback) = (
@@ -328,11 +361,11 @@ impl PlayerHost {
             presenter.fallback().map(ToString::to_string),
         );
         #[cfg(target_os = "linux")]
-        let (preferred_hdr_peak, hdr_output) = match &**presenter {
+        let (preferred_hdr_peak, hdr_output) = match &*presenter {
             DesktopPresenter::Wayland(presenter) => {
                 (presenter.preferred_hdr_peak(), presenter.hdr_output())
             }
-            DesktopPresenter::OpenGl { .. } => (None, false),
+            DesktopPresenter::OpenGl { .. } | DesktopPresenter::Software(_) => (None, false),
         };
         #[cfg(not(target_os = "linux"))]
         let (preferred_hdr_peak, hdr_output, fallback) = (None, false, None);
@@ -511,7 +544,6 @@ pub struct PlayerController {
     hide_timer: Timer,
     flash_timer: Timer,
     tick_timer: Timer,
-    #[cfg(target_os = "linux")]
     now_playing: RefCell<mpris::NowPlaying>,
     presence_artwork: RefCell<Option<(satra_app::TitleKey, Option<String>)>>,
 }
@@ -694,7 +726,6 @@ impl PlayerController {
             hide_timer: Timer::default(),
             flash_timer: Timer::default(),
             tick_timer: Timer::default(),
-            #[cfg(target_os = "linux")]
             now_playing: RefCell::default(),
             presence_artwork: RefCell::default(),
         });
@@ -803,7 +834,6 @@ impl PlayerController {
                 .get_or_insert_with(Instant::now);
         }
 
-        #[cfg(target_os = "linux")]
         self.now_playing.borrow_mut().loading(
             self.session.snapshot().playlist_entry_id,
             position.is_some(),
@@ -1027,7 +1057,6 @@ impl PlayerController {
             }
         }
 
-        #[cfg(target_os = "linux")]
         self.remember_previous();
 
         self.replace_playback(prepared);
@@ -1072,7 +1101,6 @@ impl PlayerController {
         if let Some(task) = self.binge.replace(Binge::default()).task {
             task.abort();
         }
-        #[cfg(target_os = "linux")]
         self.now_playing.borrow_mut().change_track();
 
         self.load_part(part);
@@ -1956,8 +1984,17 @@ impl PlayerController {
         let playback = self.playback.borrow();
 
         let part = &playback.parts[index];
+        let current = snapshot.path.as_deref() == Some(&part.source.uri);
 
-        if snapshot.path.as_deref() == Some(&part.source.uri) {
+        self.ctx.power.player(
+            self.host.is_some()
+                && current
+                && snapshot.phase == PlaybackPhase::Ready
+                && !snapshot.paused,
+            !labels::audio(&playback, &snapshot),
+        );
+
+        if current {
             let remote = playback.remote.as_ref();
 
             if let Some(remote) = remote
@@ -1973,7 +2010,6 @@ impl PlayerController {
                 .compare_exchange(2, 0, Ordering::Relaxed, Ordering::Relaxed)
                 .is_ok();
 
-            #[cfg(target_os = "linux")]
             self.sync_now_playing(&playback, &snapshot, seeked);
 
             self.show_presence(&playback, &snapshot);
@@ -2006,7 +2042,6 @@ impl PlayerController {
                 | PlaybackPhase::Condemned
                 | PlaybackPhase::Closed
         ) {
-            #[cfg(target_os = "linux")]
             self.now_playing.borrow_mut().unpublish();
 
             self.ctx.presence.clear();
@@ -2026,9 +2061,10 @@ impl PlayerController {
                 }
 
                 if let Some(ui) = self.ctx.ui.upgrade() {
+                    host.try_software(&ui);
+
                     let failure = host
-                        .presenter
-                        .get()
+                        .presenter()
                         .and_then(|presenter| presenter.failure())
                         .or_else(|| host.attach_error.borrow().as_ref().map(ToString::to_string));
                     if let Some(failure) = failure {
@@ -2102,8 +2138,8 @@ impl Controller for PlayerController {
     fn leave(&self) {
         self.left.set(true);
         self.ctx.presence.clear();
+        self.ctx.power.player(false, false);
 
-        #[cfg(target_os = "linux")]
         self.now_playing.borrow_mut().change_track();
 
         if let Some(task) = self.binge.borrow_mut().task.take() {
@@ -2130,7 +2166,7 @@ impl Controller for PlayerController {
         self.tick_timer.stop();
         self.hide_timer.stop();
 
-        if let Some(presenter) = self.host.as_ref().and_then(|host| host.presenter.get()) {
+        if let Some(presenter) = self.host.as_ref().and_then(|host| host.presenter()) {
             presenter.set_visible(false);
         }
 

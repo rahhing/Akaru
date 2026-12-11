@@ -1,6 +1,7 @@
 mod frost;
 pub mod host;
 mod presenter;
+pub mod software;
 #[cfg(target_os = "linux")]
 pub mod subsurface;
 pub mod underlay;

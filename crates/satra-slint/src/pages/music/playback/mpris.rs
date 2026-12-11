@@ -1,9 +1,10 @@
 use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
+#[cfg(target_os = "linux")]
 use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
 
 use super::{Action, MusicPlayback, View};
-use crate::mpris::{Command, Metadata, Properties, Service, Status};
+use crate::media_controls::{Command, Metadata, Properties, Service, Status};
 
 #[derive(Default)]
 pub(super) struct NowPlaying {
@@ -63,7 +64,7 @@ impl MusicPlayback {
             return;
         }
 
-        #[cfg(test)]
+        #[cfg(all(test, target_os = "linux"))]
         let Some(address) = self.ctx.test_mpris_bus.borrow().clone() else {
             return;
         };
@@ -83,6 +84,8 @@ impl MusicPlayback {
             can_previous: true,
             volume: view.volume / 100.0,
             rate: 1.0,
+            #[cfg(not(target_os = "linux"))]
+            audio: true,
         };
 
         if let Some(service) = &playing.service {
@@ -97,9 +100,9 @@ impl MusicPlayback {
             }
         };
 
-        #[cfg(not(test))]
+        #[cfg(all(not(test), target_os = "linux"))]
         let service = Service::start(&self.ctx.runtime, properties, view.position, apply);
-        #[cfg(test)]
+        #[cfg(all(test, target_os = "linux"))]
         let service = Service::start_on(
             &self.ctx.runtime,
             zbus::connection::Builder::address(address),
@@ -107,6 +110,9 @@ impl MusicPlayback {
             view.position,
             apply,
         );
+
+        #[cfg(not(target_os = "linux"))]
+        let service = Service::start(&self.ctx.ui, properties, view.position, apply);
 
         playing.service = Some(service);
     }
@@ -117,8 +123,10 @@ impl MusicPlayback {
             Command::Previous => Action::Previous,
             Command::Play => Action::Play,
             Command::Pause => Action::Pause,
+            #[cfg(not(target_os = "windows"))]
             Command::PlayPause => Action::PlayPause,
             Command::Stop => Action::Stop,
+            #[cfg(target_os = "linux")]
             Command::Volume(volume) => Action::Volume(volume * 100.0),
             Command::Seek(delta) => Action::SeekRelative(delta),
             Command::SetPosition(id, micros) => {
@@ -134,6 +142,7 @@ impl MusicPlayback {
 
                 Action::Seek(Duration::from_micros(micros.max(0) as u64))
             }
+            #[cfg(target_os = "linux")]
             Command::Raise => {
                 if let Some(ui) = self.ctx.ui.upgrade() {
                     let _ = ui.show();
@@ -144,6 +153,7 @@ impl MusicPlayback {
                 }
                 return;
             }
+            #[cfg(target_os = "linux")]
             Command::Rate(_) => return,
         };
 

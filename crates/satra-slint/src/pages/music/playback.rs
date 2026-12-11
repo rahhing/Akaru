@@ -28,7 +28,6 @@ use crate::{
     presence::NowPlaying,
 };
 
-#[cfg(target_os = "linux")]
 mod mpris;
 
 pub struct MusicPlayback {
@@ -40,7 +39,6 @@ pub struct MusicPlayback {
     state: RefCell<Display>,
     pub tab: Cell<MusicTab>,
     presenting: Cell<bool>,
-    #[cfg(target_os = "linux")]
     mpris: RefCell<mpris::NowPlaying>,
 }
 
@@ -78,7 +76,6 @@ impl MusicPlayback {
             }),
             tab: Cell::new(MusicTab::default()),
             presenting: Cell::new(false),
-            #[cfg(target_os = "linux")]
             mpris: RefCell::default(),
         });
 
@@ -100,8 +97,8 @@ impl MusicPlayback {
         let paused = self.send.send(Command::Video(true, Some(ack))).is_ok()
             && done.recv_timeout(Duration::from_secs(2)).is_ok();
 
-        #[cfg(target_os = "linux")]
         if paused {
+            self.ctx.power.music(false);
             self.mpris.borrow_mut().unpublish();
         }
 
@@ -117,8 +114,8 @@ impl MusicPlayback {
 
         self.timer.stop();
         self.state.borrow_mut().cancel();
+        self.ctx.power.music(false);
 
-        #[cfg(target_os = "linux")]
         self.mpris.borrow_mut().unpublish();
     }
 
@@ -297,9 +294,11 @@ impl MusicPlayback {
 
         drop(state);
 
+        self.ctx
+            .power
+            .music(view.track.is_some() && !view.video && !view.stopped && !view.paused);
         self.show_presence(&view);
 
-        #[cfg(target_os = "linux")]
         self.publish(&view);
     }
 
@@ -428,7 +427,6 @@ impl MusicPlayback {
             current.has_image = true;
             data.set_current(current);
 
-            #[cfg(target_os = "linux")]
             {
                 let view = self.view.borrow().borrow().clone();
 

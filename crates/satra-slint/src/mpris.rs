@@ -1,10 +1,9 @@
 use std::{
     borrow::Cow,
     collections::HashMap,
-    path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicI64, AtomicU64, Ordering},
+        atomic::{AtomicI64, Ordering},
     },
     time::Duration,
 };
@@ -21,12 +20,21 @@ use zbus::{
     object_server::{Interface, SignalEmitter},
 };
 
+pub(crate) use crate::media_controls::{Command, Metadata, Properties, Status, micros};
+
 pub const DESKTOP_ENTRY: &str = "satra";
 
-const PATH: &str = "/org/mpris/MediaPlayer2";
+pub fn desktop_entry() -> &'static str {
+    if std::env::var_os("FLATPAK_ID").is_some_and(|id| id == "app.satra.Satra") {
+        "app.satra.Satra"
+    } else {
+        DESKTOP_ENTRY
+    }
+}
+
+pub(crate) const PATH: &str = "/org/mpris/MediaPlayer2";
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(3);
 static BUS_QUEUE: Semaphore = Semaphore::const_new(1);
-static NEXT_TRACK: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, thiserror::Error)]
 enum ServiceError {
@@ -44,47 +52,7 @@ enum ServiceError {
     Close(#[source] zbus::Error),
 }
 
-#[derive(Clone, Debug)]
-pub enum Command {
-    Raise,
-    Play,
-    Pause,
-    PlayPause,
-    Stop,
-    Next,
-    Previous,
-    Seek(i64),
-    SetPosition(OwnedObjectPath, i64),
-    Volume(f64),
-    Rate(f64),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Metadata {
-    pub id: OwnedObjectPath,
-    pub title: String,
-    pub artist: Option<String>,
-    pub album: Option<String>,
-    pub length: Option<Duration>,
-    pub artwork: Option<PathBuf>,
-}
-
 impl Metadata {
-    pub fn new(title: String) -> Self {
-        let sequence = NEXT_TRACK.fetch_add(1, Ordering::Relaxed);
-        let id = OwnedObjectPath::try_from(format!("{PATH}/Track/{sequence}"))
-            .expect("a numeric track id is a valid object path");
-
-        Self {
-            id,
-            title,
-            artist: None,
-            album: None,
-            length: None,
-            artwork: None,
-        }
-    }
-
     fn properties(&self) -> HashMap<&'static str, Variant<'static>> {
         let mut properties = HashMap::from([
             (
@@ -115,13 +83,6 @@ impl Metadata {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
-    Playing,
-    Paused,
-    Stopped,
-}
-
 impl Status {
     fn as_str(self) -> &'static str {
         match self {
@@ -130,18 +91,6 @@ impl Status {
             Self::Stopped => "Stopped",
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Properties {
-    pub metadata: Arc<Metadata>,
-    pub status: Status,
-    pub can_play: bool,
-    pub can_seek: bool,
-    pub can_next: bool,
-    pub can_previous: bool,
-    pub volume: f64,
-    pub rate: f64,
 }
 
 impl Properties {
@@ -220,7 +169,7 @@ impl Root {
 
     #[zbus(property(emits_changed_signal = "const"))]
     fn desktop_entry(&self) -> &str {
-        DESKTOP_ENTRY
+        desktop_entry()
     }
 
     #[zbus(property(emits_changed_signal = "const"))]
@@ -412,13 +361,10 @@ impl Player {
     }
 }
 
-pub fn micros(position: Duration) -> i64 {
-    i64::try_from(position.as_micros()).unwrap_or(i64::MAX)
-}
-
 pub(crate) fn bus_name() -> String {
     format!(
-        "org.mpris.MediaPlayer2.satra.instance{}",
+        "org.mpris.MediaPlayer2.{}.instance{}",
+        desktop_entry(),
         std::process::id()
     )
 }

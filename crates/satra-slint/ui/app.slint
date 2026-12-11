@@ -77,6 +77,7 @@ export component AppWindow inherits Window {
     in property <[Episode]> aired;
     in property <bool> is-maximized;
     in property <bool> window-buttons: true;
+    in property <bool> native-frame;
     in property <string> status;
     in-out property <bool> route-loading;
     in-out property <int> rail-current: 0;
@@ -108,6 +109,9 @@ export component AppWindow inherits Window {
     default-font-family: "Inter";
     default-font-size: Tokens.text-base;
     no-frame: true;
+    changed native-frame => {
+        self.no-frame = !root.native-frame;
+    }
     forward-focus: keys;
 
     property <bool> editing: FieldFocus.editing;

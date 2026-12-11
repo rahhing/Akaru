@@ -294,6 +294,69 @@ impl Router {
         self.navigate(history, None);
     }
 
+    pub fn open_desktop_route(self: &Rc<Self>, mut route: satra_app::Route) {
+        let reference = match &route {
+            satra_app::Route::Open { profile } => profile.clone(),
+            satra_app::Route::Play { link } => link.profile.clone(),
+            _ => None,
+        };
+        let Some(reference) = reference else {
+            self.show_desktop_page(route, false);
+            return;
+        };
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.ctx.spawn(
+            async move {
+                let profiles = app.list_profiles().await?;
+                let Some(profile) = satra_app::resolve_link_profile(&profiles, &reference) else {
+                    return Ok(None);
+                };
+                let active = app
+                    .active_profile()
+                    .is_some_and(|active| active.id == profile.id);
+
+                if !active {
+                    app.switch_profile(profile.id.clone(), None).await?;
+                }
+
+                Ok::<_, satra_app::ProfileError>(Some((profile.id.clone(), !active)))
+            },
+            move |result| {
+                let Some(router) = weak.upgrade() else {
+                    return;
+                };
+
+                match result {
+                    Ok(Some((profile, switched))) => {
+                        if let satra_app::Route::Play { link } = &mut route {
+                            link.profile = Some(profile.to_string());
+                        }
+
+                        router.show_desktop_page(route, switched);
+                    }
+                    Ok(None) => router.ctx.toast("The Satra link names an unknown profile."),
+                    Err(satra_app::ProfileError::PinRequired(_)) => {
+                        router.open(Page::Profiles);
+                        router
+                            .ctx
+                            .toast("Unlock the requested profile, then reopen the Satra link.");
+                    }
+                    Err(error) => router.ctx.toast(&error.to_string()),
+                }
+            },
+        );
+    }
+
+    fn show_desktop_page(&self, route: satra_app::Route, switched: bool) {
+        match Page::from_route(route) {
+            Ok(page) if switched => self.reset(page),
+            Ok(page) => self.open(page),
+            Err(error) => self.ctx.toast(&error.to_string()),
+        }
+    }
+
     pub fn reset(&self, page: Page) {
         self.navigate(History::new(page), None);
     }

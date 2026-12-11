@@ -37,16 +37,30 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
     use GlobalAction::*;
 
     let history = Modifiers {
-        alt: true,
+        alt: !cfg!(target_os = "macos"),
+        control: cfg!(target_os = "macos"),
         ..Default::default()
     };
     let globals = [
-        ("history-back", "History back", HistoryBack, Key::Left),
+        (
+            "history-back",
+            "History back",
+            HistoryBack,
+            if cfg!(target_os = "macos") {
+                Key::Character('[')
+            } else {
+                Key::Left
+            },
+        ),
         (
             "history-forward",
             "History forward",
             HistoryForward,
-            Key::Right,
+            if cfg!(target_os = "macos") {
+                Key::Character(']')
+            } else {
+                Key::Right
+            },
         ),
     ]
     .into_iter()
@@ -216,13 +230,20 @@ pub fn display(chord: KeyChord) -> String {
     let mut keys = Vec::new();
 
     for (enabled, label) in [
-        (chord.modifiers.control, "Ctrl"),
+        (
+            chord.modifiers.control,
+            if cfg!(target_os = "macos") {
+                "⌘"
+            } else {
+                "Ctrl"
+            },
+        ),
         (chord.modifiers.alt, "Alt"),
         (chord.modifiers.shift, "Shift"),
         (
             chord.modifiers.meta,
             if cfg!(target_os = "macos") {
-                "⌘"
+                "Ctrl"
             } else {
                 "Super"
             },
@@ -319,7 +340,9 @@ pub fn rebind(
 mod tests {
     use satra_player::keymap::{Key, KeyChord, Modifiers, PlayerAction};
 
-    use super::{Action, GlobalAction, ShortcutError, active, bindings, player_bindings, rebind};
+    use super::{
+        Action, GlobalAction, ShortcutError, active, bindings, display, player_bindings, rebind,
+    };
 
     #[test]
     fn conflicting_player_keys_keep_the_old_binding() {
@@ -345,10 +368,10 @@ mod tests {
     }
 
     #[test]
-    fn alt_left_walks_history_until_it_is_rebound() {
+    fn the_platform_shortcut_walks_history_until_it_is_rebound() {
         let definitions: Vec<_> = bindings().collect();
         let mut overrides = Vec::new();
-        let alt_left = definitions[0].default;
+        let history = definitions[0].default;
         let alt_h = KeyChord {
             key: Key::Character('h'),
             modifiers: Modifiers {
@@ -358,13 +381,21 @@ mod tests {
         };
 
         assert_eq!(
-            active(&definitions, &overrides, alt_left, false),
+            display(history),
+            if cfg!(target_os = "macos") {
+                "⌘+["
+            } else {
+                "Alt+Left"
+            }
+        );
+        assert_eq!(
+            active(&definitions, &overrides, history, false),
             Some(Action::Global(GlobalAction::HistoryBack))
         );
 
         rebind(&mut overrides, "history-back", alt_h).unwrap();
 
-        assert_eq!(active(&definitions, &overrides, alt_left, false), None);
+        assert_eq!(active(&definitions, &overrides, history, false), None);
         assert_eq!(
             active(&definitions, &overrides, alt_h, false),
             Some(Action::Global(GlobalAction::HistoryBack))

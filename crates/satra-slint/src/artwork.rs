@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use image::imageops::FilterType;
 use satra_net::{FetchError, FetchRequest, ScopedClient};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
+use url::Url;
 
 use crate::catalog::Catalog;
 
@@ -40,6 +41,8 @@ pub enum ArtworkError {
         url: String,
         source: image::ImageError,
     },
+    #[error("local artwork URL is invalid")]
+    LocalUrl,
     #[error("local artwork {path} could not be read")]
     LocalRead {
         path: PathBuf,
@@ -72,22 +75,24 @@ impl ArtworkCache {
     }
 
     pub async fn load(&self, job: Job) -> Result<Artwork, ArtworkError> {
-        let bytes = match job.url.strip_prefix("file://") {
-            Some(local) => {
-                tokio::fs::read(local)
-                    .await
-                    .map_err(|source| ArtworkError::LocalRead {
-                        path: PathBuf::from(local),
-                        source,
-                    })?
-            }
-            None => {
-                let path = self.path(&job.url);
+        let bytes = if job.url.starts_with("file:") {
+            let local = Url::parse(&job.url)
+                .map_err(|_| ArtworkError::LocalUrl)?
+                .to_file_path()
+                .map_err(|()| ArtworkError::LocalUrl)?;
 
-                match tokio::fs::read(&path).await {
-                    Ok(bytes) => bytes,
-                    Err(_) => self.download(&job.url, &path).await?,
-                }
+            tokio::fs::read(&local)
+                .await
+                .map_err(|source| ArtworkError::LocalRead {
+                    path: local,
+                    source,
+                })?
+        } else {
+            let path = self.path(&job.url);
+
+            match tokio::fs::read(&path).await {
+                Ok(bytes) => bytes,
+                Err(_) => self.download(&job.url, &path).await?,
             }
         };
         let pixels =
@@ -107,13 +112,13 @@ impl ArtworkCache {
         self.directory.join(format!("{:016x}", fnv1a(url)))
     }
 
-    #[cfg(target_os = "linux")]
     pub async fn cache_file(&self, url: String) -> Option<PathBuf> {
-        if !matches!(url::Url::parse(&url).ok()?.scheme(), "https" | "http") {
-            return None;
-        }
-
-        let path = self.path(&url);
+        let parsed = Url::parse(&url).ok()?;
+        let path = match parsed.scheme() {
+            "file" => parsed.to_file_path().ok()?,
+            "https" | "http" => self.path(&url),
+            _ => return None,
+        };
 
         self.load(Job {
             id: 0,

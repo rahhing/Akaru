@@ -126,6 +126,43 @@ fn rail(kind: i32, row: i32, title: &str, episodes: Vec<Episode>) -> HomeRail {
 }
 
 #[test]
+fn software_presenter_draws_video_into_the_offscreen_player() {
+    let (pump, ui, _context) = offscreen_window();
+    let mut profile = satra_player::StartupProfile::render_api();
+
+    profile.audio_output = satra_player::profile::AudioOutput::Null;
+
+    let session = std::sync::Arc::new(
+        satra_player::PlayerSession::start(satra_player::SessionConfig::new(profile)).unwrap(),
+    );
+    let presenter = satra_present::DesktopPresenter::attach_software(&ui, &session).unwrap();
+    let clip = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/local-library/Orbit of Ash - 01 [360p H264].mp4");
+    let weak = ui.as_weak();
+
+    ui.set_page(PageKind::Player);
+    presenter.on_software_frame(move |image| {
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<VideoData>().set_still(image);
+        }
+    });
+    presenter.set_visible(true);
+
+    let load = session.load(satra_player::MediaSource::new(clip.to_str().unwrap()));
+
+    pump.settle(|| presenter.first_video_frame().is_some());
+
+    assert!(
+        presenter.first_video_frame().is_some(),
+        "{:?}",
+        presenter.failure()
+    );
+    assert!(ui.global::<VideoData>().get_still().size().width > 0);
+
+    drop(load);
+}
+
+#[test]
 #[ignore = "renders interface screens for visual review into SATRA_REVIEW_SHOTS"]
 fn review_screens() {
     let output = PathBuf::from(
@@ -238,6 +275,12 @@ fn review_screens() {
         ),
     ])));
     shots.take("12-home.png");
+
+    shots.ui.set_native_frame(true);
+    shots.ui.set_window_buttons(false);
+    shots.take("100-native-frame-content.png");
+    shots.ui.set_window_buttons(true);
+    shots.ui.set_native_frame(false);
 
     let hover = shots.ui.global::<HoverCard>();
 
@@ -704,6 +747,12 @@ fn review_player(shots: &Shots) {
 
     video.set_menu(VideoMenuKind::Settings);
     shots.take("23-player-settings.png");
+
+    video.set_diagnostics("Software video".into());
+    video.set_series_title("星降る夜 · 별이 빛나는 밤 🌙".into());
+    shots.take("101-software-player-settings.png");
+    video.set_series_title("Orbit of Ash".into());
+    video.set_diagnostics("OpenGL underlay · 1440 × 900 · 60 fps".into());
 
     {
         let regions = regions.borrow();

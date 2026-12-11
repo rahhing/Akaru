@@ -241,6 +241,9 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
         "/Users/viewer/Items/series" => json_response(json!({
             "Id": "series", "Name": "Fixture Series", "Type": "Series", "ProductionYear": 2024,
         })),
+        "/Shows/series/Seasons" => json_response(json!({"Items":[
+            {"Id":"season", "Name":"Season 1", "Type":"Season", "IndexNumber":1}
+        ]})),
         "/Shows/season/Seasons" => StatusCode::NOT_FOUND.into_response(),
         "/Items/episode-1/PlaybackInfo" | "/Items/episode-2/PlaybackInfo" => json_response(fixture.playback.clone()),
         "/MediaSegments/episode-1" => json_response(json!({"Items":[
@@ -845,6 +848,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         });
     }
 
+    session.router.shutdown_services();
     session.router.leave();
     session.runtime.block_on(session.router.flush_reports());
     session.runtime.block_on(app.shutdown());
