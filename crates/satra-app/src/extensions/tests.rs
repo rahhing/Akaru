@@ -572,6 +572,7 @@ sha256 = "{hash}"
     );
 
     drop(profile);
+    app.shutdown().await;
     drop(app);
 
     let mut reopened = App::start(config, secrets).await.unwrap();
