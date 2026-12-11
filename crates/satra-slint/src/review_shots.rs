@@ -748,9 +748,15 @@ fn review_player(shots: &Shots) {
     video.set_menu(VideoMenuKind::Settings);
     shots.take("23-player-settings.png");
 
+    let hardware_rows = video.get_menu_rows();
+    let mut software_rows = hardware_rows.iter().collect::<Vec<_>>();
+
+    software_rows[0].detail = "Unavailable".into();
+    video.set_menu_rows(ModelRc::new(VecModel::from(software_rows)));
     video.set_diagnostics("Software video".into());
     video.set_series_title("星降る夜 · 별이 빛나는 밤 🌙".into());
     shots.take("101-software-player-settings.png");
+    video.set_menu_rows(hardware_rows);
     video.set_series_title("Orbit of Ash".into());
     video.set_diagnostics("OpenGL underlay · 1440 × 900 · 60 fps".into());
 

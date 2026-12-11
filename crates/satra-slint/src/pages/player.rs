@@ -1259,12 +1259,23 @@ impl PlayerController {
         rows.push(MenuRow {
             key: SHADERS_ROW,
             label: "Shaders".into(),
-            detail: self.shaders.borrow().preset.name.into(),
+            detail: if self.shaders_supported() {
+                self.shaders.borrow().preset.name.into()
+            } else {
+                "Unavailable".into()
+            },
             selected: false,
             heading: false,
         });
 
         data.set_menu_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+    }
+
+    fn shaders_supported(&self) -> bool {
+        self.host
+            .as_ref()
+            .and_then(|host| host.presenter())
+            .is_none_or(|presenter| presenter.path() != PresentationPath::Software)
     }
 
     fn restore_shader(&self) {
@@ -1354,7 +1365,9 @@ impl PlayerController {
     fn apply_shader(&self, sdr: bool) {
         let mut shaders = self.shaders.borrow_mut();
 
-        let enabled = shaders.chain.is_some() && (!shaders.preset.skip_on_hdr || sdr);
+        let enabled = self.shaders_supported()
+            && shaders.chain.is_some()
+            && (!shaders.preset.skip_on_hdr || sdr);
         let chain = enabled.then(|| shaders.chain.clone()).flatten();
 
         shaders.applied = enabled;
@@ -1362,6 +1375,11 @@ impl PlayerController {
     }
 
     fn toggle_shader(&self) {
+        if !self.shaders_supported() {
+            self.ctx.toast("Shaders require hardware video rendering.");
+            return;
+        }
+
         let shaders = self.shaders.borrow();
         let preset = if shaders.preset.is_off() {
             shaders.last_enabled
@@ -1817,7 +1835,11 @@ impl PlayerController {
         match self.menu.get() {
             VideoMenuKind::Settings => {
                 if key == SHADERS_ROW {
-                    self.open_menu(VideoMenuKind::Shaders);
+                    if self.shaders_supported() {
+                        self.open_menu(VideoMenuKind::Shaders);
+                    } else {
+                        self.ctx.toast("Shaders require hardware video rendering.");
+                    }
                 } else {
                     self.toggle_preference(key);
                 }
