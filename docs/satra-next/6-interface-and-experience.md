@@ -1806,17 +1806,23 @@ underneath ([part 2, section 2.12](2-core-subsystems.md#212-mpv-integration)).
 - Icons are 30 px; when an icon changes, the new one slides up 10 px in 150 ms.
 
 **Seek bar**
-- One segment per chapter, 3 px apart, 4 px tall (8 px on hover).
+- One segment per chapter, 3 px apart, 4 px tall (6 px while the bar is hovered, and 10 px for
+  the chapter under the pointer).
 - Layers:
 
   | Layer | Colour |
   |---|---|
-  | played | white |
-  | hover target | white at 30 % |
-  | buffered | white at 10 % |
-  | track | white at 20 % |
+  | played | media accent |
+  | hover target | white at 32 % |
+  | buffered | white at 18 % |
+  | track | white at 22 % |
 
-- Hovering shows a 200 px preview from the thumbnailer.
+- The bar takes pointer input over 28 px. Pressing and dragging scrubs (the knob and the played
+  layer follow the pointer); the seek happens on release.
+- Hovering or scrubbing shows a preview above the pointer, kept 8 px inside the window edges: the
+  nearest storyboard frame ([2.12.6](2-core-subsystems.md#2126-thumbnailer)) in its own shape,
+  256 px wide for 16:9 and at most 180 px tall, then the chapter title (when there are chapters)
+  and the time. Until a frame exists, or for media without video, only the time shows.
 - When the file has no chapters, server markers (intro, credits, recap) become chapters.
 
 **Overlays**
