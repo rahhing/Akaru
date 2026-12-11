@@ -203,6 +203,7 @@ component SearchList inherits ScrollView {
                     : row.kind == "settings" ? @image-url("assets/icons/settings.svg")
                     : row.kind == "command" ? @image-url("assets/icons/zap.svg")
                     : row.kind == "log" ? @image-url("assets/icons/lists.svg")
+                    : row.kind == "request" ? @image-url("assets/icons/plus.svg")
                     : @image-url("assets/icons/libraries.svg");
                 size: 16px;
                 tint: index == root.selected ? Theme.brand-text : Theme.muted-highlight;

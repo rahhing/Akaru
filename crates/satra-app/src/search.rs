@@ -10,8 +10,10 @@ use satra_servers::{MediaKind, Search, SearchQuery, ServerSession};
 use crate::{
     AniListId, App, ArtworkSet, Card, CatalogError, ConnectionStatus, LocalLibraryError,
     MediaError, Route, ScopeClosed, SearchFilters, ServerError, ServerId, ServerTitleView,
-    TitleKey, TitleKind, TitleTab, TitleView, TrackingError, View, extensions::ExtensionError,
+    TitleKey, TitleKind, TitleTab, TitleView, TrackingError, View,
+    extensions::ExtensionError,
     media::MediaProfile,
+    seerr::{MediaKind as RequestKind, MediaSummary as RequestSummary, SeerrAppError},
 };
 
 const LIMIT: u8 = 48;
@@ -27,6 +29,7 @@ pub enum SearchScope {
     Anime,
     Manga,
     Extensions,
+    Requests,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -37,6 +40,7 @@ pub enum SearchSource {
     AniListManga,
     InstalledExtensions,
     MediaServers,
+    Requests,
 }
 
 #[derive(Clone, Debug)]
@@ -50,6 +54,7 @@ pub enum SearchHit {
         name: String,
         kind: String,
     },
+    Request(Box<RequestSummary>),
 }
 
 impl SearchHit {
@@ -57,6 +62,7 @@ impl SearchHit {
         match self {
             Self::Title { card, .. } => &card.title,
             Self::Extension { name, .. } => name,
+            Self::Request(summary) => &summary.title,
         }
     }
 }
@@ -103,6 +109,8 @@ pub enum SearchSourceError {
     AniList(#[from] satra_anilist::Error),
     #[error(transparent)]
     Extensions(#[from] ExtensionError),
+    #[error(transparent)]
+    Requests(#[from] SeerrAppError),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -134,14 +142,16 @@ enum Provider {
     Servers,
     AniList(AniListKind),
     Extensions,
+    Requests,
 }
 
-const PROVIDERS: [Provider; 5] = [
+const PROVIDERS: [Provider; 6] = [
     Provider::Library,
     Provider::Servers,
     Provider::AniList(AniListKind::Anime),
     Provider::AniList(AniListKind::Manga),
     Provider::Extensions,
+    Provider::Requests,
 ];
 
 impl Provider {
@@ -157,6 +167,7 @@ impl Provider {
             Self::AniList(AniListKind::Anime) => !offline && allows(SearchScope::Anime),
             Self::AniList(AniListKind::Manga) => !offline && allows(SearchScope::Manga),
             Self::Extensions => allows(SearchScope::Extensions),
+            Self::Requests => !offline && allows(SearchScope::Requests),
         }
     }
 
@@ -184,6 +195,10 @@ impl Provider {
             Self::Extensions => (
                 SearchSource::InstalledExtensions,
                 app.search_extensions(filters),
+            ),
+            Self::Requests => (
+                SearchSource::Requests,
+                with_timeout(app.search_requests(filters)).await,
             ),
         };
 
@@ -327,6 +342,26 @@ impl App {
 
                 let hit = title_hit(card, aliases);
                 (rank(&needle, &hit) < 4).then_some(hit)
+            })
+            .collect())
+    }
+
+    async fn search_requests(
+        &self,
+        filters: &SearchFilters,
+    ) -> Result<Vec<RankedHit>, SearchSourceError> {
+        if !filters.genres.is_empty() || !matches!(self.seerr_account(), Ok(Some(_))) {
+            return Ok(Vec::new());
+        }
+
+        let found = self.seerr_search(filters.query.trim()).await?;
+
+        Ok(found
+            .into_iter()
+            .filter(|summary| wanted_request(filters, summary))
+            .map(|summary| RankedHit {
+                hit: SearchHit::Request(Box::new(summary)),
+                aliases: Vec::new(),
             })
             .collect())
     }
@@ -610,6 +645,16 @@ fn anilist_card(media: MediaSummary, kind: AniListKind) -> Option<(Card, Vec<Str
     (id.get() != 0).then_some((card, aliases))
 }
 
+fn wanted_request(filters: &SearchFilters, summary: &RequestSummary) -> bool {
+    let kind = match summary.kind {
+        RequestKind::Movie => TitleKind::Movie,
+        RequestKind::Show => TitleKind::Show,
+    };
+
+    (filters.kinds.is_empty() || filters.kinds.contains(&kind))
+        && filters.year.is_none_or(|year| summary.year == Some(year))
+}
+
 fn normalize(value: &str) -> String {
     value
         .split(|character: char| !character.is_alphanumeric())
@@ -660,11 +705,13 @@ fn merge(query: &str, mut results: Vec<SourceResult>) -> SearchResponse {
         };
         let mut titles = HashSet::new();
         let mut extensions = HashSet::new();
+        let mut requests = HashSet::new();
 
         hits.sort_by_cached_key(|hit| rank(&query, hit));
         hits.retain(|hit| match &hit.hit {
             SearchHit::Title { card, .. } => titles.insert(card.key.clone()),
             SearchHit::Extension { id, .. } => extensions.insert(id.clone()),
+            SearchHit::Request(summary) => requests.insert((summary.kind, summary.tmdb_id)),
         });
 
         response.groups.push(SearchGroup {

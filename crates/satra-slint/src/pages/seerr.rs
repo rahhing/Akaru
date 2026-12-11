@@ -33,6 +33,27 @@ const TITLED_REQUESTS: usize = 12;
 pub const REQUEST_MOVIE: i32 = 0;
 pub const REQUEST_SHOW: i32 = 1;
 
+pub fn open_request(ui: &AppWindow, kind: MediaKind, tmdb_id: u32) {
+    let kind = match kind {
+        MediaKind::Movie => REQUEST_MOVIE,
+        MediaKind::Show => REQUEST_SHOW,
+    };
+
+    if let Ok(id) = i32::try_from(tmdb_id) {
+        ui.global::<SeerrData>().invoke_request_title(kind, id);
+    }
+}
+
+pub fn request_detail(summary: &MediaSummary) -> String {
+    let mut parts = vec![subtitle(summary.kind, summary.year)];
+
+    if let Some(badge) = badge(summary.kind, summary.media.as_ref(), None) {
+        parts.push(badge.label());
+    }
+
+    parts.join(" · ")
+}
+
 struct Listed {
     request: UserRequest,
     title: Option<String>,

@@ -538,14 +538,10 @@ impl Spotlight {
 
     fn activate(self: &Rc<Self>, index: i32) {
         let index = index as usize;
-        let page = self
-            .entries
-            .borrow()
-            .get(index)
-            .and_then(|entry| entry.page.clone());
+        let entry = self.entries.borrow().get(index).cloned();
         let action = self.actions.borrow().get(index).cloned().flatten();
 
-        if let Some(page) = page {
+        if let Some(page) = entry.as_ref().and_then(|entry| entry.page.clone()) {
             self.close();
             self.ctx.open(page);
             return;
@@ -554,6 +550,14 @@ impl Spotlight {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+
+        if let Some(entry) = entry
+            && entry.request.is_some()
+        {
+            self.close();
+            entry.open_request(&ui);
+            return;
+        }
 
         match action {
             Some(Action::Complete(query)) => {
@@ -660,6 +664,7 @@ fn action_entry(title: &str, detail: &str, kind: &str) -> Entry {
             ..Default::default()
         },
         page: None,
+        request: None,
     }
 }
 

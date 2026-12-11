@@ -367,17 +367,10 @@ impl TitleController {
     }
 
     fn request(&self, key: &TitleKey) {
-        let Some((kind, id)) = self.ctx.app.seerr_target(key) else {
-            return;
-        };
-        let kind = match kind {
-            satra_app::seerr::MediaKind::Movie => crate::pages::seerr::REQUEST_MOVIE,
-            satra_app::seerr::MediaKind::Show => crate::pages::seerr::REQUEST_SHOW,
-        };
-
-        if let (Some(ui), Ok(id)) = (self.ctx.ui.upgrade(), i32::try_from(id)) {
-            ui.global::<crate::SeerrData>()
-                .invoke_request_title(kind, id);
+        if let (Some(ui), Some((kind, id))) =
+            (self.ctx.ui.upgrade(), self.ctx.app.seerr_target(key))
+        {
+            crate::pages::seerr::open_request(&ui, kind, id);
         }
     }
 

@@ -1567,6 +1567,36 @@ fn review_seerr(shots: &Shots) {
     seerr.set_sheet_open(false);
     seerr.set_discover_tab(-1);
     ui.set_tab(0);
+
+    let search = ui.global::<SearchData>();
+    let request = |title: &str, detail: &str, tmdb_id: u32| {
+        SearchEntry::request(title, detail, satra_app::seerr::MediaKind::Movie, tmdb_id)
+    };
+    let results = [
+        SearchEntry::heading("Home media server"),
+        SearchEntry::page("Orbit", "Movie · 2021", "title", Page::Home),
+        SearchEntry::heading("Request with Seerr"),
+        request("Orbit Line", "Film · 2025", 11),
+        request("Orbital Station", "Show · 2024 · 1/3 seasons", 22),
+        request("Orbit Run", "Film · 2019 · Requested", 33),
+    ];
+
+    ui.set_page(PageKind::Search);
+    ui.set_rail_current(7);
+    ui.set_menu_current(-1);
+    search.set_sources(strings(&[
+        "All sources",
+        "Media servers",
+        "Request with Seerr",
+    ]));
+    search.set_source(0);
+    search.set_query("orbit".into());
+    search.set_status("4 results".into());
+    search.set_rows(search_rows(&results));
+    search.set_selected(3);
+    shots.take("115-seerr-search.png");
+    search.set_rows(ModelRc::default());
+    search.set_selected(-1);
 }
 
 fn offscreen_window() -> (Pump, AppWindow, SlintContext) {

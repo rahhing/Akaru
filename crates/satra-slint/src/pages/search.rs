@@ -4,7 +4,9 @@ use std::{
     time::Duration,
 };
 
-use satra_app::{SearchFilters, SearchHit, SearchResponse, SearchScope, SearchSource};
+use satra_app::{
+    SearchFilters, SearchHit, SearchResponse, SearchScope, SearchSource, seerr::MediaKind,
+};
 use satra_focus::{Flow, Focus, Key, Row, RowId};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -14,7 +16,7 @@ use crate::{
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
-    pages::{Context, Controller, Saved},
+    pages::{Context, Controller, Saved, seerr},
 };
 
 const FIELD_ROW: RowId = RowId(1);
@@ -24,6 +26,7 @@ const DEBOUNCE: Duration = Duration::from_millis(500);
 pub(crate) struct Entry {
     pub row: SearchRow,
     pub page: Option<Page>,
+    pub request: Option<(MediaKind, u32)>,
 }
 
 impl Entry {
@@ -35,6 +38,7 @@ impl Entry {
                 ..Default::default()
             },
             page: None,
+            request: None,
         }
     }
 
@@ -47,7 +51,30 @@ impl Entry {
                 ..Default::default()
             },
             page: Some(page),
+            request: None,
         }
+    }
+
+    pub fn request(title: &str, detail: &str, kind: MediaKind, tmdb_id: u32) -> Self {
+        Self {
+            row: SearchRow {
+                title: title.into(),
+                detail: detail.into(),
+                kind: "request".into(),
+                ..Default::default()
+            },
+            page: None,
+            request: Some((kind, tmdb_id)),
+        }
+    }
+
+    pub fn open_request(&self, ui: &AppWindow) -> bool {
+        let Some((kind, tmdb_id)) = self.request else {
+            return false;
+        };
+
+        seerr::open_request(ui, kind, tmdb_id);
+        true
     }
 }
 
@@ -82,6 +109,12 @@ pub(crate) fn entries(response: SearchResponse) -> (Vec<Entry>, String, String) 
                     "extension",
                     Page::InstalledExtension(id),
                 )),
+                SearchHit::Request(summary) => Some(Entry::request(
+                    &summary.title,
+                    &seerr::request_detail(&summary),
+                    summary.kind,
+                    summary.tmdb_id,
+                )),
             }))
         })
         .collect();
@@ -113,6 +146,7 @@ fn source_name(source: &SearchSource) -> String {
         SearchSource::AniListManga => "AniList · Manga".to_owned(),
         SearchSource::InstalledExtensions => "Installed extensions".to_owned(),
         SearchSource::MediaServers => "Media servers".to_owned(),
+        SearchSource::Requests => "Request with Seerr".to_owned(),
     }
 }
 
@@ -200,6 +234,10 @@ fn scopes(ctx: &Context, initial: &SearchScope) -> Vec<(SharedString, SearchScop
     .into_iter()
     .map(|(label, scope)| (SharedString::from(label), scope))
     .collect::<Vec<_>>();
+
+    if matches!(ctx.app.seerr_account(), Ok(Some(_))) {
+        scopes.push(("Request with Seerr".into(), SearchScope::Requests));
+    }
 
     if let Ok(servers) = ctx.app.servers() {
         scopes.extend(
@@ -430,13 +468,14 @@ impl SearchController {
     }
 
     fn select(&self, index: i32) {
-        if let Some(page) = self
-            .entries
-            .borrow()
-            .get(index as usize)
-            .and_then(|entry| entry.page.clone())
-        {
+        let Some(entry) = self.entries.borrow().get(index as usize).cloned() else {
+            return;
+        };
+
+        if let Some(page) = entry.page {
             self.ctx.open(page);
+        } else if let Some(ui) = self.ctx.ui.upgrade() {
+            entry.open_request(&ui);
         }
     }
 }
