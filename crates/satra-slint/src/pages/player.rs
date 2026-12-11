@@ -214,6 +214,12 @@ impl PlayerHost {
         });
     }
 
+    fn redraws_with_video(&self) -> bool {
+        self.presenter
+            .get()
+            .is_some_and(|presenter| presenter.path() == PresentationPath::OpenGlUnderlay)
+    }
+
     fn diagnostics(&self) -> String {
         let Some(presenter) = self.presenter.get() else {
             return String::new();
@@ -1613,6 +1619,11 @@ impl PlayerController {
         match &self.host {
             Some(host) => {
                 host.mark_baseline(&snapshot);
+
+                if !host.redraws_with_video() {
+                    self.sync();
+                }
+
                 if let Some(ui) = self.ctx.ui.upgrade() {
                     let failure = host
                         .presenter
