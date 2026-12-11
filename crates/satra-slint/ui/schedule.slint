@@ -601,7 +601,7 @@ export component SchedulePage inherits Rectangle {
     }
 
     page := ScrollView {
-        x: Tokens.rail-width;
+        x: 0px;
         width: parent.width - self.x;
         y: Tokens.top-bar-height;
         height: parent.height - self.y;
@@ -952,7 +952,7 @@ export component SchedulePage inherits Rectangle {
     }
 
     if ScheduleData.settings-open: Rectangle {
-        x: Tokens.rail-width;
+        x: 0px;
         y: Tokens.top-bar-height;
         width: parent.width - self.x;
         height: parent.height - self.y;
@@ -970,7 +970,7 @@ export component SchedulePage inherits Rectangle {
     }
 
     if ScheduleData.day-modal-open: Modal {
-        x: Tokens.rail-width;
+        x: 0px;
         y: Tokens.top-bar-height;
         width: parent.width - self.x;
         height: parent.height - self.y;

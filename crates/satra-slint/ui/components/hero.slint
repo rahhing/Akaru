@@ -25,7 +25,7 @@ component Dash inherits Rectangle {
 
 export component DiscoverHero inherits Rectangle {
     in property <[Slide]> slides;
-    in property <length> content-x: Tokens.rail-width;
+    in property <length> content-x: 0px;
     in-out property <int> index;
     callback open(int);
     callback preview(int);

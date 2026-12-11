@@ -99,6 +99,10 @@ route_tab!(SettingsTab {
     RemoteControl,
     Discord,
     LogsAndCache,
+    Appearance,
+    KeyboardShortcuts,
+    ExportAndImport,
+    About,
 });
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

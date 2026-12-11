@@ -8261,6 +8261,7 @@ dependencies = [
  "satra-net",
  "satra-player",
  "satra-present",
+ "satra-theme",
  "serde",
  "serde_json",
  "slint",

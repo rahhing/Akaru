@@ -21,6 +21,7 @@ mod server_catalog;
 mod shader_preferences;
 mod startup;
 mod today;
+mod settings_transfer;
 mod tracking;
 mod views;
 
@@ -105,6 +106,7 @@ pub use server_catalog::{
     ServerTitleView,
 };
 pub use startup::{StartupError, StartupOptions};
+pub use settings_transfer::SettingsTransferError;
 pub use today::{PlaybackPreferences, ProfilePreferenceError, TodayItem, TodayLayout, TodayRow};
 pub use tracking::{
     DeviceAuthorization, DevicePoll, MalAuthorization, MalListEntry, MalListPatch, MalListStatus,

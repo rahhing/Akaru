@@ -7,6 +7,7 @@ use crate::{
 pub enum PresetOrigin {
     Seanime,
     Satra2,
+    Satra3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +37,7 @@ const fn dark(
     }
 }
 
-pub const PRESETS: [Preset; 14] = [
+pub const PRESETS: [Preset; 15] = [
     dark(
         "default",
         "Default",
@@ -87,6 +88,16 @@ pub const PRESETS: [Preset; 14] = [
     ),
     dark("forest", "Forest", PresetOrigin::Satra2, 0x0e1411, 0x6bd6a0),
     dark("plum", "Plum", PresetOrigin::Satra2, 0x151118, 0xe29bf0),
+    Preset {
+        id: "paper",
+        name: "Paper",
+        origin: PresetOrigin::Satra3,
+        input: ThemeInput {
+            scheme: Scheme::Light,
+            background: Rgb::hex(0xf8f5ef),
+            accent: Rgb::hex(0x5740b5),
+        },
+    },
 ];
 
 pub fn preset(id: &str) -> Option<&'static Preset> {

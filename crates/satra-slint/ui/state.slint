@@ -60,7 +60,7 @@ export global Ids {
     out property <int> sign-in-form-row: 1;
 }
 
-export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists, profiles, onboarding, schedule, downloads, extensions, music }
+export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists, profiles, onboarding, schedule, downloads, extensions, music, settings, settings-server-sign-in }
 
 export global FieldFocus {
     in-out property <bool> editing;
@@ -109,6 +109,7 @@ export global HoverCard {
 }
 
 export global Tip {
+    in-out property <int> side;
     in-out property <bool> open;
     in-out property <string> text;
     in-out property <length> x;

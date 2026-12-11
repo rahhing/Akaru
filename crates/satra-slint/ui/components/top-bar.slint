@@ -1,5 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { FocusState, Ids } from "../state.slint";
 
 component MenuItem inherits Rectangle {
@@ -102,7 +103,7 @@ export component TopBar inherits Rectangle {
             alignment: start;
             spacing: 0;
 
-            for label[index] in root.menu: VerticalLayout {
+            for label[index] in (ShellLayout.hide-top-menu ? [] : root.menu): VerticalLayout {
                 alignment: center;
 
                 MenuItem {

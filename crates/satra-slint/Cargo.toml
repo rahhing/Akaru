@@ -23,6 +23,7 @@ satra-app.workspace = true
 satra-focus.workspace = true
 satra-net.workspace = true
 satra-player.workspace = true
+satra-theme = { path = "../satra-theme", default-features = false }
 satra-present.path = "../satra-present"
 serde.workspace = true
 serde_json.workspace = true

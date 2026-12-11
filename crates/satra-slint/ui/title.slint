@@ -326,7 +326,7 @@ export component TitlePage inherits Rectangle {
     callback close-sources();
 
     property <length> page-padding: Tokens.page-padding-wide;
-    property <length> column-x: Tokens.rail-width + root.page-padding;
+    property <length> column-x: root.page-padding;
     property <length> column-width: root.width - root.column-x - root.page-padding;
     property <length> cover-width: TitleMetrics.cover-width(root.width);
     property <length> cover-height: root.cover-width / Tokens.poster-aspect;
@@ -412,9 +412,9 @@ export component TitlePage inherits Rectangle {
         }
 
         TopBar {
-            x: Tokens.rail-width;
+            x: 0px;
             y: 0;
-            width: root.width - Tokens.rail-width;
+            width: root.width;
             menu: root.menu;
             current: root.menu-current;
             maximized: root.maximized;

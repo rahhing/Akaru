@@ -1,6 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { NavItem } from "../data.slint";
+import { NavigationEdge, ShellLayout } from "../settings-data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
@@ -8,6 +9,8 @@ import { Avatar, ProfilesData } from "../profiles.slint";
 component RailItem inherits Rectangle {
     in property <NavItem> item;
     in property <bool> current;
+    in property <NavigationEdge> edge;
+    in property <bool> expanded;
     callback activated(int);
 
     property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
@@ -18,15 +21,26 @@ component RailItem inherits Rectangle {
     border-radius: Tokens.rail-item-radius;
     background: root.current || root.focused ? Theme.subtle : transparent;
 
-    animate background { duration: Tokens.fade-fast; }
+    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
 
     Icon {
+        x: (min(root.width, Tokens.rail-item-width) - self.width) / 2;
         source: root.item.icon;
         tint: root.lit ? Theme.foreground : Theme.muted;
-        transform-rotation: touch.has-hover ? Tokens.icon-tilt-degrees * 1deg : 0deg;
-        transform-scale: touch.has-hover ? Tokens.icon-tilt-scale : 1;
+        transform-rotation: touch.has-hover && !ShellLayout.reduced-motion ? Tokens.icon-tilt-degrees * 1deg : 0deg;
+        transform-scale: touch.has-hover && !ShellLayout.reduced-motion ? Tokens.icon-tilt-scale : 1;
 
         animate tint, transform-rotation, transform-scale { duration: Tokens.fade-fast; }
+    }
+
+    if root.expanded: Text {
+        x: Tokens.rail-item-width;
+        width: root.width - self.x - 12px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.item.label;
+        color: root.lit ? Theme.foreground : Theme.muted-highlight;
+        font-size: Tokens.text-sm;
     }
 
     if root.item.badge != "": Rectangle {
@@ -39,7 +53,7 @@ component RailItem inherits Rectangle {
 
         badge-text := Text {
             text: root.item.badge;
-            color: Theme.ink;
+            color: white;
             font-size: Tokens.text-xs;
             font-weight: Tokens.weight-semibold;
             horizontal-alignment: center;
@@ -54,11 +68,58 @@ component RailItem inherits Rectangle {
         }
         changed has-hover => {
             if self.has-hover {
-                Tip.text = root.item.label;
-                Tip.x = root.absolute-position.x + root.width + 8px;
-                Tip.y = root.absolute-position.y + root.height / 2;
-                Tip.open = true;
+                RailTooltip.show(root.item.label, root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.edge);
             } else if Tip.text == root.item.label {
+                Tip.open = false;
+            }
+        }
+    }
+}
+
+global RailTooltip {
+public function show(label: string, x: length, y: length, width: length, height: length, edge: NavigationEdge) {
+    Tip.text = label;
+    Tip.side = edge == NavigationEdge.left ? 0 : edge == NavigationEdge.right ? 1 : edge == NavigationEdge.top ? 2 : 3;
+    Tip.x = x + (Tip.side == 0 ? width + 8px : Tip.side == 1 ? -8px : width / 2);
+    Tip.y = y + (Tip.side == 2 ? height + 8px : Tip.side == 3 ? -8px : height / 2);
+    Tip.open = true;
+}
+}
+
+component RailAvatar inherits Rectangle {
+    in property <NavigationEdge> edge;
+
+    width: Tokens.button-sm;
+    height: Tokens.button-sm;
+
+    Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: Theme.ring;
+        opacity: avatar-touch.has-hover || ProfilesData.menu-open ? 1 : 0;
+
+        animate opacity { duration: Tokens.fade-fast; }
+    }
+
+    Avatar {
+        profile: ProfilesData.current;
+        size: Tokens.button-sm;
+    }
+
+    avatar-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            ProfilesData.menu-open = !ProfilesData.menu-open;
+            Tip.open = false;
+        }
+        changed has-hover => {
+            if self.has-hover && !ProfilesData.menu-open {
+                RailTooltip.show(ProfilesData.current.name, root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.edge);
+            } else if Tip.text == ProfilesData.current.name {
                 Tip.open = false;
             }
         }
@@ -70,104 +131,66 @@ export component Rail inherits Rectangle {
     in property <[NavItem]> bottom-items;
     in property <int> current;
     in property <image> logo;
+    in property <NavigationEdge> edge;
+    out property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
+    out property <bool> expanded: !root.horizontal && ShellLayout.expand-navigation && pointer.has-hover;
     callback navigate(int);
 
-    width: Tokens.rail-width;
+    property <length> margin: root.horizontal ? 16px : 12px;
+    property <length> item-step: root.horizontal ? clamp((root.width - 126px) / max(1, root.top-items.length + root.bottom-items.length), 28px, 52px) : clamp((root.height - 112px) / max(1, root.top-items.length + root.bottom-items.length), 27px, 44px);
+    property <length> item-width: root.expanded ? root.width - 24px : root.horizontal ? min(Tokens.rail-item-width, root.item-step - 4px) : Tokens.rail-item-width;
+    property <length> item-height: root.horizontal ? Tokens.rail-item-height : min(Tokens.rail-item-height, root.item-step - 3px);
+    property <length> start: root.margin + Tokens.rail-logo-size + 10px;
+    property <length> end: (root.horizontal ? root.width : root.height) - root.margin - Tokens.button-sm - 10px;
 
-    VerticalLayout {
-        padding-top: Tokens.rail-padding;
-        padding-bottom: Tokens.rail-padding;
-        alignment: space-between;
+    background: root.expanded || ShellLayout.opaque-navigation ? Theme.paper : Theme.background;
 
-        VerticalLayout {
-            spacing: Tokens.rail-item-gap;
-            alignment: start;
+    pointer := TouchArea { }
 
-            HorizontalLayout {
-                alignment: center;
-                padding-bottom: Tokens.rail-group-gap;
+    Image {
+        x: root.horizontal ? root.margin : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : root.margin;
+        source: root.logo;
+        width: Tokens.rail-logo-size;
+        height: Tokens.rail-logo-size;
+        image-fit: contain;
+    }
 
-                Image {
-                    source: root.logo;
-                    width: Tokens.rail-logo-size;
-                    height: Tokens.rail-logo-size;
-                    image-fit: contain;
-                }
-            }
+    for item[index] in root.top-items: RailItem {
+        x: root.horizontal ? root.start + index * root.item-step : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : root.start + index * root.item-step;
+        width: root.item-width;
+        height: root.item-height;
+        edge: root.edge;
+        expanded: root.expanded;
+        item: item;
+        current: item.key == root.current;
+        activated(key) => { root.navigate(key); }
+    }
 
-            for item in root.top-items: HorizontalLayout {
-                alignment: center;
+    for item[index] in root.bottom-items: RailItem {
+        x: root.horizontal ? root.end - (root.bottom-items.length - index) * root.item-step : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : root.end - (root.bottom-items.length - index) * root.item-step;
+        width: root.item-width;
+        height: root.item-height;
+        edge: root.edge;
+        expanded: root.expanded;
+        item: item;
+        current: item.key == root.current;
+        activated(key) => { root.navigate(key); }
+    }
 
-                RailItem {
-                    item: item;
-                    current: item.key == root.current;
-                    activated(key) => {
-                        root.navigate(key);
-                    }
-                }
-            }
-        }
+    RailAvatar {
+        x: root.horizontal ? parent.width - self.width - root.margin : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : parent.height - self.height - root.margin;
+        edge: root.edge;
+    }
 
-        VerticalLayout {
-            spacing: Tokens.rail-item-gap;
-            alignment: end;
-
-            for item in root.bottom-items: HorizontalLayout {
-                alignment: center;
-
-                RailItem {
-                    item: item;
-                    current: item.key == root.current;
-                    activated(key) => {
-                        root.navigate(key);
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                alignment: center;
-                padding-top: Tokens.rail-group-gap;
-
-                Rectangle {
-                    width: Tokens.button-sm;
-                    height: Tokens.button-sm;
-
-                    Rectangle {
-                        x: -3px;
-                        y: -3px;
-                        width: parent.width + 6px;
-                        height: parent.height + 6px;
-                        border-radius: self.width / 2;
-                        border-width: 2px;
-                        border-color: Theme.ink.with-alpha(0.7);
-                        opacity: avatar-touch.has-hover || ProfilesData.menu-open ? 1 : 0;
-
-                        animate opacity { duration: Tokens.fade-fast; }
-                    }
-
-                    Avatar {
-                        profile: ProfilesData.current;
-                        size: Tokens.button-sm;
-                    }
-
-                    avatar-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            ProfilesData.menu-open = !ProfilesData.menu-open;
-                        }
-                        changed has-hover => {
-                            if self.has-hover {
-                                Tip.text = ProfilesData.current.name;
-                                Tip.x = root.absolute-position.x + root.width;
-                                Tip.y = self.absolute-position.y + self.height / 2;
-                                Tip.open = !ProfilesData.menu-open;
-                            } else if Tip.text == ProfilesData.current.name {
-                                Tip.open = false;
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    Rectangle {
+        x: root.edge == NavigationEdge.left ? parent.width - 1px : 0px;
+        y: root.edge == NavigationEdge.top ? parent.height - 1px : 0px;
+        width: root.horizontal ? parent.width : 1px;
+        height: root.horizontal ? 1px : parent.height;
+        background: Theme.border;
     }
 }

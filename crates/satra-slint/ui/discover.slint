@@ -34,7 +34,7 @@ export component DiscoverPage inherits Rectangle {
     callback preview(int);
     callback scrolled(int, length);
 
-    property <length> content-x: Tokens.rail-width;
+    property <length> content-x: 0px;
     property <length> column-x: root.content-x + Tokens.page-padding-wide;
     property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
     property <int> content-row: FocusState.row-in(Ids.content);

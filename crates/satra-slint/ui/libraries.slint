@@ -109,7 +109,7 @@ export component LibrariesPage inherits Rectangle {
     callback close();
     callback open-library(int);
 
-    property <length> column-x: Tokens.rail-width + Tokens.page-padding-wide;
+    property <length> column-x: Tokens.page-padding-wide;
     property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
     property <int> columns: root.width >= 1536px ? 4 : root.width >= 1024px ? 3 : 2;
     property <length> tile-width: (root.column-width - (root.columns - 1) * 16px) / root.columns;
@@ -128,9 +128,9 @@ export component LibrariesPage inherits Rectangle {
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide;
 
         TopBar {
-            x: Tokens.rail-width;
+            x: 0px;
             y: 0;
-            width: root.width - Tokens.rail-width;
+            width: root.width;
             menu: root.menu;
             current: root.menu-current;
             maximized: root.maximized;
@@ -222,7 +222,7 @@ export component LibraryPage inherits Rectangle {
     callback search-edited(string);
     callback field-claimed(int);
 
-    property <length> column-x: Tokens.rail-width + Tokens.page-padding-wide;
+    property <length> column-x: Tokens.page-padding-wide;
     property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
     property <int> content-row: FocusState.row-in(Ids.library);
     property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
@@ -268,9 +268,9 @@ export component LibraryPage inherits Rectangle {
         }
 
         TopBar {
-            x: Tokens.rail-width;
+            x: 0px;
             y: 0;
-            width: root.width - Tokens.rail-width;
+            width: root.width;
             menu: root.menu;
             current: root.menu-current;
             maximized: root.maximized;
@@ -293,7 +293,7 @@ export component LibraryPage inherits Rectangle {
         }
 
         Segmented {
-            x: Tokens.rail-width + (root.width - Tokens.rail-width - self.width) / 2;
+            x: (root.width - self.width) / 2;
             y: Tokens.banner-custom - Tokens.segment-overlap - 16px;
             items: root.tabs;
             current <=> root.tab;

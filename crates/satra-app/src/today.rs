@@ -1,7 +1,7 @@
 use satra_store::{Record, StoreError, TableSpec};
 use serde::{Deserialize, Serialize};
 
-use crate::{App, ProfileError, ProfileId};
+use crate::{App, ProfileError, ProfileId, settings::BingeSettings};
 
 const TODAY: TableSpec<&str, TodayLayout> = TableSpec::new("today_layout");
 const PLAYBACK: TableSpec<&str, PlaybackPreferences> = TableSpec::new("playback_preferences");
@@ -16,6 +16,24 @@ pub struct PlaybackPreferences {
 }
 
 impl Record for PlaybackPreferences {}
+
+impl PlaybackPreferences {
+    pub(crate) fn binge(self) -> BingeSettings {
+        BingeSettings {
+            auto_skip_intro: self.auto_skip_intro,
+            auto_skip_recap: self.auto_skip_recap,
+            auto_skip_credits: self.auto_skip_credits,
+            auto_play_next: self.auto_play_next,
+        }
+    }
+
+    fn apply(&mut self, binge: BingeSettings) {
+        self.auto_skip_intro = binge.auto_skip_intro;
+        self.auto_skip_recap = binge.auto_skip_recap;
+        self.auto_skip_credits = binge.auto_skip_credits;
+        self.auto_play_next = binge.auto_play_next;
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum TodayRow {
@@ -111,7 +129,17 @@ impl App {
     }
 
     pub fn playback_preferences(&self) -> Result<PlaybackPreferences, ProfilePreferenceError> {
-        self.read_profile_preference(&PLAYBACK)
+        let mut preferences: PlaybackPreferences = self.read_profile_preference(&PLAYBACK)?;
+
+        let player = self.settings()?.player;
+
+        if let Some(binge) = player.binge {
+            preferences.apply(binge);
+        }
+
+        preferences.force_opengl = player.force_opengl.unwrap_or(preferences.force_opengl);
+
+        Ok(preferences)
     }
 
     pub async fn set_playback_preferences(
@@ -119,8 +147,16 @@ impl App {
         profile: ProfileId,
         preferences: PlaybackPreferences,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, PLAYBACK, preferences)
-            .await
+        self.update_profile_settings(profile, move |mut settings| {
+            settings.player.binge = Some(preferences.binge());
+            settings.player.force_opengl = Some(preferences.force_opengl);
+            settings
+        }).await.map_err(|error| match error {
+            ProfileError::InactiveProfile(profile) => ProfilePreferenceError::ProfileChanged(profile),
+            other => other.into(),
+        })?;
+
+        Ok(())
     }
 
     pub(crate) fn read_profile_preference<T: Record + Default>(

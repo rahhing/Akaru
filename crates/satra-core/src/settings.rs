@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use satra_store::Record;
+pub use satra_export::SettingsTransferError;
+use satra_store::{Record, RecordError};
 use satra_types::{HubId, LibraryId, ServerId, TitleKey, stable_enum, tagged_serde};
 use serde::{Deserialize, Serialize};
 
@@ -8,11 +9,119 @@ use serde::{Deserialize, Serialize};
 pub struct ProfileSettings {
     pub interface: InterfaceSettings,
     pub home: HomeLayout,
+    #[serde(default)]
+    pub appearance: AppearanceSettings,
+    #[serde(default)]
+    pub player: PlayerSettings,
+    #[serde(default)]
+    pub shortcuts: Vec<ShortcutOverride>,
 }
 
-impl Record for ProfileSettings {}
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct ProfileSettingsV1 {
+    interface: InterfaceSettings,
+    home: HomeLayout,
+}
+
+impl Record for ProfileSettings {
+    const VERSION: u16 = 2;
+
+    fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
+        if version != 1 {
+            return Err(RecordError::UnsupportedVersion {
+                found: version,
+                current: Self::VERSION,
+            });
+        }
+
+        let old = RecordError::decode::<ProfileSettingsV1>(payload)?;
+
+        Ok(Self {
+            interface: old.interface,
+            home: old.home,
+            ..Self::default()
+        })
+    }
+}
+
+stable_enum! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub enum NavigationPosition {
+        #[default]
+        Left = "left",
+        Right = "right",
+        Top = "top",
+        Bottom = "bottom",
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AppearanceSettings {
+    pub navigation_position: NavigationPosition,
+    pub accent: Option<Rgb>,
+    pub extension_theme: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct PlayerSettings {
+    pub subtitles_enabled: bool,
+    pub subtitle_scale_percent: u8,
+    pub subtitle_language: String,
+    pub audio_language: String,
+    pub volume: u8,
+    pub speed_percent: u16,
+    pub binge: Option<BingeSettings>,
+    pub force_opengl: Option<bool>,
+}
+
+impl Default for PlayerSettings {
+    fn default() -> Self {
+        Self {
+            subtitles_enabled: true,
+            subtitle_scale_percent: 100,
+            subtitle_language: String::new(),
+            audio_language: String::new(),
+            volume: 100,
+            speed_percent: 100,
+            binge: None,
+            force_opengl: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct BingeSettings {
+    pub auto_skip_intro: bool,
+    pub auto_skip_recap: bool,
+    pub auto_skip_credits: bool,
+    pub auto_play_next: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ShortcutOverride {
+    pub binding: String,
+    pub chord: KeyBinding,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct KeyBinding {
+    pub key: String,
+    pub shift: bool,
+    pub control: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
 
 impl ProfileSettings {
+    pub fn export(&self) -> Result<Vec<u8>, SettingsTransferError> {
+        satra_export::export_profile_settings(self)
+    }
+
+    pub fn import(input: &[u8]) -> Result<Self, SettingsTransferError> {
+        satra_export::import_profile_settings(input)
+    }
+
     pub fn validate(&self) -> Result<(), SettingsError> {
         let banners = &self.interface.banners;
         let zoom = self.interface.accessibility.interface_zoom_percent;
@@ -29,6 +138,30 @@ impl ProfileSettings {
             return Err(SettingsError::InterfaceZoom(zoom));
         }
 
+        let player = &self.player;
+
+        if !(50..=200).contains(&player.subtitle_scale_percent) {
+            return Err(SettingsError::SubtitleScale(player.subtitle_scale_percent));
+        }
+
+        if player.volume > 100 {
+            return Err(SettingsError::Volume(player.volume));
+        }
+
+        if !(25..=300).contains(&player.speed_percent) {
+            return Err(SettingsError::PlaybackSpeed(player.speed_percent));
+        }
+
+        for language in [&player.subtitle_language, &player.audio_language] {
+            if language.len() > 80
+                || !language.bytes().all(|byte| {
+                    byte.is_ascii_alphabetic() || matches!(byte, b'-' | b',' | b' ')
+                })
+            {
+                return Err(SettingsError::TrackLanguage(language.clone()));
+            }
+        }
+
         Ok(())
     }
 }
@@ -41,6 +174,14 @@ pub enum SettingsError {
     BannerOpacity(u8),
     #[error("interface zoom {0}% is outside 80–150%")]
     InterfaceZoom(u8),
+    #[error("subtitle scale {0}% is outside 50–200%")]
+    SubtitleScale(u8),
+    #[error("volume {0}% is outside 0–100%")]
+    Volume(u8),
+    #[error("playback speed {0}% is outside 25–300%")]
+    PlaybackSpeed(u16),
+    #[error("invalid preferred track language {0:?}")]
+    TrackLanguage(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]

@@ -185,6 +185,7 @@ export component IconButton inherits Rectangle {
         changed has-hover => {
             if self.has-hover && root.tip != "" {
                 Tip.text = root.tip;
+                Tip.side = 0;
                 Tip.x = root.absolute-position.x + root.width + 8px;
                 Tip.y = root.absolute-position.y + root.height / 2;
                 Tip.open = true;

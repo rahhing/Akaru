@@ -30,6 +30,11 @@ import { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferen
 import { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode, MusicOverlay, MusicPage } from "music.slint";
 
 export { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode }
+
+import { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption } from "settings-data.slint";
+import { SettingsContent, SettingsLicense, SettingsSidebar } from "settings.slint";
+
+export { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Frost, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
@@ -122,9 +127,15 @@ export component AppWindow inherits Window {
             return EventResult.reject;
         }
 
+        viewport := Rectangle {
+            x: root.chrome ? ShellLayout.left : 0px;
+            y: root.chrome ? ShellLayout.top : 0px;
+            width: root.width - self.x - (root.chrome ? ShellLayout.right : 0px);
+            height: root.height - self.y - (root.chrome ? ShellLayout.bottom : 0px);
+
         if root.page == PageKind.home: HomePage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             menu: root.menu;
             menu-current: root.menu-current;
             maximized: root.is-maximized;
@@ -173,8 +184,8 @@ export component AppWindow inherits Window {
         }
 
         if root.page == PageKind.libraries: LibrariesPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             menu: root.menu;
             menu-current: root.menu-current;
             maximized: root.is-maximized;
@@ -204,8 +215,8 @@ export component AppWindow inherits Window {
         }
 
         if root.page == PageKind.library: LibraryPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             menu: root.menu;
             menu-current: root.menu-current;
             maximized: root.is-maximized;
@@ -260,8 +271,8 @@ export component AppWindow inherits Window {
         }
 
         if root.page == PageKind.match-inbox: MatchInboxPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             menu: root.menu;
             menu-current: root.menu-current;
             maximized: root.is-maximized;
@@ -297,8 +308,8 @@ export component AppWindow inherits Window {
         }
 
         if root.page == PageKind.title: TitlePage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             menu: root.menu;
             menu-current: root.menu-current;
             maximized: root.is-maximized;
@@ -354,8 +365,8 @@ export component AppWindow inherits Window {
         }
 
         if root.page == PageKind.player: PlayerPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             series-title: VideoData.series-title;
             episode-title: VideoData.episode-title;
             paused: VideoData.paused;
@@ -427,9 +438,11 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.page == PageKind.sign-in: SignInPage {
-            width: root.width;
-            height: root.height;
+        if root.page == PageKind.sign-in || root.page == PageKind.settings-server-sign-in: SignInPage {
+            x: root.page == PageKind.settings-server-sign-in ? 240px : 0px;
+            y: root.page == PageKind.settings-server-sign-in ? Tokens.top-bar-height : 0px;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
             step: SignInData.step;
             backend: SignInData.backend;
             quick-connect-offered: SignInData.quick-connect-offered;
@@ -460,8 +473,8 @@ export component AppWindow inherits Window {
         }
 
         if root.page == PageKind.discover: DiscoverPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
             slides: root.slides;
             menu: root.menu;
             menu-current: root.menu-current;
@@ -508,39 +521,62 @@ export component AppWindow inherits Window {
         }
 
         if root.page == PageKind.accounts: AccountsPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.settings && SettingsData.panel == SettingsPanel.accounts: AccountsPage {
+            x: 240px;
+            y: Tokens.top-bar-height;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            embedded: true;
+        }
+
+        if root.page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts: SettingsContent {
+            x: 240px;
+            y: Tokens.top-bar-height;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            heading: SettingsData.heading;
+            description: SettingsData.description;
+        }
+
+        if root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: SettingsSidebar {
+            x: 0px;
+            y: Tokens.top-bar-height;
+            height: parent.height - self.y;
         }
 
         if root.page == PageKind.my-lists: MyListsPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
         }
 
         if root.page == PageKind.schedule: SchedulePage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
         }
 
         if root.page == PageKind.extensions: ExtensionsPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
         }
 
         if root.page == PageKind.downloads: DownloadsPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
         }
 
         if root.page == PageKind.music: MusicPage {
-            width: root.width;
-            height: root.height;
+            width: parent.width;
+            height: parent.height;
         }
 
-        if root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions: TopBar {
-            x: Tokens.rail-width;
+        if root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
+            x: 0;
             y: 0;
-            width: root.width - self.x;
+            width: parent.width;
             menu: root.menu;
             current: root.menu-current;
             maximized: root.is-maximized;
@@ -552,10 +588,14 @@ export component AppWindow inherits Window {
             close => { root.close-window(); }
         }
 
+        }
+
         if root.chrome: Rail {
-            x: 0;
-            y: 0;
-            height: root.height;
+            x: ShellLayout.edge == NavigationEdge.right ? root.width - self.width : 0px;
+            y: ShellLayout.edge == NavigationEdge.bottom ? root.height - self.height : 0px;
+            width: self.horizontal ? root.width : self.expanded ? Tokens.rail-expanded-width : Tokens.rail-width;
+            height: self.horizontal ? ShellLayout.bar-height : root.height;
+            edge: ShellLayout.edge;
             top-items: root.rail-top;
             bottom-items: root.rail-bottom;
             current: root.rail-current;
@@ -583,8 +623,15 @@ export component AppWindow inherits Window {
         if root.chrome && ProfilesData.menu-open: ProfileMenu {
             width: root.width;
             height: root.height;
-            anchor-x: Tokens.rail-width - 4px;
-            anchor-bottom: root.height - 12px;
+            anchor-x: ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 284px - ShellLayout.right;
+            anchor-bottom: root.height - 12px - ShellLayout.bottom;
+            below: ShellLayout.edge == NavigationEdge.top;
+            anchor-top: ShellLayout.top + 6px;
+        }
+
+        if SettingsData.license != "": SettingsLicense {
+            width: root.width;
+            height: root.height;
         }
 
         if ProfilesData.editor-open: ProfileEditor {
@@ -622,14 +669,14 @@ export component AppWindow inherits Window {
         }
 
         if Toast.text != "": ToastCard {
-            x: root.width - self.width - 16px;
-            y: 16px;
+            x: root.width - self.width - 16px - (root.chrome ? ShellLayout.right : 0px);
+            y: 16px + (root.chrome ? ShellLayout.top : 0px);
             text: Toast.text;
         }
 
         if Tip.open: Rectangle {
-            x: Tip.x;
-            y: Tip.y - self.height / 2;
+            x: clamp(Tip.x + (Tip.side == 1 ? -self.width : Tip.side >= 2 ? -self.width / 2 : 0px), 4px, root.width - self.width - 4px);
+            y: clamp(Tip.y + (Tip.side == 2 ? 0px : Tip.side == 3 ? -self.height : -self.height / 2), 4px, root.height - self.height - 4px);
             width: tip-text.preferred-width + 24px;
             height: tip-text.preferred-height + 12px;
             border-radius: Tokens.radius-lg;
@@ -646,8 +693,8 @@ export component AppWindow inherits Window {
             }
         }
         if root.route-loading: Rectangle {
-            x: parent.width - self.width - 24px;
-            y: parent.height - self.height - 24px;
+            x: parent.width - self.width - 24px - (root.chrome ? ShellLayout.right : 0px);
+            y: parent.height - self.height - 24px - (root.chrome ? ShellLayout.bottom : 0px);
             width: route-status.preferred-width + 32px;
             height: 40px;
             background: Theme.gray-900;

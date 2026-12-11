@@ -6,6 +6,7 @@ use crate::color::{Rgb, Rgba};
 pub enum Scheme {
     #[default]
     Dark,
+    Light,
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Deserialize, Serialize)]
@@ -97,6 +98,27 @@ const DARK: SchemeConstants = SchemeConstants {
     brand_text_mix: 0.35,
 };
 
+const LIGHT: SchemeConstants = SchemeConstants {
+    ink: Rgb::hex(0x171421),
+    tint_target: Rgb::hex(0x171421),
+    light_tint: 0.06,
+    soft_tint: 0.40,
+    border_alpha: 0.16,
+    muted_alpha: 0.70,
+    muted_highlight_alpha: 0.82,
+    subtle_alpha: 0.08,
+    subtle_highlight_alpha: 0.12,
+    paper_mix: 0.04,
+    paper_lighter_mix: 0.08,
+    popup_mix: 0.06,
+    hover_mix: 0.10,
+    soft_gray_mixes: [0.18, 0.11, 0.06],
+    gray_mixes: [0.98, 0.94, 0.88, 0.78, 0.64, 0.48, 0.32, 0.20],
+    brand_light_mixes: [0.65, 0.48, 0.32, 0.24, 0.12],
+    brand_dark_mixes: [0.12, 0.24, 0.42, 0.64, 0.76],
+    brand_text_mix: 0.35,
+};
+
 const DEFAULT_GRAY: Scale = Scale([
     Rgb::grey(230),
     Rgb::grey(225),
@@ -129,6 +151,7 @@ impl Scheme {
     const fn constants(self) -> &'static SchemeConstants {
         match self {
             Self::Dark => &DARK,
+            Self::Light => &LIGHT,
         }
     }
 }
@@ -247,7 +270,7 @@ impl Theme {
             muted_highlight: constants.ink.with_alpha(constants.muted_highlight_alpha),
             subtle: constants.ink.with_alpha(constants.subtle_alpha),
             subtle_highlight: constants.ink.with_alpha(constants.subtle_highlight_alpha),
-            brand_text: input.accent.mix(Rgb::WHITE, constants.brand_text_mix),
+            brand_text: input.accent.mix(constants.ink, constants.brand_text_mix),
             ring: brand.get(Shade::S200),
             media_accent: input.accent,
             gray,
@@ -272,10 +295,15 @@ fn derive_gray(background: Rgb, light: Rgb, soft: Rgb, constants: &SchemeConstan
 fn derive_brand(accent: Rgb, constants: &SchemeConstants) -> Scale {
     let [s50, s100, s200, s300, s400] = constants
         .brand_light_mixes
-        .map(|ratio| accent.mix(Rgb::WHITE, ratio));
+        .map(|ratio| accent.mix(constants.ink, ratio));
+    let opposite = if constants.ink == Rgb::WHITE {
+        Rgb::BLACK
+    } else {
+        Rgb::WHITE
+    };
     let [s600, s700, s800, s900, s950] = constants
         .brand_dark_mixes
-        .map(|ratio| accent.mix(Rgb::BLACK, ratio));
+        .map(|ratio| accent.mix(opposite, ratio));
 
     Scale([
         s50, s100, s200, s300, s400, accent, s600, s700, s800, s900, s950,

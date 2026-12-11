@@ -1,6 +1,7 @@
 mod anilist_login;
 mod artwork;
 mod artwork_store;
+mod appearance;
 mod bench;
 mod browser;
 mod cards;
@@ -21,6 +22,7 @@ mod profiles;
 mod router;
 mod screenshot;
 mod shell;
+mod shortcuts;
 mod stream;
 mod text;
 
@@ -111,6 +113,7 @@ pub enum RouteName {
     Schedule,
     Downloads(satra_app::DownloadsTab),
     Extensions(satra_app::ExtensionsTab),
+    Settings(satra_app::SettingsTab),
 }
 
 pub struct Options {
@@ -189,6 +192,10 @@ impl RouteName {
             ("player", None) => Ok(Self::Player),
             ("sign-in", None) => Ok(Self::SignIn),
             ("accounts", None) => Ok(Self::Accounts),
+            ("settings", None) => Ok(Self::Settings(satra_app::SettingsTab::App)),
+            ("settings", Some(tab)) => crate::pages::settings::parse_tab(&tab)
+                .map(Self::Settings)
+                .ok_or_else(|| LaunchError::UnknownRoute(text.to_owned())),
             ("schedule", None) => Ok(Self::Schedule),
             ("my-lists", None) => Ok(Self::MyLists(Default::default())),
             ("my-lists", Some(tab)) => match tab.as_str() {
@@ -229,6 +236,7 @@ impl RouteName {
             Self::MyLists(tab) => Page::MyLists(*tab),
             Self::Downloads(tab) => Page::Downloads(*tab),
             Self::Extensions(tab) => Page::Extensions(*tab),
+            Self::Settings(tab) => Page::Settings(*tab),
             Self::Player => Page::Player(PlayRequest::Local(
                 options.clip.clone().ok_or(LaunchError::MissingClip)?,
             )),

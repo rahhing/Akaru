@@ -82,7 +82,7 @@ export component HomePage inherits Rectangle {
     callback open-episode(int);
     callback scrolled(int, length);
 
-    property <length> column-x: Tokens.rail-width + Tokens.page-padding-wide;
+    property <length> column-x: Tokens.page-padding-wide;
     property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
     property <int> content-row: FocusState.row-in(Ids.home);
     property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
@@ -122,9 +122,9 @@ export component HomePage inherits Rectangle {
         }
 
         TopBar {
-            x: Tokens.rail-width;
+            x: 0px;
             y: 0;
-            width: root.width - Tokens.rail-width;
+            width: root.width;
             menu: root.menu;
             current: root.menu-current;
             maximized: root.maximized;
@@ -313,7 +313,7 @@ export component HomePage inherits Rectangle {
         }
 
         panel := Rectangle {
-            x: (parent.width - self.width + Tokens.rail-width) / 2;
+            x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: min(660px, root.column-width);
             height: min(root.height - 96px, panel-body.preferred-height);

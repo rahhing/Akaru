@@ -168,6 +168,8 @@ component MenuEntry inherits Rectangle {
 export component ProfileMenu inherits Rectangle {
     in property <length> anchor-x;
     in property <length> anchor-bottom;
+    in property <length> anchor-top;
+    in property <bool> below;
 
     TouchArea {
         clicked => {
@@ -177,7 +179,7 @@ export component ProfileMenu inherits Rectangle {
 
     Glass {
         x: root.anchor-x;
-        y: root.anchor-bottom - self.height;
+        y: root.below ? root.anchor-top : root.anchor-bottom - self.height;
         width: 272px;
         height: list.preferred-height;
         border-radius: Tokens.radius-lg;

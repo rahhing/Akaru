@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { FocusState, Ids } from "state.slint";
+import { ShellLayout } from "settings-data.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { Segmented } from "components/tabs.slint";
@@ -360,7 +361,7 @@ export component MusicPage inherits Rectangle {
     }
 
     page := ScrollView {
-        x: Tokens.rail-width;
+        x: 0px;
         y: Tokens.top-bar-height;
         width: parent.width - self.x;
         height: parent.height - self.y;
@@ -963,12 +964,12 @@ export component MusicOverlay inherits Rectangle {
     property <length> drag-origin;
 
     if MusicData.visible && !MusicData.video && !MusicData.expanded: MiniPlayer {
-        x: clamp(parent.width - self.width - 24px + root.dock-offset, Tokens.rail-width + 16px, parent.width - self.width - 16px);
-        y: parent.height - self.height - 20px;
+        x: clamp(parent.width - ShellLayout.right - self.width - 24px + root.dock-offset, ShellLayout.left + 16px, parent.width - ShellLayout.right - self.width - 16px);
+        y: parent.height - ShellLayout.bottom - self.height - 20px;
 
         drag-start => { root.drag-origin = root.dock-offset; }
         shift(delta) => {
-            root.dock-offset = clamp(root.drag-origin + delta, Tokens.rail-width + 40px + self.width - root.width, 8px);
+            root.dock-offset = clamp(root.drag-origin + delta, ShellLayout.left + ShellLayout.right + 40px + self.width - root.width, 8px);
         }
     }
 

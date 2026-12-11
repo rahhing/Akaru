@@ -52,6 +52,8 @@ pub enum Page {
         key: TitleKey,
         kind: MusicKind,
     },
+    Settings(SettingsTab),
+    SettingsServerSignIn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,12 +119,9 @@ impl Page {
             Route::Discover { .. } => Ok(Self::Discover),
             Route::Title { key, .. } => Ok(Self::Title(key)),
             Route::MatchInbox { tab } => Ok(Self::MatchInbox(tab)),
-            Route::Settings {
-                tab: SettingsTab::MediaServers,
-            } => Ok(Self::SignIn),
-            Route::Settings {
-                tab: SettingsTab::ProfilesAndAccounts,
-            } => Ok(Self::Accounts),
+            Route::Settings { tab } if crate::pages::settings::panel(tab).is_some() => {
+                Ok(Self::Settings(tab))
+            }
             Route::MyLists { tab } => Ok(Self::MyLists(tab)),
             Route::Schedule => Ok(Self::Schedule),
             Route::Album { server, item } => Ok(Self::MusicDetail {
@@ -153,7 +152,7 @@ impl Page {
                 tab: Default::default(),
             },
             RAIL_SETTINGS => Route::Settings {
-                tab: SettingsTab::ProfilesAndAccounts,
+                tab: SettingsTab::App,
             },
             RAIL_LIVE_TV => Route::LiveTv {
                 tab: Default::default(),
@@ -235,6 +234,8 @@ impl Page {
             Self::Schedule => PageKind::Schedule,
             Self::Extensions(_) => PageKind::Extensions,
             Self::Music | Self::MusicDetail { .. } => PageKind::Music,
+            Self::Settings(_) => PageKind::Settings,
+            Self::SettingsServerSignIn => PageKind::SettingsServerSignIn,
         }
     }
 
@@ -243,7 +244,7 @@ impl Page {
             Self::Home => RAIL_HOME,
             Self::Libraries | Self::Library { .. } | Self::FirstLibrary(_) => RAIL_LIBRARIES,
             Self::Discover => RAIL_DISCOVER,
-            Self::SignIn | Self::Accounts => RAIL_SETTINGS,
+            Self::SignIn | Self::Accounts | Self::Settings(_) | Self::SettingsServerSignIn => RAIL_SETTINGS,
             Self::MyLists(_) => RAIL_LISTS,
             Self::Downloads(_) => RAIL_DOWNLOADS,
             Self::MatchInbox(_) => RAIL_MATCH_INBOX,

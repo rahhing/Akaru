@@ -37,19 +37,20 @@ export global AccountsData {
 }
 
 export component AccountsPage inherits Rectangle {
+    in property <bool> embedded;
     background: Theme.background;
 
     ScrollView {
-        x: Tokens.rail-width;
+        x: 0px;
         width: parent.width - self.x;
-        y: Tokens.top-bar-height;
+        y: root.embedded ? 0px : Tokens.top-bar-height;
         height: parent.height - self.y;
         content-width: self.width;
 
         VerticalLayout {
-            padding-left: 46px;
-            padding-right: 46px;
-            padding-top: 40px;
+            padding-left: root.embedded ? 25px : 46px;
+            padding-right: root.embedded ? 25px : 46px;
+            padding-top: root.embedded ? 25px : 40px;
             padding-bottom: 48px;
             spacing: 20px;
             alignment: start;

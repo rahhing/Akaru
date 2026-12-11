@@ -1,4 +1,5 @@
 mod import;
+mod profile_settings;
 mod schema;
 mod settings;
 mod validate;
@@ -8,6 +9,7 @@ pub use crate::{
         Count, ImportError, ImportReport, Section, import, import_in, read_imported,
         read_imported_in,
     },
+    profile_settings::{SettingsTransferError, export_profile_settings, import_profile_settings},
     schema::*,
     validate::download_tag,
 };

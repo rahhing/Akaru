@@ -151,7 +151,7 @@ export component MatchInboxPage inherits Rectangle {
     background: Theme.background;
 
     content := VerticalLayout {
-        x: Tokens.rail-width + Tokens.page-padding-wide;
+        x: Tokens.page-padding-wide;
         y: 76px;
         width: root.width - self.x - Tokens.page-padding-wide;
         height: root.height - self.y - 24px;
@@ -408,7 +408,7 @@ export component MatchInboxPage inherits Rectangle {
     }
 
     TopBar {
-        x: Tokens.rail-width;
+        x: 0px;
         y: 0;
         width: root.width - self.x;
         menu: root.menu;

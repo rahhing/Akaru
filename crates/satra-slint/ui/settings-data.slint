@@ -1,0 +1,99 @@
+import { Tokens } from "generated/tokens.slint";
+
+export enum NavigationEdge { left, right, top, bottom }
+
+export global ShellLayout {
+    in-out property <NavigationEdge> edge;
+    in-out property <bool> hide-top-menu;
+    in-out property <bool> opaque-navigation;
+    in-out property <bool> expand-navigation;
+    in-out property <bool> reduced-motion;
+    out property <length> bar-height: 60px;
+    out property <length> left: self.edge == NavigationEdge.left ? Tokens.rail-width : 0px;
+    out property <length> right: self.edge == NavigationEdge.right ? Tokens.rail-width : 0px;
+    out property <length> top: self.edge == NavigationEdge.top ? self.bar-height : 0px;
+    out property <length> bottom: self.edge == NavigationEdge.bottom ? self.bar-height : 0px;
+}
+
+export enum SettingsPanel { app, appearance, accounts, servers, library, player, downloads, shortcuts, transfer, about }
+
+export struct AppearancePreview {
+    background: color,
+    surface: color,
+    elevated: color,
+    accent: color,
+    ink: color,
+}
+
+export struct ThemeOption {
+    id: string,
+    name: string,
+    preview: AppearancePreview,
+    selected: bool,
+}
+
+export struct ThemeGroup {
+    options: [ThemeOption],
+}
+
+export struct AccentOption {
+    name: string,
+    hex: string,
+    color: color,
+    selected: bool,
+}
+
+export struct SettingRow {
+    id: string,
+    section: string,
+    label: string,
+    detail: string,
+    value: string,
+    options: [string],
+    checked: bool,
+    kind: int,
+    action: string,
+}
+
+export global SettingsData {
+    in-out property <SettingsPanel> panel;
+    in-out property <string> heading;
+    in-out property <string> description;
+    in-out property <[ThemeGroup]> themes;
+    in-out property <[AccentOption]> accents;
+    in-out property <AppearancePreview> preview;
+    in-out property <string> accent-input;
+    in-out property <string> background-input;
+    in-out property <[SettingRow]> rows;
+    in-out property <string> message;
+    in-out property <string> recording;
+    in-out property <string> license;
+    in-out property <string> license-title;
+    in-out property <bool> working;
+    in-out property <bool> banner-visible: true;
+    in-out property <image> custom-banner;
+    in-out property <bool> custom-banner-active;
+    in-out property <image> background-image;
+    in-out property <float> background-opacity: 0.1;
+    in-out property <float> banner-opacity: 1;
+    in-out property <int> banner-alignment;
+    in-out property <bool> hide-genre;
+    in-out property <bool> hero-rotation: true;
+    in-out property <bool> hide-score;
+    in-out property <bool> disable-card-trailers;
+    in-out property <bool> hide-episode-summary;
+    in-out property <bool> hide-episode-file;
+    in-out property <bool> hide-spoiler-titles;
+    in-out property <bool> hide-spoiler-thumbnails;
+    in-out property <bool> hide-spoiler-descriptions;
+    in-out property <int> title-banner;
+    in-out property <bool> smaller-title-banner;
+    in-out property <bool> glassy-cards;
+    callback select(SettingsPanel);
+    callback select-theme(string);
+    callback select-edge(NavigationEdge);
+    callback select-accent(string);
+    callback select-background(string);
+    callback change(string, string);
+    callback action(string);
+}
