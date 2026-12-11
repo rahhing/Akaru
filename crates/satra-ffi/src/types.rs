@@ -249,6 +249,9 @@ pub struct Profile {
     pub plex_home_user_uuid: Option<String>,
     pub created_at: Timestamp,
     pub pin_required: bool,
+    pub avatar: Option<Timestamp>,
+    pub last_used_at: Option<Timestamp>,
+    pub set_up: bool,
 }
 
 #[uniffi::remote(Record)]

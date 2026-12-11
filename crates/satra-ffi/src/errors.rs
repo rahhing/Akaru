@@ -72,6 +72,10 @@ pub enum ProfileError {
     InterfaceZoom { percent: u8 },
     #[error("application scope closed")]
     Closed,
+    #[error("the last profile cannot be deleted")]
+    LastProfile,
+    #[error("profile picture is {size} bytes, which is too large")]
+    AvatarTooLarge { size: u64 },
     #[error("profile task failed")]
     Task,
 }
@@ -105,6 +109,10 @@ impl From<AppProfileError> for ProfileError {
                 Self::InterfaceZoom { percent }
             }
             AppProfileError::Closed(_) => Self::Closed,
+            AppProfileError::LastProfile => Self::LastProfile,
+            AppProfileError::AvatarTooLarge { size } => Self::AvatarTooLarge {
+                size: u64::try_from(size).unwrap_or(u64::MAX),
+            },
             AppProfileError::Task(_) => Self::Task,
         }
     }
