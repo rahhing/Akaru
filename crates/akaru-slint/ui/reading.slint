@@ -129,6 +129,7 @@ export component MangaPage inherits Rectangle {
         width: parent.width;
         height: parent.height - self.y;
         VerticalLayout {
+            alignment: start;
             padding-top: 24px;
             padding-bottom: 32px;
             padding-left: 32px;
@@ -226,7 +227,7 @@ export component MangaReaderPage inherits Rectangle {
     property <length> strip-width: min(root.width * 0.8, 820px) * MangaReaderData.zoom;
     property <length> strip-height: root.strip-width * 1.45 + (MangaReaderData.gap ? 10px : 0px);
     property <length> top: MangaReaderData.chrome ? 56px : 0px;
-    property <length> spread-width: root.width * MangaReaderData.zoom;
+    property <length> spread-width: min(root.width, (root.height - root.top - root.bottom) * (root.first-ratio + (MangaReaderData.mode == 2 ? root.second-ratio : 0)) + 4px) * MangaReaderData.zoom;
     property <length> pane-width: root.spread-width / max(1, MangaReaderData.spread.length);
     property <float> first-ratio: MangaReaderData.spread.length == 0 ? 1.0 : max(0.1, MangaReaderData.spread[0].width-ratio);
     property <float> second-ratio: MangaReaderData.spread.length < 2 ? first-ratio : max(0.1, MangaReaderData.spread[1].width-ratio);
@@ -306,6 +307,9 @@ export component MangaReaderPage inherits Rectangle {
     }
 
     if MangaReaderData.chrome: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
         height: root.top;
         background: Theme.gray-900;
         HorizontalLayout {
