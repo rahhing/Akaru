@@ -744,9 +744,19 @@ detects dead peers.
 - **Live TV and DVR** port behind `LiveTv` and `Dvr`: channels, guide, What's On, favourites,
   recording rules, scheduled grabs, tuner release on dropped tunes. The guide uses a virtualized
   two-axis grid on both frontends.
-- **Seerr** ports as a capability module: sign-in with server credentials, discovery, requests
-  with seasons, 4K, server, profile, folder and tags, and request status. Its session cookie moves
-  into `SecretStore`.
+- **Seerr** lives in `satra-seerr`, one client for the `/api/v1` API that Overseerr and
+  Jellyseerr share, over `satra-net`. Connecting first reads the server's public settings to tell
+  the two apart and to offer only the sign-ins it allows: the profile's Plex account (Overseerr),
+  a Jellyfin or Emby account (Jellyseerr), or a local Seerr account. Each profile has its own
+  Seerr account. The store keeps only the address, product, user id, display name and
+  permissions (`seerr_accounts`); the session cookie and the credentials that renew it sit
+  together in `SecretStore` under `seerr/<profile>`. When the server rejects an expired cookie,
+  the facade signs in again with them, keeps the new cookie and retries the call once.
+  The facade offers discovery (trending, popular and upcoming films and shows), search, details
+  with availability per season and in 4K, and requests with seasons, 4K, target server, quality
+  profile, root folder and the server's default tags; the last four are offered only when the
+  account may make advanced requests. It also lists the user's own requests and cancels a
+  pending one. Failures are `SeerrAppError` variants.
 - **Discord Rich Presence** lives in `satra-discord`, a pure-Rust client for Discord's local IPC
   (the `discord-ipc-0`…`9` socket under the runtime and temp folders on Linux and macOS, the
   `\\.\pipe\discord-ipc-N` pipe on Windows). It is off by default and switched on per profile

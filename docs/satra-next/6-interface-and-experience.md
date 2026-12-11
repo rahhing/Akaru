@@ -145,7 +145,7 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 
 | Page | Tabs |
 |---|---|
-| Discover | Anime, Schedule, Manga; plus Movies & TV when a movie and TV catalog or Seerr is configured |
+| Discover | Anime, Schedule, Manga; plus Movies & TV when the profile has a Seerr account |
 | Title page | Library, Torrent streaming, Debrid streaming, Online streaming, plugin tabs; a season row when the title has server seasons |
 | My lists | Anime, Manga, Stats; plus Movies & TV when Trakt or Simkl is linked |
 | A server library | Library, Collections, Playlists, Folders |
@@ -1227,7 +1227,7 @@ page.
 | Anime | <ul><li>Trending Right Now: genre chips over a poster rail.</li><li>Aired Recently: episode cards.</li><li>Top of the Season</li><li>Best of Last Season</li><li>You Might Have Missed</li><li>Coming Soon</li><li>Trending Movies</li></ul> |
 | Schedule | <ul><li>14 days, each with a date heading ("Today" in `muted` for the current day).</li><li>Under each day, 1 to 4 columns of cards on `background` with 8 px padding.</li><li>Each card has an 80 px square image, the title, and "Ep N airing at 7:30 PM".</li></ul> |
 | Manga (3.1) | Trending Manga, Trending Manhwa, Trending Manhua |
-| Movies & TV (Satra) | <ul><li>Shown when a movie and TV catalog or Seerr is configured.</li><li>Trending, Popular, Upcoming, and Seerr's requests.</li><li>Cards carry "Requested" or "Available" badges.</li><li>The title page offers "Request".</li></ul> |
+| Movies & TV (Satra) | <ul><li>Shown when the profile has a Seerr account.</li><li>Rails: Trending, Popular films, Popular shows, Upcoming films, Upcoming shows.</li><li>Cards carry "Available", "Requested", "Pending approval" or "N/M seasons" badges.</li><li>Arrow keys move through the rails; Enter opens the request sheet.</li></ul> |
 
 ### 6.6.4 Title page
 
@@ -1272,7 +1272,8 @@ One page for any title (anime, show or movie), whatever its sources (`app/(main)
 4. **New-episode notifications**, on or off.
 5. **Lock files.**
 6. **Download:** white when episodes are missing ("Download next 3 episodes").
-7. **Request** (Seerr): shown when nothing owns the title.
+7. **Request** (Seerr): shown when no media server or playable source owns the title, the title
+   has a TMDB id and the profile has a Seerr account. It opens the request sheet.
 8. **Watch together.**
 9. Plugin buttons.
 
@@ -1398,6 +1399,10 @@ Results are grouped by source. Within a group, exact and prefix matches come fir
 matches on individual words and the provider's remaining results. Each group shows up to 48
 results. A failure is shown alongside any results returned by the other sources. Offline mode uses
 local titles and installed extensions.
+
+When the profile has a Seerr account, films and shows from the Seerr server form a **Request with
+Seerr** group, which the source picker can also select on its own; Enter on one opens the request
+sheet rather than a page. Spotlight shows the same group.
 
 Typing waits 500 ms before starting a new search. Up and Down move through results, Enter opens
 the selected title or extension, and Escape returns through navigation history. The search query
@@ -1592,6 +1597,19 @@ Seanime's webview slots are not available, because Satra has no web view.
   profile and read by the key router and the player.
 - **Export and import**: a versioned JSON document (`satra-profile-settings`, format 1) of the
   profile's settings, theme and shortcuts. Imports are validated before they are saved.
+- **Requests**: connect Overseerr or Jellyseerr (the address, **Check**, then the sign-in the
+  server allows), see the account with what it may request, and disconnect. Below it, **My
+  requests** lists the profile's requests with their status; a pending one can be cancelled and
+  any can be opened in the request sheet. My requests lives here rather than as a Discover row
+  because it belongs with the account it is made with, and its Cancel action would crowd a
+  poster rail.
+
+**Request sheet** (a modal over any page): the poster, year, genres, overview and availability;
+for shows, a checklist of seasons with those already available or requested disabled and **Select
+all**; a 4K switch when the account may request in 4K; and server, quality and folder pickers when
+it may make advanced requests, preset to the server's defaults (its anime defaults for anime).
+The submit button counts the chosen seasons. After a request the sheet shows whether it was
+approved or waits for approval, and the Discover rails and My requests refresh.
 - **About**: the version and the third-party licenses from `assets/licenses/`.
 
 #### 6.6.15.1 Appearance
