@@ -585,6 +585,14 @@ mod tests {
 
     #[test]
     fn account_data_lives_under_the_interface_directory() {
-        assert!(crate::data_directory().ends_with("satra-next/interface"));
+        let application = if cfg!(target_os = "linux") {
+            "satra-next"
+        } else {
+            "Satra"
+        };
+
+        assert!(
+            crate::data_directory().ends_with(std::path::Path::new(application).join("interface"))
+        );
     }
 }

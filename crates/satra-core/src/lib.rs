@@ -9,7 +9,9 @@ pub mod settings;
 
 use std::{future::Future, path::PathBuf, sync::Arc, thread};
 
-pub use data_directory::{DataDirectoryError, linux_data_directory};
+pub use data_directory::{
+    DataDirectoryError, cache_directory, data_directory, downloads_directory,
+};
 pub use events::DomainEvent;
 use parking_lot::RwLock;
 pub use profiles::{

@@ -39,3 +39,6 @@ url = { version = "2.5.9", default-features = false, features = ["std"] }
 uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+dirs = { version = "7.0.0", default-features = false }

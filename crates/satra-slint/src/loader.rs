@@ -77,10 +77,7 @@ pub async fn run(source: Source, deliver: impl Fn(Update)) {
 }
 
 pub fn cache_directory() -> PathBuf {
-    let base = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        .unwrap_or_else(std::env::temp_dir);
-
-    base.join("satra-next").join("interface")
+    satra_app::cache_directory()
+        .unwrap_or_else(|_| std::env::temp_dir().join("satra-next"))
+        .join("interface")
 }

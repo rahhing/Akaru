@@ -68,8 +68,8 @@ use satra_core::{
     AppScope, ProfileSession, ViewScope, bridge::FirstLaunchImport, diagnostics::Diagnostics,
 };
 pub use satra_core::{
-    DomainEvent, MAX_AVATAR_BYTES, Profile, ProfileError, ProfilePin, ProfileSettings, ScopeClosed,
-    StartError,
+    DataDirectoryError, DomainEvent, MAX_AVATAR_BYTES, Profile, ProfileError, ProfilePin,
+    ProfileSettings, ScopeClosed, StartError, cache_directory, data_directory,
     records::{DownloadFilter, SyncTarget, TitleShaderPreferences},
     settings,
 };

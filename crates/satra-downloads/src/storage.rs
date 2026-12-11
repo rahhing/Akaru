@@ -1,5 +1,5 @@
 use std::{
-    env, fs,
+    fs,
     path::{Component, Path, PathBuf},
 };
 
@@ -18,16 +18,7 @@ const WINDOWS_RESERVED: [&str; 22] = [
 ];
 
 pub fn default_downloads_root() -> Result<PathBuf, StorageError> {
-    let absolute = |name| {
-        env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
-    let base = absolute("XDG_DATA_HOME")
-        .or_else(|| absolute("HOME").map(|home| home.join(".local/share")))
-        .ok_or(StorageError::DataDirectoryUnavailable)?;
-
-    Ok(base.join("satra").join("downloads"))
+    satra_core::downloads_directory().map_err(|_| StorageError::DataDirectoryUnavailable)
 }
 
 pub fn download_tag(global_key: &str) -> String {

@@ -252,14 +252,9 @@ pub fn synthetic_key(item: &str) -> TitleKey {
 }
 
 fn data_directory() -> PathBuf {
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share"))
-        })
-        .unwrap_or_else(std::env::temp_dir);
-
-    base.join("satra-next").join("interface")
+    satra_app::data_directory()
+        .unwrap_or_else(|_| std::env::temp_dir().join("satra-next"))
+        .join("interface")
 }
 
 fn ui_runtime() -> Result<Runtime, LaunchError> {
