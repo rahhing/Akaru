@@ -1474,21 +1474,26 @@ Seanime has no counterpart.
 
 ### 6.6.11 Downloads
 
-Seanime's Offline slot and `/sync` page, extended to Satra's download engine ([part 2, section 2.9](2-core-subsystems.md#29-downloads-and-offline)).
+Dedicated downloads and offline management page (`Route::Downloads`, `ui/downloads.slint`, `src/pages/downloads.rs`) backed by `satra-downloads` ([part 2, section 2.9](2-core-subsystems.md#29-downloads-and-offline)).
 
 **Header**
-- The offline mode switch.
-- "Sync now", which pushes local changes and then pulls.
+- Summary line (`N queued · M saved · X used`).
+- The offline mode switch (`OfflineSwitch`), toggling `App::set_offline_mode`.
+- `"Sync now"`, triggering push-before-pull progress replay and sync rule evaluation with toast feedback.
+- Expandable settings drawer for custom download folder, global concurrency, and per-host concurrency.
 
 **Tabs.** A segmented control: Queue | Saved | Rules.
 
 | Tab | Content |
 |---|---|
-| Queue | Download rows with pause, resume and cancel. Per-server limits show as "Waiting for Plex". |
-| Saved | <ul><li>Poster grids of offline titles, like Seanime's "Saved anime" and "Saved manga".</li><li>Seanime's tile picker ("Select media to save") for AniList titles.</li></ul> |
-| Rules | <ul><li>One row per sync rule: the title, and whether to keep N unwatched or all, with or without specials.</li><li>Each rule is edited in a modal.</li></ul> |
+| Queue | Download rows showing title, source/quality, live status badges (`Downloading`, `Waiting for <Server>`, `Queued`, `Paused`, `Failed`, `DiskFull`), progress bar, byte or file counters, speed, and pause/resume/cancel buttons, plus a calm empty card when idle. |
+| Saved | Grouped offline title cards with cover art, item count, disk usage, open-title navigation, and profile unlink/remove actions, plus an empty card when no offline items exist. |
+| Rules | One row per sync rule showing title, `"Keep N unwatched"` or `"All episodes"` semantics (including specials badge), active/paused status pill, and edit modal (`episode_count`, filter mode, `include_specials`, `enabled`, save/delete). |
 
-Torrent and debrid transfers stay on their own pages.
+**Title page and reader entry points.**
+- `TitlePage` provides `"Download"` (`MediaAction::Download`), `"Download season"` on episode lists, per-episode download buttons with live progress strips and `"Saved"`/percentage badges on `EpisodeItem`, and `"This device"` copy prioritization in the `"Play from…"` source drawer (playing `file://` directly without `StreamRelay` and logging offline progress).
+- Readers and online extensions enqueue multi-file chapters/books through `App::enqueue_file_set` into the unified Queue and Saved tabs.
+- Torrent and debrid transfers stay on their own pages.
 
 ### 6.6.12 Match Inbox
 

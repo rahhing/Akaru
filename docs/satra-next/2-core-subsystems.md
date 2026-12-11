@@ -672,30 +672,18 @@ UI thread. UniFFI returns a file path and dimensions for the native image loader
 
 ## 2.9 Downloads and offline
 
-**Engine.** A Rust engine on desktop and Android with a persisted state machine (states stored as
-strings), Range resume across app-level retries (Satra 2 restarts from zero after its third
-native retry), per-server concurrency (Plex: one at a time), permanent error classes (DNS failure,
-refused, 403), a disk-full halt, and checksums where servers provide them. iOS uses a
-`BackgroundTransfers` adapter over `URLSession`. Filenames keep Satra 2's 8-character MD5 tag of
-the item key, add length limits and Windows reserved-name handling, and use relative paths inside
-app storage.
+**Engine (`crates/satra-downloads`).** A self-contained Rust download engine independent of the UI, persisted inside `satra-store` SQLite tables. The state machine persists snake-case string states (`queued`, `waiting`, `running`, `paused`, `failed`, `completed`) with typed `WaitReason` values (`ServerLimit`, `HostLimit`, `GlobalLimit`, `Offline`, `DiskFull`, `RateLimited`) and typed `DownloadErrorClass` values (`Permanent` for DNS failure, refused connections, 401/403/404/410, invalid manifests, or checksum mismatches; `Transient`; and `RateLimited`).
 
-**Offline store.** Downloads write normalized offline rows (item, parts, streams, artwork,
-chapters, subtitles); the HTTP cache is never used as offline storage again.
+**Payloads.**
+- `HttpFile`: single files or ordered multi-part episodes (`HttpPartPayload`) fetched via `ScopedClient::fetch_stream` with HTTP `Range` `.part` resume across retries and restarts, server header injection from `PlexClient` / `MediaBrowserClient` `DownloadResolve` implementations, and optional MD5/SHA-256 verification. Torrent file selection is not a `Payload` variant because `satra-torrent` does not expose per-file disk download, progress, or cancel APIs without `satra-player`.
+- `HlsVod`: native M3U8 master and media playlist resolver selecting the highest-bandwidth playable variant and assembling MPEG-TS segments into `.ts` or fMP4 `#EXT-X-MAP` initialization + media segments into `.mp4` with byte-range support and AES-128 rejection, without requiring external `ffmpeg`.
+- `FileSet`: ordered multi-file chapters or books (fed via `App::enqueue_file_set`) tracked and reported by completed file count (`completed_units / total_units`).
 
-Linux bridge import writes download records, owner links, sync rules, play history and pending
-watch operations to native core tables. It preserves download paths and MD5 tags for
-reassociation, along with queue ownership, order and retry counts for replay.
-[Bridge format](satra2-bridge-format.md)
+**Scheduling and storage.** Enforces per-server concurrency (`Plex` = 1 at a time), per-host and global limits, exponential backoff on transient failures, `Retry-After` backoff on HTTP 429, no auto-retry on permanent errors, preflight and write-time disk-full checks (`QueueHaltReason::DiskFull`), and restart recovery re-queuing interrupted `running`/`waiting` transfers without discarding `.part` progress. Files live under `$XDG_DATA_HOME/satra/downloads` (or a user-configured `custom_root`) while the store saves only relative paths, sanitized names with Windows reserved-name guards, length bounds, Satra 2's 8-character MD5 item tag, and companion artwork, subtitle sidecars (`.vtt`/`.srt`/`.ass`), and `chapters.json`.
 
-**Offline progress as an operation log.** Each change is `(item, profile, scope, revision,
-occurred_at)`. Sync pushes before it pulls, compares `occurred_at` with the server's last-viewed
-time before replaying, uses the per-backend replay adapters (Plex needs an explicit mark watched;
-MediaBrowser needs start then stop), and passes `occurred_at` to trackers.
+**Ownership, deduplication, and offline bridge (`satra-app`).** Multiple profiles share downloads through `DownloadOwner` links keyed by `global_key` (unlinking deletes files on disk only when no owners remain). Canonical matching over `TitleKey` + `EpisodeRef` deduplicates across sources and ranks copies to pick the best available source. Local completed copies are surfaced first everywhere (`"This device"`, `Home`, `Title`, binge queues, and `PlaybackSession::from_local_copy`). Satra 2 v25 bridge tables (`items`, owner links, sync rules, offline play history, and offline progress ops) are preserved directly ([Bridge format](satra2-bridge-format.md)).
 
-**Sync rules** keep their semantics (N unwatched episodes or all, specials, collection and
-playlist mirroring, 30-minute cooldown on Wi-Fi and 3 hours on cellular) and move from `main.dart`
-into a core service.
+**Offline progress log and sync rules.** Offline playback and manual watch toggles append `(item, profile, scope, revision, occurred_at)` entries to the offline progress op log. `App::sync_now` pushes local operations before pulling server state (comparing `occurred_at` against server `last_played`, replaying via Plex or MediaBrowser session APIs) and evaluates enabled sync rules (`Keep N unwatched` or `All`, with or without specials) to enqueue missing episodes and clean up watched ones when enabled.
 
 ## 2.10 Social and remote
 
