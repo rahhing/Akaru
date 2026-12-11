@@ -154,9 +154,9 @@ impl ProfileSettings {
 
         for language in [&player.subtitle_language, &player.audio_language] {
             if language.len() > 80
-                || !language.bytes().all(|byte| {
-                    byte.is_ascii_alphabetic() || matches!(byte, b'-' | b',' | b' ')
-                })
+                || !language
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphabetic() || matches!(byte, b'-' | b',' | b' '))
             {
                 return Err(SettingsError::TrackLanguage(language.clone()));
             }

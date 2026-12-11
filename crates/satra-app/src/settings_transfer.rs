@@ -1,7 +1,4 @@
-use crate::{
-    App, ProfileError, ProfileId, ProfilePreferenceError, ProfileSettings,
-    settings,
-};
+use crate::{App, ProfileError, ProfileId, ProfilePreferenceError, ProfileSettings, settings};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsTransferError {

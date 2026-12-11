@@ -1,7 +1,7 @@
 mod anilist_login;
+mod appearance;
 mod artwork;
 mod artwork_store;
-mod appearance;
 mod bench;
 mod browser;
 mod cards;

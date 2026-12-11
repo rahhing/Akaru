@@ -1,5 +1,6 @@
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
+use satra_app::settings::{NavigationPosition, Rgb};
 use slint::{
     Color, ComponentHandle, Image, Model, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer,
     VecModel,
@@ -11,9 +12,9 @@ use crate::{
     Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
     ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
     HoverCard, MenuRow, MusicCardData, MusicData, MusicMode, OnboardingData, Options, PageKind,
-    Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SignInData, SignInStep,
-    SyncRuleRow, TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
-    navigation::Page,
+    Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SettingRow, SettingsData,
+    SettingsPanel, SignInData, SignInStep, SyncRuleRow, TitleData, TitleHeader, TrackerCard,
+    TrackerMark, VideoData, VideoMenuKind, navigation::Page,
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
@@ -392,6 +393,7 @@ fn review_screens() {
     review_downloads(&shots);
     review_extensions(&shots);
     review_music(&shots);
+    review_settings(&shots);
 }
 
 fn review_extensions(shots: &Shots) {
@@ -1127,4 +1129,97 @@ fn review_music(shots: &Shots) {
     data.set_queue_open(false);
     data.set_expanded(false);
     data.set_visible(false);
+}
+
+fn review_settings(shots: &Shots) {
+    let ui = &shots.ui;
+    let data = ui.global::<SettingsData>();
+    let mut settings = satra_app::ProfileSettings::default();
+    let bindings: Vec<_> = crate::shortcuts::bindings().collect();
+    let show = |panel: SettingsPanel, rows: Vec<SettingRow>| {
+        let (heading, description) = crate::pages::settings::heading(panel);
+
+        data.set_panel(panel);
+        data.set_heading(heading.into());
+        data.set_description(description.into());
+        data.set_rows(ModelRc::new(VecModel::from(rows)));
+    };
+    let restyle = |settings: &satra_app::ProfileSettings| {
+        crate::appearance::apply(ui, settings, &[]);
+        crate::appearance::choices(ui, settings, &[]);
+    };
+
+    ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
+    ui.set_menu_current(-1);
+    ui.set_page(PageKind::Settings);
+    restyle(&settings);
+    show(SettingsPanel::Appearance, Vec::new());
+    shots.take("43-settings-appearance.png");
+
+    for (position, name) in [
+        (NavigationPosition::Right, "right"),
+        (NavigationPosition::Top, "top"),
+        (NavigationPosition::Bottom, "bottom"),
+    ] {
+        settings.appearance.navigation_position = position;
+        restyle(&settings);
+        shots.take(&format!("43-settings-appearance-bar-{name}.png"));
+    }
+
+    for (theme, accent) in [("paper", None), ("ember", Some((0x39, 0xa7, 0x74)))] {
+        crate::appearance::choose_theme(&mut settings, theme, &[]);
+        settings.appearance.accent = accent.map(|(red, green, blue)| Rgb(red, green, blue));
+        restyle(&settings);
+        shots.take(&format!("44-settings-theme-{theme}.png"));
+    }
+
+    show(
+        SettingsPanel::App,
+        crate::pages::settings::app_rows(&settings),
+    );
+    shots.take("45-settings-app.png");
+
+    settings = satra_app::ProfileSettings::default();
+    restyle(&settings);
+    show(
+        SettingsPanel::Shortcuts,
+        crate::pages::settings::shortcut_rows(&bindings, &settings),
+    );
+    data.set_recording("shortcut:player.ToggleMute".into());
+    shots.take("46-settings-shortcuts.png");
+
+    data.set_recording("".into());
+    show(
+        SettingsPanel::Player,
+        crate::pages::settings::player_rows(&Default::default(), false),
+    );
+    shots.take("47-settings-player.png");
+
+    show(
+        SettingsPanel::Downloads,
+        crate::pages::settings::download_rows(&Default::default()),
+    );
+    shots.take("48-settings-downloads.png");
+
+    show(SettingsPanel::About, crate::pages::settings::about_rows());
+    shots.take("49-settings-about.png");
+
+    ui.set_rail_current(crate::navigation::RAIL_SCHEDULE);
+    ui.set_page(PageKind::Schedule);
+
+    for (position, name) in [
+        (NavigationPosition::Right, "right"),
+        (NavigationPosition::Top, "top"),
+        (NavigationPosition::Bottom, "bottom"),
+    ] {
+        settings.appearance.navigation_position = position;
+        restyle(&settings);
+        shots.take(&format!("49-schedule-bar-{name}.png"));
+    }
+
+    crate::appearance::choose_theme(&mut settings, "paper", &[]);
+    restyle(&settings);
+    shots.take("49-schedule-bar-bottom-paper.png");
+
+    restyle(&satra_app::ProfileSettings::default());
 }

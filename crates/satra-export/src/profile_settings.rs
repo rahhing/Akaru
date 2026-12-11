@@ -15,7 +15,7 @@ pub enum SettingsTransferError {
     Version(u16),
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SettingsDocument<T> {
     format: String,
@@ -23,7 +23,9 @@ struct SettingsDocument<T> {
     settings: T,
 }
 
-pub fn export_profile_settings<T: Serialize>(settings: &T) -> Result<Vec<u8>, SettingsTransferError> {
+pub fn export_profile_settings<T: Serialize>(
+    settings: &T,
+) -> Result<Vec<u8>, SettingsTransferError> {
     let document = SettingsDocument {
         format: FORMAT.into(),
         format_version: VERSION,
@@ -33,7 +35,9 @@ pub fn export_profile_settings<T: Serialize>(settings: &T) -> Result<Vec<u8>, Se
     serde_json::to_vec_pretty(&document).map_err(SettingsTransferError::Encode)
 }
 
-pub fn import_profile_settings<T: DeserializeOwned>(input: &[u8]) -> Result<T, SettingsTransferError> {
+pub fn import_profile_settings<T: DeserializeOwned>(
+    input: &[u8],
+) -> Result<T, SettingsTransferError> {
     let document: SettingsDocument<serde_json::Value> =
         serde_json::from_slice(input).map_err(SettingsTransferError::Decode)?;
 

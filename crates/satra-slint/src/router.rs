@@ -11,7 +11,7 @@ use satra_focus::Focus;
 use slint::{ComponentHandle, Image};
 
 use crate::{
-    AppWindow, FieldFocus, FocusState, HomeData, HoverCard,
+    AppWindow, FieldFocus, FocusState, HomeData, HoverCard, SettingsPanel,
     artwork::Kind,
     focus::{self, Chrome},
     frost,
@@ -32,12 +32,14 @@ use crate::{
         player::{PlayerController, PlayerHost, Surface},
         profiles::ProfilePickerController,
         schedule::ScheduleController,
+        settings::{SettingsController, SettingsHub},
         sign_in::SignInController,
         title::{TitleController, capitalized},
     },
     playback::{self, PlayError, Prepared},
     profiles::Profiles,
     shell::Shell,
+    shortcuts::GlobalAction,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +65,7 @@ pub struct Router {
     profiles: Rc<Profiles>,
     extensions_badge: ExtensionsBadge,
     music: Rc<MusicPlayback>,
+    settings: Rc<SettingsHub>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -109,6 +112,7 @@ impl Router {
             profiles: Profiles::connect(&ctx, ui),
             extensions_badge: ExtensionsBadge::default(),
             music: MusicPlayback::new(&ctx, ui),
+            settings: SettingsHub::new(&ctx, ui),
         });
 
         let weak = Rc::downgrade(&router);
@@ -490,6 +494,19 @@ impl Router {
             (Page::MusicDetail { key, kind }, _) => {
                 MusicController::open(&self.ctx, ui, &self.music, Some((key.clone(), *kind)))
             }
+            (Page::Settings(tab), _) => {
+                let panel =
+                    crate::pages::settings::panel(*tab).ok_or(PageError::NoTitle.to_string())?;
+
+                self.settings.show(ui, panel);
+
+                match panel {
+                    SettingsPanel::Accounts => AccountsController::open(&self.ctx, ui)
+                        .map_err(|error| error.to_string())?,
+                    SettingsPanel::Servers => SignInController::open(&self.ctx, ui),
+                    _ => SettingsController::open(ui, &self.settings),
+                }
+            }
             _ => return Err(PageError::NoTitle.to_string()),
         };
 
@@ -522,6 +539,8 @@ impl Router {
             self.ctx.toast("Could not pause music playback");
             return false;
         }
+
+        self.settings.sync(&ui);
 
         let previous = self.active.borrow_mut().take();
 
@@ -585,12 +604,19 @@ impl Router {
             return handled;
         }
 
-        if pressed.is_history_back() && !ui.global::<FieldFocus>().get_editing() {
-            return self.back();
+        if let Some(controller) = self.active.borrow().clone()
+            && matches!(self.current(), Page::Settings(_))
+            && let Some(handled) = controller.key(&ui, pressed)
+        {
+            return handled;
         }
 
-        if pressed.is_history_forward() && !ui.global::<FieldFocus>().get_editing() {
-            return self.forward();
+        let editing = ui.global::<FieldFocus>().get_editing();
+
+        match self.settings.global(pressed) {
+            Some(GlobalAction::HistoryBack) if !editing => return self.back(),
+            Some(GlobalAction::HistoryForward) if !editing => return self.forward(),
+            _ => {}
         }
 
         if self.on_discover.get() {

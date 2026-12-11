@@ -420,8 +420,12 @@ impl HomeController {
 
     fn add_source(self: &Rc<Self>, kind: i32) {
         match kind {
-            ADD_SERVER => self.ctx.open(Page::Settings(satra_app::SettingsTab::MediaServers)),
-            CONNECT_ANILIST => self.ctx.open(Page::Settings(satra_app::SettingsTab::ProfilesAndAccounts)),
+            ADD_SERVER => self
+                .ctx
+                .open(Page::Settings(satra_app::SettingsTab::MediaServers)),
+            CONNECT_ANILIST => self
+                .ctx
+                .open(Page::Settings(satra_app::SettingsTab::ProfilesAndAccounts)),
             ADD_FOLDER => self.add_folder(),
             _ => {}
         }

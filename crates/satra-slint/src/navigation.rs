@@ -53,7 +53,6 @@ pub enum Page {
         kind: MusicKind,
     },
     Settings(SettingsTab),
-    SettingsServerSignIn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,8 +233,8 @@ impl Page {
             Self::Schedule => PageKind::Schedule,
             Self::Extensions(_) => PageKind::Extensions,
             Self::Music | Self::MusicDetail { .. } => PageKind::Music,
+            Self::Settings(SettingsTab::MediaServers) => PageKind::SettingsServerSignIn,
             Self::Settings(_) => PageKind::Settings,
-            Self::SettingsServerSignIn => PageKind::SettingsServerSignIn,
         }
     }
 
@@ -244,7 +243,7 @@ impl Page {
             Self::Home => RAIL_HOME,
             Self::Libraries | Self::Library { .. } | Self::FirstLibrary(_) => RAIL_LIBRARIES,
             Self::Discover => RAIL_DISCOVER,
-            Self::SignIn | Self::Accounts | Self::Settings(_) | Self::SettingsServerSignIn => RAIL_SETTINGS,
+            Self::SignIn | Self::Accounts | Self::Settings(_) => RAIL_SETTINGS,
             Self::MyLists(_) => RAIL_LISTS,
             Self::Downloads(_) => RAIL_DOWNLOADS,
             Self::MatchInbox(_) => RAIL_MATCH_INBOX,
@@ -409,7 +408,10 @@ mod tests {
         assert_eq!(Page::from_rail(RAIL_HOME), Ok(Page::Home));
         assert_eq!(Page::from_rail(RAIL_LIBRARIES), Ok(Page::Libraries));
         assert_eq!(Page::from_rail(RAIL_DISCOVER), Ok(Page::Discover));
-        assert_eq!(Page::from_rail(RAIL_SETTINGS), Ok(Page::Accounts));
+        assert_eq!(
+            Page::from_rail(RAIL_SETTINGS),
+            Ok(Page::Settings(SettingsTab::App))
+        );
         assert_eq!(
             Page::from_rail(RAIL_LISTS),
             Ok(Page::MyLists(Default::default()))

@@ -421,9 +421,16 @@ impl AppScope {
     }
 
     pub async fn set_settings(&self, settings: ProfileSettings) -> Result<(), ProfileError> {
-        let profile = self.current_profile().ok_or(ProfileError::NoActiveProfile)?.profile().id.clone();
+        let profile = self
+            .current_profile()
+            .ok_or(ProfileError::NoActiveProfile)?
+            .profile()
+            .id
+            .clone();
 
-        self.update_settings(profile, |_| settings).await.map(|_| ())
+        self.update_settings(profile, |_| settings)
+            .await
+            .map(|_| ())
     }
 
     pub async fn update_settings(
@@ -439,6 +446,7 @@ impl AppScope {
         self.run(async move {
             let _operation = state.operations.lock().await;
             let profile = session.profile().id.clone();
+
             if profile != expected {
                 return Err(ProfileError::InactiveProfile(expected));
             }

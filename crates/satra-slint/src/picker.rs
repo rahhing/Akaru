@@ -32,6 +32,27 @@ pub async fn folder() -> Result<Option<PathBuf>, PickerError> {
         .map(|folder| folder.path().to_owned()))
 }
 
+#[cfg(not(target_os = "linux"))]
+pub async fn settings_file() -> Result<Option<PathBuf>, PickerError> {
+    Ok(rfd::AsyncFileDialog::new()
+        .set_title("Import settings")
+        .add_filter("Satra settings", &["json"])
+        .pick_file()
+        .await
+        .map(|file| file.path().to_owned()))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub async fn settings_destination(name: &str) -> Result<Option<PathBuf>, PickerError> {
+    Ok(rfd::AsyncFileDialog::new()
+        .set_title("Export settings")
+        .add_filter("Satra settings", &["json"])
+        .set_file_name(name)
+        .save_file()
+        .await
+        .map(|file| file.path().to_owned()))
+}
+
 #[cfg(target_os = "linux")]
 pub async fn picture() -> Result<Option<PathBuf>, PickerError> {
     let images = FileFilter::new("Images")
@@ -58,6 +79,34 @@ pub async fn folder() -> Result<Option<PathBuf>, PickerError> {
         .modal(true)
         .multiple(false)
         .directory(true)
+        .send()
+        .await?;
+
+    first_path(request.response())
+}
+
+#[cfg(target_os = "linux")]
+pub async fn settings_file() -> Result<Option<PathBuf>, PickerError> {
+    let request = SelectedFiles::open_file()
+        .title("Import settings")
+        .accept_label("Import")
+        .modal(true)
+        .multiple(false)
+        .filter(FileFilter::new("Satra settings").mimetype("application/json"))
+        .send()
+        .await?;
+
+    first_path(request.response())
+}
+
+#[cfg(target_os = "linux")]
+pub async fn settings_destination(name: &str) -> Result<Option<PathBuf>, PickerError> {
+    let request = SelectedFiles::save_file()
+        .title("Export settings")
+        .accept_label("Export")
+        .modal(true)
+        .current_name(name)
+        .filter(FileFilter::new("Satra settings").mimetype("application/json"))
         .send()
         .await?;
 

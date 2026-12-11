@@ -151,8 +151,12 @@ impl App {
             settings.player.binge = Some(preferences.binge());
             settings.player.force_opengl = Some(preferences.force_opengl);
             settings
-        }).await.map_err(|error| match error {
-            ProfileError::InactiveProfile(profile) => ProfilePreferenceError::ProfileChanged(profile),
+        })
+        .await
+        .map_err(|error| match error {
+            ProfileError::InactiveProfile(profile) => {
+                ProfilePreferenceError::ProfileChanged(profile)
+            }
             other => other.into(),
         })?;
 

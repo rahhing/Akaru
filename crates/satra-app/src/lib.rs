@@ -18,10 +18,10 @@ mod playback_tracking;
 mod playlists;
 mod routes;
 mod server_catalog;
+mod settings_transfer;
 mod shader_preferences;
 mod startup;
 mod today;
-mod settings_transfer;
 mod tracking;
 mod views;
 
@@ -105,8 +105,8 @@ pub use server_catalog::{
     ServerLibrary, ServerLibraryKind, ServerLibraryQuery, ServerLibrarySort, ServerSeason,
     ServerTitleView,
 };
-pub use startup::{StartupError, StartupOptions};
 pub use settings_transfer::SettingsTransferError;
+pub use startup::{StartupError, StartupOptions};
 pub use today::{PlaybackPreferences, ProfilePreferenceError, TodayItem, TodayLayout, TodayRow};
 pub use tracking::{
     DeviceAuthorization, DevicePoll, MalAuthorization, MalListEntry, MalListPatch, MalListStatus,

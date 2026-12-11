@@ -36,7 +36,7 @@ export component SettingsSidebar inherits Rectangle {
     background: Theme.background;
 
     ScrollView {
-        viewport-width: self.width;
+        content-width: self.width;
 
         VerticalLayout {
             padding: 18px;
@@ -214,7 +214,7 @@ component PreviewOption inherits Rectangle {
     border-radius: 12px;
     background: root.selected ? Theme.brand-500.with-alpha(0.11) : Theme.paper;
     border-width: root.selected || key.has-focus ? 2px : 1px;
-    border-color: root.selected || key.has-focus ? Theme.brand-text : pointer.has-hover ? Theme.gray-500 : Theme.border;
+    border-color: root.selected || key.has-focus ? Theme.brand-text : touch.has-hover ? Theme.gray-500 : Theme.border;
 
     Miniature {
         x: 7px;
@@ -259,7 +259,7 @@ component PreviewOption inherits Rectangle {
         }
     }
 
-    pointer := TouchArea {
+    touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
@@ -359,7 +359,7 @@ component AppearancePanel inherits VerticalLayout {
         spacing: 10px;
         alignment: start;
 
-        accent := TextField {
+        accent-field := TextField {
             width: 140px;
             placeholder: "#6152df";
             text <=> SettingsData.accent-input;
@@ -370,7 +370,7 @@ component AppearancePanel inherits VerticalLayout {
             text: "Apply accent";
             size: Tokens.button-lg;
             intent: ButtonIntent.gray-outline;
-            clicked => { SettingsData.select-accent(accent.text); }
+            clicked => { SettingsData.select-accent(accent-field.text); }
         }
 
         Button {
@@ -388,7 +388,7 @@ component AppearancePanel inherits VerticalLayout {
         spacing: 10px;
         alignment: start;
 
-        background := TextField {
+        background-field := TextField {
             width: 140px;
             placeholder: "#070707";
             text <=> SettingsData.background-input;
@@ -399,13 +399,13 @@ component AppearancePanel inherits VerticalLayout {
             text: "Apply background";
             size: Tokens.button-lg;
             intent: ButtonIntent.gray-outline;
-            clicked => { SettingsData.select-background(background.text); }
+            clicked => { SettingsData.select-background(background-field.text); }
         }
     }
 }
 
 component PreferenceRow inherits Rectangle {
-    in property <SettingRow> row;
+    in property <SettingRow> setting;
 
     min-height: 60px;
     border-radius: 10px;
@@ -423,14 +423,14 @@ component PreferenceRow inherits Rectangle {
             horizontal-stretch: 1;
 
             Text {
-                text: root.row.label;
+                text: root.setting.label;
                 color: Theme.ink;
                 font-size: 14px;
                 font-weight: Tokens.weight-medium;
             }
 
-            if root.row.detail != "": SettingsDescription {
-                text: root.row.detail;
+            if root.setting.detail != "": SettingsDescription {
+                text: root.setting.detail;
                 font-size: 12px;
             }
         }
@@ -438,41 +438,41 @@ component PreferenceRow inherits Rectangle {
         VerticalLayout {
             alignment: center;
 
-            if root.row.kind == 0: Button {
-                text: root.row.checked ? "On" : "Off";
-                intent: root.row.checked ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-                clicked => { SettingsData.change(root.row.id, root.row.checked ? "false" : "true"); }
+            if root.setting.kind == 0: Button {
+                text: root.setting.checked ? "On" : "Off";
+                intent: root.setting.checked ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
+                clicked => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
             }
 
-            if root.row.kind == 1: ComboBox {
+            if root.setting.kind == 1: ComboBox {
                 width: 172px;
-                model: root.row.options;
-                current-value: root.row.value;
-                selected(value) => { SettingsData.change(root.row.id, value); }
+                model: root.setting.options;
+                current-value: root.setting.value;
+                selected(value) => { SettingsData.change(root.setting.id, value); }
             }
 
-            if root.row.kind == 2: HorizontalLayout {
+            if root.setting.kind == 2: HorizontalLayout {
                 spacing: 8px;
 
                 entry := TextField {
                     width: 114px;
-                    text: root.row.value;
-                    accepted => { SettingsData.change(root.row.id, self.text); }
+                    text: root.setting.value;
+                    accepted => { SettingsData.change(root.setting.id, self.text); }
                 }
 
                 Button {
                     text: "Apply";
                     size: Tokens.button-lg;
                     intent: ButtonIntent.gray-outline;
-                    clicked => { SettingsData.change(root.row.id, entry.text); }
+                    clicked => { SettingsData.change(root.setting.id, entry.text); }
                 }
             }
 
-            if root.row.kind == 3: Button {
-                text: SettingsData.recording == root.row.id ? "Press a key…" : root.row.action;
+            if root.setting.kind == 3: Button {
+                text: SettingsData.recording == root.setting.id ? "Press a key…" : root.setting.action;
                 intent: ButtonIntent.gray-outline;
                 enabled: !SettingsData.working;
-                clicked => { SettingsData.action(root.row.id); }
+                clicked => { SettingsData.action(root.setting.id); }
             }
         }
     }
@@ -485,7 +485,7 @@ export component SettingsContent inherits Rectangle {
     property <SettingsPanel> panel: SettingsData.panel;
 
     if root.panel == SettingsPanel.appearance: ScrollView {
-        viewport-width: self.width;
+        content-width: self.width;
 
         VerticalLayout {
             padding: 25px;
@@ -506,7 +506,7 @@ export component SettingsContent inherits Rectangle {
     }
 
     if root.panel != SettingsPanel.appearance: ScrollView {
-        viewport-width: self.width;
+        content-width: self.width;
 
         VerticalLayout {
             padding: 25px;
@@ -533,7 +533,7 @@ export component SettingsContent inherits Rectangle {
                     text: row.section;
                 }
 
-                PreferenceRow { row: row; }
+                PreferenceRow { setting: row; }
             }
         }
     }
@@ -545,7 +545,7 @@ export component SettingsLicense inherits Modal {
 
     ScrollView {
         height: min(430px, root.height - 200px);
-        viewport-width: self.width;
+        content-width: self.width;
 
         SettingsDescription { text: SettingsData.license; }
     }

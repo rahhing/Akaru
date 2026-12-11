@@ -641,7 +641,12 @@ impl PlayerController {
             seeks,
             selected: Cell::new(false),
             left: Cell::new(false),
-            keymap: PlayerKeymap::default(),
+            keymap: PlayerKeymap::with_bindings(crate::shortcuts::player_bindings(
+                &ctx.app
+                    .settings()
+                    .map(|settings| settings.shortcuts)
+                    .unwrap_or_default(),
+            )),
             chrome: RefCell::new(Chrome {
                 visible: true,
                 ..Chrome::default()

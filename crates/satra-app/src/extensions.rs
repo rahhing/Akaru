@@ -390,33 +390,40 @@ impl ExtensionsProfile {
 
     pub fn palettes(&self) -> Result<Vec<InstalledPalette>, ExtensionError> {
         let state = self.read()?;
-        let palettes = state.installed.values().filter(|installation| {
-            installation.enabled && !installation.broken && installation.entry.kind == "palette"
-        }).filter_map(|installation| {
-            let entry = &installation.entry;
-            let payload = self.read_payload(&entry.id).ok()?;
-
-            satra_market::verify_payload(payload.source.as_bytes(), &payload.sha256).ok()?;
-
-            let document: PaletteDocument = serde_json::from_str(&payload.source).ok()?;
-            let background = palette_rgb(&document.background)?;
-            let accent = palette_rgb(&document.accent)?;
-            let crate::settings::Rgb(red, green, blue) = background;
-            let brightness = u32::from(red) * 2126 + u32::from(green) * 7152 + u32::from(blue) * 722;
-            let scheme = document.scheme.unwrap_or(if brightness > 1_500_000 {
-                crate::settings::ThemeScheme::Light
-            } else {
-                crate::settings::ThemeScheme::Dark
-            });
-
-            Some(InstalledPalette {
-                id: entry.id.clone(),
-                name: entry.name.clone(),
-                background,
-                accent,
-                scheme,
+        let palettes = state
+            .installed
+            .values()
+            .filter(|installation| {
+                installation.enabled && !installation.broken && installation.entry.kind == "palette"
             })
-        }).collect();
+            .filter_map(|installation| {
+                let entry = &installation.entry;
+                let payload = self.read_payload(&entry.id).ok()?;
+
+                satra_market::verify_payload(payload.source.as_bytes(), &payload.sha256).ok()?;
+
+                let document: PaletteDocument = serde_json::from_str(&payload.source).ok()?;
+                let background = palette_rgb(&document.background)?;
+                let accent = palette_rgb(&document.accent)?;
+                let crate::settings::Rgb(red, green, blue) = background;
+
+                let brightness =
+                    u32::from(red) * 2126 + u32::from(green) * 7152 + u32::from(blue) * 722;
+                let scheme = document.scheme.unwrap_or(if brightness > 1_500_000 {
+                    crate::settings::ThemeScheme::Light
+                } else {
+                    crate::settings::ThemeScheme::Dark
+                });
+
+                Some(InstalledPalette {
+                    id: entry.id.clone(),
+                    name: entry.name.clone(),
+                    background,
+                    accent,
+                    scheme,
+                })
+            })
+            .collect();
 
         self.ensure_active()?;
 

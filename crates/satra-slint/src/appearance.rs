@@ -5,7 +5,9 @@ use satra_app::{
     extensions::InstalledPalette,
     settings::{MotionPreference, NavigationPosition, Rgb, ThemePreset, ThemeScheme},
 };
-use satra_theme::{PRESETS, Rgb as ColorValue, Rgba, Scheme, Shade, Theme as Palette, ThemeInput, preset};
+use satra_theme::{
+    PRESETS, Rgb as ColorValue, Rgba, Scheme, Shade, Theme as Palette, ThemeInput, preset,
+};
 use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
 
 use crate::{
@@ -70,7 +72,9 @@ fn edge(position: NavigationPosition) -> NavigationEdge {
 pub fn input(settings: &ProfileSettings, extensions: &[InstalledPalette]) -> ThemeInput {
     let theme = &settings.interface.theme;
     let appearance = &settings.appearance;
-    let installed = extensions.iter().find(|theme| Some(&theme.id) == appearance.extension_theme.as_ref());
+    let installed = extensions
+        .iter()
+        .find(|theme| Some(&theme.id) == appearance.extension_theme.as_ref());
     let mut input = if let Some(installed) = installed {
         extension_input(installed)
     } else if theme.preset == ThemePreset::Custom {
@@ -130,9 +134,17 @@ fn extension_input(extension: &InstalledPalette) -> ThemeInput {
     }
 }
 
-pub fn choose_theme(settings: &mut ProfileSettings, id: &str, extensions: &[InstalledPalette]) -> bool {
+pub fn choose_theme(
+    settings: &mut ProfileSettings,
+    id: &str,
+    extensions: &[InstalledPalette],
+) -> bool {
     if let Some(preset) = preset(id) {
-        set_input(settings, preset.input, serde_json::from_value(serde_json::Value::String(preset.id.into())).unwrap_or_default());
+        set_input(
+            settings,
+            preset.input,
+            serde_json::from_value(serde_json::Value::String(preset.id.into())).unwrap_or_default(),
+        );
         settings.appearance.extension_theme = None;
     } else if let Some(extension) = extensions.iter().find(|extension| extension.id == id) {
         set_input(settings, extension_input(extension), ThemePreset::Custom);
@@ -144,13 +156,22 @@ pub fn choose_theme(settings: &mut ProfileSettings, id: &str, extensions: &[Inst
     true
 }
 
-pub fn choose_background(settings: &mut ProfileSettings, background: Rgb, extensions: &[InstalledPalette]) {
+pub fn choose_background(
+    settings: &mut ProfileSettings,
+    background: Rgb,
+    extensions: &[InstalledPalette],
+) {
     let mut current = input(settings, extensions);
     let Rgb(red, green, blue) = background;
+
     let brightness = u32::from(red) * 2126 + u32::from(green) * 7152 + u32::from(blue) * 722;
 
     current.background = rgb(background);
-    current.scheme = if brightness > 1_500_000 { Scheme::Light } else { Scheme::Dark };
+    current.scheme = if brightness > 1_500_000 {
+        Scheme::Light
+    } else {
+        Scheme::Dark
+    };
     set_input(settings, current, ThemePreset::Custom);
     settings.appearance.extension_theme = None;
 }
@@ -173,7 +194,12 @@ fn color(rgb: ColorValue) -> Color {
 }
 
 fn rgba(value: Rgba) -> Color {
-    Color::from_argb_u8((value.alpha * 255.0).round() as u8, value.rgb.r, value.rgb.g, value.rgb.b)
+    Color::from_argb_u8(
+        (value.alpha * 255.0).round() as u8,
+        value.rgb.r,
+        value.rgb.g,
+        value.rgb.b,
+    )
 }
 
 pub fn apply_palette(ui: &AppWindow, palette: &Palette) {
@@ -195,15 +221,34 @@ pub fn apply_palette(ui: &AppWindow, palette: &Palette) {
     theme.set_subtle(rgba(palette.subtle));
     theme.set_subtle_highlight(rgba(palette.subtle_highlight));
 
-    let shades = Shade::ALL.into_iter().zip([
-        Theme::set_gray_50, Theme::set_gray_100, Theme::set_gray_200, Theme::set_gray_300,
-        Theme::set_gray_400, Theme::set_gray_500, Theme::set_gray_600, Theme::set_gray_700,
-        Theme::set_gray_800, Theme::set_gray_900, Theme::set_gray_950,
-    ]).zip([
-        Theme::set_brand_50, Theme::set_brand_100, Theme::set_brand_200, Theme::set_brand_300,
-        Theme::set_brand_400, Theme::set_brand_500, Theme::set_brand_600, Theme::set_brand_700,
-        Theme::set_brand_800, Theme::set_brand_900, Theme::set_brand_950,
-    ]);
+    let shades = Shade::ALL
+        .into_iter()
+        .zip([
+            Theme::set_gray_50,
+            Theme::set_gray_100,
+            Theme::set_gray_200,
+            Theme::set_gray_300,
+            Theme::set_gray_400,
+            Theme::set_gray_500,
+            Theme::set_gray_600,
+            Theme::set_gray_700,
+            Theme::set_gray_800,
+            Theme::set_gray_900,
+            Theme::set_gray_950,
+        ])
+        .zip([
+            Theme::set_brand_50,
+            Theme::set_brand_100,
+            Theme::set_brand_200,
+            Theme::set_brand_300,
+            Theme::set_brand_400,
+            Theme::set_brand_500,
+            Theme::set_brand_600,
+            Theme::set_brand_700,
+            Theme::set_brand_800,
+            Theme::set_brand_900,
+            Theme::set_brand_950,
+        ]);
 
     for ((shade, gray), brand) in shades {
         gray(&theme, color(palette.gray.get(shade)));
@@ -225,18 +270,30 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     layout.set_reduced_motion(interface.accessibility.motion == MotionPreference::Reduce);
     data.set_preview(preview(&palette));
     data.set_hide_genre(interface.tweaks.remove_genre_selector);
-    data.set_hero_rotation(interface.accessibility.hero_rotation && !interface.tweaks.disable_carousel_auto_scroll);
+    data.set_hero_rotation(
+        interface.accessibility.hero_rotation && !interface.tweaks.disable_carousel_auto_scroll,
+    );
     data.set_hide_score(interface.content.hide_audience_score);
     data.set_disable_card_trailers(interface.content.disable_card_trailers);
     data.set_hide_episode_summary(interface.tweaks.hide_episode_summary);
     data.set_hide_episode_file(interface.tweaks.hide_episode_file_name);
-    data.set_hide_spoiler_titles(interface.content.hide_spoilers && interface.content.hide_spoiler_titles);
-    data.set_hide_spoiler_thumbnails(interface.content.hide_spoilers && interface.content.hide_spoiler_thumbnails);
-    data.set_hide_spoiler_descriptions(interface.content.hide_spoilers && interface.content.hide_spoiler_descriptions);
+    data.set_hide_spoiler_titles(
+        interface.content.hide_spoilers && interface.content.hide_spoiler_titles,
+    );
+    data.set_hide_spoiler_thumbnails(
+        interface.content.hide_spoilers && interface.content.hide_spoiler_thumbnails,
+    );
+    data.set_hide_spoiler_descriptions(
+        interface.content.hide_spoilers && interface.content.hide_spoiler_descriptions,
+    );
     data.set_glassy_cards(interface.tweaks.glassy_cards);
 
     let banners = &interface.banners;
-    let image = |path: Option<&Path>| path.and_then(|path| Image::load_from_path(path).ok()).unwrap_or_default();
+    let image = |path: Option<&Path>| {
+        path.and_then(|path| Image::load_from_path(path).ok())
+            .unwrap_or_default()
+    };
+
     let background = image(banners.background_image.as_deref());
     let banner = image(banners.banner_image.as_deref());
 
@@ -260,7 +317,9 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
         satra_app::settings::TitleBanner::Blur => 5,
         satra_app::settings::TitleBanner::Hide => 6,
     });
-    data.set_smaller_title_banner(banners.title_size == satra_app::settings::TitleBannerSize::Smaller);
+    data.set_smaller_title_banner(
+        banners.title_size == satra_app::settings::TitleBannerSize::Smaller,
+    );
 }
 
 fn preview(palette: &Palette) -> AppearancePreview {
@@ -277,6 +336,7 @@ pub fn choices(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Install
     let current = input(settings, extensions);
     let appearance = &settings.appearance;
     let theme = &settings.interface.theme;
+
     let selected = appearance.extension_theme.as_deref().unwrap_or_else(|| {
         if theme.scheme == ThemeScheme::Light && theme.preset == ThemePreset::Default {
             "paper"
@@ -296,26 +356,56 @@ pub fn choices(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Install
             selected: selected == id,
         }
     };
-    let themes: Vec<_> = FEATURED.into_iter().filter_map(preset)
-        .chain(PRESETS.iter().filter(|preset| !FEATURED.contains(&preset.id)))
-        .map(|preset| display(preset.id, if preset.id == "default" { "Satra Dark" } else { preset.name }, preset.input))
-        .chain(extensions.iter().map(|palette| display(&palette.id, &palette.name, extension_input(palette))))
-        .chain((theme.preset == ThemePreset::Custom && !extensions.iter().any(|extension| extension.id == selected))
-            .then(|| display(selected, "Custom", current)))
-        .collect();
-    let groups: Vec<_> = themes.chunks(4).map(|options| ThemeGroup {
-        options: ModelRc::new(VecModel::from(options.to_vec())),
-    }).collect();
-    let accents: Vec<_> = ACCENTS.into_iter().map(|(name, hex)| {
-        let value = ColorValue::hex(hex);
 
-        AccentOption {
-            name: name.into(),
-            hex: value.to_string().into(),
-            color: color(value),
-            selected: value == current.accent,
-        }
-    }).collect();
+    let themes: Vec<_> = FEATURED
+        .into_iter()
+        .filter_map(preset)
+        .chain(
+            PRESETS
+                .iter()
+                .filter(|preset| !FEATURED.contains(&preset.id)),
+        )
+        .map(|preset| {
+            display(
+                preset.id,
+                if preset.id == "default" {
+                    "Satra Dark"
+                } else {
+                    preset.name
+                },
+                preset.input,
+            )
+        })
+        .chain(
+            extensions
+                .iter()
+                .map(|palette| display(&palette.id, &palette.name, extension_input(palette))),
+        )
+        .chain(
+            (theme.preset == ThemePreset::Custom
+                && !extensions.iter().any(|extension| extension.id == selected))
+            .then(|| display(selected, "Custom", current)),
+        )
+        .collect();
+    let groups: Vec<_> = themes
+        .chunks(4)
+        .map(|options| ThemeGroup {
+            options: ModelRc::new(VecModel::from(options.to_vec())),
+        })
+        .collect();
+    let accents: Vec<_> = ACCENTS
+        .into_iter()
+        .map(|(name, hex)| {
+            let value = ColorValue::hex(hex);
+
+            AccentOption {
+                name: name.into(),
+                hex: value.to_string().into(),
+                color: color(value),
+                selected: value == current.accent,
+            }
+        })
+        .collect();
     let data = ui.global::<SettingsData>();
 
     data.set_themes(ModelRc::new(VecModel::from(groups)));

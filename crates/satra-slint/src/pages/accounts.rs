@@ -150,7 +150,9 @@ impl AccountsController {
 
         data.on_open_servers(move || {
             if let Some(controller) = weak.upgrade() {
-                controller.ctx.open(Page::Settings(satra_app::SettingsTab::MediaServers));
+                controller
+                    .ctx
+                    .open(Page::Settings(satra_app::SettingsTab::MediaServers));
             }
         });
 

@@ -92,14 +92,6 @@ impl Pressed {
             modifiers: self.modifiers,
         })
     }
-
-    pub fn is_history_back(&self) -> bool {
-        self.modifiers.alt && self.character() == Some(char::from(SlintKey::LeftArrow))
-    }
-
-    pub fn is_history_forward(&self) -> bool {
-        self.modifiers.alt && self.character() == Some(char::from(SlintKey::RightArrow))
-    }
 }
 
 pub fn named(name: &str) -> Option<String> {
@@ -160,18 +152,6 @@ mod tests {
             Some(PlayerKey::Character('d'))
         );
         assert_eq!(Pressed::plain("").chord(), None);
-    }
-
-    #[test]
-    fn alt_arrows_walk_history() {
-        let mut pressed = special(SlintKey::LeftArrow);
-
-        assert!(!pressed.is_history_back());
-
-        pressed.modifiers.alt = true;
-
-        assert!(pressed.is_history_back());
-        assert!(!pressed.is_history_forward());
     }
 
     #[test]

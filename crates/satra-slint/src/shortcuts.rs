@@ -5,9 +5,6 @@ use satra_player::keymap::{Key, KeyChord, Modifiers, PlayerAction, default_playe
 pub enum GlobalAction {
     HistoryBack,
     HistoryForward,
-    ZoomIn,
-    ZoomOut,
-    ZoomReset,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,7 +20,7 @@ pub struct Binding {
     pub default: KeyChord,
 }
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ShortcutError {
     #[error("Unknown shortcut {0}")]
     Unknown(String),
@@ -36,84 +33,93 @@ pub enum ShortcutError {
 pub fn bindings() -> impl Iterator<Item = Binding> {
     use GlobalAction::*;
 
-    let history = Modifiers { alt: true, ..Default::default() };
-    let zoom = if cfg!(target_os = "macos") {
-        Modifiers { meta: true, ..Default::default() }
-    } else {
-        Modifiers { control: true, ..Default::default() }
+    let history = Modifiers {
+        alt: true,
+        ..Default::default()
     };
     let globals = [
-        ("history-back", "History back", HistoryBack, Key::Left, history),
-        ("history-forward", "History forward", HistoryForward, Key::Right, history),
-        ("zoom-in", "Zoom in", ZoomIn, Key::Character('='), zoom),
-        ("zoom-out", "Zoom out", ZoomOut, Key::Character('-'), zoom),
-        ("zoom-reset", "Reset zoom", ZoomReset, Key::Character('0'), zoom),
-    ].into_iter().map(|(id, label, action, key, modifiers)| Binding {
+        ("history-back", "History back", HistoryBack, Key::Left),
+        (
+            "history-forward",
+            "History forward",
+            HistoryForward,
+            Key::Right,
+        ),
+    ]
+    .into_iter()
+    .map(move |(id, label, action, key)| Binding {
         id: id.into(),
         label: label.into(),
         action: Action::Global(action),
-        default: KeyChord { key, modifiers },
+        default: KeyChord {
+            key,
+            modifiers: history,
+        },
     });
-    let player = default_player_bindings().into_iter().map(|(default, action)| {
-        use PlayerAction::*;
+    let player = default_player_bindings()
+        .into_iter()
+        .map(|(default, action)| {
+            use PlayerAction::*;
 
-        let label = match action {
-            TogglePause if default.key == Key::Enter => "Play / pause (alternate)",
-            TogglePause => "Play / pause",
-            SeekBackwardShort => "Back 2 seconds",
-            SeekForwardShort => "Forward 2 seconds",
-            SeekBackwardLong => "Back 30 seconds",
-            SeekForwardLongOrSkip => "Forward 30 seconds or skip marker",
-            PreviousChapter => "Previous chapter",
-            NextChapter => "Next chapter",
-            VolumeUp => "Volume up",
-            VolumeDown => "Volume down",
-            VolumeBoostUp => "Volume boost up",
-            VolumeBoostDown => "Volume boost down",
-            ToggleMute => "Mute",
-            CycleSubtitle => "Cycle subtitle track",
-            CycleAudio => "Cycle audio track",
-            ToggleShader => "Toggle shader",
-            PreviousEpisode => "Previous episode",
-            NextEpisode => "Next episode",
-            ToggleFullscreen => "Full screen",
-            TogglePictureInPicture => "Picture in picture",
-            SpeedDown => "Decrease speed",
-            SpeedUp => "Increase speed",
-            Screenshot => "Screenshot",
-            CharacterStrip => "Character strip",
-            Statistics => "Statistics",
-            SeekStart => "Jump to start",
-            SeekEnd => "Jump to end",
-            SeekPercent(_) => "Jump to percentage",
-            FrameBackStep => "Previous frame",
-            FrameStep => "Next frame",
-            Escape => "Close player",
-        };
-        let id = match action {
-            TogglePause if default.key == Key::Enter => "player.TogglePause.Enter".into(),
-            SeekPercent(percent) => format!("player.SeekPercent.{percent}"),
-            action => format!("player.{action:?}"),
-        };
-        let label = match action {
-            SeekPercent(percent) => format!("Jump to {percent}%"),
-            _ => label.into(),
-        };
+            let label = match action {
+                TogglePause if default.key == Key::Enter => "Play / pause (alternate)",
+                TogglePause => "Play / pause",
+                SeekBackwardShort => "Back 2 seconds",
+                SeekForwardShort => "Forward 2 seconds",
+                SeekBackwardLong => "Back 30 seconds",
+                SeekForwardLongOrSkip => "Forward 30 seconds or skip marker",
+                PreviousChapter => "Previous chapter",
+                NextChapter => "Next chapter",
+                VolumeUp => "Volume up",
+                VolumeDown => "Volume down",
+                VolumeBoostUp => "Volume boost up",
+                VolumeBoostDown => "Volume boost down",
+                ToggleMute => "Mute",
+                CycleSubtitle => "Cycle subtitle track",
+                CycleAudio => "Cycle audio track",
+                ToggleShader => "Toggle shader",
+                PreviousEpisode => "Previous episode",
+                NextEpisode => "Next episode",
+                ToggleFullscreen => "Full screen",
+                TogglePictureInPicture => "Picture in picture",
+                SpeedDown => "Decrease speed",
+                SpeedUp => "Increase speed",
+                Screenshot => "Screenshot",
+                CharacterStrip => "Character strip",
+                Statistics => "Statistics",
+                SeekStart => "Jump to start",
+                SeekEnd => "Jump to end",
+                SeekPercent(_) => "Jump to percentage",
+                FrameBackStep => "Previous frame",
+                FrameStep => "Next frame",
+                Escape => "Close player",
+            };
+            let id = match action {
+                TogglePause if default.key == Key::Enter => "player.TogglePause.Enter".into(),
+                SeekPercent(percent) => format!("player.SeekPercent.{percent}"),
+                action => format!("player.{action:?}"),
+            };
+            let label = match action {
+                SeekPercent(percent) => format!("Jump to {percent}%"),
+                _ => label.into(),
+            };
 
-        Binding {
-            id,
-            label,
-            action: Action::Player(action),
-            default,
-        }
-    });
+            Binding {
+                id,
+                label,
+                action: Action::Player(action),
+                default,
+            }
+        });
 
     globals.chain(player)
 }
 
 impl Binding {
     pub fn chord(&self, overrides: &[ShortcutOverride]) -> KeyChord {
-        overrides.iter().find(|item| item.binding == self.id)
+        overrides
+            .iter()
+            .find(|item| item.binding == self.id)
             .and_then(|item| to_chord(&item.chord))
             .unwrap_or(self.default)
     }
@@ -147,6 +153,7 @@ fn to_chord(binding: &KeyBinding) -> Option<KeyChord> {
         "End" => Key::End,
         key => {
             let mut chars = key.chars();
+
             let character = chars.next()?;
 
             if chars.next().is_some() || !character.is_ascii_graphic() {
@@ -175,7 +182,14 @@ pub fn display(chord: KeyChord) -> String {
         (chord.modifiers.control, "Ctrl"),
         (chord.modifiers.alt, "Alt"),
         (chord.modifiers.shift, "Shift"),
-        (chord.modifiers.meta, if cfg!(target_os = "macos") { "⌘" } else { "Super" }),
+        (
+            chord.modifiers.meta,
+            if cfg!(target_os = "macos") {
+                "⌘"
+            } else {
+                "Super"
+            },
+        ),
     ] {
         if enabled {
             keys.push(label.to_owned());
@@ -197,19 +211,41 @@ fn normalized(mut chord: KeyChord) -> KeyChord {
     chord
 }
 
-pub fn active(bindings: &[Binding], overrides: &[ShortcutOverride], chord: KeyChord, player: bool) -> Option<Action> {
+pub fn active(
+    bindings: &[Binding],
+    overrides: &[ShortcutOverride],
+    chord: KeyChord,
+    player: bool,
+) -> Option<Action> {
     let chord = normalized(chord);
 
-    bindings.iter().rev()
+    bindings
+        .iter()
+        .rev()
         .filter(|binding| player || matches!(binding.action, Action::Global(_)))
         .find(|binding| binding.chord(overrides) == chord)
         .map(|binding| binding.action)
 }
 
-pub fn rebind(overrides: &mut Vec<ShortcutOverride>, id: &str, chord: KeyChord) -> Result<(), ShortcutError> {
+pub fn player_bindings(overrides: &[ShortcutOverride]) -> Vec<(KeyChord, PlayerAction)> {
+    bindings()
+        .filter_map(|binding| match binding.action {
+            Action::Player(action) => Some((binding.chord(overrides), action)),
+            Action::Global(_) => None,
+        })
+        .collect()
+}
+
+pub fn rebind(
+    overrides: &mut Vec<ShortcutOverride>,
+    id: &str,
+    chord: KeyChord,
+) -> Result<(), ShortcutError> {
     let chord = normalized(chord);
     let known: Vec<_> = bindings().collect();
-    let target = known.iter().find(|binding| binding.id == id)
+    let target = known
+        .iter()
+        .find(|binding| binding.id == id)
         .ok_or_else(|| ShortcutError::Unknown(id.to_owned()))?;
     let encoded = KeyBinding {
         key: encode(chord.key),
@@ -223,18 +259,20 @@ pub fn rebind(overrides: &mut Vec<ShortcutOverride>, id: &str, chord: KeyChord) 
         return Err(ShortcutError::UnsupportedKey);
     }
 
-    if let Some(other) = known.iter().find(|binding| {
-        binding.id != id
-            && std::mem::discriminant(&binding.action) == std::mem::discriminant(&target.action)
-            && binding.chord(overrides) == chord
-    }) {
+    if let Some(other) = known
+        .iter()
+        .find(|binding| binding.id != id && binding.chord(overrides) == chord)
+    {
         return Err(ShortcutError::Conflict(display(chord), other.label.clone()));
     }
 
     overrides.retain(|binding| binding.binding != id);
 
     if chord != target.default {
-        overrides.push(ShortcutOverride { binding: id.to_owned(), chord: encoded });
+        overrides.push(ShortcutOverride {
+            binding: id.to_owned(),
+            chord: encoded,
+        });
     }
 
     Ok(())
@@ -242,14 +280,15 @@ pub fn rebind(overrides: &mut Vec<ShortcutOverride>, id: &str, chord: KeyChord) 
 
 #[cfg(test)]
 mod tests {
-    use satra_player::keymap::{Key, KeyChord, PlayerAction};
+    use satra_player::keymap::{Key, KeyChord, Modifiers, PlayerAction};
 
-    use super::{Action, ShortcutError, active, bindings, rebind};
+    use super::{Action, GlobalAction, ShortcutError, active, bindings, player_bindings, rebind};
 
     #[test]
     fn conflicting_player_keys_keep_the_old_binding() {
         let mut overrides = Vec::new();
         let key = KeyChord::plain(Key::Character('m'));
+
         let result = rebind(&mut overrides, "player.TogglePause", key);
 
         assert!(matches!(result, Err(ShortcutError::Conflict(_, _))));
@@ -257,16 +296,60 @@ mod tests {
     }
 
     #[test]
-    fn a_player_override_shadows_global_history_only_in_the_player() {
+    fn a_player_key_cannot_take_a_global_shortcut() {
         let definitions: Vec<_> = bindings().collect();
         let mut overrides = Vec::new();
-        let old = KeyChord::plain(Key::Character('m'));
-        let chord = definitions[0].default;
+        let history = definitions[0].default;
 
-        rebind(&mut overrides, "player.ToggleMute", chord).unwrap();
+        let result = rebind(&mut overrides, "player.ToggleMute", history);
 
-        assert_eq!(active(&definitions, &overrides, chord, true), Some(Action::Player(PlayerAction::ToggleMute)));
-        assert_eq!(active(&definitions, &overrides, chord, false), Some(definitions[0].action));
-        assert_eq!(active(&definitions, &overrides, old, true), None);
+        assert!(matches!(result, Err(ShortcutError::Conflict(_, _))));
+        assert!(overrides.is_empty());
+    }
+
+    #[test]
+    fn alt_left_walks_history_until_it_is_rebound() {
+        let definitions: Vec<_> = bindings().collect();
+        let mut overrides = Vec::new();
+        let alt_left = definitions[0].default;
+        let alt_h = KeyChord {
+            key: Key::Character('h'),
+            modifiers: Modifiers {
+                alt: true,
+                ..Modifiers::default()
+            },
+        };
+
+        assert_eq!(
+            active(&definitions, &overrides, alt_left, false),
+            Some(Action::Global(GlobalAction::HistoryBack))
+        );
+
+        rebind(&mut overrides, "history-back", alt_h).unwrap();
+
+        assert_eq!(active(&definitions, &overrides, alt_left, false), None);
+        assert_eq!(
+            active(&definitions, &overrides, alt_h, false),
+            Some(Action::Global(GlobalAction::HistoryBack))
+        );
+    }
+
+    #[test]
+    fn rebinding_moves_the_player_action_and_restoring_the_default_drops_the_override() {
+        let mut overrides = Vec::new();
+        let mute = KeyChord::plain(Key::Character('m'));
+        let x = KeyChord::plain(Key::Character('x'));
+
+        rebind(&mut overrides, "player.ToggleMute", x).unwrap();
+
+        let keymap = player_bindings(&overrides);
+
+        assert!(keymap.contains(&(x, PlayerAction::ToggleMute)));
+        assert!(!keymap.contains(&(mute, PlayerAction::ToggleMute)));
+        assert_eq!(overrides.len(), 1);
+
+        rebind(&mut overrides, "player.ToggleMute", mute).unwrap();
+
+        assert!(overrides.is_empty());
     }
 }
