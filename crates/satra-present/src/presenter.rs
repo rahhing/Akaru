@@ -11,7 +11,9 @@ use slint::{ComponentHandle, PlatformError, winit_030::WinitWindowAccessor};
 
 #[cfg(target_os = "linux")]
 use crate::subsurface::{SubsurfaceError, WaylandFeedback, WaylandSubsurfacePresenter};
-use crate::{GlUnderlayPresenter, PresentationPath, PresenterStatistics, UnderlayError};
+use crate::{
+    FrostRegion, GlUnderlayPresenter, PresentationPath, PresenterStatistics, UnderlayError,
+};
 
 pub(crate) type ReadyHook = Box<dyn FnOnce()>;
 pub(crate) type FrameHook = Box<dyn FnMut()>;
@@ -144,6 +146,14 @@ impl DesktopPresenter {
             #[cfg(target_os = "linux")]
             Self::Wayland(presenter) => presenter.set_visible(visible),
             Self::OpenGl { presenter, .. } => presenter.set_visible(visible),
+        }
+    }
+
+    pub fn set_frost_regions(&self, regions: Option<Arc<[FrostRegion]>>) {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Wayland(presenter) => presenter.set_frost_regions(regions),
+            Self::OpenGl { presenter, .. } => presenter.set_frost_regions(regions),
         }
     }
 

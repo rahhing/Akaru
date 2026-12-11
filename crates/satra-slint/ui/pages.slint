@@ -1,5 +1,5 @@
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, TitleHeader } from "data.slint";
-import { VideoMenuKind } from "player.slint";
+import { VideoFrostRect, VideoMenuKind } from "player.slint";
 import { SignInStep } from "sign-in.slint";
 
 export global HomeData {
@@ -102,6 +102,7 @@ export global VideoData {
     in-out property <string> status;
     in-out property <image> still;
     in-out property <string> toast;
+    in-out property <[VideoFrostRect]> frost-regions;
     callback back();
     callback toggle-pause();
     callback toggle-mute();
@@ -115,6 +116,7 @@ export global VideoData {
     callback skip-marker();
     callback play-next();
     callback cancel-next();
+    callback frost-changed([VideoFrostRect]);
 }
 
 export global SignInData {

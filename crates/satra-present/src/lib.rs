@@ -1,3 +1,4 @@
+mod frost;
 pub mod host;
 mod presenter;
 #[cfg(target_os = "linux")]
@@ -7,6 +8,7 @@ pub mod underlay;
 pub mod wayland;
 
 pub use crate::{
+    frost::FrostRegion,
     host::{
         DisplayModeError, DisplayModeHost, OverlayInsets, PictureInPictureHost, PresentationPath,
         PresenterStatistics, VideoHost, run_restore_plan,

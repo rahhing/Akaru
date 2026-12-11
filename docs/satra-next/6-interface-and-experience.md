@@ -553,13 +553,15 @@ score:
 `#9772fe`, `#fc5ab0`, `#e4c795`, `#8ca8e8`), blurred 100 px at 10 % opacity. Satra draws it from
 a pre-blurred image.
 
-**Blur (a departure).** Seanime blurs live behind badges, toasts, player menus and some optional
-overlays. Satra computes no blur per frame ([part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-linux-windows-android-android-tv)):
-- Badges and menus keep their translucent fills. At 80–90 % opacity they look the same without
-  the blur.
-- The optional blurred backgrounds use the core's pre-blurred artwork.
-- On Apple platforms, system materials may stand in where Seanime blurs, and they follow Reduce
-  Transparency.
+**Blur.** Player menus, diagnostics, seek previews, the up-next panel and playback toasts
+use a dark translucent fill over the playing video. Both desktop video presenters blur only
+the visible popup regions, with a quarter-resolution Gaussian filter. The rounded mask follows
+each panel as its bounds change. The translucent fill also works with the software renderer
+and when the GPU effect is unavailable.
+
+App modals and drawers frost a downscaled snapshot of the UI taken when they open. Artwork
+backdrops use pre-blurred images. On Apple platforms, system materials may stand in where
+Seanime blurs, and they follow Reduce Transparency.
 
 **Scrollbars**
 - On Windows and Linux: 8 px wide, with a fully rounded thumb in white at 20 % (30 % on hover)

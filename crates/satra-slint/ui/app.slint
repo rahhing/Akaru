@@ -412,6 +412,10 @@ export component AppWindow inherits Window {
             cancel-next => {
                 VideoData.cancel-next();
             }
+            frost-changed(regions) => {
+                VideoData.frost-regions = regions;
+                VideoData.frost-changed(regions);
+            }
         }
 
         if root.page == PageKind.sign-in: SignInPage {

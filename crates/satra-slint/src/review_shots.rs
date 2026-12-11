@@ -1,14 +1,14 @@
-use std::{path::PathBuf, time::Duration};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use slint::{
-    ComponentHandle, Image, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, VecModel,
+    ComponentHandle, Image, Model, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, VecModel,
 };
 
 use super::{Pump, save, setup};
 use crate::{
-    AccountsData, AppWindow, Episode, EpisodeSourceRow, HomeData, HomeRail, HoverCard,
+    AccountsData, AppWindow, Episode, EpisodeSourceRow, HomeData, HomeRail, HoverCard, MenuRow,
     OnboardingData, Options, PageKind, Poster, ProfileCard, ProfilesData, SignInData, SignInStep,
-    TitleData, TitleHeader, TrackerCard, TrackerMark,
+    TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
@@ -115,7 +115,7 @@ fn rail(kind: i32, row: i32, title: &str, episodes: Vec<Episode>) -> HomeRail {
 }
 
 #[test]
-#[ignore = "renders onboarding, accounts and home screens for visual review into SATRA_REVIEW_SHOTS"]
+#[ignore = "renders interface screens for visual review into SATRA_REVIEW_SHOTS"]
 fn review_screens() {
     let output = PathBuf::from(
         std::env::var_os("SATRA_REVIEW_SHOTS").expect("SATRA_REVIEW_SHOTS names a folder"),
@@ -381,4 +381,75 @@ fn review_screens() {
 
         shots.take(&format!("21-onboarding-{step}.png"));
     }
+
+    review_player(&shots);
+}
+
+fn review_player(shots: &Shots) {
+    let video = shots.ui.global::<VideoData>();
+    let regions = Rc::new(RefCell::new(Vec::new()));
+    let reported = Rc::clone(&regions);
+    let still = std::env::var_os("SATRA_REVIEW_VIDEO")
+        .map(|path| Image::load_from_path(&PathBuf::from(path)).unwrap())
+        .unwrap_or_else(|| still(130));
+    let rows = [
+        ("Playback", "", true),
+        ("Video enhancement", "Off", false),
+        ("Automatic skip", "On", false),
+        ("Auto-play next episode", "On", false),
+    ]
+    .map(|(label, detail, heading)| MenuRow {
+        label: label.into(),
+        detail: detail.into(),
+        heading,
+        ..Default::default()
+    });
+
+    video.on_frost_changed(move |rects| {
+        let visible = rects
+            .iter()
+            .filter(|rect| rect.width > 0.0 && rect.height > 0.0)
+            .collect();
+
+        reported.replace(visible);
+    });
+
+    shots.ui.set_page(PageKind::Player);
+    video.set_series_title("Orbit of Ash".into());
+    video.set_episode_title("Episode 1".into());
+    video.set_time_text("00:02 / 00:06".into());
+    video.set_progress(0.33);
+    video.set_buffered(0.65);
+    video.set_still(still);
+    video.set_diagnostics("OpenGL underlay · 1440 × 900 · 60 fps".into());
+    video.set_menu_rows(ModelRc::new(VecModel::from(Vec::from(rows))));
+    shots.take("22-player.png");
+
+    video.set_menu(VideoMenuKind::Settings);
+    shots.take("23-player-settings.png");
+
+    {
+        let regions = regions.borrow();
+
+        assert_eq!(regions.len(), 2);
+
+        let menu = &regions[1];
+        let diagnostics = &regions[0];
+
+        assert_eq!((menu.width, menu.height), (320.0, 176.0));
+        assert_eq!(diagnostics.x, menu.x);
+        assert_eq!(diagnostics.y + diagnostics.height + 6.0, menu.y);
+
+        println!("Player popup rectangles: {regions:?}");
+    }
+
+    if let Some(path) = std::env::var_os("SATRA_REVIEW_FROSTED_VIDEO") {
+        video.set_still(Image::load_from_path(&PathBuf::from(path)).unwrap());
+        shots.take("24-player-settings-frosted.png");
+    }
+
+    video.set_menu(VideoMenuKind::None);
+    shots.pump.step();
+
+    assert!(regions.borrow().is_empty());
 }

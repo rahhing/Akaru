@@ -27,7 +27,7 @@ use wayland_client::{
 };
 
 use crate::{
-    PresentationPath, PresenterStatistics, UnderlayError,
+    FrostRegion, PresentationPath, PresenterStatistics, UnderlayError,
     presenter::{FrameHook, ReadyHook, VideoRect, redraw_callback},
     subsurface::{egl::EglError, protocol::Surface},
 };
@@ -83,6 +83,7 @@ struct Geometry {
     height: i32,
     pixel_width: i32,
     pixel_height: i32,
+    pixel_origin: [i32; 2],
 }
 
 impl Geometry {
@@ -116,14 +117,16 @@ impl Geometry {
                 height: rect.height,
                 pixel_width,
                 pixel_height,
+                pixel_origin: [rect.x, rect.y].map(|edge| (edge as f32 * scale).round() as i32),
             },
         ))
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Control {
     geometry: Option<Geometry>,
+    frost_regions: Option<Arc<[FrostRegion]>>,
     settings: DisplayMatchSettings,
     closed: bool,
 }
@@ -244,6 +247,7 @@ impl WaylandSubsurfacePresenter {
         let shared = Arc::new(Shared {
             control: Mutex::new(Control {
                 geometry: None,
+                frost_regions: None,
                 settings: DisplayMatchSettings::default(),
                 closed: false,
             }),
@@ -325,12 +329,25 @@ impl WaylandSubsurfacePresenter {
 
     pub fn set_visible(&self, visible: bool) {
         self.state.visible.set(visible);
+        if !visible {
+            self.set_frost_regions(None);
+        }
         (self.redraw)();
     }
 
     pub fn set_video_rect(&self, rect: Option<VideoRect>) {
         self.state.rect.set(rect);
         (self.redraw)();
+    }
+
+    pub(crate) fn set_frost_regions(&self, regions: Option<Arc<[FrostRegion]>>) {
+        let mut control = self.state.running.shared.control.lock();
+
+        if control.frost_regions != regions {
+            control.frost_regions = regions;
+
+            let _ = self.state.running.wake.try_send(());
+        }
     }
 
     pub fn set_display_settings(&self, settings: DisplayMatchSettings) {

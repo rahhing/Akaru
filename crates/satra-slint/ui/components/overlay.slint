@@ -177,7 +177,7 @@ export component VideoMenu inherits Rectangle {
     width: 320px;
     height: list.preferred-height;
     border-radius: Tokens.radius-lg;
-    background: Overlay.dark.with-alpha(0.85);
+    background: Overlay.dark.with-alpha(0.68);
 
     TouchArea { }
 
@@ -197,7 +197,7 @@ export component VideoMenu inherits Rectangle {
 
                 Text {
                     text: row.label;
-                    color: row.heading ? Overlay.light.with-alpha(0.5) : Overlay.light;
+                    color: row.heading ? Overlay.light.with-alpha(0.75) : Overlay.light;
                     font-size: row.heading ? Tokens.text-xs : Tokens.text-sm;
                     font-weight: row.heading || row.selected ? Tokens.weight-semibold : Tokens.weight-regular;
                     vertical-alignment: center;
@@ -207,7 +207,7 @@ export component VideoMenu inherits Rectangle {
 
                 if row.detail != "": Text {
                     text: row.detail;
-                    color: Overlay.light.with-alpha(0.5);
+                    color: Overlay.light.with-alpha(0.75);
                     font-size: Tokens.text-xs;
                     vertical-alignment: center;
                 }

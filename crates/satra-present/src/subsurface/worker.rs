@@ -1,5 +1,6 @@
 use std::{
     ptr::NonNull,
+    rc::Rc,
     sync::{
         Arc, Weak,
         mpsc::{Receiver, RecvTimeoutError, SyncSender},
@@ -16,10 +17,13 @@ use satra_player::{
 };
 use wayland_client::EventQueue;
 
-use crate::subsurface::{
-    Geometry, Shared, SubsurfaceError,
-    egl::EglWindow,
-    protocol::{QueueState, Surface},
+use crate::{
+    frost::{FrostFrame, FrostPass, FrostRegion},
+    subsurface::{
+        Geometry, Shared, SubsurfaceError,
+        egl::EglWindow,
+        protocol::{QueueState, Surface},
+    },
 };
 
 const EVENT_PUMP: Duration = Duration::from_millis(10);
@@ -79,7 +83,12 @@ pub(super) fn run(
             return;
         }
     };
+    let gl =
+        Rc::new(unsafe { glow::Context::from_loader_function_cstr(|name| egl.proc_address(name)) });
     let mut worker = Worker {
+        gl,
+        frost: FrostPass::default(),
+        frost_regions: None,
         geometry: None,
         mapped: false,
         color: OutputColor::default(),
@@ -99,7 +108,7 @@ pub(super) fn run(
 
             let _ = queue.flush();
 
-            let control = *shared.control.lock();
+            let control = shared.control.lock().clone();
 
             if control.closed {
                 return Ok(false);
@@ -142,6 +151,7 @@ pub(super) fn run(
         }
     }
 
+    drop(worker);
     drop(render);
     drop(egl);
     drop(state);
@@ -186,6 +196,9 @@ impl OutputColor {
 }
 
 struct Worker {
+    gl: Rc<glow::Context>,
+    frost: FrostPass,
+    frost_regions: Option<Arc<[FrostRegion]>>,
     geometry: Option<Geometry>,
     mapped: bool,
     color: OutputColor,
@@ -208,6 +221,11 @@ impl Worker {
         let desired = hdr_target(egl, state, session, &control.settings);
         let color_ready = self.color.synchronize(desired, session)?;
         let geometry_changed = self.geometry != control.geometry;
+        let frost_changed = match (&self.frost_regions, &control.frost_regions) {
+            (Some(current), Some(requested)) => !Arc::ptr_eq(current, requested),
+            (None, None) => false,
+            _ => true,
+        };
         let has_update = render.update().new_frame;
 
         let Some(geometry) = control.geometry else {
@@ -216,13 +234,19 @@ impl Worker {
                 self.mapped = false;
             }
             self.geometry = None;
+            self.frost_regions = None;
             return skip_if_updated(render, has_update);
         };
 
         if !color_ready {
             return skip_if_updated(render, has_update);
         }
-        if !(has_update || geometry_changed || !self.mapped || self.color.needs_commit) {
+        if !(has_update
+            || geometry_changed
+            || frost_changed
+            || !self.mapped
+            || self.color.needs_commit)
+        {
             return Ok(());
         }
 
@@ -249,6 +273,19 @@ impl Worker {
             )
             .map_err(SubsurfaceError::RenderFrame)?;
 
+        if let Some(regions) = &control.frost_regions {
+            self.frost.draw(
+                &self.gl,
+                FrostFrame {
+                    framebuffer: None,
+                    size: [geometry.pixel_width, geometry.pixel_height],
+                    origin: geometry.pixel_origin.map(|edge| edge as f32),
+                    format: egl.format() as u32,
+                },
+                regions,
+            );
+        }
+
         if self.color.needs_commit
             && let Some(color) = &surface.color
         {
@@ -263,6 +300,7 @@ impl Worker {
 
         self.mapped = true;
         self.geometry = Some(geometry);
+        self.frost_regions = control.frost_regions;
         self.color.needs_commit = false;
 
         let mut status = shared.status.lock();

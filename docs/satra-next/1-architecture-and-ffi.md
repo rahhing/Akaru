@@ -719,11 +719,17 @@ geometric fallback from reported item rectangles. Arrow keys, D-pad, gamepad and
 through one key router. It is tested headlessly with cases mined from
 `test/widgets/tv_browse_rail_test.dart` and `test/focus/`.
 
-**Effects.** No blur is computed per frame. The core produces a blurred backdrop once per artwork
-(downscale to 64 px, Gaussian blur, upscale on the GPU), and panes are tinted translucent fills. On
-Windows 11 the window background uses the system Mica or Acrylic backdrop through DWM attributes,
-which is native and costs the app nothing. Linux follows the desktop's colour scheme through the
-settings portal.
+**Effects.** After mpv draws a video frame, the OpenGL underlay and the Wayland EGL subsurface
+copy the visible popup rectangles with padding, filter them at a quarter of the source width
+and height, and composite the result into the video with rounded edges. The Wayland worker
+uses the same pass before swapping its own video buffer, including on the 10-bit output path.
+The pass runs only for visible popups and uses no CPU pixel readback. The UI supplies the
+translucent tint, which also serves as the fallback.
+
+Modals and drawers over the app UI use a snapshot blurred once when they open. Artwork
+backdrops are blurred once per artwork. On Windows 11 the window background uses the system
+Mica or Acrylic backdrop through DWM attributes. Linux follows the desktop's colour scheme
+through the settings portal.
 
 **Android shell.** A thin Kotlin layer provides what only Views and Activities can: the
 `SurfaceView` stack under the UI, PiP, display mode and frame-rate votes, audio focus, a

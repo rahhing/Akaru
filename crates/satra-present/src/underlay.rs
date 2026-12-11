@@ -17,6 +17,7 @@ use satra_player::{GlRenderContext, GlRenderOptions, GlTarget, PlayerError, Rend
 use slint::{ComponentHandle, GraphicsAPI, RenderingState, SetRenderingNotifierError, Window};
 
 use crate::{
+    frost::{FrostFrame, FrostPass, FrostRegion},
     host::{PresentationPath, PresenterStatistics},
     presenter::{FrameHook, ReadyHook, redraw_callback},
 };
@@ -42,6 +43,7 @@ impl From<SetRenderingNotifierError> for UnderlayError {
 
 const SOFTWARE_RENDERERS: [&str; 3] = ["llvmpipe", "softpipe", "software"];
 const FEMTOVG_TARGETS_ARE_BOTTOM_UP: bool = true;
+const FROST_TEXTURE_UNITS: [u32; 2] = [glow::TEXTURE0, glow::TEXTURE1];
 
 type RedrawRequest = Arc<dyn Fn() + Send + Sync>;
 
@@ -54,6 +56,7 @@ struct SavedGlState {
     array_buffer: i32,
     active_texture: i32,
     texture_2d: i32,
+    frost_textures: Option<[i32; 2]>,
     unpack_alignment: i32,
     blend: bool,
     scissor: bool,
@@ -70,9 +73,22 @@ fn name<T>(value: i32, wrap: impl FnOnce(NonZeroU32) -> T) -> Option<T> {
 }
 
 impl SavedGlState {
-    unsafe fn capture(gl: &glow::Context) -> Self {
+    unsafe fn capture(gl: &glow::Context, frost: bool) -> Self {
         let mut viewport = [0; 4];
+
         unsafe {
+            let active_texture = gl.get_parameter_i32(glow::ACTIVE_TEXTURE);
+            let texture_2d = gl.get_parameter_i32(glow::TEXTURE_BINDING_2D);
+            let frost_textures = frost.then(|| {
+                let bindings = FROST_TEXTURE_UNITS.map(|unit| {
+                    gl.active_texture(unit);
+                    gl.get_parameter_i32(glow::TEXTURE_BINDING_2D)
+                });
+
+                gl.active_texture(active_texture as u32);
+                bindings
+            });
+
             gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
             Self {
                 draw_framebuffer: gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING),
@@ -81,8 +97,9 @@ impl SavedGlState {
                 program: gl.get_parameter_i32(glow::CURRENT_PROGRAM),
                 vertex_array: gl.get_parameter_i32(glow::VERTEX_ARRAY_BINDING),
                 array_buffer: gl.get_parameter_i32(glow::ARRAY_BUFFER_BINDING),
-                active_texture: gl.get_parameter_i32(glow::ACTIVE_TEXTURE),
-                texture_2d: gl.get_parameter_i32(glow::TEXTURE_BINDING_2D),
+                active_texture,
+                texture_2d,
+                frost_textures,
                 unpack_alignment: gl.get_parameter_i32(glow::UNPACK_ALIGNMENT),
                 blend: gl.is_enabled(glow::BLEND),
                 scissor: gl.is_enabled(glow::SCISSOR_TEST),
@@ -123,6 +140,12 @@ impl SavedGlState {
                 glow::ARRAY_BUFFER,
                 name(self.array_buffer, glow::NativeBuffer),
             );
+            if let Some(bindings) = self.frost_textures {
+                for (unit, binding) in FROST_TEXTURE_UNITS.into_iter().zip(bindings) {
+                    gl.active_texture(unit);
+                    gl.bind_texture(glow::TEXTURE_2D, name(binding, glow::NativeTexture));
+                }
+            }
             gl.active_texture(u32::try_from(self.active_texture).unwrap_or(glow::TEXTURE0));
             gl.bind_texture(glow::TEXTURE_2D, name(self.texture_2d, glow::NativeTexture));
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, self.unpack_alignment);
@@ -140,7 +163,9 @@ struct UnderlayState {
     wayland_display: Option<usize>,
     redraw: RedrawRequest,
     render: Option<GlRenderContext>,
-    gl: Option<glow::Context>,
+    gl: Option<Rc<glow::Context>>,
+    frost: FrostPass,
+    frost_regions: Option<Arc<[FrostRegion]>>,
     statistics: PresenterStatistics,
     redraw_requests: Arc<AtomicU64>,
     ready_hooks: Vec<ReadyHook>,
@@ -186,7 +211,7 @@ impl UnderlayState {
                     redraw();
                 });
                 self.render = Some(render);
-                self.gl = Some(gl);
+                self.gl = Some(Rc::new(gl));
                 self.renderer_name = Some(renderer);
                 std::mem::take(&mut self.ready_hooks)
             }
@@ -217,7 +242,7 @@ impl UnderlayState {
         };
 
         let started = Instant::now();
-        let saved = unsafe { SavedGlState::capture(gl) };
+        let saved = unsafe { SavedGlState::capture(gl, self.frost_regions.is_some()) };
         let target = GlTarget {
             framebuffer: saved.draw_framebuffer,
             width: saved.viewport[2],
@@ -230,6 +255,21 @@ impl UnderlayState {
                 .next_frame()
                 .is_some_and(|frame| !frame.redraw && !frame.repeat);
         let result = render.render(target);
+
+        if result.is_ok()
+            && let Some(regions) = &self.frost_regions
+        {
+            self.frost.draw(
+                gl,
+                FrostFrame {
+                    framebuffer: name(target.framebuffer, glow::NativeFramebuffer),
+                    size: [target.width, target.height],
+                    origin: [0.0, 0.0],
+                    format: glow::RGBA8,
+                },
+                regions,
+            );
+        }
 
         unsafe { saved.restore(gl) };
 
@@ -257,6 +297,7 @@ impl UnderlayState {
     }
 
     fn teardown(&mut self) {
+        self.frost = FrostPass::default();
         self.render = None;
         self.gl = None;
     }
@@ -307,6 +348,8 @@ impl GlUnderlayPresenter {
             redraw: Arc::new(redraw),
             render: None,
             gl: None,
+            frost: FrostPass::default(),
+            frost_regions: None,
             statistics: PresenterStatistics::default(),
             redraw_requests: Arc::new(AtomicU64::new(0)),
             ready_hooks: Vec::new(),
@@ -392,7 +435,19 @@ impl GlUnderlayPresenter {
         let mut state = self.state.borrow_mut();
 
         state.hidden = !visible;
+        if !visible {
+            state.frost_regions = None;
+        }
         (state.redraw)();
+    }
+
+    pub(crate) fn set_frost_regions(&self, regions: Option<Arc<[FrostRegion]>>) {
+        let mut state = self.state.borrow_mut();
+
+        if state.frost_regions != regions {
+            state.frost_regions = regions;
+            (state.redraw)();
+        }
     }
 
     pub fn is_visible(&self) -> bool {

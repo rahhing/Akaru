@@ -7,6 +7,15 @@ import { VideoMenu } from "components/overlay.slint";
 
 export enum VideoMenuKind { none, subtitles, audio, settings }
 
+export struct VideoFrostRect {
+    x: physical-length,
+    y: physical-length,
+    width: physical-length,
+    height: physical-length,
+    radius: physical-length,
+    scale: physical-length,
+}
+
 component ControlButton inherits Rectangle {
     in property <image> icon;
     in property <bool> focused;
@@ -177,6 +186,23 @@ export component PlayerPage inherits Rectangle {
     callback skip-marker();
     callback play-next();
     callback cancel-next();
+    callback frost-changed([VideoFrostRect]);
+
+    property <[VideoFrostRect]> frost-regions: [
+        seek-preview.visible ? root.frost-rect(seek-preview.absolute-position, seek-preview.width, seek-preview.height, seek-preview.border-radius) : {},
+        diagnostics-panel.visible ? root.frost-rect(diagnostics-panel.absolute-position, diagnostics-panel.width, diagnostics-panel.height, diagnostics-panel.border-radius) : {},
+        menu-panel.visible ? root.frost-rect(menu-panel.absolute-position, menu-panel.width, menu-panel.height, menu-panel.border-radius) : {},
+        next-panel.visible ? root.frost-rect(next-panel.absolute-position, next-panel.width, next-panel.height, next-panel.border-radius) : {},
+        toast-panel.visible ? root.frost-rect(toast-panel.absolute-position, toast-panel.width, toast-panel.height, toast-panel.border-radius) : {},
+    ];
+
+    function frost-rect(position: Point, width: length, height: length, radius: length) -> VideoFrostRect {
+        return { x: position.x, y: position.y, width: width, height: height, radius: radius, scale: 1px };
+    }
+
+    changed frost-regions => {
+        root.frost-changed(root.frost-regions);
+    }
 
     property <int> control-focus: FocusState.index-in(Ids.player, Ids.player-controls-row);
     property <int> menu-focus: FocusState.index-in(Ids.player, Ids.player-menu-row);
@@ -416,18 +442,19 @@ export component PlayerPage inherits Rectangle {
             }
         }
 
-        if seek-bar.hovering && root.thumbnails-ready && root.preview-time != "": Rectangle {
+        seek-preview := Rectangle {
             property <length> anchor-x: 24px + seek-bar.width * seek-bar.hover-fraction;
 
+            visible: chrome.opacity > 0 && seek-bar.hovering && root.preview-time != "";
             x: max(8px, min(parent.width - self.width - 8px, self.anchor-x - self.width / 2));
             y: parent.height - root.zone - self.height - 8px;
-            width: 200px;
-            height: 112px + 24px;
+            width: root.thumbnails-ready ? 200px : 64px;
+            height: root.thumbnails-ready ? 136px : 24px;
             border-radius: Tokens.radius;
-            background: Overlay.dark.with-alpha(0.8);
+            background: Overlay.dark.with-alpha(0.72);
             clip: true;
 
-            Image {
+            if root.thumbnails-ready: Image {
                 y: 0;
                 width: parent.width;
                 height: 112px;
@@ -436,7 +463,7 @@ export component PlayerPage inherits Rectangle {
             }
 
             Text {
-                y: 112px;
+                y: parent.height - self.height;
                 height: 24px;
                 width: parent.width;
                 text: root.preview-time;
@@ -446,55 +473,35 @@ export component PlayerPage inherits Rectangle {
                 vertical-alignment: center;
             }
         }
+    }
 
-        if seek-bar.hovering && !root.thumbnails-ready && root.preview-time != "": Rectangle {
-            property <length> anchor-x: 24px + seek-bar.width * seek-bar.hover-fraction;
+    diagnostics-panel := Rectangle {
+        visible: root.menu == VideoMenuKind.settings && root.diagnostics != "";
+        x: menu-panel.x;
+        y: menu-panel.y - self.height - 6px;
+        width: menu-panel.width;
+        height: diagnostic-text.preferred-height + 20px;
+        border-radius: Tokens.radius;
+        background: Overlay.dark.with-alpha(0.72);
 
-            x: max(8px, min(parent.width - self.width - 8px, self.anchor-x - self.width / 2));
-            y: parent.height - root.zone - self.height - 8px;
-            width: 64px;
-            height: 24px;
-            border-radius: Tokens.radius;
-            background: Overlay.dark.with-alpha(0.8);
-
-            Text {
-                text: root.preview-time;
-                color: Overlay.light;
-                font-size: Tokens.text-xs;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+        diagnostic-text := Text {
+            x: 12px;
+            y: 10px;
+            width: parent.width - 24px;
+            text: root.diagnostics;
+            color: Overlay.light.with-alpha(0.85);
+            font-size: Tokens.text-xs;
+            wrap: word-wrap;
         }
     }
 
-    if root.menu != VideoMenuKind.none: VerticalLayout {
+    menu-panel := VideoMenu {
+        visible: root.menu != VideoMenuKind.none;
         x: parent.width - self.width - 24px;
-        y: parent.height - root.zone - self.preferred-height - 8px;
-        width: 320px;
-        height: self.preferred-height;
-        spacing: 6px;
-
-        if root.menu == VideoMenuKind.settings && root.diagnostics != "": Rectangle {
-            height: diagnostic-text.preferred-height + 20px;
-            border-radius: Tokens.radius;
-            background: Overlay.dark.with-alpha(0.85);
-
-            diagnostic-text := Text {
-                x: 12px;
-                y: 10px;
-                width: parent.width - 24px;
-                text: root.diagnostics;
-                color: Overlay.light.with-alpha(0.85);
-                font-size: Tokens.text-xs;
-                wrap: word-wrap;
-            }
-        }
-
-        VideoMenu {
-            rows: root.menu-rows;
-            focused-index: root.menu-focus;
-            picked(key) => { root.pick(key); }
-        }
+        y: parent.height - root.zone - self.height - 8px;
+        rows: root.menu-rows;
+        focused-index: root.menu-focus;
+        picked(key) => { root.pick(key); }
     }
 
     if root.skip-label != "" && root.menu == VideoMenuKind.none: PlaybackButton {
@@ -509,7 +516,8 @@ export component PlayerPage inherits Rectangle {
 
     property <length> next-width: root.width >= 1280px ? 400px : 300px;
 
-    if root.up-next != "" && root.menu == VideoMenuKind.none: Rectangle {
+    next-panel := Rectangle {
+        visible: root.up-next != "" && root.menu == VideoMenuKind.none;
         x: parent.width - self.width - 24px;
         y: parent.height - root.zone - self.height - 16px;
         width: root.next-width;
@@ -517,7 +525,7 @@ export component PlayerPage inherits Rectangle {
         border-radius: Tokens.radius-lg;
         border-width: 1px;
         border-color: Overlay.light.with-alpha(0.16);
-        background: Overlay.dark.with-alpha(0.88);
+        background: Overlay.dark.with-alpha(0.72);
 
         next-body := VerticalLayout {
             padding: 18px;
@@ -557,7 +565,8 @@ export component PlayerPage inherits Rectangle {
         }
     }
 
-    if root.toast != "": Rectangle {
+    toast-panel := Rectangle {
+        visible: root.toast != "";
         x: (parent.width - self.width) / 2;
         y: 32px;
         width: toast-text.preferred-width + 32px;

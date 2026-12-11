@@ -23,16 +23,16 @@ use satra_player::{
     tracks::{Track, TrackKind},
 };
 use satra_present::{
-    DesktopPresenter, DesktopPresenterError, PresentationPath, PresenterPreference,
+    DesktopPresenter, DesktopPresenterError, FrostRegion, PresentationPath, PresenterPreference,
 };
 use slint::{
-    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode,
-    VecModel,
+    ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
+    TimerMode, VecModel,
 };
 
 use super::{Context, Controller};
 use crate::{
-    AppWindow, FocusState, Ids, MenuRow, SeekSegment, VideoData, VideoMenuKind,
+    AppWindow, FocusState, Ids, MenuRow, SeekSegment, VideoData, VideoFrostRect, VideoMenuKind,
     focus::{self, PageFocus},
     keys::Pressed,
     playback::{self, Prepared, Remote, Timeline},
@@ -166,7 +166,33 @@ impl PlayerHost {
                         }
                     });
 
-                    let _attached = host.presenter.set(Rc::new(presenter));
+                    let video = ui.global::<VideoData>();
+                    let presenter = Rc::new(presenter);
+                    let weak = Rc::downgrade(&presenter);
+                    let update_frost = move |regions: ModelRc<VideoFrostRect>| {
+                        if let Some(presenter) = weak.upgrade() {
+                            let regions: Vec<_> = regions
+                                .iter()
+                                .filter(|region| region.width > 0.0 && region.height > 0.0)
+                                .map(|region| FrostRegion {
+                                    x: region.x,
+                                    y: region.y,
+                                    width: region.width,
+                                    height: region.height,
+                                    radius: region.radius,
+                                    scale: region.scale,
+                                })
+                                .collect();
+
+                            presenter
+                                .set_frost_regions((!regions.is_empty()).then(|| regions.into()));
+                        }
+                    };
+
+                    update_frost(video.get_frost_regions());
+                    video.on_frost_changed(update_frost);
+
+                    let _attached = host.presenter.set(presenter);
                 }
                 Err(error) => {
                     *host.attach_error.borrow_mut() = Some(error.into());
@@ -1734,7 +1760,10 @@ impl Controller for PlayerController {
                 ui.window().set_fullscreen(false);
             }
 
-            ui.global::<VideoData>().set_menu(VideoMenuKind::None);
+            let video = ui.global::<VideoData>();
+
+            video.set_menu(VideoMenuKind::None);
+            video.set_frost_regions(ModelRc::default());
         }
     }
 }
