@@ -18,8 +18,9 @@ use librqbit::{
     spawn_utils::BlockingSpawner,
 };
 use satra_player::{
-    PlayerCommand, PlayerEvent, PlayerSession, SeekMode, SeekTarget, SessionConfig, StartupProfile,
-    SwRenderContext, profile::AudioOutput,
+    ContentKey, PlayerCommand, PlayerEvent, PlayerSession, SeekMode, SeekTarget, SessionConfig,
+    StartupProfile, Storyboard, StoryboardStatus, SwRenderContext, Thumbnailer,
+    profile::AudioOutput, thumbnail::ThumbnailerOptions,
 };
 use satra_torrent::{AddTorrent, AddTorrentOptions, SessionOptions, TorrentSession};
 use tempfile::tempdir;
@@ -64,12 +65,16 @@ fn generate_clip(path: &Path) {
 }
 
 fn local_options(listen: bool) -> SessionOptions {
+    limited_options(listen, 16 * 1024 * 1024)
+}
+
+fn limited_options(listen: bool, download_bps: u32) -> SessionOptions {
     SessionOptions {
         dht: None,
         disable_trackers: true,
         disable_local_service_discovery: true,
         ratelimits: librqbit::limits::LimitsConfig {
-            download_bps: (!listen).then(|| NonZeroU32::new(16 * 1024 * 1024).unwrap()),
+            download_bps: (!listen).then(|| NonZeroU32::new(download_bps).unwrap()),
             ..Default::default()
         },
         ipv4_only: true,
@@ -274,6 +279,138 @@ async fn plays_and_seeks_synthetic_clip_from_a_loopback_peer() {
 
     drop(render);
     drop(player);
+    client.stop().await;
+    seed.stop().await;
+}
+
+async fn seeded(
+    directory: &Path,
+) -> (
+    TorrentSession,
+    std::path::PathBuf,
+    satra_torrent::Id20,
+    SocketAddr,
+    u64,
+) {
+    let seed_dir = directory.join("seed");
+
+    fs::create_dir(&seed_dir).unwrap();
+
+    let clip = seed_dir.join("sample.mp4");
+
+    generate_clip(&clip);
+
+    let size = fs::metadata(&clip).unwrap().len();
+    let torrent = create_torrent(
+        &clip,
+        CreateTorrentOptions {
+            piece_length: Some(64 * 1024),
+            ..CreateTorrentOptions::default()
+        },
+        &BlockingSpawner::new(4),
+    )
+    .await
+    .unwrap();
+    let metainfo = directory.join("sample.torrent");
+
+    fs::write(&metainfo, torrent.as_bytes().unwrap()).unwrap();
+
+    let seed = TorrentSession::start(seed_dir, local_options(true))
+        .await
+        .unwrap();
+    let address = seed.listen_addr().unwrap();
+    let hash = seed
+        .add(
+            AddTorrent::from_local_filename(metainfo.to_str().unwrap()).unwrap(),
+            AddTorrentOptions {
+                overwrite: true,
+                ..AddTorrentOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    timeout(DEADLINE, seed.wait_until_complete(hash))
+        .await
+        .unwrap()
+        .unwrap();
+
+    (seed, metainfo, hash, address, size)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn previews_fill_from_downloaded_pieces_only() {
+    let dir = tempdir().unwrap();
+    let (seed, metainfo, hash, address, size) = seeded(dir.path()).await;
+    let stream_dir = dir.path().join("stream");
+
+    fs::create_dir(&stream_dir).unwrap();
+
+    let complete = seed.prepare(hash, 0, DEADLINE).await.unwrap();
+    let full = Storyboard::in_memory(ContentKey::from_identity("seeded"));
+
+    let _seeded_previews = Thumbnailer::open(
+        complete.media_source(),
+        full.clone(),
+        ThumbnailerOptions {
+            protocols: vec![seed.preview_protocol()],
+            ..ThumbnailerOptions::default()
+        },
+    )
+    .unwrap();
+
+    timeout(DEADLINE, async {
+        while full.status() != StoryboardStatus::Complete {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the seeded storyboard never completed");
+
+    let client = TorrentSession::start(stream_dir, limited_options(false, 96 * 1024))
+        .await
+        .unwrap();
+
+    client
+        .add(
+            AddTorrent::from_local_filename(metainfo.to_str().unwrap()).unwrap(),
+            AddTorrentOptions {
+                initial_peers: Some(vec![address]),
+                ..AddTorrentOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let prepared = client.prepare(hash, 0, DEADLINE).await.unwrap();
+    let partial = Storyboard::in_memory(ContentKey::from_identity("streaming"));
+
+    let _streaming_previews = Thumbnailer::open(
+        prepared.media_source(),
+        partial.clone(),
+        ThumbnailerOptions {
+            protocols: vec![client.preview_protocol()],
+            ..ThumbnailerOptions::default()
+        },
+    )
+    .unwrap();
+
+    sleep(Duration::from_secs(3)).await;
+
+    let downloaded = prepared.downloaded_bytes();
+    let slots = full.plan().unwrap().slots() as usize;
+
+    println!(
+        "seeded {} of {slots} frames, streaming {} frames with {downloaded} of {size} bytes",
+        full.len(),
+        partial.len()
+    );
+
+    assert!(full.len() >= slots / 2);
+    assert!(partial.len() < slots);
+    assert!(downloaded < size);
+    assert_eq!(partial.status(), StoryboardStatus::Filling);
+
     client.stop().await;
     seed.stop().await;
 }

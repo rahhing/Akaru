@@ -1,4 +1,5 @@
 mod index;
+mod peek;
 mod priority;
 
 use std::{
@@ -18,7 +19,7 @@ use librqbit::{AddTorrentResponse, Api, ManagedTorrent, Session, api::TorrentIdO
 pub use librqbit_core::{Id20, magnet::Magnet};
 use parking_lot::Mutex;
 pub use reqwest::Url;
-use satra_player::{MediaSource, PlayerError, PlayerSession, ProtocolStream};
+use satra_player::{MediaSource, PlayerError, PlayerSession, ProtocolStream, StreamProtocol};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt},
     runtime::{Handle, RuntimeFlavor, TryCurrentError},
@@ -455,6 +456,13 @@ impl TorrentSession {
         files.insert((hash, file), Arc::downgrade(&ready));
 
         Ok(PreparedTorrent(ready))
+    }
+
+    pub fn preview_protocol(&self) -> StreamProtocol {
+        peek::protocol(
+            Arc::clone(&self.ready),
+            Api::new(Arc::clone(&self.session), None),
+        )
     }
 
     pub fn register_protocol(&self, player: &PlayerSession) -> Result<(), TorrentError> {

@@ -34,7 +34,7 @@ pub(crate) struct FileGeometry {
 }
 
 impl FileGeometry {
-    fn pieces(self, start: u64, end: u64) -> Range<u64> {
+    pub(crate) fn pieces(self, start: u64, end: u64) -> Range<u64> {
         (self.offset + start) / self.piece_len..(self.offset + end).div_ceil(self.piece_len)
     }
 
