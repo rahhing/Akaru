@@ -257,6 +257,11 @@ impl App {
             tracking.clone(),
             downloads.clone(),
         );
+
+        downloads.set_credentials(Arc::new(downloads::ServerCredentials::new(Arc::downgrade(
+            &media,
+        ))));
+
         let profile = scope.current_profile();
 
         if let Some(active) = &profile {

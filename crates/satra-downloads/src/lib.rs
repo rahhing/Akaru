@@ -4,7 +4,7 @@ mod hls;
 mod model;
 mod storage;
 
-pub use engine::{DownloadEngine, summarize_by_title};
+pub use engine::{CredentialHeaders, DownloadEngine, summarize_by_title};
 pub use error::{DownloadEngineError, DownloadErrorClass, HlsError, IoErrorKind, StorageError};
 pub use hls::{
     HlsMediaPlaylist, HlsVariant, hls_output_extension, is_master_playlist, parse_master_variants,
@@ -16,7 +16,8 @@ pub use model::{
     DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest, FileSetEntry, FileSetPayload,
     HlsVariantPolicy, HlsVodPayload, HttpFilePayload, HttpPartPayload, HttpSource, LocalAttachment,
     LocalCopy, NewOfflineOp, OfflineOpAction, OfflineOpScope, OfflineProgressOp, Payload,
-    QueueHaltReason, SourceKind, SourcePreferenceTier, SyncRuleLink, SyncRuleRecord, WaitReason,
+    QueueHaltReason, SourceAuth, SourceKind, SourcePreferenceTier, SyncRuleLink, SyncRuleRecord,
+    WaitReason,
 };
 pub use storage::{
     DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag, episode_relative_path,

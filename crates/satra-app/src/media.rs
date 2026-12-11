@@ -431,6 +431,10 @@ impl Media {
         Some(connected)
     }
 
+    pub(crate) fn current_profile(&self) -> Option<Arc<MediaProfile>> {
+        self.current.read().clone()
+    }
+
     pub(crate) fn forget_profile(&self, profile: &ProfileId) -> Result<(), MediaError> {
         self.vault.forget(profile)
     }

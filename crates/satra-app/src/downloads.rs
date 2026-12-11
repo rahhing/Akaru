@@ -1,18 +1,18 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use satra_core::{
     DomainEvent, ProfileError, ScopeClosed,
     records::{CoreRecords, DownloadFilter, SyncTarget},
 };
 use satra_downloads::{
-    Attachment, AttachmentKind, AttachmentSource, DownloadEngine, DownloadEngineError,
-    DownloadEvent, DownloadItemMetadata, DownloadJob, DownloadMediaKind, DownloadState,
-    EngineSettings, EnqueueOutcome, EnqueueRequest, FileSetEntry, FileSetPayload, HlsVariantPolicy,
-    HlsVodPayload, HttpFilePayload, HttpPartPayload, HttpSource, LocalCopy, NewOfflineOp,
-    OfflineOpAction, OfflineOpScope, Payload, QueueHaltReason, SourceKind, SyncRuleRecord,
-    download_tag, episode_relative_path, extension_from_url, file_set_relative_dir,
-    media_folder_attachment_path, movie_relative_path, normalize_extension, part_relative_path,
-    sidecar_relative_path,
+    Attachment, AttachmentKind, AttachmentSource, CredentialHeaders, DownloadEngine,
+    DownloadEngineError, DownloadEvent, DownloadItemMetadata, DownloadJob, DownloadMediaKind,
+    DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest, FileSetEntry, FileSetPayload,
+    HlsVariantPolicy, HlsVodPayload, HttpFilePayload, HttpPartPayload, HttpSource, LocalCopy,
+    NewOfflineOp, OfflineOpAction, OfflineOpScope, Payload, QueueHaltReason, SourceAuth,
+    SourceKind, SyncRuleRecord, download_tag, episode_relative_path, extension_from_url,
+    file_set_relative_dir, media_folder_attachment_path, movie_relative_path, normalize_extension,
+    part_relative_path, sidecar_relative_path,
 };
 use satra_servers::{
     Item, MediaKind, PageRequest, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate,
@@ -25,9 +25,11 @@ use satra_types::{
 use serde::Serialize;
 use time::OffsetDateTime;
 use tokio::sync::broadcast;
+use url::Url;
 
 use crate::{
-    App, Availability, EpisodeCard, MediaError, ServerError, ServerSeason, media::MediaProfile,
+    App, Availability, EpisodeCard, MediaError, ServerError, ServerSeason,
+    media::{Media, MediaProfile},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -138,6 +140,25 @@ struct SavedChapterMarker {
     end_ms: u64,
 }
 
+pub(crate) struct ServerCredentials {
+    media: Weak<Media>,
+}
+
+impl ServerCredentials {
+    pub(crate) fn new(media: Weak<Media>) -> Self {
+        Self { media }
+    }
+}
+
+impl CredentialHeaders for ServerCredentials {
+    fn headers(&self, server: &ServerId, url: &Url) -> Option<Vec<(String, String)>> {
+        let profile = self.media.upgrade()?.current_profile()?;
+        let session = profile.session(server).ok()?;
+
+        session.source.stream_headers(url).ok()
+    }
+}
+
 pub(crate) fn spawn_event_bridge(downloads: &Arc<DownloadEngine>, scope: &satra_core::AppScope) {
     let mut rx = downloads.subscribe();
     let sink = scope.event_sink();
@@ -236,6 +257,7 @@ impl App {
             .map(|(idx, entry)| FileSetEntry {
                 index: u32::try_from(idx).unwrap_or(u32::MAX),
                 source: HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: entry.url,
                     headers: entry.headers,
                     expected_bytes: entry.expected_bytes,
@@ -253,6 +275,7 @@ impl App {
                 kind: AttachmentKind::Poster,
                 relative_path: format!("{dir}/cover.{ext}"),
                 source: AttachmentSource::Http(HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: cover_url,
                     headers: input.cover_headers,
                     expected_bytes: None,
@@ -342,6 +365,7 @@ impl App {
         } else {
             Payload::HttpFile(HttpFilePayload::single(
                 HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: input.url,
                     headers: input.headers.clone(),
                     expected_bytes: None,
@@ -370,6 +394,7 @@ impl App {
                         &sub_ext,
                     ),
                     source: AttachmentSource::Http(HttpSource {
+                        auth: SourceAuth::Anonymous,
                         url: sub.url,
                         headers: input.headers.clone(),
                         expected_bytes: None,
@@ -467,6 +492,7 @@ impl App {
             },
             payload: Payload::HttpFile(HttpFilePayload::single(
                 HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: input.url,
                     headers: Vec::new(),
                     expected_bytes: input.expected_bytes,
@@ -1066,7 +1092,6 @@ async fn enqueue_server_single_item(
     let mut part_payloads = Vec::with_capacity(parts.len());
 
     for (idx, part) in parts.iter().enumerate() {
-        let headers = session.source.stream_headers(&part.stream)?;
         let ext = extension_from_url(part.stream.as_ref(), &first_ext);
         let relative_path = if idx == 0 {
             primary_rel.clone()
@@ -1076,8 +1101,9 @@ async fn enqueue_server_single_item(
 
         part_payloads.push(HttpPartPayload {
             source: HttpSource {
+                auth: SourceAuth::Server(session.id.clone()),
                 url: part.stream.to_string(),
-                headers,
+                headers: Vec::new(),
                 expected_bytes: None,
                 checksum: None,
             },
@@ -1121,7 +1147,6 @@ async fn enqueue_server_single_item(
                 let Some(url) = &sub.external_url else {
                     continue;
                 };
-                let headers = session.source.stream_headers(url).unwrap_or_default();
                 let lang = sub.language.clone().unwrap_or_else(|| "und".to_owned());
                 let sub_ext = normalize_extension(&sub.codec);
 
@@ -1138,8 +1163,9 @@ async fn enqueue_server_single_item(
                         &sub_ext,
                     ),
                     source: AttachmentSource::Http(HttpSource {
+                        auth: SourceAuth::Server(session.id.clone()),
                         url: url.to_string(),
-                        headers,
+                        headers: Vec::new(),
                         expected_bytes: None,
                         checksum: None,
                     }),
@@ -1179,14 +1205,13 @@ async fn enqueue_server_single_item(
             },
         )
     {
-        let headers = session.source.stream_headers(&url).unwrap_or_default();
-
         attachments.push(Attachment {
             kind: AttachmentKind::Poster,
             relative_path: media_folder_attachment_path(&primary_rel, "poster", "jpg"),
             source: AttachmentSource::Http(HttpSource {
+                auth: SourceAuth::Server(session.id.clone()),
                 url: url.to_string(),
-                headers,
+                headers: Vec::new(),
                 expected_bytes: None,
                 checksum: None,
             }),

@@ -2,6 +2,7 @@ use std::{io, path::PathBuf};
 
 use satra_net::FetchError;
 use satra_store::StoreError;
+use satra_types::ServerId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -84,15 +85,15 @@ pub enum DownloadErrorClass {
     Io { kind: IoErrorKind },
     #[error("no downloadable source available")]
     MissingSource,
+    #[error("server {server} is not connected, so its credentials are unavailable")]
+    CredentialsUnavailable { server: ServerId },
 }
 
 impl DownloadErrorClass {
     pub fn is_permanent(&self) -> bool {
         matches!(
             self,
-            Self::DnsFailure { .. }
-                | Self::ConnectionRefused { .. }
-                | Self::Unauthorized
+            Self::Unauthorized
                 | Self::Forbidden
                 | Self::NotFound
                 | Self::ClientError { .. }

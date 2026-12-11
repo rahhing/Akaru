@@ -640,6 +640,7 @@ impl MediaProfile {
             } else {
                 TmdbKind::Tv
             };
+
             let (primary, aliases) = scope_keys(
                 &shader_title,
                 shader_kind,
@@ -647,6 +648,7 @@ impl MediaProfile {
                 &cached_roots(self),
                 None,
             );
+
             let shader_preferences =
                 TitleShaderPreferences::new(media.store(), profile_id.clone(), primary, aliases);
 

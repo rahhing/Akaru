@@ -85,10 +85,19 @@ pub enum Checksum {
     Md5(String),
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SourceAuth {
+    #[default]
+    Anonymous,
+    Server(ServerId),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct HttpSource {
     pub url: String,
     pub headers: Vec<(String, String)>,
+    #[serde(default)]
+    pub auth: SourceAuth,
     pub expected_bytes: Option<u64>,
     pub checksum: Option<Checksum>,
 }

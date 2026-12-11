@@ -19,13 +19,13 @@ use axum::{
 use parking_lot::Mutex;
 use satra_core::bridge::import_bundle;
 use satra_downloads::{
-    BestSourceCandidate, Checksum, DiskSpaceProbe, DownloadEngine, DownloadErrorClass,
-    DownloadEvent, DownloadItemMetadata, DownloadMediaKind, DownloadState, EngineSettings,
-    EnqueueOutcome, EnqueueRequest, FileSetEntry, FileSetPayload, HlsVariantPolicy, HlsVodPayload,
-    HttpFilePayload, HttpSource, NewOfflineOp, OfflineOpAction, OfflineOpScope, Payload,
-    QueueHaltReason, SourceKind, SourcePreferenceTier, StorageError, WaitReason, download_tag,
-    episode_relative_path, file_set_relative_dir, movie_relative_path, pick_best_candidate,
-    sanitize_component,
+    BestSourceCandidate, Checksum, CredentialHeaders, DiskSpaceProbe, DownloadEngine,
+    DownloadErrorClass, DownloadEvent, DownloadItemMetadata, DownloadMediaKind, DownloadState,
+    EngineSettings, EnqueueOutcome, EnqueueRequest, FileSetEntry, FileSetPayload, HlsVariantPolicy,
+    HlsVodPayload, HttpFilePayload, HttpSource, NewOfflineOp, OfflineOpAction, OfflineOpScope,
+    Payload, QueueHaltReason, SourceAuth, SourceKind, SourcePreferenceTier, StorageError,
+    WaitReason, download_tag, episode_relative_path, file_set_relative_dir, movie_relative_path,
+    pick_best_candidate, sanitize_component,
 };
 use satra_net::AddressPolicy;
 use satra_store::Store;
@@ -40,6 +40,7 @@ use tokio::{
     sync::Notify,
     time::{sleep, timeout},
 };
+use url::Url;
 
 struct MockProbe(AtomicU64);
 
@@ -199,6 +200,7 @@ async fn range_resume_after_partial_transfer_and_checksum_verification() {
             metadata: meta_episode("Sample Movie", "Sample Movie", 1, 1),
             payload: Payload::HttpFile(HttpFilePayload::single(
                 HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: format!("http://{addr}/movie.mkv"),
                     headers: vec![("X-Test".to_owned(), "ok".to_owned())],
                     expected_bytes: Some(payload.len() as u64),
@@ -221,6 +223,112 @@ async fn range_resume_after_partial_transfer_and_checksum_verification() {
     assert!(!part_path.exists());
 
     engine.shutdown().await;
+}
+
+struct TokenCredentials {
+    token: &'static str,
+}
+
+impl CredentialHeaders for TokenCredentials {
+    fn headers(&self, server: &ServerId, _url: &Url) -> Option<Vec<(String, String)>> {
+        (server.as_str() == "srv-1")
+            .then(|| vec![("X-Plex-Token".to_owned(), self.token.to_owned())])
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn server_credentials_are_resolved_at_transfer_time_and_never_stored() {
+    const TOKEN: &str = "server-token-never-stored";
+
+    let payload = b"server-media-bytes".to_vec();
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("downloads");
+    let db_path = dir.path().join("credentials.redb");
+    let target_rel = movie_relative_path(None, "Server Movie", Some(2024), "c0ffee00", "mkv");
+    let served = payload.clone();
+
+    let router = Router::new().route(
+        "/server.mkv",
+        get(move |headers: HeaderMap| {
+            let data = served.clone();
+
+            async move {
+                if headers.get("X-Plex-Token").and_then(|v| v.to_str().ok()) == Some(TOKEN) {
+                    (StatusCode::OK, data).into_response()
+                } else {
+                    StatusCode::UNAUTHORIZED.into_response()
+                }
+            }
+        }),
+    );
+    let addr = spawn_router(router).await;
+    let store = Arc::new(Store::open(&db_path).unwrap());
+    let engine = DownloadEngine::open(
+        store,
+        tokio::runtime::Handle::current(),
+        Some(root.clone()),
+        AddressPolicy::AllowPrivate,
+    )
+    .unwrap();
+
+    engine
+        .enqueue(EnqueueRequest {
+            profile_id: ProfileId::new("p1"),
+            global_key: "srv:auth".to_owned(),
+            canonical_title: None,
+            canonical_episode: None,
+            source: SourceKind::Direct,
+            metadata: meta_episode("Server Movie", "Server Movie", 1, 1),
+            payload: Payload::HttpFile(HttpFilePayload::single(
+                HttpSource {
+                    auth: SourceAuth::Server(ServerId::new("srv-1")),
+                    url: format!("http://{addr}/server.mkv"),
+                    headers: Vec::new(),
+                    expected_bytes: None,
+                    checksum: None,
+                },
+                target_rel.clone(),
+            )),
+            attachments: Vec::new(),
+        })
+        .unwrap();
+
+    let waiting = wait_for_state(&engine, "srv:auth", |s| {
+        matches!(s, DownloadState::Failed { .. })
+    })
+    .await;
+
+    assert!(matches!(
+        waiting,
+        DownloadState::Failed {
+            error: DownloadErrorClass::CredentialsUnavailable { .. },
+            ..
+        }
+    ));
+
+    engine.set_credentials(Arc::new(TokenCredentials { token: TOKEN }));
+    engine.resume("srv:auth").unwrap();
+
+    let state = wait_for_state(&engine, "srv:auth", |s| {
+        matches!(s, DownloadState::Completed)
+    })
+    .await;
+    let job = engine.get("srv:auth").unwrap().unwrap();
+
+    assert_eq!(state, DownloadState::Completed);
+    assert_eq!(fs::read(root.join(&target_rel)).unwrap(), payload);
+    assert!(!serde_json::to_string(&job).unwrap().contains(TOKEN));
+
+    engine.shutdown().await;
+    drop(engine);
+
+    let database = fs::read(&db_path).unwrap();
+
+    assert!(
+        !database
+            .windows(TOKEN.len())
+            .any(|window| window == TOKEN.as_bytes())
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -274,6 +382,7 @@ async fn restart_recovery_resumes_interrupted_downloads() {
                 metadata: meta_episode("Ep 1", "Show", 1, 1),
                 payload: Payload::HttpFile(HttpFilePayload::single(
                     HttpSource {
+                        auth: SourceAuth::Anonymous,
                         url: format!("http://{addr}/video.mp4"),
                         headers: Vec::new(),
                         expected_bytes: Some(payload.len() as u64),
@@ -363,6 +472,7 @@ async fn plex_enforces_single_concurrent_download_and_emits_waiting_state() {
                 metadata: meta_episode(&format!("Ep {idx}"), "Show", 1, idx),
                 payload: Payload::HttpFile(HttpFilePayload::single(
                     HttpSource {
+                        auth: SourceAuth::Anonymous,
                         url: format!("http://{addr}/part/{idx}"),
                         headers: Vec::new(),
                         expected_bytes: Some(7),
@@ -483,6 +593,7 @@ async fn permanent_errors_do_not_retry_while_transient_errors_recover() {
             metadata: meta_episode("Forbidden", "Show", 1, 1),
             payload: Payload::HttpFile(HttpFilePayload::single(
                 HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: format!("http://{addr}/forbidden"),
                     headers: Vec::new(),
                     expected_bytes: None,
@@ -504,6 +615,7 @@ async fn permanent_errors_do_not_retry_while_transient_errors_recover() {
             metadata: meta_episode("Flaky", "Show", 1, 2),
             payload: Payload::HttpFile(HttpFilePayload::single(
                 HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: format!("http://{addr}/flaky"),
                     headers: Vec::new(),
                     expected_bytes: None,
@@ -572,6 +684,7 @@ async fn disk_full_halts_queue_and_resumes_when_space_returns() {
             metadata: meta_episode("Big", "Show", 1, 1),
             payload: Payload::HttpFile(HttpFilePayload::single(
                 HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: format!("http://{addr}/big.mkv"),
                     headers: Vec::new(),
                     expected_bytes: Some(4096),
@@ -778,6 +891,7 @@ async fn file_set_saves_manga_chapter_pages_with_file_count_progress() {
                     FileSetEntry {
                         index: 0,
                         source: HttpSource {
+                            auth: SourceAuth::Anonymous,
                             url: format!("http://{addr}/page/1"),
                             headers: Vec::new(),
                             expected_bytes: Some(5),
@@ -788,6 +902,7 @@ async fn file_set_saves_manga_chapter_pages_with_file_count_progress() {
                     FileSetEntry {
                         index: 1,
                         source: HttpSource {
+                            auth: SourceAuth::Anonymous,
                             url: format!("http://{addr}/page/2"),
                             headers: Vec::new(),
                             expected_bytes: Some(5),
@@ -798,6 +913,7 @@ async fn file_set_saves_manga_chapter_pages_with_file_count_progress() {
                     FileSetEntry {
                         index: 2,
                         source: HttpSource {
+                            auth: SourceAuth::Anonymous,
                             url: format!("http://{addr}/page/3"),
                             headers: Vec::new(),
                             expected_bytes: Some(5),
@@ -883,6 +999,7 @@ async fn ownership_and_deduplication_share_one_file_until_last_owner_removes_it(
             metadata: meta_episode("Episode 1", "Frieren", 1, 1),
             payload: Payload::HttpFile(HttpFilePayload::single(
                 HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: format!("http://{addr}/ep1.mkv"),
                     headers: Vec::new(),
                     expected_bytes: Some(20),
@@ -916,6 +1033,7 @@ async fn ownership_and_deduplication_share_one_file_until_last_owner_removes_it(
             metadata: meta_episode("Episode 1", "Frieren", 1, 1),
             payload: Payload::HttpFile(HttpFilePayload::single(
                 HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: format!("http://{addr}/ep1.mkv"),
                     headers: Vec::new(),
                     expected_bytes: Some(20),

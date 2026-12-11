@@ -13,7 +13,7 @@ use parking_lot::{Mutex, RwLock};
 use satra_core::records::CoreRecords;
 use satra_net::{AddressPolicy, ClientProfile, FetchRequest, ScopedClient};
 use satra_store::{Record, Store, TableSpec};
-use satra_types::{EpisodeRef, ProfileId, ServerBackend, Timestamp, TitleKey};
+use satra_types::{EpisodeRef, ProfileId, ServerBackend, ServerId, Timestamp, TitleKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::{
@@ -35,8 +35,8 @@ use crate::{
         DownloadItemMetadata, DownloadJob, DownloadMediaKind, DownloadOwnerRecord,
         DownloadProgress, DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest,
         FileSetPayload, HlsVodPayload, HttpFilePayload, HttpSource, LocalAttachment, LocalCopy,
-        NewOfflineOp, OfflineProgressOp, Payload, QueueHaltReason, SourceKind, SyncRuleLink,
-        SyncRuleRecord, WaitReason,
+        NewOfflineOp, OfflineProgressOp, Payload, QueueHaltReason, SourceAuth, SourceKind,
+        SyncRuleLink, SyncRuleRecord, WaitReason,
     },
     storage::{
         DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag, hls_state_path,
@@ -108,6 +108,11 @@ struct EngineInner {
     shutdown: AtomicBool,
     worker_token: CancellationToken,
     workers: Mutex<Vec<JoinHandle<()>>>,
+    credentials: RwLock<Option<Arc<dyn CredentialHeaders>>>,
+}
+
+pub trait CredentialHeaders: Send + Sync {
+    fn headers(&self, server: &ServerId, url: &Url) -> Option<Vec<(String, String)>>;
 }
 
 pub struct DownloadEngine {
@@ -168,6 +173,7 @@ impl DownloadEngine {
             shutdown: AtomicBool::new(false),
             worker_token: CancellationToken::new(),
             workers: Mutex::new(Vec::new()),
+            credentials: RwLock::new(None),
         });
         let loop_inner = Arc::clone(&inner);
         let scheduler = runtime.spawn(async move {
@@ -180,6 +186,11 @@ impl DownloadEngine {
             inner,
             scheduler: Mutex::new(Some(scheduler)),
         })
+    }
+
+    pub fn set_credentials(&self, credentials: Arc<dyn CredentialHeaders>) {
+        *self.inner.credentials.write() = Some(credentials);
+        self.inner.notify.notify_one();
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<DownloadEvent> {
@@ -1078,6 +1089,7 @@ fn reconcile_satra2_records(store: &Store) -> Result<(), DownloadEngineError> {
             .iter()
             .map(|path| crate::model::HttpPartPayload {
                 source: HttpSource {
+                    auth: SourceAuth::Anonymous,
                     url: String::new(),
                     headers: Vec::new(),
                     expected_bytes: None,
@@ -1139,6 +1151,7 @@ fn reconcile_satra2_records(store: &Store) -> Result<(), DownloadEngineError> {
             payload: Payload::HttpFile(HttpFilePayload {
                 primary: crate::model::HttpPartPayload {
                     source: HttpSource {
+                        auth: SourceAuth::Anonymous,
                         url: String::new(),
                         headers: Vec::new(),
                         expected_bytes: legacy.total_bytes,
@@ -1633,7 +1646,7 @@ async fn execute_payload(
         }
     }
 
-    let attachment_paths = download_attachments(&inner.client, &job.attachments, root).await;
+    let attachment_paths = download_attachments(inner, &job.attachments, root).await;
 
     job.resolved_attachment_paths = attachment_paths;
 
@@ -1847,7 +1860,7 @@ where
 
     for attempt_reset in 0..2 {
         let mut offset = fs::metadata(&part_path).await.map_or(0, |m| m.len());
-        let mut headers = source.headers.clone();
+        let mut headers = request_headers(inner, source, &url)?;
 
         if offset > 0 {
             headers.push(("Range".to_owned(), format!("bytes={offset}-")));
@@ -1992,8 +2005,31 @@ where
     Err(DownloadErrorClass::Transport)
 }
 
+fn request_headers(
+    inner: &EngineInner,
+    source: &HttpSource,
+    url: &Url,
+) -> Result<Vec<(String, String)>, DownloadErrorClass> {
+    let mut headers = source.headers.clone();
+
+    if let SourceAuth::Server(server) = &source.auth {
+        let credentials = inner
+            .credentials
+            .read()
+            .as_ref()
+            .and_then(|provider| provider.headers(server, url))
+            .ok_or_else(|| DownloadErrorClass::CredentialsUnavailable {
+                server: server.clone(),
+            })?;
+
+        headers.extend(credentials);
+    }
+
+    Ok(headers)
+}
+
 async fn download_attachments(
-    client: &ScopedClient,
+    inner: &EngineInner,
     attachments: &[Attachment],
     root: &Path,
 ) -> Vec<String> {
@@ -2017,14 +2053,20 @@ async fn download_attachments(
                 }
             }
             AttachmentSource::Http(source) => {
+                let Some(headers) = Url::parse(&source.url)
+                    .ok()
+                    .and_then(|url| request_headers(inner, source, &url).ok())
+                else {
+                    continue;
+                };
                 let request = FetchRequest {
                     url: source.url.clone(),
                     method: "GET".to_owned(),
-                    headers: source.headers.clone(),
+                    headers,
                     ..FetchRequest::default()
                 };
 
-                if let Ok(response) = client.fetch(request).await
+                if let Ok(response) = inner.client.fetch(request).await
                     && response.is_success()
                     && fs::write(&target, &response.body).await.is_ok()
                 {
