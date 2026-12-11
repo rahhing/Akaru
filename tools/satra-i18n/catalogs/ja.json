@@ -1,6 +1,6 @@
 {
   "messages": {
-    "about.appDescription": "Flutter製の美しいPlex・Jellyfin・Embyクライアント",
+    "about.appDescription": "Plex・Jellyfin・Emby と手元のファイルのためのメディアクライアント",
     "about.openSourceLicenses": "オープンソースライセンス",
     "about.title": "アプリについて",
     "about.versionLabel": "バージョン ${version}",

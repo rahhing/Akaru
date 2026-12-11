@@ -1,6 +1,6 @@
 {
   "messages": {
-    "about.appDescription": "Flutter için şık bir Plex, Jellyfin ve Emby istemcisi",
+    "about.appDescription": "Plex, Jellyfin, Emby ve kendi dosyalarınız için bir medya istemcisi",
     "about.openSourceLicenses": "Açık Kaynak Lisansları",
     "about.title": "Hakkında",
     "about.versionLabel": "Sürüm ${version}",

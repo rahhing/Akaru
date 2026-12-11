@@ -632,3 +632,86 @@ tagged_serde! {
     "recently-played" => RecentlyPlayed,
     "downloaded" => Downloaded,
 }
+
+#[cfg(test)]
+mod tests {
+    use satra_store::Record;
+
+    use super::{
+        NavigationPosition, ProfileSettings, ProfileSettingsV1, Rgb, SettingsError,
+        SettingsTransferError,
+    };
+
+    #[test]
+    fn version_one_records_keep_their_interface_and_gain_default_appearance() {
+        let mut old = ProfileSettings::default();
+
+        old.interface.navigation.expand_sidebar_on_hover = true;
+
+        let payload = postcard::to_allocvec(&ProfileSettingsV1 {
+            interface: old.interface.clone(),
+            home: old.home.clone(),
+        })
+        .unwrap();
+        let upgraded = ProfileSettings::upgrade(1, &payload).unwrap();
+
+        assert_eq!(upgraded.interface, old.interface);
+        assert_eq!(upgraded.home, old.home);
+        assert_eq!(
+            upgraded.appearance.navigation_position,
+            NavigationPosition::Left
+        );
+        assert!(upgraded.shortcuts.is_empty());
+        assert!(ProfileSettings::upgrade(7, &payload).is_err());
+    }
+
+    #[test]
+    fn appearance_survives_export_and_import() {
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.navigation_position = NavigationPosition::Bottom;
+        settings.appearance.accent = Some(Rgb(0x39, 0xa7, 0x74));
+        settings.appearance.extension_theme = Some("community.nord".into());
+
+        let document = settings.export().unwrap();
+        let imported = ProfileSettings::import(&document).unwrap();
+
+        assert_eq!(imported, settings);
+    }
+
+    #[test]
+    fn imports_reject_foreign_documents() {
+        let foreign = br#"{"format":"something-else","formatVersion":1,"settings":{}}"#;
+        let future = br#"{"format":"satra-profile-settings","formatVersion":9,"settings":{}}"#;
+
+        assert!(matches!(
+            ProfileSettings::import(foreign),
+            Err(SettingsTransferError::Format)
+        ));
+        assert!(matches!(
+            ProfileSettings::import(future),
+            Err(SettingsTransferError::Version(9))
+        ));
+        assert!(ProfileSettings::import(b"not json").is_err());
+    }
+
+    #[test]
+    fn out_of_range_player_values_are_rejected() {
+        let mut settings = ProfileSettings::default();
+
+        settings.player.volume = 140;
+
+        assert!(matches!(
+            settings.validate(),
+            Err(SettingsError::Volume(140))
+        ));
+
+        settings.player.volume = 80;
+        settings.player.subtitle_language = "en; rm -rf".into();
+
+        assert!(matches!(
+            settings.validate(),
+            Err(SettingsError::TrackLanguage(_))
+        ));
+    }
+}

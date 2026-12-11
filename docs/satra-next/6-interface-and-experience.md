@@ -452,15 +452,16 @@ match the saved theme. Satra uses the one formula for both.
 
 The presets are listed in [6.11](#611-interface-settings).
 
-**Schemes.** Satra 3.0 ships the dark scheme only, but nothing hard-codes it (decision D16):
+**Schemes.** Satra ships a dark and a light scheme (decision D16):
 - The scheme is a field of the theme, and the derivation takes it as an input. The dark scheme's
-  constants are the ones above: `ink` is white, and grays and `paper` mix toward light tints.
+  constants are the ones above: `ink` is white, and grays and `paper` mix toward light tints. The
+  light scheme (Paper) inverts them.
 - Components use semantic tokens only (`ink`, `muted`, `paper`, …), never literal white or black
   on page surfaces. The token lint of [part 1, section 1.9.3](1-architecture-and-ffi.md#193-shared-design-language)
   enforces this.
-- A light scheme later means adding its derivation constants and its review captures, with no
-  component changes.
-- Profiles store the scheme with the theme, so a choice made later survives updates
+- The `Theme` global is set at run time from the resolved palette (`appearance::apply_palette`), so
+  a theme change restyles the window immediately, without a restart.
+- Profiles store the scheme with the theme, so a choice survives updates
   ([6.11.4](#6114-presets)).
 
 ### 6.4.3 Scores
@@ -1589,10 +1590,46 @@ Seanime's webview slots are not available, because Satra has no web view.
 ### 6.6.15 Settings
 
 **Layout**
-- A 300 px sticky tab list beside the cards.
-- Tabs are 36 px rows, 8 px radius, 16 px text; the current tab is `subtle` with white text.
+- A 240 px tab list on the left, with the section on the right. Profiles and accounts and Media
+  servers are sections of Settings rather than separate destinations.
+- Tabs are 38 px rows with an icon, 8 px radius; the current tab is `subtle-highlight` with `ink`
+  text.
+- Every change applies live and is saved straight away: to the profile for appearance, interface,
+  player and shortcut settings, and app-wide for downloads.
 
-**Tabs**, with Seanime's order and Satra's additions marked:
+**Sections shipped**
+- **App**: expanding the navigation on hover, a solid navigation background, hiding the top menu,
+  and reduced motion.
+- **Appearance** ([6.6.15.1](#66151-appearance)).
+- **Profiles & accounts** and **Media servers**: the accounts and sign-in pages, embedded.
+- **Library**: the folders Satra scans (add and remove) and a link to the match inbox.
+- **Player**: automatic intro, recap and credit skipping, autoplay of the next episode, and forced
+  OpenGL output.
+- **Downloads**: the download folder, simultaneous and per-server downloads, and the free space to
+  keep.
+- **Keyboard shortcuts**: every global and player shortcut, rebound by selecting it and pressing
+  the new chord; Escape cancels. A chord already in use anywhere is refused with the name of its
+  owner, because global shortcuts are resolved before player ones. Overrides are stored per
+  profile and read by the key router and the player.
+- **Export and import**: a versioned JSON document (`satra-profile-settings`, format 1) of the
+  profile's settings, theme and shortcuts. Imports are validated before they are saved.
+- **About**: the version and the third-party licenses from `assets/licenses/`.
+
+#### 6.6.15.1 Appearance
+
+- **Navigation bar position**: left (the default), right, top or bottom. Left and right are the
+  icon rail; top and bottom are a horizontal bar with the same items, badges, profile avatar and
+  settings. The `ShellLayout` global exposes the inset of each edge, and pages, the top menu,
+  toasts, the profile menu and the docked music player lay out inside those insets. The player
+  hides the bar.
+- **Theme**: Satra Dark (the default), the presets of [6.11.4](#6114-presets) including the light
+  Paper, installed palette extensions, and Custom when a background colour is entered.
+- **Accent colour**: seven swatches, a six-digit hex value, or the theme's own accent.
+- **Previews**: each position and theme is a miniature of the app in its own colours, drawn with
+  the current bar position: the bar, the accent, surfaces and cards. The selected option has a ring
+  and a check mark.
+
+**Tabs planned**, with Seanime's order and Satra's additions marked:
 1. App
 2. User interface ([6.11](#611-interface-settings))
 3. Profiles and accounts (Satra): profiles, PINs, AniList and the other trackers
@@ -2128,9 +2165,8 @@ Each preset is a background and accent pair.
 
 **Migration from Satra 2**
 - A custom Satra 2 palette becomes Custom, keeping its `bg` and `accent`.
-- Light, Paper and custom palettes with a light background have no scheme yet (decision D16).
-  Their users start on Default. The original palette is kept in the profile's settings, so that a
-  later light scheme can restore it.
+- A light palette kept in the profile's `legacy_light_palette` is shown as Custom with the light
+  scheme, and the light scheme with the Default preset shows Paper (decision D16).
 
 ## 6.12 Decisions
 
@@ -2138,7 +2174,7 @@ Each preset is a background and accent pair.
 |---|---|---|---|
 | D14 | Shell on Apple platforms | **Decided:** Seanime's layout on every form factor except phones. macOS, iPadOS and tvOS use the rail; iPhone uses the bottom bar of D15 ([6.3](#63-shell-per-form-factor)) | Native chrome on iPhone and Apple TV with Seanime styling inside; native chrome everywhere |
 | D15 | Phone navigation | **Decided:** a bottom bar on phones: Home, Libraries (or Schedule), My lists, Discover and More, with More opening Seanime's drawer. The native tab bar on iPhone; drawn in Slint on Android ([6.3.3](#633-phone)) | Seanime's own layout below 1024 px: an 80 px top bar with a hamburger that opens the left drawer |
-| D16 | Themes | **Decided:** dark only for now, without hard-coding it. The scheme is a theme parameter and components use semantic tokens, so a light scheme can be added later ([6.4.2](#642-themes)) | Ship a light scheme in 3.0; hard-code dark |
+| D16 | Themes | **Decided:** dark and light schemes, chosen per profile in Settings → Appearance and applied live. The scheme is a theme parameter and components use semantic tokens ([6.4.2](#642-themes)) | Dark only; hard-code dark |
 | D17 | Trailers without a web view | **Decided:** never YouTube's embedded player. <ul><li>Server trailers first.</li><li>YouTube trailers come from a resolver script that Satra maintains. It runs on the extension runtime (Boa) and updates through the marketplace without an app release.</li><li>Banner and card previews play muted in one low-resolution mpv instance shared by every banner and popup. The Trailer button plays in Satra's own player.</li><li>If resolution fails, the artwork stays still and "Open on YouTube" is offered as an explicit link to the browser.</li><li>The resolver is off in store builds (D13).</li></ul> | <ul><li>`rustypipe`: GPL-3.0, but it links QuickJS, a C library.</li><li>Server trailers only.</li><li>YouTube's embedded player.</li></ul> |
 
 ## 6.13 The Slint frontend as built

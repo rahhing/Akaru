@@ -1,6 +1,6 @@
 {
   "messages": {
-    "about.appDescription": "En vakker Plex-, Jellyfin- og Emby-klient for Flutter",
+    "about.appDescription": "En mediaklient for Plex, Jellyfin, Emby og dine egne filer",
     "about.openSourceLicenses": "Lisenser for åpen kildekode",
     "about.title": "Om",
     "about.versionLabel": "Versjon ${version}",

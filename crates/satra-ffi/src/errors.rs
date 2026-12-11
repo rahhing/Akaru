@@ -73,6 +73,14 @@ pub enum ProfileError {
     BannerOpacity { percent: u8 },
     #[error("interface zoom {percent}% is outside 80–150%")]
     InterfaceZoom { percent: u8 },
+    #[error("subtitle scale {percent}% is outside 50–200%")]
+    SubtitleScale { percent: u8 },
+    #[error("volume {percent}% is outside 0–100%")]
+    Volume { percent: u8 },
+    #[error("playback speed {percent}% is outside 25–300%")]
+    PlaybackSpeed { percent: u16 },
+    #[error("invalid preferred track language {language:?}")]
+    TrackLanguage { language: String },
     #[error("application scope closed")]
     Closed,
     #[error("the last profile cannot be deleted")]
@@ -110,6 +118,16 @@ impl From<AppProfileError> for ProfileError {
             }
             AppProfileError::Settings(SettingsError::InterfaceZoom(percent)) => {
                 Self::InterfaceZoom { percent }
+            }
+            AppProfileError::Settings(SettingsError::SubtitleScale(percent)) => {
+                Self::SubtitleScale { percent }
+            }
+            AppProfileError::Settings(SettingsError::Volume(percent)) => Self::Volume { percent },
+            AppProfileError::Settings(SettingsError::PlaybackSpeed(percent)) => {
+                Self::PlaybackSpeed { percent }
+            }
+            AppProfileError::Settings(SettingsError::TrackLanguage(language)) => {
+                Self::TrackLanguage { language }
             }
             AppProfileError::Closed(_) => Self::Closed,
             AppProfileError::LastProfile => Self::LastProfile,

@@ -1,6 +1,6 @@
 {
   "messages": {
-    "about.appDescription": "Flutter asosidagi qulay Plex, Jellyfin va Emby mijozi",
+    "about.appDescription": "Plex, Jellyfin, Emby va o‘z fayllaringiz uchun media mijozi",
     "about.openSourceLicenses": "Ochiq kodli litsenziyalar",
     "about.title": "Dastur haqida",
     "about.versionLabel": "Versiya ${version}",

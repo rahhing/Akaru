@@ -1,6 +1,6 @@
 {
   "messages": {
-    "about.appDescription": "一款精美的 Plex、Jellyfin 與 Emby Flutter 用戶端",
+    "about.appDescription": "適用於 Plex、Jellyfin、Emby 與本機檔案的媒體用戶端",
     "about.openSourceLicenses": "開源授權條款",
     "about.title": "關於",
     "about.versionLabel": "版本 ${version}",

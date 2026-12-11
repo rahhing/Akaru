@@ -1,6 +1,6 @@
 {
   "messages": {
-    "about.appDescription": "Gyönyörű Flutter-kliens a Plexhez, a Jellyfinhez és az Embyhez",
+    "about.appDescription": "Médiakliens a Plexhez, a Jellyfinhez, az Embyhez és a saját fájljaidhoz",
     "about.openSourceLicenses": "Nyílt forráskódú licencek",
     "about.title": "Névjegy",
     "about.versionLabel": "Verzió: ${version}",

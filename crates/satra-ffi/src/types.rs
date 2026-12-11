@@ -10,12 +10,13 @@ pub use satra_app::{
     SearchFilters, SeriesEpisode, ServerId, ServerItemId, SettingsTab, SpecialCode, Timestamp,
     TitleKey, TitleKind, TitleTab, TmdbKey, TmdbKind, TorrentCandidateId, VersionId,
     settings::{
-        AccessibilitySettings, BannerPosition, BannerSettings, ContentSettings,
-        ContinueWatchingSort, HomeBanner, HomeItem, HomeLayout, HomeLibrarySource, HomeRailFilter,
-        InterfaceSettings, InterfaceTweaks, LibraryPresentation, LibrarySort, ListStatus, MenuItem,
-        MotionPreference, NavigationSettings, Palette, Preloading, ProfileSettings, Rgb,
-        SortingSettings, TextSize, ThemePreset, ThemeScheme, ThemeSettings, TitleBanner,
-        TitleBannerSize,
+        AccessibilitySettings, AppearanceSettings, BannerPosition, BannerSettings, BingeSettings,
+        ContentSettings, ContinueWatchingSort, HomeBanner, HomeItem, HomeLayout, HomeLibrarySource,
+        HomeRailFilter, InterfaceSettings, InterfaceTweaks, KeyBinding, LibraryPresentation,
+        LibrarySort, ListStatus, MenuItem, MotionPreference, NavigationPosition,
+        NavigationSettings, Palette, PlayerSettings, Preloading, ProfileSettings, Rgb,
+        ShortcutOverride, SortingSettings, TextSize, ThemePreset, ThemeScheme, ThemeSettings,
+        TitleBanner, TitleBannerSize,
     },
 };
 
@@ -112,8 +113,10 @@ remote_enums! {
     SettingsTab {
         App, Interface, ProfilesAndAccounts, MediaServers, LocalLibrary, Playback, Player,
         ExternalPlayers, TorrentProvider, TorrentClient, TorrentStreaming, OnlineStreaming, Manga,
-        DownloadsAndOffline, LiveTv, SatraLink, RemoteControl, Discord, LogsAndCache,
+        DownloadsAndOffline, LiveTv, SatraLink, RemoteControl, Discord, LogsAndCache, Appearance,
+        KeyboardShortcuts, ExportAndImport, About,
     }
+    NavigationPosition { Left, Right, Top, Bottom }
     ThemeScheme { Dark, Light, System }
     ThemePreset { Default, Midnight, DeepPurple, DesertFlower, Pink, Sun, Jjk, Rainforest, Mono, Oled, Ember, Glacier, Forest, Plum, Paper, Custom }
     ContinueWatchingSort { AirDateNewestFirst, LastWatched }
@@ -417,6 +420,51 @@ pub enum ActionOutcome {
 pub struct ProfileSettings {
     pub interface: InterfaceSettings,
     pub home: HomeLayout,
+    pub appearance: AppearanceSettings,
+    pub player: PlayerSettings,
+    pub shortcuts: Vec<ShortcutOverride>,
+}
+
+#[uniffi::remote(Record)]
+pub struct AppearanceSettings {
+    pub navigation_position: NavigationPosition,
+    pub accent: Option<Rgb>,
+    pub extension_theme: Option<String>,
+}
+
+#[uniffi::remote(Record)]
+pub struct PlayerSettings {
+    pub subtitles_enabled: bool,
+    pub subtitle_scale_percent: u8,
+    pub subtitle_language: String,
+    pub audio_language: String,
+    pub volume: u8,
+    pub speed_percent: u16,
+    pub binge: Option<BingeSettings>,
+    pub force_opengl: Option<bool>,
+}
+
+#[uniffi::remote(Record)]
+pub struct BingeSettings {
+    pub auto_skip_intro: bool,
+    pub auto_skip_recap: bool,
+    pub auto_skip_credits: bool,
+    pub auto_play_next: bool,
+}
+
+#[uniffi::remote(Record)]
+pub struct ShortcutOverride {
+    pub binding: String,
+    pub chord: KeyBinding,
+}
+
+#[uniffi::remote(Record)]
+pub struct KeyBinding {
+    pub key: String,
+    pub shift: bool,
+    pub control: bool,
+    pub alt: bool,
+    pub meta: bool,
 }
 
 #[uniffi::remote(Record)]

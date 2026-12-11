@@ -4,6 +4,8 @@ use satra_app::settings::{NavigationPosition, Rgb};
 use slint::{
     Color, ComponentHandle, Image, Model, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer,
     VecModel,
+    platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+    private_unstable_api::re_exports::SlintContext,
 };
 
 use super::{Pump, save, setup};
@@ -13,8 +15,8 @@ use crate::{
     ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
     HoverCard, MenuRow, MusicCardData, MusicData, MusicMode, OnboardingData, Options, PageKind,
     Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SettingRow, SettingsData,
-    SettingsPanel, SignInData, SignInStep, SyncRuleRow, TitleData, TitleHeader, TrackerCard,
-    TrackerMark, VideoData, VideoMenuKind, navigation::Page,
+    SettingsPanel, ShellLayout, SignInData, SignInStep, SyncRuleRow, Theme, TitleData, TitleHeader,
+    TrackerCard, TrackerMark, VideoData, VideoMenuKind, navigation::Page,
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
@@ -1222,4 +1224,91 @@ fn review_settings(shots: &Shots) {
     shots.take("49-schedule-bar-bottom-paper.png");
 
     restyle(&satra_app::ProfileSettings::default());
+}
+
+fn offscreen_window() -> (Pump, AppWindow, SlintContext) {
+    let (sender, events) = std::sync::mpsc::channel();
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clock = Rc::new(std::cell::Cell::new(Duration::ZERO));
+
+    let context = SlintContext::new(Box::new(super::CapturePlatform {
+        window: window.clone(),
+        clock: clock.clone(),
+        events: sender,
+    }));
+    let pump = Pump {
+        clock,
+        events,
+        window: window.clone(),
+        pixels: RefCell::new(vec![slint::Rgb8Pixel::default(); 640 * 400]),
+        width: 640,
+    };
+    let ui = AppWindow::new().unwrap();
+
+    window.set_size(PhysicalSize::new(640, 400));
+    ui.show().unwrap();
+
+    (pump, ui, context)
+}
+
+#[test]
+fn every_bar_position_insets_the_content_on_its_own_edge() {
+    let (_pump, ui, _context) = offscreen_window();
+    let layout = ui.global::<ShellLayout>();
+    let mut settings = satra_app::ProfileSettings::default();
+
+    for position in [
+        NavigationPosition::Left,
+        NavigationPosition::Right,
+        NavigationPosition::Top,
+        NavigationPosition::Bottom,
+    ] {
+        settings.appearance.navigation_position = position;
+        crate::appearance::apply(&ui, &settings, &[]);
+
+        let insets = [
+            layout.get_left(),
+            layout.get_right(),
+            layout.get_top(),
+            layout.get_bottom(),
+        ];
+        let occupied: Vec<_> = insets.iter().map(|inset| *inset > 0.0).collect();
+        let expected = match position {
+            NavigationPosition::Left => [true, false, false, false],
+            NavigationPosition::Right => [false, true, false, false],
+            NavigationPosition::Top => [false, false, true, false],
+            NavigationPosition::Bottom => [false, false, false, true],
+        };
+
+        assert_eq!(occupied, expected, "{position:?}");
+    }
+}
+
+#[test]
+fn choosing_a_theme_restyles_the_window_without_a_restart() {
+    let (_pump, ui, _context) = offscreen_window();
+    let theme = ui.global::<Theme>();
+    let mut settings = satra_app::ProfileSettings::default();
+
+    crate::appearance::apply(&ui, &settings, &[]);
+
+    let dark = theme.get_background();
+
+    crate::appearance::choose_theme(&mut settings, "paper", &[]);
+    crate::appearance::apply(&ui, &settings, &[]);
+
+    let light = theme.get_background();
+    let brightness =
+        |color: Color| u32::from(color.red()) + u32::from(color.green()) + u32::from(color.blue());
+
+    assert_ne!(dark, light);
+    assert!(brightness(light) > brightness(dark));
+
+    settings.appearance.accent = Some(Rgb(0x39, 0xa7, 0x74));
+    crate::appearance::apply(&ui, &settings, &[]);
+
+    assert_eq!(
+        ui.global::<SettingsData>().get_preview().accent,
+        Color::from_rgb_u8(0x39, 0xa7, 0x74)
+    );
 }
