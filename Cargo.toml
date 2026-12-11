@@ -6,6 +6,7 @@ members = [
     "crates/satra-calendar",
     "crates/satra-core",
     "crates/satra-debrid",
+    "crates/satra-downloads",
     "crates/satra-export",
     "crates/satra-ext-runtime",
     "crates/satra-ext-seanime",
@@ -50,6 +51,7 @@ satra-app.path = "crates/satra-app"
 satra-calendar.path = "crates/satra-calendar"
 satra-core.path = "crates/satra-core"
 satra-debrid.path = "crates/satra-debrid"
+satra-downloads.path = "crates/satra-downloads"
 satra-ext-runtime.path = "crates/satra-ext-runtime"
 satra-ext-seanime.path = "crates/satra-ext-seanime"
 satra-focus.path = "crates/satra-focus"

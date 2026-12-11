@@ -7726,6 +7726,7 @@ dependencies = [
 name = "satra-app"
 version = "3.0.0-dev.1"
 dependencies = [
+ "axum",
  "eyeball-im",
  "futures-util",
  "parking_lot 0.13.0",
@@ -7734,6 +7735,7 @@ dependencies = [
  "satra-anilist",
  "satra-calendar",
  "satra-core",
+ "satra-downloads",
  "satra-ids",
  "satra-images",
  "satra-library",
@@ -7819,6 +7821,32 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "url",
+]
+
+[[package]]
+name = "satra-downloads"
+version = "3.0.0-dev.1"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures-util",
+ "md-5",
+ "parking_lot 0.13.0",
+ "rustix 1.1.6",
+ "satra-core",
+ "satra-export",
+ "satra-net",
+ "satra-store",
+ "satra-types",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
  "url",
 ]
 

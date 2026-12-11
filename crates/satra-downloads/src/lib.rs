@@ -1,0 +1,26 @@
+mod engine;
+mod error;
+mod hls;
+mod model;
+mod storage;
+
+pub use engine::{DownloadEngine, summarize_by_title};
+pub use error::{DownloadEngineError, DownloadErrorClass, HlsError, IoErrorKind, StorageError};
+pub use hls::{
+    HlsMediaPlaylist, HlsVariant, hls_output_extension, is_master_playlist, parse_master_variants,
+    parse_media_playlist, select_variant,
+};
+pub use model::{
+    Attachment, AttachmentKind, AttachmentSource, BestSourceCandidate, Checksum, DownloadEvent,
+    DownloadItemMetadata, DownloadJob, DownloadMediaKind, DownloadOwnerRecord, DownloadProgress,
+    DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest, FileSetEntry, FileSetPayload,
+    HlsVariantPolicy, HlsVodPayload, HttpFilePayload, HttpPartPayload, HttpSource, LocalAttachment,
+    LocalCopy, NewOfflineOp, OfflineOpAction, OfflineOpScope, OfflineProgressOp, Payload,
+    QueueHaltReason, SourceKind, SourcePreferenceTier, SyncRuleLink, SyncRuleRecord, WaitReason,
+};
+pub use storage::{
+    DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag, episode_relative_path,
+    extension_from_url, file_set_relative_dir, media_folder_attachment_path, movie_relative_path,
+    normalize_extension, part_relative_path, pick_best_candidate, rank_candidates,
+    resolve_relative, sanitize_component, sidecar_relative_path,
+};
