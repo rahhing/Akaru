@@ -1436,6 +1436,19 @@ Seanime has no counterpart. The page is built from the Schedule and Auto Downloa
 
 **Playback.** Playing a channel opens the player with the live seek bar ([6.7](#67-player-chrome)).
 
+**As built (Slint).** The banner shows what is on now on the first favourite, or the first
+channel, with Watch live. The Guide tab shows What's On, up to twelve now-playing cards
+(favourites first, with elapsed bars, hidden when the page is shorter than 660 px), a Now chip and
+seven day chips, then the grid: a 200 px channel column (number or logo, name, favourite star),
+a 36 px time header, 54 px rows, 240 px per half hour and a `brand` now line. The grid repaints
+on scroll and every 30 seconds. Choosing a programme opens a sheet with its times and summary,
+Watch live while it airs, and Record programme and Record series with the server's options as
+switches, number fields and pickers. Channels is a list rather than a tile grid: now and next
+per channel, favourites first. Recordings groups Upcoming, Recorded and Failed by show, with Play
+for finished recordings and Cancel, Delete or Remove. Rules lists each rule as Series or
+Programme, with Edit for the server's options and Delete behind a confirmation. Spotlight's Go to
+group lists Live TV. Review screenshots are 80–87.
+
 ### 6.6.10 Music
 
 **Music library.** The Music rail entry opens recently played songs and recently added albums,
@@ -1826,6 +1839,13 @@ cancellable ten-second countdown that pauses with playback or buffering.
 - **Live TV:**
   - the seek bar spans the current programme, with a marker at the live edge;
   - a red-400 "Live" badge jumps back to live.
+
+  **As built (Slint).** The time reads "Live", or "Live · 04:12 behind" when the stream has a
+  seekable buffer. The seek bar shows only then, spanning the buffer the server's playlist
+  exposes. Previous and next, their shortcuts and the media keys change channel through the
+  lineup, releasing the current tuner before tuning the next. Leaving the player releases the
+  tuner. Live streams pass through the local relay with the server's own headers, so no token
+  appears in a URL.
 
 ### 6.7.4 Per-platform input
 

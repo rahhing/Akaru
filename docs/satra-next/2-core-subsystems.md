@@ -744,6 +744,25 @@ detects dead peers.
 - **Live TV and DVR** port behind `LiveTv` and `Dvr`: channels, guide, What's On, favourites,
   recording rules, scheduled grabs, tuner release on dropped tunes. The guide uses a virtualized
   two-axis grid on both frontends.
+
+  **As built.** `satra-plex` reads channels from each DVR's lineup (`/livetv/dvrs`, the EPG
+  provider's channel list, only channels the DVR maps as enabled) and the guide from the
+  provider's grid, one day per request. A tune posts to the DVR's channel `tune` route, asks for an
+  HLS direct-stream decision and plays `start.m3u8`; its capture buffer, when the server reports
+  one, arrives as a `TimeshiftWindow`. `satra-mediabrowser` reads Jellyfin and Emby `/LiveTv`
+  channels and programmes and tunes through `PlaybackInfo` with `AutoOpenLiveStream`, reporting
+  the session as playing before it returns. Every tune returns a `LiveStream` holding a
+  `TunerLease`. Releasing or dropping the lease closes the server's live session exactly once
+  (Plex: a stopped timeline and a transcode stop; Jellyfin and Emby: `/LiveStreams/Close` and a
+  stopped report), and a heartbeat keeps the session alive while the lease is held. A tune runs
+  detached with a 12-second limit, so a tune abandoned by its caller still releases when it
+  finishes. Recording options come from the server (Plex subscription templates, Jellyfin and
+  Emby timer defaults) as typed toggles, numbers and choices, and edits are checked against them
+  before anything is sent. DVR lists bypass the 30-second request cache. The facade
+  (`satra_app::live_tv`) merges channels from every connected server, ordered by channel number,
+  keeps per-profile favourites in `live_tv_favourites`, and builds a `Guide` for the week from
+  local midnight. `Guide::now_next` and `Guide::window` binary-search each channel's programmes,
+  so the grid creates only the rows and cells on screen. Live TV is unavailable in offline mode.
 - **Seerr** lives in `satra-seerr`, one client for the `/api/v1` API that Overseerr and
   Jellyseerr share, over `satra-net`. Connecting first reads the server's public settings to tell
   the two apart and to offer only the sign-ins it allows: the profile's Plex account (Overseerr),
