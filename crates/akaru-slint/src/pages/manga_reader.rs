@@ -5,12 +5,12 @@ use std::{
     sync::Arc,
 };
 
-use futures_util::{StreamExt, stream};
 use akaru_app::{
     AniListId, MangaChapter, MangaFit, MangaMode, MangaPage, MangaReaderSettings, ReadingError,
     ReadingProfile,
 };
 use akaru_focus::Focus;
+use futures_util::{StreamExt, stream};
 use slint::{
     ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel, platform::Key,
 };
@@ -53,6 +53,7 @@ pub struct MangaReader {
     page: Cell<usize>,
     chapter_pages: RefCell<Vec<MangaPage>>,
     page_images: RefCell<HashMap<usize, MangaImage>>,
+    ratios: RefCell<HashMap<usize, f32>>,
     pending: RefCell<HashSet<usize>>,
     complete: Cell<bool>,
     settings: Cell<MangaReaderSettings>,
@@ -123,6 +124,7 @@ impl MangaReader {
             next: RefCell::default(),
             chapter_pages: RefCell::default(),
             page_images: RefCell::default(),
+            ratios: RefCell::default(),
             pending: RefCell::default(),
             complete: Cell::default(),
             settings: Cell::new(settings),
@@ -216,6 +218,7 @@ impl MangaReader {
         self.complete.set(false);
         self.chapter_pages.borrow_mut().clear();
         self.page_images.borrow_mut().clear();
+        self.ratios.borrow_mut().clear();
         self.pending.borrow_mut().clear();
         data.set_chapter(chapter_label(&chapter).into());
         data.set_status("Loading chapter…".into());
@@ -345,12 +348,14 @@ impl MangaReader {
 
                     match image {
                         Ok((buffer, width_ratio)) => {
+                            reader.ratios.borrow_mut().insert(index, width_ratio);
                             reader.page_images.borrow_mut().insert(
                                 index,
                                 MangaImage {
                                     artwork: Image::from_rgba8(buffer),
                                     width_ratio,
                                     loaded: true,
+                                    ..MangaImage::default()
                                 },
                             );
                             reader.render(&data);
@@ -387,9 +392,28 @@ impl MangaReader {
         data.set_page(page as i32);
         data.set_page_count(total as i32);
         data.set_spread(ModelRc::new(VecModel::from(spread)));
-        data.set_pages(ModelRc::new(VecModel::from(
-            (0..total).map(page_at).collect::<Vec<_>>(),
-        )));
+
+        let ratios = self.ratios.borrow();
+        let mut offset = 0.0;
+
+        let pages: Vec<_> = (0..total)
+            .map(|index| {
+                let ratio = ratios.get(&index).copied().unwrap_or(0.69);
+                let strip_height = ratio.clamp(0.05, 8.0).recip();
+                let page = MangaImage {
+                    strip_offset: offset,
+                    strip_height,
+                    ..page_at(index)
+                };
+
+                offset += strip_height;
+
+                page
+            })
+            .collect();
+
+        data.set_strip_length(offset);
+        data.set_pages(ModelRc::new(VecModel::from(pages)));
     }
 
     fn seek(&self, page: usize, jump: bool) {

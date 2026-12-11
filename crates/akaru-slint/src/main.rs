@@ -130,6 +130,7 @@ pub enum RouteName {
     Settings(akaru_app::SettingsTab),
     Manga,
     MangaTitle(akaru_app::AniListId),
+    Books,
 }
 
 pub struct Options {
@@ -216,6 +217,7 @@ impl RouteName {
                 .ok_or_else(|| LaunchError::UnknownRoute(text.to_owned())),
             ("schedule", None) => Ok(Self::Schedule),
             ("manga", None) => Ok(Self::Manga),
+            ("books", None) => Ok(Self::Books),
             ("manga-title", Some(id)) => id
                 .parse::<u32>()
                 .ok()
@@ -269,6 +271,7 @@ impl RouteName {
             Self::Settings(tab) => Page::Settings(*tab),
             Self::Manga => Page::Manga,
             Self::MangaTitle(id) => Page::MangaTitle(*id),
+            Self::Books => Page::Books,
             Self::Player => Page::Player(PlayRequest::Local(
                 options.clip.clone().ok_or(LaunchError::MissingClip)?,
             )),

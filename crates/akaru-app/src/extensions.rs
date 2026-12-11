@@ -894,7 +894,10 @@ impl ExtensionsProfile {
             .get(id)
             .ok_or(ExtensionError::NotInstalled)?;
         let preferences = self.preferences(id)?;
-        let provider = if installed.enabled && installed.entry.public_network {
+        let provider = if installed.enabled
+            && installed.entry.public_network
+            && installed.entry.kind != ExtensionKind::NovelProvider.as_str()
+        {
             let cancellation = self.profile.cancellation();
             let result = tokio::select! {
                 _ = cancellation.cancelled() => Err(ExtensionError::ProfileClosed),

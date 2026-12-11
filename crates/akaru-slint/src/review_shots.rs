@@ -623,6 +623,7 @@ fn review_screens() {
     review_music(&shots);
     review_settings(&shots);
     review_manga(&shots);
+    review_books(&shots);
     review_streaming_settings(&shots);
     review_search(&shots);
     review_seerr(&shots);
@@ -3027,6 +3028,8 @@ fn review_manga(shots: &Shots) {
             artwork: reading_art(page * 40),
             loaded: true,
             width_ratio: 2.0 / 3.0,
+            strip_offset: f32::from(page) * 1.5,
+            strip_height: 1.5,
         })
         .collect();
 
@@ -3039,6 +3042,7 @@ fn review_manga(shots: &Shots) {
     data.set_has_previous(true);
     data.set_has_next(true);
     data.set_pages(ModelRc::new(VecModel::from(pages.clone())));
+    data.set_strip_length(pages.len() as f32 * 1.5);
 
     for (mode, file) in [
         (0, "52-manga-strip.png"),
@@ -3054,5 +3058,76 @@ fn review_manga(shots: &Shots) {
                 .collect::<Vec<_>>(),
         )));
         shots.take(file);
+    }
+}
+
+fn review_books(shots: &Shots) {
+    use akaru_app::{BookSettings, BookTheme};
+
+    use crate::{BookParagraphData, BookReaderData, pages::book_reader::set_book_appearance};
+
+    let data = shots.ui.global::<BookReaderData>();
+    let paragraph = |text: &str, kind| BookParagraphData {
+        text: text.into(),
+        kind,
+        ..Default::default()
+    };
+    let contents: Vec<slint::SharedString> =
+        ["The harbor at dusk", "In the wake", "The uncharted island"]
+            .into_iter()
+            .map(Into::into)
+            .collect();
+    let blocks = [
+        paragraph("In the wake", 1),
+        paragraph(
+            "When the tide turned, Mara spread the chart across the deck. The paper had softened at its edges, and half the pencilled islands had dissolved into a gray sea.",
+            0,
+        ),
+        paragraph(
+            "A chart describes the water someone has already crossed.",
+            2,
+        ),
+        BookParagraphData {
+            text: "Beyond the headland, the lanterns burned yellow through the mist.".into(),
+            styled: slint::StyledText::from_markdown(
+                "Beyond the headland, the lanterns burned *yellow* through the mist.",
+            )
+            .unwrap(),
+            emphasis: true,
+            ..Default::default()
+        },
+        paragraph("A lead line marked in fathoms", 3),
+        paragraph("A spare lantern and a bottle of oil", 3),
+        BookParagraphData {
+            text: "The islands at dusk".into(),
+            kind: 4,
+            picture: reading_art(90),
+            has_picture: true,
+            ..Default::default()
+        },
+    ];
+
+    shots.ui.set_page(PageKind::BookReader);
+    data.set_title("The Star Cartographer".into());
+    data.set_author("A. Doe".into());
+    data.set_chapter("In the wake".into());
+    data.set_percent(34);
+    data.set_contents(ModelRc::new(VecModel::from(contents)));
+    data.set_toc_index(1);
+    data.set_blocks(ModelRc::new(VecModel::from(blocks.to_vec())));
+
+    for (theme, name) in [
+        (BookTheme::Dark, "55-book-dark.png"),
+        (BookTheme::Sepia, "56-book-sepia.png"),
+        (BookTheme::Light, "57-book-light.png"),
+    ] {
+        set_book_appearance(
+            &data,
+            BookSettings {
+                theme,
+                ..BookSettings::default()
+            },
+        );
+        shots.take(name);
     }
 }

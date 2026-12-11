@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::{Cursor, Write},
     net::SocketAddr,
     sync::{
         Arc,
@@ -15,18 +16,20 @@ use akaru_app::{
     StartConfig, TitleKey,
 };
 use akaru_net::AddressPolicy;
-use akaru_secrets::MemorySecretStore;
+use akaru_secrets::{MemorySecretStore, SecretId, SecretStore};
 use akaru_types::{ExtensionId, ServerId, ServerItemId, Timestamp};
 use axum::{
     Router,
     extract::Path as AxumPath,
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     routing::{get, post},
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tokio::{net::TcpListener, time::timeout};
+use zeroize::Zeroizing;
+use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn json_ok(value: Value) -> (StatusCode, [(header::HeaderName, &'static str); 1], String) {
     (
@@ -351,6 +354,7 @@ async fn reader_file_set_entry_point_saves_chapter_pages() {
     let outcome = app
         .enqueue_file_set(FileSetDownloadRequest {
             chapter: Some("5".into()),
+            inline_epub: None,
             global_key: "manga:reader:ch5".to_owned(),
             title_key: None,
             category: "Manga".to_owned(),
@@ -411,6 +415,113 @@ async fn reader_file_set_entry_point_saves_chapter_pages() {
         fs::read(dl_root.join(&dir_rel).join("002.jpg")).unwrap(),
         b"JPG2"
     );
+
+    app.shutdown().await;
+}
+
+fn fixture_epub() -> Vec<u8> {
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+
+    for (name, text) in [
+        (
+            "META-INF/container.xml",
+            "<container><rootfiles><rootfile full-path='book.opf'/></rootfiles></container>",
+        ),
+        (
+            "book.opf",
+            "<package><metadata><title>Star Charts</title></metadata><manifest><item id='one' href='one.xhtml'/></manifest><spine><itemref idref='one'/></spine></package>",
+        ),
+        (
+            "one.xhtml",
+            "<html><body><h1>Departure</h1><p>The tide turned.</p></body></html>",
+        ),
+    ] {
+        archive
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        archive.write_all(text.as_bytes()).unwrap();
+    }
+
+    archive.finish().unwrap().into_inner()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn authenticated_opds_download_uses_a_secret_reference_and_reopens_offline() {
+    let dir = tempdir().unwrap();
+    let dl_root = dir.path().join("downloads");
+    let archive = fixture_epub();
+    let router = Router::new()
+        .route("/opds", get(|headers: HeaderMap| async move {
+            assert_eq!(headers.get(header::AUTHORIZATION).unwrap(), "Basic dGVzdDpyZWFkZXI=");
+
+            r#"<feed><title>Library</title><entry><title>Star Charts</title><link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/star.epub?edition=2"/></entry></feed>"#
+        }))
+        .route("/star.epub", get(move |headers: HeaderMap| {
+            let bytes = archive.clone();
+
+            async move {
+                assert_eq!(headers.get(header::AUTHORIZATION).unwrap(), "Basic dGVzdDpyZWFkZXI=");
+
+                bytes
+            }
+        }));
+    let addr = spawn_router(router).await;
+    let secrets = Arc::new(MemorySecretStore::default());
+
+    let app = App::start_with_downloads(
+        StartConfig {
+            database_path: dir.path().join("books.redb"),
+            synthetic_catalog: false,
+        },
+        secrets.clone(),
+        Some(dl_root),
+        AddressPolicy::AllowPrivate,
+    )
+    .await
+    .unwrap();
+    let catalog = app
+        .add_opds_catalog(
+            "Fixture".into(),
+            format!("http://{addr}/opds"),
+            "test".into(),
+            Zeroizing::new("reader".into()),
+        )
+        .await
+        .unwrap();
+
+    let (_, mut books) = app.opds_feed(catalog.id, None).await.unwrap();
+    let book = books.pop().unwrap();
+    let request = app.book_download_request(book.clone()).await.unwrap();
+    let outcome = app.request_reading_download(request).await.unwrap();
+    let EnqueueOutcome::Enqueued(job) = outcome else {
+        panic!("expected a new book download")
+    };
+    let akaru_downloads::Payload::FileSet(set) = &job.payload else {
+        panic!("expected a file set")
+    };
+    let source = &set.files[0].source;
+    let akaru_downloads::SourceAuth::PrivateReading { secret, .. } = &source.auth else {
+        panic!("expected a credential reference")
+    };
+    let secret = SecretId::new(secret).unwrap();
+
+    assert!(source.headers.is_empty());
+    assert_eq!(source.url, format!("http://{addr}"));
+    assert!(secrets.get(&secret).unwrap().is_some());
+
+    wait_completed(&app, &book.key).await;
+    app.set_offline_mode(true).unwrap();
+
+    let saved = app.saved_book(&book.key).unwrap();
+    let reopened = app.open_book(&saved).await.unwrap();
+    let from_source = app.open_book(&book).await.unwrap();
+
+    assert_eq!(reopened, from_source);
+    assert_eq!(reopened.title, "Star Charts");
+    assert_eq!(reopened.spine[0].blocks[1].text, "The tide turned.");
+
+    assert!(app.remove_download(&book.key).unwrap());
+    assert!(secrets.get(&secret).unwrap().is_none());
 
     app.shutdown().await;
 }

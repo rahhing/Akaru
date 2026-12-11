@@ -159,7 +159,7 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 **Overlays, not routes**, as in Seanime:
 
 - the player and its mini-player;
-- the manga reader;
+- the manga and book readers;
 - torrent search (a bottom sheet);
 - the title preview (a modal);
 - Library Explorer (a bottom sheet);
@@ -1990,6 +1990,22 @@ on and 100% zoom. It also offers single and double pages. The bottom bar shows t
 a page slider and chapter navigation. The reader saves the current page and settings to the active
 profile and advances chapter progress on the last page or when you press U. Escape returns to
 the page that opened the reader.
+
+
+**Book reader.** Open **Books** from Manga to browse library folders, Jellyfin and Emby Books
+libraries, OPDS catalogs and installed novel providers. Find EPUBs and CBZ comics in the library,
+or add an OPDS catalog by URL with optional Basic credentials. The app opens CBZ comics in
+the manga reader. Downloaded books and chapters appear in Downloads → Saved.
+
+The EPUB reader reflows headings, paragraphs, emphasis, quotations, lists and images. It
+offers page turns or scrolling, a table of contents, reading percentage and a saved position
+at a block within the current spine item. Left/Right and Page Up/Page Down turn pages, Space
+advances, the brackets change sections, and Escape closes the reader. **Link AniList** on a
+book or novel chapter associates a volume or chapter number with an AniList light novel.
+Finishing it queues progress that only advances the associated number.
+
+**Settings → Reading** keeps manga layout defaults and book font size, line height, margins,
+width, mode and theme per profile. Book themes are Dark, Sepia and Light.
 
 **Rebinding**
 - Every binding can be changed in Settings → App → Keyboard shortcuts.

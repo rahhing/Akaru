@@ -16,7 +16,8 @@ use crate::{
     types::{
         AnimeProviderSettings, AnimeSearchOptions, AnimeSmartSearchOptions, AnimeTorrent,
         CANONICAL_KEYS, CatalogSettings, ChapterDetails, ChapterPage, EpisodeDetails,
-        EpisodeServer, MangaSearchOptions, MangaSearchResult, MangaSettings,
+        EpisodeServer, MangaSearchOptions, MangaSearchResult, MangaSettings, NovelChapter,
+        NovelChapterContent, NovelDetails, NovelSearchOptions, NovelSearchResult,
         OnlinestreamSearchOptions, OnlinestreamSearchResult, OnlinestreamSettings,
         ProviderSettings,
     },
@@ -323,7 +324,9 @@ impl SeanimeProvider {
                 self.call_typed::<CatalogSettings>(METHOD, Vec::new())
                     .await?,
             ),
-            kind @ (ExtensionKind::Plugin | ExtensionKind::Unknown) => {
+            kind @ (ExtensionKind::NovelProvider
+            | ExtensionKind::Plugin
+            | ExtensionKind::Unknown) => {
                 return Err(ProviderError::WrongKind {
                     kind,
                     method: METHOD,
@@ -474,6 +477,44 @@ impl SeanimeProvider {
 
         self.tag(&mut pages, |page| &mut page.provider);
         Ok(pages)
+    }
+
+    pub async fn search_novels(
+        &self,
+        options: &NovelSearchOptions,
+    ) -> Result<Vec<NovelSearchResult>, ProviderError> {
+        const METHOD: &str = "search";
+
+        self.require(ExtensionKind::NovelProvider, METHOD)?;
+        self.call_typed(METHOD, vec![encode(METHOD, options)?])
+            .await
+    }
+
+    pub async fn find_novel(&self, id: &str) -> Result<NovelDetails, ProviderError> {
+        const METHOD: &str = "findNovel";
+
+        self.require(ExtensionKind::NovelProvider, METHOD)?;
+        self.call_typed(METHOD, vec![Value::String(id.to_owned())])
+            .await
+    }
+
+    pub async fn find_novel_chapters(&self, id: &str) -> Result<Vec<NovelChapter>, ProviderError> {
+        const METHOD: &str = "findChapters";
+
+        self.require(ExtensionKind::NovelProvider, METHOD)?;
+        self.call_typed(METHOD, vec![Value::String(id.to_owned())])
+            .await
+    }
+
+    pub async fn find_chapter_content(
+        &self,
+        id: &str,
+    ) -> Result<NovelChapterContent, ProviderError> {
+        const METHOD: &str = "findChapterContent";
+
+        self.require(ExtensionKind::NovelProvider, METHOD)?;
+        self.call_typed(METHOD, vec![Value::String(id.to_owned())])
+            .await
     }
 }
 

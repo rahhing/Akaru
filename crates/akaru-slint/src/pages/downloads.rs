@@ -239,6 +239,8 @@ impl DownloadsController {
                         resume: true,
                     },
                 ));
+            } else if let Some(item) = controller.ctx.app.saved_book(key.as_str()) {
+                controller.ctx.open(super::books::book_page(item));
             } else if let Some(title) = controller.saved_keys.borrow().get(key.as_str()).cloned() {
                 controller.ctx.open(Page::title(title));
             }

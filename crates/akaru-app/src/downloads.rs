@@ -86,6 +86,7 @@ pub struct FileSetDownloadRequest {
     pub files: Vec<FileSetDownloadFile>,
     pub cover_url: Option<String>,
     pub cover_headers: Vec<(String, String)>,
+    pub inline_epub: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -167,6 +168,43 @@ impl CredentialHeaders for ServerCredentials {
 
         session.source.stream_headers(url).ok()
     }
+    fn reading_request(&self, secret: &str) -> Option<(Url, Vec<(String, String)>)> {
+        let media = self.media.upgrade()?;
+        let id = SecretId::new(secret).ok()?;
+
+        let value = media.secrets().get(&id).ok()??;
+        let file: crate::ReadingFile = serde_json::from_slice(value.expose()).ok()?;
+        let credentials = match file.auth {
+            SourceAuth::Anonymous => Vec::new(),
+            SourceAuth::Server(server) => self.headers(&server, &file.url)?,
+            SourceAuth::Opds { secret, origin }
+                if file.url.origin().ascii_serialization() == origin =>
+            {
+                self.opds_headers(&secret)?
+            }
+            _ => return None,
+        };
+
+        let headers = file.headers.into_iter().chain(credentials).collect();
+
+        Some((file.url, headers))
+    }
+
+    fn remove_reading_request(&self, secret: &str) {
+        if let Some(media) = self.media.upgrade()
+            && let Ok(id) = SecretId::new(secret)
+        {
+            let _removed = media.secrets().delete(&id);
+        }
+    }
+
+    fn opds_headers(&self, secret: &str) -> Option<Vec<(String, String)>> {
+        let media = self.media.upgrade()?;
+        let id = SecretId::new(secret).ok()?;
+
+        crate::reading::sources::opds_headers(media.secrets().as_ref(), &id).ok()
+    }
+
     fn torrent_magnet(&self, secret: &str) -> Option<String> {
         let id = SecretId::new(secret).ok()?;
         let value = self.media.upgrade()?.secrets().get(&id).ok()??;
@@ -372,6 +410,18 @@ impl App {
             DownloadMediaKind::MangaChapter
         };
 
+        let payload = if let Some(bytes) = input.inline_epub {
+            Payload::InlineFile {
+                bytes,
+                relative_path: format!("{dir}/book.epub"),
+            }
+        } else {
+            Payload::FileSet(FileSetPayload {
+                directory: dir,
+                files,
+            })
+        };
+
         Ok(self.downloads.enqueue(EnqueueRequest {
             profile_id: profile.id,
             global_key: input.global_key,
@@ -394,10 +444,7 @@ impl App {
                 media_source_id: None,
                 quality_label: None,
             },
-            payload: Payload::FileSet(FileSetPayload {
-                directory: dir,
-                files,
-            }),
+            payload,
             attachments,
         })?)
     }

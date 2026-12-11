@@ -833,8 +833,14 @@ the same authenticated keys.
 - **Manga** (decision D10, 3.1) uses installed providers, local CBZ archives and image folders.
   The native reader supports long strip, single pages and two-page spreads with prefetch. A
   profile keeps its provider matches, reader settings and page positions. Chapter completion stages
-  a monotonic progress update in AniList's offline queue. The facade submits ordered page URLs and
-  public request headers to the download engine. Saved chapters use the local image-folder reader.
+  a monotonic progress update in AniList's offline queue. The facade submits ordered page requests
+  to the shared download engine and resolves credentials through SecretStore. Saved chapters use
+  the local image-folder reader.
+- **Books and novels** use a native reflowable EPUB reader. The library collects local files, EPUBs
+  from Jellyfin and Emby Books libraries, and EPUB or CBZ acquisitions from OPDS catalogs. OPDS
+  Basic authentication uses per-profile credentials held in SecretStore. Linked AniList light
+  novels advance chapter or volume progress through the reading queue. Native novel extensions
+  supply HTML chapters, which the reader can also save as EPUBs through Downloads.
 
 ## 2.12 MPV integration
 

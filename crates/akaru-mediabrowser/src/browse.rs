@@ -32,6 +32,7 @@ pub(crate) fn kind(value: &Value) -> MediaKind {
         "MusicArtist" | "music" => MediaKind::Artist,
         "MusicAlbum" => MediaKind::Album,
         "Audio" => MediaKind::Track,
+        "Book" | "books" => MediaKind::Book,
         _ => MediaKind::Unknown,
     }
 }
@@ -49,6 +50,7 @@ pub(crate) fn wire_kind(kind: MediaKind) -> Option<&'static str> {
         MediaKind::Artist => Some("MusicArtist"),
         MediaKind::Album => Some("MusicAlbum"),
         MediaKind::Track => Some("Audio"),
+        MediaKind::Book => Some("Book"),
         MediaKind::Unknown => None,
     }
 }

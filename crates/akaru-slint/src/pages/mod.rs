@@ -1,6 +1,8 @@
 pub mod accounts;
 pub mod autodl;
 mod backdrop;
+pub mod book_reader;
+pub mod books;
 pub mod downloads;
 pub mod extensions;
 pub mod home;

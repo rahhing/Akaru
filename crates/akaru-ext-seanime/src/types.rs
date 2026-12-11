@@ -471,6 +471,62 @@ pub enum ProviderSettings {
     CatalogSource(CatalogSettings),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct NovelSearchOptions {
+    pub query: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct NovelSearchResult {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub synopsis: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct NovelDetails {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub synopsis: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct NovelChapter {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub number: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum NovelChapterContent {
+    Html(String),
+    #[serde(rename_all = "camelCase")]
+    Document {
+        html: String,
+        #[serde(default)]
+        base_url: Option<String>,
+    },
+}
+
+impl NovelChapterContent {
+    pub fn into_document(self) -> (String, Option<String>) {
+        match self {
+            Self::Html(html) => (html, None),
+            Self::Document { html, base_url } => (html, base_url),
+        }
+    }
+
+    pub fn into_html(self) -> String {
+        self.into_document().0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

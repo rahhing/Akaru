@@ -102,6 +102,7 @@ struct EngineInner {
     store: Arc<Store>,
     default_root: PathBuf,
     client: ScopedClient,
+    public_client: ScopedClient,
     disk_probe: Arc<dyn DiskSpaceProbe>,
     runtime: Handle,
     meta: RwLock<EngineMeta>,
@@ -117,6 +118,16 @@ struct EngineInner {
 
 pub trait CredentialHeaders: Send + Sync {
     fn headers(&self, server: &ServerId, url: &Url) -> Option<Vec<(String, String)>>;
+
+    fn reading_request(&self, _secret: &str) -> Option<(Url, Vec<(String, String)>)> {
+        None
+    }
+
+    fn remove_reading_request(&self, _secret: &str) {}
+
+    fn opds_headers(&self, _secret: &str) -> Option<Vec<(String, String)>> {
+        None
+    }
 
     fn torrent_magnet(&self, _secret: &str) -> Option<String> {
         None
@@ -170,6 +181,10 @@ impl DownloadEngine {
             request_timeout: Duration::from_secs(60),
             ..ClientProfile::default()
         };
+        let public_client = ScopedClient::new(ClientProfile {
+            address_policy: AddressPolicy::PublicOnly,
+            ..profile.clone()
+        })?;
         let client = ScopedClient::new(profile)?;
         let meta = load_or_init_meta(&store)?;
 
@@ -181,6 +196,7 @@ impl DownloadEngine {
             store,
             default_root,
             client,
+            public_client,
             disk_probe,
             runtime: runtime.clone(),
             meta: RwLock::new(meta),
@@ -346,7 +362,7 @@ impl DownloadEngine {
             Payload::HttpFile(http) => {
                 Some(1 + u32::try_from(http.additional_parts.len()).unwrap_or(0))
             }
-            Payload::HlsVod(_) | Payload::TorrentFile(_) => None,
+            Payload::HlsVod(_) | Payload::TorrentFile(_) | Payload::InlineFile { .. } => None,
         };
         let state = if offline {
             DownloadState::Waiting {
@@ -494,6 +510,7 @@ impl DownloadEngine {
         };
 
         delete_job_files(&root, &removed);
+        clean_reading_requests(&self.inner, &removed);
 
         let _ = self.inner.events.send(DownloadEvent::Removed {
             global_key: global_key.to_owned(),
@@ -566,6 +583,7 @@ impl DownloadEngine {
             }
 
             delete_job_files(&root, &job);
+            clean_reading_requests(&self.inner, &job);
             deleted_files = true;
 
             let _ = self.inner.events.send(DownloadEvent::Removed {
@@ -1674,6 +1692,37 @@ async fn execute_payload(
             )
             .await?;
         }
+        Payload::InlineFile {
+            bytes,
+            relative_path,
+        } => {
+            let target = resolve_relative(root, &relative_path)
+                .map_err(|_| DownloadErrorClass::InvalidPath)?;
+            let temp = part_temp_path(&target);
+
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)
+                    .await
+                    .map_err(|error| map_io_error(&error))?;
+            }
+
+            fs::write(&temp, &bytes)
+                .await
+                .map_err(|error| map_io_error(&error))?;
+
+            if fs::metadata(&target).await.is_ok() {
+                fs::remove_file(&target)
+                    .await
+                    .map_err(|error| map_io_error(&error))?;
+            }
+
+            fs::rename(&temp, &target)
+                .await
+                .map_err(|error| map_io_error(&error))?;
+
+            job.progress.downloaded_bytes = bytes.len() as u64;
+            job.resolved_primary_path = Some(relative_path);
+        }
     }
 
     let attachment_paths = download_attachments(inner, &job.attachments, root).await;
@@ -1967,7 +2016,7 @@ where
             .map_err(|err| map_io_error(&err))?;
     }
 
-    let url = match &source.auth {
+    let (url, private_headers, client) = match &source.auth {
         SourceAuth::Debrid {
             profile,
             provider,
@@ -1980,11 +2029,35 @@ where
                 .clone()
                 .ok_or(DownloadErrorClass::MissingSource)?;
 
-            credentials
+            let url = credentials
                 .debrid_link(profile, *provider, torrent, file)
-                .await?
+                .await?;
+
+            (url, Vec::new(), &inner.client)
         }
-        _ => Url::parse(&source.url).map_err(|_| DownloadErrorClass::InvalidUrl)?,
+        SourceAuth::PrivateReading {
+            secret,
+            public_only,
+        } => {
+            let (url, headers) = inner
+                .credentials
+                .read()
+                .as_ref()
+                .and_then(|provider| provider.reading_request(secret))
+                .ok_or(DownloadErrorClass::MissingSource)?;
+            let client = if *public_only {
+                &inner.public_client
+            } else {
+                &inner.client
+            };
+
+            (url, headers, client)
+        }
+        _ => (
+            Url::parse(&source.url).map_err(|_| DownloadErrorClass::InvalidUrl)?,
+            Vec::new(),
+            &inner.client,
+        ),
     };
     let host = url.host_str().unwrap_or_default().to_owned();
     let part_path = part_temp_path(target);
@@ -1993,16 +2066,25 @@ where
         let mut offset = fs::metadata(&part_path).await.map_or(0, |m| m.len());
         let mut headers = request_headers(inner, source, &url)?;
 
+        headers.extend(private_headers.iter().cloned());
+
         if offset > 0 {
             headers.push(("Range".to_owned(), format!("bytes={offset}-")));
         }
 
-        let mut response = inner
-            .client
+        let mut response = client
             .fetch_stream(FetchRequest {
                 url: url.to_string(),
                 method: "GET".to_owned(),
                 headers,
+                redirect: if matches!(
+                    source.auth,
+                    SourceAuth::Opds { .. } | SourceAuth::PrivateReading { .. }
+                ) {
+                    akaru_net::RedirectMode::Error
+                } else {
+                    akaru_net::RedirectMode::Follow
+                },
                 ..FetchRequest::default()
             })
             .await
@@ -2143,17 +2225,34 @@ fn request_headers(
 ) -> Result<Vec<(String, String)>, DownloadErrorClass> {
     let mut headers = source.headers.clone();
 
-    if let SourceAuth::Server(server) = &source.auth {
-        let credentials = inner
-            .credentials
-            .read()
-            .as_ref()
-            .and_then(|provider| provider.headers(server, url))
-            .ok_or_else(|| DownloadErrorClass::CredentialsUnavailable {
-                server: server.clone(),
-            })?;
+    match &source.auth {
+        SourceAuth::Server(server) => {
+            let credentials = inner
+                .credentials
+                .read()
+                .as_ref()
+                .and_then(|provider| provider.headers(server, url))
+                .ok_or_else(|| DownloadErrorClass::CredentialsUnavailable {
+                    server: server.clone(),
+                })?;
 
-        headers.extend(credentials);
+            headers.extend(credentials);
+        }
+        SourceAuth::Opds { secret, origin } => {
+            if url.origin().ascii_serialization() != *origin {
+                return Err(DownloadErrorClass::InvalidUrl);
+            }
+
+            let credentials = inner
+                .credentials
+                .read()
+                .as_ref()
+                .and_then(|provider| provider.opds_headers(secret))
+                .ok_or(DownloadErrorClass::MissingSource)?;
+
+            headers.extend(credentials);
+        }
+        SourceAuth::Anonymous | SourceAuth::Debrid { .. } | SourceAuth::PrivateReading { .. } => {}
     }
 
     Ok(headers)
@@ -2541,6 +2640,18 @@ fn resolve_local_copy(root: &Path, job: &DownloadJob) -> Option<LocalCopy> {
     })
 }
 
+fn clean_reading_requests(inner: &EngineInner, job: &DownloadJob) {
+    if let Payload::FileSet(set) = &job.payload
+        && let Some(provider) = inner.credentials.read().as_ref()
+    {
+        for entry in &set.files {
+            if let SourceAuth::PrivateReading { secret, .. } = &entry.source.auth {
+                provider.remove_reading_request(secret);
+            }
+        }
+    }
+}
+
 fn delete_job_files(root: &Path, job: &DownloadJob) {
     let mut paths_to_delete: HashSet<String> = HashSet::new();
 
@@ -2561,6 +2672,9 @@ fn delete_job_files(root: &Path, job: &DownloadJob) {
             for part in http.parts() {
                 paths_to_delete.insert(part.relative_path.clone());
             }
+        }
+        Payload::InlineFile { relative_path, .. } => {
+            paths_to_delete.insert(relative_path.clone());
         }
         Payload::HlsVod(hls) => {
             paths_to_delete.insert(hls.relative_path.clone());
@@ -2616,7 +2730,7 @@ fn primary_host(payload: &Payload) -> String {
         Payload::HttpFile(http) => Some(http.primary.source.url.as_str()),
         Payload::HlsVod(hls) => Some(hls.playlist_url.as_str()),
         Payload::FileSet(set) => set.files.first().map(|entry| entry.source.url.as_str()),
-        Payload::TorrentFile(_) => None,
+        Payload::TorrentFile(_) | Payload::InlineFile { .. } => None,
     };
 
     url.and_then(|value| Url::parse(value).ok())
@@ -2637,6 +2751,7 @@ fn expected_payload_bytes(payload: &Payload) -> Option<u64> {
         }
         Payload::HlsVod(_) => None,
         Payload::TorrentFile(torrent) => Some(torrent.bytes),
+        Payload::InlineFile { bytes, .. } => Some(bytes.len() as u64),
         Payload::FileSet(set) => {
             let mut sum = 0_u64;
 

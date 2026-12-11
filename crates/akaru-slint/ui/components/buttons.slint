@@ -87,6 +87,7 @@ export component Button inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon;
     in property <ButtonIntent> intent: ButtonIntent.gray-subtle;
+    in property <brush> label-color: ButtonLook.ink(root.intent);
     in property <length> size: Tokens.button-md;
     in property <bool> focused;
     in property <bool> enabled: true;
@@ -94,7 +95,7 @@ export component Button inherits Rectangle {
     in property <bool> glass;
     callback clicked();
 
-    property <bool> hovered: touch.has-hover && root.enabled;
+    out property <bool> hovered: touch.has-hover && root.enabled;
 
     height: root.size;
     width: row.preferred-width;
@@ -132,7 +133,7 @@ export component Button inherits Rectangle {
 
         if root.text != "": Text {
             text: root.text;
-            color: ButtonLook.ink(root.intent);
+            color: root.label-color;
             font-size: ButtonLook.font(root.size);
             font-weight: Tokens.weight-medium;
             vertical-alignment: center;

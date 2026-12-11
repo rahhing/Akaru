@@ -1,4 +1,5 @@
 import { MangaData, MangaImage, MangaPage, MangaReaderData, MangaReaderPage, MangaRow } from "reading.slint";
+import { BookParagraphData, BookReaderData, BookReaderPage, BookShelfRow, BooksData, BooksPage } from "books.slint";
 import "assets/fonts/Inter-Regular.ttf";
 import "assets/fonts/Inter-Medium.ttf";
 import "assets/fonts/Inter-SemiBold.ttf";
@@ -40,6 +41,7 @@ export { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsDa
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { MangaData, MangaImage, MangaReaderData, MangaRow }
+export { BookParagraphData, BookReaderData, BookShelfRow, BooksData }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
 
 import { StreamRow, StreamingData } from "streaming.slint";
@@ -132,7 +134,7 @@ export component AppWindow inherits Window {
 
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
-    property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding && root.page != PageKind.manga-reader;
+    property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding && root.page != PageKind.manga-reader && root.page != PageKind.book-reader;
 
     public function reclaim-keys() {
         FieldFocus.editing = false;
@@ -660,7 +662,17 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if root.page == PageKind.manga || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
+        if root.page == PageKind.books: BooksPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.book-reader: BookReaderPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.books || root.page == PageKind.manga || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
             x: 0;
             y: 0;
             width: parent.width;

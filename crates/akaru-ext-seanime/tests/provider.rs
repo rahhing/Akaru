@@ -359,3 +359,64 @@ async fn nested_arrows_see_the_method_this() {
     assert_eq!(results[0].title, "show:one-0");
     assert_eq!(results[1].title, "show:two-1");
 }
+
+#[tokio::test]
+async fn novel_provider_manifest_and_runtime_calls() {
+    use akaru_ext_seanime::types::NovelSearchOptions;
+
+    let manifest: SeanimeManifest = serde_json::from_value(json!({
+        "id": "novels-fixture", "type": "novel-provider", "language": "javascript"
+    }))
+    .unwrap();
+    let fixture = include_str!("fixtures/novel-provider.js");
+
+    let provider = SeanimeProvider::load(
+        SeanimeProviderSpec::new(manifest.clone(), fixture.into()),
+        tokio::runtime::Handle::current(),
+    )
+    .await
+    .unwrap();
+    let missing_provider = SeanimeProvider::load(
+        SeanimeProviderSpec::new(
+            manifest.clone(),
+            "class Provider { search() { return []; } }".into(),
+        ),
+        tokio::runtime::Handle::current(),
+    )
+    .await
+    .unwrap();
+    let hits = provider
+        .search_novels(&NovelSearchOptions {
+            query: "Star".into(),
+        })
+        .await
+        .unwrap();
+
+    let details = provider.find_novel(&hits[0].id).await.unwrap();
+    let chapters = provider.find_novel_chapters(&details.id).await.unwrap();
+    let content = provider
+        .find_chapter_content(&chapters[0].id)
+        .await
+        .unwrap();
+
+    assert_eq!(manifest.kind, ExtensionKind::NovelProvider);
+    assert!(
+        provider
+            .probe()
+            .await
+            .unwrap()
+            .missing_methods(manifest.kind)
+            .is_empty()
+    );
+    assert_eq!(
+        missing_provider
+            .probe()
+            .await
+            .unwrap()
+            .missing_methods(manifest.kind),
+        ["findNovel", "findChapters", "findChapterContent"]
+    );
+    assert_eq!(details.author, "A. Doe");
+    assert_eq!(chapters[0].number, Some(1));
+    assert!(content.into_html().contains("<em>turned</em>"));
+}

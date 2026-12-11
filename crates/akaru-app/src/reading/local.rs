@@ -1,12 +1,15 @@
 use std::{
     fs::{self, File},
-    io::{self, Read},
+    io::{self, Cursor, Read, Seek},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use zip::ZipArchive;
 
-use super::{MangaPage, ReadingError};
+use super::{
+    BookFormat, BookItem, BookSource, ComicArchive, MangaPage, ReadingError, books::book_id,
+};
 
 const MAX_PAGE_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -17,6 +20,28 @@ pub struct LocalReadingItem {
 }
 
 pub fn scan_manga(roots: Vec<PathBuf>) -> Vec<LocalReadingItem> {
+    scan(roots, &["cbz"], true)
+}
+
+pub fn scan_books(roots: Vec<PathBuf>) -> Vec<BookItem> {
+    scan(roots, &["epub", "cbz"], false)
+        .into_iter()
+        .map(|item| BookItem {
+            key: book_id(&["local", &item.path.to_string_lossy()]),
+            format: if extension_is(&item.path, "cbz") {
+                BookFormat::Comic
+            } else {
+                BookFormat::Epub
+            },
+            title: item.title,
+            detail: "Local library".into(),
+            source: BookSource::Local(item.path),
+            target: None,
+        })
+        .collect()
+}
+
+fn scan(roots: Vec<PathBuf>, extensions: &[&str], include_folders: bool) -> Vec<LocalReadingItem> {
     let mut found = Vec::new();
     let mut pending = roots;
 
@@ -35,9 +60,12 @@ pub fn scan_manga(roots: Vec<PathBuf>) -> Vec<LocalReadingItem> {
             if kind.is_dir() {
                 pending.push(path);
             } else if kind.is_file() {
-                images |= is_image(&path);
+                images |= include_folders && is_image(&path);
 
-                if extension_is(&path, "cbz") {
+                if extensions
+                    .iter()
+                    .any(|extension| extension_is(&path, extension))
+                {
                     found.push(item(path));
                 }
             }
@@ -83,47 +111,67 @@ fn is_image(path: &Path) -> bool {
 }
 
 pub fn local_pages(path: &Path) -> Result<Vec<MangaPage>, ReadingError> {
+    if !path.is_dir() {
+        return zip_pages(&mut archive(path)?, |index| MangaPage::Archive {
+            path: path.to_owned(),
+            index,
+        });
+    }
+
     let mut named = Vec::new();
 
-    if path.is_dir() {
-        for entry in fs::read_dir(path).map_err(|source| file_error(path, source))? {
-            let entry = entry.map_err(|source| file_error(path, source))?;
-            let entry_path = entry.path();
+    for entry in fs::read_dir(path).map_err(|source| file_error(path, source))? {
+        let entry = entry.map_err(|source| file_error(path, source))?;
+        let entry_path = entry.path();
 
-            if entry
-                .file_type()
-                .map_err(|source| file_error(&entry_path, source))?
-                .is_file()
-                && is_image(&entry_path)
-            {
-                named.push((
-                    entry.file_name().to_string_lossy().into_owned(),
-                    MangaPage::File(entry_path),
-                ));
-            }
-        }
-    } else {
-        let mut archive = archive(path)?;
-
-        for index in 0..archive.len() {
-            let entry = archive.by_index(index)?;
-
-            if entry.is_file()
-                && entry
-                    .enclosed_name()
-                    .is_some_and(|name| !name.starts_with("__MACOSX") && is_image(&name))
-            {
-                named.push((
-                    entry.name()?.into_owned(),
-                    MangaPage::Archive {
-                        path: path.to_owned(),
-                        index,
-                    },
-                ));
-            }
+        if entry
+            .file_type()
+            .map_err(|source| file_error(&entry_path, source))?
+            .is_file()
+            && is_image(&entry_path)
+        {
+            named.push((
+                entry.file_name().to_string_lossy().into_owned(),
+                MangaPage::File(entry_path),
+            ));
         }
     }
 
+    ordered_pages(named)
+}
+
+pub(super) fn memory_pages(bytes: Arc<[u8]>, key: String) -> Result<Vec<MangaPage>, ReadingError> {
+    let source = ComicArchive { bytes, key };
+    let mut archive = ZipArchive::new(Cursor::new(source.bytes.clone()))?;
+
+    zip_pages(&mut archive, |index| MangaPage::MemoryArchive {
+        source: source.clone(),
+        index,
+    })
+}
+
+fn zip_pages(
+    archive: &mut ZipArchive<impl Read + Seek>,
+    page: impl Fn(usize) -> MangaPage,
+) -> Result<Vec<MangaPage>, ReadingError> {
+    let mut named = Vec::new();
+
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index)?;
+
+        if entry.is_file()
+            && entry
+                .enclosed_name()
+                .is_some_and(|name| !name.starts_with("__MACOSX") && is_image(&name))
+        {
+            named.push((entry.name()?.into_owned(), page(index)));
+        }
+    }
+
+    ordered_pages(named)
+}
+
+fn ordered_pages(mut named: Vec<(String, MangaPage)>) -> Result<Vec<MangaPage>, ReadingError> {
     named.sort_by(|(left, _), (right, _)| {
         natord::compare_ignore_case(left, right).then(left.cmp(right))
     });
@@ -142,6 +190,11 @@ pub(super) fn page_bytes(page: &MangaPage) -> Result<Vec<u8>, ReadingError> {
             File::open(path).map_err(|source| file_error(path, source))?,
         ),
         MangaPage::Archive { path, index } => bounded_read(path, archive(path)?.by_index(*index)?),
+        MangaPage::MemoryArchive { source, index } => {
+            let mut archive = ZipArchive::new(Cursor::new(source.bytes.clone()))?;
+
+            bounded_read(Path::new("downloaded comic"), archive.by_index(*index)?)
+        }
         MangaPage::Remote(_) => Err(ReadingError::ExpectedLocalPage),
     }
 }

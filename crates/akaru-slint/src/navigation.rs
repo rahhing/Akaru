@@ -6,7 +6,10 @@ use akaru_app::{
     streaming::StreamSelection,
 };
 
-use crate::{PageKind, pages::manga_reader::ReaderRequest};
+use crate::{
+    PageKind,
+    pages::{book_reader::BookRequest, manga_reader::ReaderRequest},
+};
 
 pub const SYNTHETIC_SERVER: &str = "synthetic";
 
@@ -91,6 +94,8 @@ pub enum Page {
     Manga,
     MangaTitle(AniListId),
     MangaReader(ReaderRequest),
+    Books,
+    BookReader(BookRequest),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -297,6 +302,8 @@ impl Page {
             Self::Manga => PageKind::Manga,
             Self::MangaTitle(_) => PageKind::MangaTitle,
             Self::MangaReader(_) => PageKind::MangaReader,
+            Self::Books => PageKind::Books,
+            Self::BookReader(_) => PageKind::BookReader,
         }
     }
 
@@ -316,8 +323,8 @@ impl Page {
             Self::Music | Self::MusicDetail { .. } => RAIL_MUSIC,
             Self::Search { .. } => RAIL_SEARCH,
             Self::InstalledExtension(_) => RAIL_EXTENSIONS,
-            Self::Manga | Self::MangaTitle(_) => RAIL_MANGA,
-            Self::MangaReader(_) => -1,
+            Self::Manga | Self::MangaTitle(_) | Self::Books => RAIL_MANGA,
+            Self::MangaReader(_) | Self::BookReader(_) => -1,
             Self::Title(_)
             | Self::ServerTitle(_)
             | Self::Player(_)

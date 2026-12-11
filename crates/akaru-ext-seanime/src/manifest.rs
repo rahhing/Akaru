@@ -8,6 +8,8 @@ pub enum ExtensionKind {
     OnlinestreamProvider,
     #[serde(rename = "manga-provider")]
     MangaProvider,
+    #[serde(rename = "novel-provider")]
+    NovelProvider,
     #[serde(rename = "custom-source")]
     CustomSource,
     #[serde(rename = "plugin")]
@@ -22,6 +24,7 @@ impl ExtensionKind {
             "anime-torrent-provider" => Self::AnimeTorrentProvider,
             "onlinestream-provider" => Self::OnlinestreamProvider,
             "manga-provider" => Self::MangaProvider,
+            "novel-provider" => Self::NovelProvider,
             "custom-source" => Self::CustomSource,
             "plugin" => Self::Plugin,
             _ => Self::Unknown,
@@ -33,6 +36,7 @@ impl ExtensionKind {
             Self::AnimeTorrentProvider => "anime-torrent-provider",
             Self::OnlinestreamProvider => "onlinestream-provider",
             Self::MangaProvider => "manga-provider",
+            Self::NovelProvider => "novel-provider",
             Self::CustomSource => "custom-source",
             Self::Plugin => "plugin",
             Self::Unknown => "unknown",
@@ -52,6 +56,7 @@ impl ExtensionKind {
             Self::AnimeTorrentProvider
                 | Self::OnlinestreamProvider
                 | Self::MangaProvider
+                | Self::NovelProvider
                 | Self::CustomSource
         )
     }
@@ -77,6 +82,7 @@ impl ExtensionKind {
                 &["search", "findEpisodes", "findEpisodeServer", "getSettings"]
             }
             Self::MangaProvider => &["search", "findChapters", "findChapterPages", "getSettings"],
+            Self::NovelProvider => &["search", "findNovel", "findChapters", "findChapterContent"],
             Self::CustomSource => &["getSettings"],
             Self::Plugin | Self::Unknown => &[],
         }

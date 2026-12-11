@@ -22,6 +22,8 @@ use crate::{
         Command, Context, Controller, Saved,
         accounts::AccountsController,
         autodl::{AutoDownloaderController, bind_auto_downloads},
+        book_reader::BookReader,
+        books::BooksController,
         downloads::DownloadsController,
         extensions::{ExtensionsBadge, ExtensionsController},
         home::HomeController,
@@ -646,6 +648,11 @@ impl Router {
             (Page::MangaTitle(id), _) => MangaController::open(&self.ctx, ui, Some(*id))
                 .map_err(|error| error.to_string())?,
             (Page::MangaReader(request), _) => MangaReader::open(&self.ctx, ui, request.clone())
+                .map_err(|error| error.to_string())?,
+            (Page::Books, _) => {
+                BooksController::open(&self.ctx, ui).map_err(|error| error.to_string())?
+            }
+            (Page::BookReader(request), _) => BookReader::open(&self.ctx, ui, request.clone())
                 .map_err(|error| error.to_string())?,
             (Page::MyLists(tab), _) => {
                 MyListsController::open(&self.ctx, ui, *tab).map_err(|error| error.to_string())?

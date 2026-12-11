@@ -148,6 +148,7 @@ pub enum MediaKind {
     Album,
     Track,
     Unknown,
+    Book,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

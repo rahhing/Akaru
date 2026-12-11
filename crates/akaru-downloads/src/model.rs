@@ -99,6 +99,14 @@ pub enum SourceAuth {
         torrent: String,
         file: String,
     },
+    Opds {
+        secret: String,
+        origin: String,
+    },
+    PrivateReading {
+        secret: String,
+        public_only: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -185,6 +193,10 @@ pub enum Payload {
     HlsVod(HlsVodPayload),
     FileSet(FileSetPayload),
     TorrentFile(TorrentFilePayload),
+    InlineFile {
+        bytes: Vec<u8>,
+        relative_path: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

@@ -110,6 +110,14 @@ impl MangaController {
         let data = ui.global::<MangaData>();
         let weak = Rc::downgrade(self);
 
+        data.on_books(move || {
+            if let Some(this) = weak.upgrade() {
+                this.ctx.open(Page::Books);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
         data.on_select(move |index| {
             if let Some(this) = weak.upgrade() {
                 this.select(index);
@@ -205,25 +213,7 @@ impl MangaController {
 
         if let Some(id) = self.id {
             if let Some(entry) = self.entries.iter().find(|entry| entry.key.id == id) {
-                let media = entry.media.as_ref();
-
-                self.set_title(MangaTitle {
-                    id,
-                    title: entry_name(entry),
-                    aliases: media
-                        .and_then(|media| media.original_title.clone())
-                        .into_iter()
-                        .collect(),
-                    description: String::new(),
-                    cover: media
-                        .and_then(|media| media.cover_url.clone())
-                        .unwrap_or_default(),
-                    banner: String::new(),
-                    year: 0,
-                    total: media.and_then(|media| media.chapters),
-                    volumes: media.and_then(|media| media.volumes),
-                    novel: false,
-                });
+                self.set_title(cached_title(entry));
             }
 
             let app = self.ctx.app.clone();
@@ -514,27 +504,44 @@ impl MangaController {
             })
             .collect();
 
-        if !reading.is_empty() {
+        let local = self.local.borrow();
+        let mut resumes: Vec<_> = local
+            .iter()
+            .filter_map(|item| {
+                let position = self
+                    .profile
+                    .manga_position(&local_chapter(item))
+                    .ok()
+                    .flatten()?;
+
+                (!position.complete).then_some((item, position))
+            })
+            .collect();
+
+        resumes.sort_by_key(|(_, position)| std::cmp::Reverse(position.updated));
+
+        if !reading.is_empty() || !resumes.is_empty() {
             heading(&mut rows, "Continue reading");
+
+            for (item, position) in resumes {
+                local_row(
+                    &mut rows,
+                    &mut items,
+                    item,
+                    &format!("Page {} · Local library", position.page + 1),
+                );
+            }
 
             for entry in reading {
                 list_row(&mut rows, &mut items, entry);
             }
         }
 
-        if !self.local.borrow().is_empty() {
+        if !local.is_empty() {
             heading(&mut rows, "Local manga");
 
-            for local in self.local.borrow().iter() {
-                let row = MangaRow {
-                    index: items.len() as i32,
-                    label: local.title.as_str().into(),
-                    detail: "Local library".into(),
-                    ..MangaRow::default()
-                };
-
-                rows.push((row, String::new()));
-                items.push(Item::Local(local.clone()));
+            for item in local.iter() {
+                local_row(&mut rows, &mut items, item, "Local library");
             }
         }
 
@@ -717,13 +724,31 @@ impl MangaController {
 
         match self.items.borrow().get(index) {
             Some(Item::Title(id)) => self.ctx.open(Page::MangaTitle(*id)),
-            Some(Item::Local(item)) => self.ctx.open(Page::MangaReader(ReaderRequest {
-                title: item.title.clone(),
-                target: None,
-                chapters: vec![local_chapter(item)].into(),
-                index: 0,
-                resume: true,
-            })),
+            Some(Item::Local(item)) => {
+                let mut chapter = local_chapter(item);
+                let mut name = item.title.clone();
+                let matched = self.entries.iter().find_map(|entry| {
+                    let title = cached_title(entry);
+                    let number = local_match(&title, item)?;
+
+                    Some((title, number))
+                });
+
+                let target = matched.map(|(title, number)| {
+                    name = title.title;
+                    chapter.number = number;
+
+                    (title.id, title.total)
+                });
+
+                self.ctx.open(Page::MangaReader(ReaderRequest {
+                    title: name,
+                    target,
+                    chapters: vec![chapter].into(),
+                    index: 0,
+                    resume: true,
+                }));
+            }
             None => {}
         }
     }
@@ -879,6 +904,45 @@ pub(super) fn chapter_label(chapter: &MangaChapter) -> String {
         (true, false) => chapter.title.clone(),
         (true, true) => "Chapter".into(),
     }
+}
+
+fn cached_title(entry: &AniListEntry) -> MangaTitle {
+    let media = entry.media.as_ref();
+
+    MangaTitle {
+        id: entry.key.id,
+        title: entry_name(entry),
+        aliases: media
+            .and_then(|media| media.original_title.clone())
+            .into_iter()
+            .collect(),
+        description: String::new(),
+        cover: media
+            .and_then(|media| media.cover_url.clone())
+            .unwrap_or_default(),
+        banner: String::new(),
+        year: 0,
+        total: media.and_then(|media| media.chapters),
+        volumes: media.and_then(|media| media.volumes),
+        novel: false,
+    }
+}
+
+fn local_row(
+    rows: &mut VisibleRows,
+    items: &mut Vec<Item>,
+    local: &LocalReadingItem,
+    detail: &str,
+) {
+    let row = MangaRow {
+        index: items.len() as i32,
+        label: local.title.as_str().into(),
+        detail: detail.into(),
+        ..MangaRow::default()
+    };
+
+    rows.push((row, String::new()));
+    items.push(Item::Local(local.clone()));
 }
 
 fn local_chapter(item: &LocalReadingItem) -> MangaChapter {

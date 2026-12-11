@@ -1,0 +1,429 @@
+import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+
+export struct BookShelfRow {
+    index: int,
+    title: string,
+    detail: string,
+    heading: bool,
+    downloadable: bool,
+    linkable: bool,
+    catalog: bool,
+}
+
+export struct BookParagraphData {
+    text: string,
+    styled: styled-text,
+    emphasis: bool,
+    kind: int,
+    picture: image,
+    has-picture: bool,
+}
+
+export global BooksData {
+    in-out property <[BookShelfRow]> rows;
+    in-out property <[string]> providers;
+    in-out property <int> provider-index;
+    in-out property <string> heading;
+    in-out property <string> status;
+    in-out property <string> query;
+    in-out property <bool> source-page;
+    in-out property <bool> add-catalog;
+    in-out property <bool> link-book;
+    in-out property <[string]> matches;
+    in-out property <string> match-query;
+    callback action(string, int);
+    callback search(string);
+    callback add(string, string, string, string);
+    callback match-search(string);
+    callback match-save(int, bool, string);
+}
+
+export global BookReaderData {
+    in-out property <string> title;
+    in-out property <string> author;
+    in-out property <string> chapter;
+    in-out property <string> status;
+    in-out property <[BookParagraphData]> blocks;
+    in-out property <[string]> contents;
+    in-out property <int> toc-index;
+    in-out property <int> section;
+    in-out property <int> block;
+    in-out property <int> percent;
+    in-out property <int> jump-serial;
+    in-out property <int> turn-serial;
+    in-out property <int> direction;
+    in-out property <bool> scroll;
+    in-out property <bool> at-start;
+    in-out property <bool> at-end;
+    in-out property <bool> options;
+    in-out property <int> theme;
+    in-out property <length> font-size;
+    in-out property <float> line-height;
+    in-out property <length> margin;
+    in-out property <length> measure;
+    in-out property <color> canvas;
+    in-out property <color> toolbar;
+    in-out property <color> ink;
+    in-out property <color> muted;
+    in-out property <color> rule;
+    callback action(string);
+    callback contents-selected(int);
+    callback scrolled(int, int);
+}
+
+export component BooksPage inherits Rectangle {
+    background: Theme.background;
+
+    ScrollView {
+        y: 58px;
+        width: parent.width;
+        height: parent.height - self.y;
+
+        VerticalLayout {
+            alignment: start;
+            padding: 32px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: BooksData.heading; color: Theme.ink; font-size: Tokens.text-3xl; font-weight: Tokens.weight-semibold; horizontal-stretch: 1; }
+                if BooksData.source-page: Button { text: "Sources"; clicked => { BooksData.action("home", 0); } }
+                if !BooksData.source-page: Button { text: "Manga"; clicked => { BooksData.action("manga", 0); } }
+                if !BooksData.source-page: Button { text: "Add OPDS catalog"; clicked => { BooksData.action("catalog-form", 0); } }
+            }
+
+            if BooksData.add-catalog: Rectangle {
+                min-height: 120px;
+                background: Theme.gray-900;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        catalog-name := LineEdit { placeholder-text: "Catalog name"; }
+                        catalog-url := LineEdit { placeholder-text: "Catalog URL"; horizontal-stretch: 2; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        username := LineEdit { placeholder-text: "Username (optional)"; }
+                        password := LineEdit { placeholder-text: "Password (optional)"; input-type: InputType.password; }
+                        Button {
+                            text: "Add catalog";
+                            intent: ButtonIntent.white;
+                            enabled: catalog-url.text != "";
+                            clicked => {
+                                BooksData.add(catalog-name.text, catalog-url.text, username.text, password.text);
+                                password.text = "";
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !BooksData.source-page && BooksData.providers.length > 0: HorizontalLayout {
+                spacing: 8px;
+                ComboBox {
+                    model: BooksData.providers;
+                    current-index <=> BooksData.provider-index;
+                }
+                query := LineEdit {
+                    placeholder-text: "Search web novels";
+                    text <=> BooksData.query;
+                    horizontal-stretch: 2;
+                    accepted => { BooksData.search(self.text); }
+                }
+                Button { text: "Search"; clicked => { BooksData.search(query.text); } }
+            }
+
+            if BooksData.link-book: Rectangle {
+                min-height: 128px;
+                background: Theme.gray-900;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        match-query := LineEdit {
+                            text <=> BooksData.match-query;
+                            placeholder-text: "Search AniList light novels";
+                            accepted => { BooksData.match-search(self.text); }
+                        }
+                        Button { text: "Search AniList"; clicked => { BooksData.match-search(match-query.text); } }
+                        Button { text: "Close"; clicked => { BooksData.action("link-close", 0); } }
+                    }
+                    if BooksData.matches.length > 0: HorizontalLayout {
+                        spacing: 8px;
+                        match := ComboBox { model: BooksData.matches; current-index: 0; horizontal-stretch: 2; }
+                        unit := ComboBox { model: ["Volume", "Chapter"]; current-index: 0; }
+                        number := LineEdit { placeholder-text: "Number"; input-type: InputType.number; text: "1"; }
+                        Button {
+                            text: "Save match";
+                            enabled: number.text != "";
+                            clicked => { BooksData.match-save(match.current-index, unit.current-index == 0, number.text); }
+                        }
+                    }
+                }
+            }
+
+            if BooksData.status != "": Text { text: BooksData.status; color: Theme.muted-highlight; wrap: word-wrap; }
+
+            for entry in BooksData.rows: Rectangle {
+                min-height: entry.heading ? 44px : 62px;
+                background: entry.heading ? transparent : hit.has-hover ? Theme.gray-800 : Theme.gray-900;
+                border-radius: 8px;
+
+                hit := TouchArea { enabled: !entry.heading; clicked => { BooksData.action("open", entry.index); } }
+
+                HorizontalLayout {
+                    padding-left: entry.heading ? 0px : 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text {
+                            text: entry.title;
+                            color: Theme.ink;
+                            font-size: entry.heading ? Tokens.text-xl : Tokens.text-base;
+                            font-weight: Tokens.weight-semibold;
+                            overflow: elide;
+                        }
+                        if entry.detail != "": Text { text: entry.detail; color: Theme.muted-highlight; font-size: Tokens.text-sm; overflow: elide; }
+                    }
+
+                    if entry.linkable: Button { text: "Link AniList"; clicked => { BooksData.action("link", entry.index); } }
+                    if entry.downloadable: Button { text: "Download"; clicked => { BooksData.action("download", entry.index); } }
+                    if entry.catalog: Button { text: "Remove"; clicked => { BooksData.action("remove-catalog", entry.index); } }
+                }
+            }
+        }
+    }
+}
+
+component BookParagraph inherits VerticalLayout {
+    in property <BookParagraphData> value;
+    property <length> type-size: BookReaderData.font-size * (value.kind == 1 ? 1.65 : 1);
+    property <bool> quote: value.kind == 2;
+    property <bool> list: value.kind == 3;
+    spacing: BookReaderData.font-size * max(0.35, (BookReaderData.line-height - 1) * 0.6);
+    padding-bottom: self.spacing;
+
+    if value.kind != 4: HorizontalLayout {
+        spacing: 16px;
+        if root.quote: Rectangle { width: 3px; border-radius: 1px; background: BookReaderData.rule; }
+        if root.list: Text { text: "•"; color: BookReaderData.muted; font-size: BookReaderData.font-size; }
+        if value.emphasis && value.kind != 1: StyledText {
+            text: value.styled;
+            default-color: root.quote ? BookReaderData.muted : BookReaderData.ink;
+            default-font-family: "serif";
+            default-font-size: root.type-size;
+            horizontal-stretch: 1;
+        }
+        if !value.emphasis || value.kind == 1: Text {
+            text: value.text;
+            color: root.quote ? BookReaderData.muted : BookReaderData.ink;
+            font-family: "serif";
+            font-size: root.type-size;
+            font-weight: value.kind == 1 ? Tokens.weight-semibold : Tokens.weight-regular;
+            font-italic: root.quote;
+            line-height-factor: BookReaderData.line-height;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+    if value.kind == 4 && value.has-picture: Image {
+        source: value.picture;
+        height: min(root.width * 0.65, 320px);
+        image-fit: contain;
+    }
+    if value.kind == 4 && value.text != "": Text {
+        text: value.text;
+        color: BookReaderData.muted;
+        font-size: BookReaderData.font-size * 0.8;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+}
+
+component BookReaderButton inherits Button {
+    label-color: BookReaderData.ink;
+    background: BookReaderData.ink.with-alpha(self.hovered ? 0.16 : 0.09);
+}
+
+export component BookReaderPage inherits Rectangle {
+    background: BookReaderData.canvas;
+
+    property <int> page-turn: BookReaderData.turn-serial;
+    property <length> column-width: max(80px, min(BookReaderData.measure, root.width - min(root.width / 4, BookReaderData.margin * 2)));
+    property <length> bar-height: 60px;
+
+    changed page-turn => {
+        if BookReaderData.direction > 0 && reader.content-y <= min(0px, reader.height - reader.content-height) + 1px {
+            BookReaderData.action("next-section");
+        } else if BookReaderData.direction < 0 && reader.content-y >= -1px {
+            BookReaderData.action("previous-section");
+        } else {
+            reader.content-y = clamp(reader.content-y - (reader.height - 46px) * BookReaderData.direction, min(0px, reader.height - reader.content-height), 0px);
+        }
+    }
+
+    reader := ScrollView {
+        x: 0px;
+        y: root.bar-height;
+        width: root.width;
+        height: max(0px, root.height - root.bar-height * 2);
+        content-height: column.preferred-height;
+
+        column := VerticalLayout {
+            x: (reader.width - root.column-width) / 2;
+            y: 0px;
+            width: root.column-width;
+            height: self.preferred-height;
+            padding-top: BookReaderData.margin;
+            padding-bottom: BookReaderData.margin;
+
+            for paragraph[index] in BookReaderData.blocks: BookParagraph {
+                value: paragraph;
+                property <int> jump: BookReaderData.jump-serial;
+                property <bool> first-visible: self.y <= -reader.content-y + BookReaderData.margin + 1px && self.y + self.height > -reader.content-y + BookReaderData.margin + 1px;
+                changed first-visible => {
+                    if self.first-visible {
+                        BookReaderData.scrolled(BookReaderData.section, index);
+                    }
+                }
+                changed jump => {
+                    if index == BookReaderData.block {
+                        reader.content-y = clamp(BookReaderData.margin - self.y, min(0px, reader.height - reader.content-height), 0px);
+                    }
+                }
+            }
+        }
+
+        if !BookReaderData.scroll: TouchArea {
+            width: reader.width;
+            height: reader.height;
+            scroll-event(event) => {
+                if event.delta-y != 0px {
+                    BookReaderData.action(event.delta-y < 0px ? "next" : "previous");
+                }
+                return accept;
+            }
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.bar-height;
+        background: BookReaderData.toolbar;
+        VerticalLayout {
+            alignment: center;
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 10px;
+                BookReaderButton { text: "Back"; clicked => { BookReaderData.action("close"); } }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: BookReaderData.title; color: BookReaderData.ink; font-weight: Tokens.weight-semibold; font-size: Tokens.text-lg; overflow: elide; }
+                    if BookReaderData.author != "": Text { text: BookReaderData.author; color: BookReaderData.muted; font-size: Tokens.text-sm; }
+                }
+                if BookReaderData.contents.length > 0: Rectangle {
+                    width: min(root.width * 0.32, 260px);
+                    height: Tokens.button-md;
+                    background: BookReaderData.theme == 0 ? BookReaderData.toolbar : BookReaderData.ink;
+                    border-radius: Tokens.radius;
+                    ComboBox {
+                        width: parent.width;
+                        height: parent.height;
+                        model: BookReaderData.contents;
+                        current-index: BookReaderData.toc-index;
+                        selected(value) => { BookReaderData.contents-selected(self.current-index); }
+                    }
+                }
+                BookReaderButton { text: "Reader settings"; clicked => { BookReaderData.action("options"); } }
+            }
+        }
+    }
+
+    if BookReaderData.status != "": Text {
+        y: root.bar-height + 14px;
+        width: root.width;
+        text: BookReaderData.status;
+        color: BookReaderData.muted;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+
+    if BookReaderData.options: Rectangle {
+        x: root.width - self.width - 18px;
+        y: root.bar-height + 6px;
+        width: min(root.width - 36px, 360px);
+        height: 224px;
+        background: BookReaderData.toolbar;
+        border-width: 1px;
+        border-color: BookReaderData.rule;
+        border-radius: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            padding: 10px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                BookReaderButton { text: BookReaderData.scroll ? "Scroll" : "Paginated"; clicked => { BookReaderData.action("mode"); } }
+                BookReaderButton { text: ["Dark", "Sepia", "Light"][BookReaderData.theme]; clicked => { BookReaderData.action("theme"); } }
+            }
+            for label[index] in ["Font size", "Line height", "Margins", "Text width"]: HorizontalLayout {
+                spacing: 6px;
+                Text { text: label; color: BookReaderData.ink; vertical-alignment: center; horizontal-stretch: 1; }
+                BookReaderButton { text: "−"; clicked => { BookReaderData.action(["font-", "line-", "margin-", "width-"][index]); } }
+                BookReaderButton { text: "+"; clicked => { BookReaderData.action(["font+", "line+", "margin+", "width+"][index]); } }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: root.height - root.bar-height;
+        width: root.width;
+        height: root.bar-height;
+        background: BookReaderData.toolbar;
+
+        VerticalLayout {
+            alignment: center;
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 10px;
+                BookReaderButton { text: "Previous"; clicked => { BookReaderData.action("previous"); } }
+                Text {
+                    text: BookReaderData.chapter;
+                    color: BookReaderData.muted;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Text { text: BookReaderData.percent + "%"; color: BookReaderData.ink; vertical-alignment: center; }
+                BookReaderButton {
+                    text: BookReaderData.at-end && reader.content-y <= min(0px, reader.height - reader.content-height) + 1px ? "Finish" : "Next";
+                    clicked => { BookReaderData.action("next"); }
+                }
+            }
+        }
+    }
+}

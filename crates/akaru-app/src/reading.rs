@@ -1,4 +1,7 @@
+mod books;
+mod epub;
 mod local;
+pub(crate) mod sources;
 
 use std::{
     collections::BTreeMap,
@@ -6,22 +9,34 @@ use std::{
     sync::Arc,
 };
 
+pub use akaru_anilist::ReadingUnit;
 use akaru_anilist::{
-    BrowseFilter, ListMedia, MediaFormat, MediaKind, MediaSort, MediaSummary, Page,
-    ReadingProgress, ReadingUnit,
+    BrowseFilter, ListMedia, MediaFormat, MediaKind, MediaSort, MediaSummary, Page, ReadingProgress,
 };
 use akaru_downloads::{EnqueueOutcome, SourceAuth, extension_from_url};
-pub use akaru_ext_seanime::types::{ChapterDetails, MangaSearchResult};
+pub use akaru_ext_seanime::types::{
+    ChapterDetails, MangaSearchResult, NovelChapter, NovelDetails, NovelSearchResult,
+};
 use akaru_ext_seanime::{ExtensionKind, SeanimeProvider, types::MangaSearchOptions};
 use akaru_images::LoadError;
 use akaru_net::{ClientProfile, FetchRequest, FetchResponse, ScopedClient};
+use akaru_secrets::{SecretId, SecretValue};
 use akaru_store::{Record, Store, StoreError, TableSpec};
 use akaru_types::AniListId;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use url::Url;
+use uuid::Uuid;
 
-pub use self::local::{LocalReadingItem, local_pages};
+pub use self::{
+    books::{
+        BookFormat, BookItem, BookMode, BookSettings, BookSource, BookTarget, BookTheme,
+        SavedBookPosition, novel_chapter_item,
+    },
+    epub::{Book, BookBlock, BookBlockKind, BookPosition, BookSpine, BookTocEntry},
+    local::{LocalReadingItem, local_pages},
+    sources::{OpdsCatalog, OpdsFeed, OpdsLink, OpdsPublication, parse_opds},
+};
 use crate::{
     AniListEntry, AniListKind, AniListStatus, App, CachedImage, DownloadError, ExtensionId,
     FileSetDownloadFile, FileSetDownloadRequest, ImageError, ImageFit, ImageSize, ProfileId,
@@ -91,6 +106,56 @@ pub enum ReadingError {
     Download(#[from] DownloadError),
     #[error("This chapter requires a request header that cannot be saved for downloading: {name}")]
     PrivateDownloadHeader { name: String },
+    #[error("The EPUB package manifest or reading order is missing")]
+    EpubPackage,
+    #[error("The EPUB resource reference is invalid")]
+    EpubReference,
+    #[error("The book contains no readable content")]
+    EmptyBook,
+    #[error("EPUB resource {path} exceeds the reading limit")]
+    BookEntryTooLarge { path: PathBuf },
+    #[error("EPUB resource {path} is not valid UTF-8")]
+    BookEncoding {
+        path: PathBuf,
+        #[source]
+        source: std::string::FromUtf8Error,
+    },
+    #[error("The reading document could not be parsed")]
+    ReadingXml(#[from] roxmltree::Error),
+    #[error("The saved book files are unavailable")]
+    MissingSavedBook,
+    #[error("The book server returned HTTP {status}")]
+    BookHttp { status: u16 },
+    #[error("This book does not have a supported downloadable file")]
+    BookDownloadUnavailable,
+    #[error("The book image is missing")]
+    MissingBookImage,
+    #[error("The generated EPUB could not be written")]
+    EpubWrite(#[source] std::io::Error),
+    #[error("Enter an HTTP or HTTPS OPDS URL without credentials")]
+    OpdsUrl,
+    #[error("The OPDS username contains a character Basic authentication cannot use")]
+    OpdsUsername,
+    #[error("The OPDS catalog no longer exists")]
+    OpdsCatalogMissing,
+    #[error("The catalog link points outside the OPDS origin")]
+    OpdsOrigin,
+    #[error("The OPDS catalog credentials are missing or invalid")]
+    OpdsCredentials,
+    #[error("The OPDS catalog redirect limit was reached")]
+    OpdsRedirects,
+    #[error("The response is not an OPDS feed")]
+    OpdsFeed,
+    #[error("The OPDS feed is not valid UTF-8")]
+    OpdsEncoding(#[source] std::str::Utf8Error),
+    #[error("The OPDS JSON feed could not be parsed")]
+    OpdsJson(#[source] serde_json::Error),
+    #[error(transparent)]
+    Secret(#[from] crate::SecretError),
+    #[error(transparent)]
+    Server(#[from] crate::ServerError),
+    #[error("Could not encode the reading download request")]
+    DownloadCredentials(#[source] serde_json::Error),
     #[error("The active profile changed while resolving the download")]
     ProfileChanged,
 }
@@ -101,7 +166,7 @@ pub struct ReadingProvider {
     pub name: String,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ReadingFile {
     pub url: Url,
     pub headers: BTreeMap<String, String>,
@@ -120,18 +185,35 @@ impl std::fmt::Debug for ReadingFile {
 pub struct ReadingDownloadRequest {
     profile: ProfileId,
     request: FileSetDownloadRequest,
+    secrets: Vec<(SecretId, SecretValue)>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct ComicArchive {
+    bytes: Arc<[u8]>,
+    key: String,
+}
+
+impl std::fmt::Debug for ComicArchive {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ComicArchive")
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MangaPage {
     File(PathBuf),
     Archive { path: PathBuf, index: usize },
+    MemoryArchive { source: ComicArchive, index: usize },
     Remote(ReadingFile),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MangaSource {
     Local(PathBuf),
+    Book(Box<BookItem>),
     Saved(String),
     Provider { provider: String, chapter: String },
 }
@@ -158,6 +240,7 @@ impl MangaChapter {
     fn key(&self) -> String {
         match &self.source {
             MangaSource::Local(path) => format!("local:{}", path.display()),
+            MangaSource::Book(item) => item.key.clone(),
             MangaSource::Saved(key) => key.clone(),
             MangaSource::Provider { provider, chapter } => manga_download_key(provider, chapter),
         }
@@ -412,6 +495,7 @@ impl App {
     pub async fn manga_pages(&self, source: MangaSource) -> Result<Vec<MangaPage>, ReadingError> {
         match source {
             MangaSource::Local(path) => self.manga_pages_local(path).await,
+            MangaSource::Book(item) => self.comic_pages(*item).await,
             MangaSource::Saved(key) => {
                 let directory = self
                     .saved_manga_directory(&key)
@@ -441,15 +525,7 @@ impl App {
                 pages
                     .into_iter()
                     .map(|page| {
-                        let url = Url::parse(&page.url)
-                            .ok()
-                            .filter(|url| {
-                                matches!(url.scheme(), "http" | "https")
-                                    && url.host().is_some()
-                                    && url.username().is_empty()
-                                    && url.password().is_none()
-                            })
-                            .ok_or(ReadingError::PageUrl)?;
+                        let url = http_url(&page.url).ok_or(ReadingError::PageUrl)?;
 
                         Ok(MangaPage::Remote(ReadingFile {
                             url,
@@ -523,6 +599,7 @@ impl App {
         };
         let key = match &page {
             MangaPage::Remote(file) => format!("{}:{:?}", file.url, file.headers),
+            MangaPage::MemoryArchive { source, index } => format!("memory:{}:{index}", source.key),
             MangaPage::File(path) => format!("file:{}", path.display()),
             MangaPage::Archive { path, index } => format!("archive:{}:{index}", path.display()),
         };
@@ -582,6 +659,8 @@ impl App {
         } else {
             format!("Chapter {}", chapter.number)
         };
+        let mut secrets = Vec::new();
+
         let files = self
             .manga_pages(chapter.source.clone())
             .await?
@@ -592,11 +671,21 @@ impl App {
                     return Err(ReadingError::LocalDownload);
                 };
                 let extension = extension_from_url(file.url.as_str(), "jpg");
+                let extension = if ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"]
+                    .contains(&extension.as_str())
+                {
+                    extension.as_str()
+                } else {
+                    "jpg"
+                };
+                let (file, secret) =
+                    file.private_download(format!("{:06}.{extension}", index + 1), &profile, true)?;
 
-                file.download_file(format!("{:06}.{extension}", index + 1))
+                secrets.push(secret);
+
+                Ok(file)
             })
-            .collect::<Result<Vec<_>, _>>()?;
-
+            .collect::<Result<Vec<_>, ReadingError>>()?;
         let request = FileSetDownloadRequest {
             global_key,
             title_key: media.map(TitleKey::AniList),
@@ -609,9 +698,14 @@ impl App {
             cover_url: None,
             cover_headers: Vec::new(),
             chapter: (!chapter.number.is_empty()).then_some(chapter.number),
+            inline_epub: None,
         };
 
-        Ok(ReadingDownloadRequest { profile, request })
+        Ok(ReadingDownloadRequest {
+            profile,
+            request,
+            secrets,
+        })
     }
 
     pub async fn request_reading_download(
@@ -627,11 +721,61 @@ impl App {
             return Err(ReadingError::ProfileChanged);
         }
 
-        Ok(self.enqueue_file_set(input.request)?)
+        if input.secrets.is_empty() {
+            return Ok(self.enqueue_file_set(input.request)?);
+        }
+
+        let media = self.media.as_ref().ok_or(crate::MediaError::Synthetic)?;
+        let store = media.secrets();
+        let mut written = Vec::new();
+
+        for (id, value) in input.secrets {
+            if let Err(error) = store.set(&id, &value) {
+                for id in written {
+                    let _removed = store.delete(&id);
+                }
+
+                return Err(error.into());
+            }
+
+            written.push(id);
+        }
+
+        let result = self.enqueue_file_set(input.request);
+
+        if !matches!(result, Ok(EnqueueOutcome::Enqueued(_))) {
+            for id in written {
+                let _removed = store.delete(&id);
+            }
+        }
+
+        Ok(result?)
     }
 }
 
 impl ReadingFile {
+    fn private_download(
+        self,
+        filename: String,
+        profile: &ProfileId,
+        public_only: bool,
+    ) -> Result<(FileSetDownloadFile, (SecretId, SecretValue)), ReadingError> {
+        let id = SecretId::new(format!("reading-downloads/{profile}/{}", Uuid::new_v4()))?;
+        let bytes = serde_json::to_vec(&self).map_err(ReadingError::DownloadCredentials)?;
+        let request = FileSetDownloadFile {
+            filename,
+            url: self.url.origin().ascii_serialization(),
+            headers: Vec::new(),
+            auth: SourceAuth::PrivateReading {
+                secret: id.as_str().to_owned(),
+                public_only,
+            },
+            expected_bytes: None,
+        };
+
+        Ok((request, (id, SecretValue::new(bytes))))
+    }
+
     fn download_file(self, filename: String) -> Result<FileSetDownloadFile, ReadingError> {
         for name in self.headers.keys() {
             if ![
@@ -656,6 +800,15 @@ impl ReadingFile {
             auth: self.auth,
         })
     }
+}
+
+fn http_url(raw: &str) -> Option<Url> {
+    Url::parse(raw).ok().filter(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.host().is_some()
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
 }
 
 fn manga_download_key(provider: &str, chapter: &str) -> String {

@@ -79,6 +79,7 @@ airing schedule.
 - **Status data exists upstream.** Working, broken and deprecated tags, VirusTotal scan counts
   and last working versions are already maintained by the community and feed Akaru's index.
 
+
 ## 3.2 The Akaru extension model
 
 **Kinds**
@@ -88,6 +89,7 @@ airing schedule.
 | `anime-torrent-provider` | `anime-torrent-provider` | `search`, `smartSearch`, `getLatest`, `getTorrentInfoHash`, `getTorrentMagnetLink`, `getSettings` |
 | `onlinestream-provider` | `onlinestream-provider` | `search`, `findEpisodes`, `findEpisodeServer`, optional `getEpisodeServers`, `getSettings` |
 | `manga-provider` | `manga-provider` | `search`, `findChapters`, `findChapterPages`, `getSettings` |
+| `novel-provider` | none | `search`, `findNovel`, `findChapters`, `findChapterContent` |
 | `catalog-source` | `custom-source` | Media lists, details, metadata for media outside AniList |
 | `metadata-provider` | none | Episode metadata, artwork, markers |
 | `tracker` | none (an unused interface exists in Seanime) | Push and pull list entries |
@@ -98,6 +100,28 @@ airing schedule.
 Built-in sources implement the same contracts: AniList is a `tracker` and `catalog-source`, ani.zip
 and AniSkip are `metadata-provider`s, RSS is a `release-feed`. Built-ins are compiled Rust, but
 they pass the same conformance tests as extensions.
+
+### Native novel providers
+
+A JavaScript or TypeScript `novel-provider` declares its kind in the manifest and defines a
+`Provider` class for the runtime. Akaru checks that all four methods are present before reading.
+
+| Method | Argument | Result |
+|---|---|---|
+| `search` | `{ query: string }` | Array of `{ id, title, synopsis? }` |
+| `findNovel` | Novel ID | `{ id, title, author?, synopsis? }` |
+| `findChapters` | Novel ID | Array of `{ id, title, number? }` in reading order |
+| `findChapterContent` | Chapter ID | HTML string or `{ html, baseUrl? }` |
+
+IDs are opaque strings returned to the provider. The reader parses the HTML into reflowable
+blocks. The extension runtime supplies networking and preference access according to the
+extension's installation permissions.
+
+LNReader uses a bundled TypeScript class with a default export. An adapter could map
+`searchNovels` to search, split `parseNovel` into details and chapters, and use `parseChapter`
+for HTML. To support existing plugins it would also need LNReader's fetch and Cheerio
+compatibility APIs, optional `parsePage`, filters, and a way to expose `popularNovels` for source
+browsing. Those host APIs and the module loader would need their own compatibility tests.
 
 **Manifest** (`akaru-ext.toml`)
 
