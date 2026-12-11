@@ -7811,6 +7811,7 @@ dependencies = [
  "satra-parse",
  "satra-plex",
  "satra-secrets",
+ "satra-seerr",
  "satra-servers",
  "satra-store",
  "satra-torrent",

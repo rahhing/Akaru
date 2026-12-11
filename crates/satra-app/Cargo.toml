@@ -23,6 +23,7 @@ satra-metadata.workspace = true
 satra-net.workspace = true
 satra-plex.path = "../satra-plex"
 satra-secrets.workspace = true
+satra-seerr.workspace = true
 satra-servers.workspace = true
 satra-store.workspace = true
 satra-trackers.workspace = true

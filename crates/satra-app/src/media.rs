@@ -379,6 +379,15 @@ impl Media {
         &self.vault.secrets
     }
 
+    pub(crate) fn plex_token(&self, profile: &ProfileId) -> Result<Option<String>, MediaError> {
+        self.vault
+            .connections(profile)?
+            .iter()
+            .find(|row| row.backend == ServerBackend::Plex)
+            .map(|row| self.vault.token(row).map(|token| token.reveal().to_owned()))
+            .transpose()
+    }
+
     pub(crate) fn new(
         store: Arc<Store>,
         secrets: Arc<dyn SecretStore>,

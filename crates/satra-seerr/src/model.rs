@@ -145,15 +145,12 @@ impl Permissions {
         }
     }
 
-    pub fn can_request_4k(self, kind: MediaKind, settings: &PublicSettings) -> bool {
-        match kind {
-            MediaKind::Movie => {
-                settings.movie_4k && self.any(&[Self::REQUEST_4K, Self::REQUEST_4K_MOVIE])
+    pub fn can_request_4k(self, kind: MediaKind, enabled_on_server: bool) -> bool {
+        enabled_on_server
+            && match kind {
+                MediaKind::Movie => self.any(&[Self::REQUEST_4K, Self::REQUEST_4K_MOVIE]),
+                MediaKind::Show => self.any(&[Self::REQUEST_4K, Self::REQUEST_4K_TV]),
             }
-            MediaKind::Show => {
-                settings.series_4k && self.any(&[Self::REQUEST_4K, Self::REQUEST_4K_TV])
-            }
-        }
     }
 
     pub fn advanced(self) -> bool {

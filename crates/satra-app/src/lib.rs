@@ -19,6 +19,7 @@ mod playlists;
 mod presence;
 mod routes;
 mod search;
+pub mod seerr;
 mod server_catalog;
 mod settings_transfer;
 mod shader_preferences;
@@ -158,6 +159,7 @@ pub struct App {
     play_queues: binge::PlayQueues,
     streaming: streaming::StreamingState,
     extensions: extensions::ExtensionStore,
+    seerr: Arc<seerr::SeerrHub>,
 }
 
 impl App {
@@ -267,6 +269,7 @@ impl App {
 
         let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
         let streaming = streaming::StreamingState::new(secrets.clone());
+        let seerr = Arc::new(seerr::SeerrHub::new(scope.store(), secrets.clone()));
         let media = Media::new(
             scope.store(),
             secrets,
@@ -306,6 +309,7 @@ impl App {
             play_queues: binge::PlayQueues::default(),
             streaming,
             extensions,
+            seerr,
         })
     }
 
@@ -328,6 +332,7 @@ impl App {
 
         let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
         let streaming = streaming::StreamingState::new(secrets.clone());
+        let seerr = Arc::new(seerr::SeerrHub::new(scope.store(), secrets.clone()));
         let tracking = Arc::new(tracking::TrackingHub::new(scope.store(), secrets, true));
         let local = LocalLibrary::new(
             scope.store(),
@@ -351,6 +356,7 @@ impl App {
             play_queues: binge::PlayQueues::default(),
             streaming,
             extensions,
+            seerr,
         })
     }
 
