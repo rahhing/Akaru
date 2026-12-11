@@ -656,6 +656,44 @@ libmpv keeps coming from the pinned mpv-build artifacts described in `mpv-build.
 the same checksums. On Apple, the app links MPVKit and the Rust static library resolves mpv symbols
 at final link.
 
+### Slint desktop on Linux, Windows and macOS
+
+| Platform | Data and logs | Caches | Downloads | System media controls |
+|---|---|---|---|---|
+| Linux | `$XDG_DATA_HOME/satra-next` | `$XDG_CACHE_HOME/satra-next` | `$XDG_DATA_HOME/satra/downloads` | MPRIS |
+| Windows | `%APPDATA%\Satra` | `%LOCALAPPDATA%\Satra` | `Videos\Satra` | System Media Transport Controls |
+| macOS | `~/Library/Application Support/Satra` | `~/Library/Caches/Satra` | `~/Movies/Satra` | MediaPlayer Now Playing and Remote Command Center |
+
+Linux falls back to `~/.local/share` and `~/.cache` for unset or relative XDG paths. The
+desktop database and logs live under `interface` in the data directory. Extension records
+use that database and sensitive fields use the platform secret store. The cache contains
+artwork, frame captures and extracted player shaders. The embedded player ignores external
+mpv configuration and scripts. External mpv progress uses Unix sockets on Linux and
+macOS and a named pipe on Windows. The AniList callback listens on IPv4 loopback.
+
+Linux prefers the Wayland video subsurface and uses the OpenGL underlay on X11 or when the
+subsurface is unavailable. Windows and macOS use the underlay in Slint's winit OpenGL context.
+When an OpenGL render context or a rendering notifier is unavailable, the software presenter
+draws video in the Slint scene. The `--software` launch option also uses Slint's software renderer
+when the system cannot open a FemtoVG window. The software path uses tinted overlays and
+an SDR image. Compositor-controlled HDR is available on the supported Wayland subsurface.
+The embedded player uses `hwdec=auto-safe` and OpenGL, and a separate mpv instance on
+Windows uses the D3D11 context. macOS uses the system window frame and Command for primary
+shortcuts.
+
+Both video and music publish metadata, artwork, transport actions and seek capabilities
+through the same now-playing models. System sleep inhibition follows active playback,
+with display idle inhibition added for video. Desktop launches use a per-user instance
+lock and forward supported `satra://open` and `satra://play` routes to the existing window.
+Notifications inside the app are rendered by Slint. Native desktop alerts for completed
+downloads and new episodes are still pending.
+
+The [desktop packaging guide](../../packaging/README.md) covers the Windows portable zip,
+macOS app bundle, and Linux AppImage and Flatpak. The Windows and macOS branches were
+type-checked from Linux. No Windows or macOS machine was available to verify native
+controls, playback, window behavior, HDR, keyrings, URL activation, or installation.
+The macOS check uses stub C outputs for dependencies and does not link an Apple binary.
+
 ## 1.9 Frontends
 
 ### 1.9.1 Apple: SwiftUI with AppKit and UIKit

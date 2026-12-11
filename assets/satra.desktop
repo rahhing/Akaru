@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Satra
-Exec=satra-slint
+Exec=satra-slint %u
 Icon=satra
 StartupWMClass=satra
+MimeType=x-scheme-handler/satra;
 Categories=AudioVideo;Player;
