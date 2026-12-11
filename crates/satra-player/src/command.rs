@@ -54,6 +54,7 @@ pub enum PlayerCommand {
     Pause,
     TogglePause,
     Stop,
+    ClearPlaylist,
     Seek {
         target: SeekTarget,
         mode: SeekMode,
@@ -197,10 +198,13 @@ pub(crate) fn compile(
                 tolerate_failure: false,
             }];
 
-            ops.extend(media.external_subtitles.iter().map(subtitle_op));
+            if *mode == LoadMode::Replace {
+                ops.extend(media.external_subtitles.iter().map(subtitle_op));
+            }
             CommandPlan {
                 ops,
-                local: Some(LocalUpdate::Loading(media.markers.clone())),
+                local: (*mode == LoadMode::Replace)
+                    .then(|| LocalUpdate::Loading(media.markers.clone())),
             }
         }
         PlayerCommand::Play => {
@@ -211,6 +215,7 @@ pub(crate) fn compile(
         }
         PlayerCommand::TogglePause => CommandPlan::ops(vec![MpvOp::command(&["cycle", "pause"])]),
         PlayerCommand::Stop => CommandPlan::ops(vec![MpvOp::command(&["stop"])]),
+        PlayerCommand::ClearPlaylist => CommandPlan::ops(vec![MpvOp::command(&["playlist-clear"])]),
         PlayerCommand::Seek { target, mode } => {
             let (value, reference) = match target {
                 SeekTarget::Absolute(position) => (position.as_secs_f64(), "absolute"),

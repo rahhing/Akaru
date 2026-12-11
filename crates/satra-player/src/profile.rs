@@ -132,6 +132,7 @@ impl StartupProfile {
                 ("force-window".into(), "no".into()),
                 ("audio-display".into(), "no".into()),
                 ("gapless-audio".into(), "weak".into()),
+                ("prefetch-playlist".into(), "yes".into()),
             ],
         }
     }

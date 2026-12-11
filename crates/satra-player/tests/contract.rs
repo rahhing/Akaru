@@ -273,3 +273,73 @@ mod shaders {
         api.terminate(display).unwrap();
     }
 }
+
+#[test]
+fn audio_playlist_advances_across_tracks_in_one_session() {
+    use std::time::Duration;
+
+    use satra_player::{
+        LoadMode, MediaSource, PlaybackPhase, PlayerCommand, PlayerEvent, StartupProfile,
+        contract::Probe, mpv::EndFileReason, profile::AudioOutput,
+    };
+
+    let media = clips().chaptered.to_string_lossy();
+    let probe = Probe::start(&HeadlessHarness, |mut config| {
+        let mut profile = StartupProfile::audio_only().with_option("keep-open", "no");
+
+        profile.audio_output = AudioOutput::Null;
+        config.profile = profile;
+
+        config
+    })
+    .unwrap();
+    let initial = MediaSource::new(media.as_ref()).starting_at(Duration::from_secs(8));
+    let second = MediaSource::new(media.as_ref());
+    let timeout = Duration::from_secs(5);
+
+    probe.session.load(initial).wait(timeout).unwrap();
+
+    let before = probe
+        .wait_for("first audio file", |snapshot| {
+            snapshot.phase == PlaybackPhase::Ready
+        })
+        .unwrap();
+    let first = before.playlist_entry_id.unwrap();
+
+    probe
+        .session
+        .send(PlayerCommand::Load {
+            media: second,
+            mode: LoadMode::AppendPlay,
+        })
+        .wait(timeout)
+        .unwrap();
+
+    let after_append = probe.session.snapshot();
+
+    assert_eq!(after_append.phase, PlaybackPhase::Ready);
+    assert_eq!(after_append.playlist_entry_id, Some(first));
+
+    let transition = probe.wait_event("natural transition", |event| {
+        matches!(event, PlayerEvent::FileStarted { playlist_entry_id } if *playlist_entry_id != first)
+    }).unwrap();
+    let after = probe
+        .wait_for("second audio file", |snapshot| {
+            snapshot.phase == PlaybackPhase::Ready && snapshot.playlist_entry_id != Some(first)
+        })
+        .unwrap();
+
+    assert!(
+        transition
+            .iter()
+            .any(|event| matches!(event, PlayerEvent::EndOfFile {
+        reason: EndFileReason::Eof, playlist_entry_id, ..
+    } if *playlist_entry_id == first))
+    );
+    assert_eq!(after.session, before.session);
+    assert!(after.position < Duration::from_secs(3));
+    assert_eq!(
+        probe.session.property("gapless-audio").unwrap().as_str(),
+        Some("weak")
+    );
+}
