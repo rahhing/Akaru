@@ -751,7 +751,13 @@ fn review_player(shots: &Shots) {
     let hardware_rows = video.get_menu_rows();
     let mut software_rows = hardware_rows.iter().collect::<Vec<_>>();
 
-    software_rows[0].detail = "Unavailable".into();
+    let shaders = software_rows
+        .iter_mut()
+        .find(|row| row.label == "Video enhancement")
+        .unwrap();
+
+    shaders.label = "Shaders".into();
+    shaders.detail = "Unavailable".into();
     video.set_menu_rows(ModelRc::new(VecModel::from(software_rows)));
     video.set_diagnostics("Software video".into());
     video.set_series_title("星降る夜 · 별이 빛나는 밤 🌙".into());
