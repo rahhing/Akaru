@@ -93,6 +93,8 @@ export global VideoData {
     in-out property <string> up-next;
     in-out property <int> countdown;
     in-out property <bool> can-advance;
+    in-out property <bool> live;
+    in-out property <bool> can-seek: true;
     in-out property <bool> controls-visible: true;
     in-out property <bool> flash-visible;
     in-out property <bool> thumbnails-ready;
@@ -117,6 +119,7 @@ export global VideoData {
     callback pointer-moved(length, length);
     callback skip-marker();
     callback play-next();
+    callback play-previous();
     callback cancel-next();
     callback frost-changed([VideoFrostRect]);
 }

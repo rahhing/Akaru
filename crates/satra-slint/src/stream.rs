@@ -17,7 +17,7 @@ use axum::{
 use futures_util::StreamExt;
 use parking_lot::Mutex;
 use reqwest::{Client, Url, redirect::Policy};
-use satra_app::{MediaError, PlaybackSession, RequestHeader};
+use satra_app::{MediaError, PlaybackSession, RequestHeader, live_tv::LiveStreamAccess};
 use satra_net::{FetchError, public_media_client, satra_user_agent, validate_public_url};
 use tokio::{net::TcpListener, sync::oneshot};
 use uuid::Uuid;
@@ -41,6 +41,7 @@ struct Relay {
 
 enum RelaySource {
     Server(Arc<PlaybackSession>),
+    Live(LiveStreamAccess),
     Public {
         origin: url::Origin,
         headers: Vec<(String, String)>,
@@ -101,15 +102,11 @@ impl IntoResponse for StreamError {
 
 impl StreamRelay {
     pub async fn start(playback: Arc<PlaybackSession>) -> Result<Self, StreamError> {
-        let client = Client::builder()
-            .redirect(Policy::none())
-            .no_proxy()
-            .connect_timeout(MEDIA_TIMEOUT)
-            .read_timeout(MEDIA_TIMEOUT)
-            .build()
-            .map_err(StreamError::Client)?;
+        Self::listen(RelaySource::Server(playback), server_client()?).await
+    }
 
-        Self::listen(RelaySource::Server(playback), client).await
+    pub async fn live(access: LiveStreamAccess) -> Result<Self, StreamError> {
+        Self::listen(RelaySource::Live(access), server_client()?).await
     }
 
     pub async fn public(url: &Url, headers: Vec<(String, String)>) -> Result<Self, StreamError> {
@@ -203,6 +200,7 @@ impl Relay {
             RelaySource::Server(playback) => {
                 playback.stream_headers(url).map_err(StreamError::Scope)
             }
+            RelaySource::Live(access) => access.headers(url).map_err(StreamError::Scope),
             RelaySource::Public { origin, headers } => {
                 if !url.username().is_empty() || url.password().is_some() {
                     return Err(StreamError::Credentials);
@@ -235,7 +233,7 @@ impl Relay {
     }
 
     fn clean_url(&self, url: &mut Url) {
-        if matches!(self.source, RelaySource::Server(_)) {
+        if matches!(self.source, RelaySource::Server(_) | RelaySource::Live(_)) {
             strip_credentials(url);
         } else {
             url.set_fragment(None);
@@ -335,6 +333,16 @@ impl Relay {
     fn manifest_uri(&self, base: &Url, uri: &str) -> Result<String, StreamError> {
         self.resource(base.join(uri).map_err(StreamError::Url)?, false)
     }
+}
+
+fn server_client() -> Result<Client, StreamError> {
+    Client::builder()
+        .redirect(Policy::none())
+        .no_proxy()
+        .connect_timeout(MEDIA_TIMEOUT)
+        .read_timeout(MEDIA_TIMEOUT)
+        .build()
+        .map_err(StreamError::Client)
 }
 
 fn strip_credentials(url: &mut Url) {

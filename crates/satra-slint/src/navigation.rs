@@ -35,6 +35,7 @@ pub enum PlayRequest {
         episode: Option<String>,
     },
     Link(PlayLink),
+    Live(satra_app::LiveLink),
     Streaming {
         episode: Box<EpisodeCard>,
         series: String,
@@ -76,6 +77,7 @@ pub enum Page {
     },
     MangaSearchTitle(AniListId),
     InstalledExtension(String),
+    LiveTv(satra_app::LiveTvTab),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,8 +104,6 @@ pub enum Destination {
 pub enum Unroutable {
     #[error("{0:?} is not part of this build yet")]
     NotBuilt(Destination),
-    #[error("live playback is not part of this build yet")]
-    LivePlayback,
 }
 
 pub const RAIL_HOME: i32 = 0;
@@ -157,7 +157,8 @@ impl Page {
             Route::Downloads { tab } => Ok(Self::Downloads(tab)),
             Route::Extensions { tab } => Ok(Self::Extensions(tab)),
             Route::Play { link } => Ok(Self::Player(PlayRequest::Link(link))),
-            Route::Tune { .. } => Err(Unroutable::LivePlayback),
+            Route::Tune { link } => Ok(Self::Player(PlayRequest::Live(link))),
+            Route::LiveTv { tab } => Ok(Self::LiveTv(tab)),
             Route::Search { filters } => Ok(Self::Search {
                 filters,
                 scope: SearchScope::All,
@@ -260,6 +261,7 @@ impl Page {
             Self::Onboarding => PageKind::Onboarding,
             Self::Schedule => PageKind::Schedule,
             Self::Extensions(_) => PageKind::Extensions,
+            Self::LiveTv(_) => PageKind::LiveTv,
             Self::Music | Self::MusicDetail { .. } => PageKind::Music,
             Self::Settings(SettingsTab::MediaServers) => PageKind::SettingsServerSignIn,
             Self::Settings(_) => PageKind::Settings,
@@ -280,6 +282,7 @@ impl Page {
             Self::MatchInbox(_) => RAIL_MATCH_INBOX,
             Self::Schedule => RAIL_SCHEDULE,
             Self::Extensions(_) => RAIL_EXTENSIONS,
+            Self::LiveTv(_) => RAIL_LIVE_TV,
             Self::Music | Self::MusicDetail { .. } => RAIL_MUSIC,
             Self::Search { .. } => RAIL_SEARCH,
             Self::InstalledExtension(_) => RAIL_EXTENSIONS,
@@ -478,7 +481,10 @@ mod tests {
             },
         };
 
-        assert_eq!(Page::from_route(route), Err(Unroutable::LivePlayback));
+        assert!(matches!(
+            Page::from_route(route),
+            Ok(Page::Player(PlayRequest::Live(_)))
+        ));
     }
 
     #[test]

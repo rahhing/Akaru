@@ -6,9 +6,10 @@ use std::{
 
 use satra_app::{
     App, CatalogError, CatalogPlayback, CustomItemId, EpisodeCard, EpisodeRef, ExtensionId,
-    MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions, PlayTarget, PlaybackEvent,
-    PlaybackIdentity, PlaybackProgress, PlaybackSession, TitleKey, TitleShaderPreferences,
-    TrackingPlayback,
+    LiveLink, MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions, PlayTarget,
+    PlaybackEvent, PlaybackIdentity, PlaybackProgress, PlaybackSession, TitleKey,
+    TitleShaderPreferences, TrackingPlayback,
+    live_tv::{ChannelEntry, LiveTvError, TunedChannel},
     streaming::{
         PreparedTorrent, ResolvedStream, StreamSelection, StreamingError, StreamingSource,
         TorrentSession,
@@ -20,7 +21,7 @@ use satra_player::{
     markers::{Marker, MarkerKind},
     tracks::{Track, TrackKind},
 };
-use tokio::sync::mpsc;
+use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::{
     navigation::PlayRequest,
@@ -47,11 +48,19 @@ pub enum PlayError {
     Stream(#[from] StreamError),
     #[error(transparent)]
     Streaming(Box<StreamingError>),
+    #[error(transparent)]
+    Live(Box<LiveTvError>),
 }
 
 impl From<StreamingError> for PlayError {
     fn from(error: StreamingError) -> Self {
         Self::Streaming(Box::new(error))
+    }
+}
+
+impl From<LiveTvError> for PlayError {
+    fn from(error: LiveTvError) -> Self {
+        Self::Live(Box::new(error))
     }
 }
 
@@ -65,6 +74,26 @@ pub struct Prepared {
     pub tracking: Option<Arc<TrackingPlayback>>,
     pub shader_preferences: Option<TitleShaderPreferences>,
     pub streaming: Option<Box<StreamingPlayback>>,
+    pub live: Option<Box<LivePlayback>>,
+}
+
+pub struct LivePlayback {
+    tuned: TunedChannel,
+    _relay: StreamRelay,
+}
+
+impl LivePlayback {
+    pub fn channels(&self) -> &[ChannelEntry] {
+        &self.tuned.channels
+    }
+
+    pub fn selected(&self) -> usize {
+        self.tuned.selected
+    }
+
+    pub fn release(&mut self) -> Option<JoinHandle<()>> {
+        self.tuned.release()
+    }
 }
 
 pub struct StreamingPlayback {
@@ -128,6 +157,7 @@ pub async fn prepare(
                         tracking,
                         shader_preferences,
                         streaming: None,
+                        live: None,
                     })
                 }
                 CatalogPlayback::Server(playback) => {
@@ -181,6 +211,77 @@ pub async fn prepare(
 
             remote(playback, None, None).await
         }
+        PlayRequest::Live(link) => live(app, link).await,
+    }
+}
+
+pub async fn live(app: &App, link: LiveLink) -> Result<Prepared, PlayError> {
+    let tuned = app.tune_live_link(link).await?;
+
+    live_prepared(tuned).await
+}
+
+pub async fn live_channel(
+    app: &App,
+    channels: Vec<ChannelEntry>,
+    selected: usize,
+    released: Option<JoinHandle<()>>,
+) -> Result<Prepared, PlayError> {
+    if let Some(released) = released {
+        let _ = released.await;
+    }
+
+    let tuned = app.tune_live_channel(channels, selected).await?;
+
+    live_prepared(tuned).await
+}
+
+async fn live_prepared(tuned: TunedChannel) -> Result<Prepared, PlayError> {
+    let relay = StreamRelay::live(tuned.access.clone()).await?;
+    let stream = &tuned.stream;
+
+    let uri = if stream.hls {
+        relay.playlist(&stream.url)?
+    } else {
+        relay.resource(stream.url.as_str())?
+    };
+    let series = tuned
+        .channels
+        .get(tuned.selected)
+        .map(|entry| channel_label(&entry.channel))
+        .unwrap_or_default();
+    let episode = tuned
+        .programme
+        .as_ref()
+        .map_or_else(|| "Live".to_owned(), |programme| programme.title.clone());
+
+    let source = MediaSource::new(uri).with_title(&episode);
+
+    Ok(Prepared {
+        series,
+        episode,
+        parts: vec![Part {
+            source,
+            offset: Duration::ZERO,
+            duration: None,
+        }],
+        initial_part: 0,
+        local: None,
+        remote: None,
+        tracking: None,
+        shader_preferences: None,
+        streaming: None,
+        live: Some(Box::new(LivePlayback {
+            tuned,
+            _relay: relay,
+        })),
+    })
+}
+
+pub fn channel_label(channel: &satra_app::live_tv::TvChannel) -> String {
+    match &channel.number {
+        Some(number) => format!("{number} · {}", channel.name),
+        None => channel.name.clone(),
     }
 }
 
@@ -267,6 +368,7 @@ pub async fn streaming(
             torrent,
             _relay: relay,
         })),
+        live: None,
     })
 }
 
@@ -327,6 +429,7 @@ async fn local(
         tracking,
         shader_preferences,
         streaming: None,
+        live: None,
     })
 }
 
@@ -442,6 +545,7 @@ pub(crate) async fn remote(
         tracking: playback.tracking().cloned(),
         shader_preferences: None,
         streaming: None,
+        live: None,
         remote: Some(Remote {
             playback,
             _relay: relay,

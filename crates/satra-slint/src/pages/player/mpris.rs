@@ -350,6 +350,10 @@ impl PlayerController {
     }
 
     fn play_previous(&self) {
+        if self.step_live_channel(-1) {
+            return;
+        }
+
         let mut playing = self.now_playing.borrow_mut();
 
         if !playing.can_go_previous() {

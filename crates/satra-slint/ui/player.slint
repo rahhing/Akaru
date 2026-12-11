@@ -186,6 +186,8 @@ export component PlayerPage inherits Rectangle {
     in property <string> up-next;
     in property <int> countdown;
     in property <bool> can-advance;
+    in property <bool> live;
+    in property <bool> can-seek: true;
     in property <bool> controls-visible: true;
     in property <bool> flash-visible;
     in property <bool> thumbnails-ready;
@@ -209,6 +211,7 @@ export component PlayerPage inherits Rectangle {
     callback pointer-moved(length, length);
     callback skip-marker();
     callback play-next();
+    callback play-previous();
     callback cancel-next();
     callback frost-changed([VideoFrostRect]);
 
@@ -332,6 +335,7 @@ export component PlayerPage inherits Rectangle {
             background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.4) 0%, transparent 100%);
 
             seek-bar := SeekBar {
+                visible: root.can-seek;
                 x: 24px;
                 y: root.zone - 48px - 12px - self.height;
                 width: parent.width - 48px;
@@ -364,7 +368,8 @@ export component PlayerPage inherits Rectangle {
                 ControlButton {
                     icon: @image-url("assets/icons/skip-back.svg");
                     focused: root.control-focus == 2;
-                    enabled: false;
+                    enabled: root.live;
+                    clicked => { root.play-previous(); }
                 }
 
                 ControlButton {

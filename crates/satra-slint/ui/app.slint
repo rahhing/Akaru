@@ -44,8 +44,10 @@ import { StreamRow, StreamingData } from "streaming.slint";
 export { StreamRow, StreamingData }
 
 import { SearchData, SearchPage, SearchRow, SpotlightData, SpotlightOverlay } from "search.slint";
+import { LiveTvData, LiveTvDialog, LiveTvPage, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel } from "live-tv.slint";
 
 export { SearchData, SearchRow, SpotlightData }
+export { LiveTvData, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel }
 
 import { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SeerrSheet } from "seerr.slint";
 
@@ -402,6 +404,8 @@ export component AppWindow inherits Window {
             up-next: VideoData.up-next;
             countdown: VideoData.countdown;
             can-advance: VideoData.can-advance;
+            live: VideoData.live;
+            can-seek: VideoData.can-seek;
             controls-visible: VideoData.controls-visible;
             flash-visible: VideoData.flash-visible;
             thumbnails-ready: VideoData.thumbnails-ready;
@@ -449,6 +453,9 @@ export component AppWindow inherits Window {
             }
             play-next => {
                 VideoData.play-next();
+            }
+            play-previous => {
+                VideoData.play-previous();
             }
             cancel-next => {
                 VideoData.cancel-next();
@@ -574,6 +581,11 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
+        if root.page == PageKind.live-tv: LiveTvPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
         if root.page == PageKind.schedule: SchedulePage {
             width: parent.width;
             height: parent.height;
@@ -629,6 +641,11 @@ export component AppWindow inherits Window {
             navigate(key) => {
                 root.navigate(key);
             }
+        }
+
+        if root.page == PageKind.live-tv && LiveTvData.dialog > 0: LiveTvDialog {
+            width: parent.width;
+            height: parent.height;
         }
 
         if root.page == PageKind.extensions && (ExtensionsData.detail-open || ExtensionsData.modal != ""): ExtensionsOverlay {

@@ -4,7 +4,9 @@ use std::{
     time::Duration,
 };
 
-use satra_app::{DownloadsTab, ExtensionsTab, MyListsTab, SearchFilters, SearchScope, SettingsTab};
+use satra_app::{
+    DownloadsTab, ExtensionsTab, LiveTvTab, MyListsTab, SearchFilters, SearchScope, SettingsTab,
+};
 use satra_focus::Key;
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode};
 
@@ -441,6 +443,7 @@ impl Spotlight {
                 ("Home", "home", Page::Home),
                 ("Libraries", "libraries", Page::Libraries),
                 ("Discover", "discover", Page::Discover),
+                ("Live TV", "live-tv", Page::LiveTv(LiveTvTab::Guide)),
                 ("My lists", "lists", Page::MyLists(MyListsTab::Anime)),
                 ("Schedule", "schedule", Page::Schedule),
                 ("Music", "music", Page::Music),

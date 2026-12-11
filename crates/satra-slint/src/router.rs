@@ -27,6 +27,7 @@ use crate::{
         home::HomeController,
         libraries::{LibrariesController, Shelf},
         library::{LibraryController, Source as LibrarySource},
+        live_tv::LiveTvController,
         match_inbox::MatchInboxController,
         music::{MusicController, MusicPlayback},
         my_lists::MyListsController,
@@ -620,6 +621,7 @@ impl Router {
                 MyListsController::open(&self.ctx, ui, *tab).map_err(|error| error.to_string())?
             }
             (Page::Schedule, _) => ScheduleController::open(&self.ctx, ui),
+            (Page::LiveTv(tab), _) => LiveTvController::open(&self.ctx, ui, *tab),
             (Page::Downloads(tab), _) => DownloadsController::open(&self.ctx, ui, *tab),
             (Page::Extensions(tab), _) => ExtensionsController::open(&self.ctx, ui, *tab)
                 .map_err(|error| error.to_string())?,

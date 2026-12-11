@@ -546,6 +546,7 @@ pub struct PlayerController {
     tick_timer: Timer,
     now_playing: RefCell<mpris::NowPlaying>,
     presence_artwork: RefCell<Option<(satra_app::TitleKey, Option<String>)>>,
+    tuning: RefCell<Option<tokio::task::AbortHandle>>,
 }
 
 #[derive(Default)]
@@ -556,6 +557,31 @@ struct Binge {
     queried: bool,
     play_when_ready: bool,
     last_auto_skip: Option<Duration>,
+}
+
+const LIVE_EDGE: Duration = Duration::from_secs(10);
+
+fn publish_kind(data: &VideoData<'_>, prepared: &Prepared) {
+    let live = prepared.live.is_some();
+
+    data.set_live(live);
+    data.set_can_seek(!live);
+    data.set_can_advance(live || prepared.remote.is_some() || prepared.streaming.is_some());
+}
+
+fn live_time_text(snapshot: &PlayerSnapshot) -> String {
+    let behind = snapshot
+        .duration
+        .filter(|_| snapshot.seekable)
+        .map_or(Duration::ZERO, |duration| {
+            duration.saturating_sub(snapshot.position)
+        });
+
+    if behind < LIVE_EDGE {
+        "Live".to_owned()
+    } else {
+        format!("Live · {} behind", format_time(behind))
+    }
 }
 
 pub fn format_time(time: Duration) -> String {
@@ -728,6 +754,7 @@ impl PlayerController {
             tick_timer: Timer::default(),
             now_playing: RefCell::default(),
             presence_artwork: RefCell::default(),
+            tuning: RefCell::default(),
         });
         let data = ui.global::<VideoData>();
 
@@ -745,10 +772,7 @@ impl PlayerController {
         data.set_up_next("".into());
         data.set_countdown(0);
 
-        let prepared = controller.playback.borrow();
-
-        data.set_can_advance(prepared.remote.is_some() || prepared.streaming.is_some());
-        drop(prepared);
+        publish_kind(&data, &controller.playback.borrow());
         controller.sync_preferences(&data);
         data.set_toast(SharedString::new());
         data.set_progress(0.0);
@@ -870,6 +894,9 @@ impl PlayerController {
         }));
 
         data.on_play_next(with(Self::play_next));
+        data.on_play_previous(with(|controller| {
+            controller.step_live_channel(-1);
+        }));
         data.on_cancel_next(with(Self::cancel_next));
 
         let weak = Rc::downgrade(self);
@@ -1036,6 +1063,10 @@ impl PlayerController {
     }
 
     fn play_next(&self) {
+        if self.step_live_channel(1) {
+            return;
+        }
+
         let ready = self.binge.borrow_mut().ready.take();
 
         let Some((next, prepared)) = ready else {
@@ -1086,7 +1117,7 @@ impl PlayerController {
 
             data.set_series_title(prepared.series.as_str().into());
             data.set_episode_title(prepared.episode.as_str().into());
-            data.set_can_advance(prepared.remote.is_some() || prepared.streaming.is_some());
+            publish_kind(&data, &prepared);
             data.set_skip_label("".into());
             data.set_up_next("".into());
             data.set_countdown(0);
@@ -1105,6 +1136,74 @@ impl PlayerController {
 
         self.load_part(part);
         self.rebuild(self.menu_open());
+    }
+
+    pub(super) fn step_live_channel(&self, step: isize) -> bool {
+        let mut playback = self.playback.borrow_mut();
+
+        let Some(live) = playback.live.as_mut() else {
+            return false;
+        };
+
+        if self.tuning.borrow().is_some() {
+            return true;
+        }
+
+        let count = live.channels().len();
+
+        if count < 2 {
+            drop(playback);
+            self.ctx.toast("No other channel is available");
+            return true;
+        }
+
+        let selected = live
+            .selected()
+            .checked_add_signed(step)
+            .map_or(count - 1, |index| index % count);
+        let channels = live.channels().to_vec();
+        let released = live.release();
+
+        let label = playback::channel_label(&channels[selected].channel);
+
+        drop(playback);
+        self.send(PlayerCommand::Stop);
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<VideoData>();
+
+            data.set_series_title(label.into());
+            data.set_episode_title("Tuning…".into());
+        }
+
+        let app = self.ctx.app.clone();
+        let weak = self.me.clone();
+
+        let task = self.ctx.spawn(
+            async move { playback::live_channel(&app, channels, selected, released).await },
+            move |result| {
+                let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) else {
+                    return;
+                };
+
+                controller.tuning.take();
+
+                match result {
+                    Ok(prepared) => controller.replace_playback(prepared),
+                    Err(error) => {
+                        if let Some(ui) = controller.ctx.ui.upgrade() {
+                            ui.global::<VideoData>()
+                                .set_episode_title("Channel unavailable".into());
+                        }
+
+                        controller.ctx.toast(&error.to_string());
+                    }
+                }
+            },
+        );
+
+        self.tuning.replace(Some(task));
+        true
     }
 
     fn cancel_next(&self) {
@@ -1510,6 +1609,8 @@ impl PlayerController {
             PlayerAction::Escape => self.ctx.back(),
             PlayerAction::CycleSubtitle | PlayerAction::CycleAudio => self.show_controls(),
             PlayerAction::ToggleShader => self.toggle_shader(),
+            PlayerAction::NextEpisode if self.step_live_channel(1) => {}
+            PlayerAction::PreviousEpisode if self.step_live_channel(-1) => {}
             PlayerAction::NextEpisode if self.playback.borrow().remote.is_some() => {
                 self.play_next();
             }
@@ -1918,6 +2019,7 @@ impl PlayerController {
         let snapshot = self.session.snapshot();
         let playback = self.playback.borrow();
         let uri = &playback.parts[self.part.get()].source.uri;
+        let live = playback.live.is_some();
         let shaders = self.shaders.borrow();
 
         let sdr = Self::is_sdr_frame(&snapshot, uri);
@@ -1949,14 +2051,17 @@ impl PlayerController {
         data.set_paused(snapshot.paused);
         data.set_progress(fraction(snapshot.position));
         data.set_buffered(fraction(snapshot.buffered_until.unwrap_or_default()));
-        data.set_time_text(
+        data.set_time_text(if live {
+            live_time_text(&snapshot).into()
+        } else {
             format!(
                 "{} / {}",
                 format_time(snapshot.position),
                 format_time(duration)
             )
-            .into(),
-        );
+            .into()
+        });
+        data.set_can_seek(!live || (snapshot.seekable && !duration.is_zero()));
         data.set_muted(snapshot.muted);
         data.set_volume(snapshot.volume as f32);
 
@@ -2165,6 +2270,9 @@ impl Controller for PlayerController {
         self.now_playing.borrow_mut().change_track();
 
         if let Some(task) = self.binge.borrow_mut().task.take() {
+            task.abort();
+        }
+        if let Some(task) = self.tuning.borrow_mut().take() {
             task.abort();
         }
 

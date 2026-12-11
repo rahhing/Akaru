@@ -4,6 +4,7 @@ pub mod extensions;
 pub mod home;
 pub mod libraries;
 pub mod library;
+pub mod live_tv;
 pub mod match_inbox;
 pub mod music;
 pub mod my_lists;
