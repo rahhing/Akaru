@@ -289,17 +289,32 @@ impl Catalogs {
                 (source, hash.clone(), language.clone())
             }
             Payload::Seanime { manifest, base } => {
-                if manifest.payload.is_empty()
-                    && manifest.payload_uri.is_empty()
+                let needs_payload = manifest.payload.is_empty() && manifest.payload_uri.is_empty();
+
+                if (needs_payload || manifest.user_config.is_none())
                     && !manifest.manifest_uri.is_empty()
                 {
                     let url = source_url(&manifest.manifest_uri, Some(base))
                         .ok_or(ExtensionError::SourceUrl)?;
-                    let response = self.get(url.as_str()).await?;
-                    let resolved = resolve_manifest(&response, manifest)?;
 
-                    *base = source_url(&response.url, None).ok_or(ExtensionError::SourceUrl)?;
-                    *manifest = resolved;
+                    if url != *base {
+                        let response = self.get(url.as_str()).await?;
+                        let mut resolved = resolve_manifest(&response, manifest)?;
+
+                        if resolved.payload.is_empty() && resolved.payload_uri.is_empty() {
+                            resolved.payload.clone_from(&manifest.payload);
+                            resolved.payload_uri.clone_from(&manifest.payload_uri);
+                        } else {
+                            *base =
+                                source_url(&response.url, None).ok_or(ExtensionError::SourceUrl)?;
+                        }
+
+                        if resolved.user_config.is_none() {
+                            resolved.user_config = manifest.user_config.take();
+                        }
+
+                        *manifest = resolved;
+                    }
                 }
 
                 let source = if !manifest.payload.is_empty() {
@@ -321,6 +336,7 @@ impl Catalogs {
                 entry.available = entry.available && supported_compatibility(&compatibility);
                 entry.compatibility = compatibility;
                 entry.config = manifest_config(manifest);
+                entry.source_link = public_link(&manifest.payload_uri, Some(base));
                 entry
                     .permissions
                     .declared
@@ -467,10 +483,10 @@ fn resolve_manifest(
         return Err(ExtensionError::ManifestIdentity);
     };
 
-    if manifest.id != expected.id
-        || manifest.version != expected.version
-        || manifest.kind != expected.kind
-    {
+    let version = satra_market::ExtensionVersion::parse(&manifest.version)?;
+    let expected_version = satra_market::ExtensionVersion::parse(&expected.version)?;
+
+    if manifest.id != expected.id || version != expected_version || manifest.kind != expected.kind {
         return Err(ExtensionError::ManifestIdentity);
     }
 

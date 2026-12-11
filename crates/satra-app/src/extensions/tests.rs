@@ -14,8 +14,12 @@ use satra_market::{ExtensionTrust, TrustedKey, sha256_hex};
 use satra_net::{AddressPolicy, ClientProfile, satra_user_agent};
 use serde_json::json;
 
-use super::{ExtensionChange, ExtensionError, ExtensionsProfile, PAYLOADS, repository::Catalogs};
-use crate::App;
+use crate::{
+    App,
+    extensions::{
+        ExtensionChange, ExtensionError, ExtensionsProfile, PAYLOADS, repository::Catalogs,
+    },
+};
 
 const ID: &str = "example.archive";
 const PROVIDER: &str = r#"class Provider {
@@ -408,12 +412,24 @@ async fn resolves_seanime_manifests_and_removes_repositories_per_profile() {
 
     fixture.set("/list.json", r#"[{
         "id":"archive", "name":"Community archive", "version":"1.0", "type":"anime-torrent-provider",
-        "language":"JavaScript", "manifestURI":"manifest.json", "payloadURI":"", "lang":"EN"
+        "language":"JavaScript", "manifestURI":"manifest.json", "payloadURI":"listing-provider.js", "lang":"EN"
+    },{
+        "id":"branch", "name":"Community branch", "version":"1.0", "type":"anime-torrent-provider",
+        "language":"JavaScript", "manifestURI":"branch.json", "payloadURI":""
     }]"#, None);
     fixture.set("/manifest.json", r#"{
-        "id":"archive", "name":"Community archive", "version":"1.0", "type":"anime-torrent-provider",
-        "language":"JavaScript", "payloadURI":"provider.js"
+        "id":"archive", "name":"Community archive", "version":"1.0.0", "type":"anime-torrent-provider",
+        "language":"JavaScript", "payloadURI":"provider.js",
+        "userConfig":{"fields":[{"type":"text","name":"mirror","label":"Mirror","default":"primary"}]}
     }"#, None);
+    fixture.set(
+        "/branch.json",
+        r#"{
+        "id":"branch", "name":"Community branch", "version":"1.0", "type":"anime-torrent-provider",
+        "language":"JavaScript", "payloadURI":"provider.js"
+    }"#,
+        None,
+    );
     fixture.set("/provider.js", PROVIDER, None);
 
     let url = fixture.url("/list.json");
@@ -422,9 +438,15 @@ async fn resolves_seanime_manifests_and_removes_repositories_per_profile() {
         .prepare_install(&repository.id, "seanime.archive")
         .await
         .unwrap();
+    let branch = first
+        .prepare_install(&repository.id, "seanime.branch")
+        .await
+        .unwrap();
 
     assert_eq!(consent.entry().trust, ExtensionTrust::Unverified);
     assert_eq!(consent.entry().compatibility, "compatible");
+    assert_eq!(consent.entry().config[0].key, "mirror");
+    assert_eq!(branch.entry().source_link, fixture.url("/provider.js"));
     assert!(matches!(
         first.add_repository(&url, None).await,
         Err(ExtensionError::RepositoryExists)
