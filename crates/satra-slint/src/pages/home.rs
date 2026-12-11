@@ -170,7 +170,7 @@ impl HomeController {
 
         let data = ui.global::<HomeData>();
 
-        data.set_banner(ctx.cards.artwork.image(&banner_url, Kind::Banner));
+        show_banner(&data, ctx.cards.artwork.image(&banner_url, Kind::Banner));
         data.set_continue_watching(ModelRc::from(controller.resume.clone()));
         data.set_no_sources(no_sources);
         data.set_panel(0);
@@ -411,7 +411,7 @@ impl HomeController {
         match self.ctx.cards.artwork.get(url) {
             Some(image) => {
                 if let Some(ui) = self.ctx.ui.upgrade() {
-                    ui.global::<HomeData>().set_banner(image);
+                    show_banner(&ui.global::<HomeData>(), image);
                 }
             }
             None => self.ctx.cards.artwork.request(url, Kind::Banner),
@@ -1013,7 +1013,7 @@ impl Controller for HomeController {
         if *self.backdrop.shown.borrow() == url
             && let Some(ui) = self.ctx.ui.upgrade()
         {
-            ui.global::<HomeData>().set_banner(image.clone());
+            show_banner(&ui.global::<HomeData>(), image.clone());
         }
     }
 
@@ -1034,4 +1034,9 @@ impl Controller for HomeController {
         self.pending_scroll.set(Some(saved.scroll));
         self.rebuild();
     }
+}
+
+pub(crate) fn show_banner(data: &HomeData<'_>, image: Image) {
+    data.set_banner_glass(crate::frost::frosted_image(&image).unwrap_or_default());
+    data.set_banner(image);
 }

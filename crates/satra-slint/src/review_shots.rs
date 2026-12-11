@@ -81,6 +81,32 @@ fn trackers() -> ModelRc<TrackerCard> {
     ModelRc::new(VecModel::from(cards))
 }
 
+fn lockers() -> Image {
+    let (width, height) = (1440, 560);
+
+    let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+
+    for (index, pixel) in pixels.make_mut_slice().iter_mut().enumerate() {
+        let x = u32::try_from(index).unwrap() % width;
+        let y = u32::try_from(index).unwrap() / width;
+
+        let seam = x % 120 < 6 || y % 180 < 6;
+        let vent = (x % 120 > 30 && x % 120 < 90) && (y % 180 > 30 && y % 180 < 70) && y % 8 < 3;
+        let base = u8::try_from(150 + (x * 60 / width)).unwrap();
+
+        let shade = if seam || vent { base / 3 } else { base };
+
+        *pixel = Rgba8Pixel::new(
+            shade,
+            shade,
+            u8::try_from(u32::from(shade) * 9 / 10).unwrap(),
+            255,
+        );
+    }
+
+    Image::from_rgba8(pixels)
+}
+
 fn still(hue: u8) -> Image {
     let (width, height) = (480, 270);
 
@@ -298,6 +324,11 @@ fn review_screens() {
         ),
     ])));
     shots.take("12-home.png");
+
+    crate::pages::home::show_banner(&home, lockers());
+    shots.pump.run_for(Duration::from_secs(3));
+    shots.take("12-home-banner.png");
+    crate::pages::home::show_banner(&home, Image::default());
 
     shots.ui.set_native_frame(true);
     shots.ui.set_window_buttons(false);

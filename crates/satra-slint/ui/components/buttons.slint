@@ -74,6 +74,30 @@ export component ButtonRing inherits Rectangle {
     animate opacity { duration: Tokens.fade-fast; }
 }
 
+export component GlassBackdrop inherits Rectangle {
+    in property <image> source;
+    in property <Point> origin;
+    in property <length> source-width;
+    in property <length> source-height;
+    in property <float> source-opacity: 1;
+
+    Image {
+        x: root.origin.x - root.absolute-position.x;
+        y: root.origin.y - root.absolute-position.y;
+        width: root.source-width;
+        height: root.source-height;
+        source: root.source;
+        image-fit: cover;
+        opacity: root.source-opacity;
+
+        animate opacity { duration: Tokens.home-banner-dim; easing: ease-in-out; }
+    }
+
+    Rectangle {
+        background: Theme.background.with-alpha(0.28);
+    }
+}
+
 export component Button inherits Rectangle {
     in property <string> text;
     in property <image> icon;
@@ -83,20 +107,44 @@ export component Button inherits Rectangle {
     in property <bool> focused;
     in property <bool> enabled: true;
     in property <bool> rounded;
+    in property <image> backdrop;
+    in property <Point> backdrop-origin;
+    in property <length> backdrop-width;
+    in property <length> backdrop-height;
+    in property <float> backdrop-opacity: 1;
     callback clicked();
 
     property <bool> hovered: touch.has-hover && root.enabled;
+    property <bool> glass: root.backdrop-width > 0 && root.backdrop-height > 0;
 
     height: root.size;
     width: row.preferred-width;
     border-radius: root.rounded ? self.height / 2 : Tokens.radius;
-    background: ButtonLook.fill(root.intent, root.hovered);
+    background: root.glass ? transparent : ButtonLook.fill(root.intent, root.hovered);
+    clip: root.glass;
     border-width: root.intent == ButtonIntent.gray-outline ? 1px : 0px;
     border-color: Theme.gray-400.with-alpha(0.2);
     opacity: root.enabled ? 1 : 0.5;
     transform-scale: touch.pressed && root.enabled ? Tokens.press-scale-button : root.hovered ? Tokens.hover-scale-button : 1;
 
     animate background, transform-scale { duration: Tokens.press; easing: Tokens.ease-press; }
+
+    if root.glass: GlassBackdrop {
+        source: root.backdrop;
+        origin: root.backdrop-origin;
+        source-width: root.backdrop-width;
+        source-height: root.backdrop-height;
+        source-opacity: root.backdrop-opacity;
+    }
+
+    if root.glass: Rectangle {
+        background: ButtonLook.fill(root.intent, root.hovered);
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Theme.gray-400.with-alpha(root.hovered ? 0.3 : 0.16);
+
+        animate background, border-color { duration: Tokens.press; easing: Tokens.ease-press; }
+    }
 
     row := HorizontalLayout {
         padding-left: ButtonLook.padding(root.size);

@@ -185,7 +185,7 @@ impl LibraryController {
                 .collect::<Vec<_>>(),
         )));
         data.set_status(SharedString::new());
-        data.set_banner(Image::default());
+        show_banner(&data, Image::default());
         data.set_sort(0);
         data.set_search(SharedString::new());
         data.set_scroll(0.0);
@@ -344,7 +344,10 @@ impl LibraryController {
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<LibraryData>();
 
-            data.set_banner(self.ctx.cards.artwork.image(&banner_url, Kind::Banner));
+            show_banner(
+                &data,
+                self.ctx.cards.artwork.image(&banner_url, Kind::Banner),
+            );
             *self.banner_url.borrow_mut() = banner_url;
         }
     }
@@ -624,7 +627,7 @@ impl Controller for LibraryController {
         if *self.banner_url.borrow() == url
             && let Some(ui) = self.ctx.ui.upgrade()
         {
-            ui.global::<LibraryData>().set_banner(image.clone());
+            show_banner(&ui.global::<LibraryData>(), image.clone());
         }
     }
 
@@ -651,6 +654,11 @@ impl Controller for LibraryController {
         self.pending_scroll.set(Some(saved.scroll));
         self.rebuild();
     }
+}
+
+fn show_banner(data: &LibraryData<'_>, image: Image) {
+    data.set_banner_glass(crate::frost::frosted_image(&image).unwrap_or_default());
+    data.set_banner(image);
 }
 
 #[cfg(test)]

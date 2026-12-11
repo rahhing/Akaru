@@ -202,6 +202,7 @@ export component LibraryPage inherits Rectangle {
     in property <string> name;
     in property <string> count;
     in property <image> banner;
+    in property <image> banner-glass;
     in property <[Poster]> posters;
     in property <string> status;
     in property <bool> searchable;
@@ -250,7 +251,7 @@ export component LibraryPage inherits Rectangle {
         }
     }
 
-    CustomBanner {
+    banner := CustomBanner {
         x: 0;
         y: 0;
         width: root.width;
@@ -297,6 +298,11 @@ export component LibraryPage inherits Rectangle {
             y: Tokens.banner-custom - Tokens.segment-overlap - 16px;
             items: root.tabs;
             current <=> root.tab;
+            backdrop: root.banner-glass;
+            backdrop-origin: banner.absolute-position;
+            backdrop-width: banner.width;
+            backdrop-height: banner.height;
+            backdrop-opacity: -page.content-y > 100px ? 0.2 : 1;
             section-id: Ids.library;
             row-id: Ids.library-tabs-row;
         }
