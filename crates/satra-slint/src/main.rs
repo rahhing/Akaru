@@ -13,7 +13,9 @@ mod keys;
 mod loader;
 mod navigation;
 mod pages;
+mod picker;
 mod playback;
+mod profiles;
 mod router;
 mod screenshot;
 mod shell;
@@ -243,12 +245,14 @@ async fn prepare_profile(app: &App) -> Result<(), ProfileError> {
         return Ok(());
     }
 
-    let profile = match app.list_profiles().await?.into_iter().next() {
-        Some(profile) => profile,
-        None => app.create_profile(PROFILE_NAME.to_owned(), None).await?,
+    let profiles = app.list_profiles().await?;
+    let open = match profiles.iter().find(|profile| !profile.pin_required) {
+        Some(profile) => profile.clone(),
+        None if profiles.is_empty() => app.create_profile(PROFILE_NAME.to_owned(), None).await?,
+        None => return Ok(()),
     };
 
-    app.switch_profile(profile.id, None).await?;
+    app.switch_profile(open.id, None).await?;
 
     Ok(())
 }

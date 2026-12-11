@@ -238,7 +238,7 @@ impl SignInController {
             }
             (SignInStep::Connected, _) => {
                 self.ctx.offline.set(false);
-                self.ctx.open(Page::Home);
+                self.ctx.back_or(Page::Home);
             }
             (SignInStep::Plex | SignInStep::Server, _) => {
                 self.cancel();

@@ -4,7 +4,9 @@ pub mod libraries;
 pub mod library;
 pub mod match_inbox;
 pub mod my_lists;
+pub mod onboarding;
 pub mod player;
+pub mod profiles;
 pub mod sign_in;
 pub mod title;
 
@@ -76,6 +78,8 @@ pub trait Controller {
 pub enum Command {
     Open(Page),
     Back,
+    BackOr(Page),
+    Reset(Page),
 }
 
 type Navigate = Rc<dyn Fn(Command)>;
@@ -132,6 +136,14 @@ impl Context {
 
     pub fn back(&self) {
         self.command(Command::Back);
+    }
+
+    pub fn back_or(&self, page: Page) {
+        self.command(Command::BackOr(page));
+    }
+
+    pub fn reset(&self, page: Page) {
+        self.command(Command::Reset(page));
     }
 
     pub fn toast(&self, text: &str) {

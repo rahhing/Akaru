@@ -431,6 +431,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         .unwrap();
 
         prepare_profile(&app).await.unwrap();
+        app.finish_profile_setup().await.unwrap();
 
         (address, Arc::new(app), server, secrets)
     });
@@ -440,7 +441,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
 
     let session = bind_session(&ui, &options, Video::Headless, runtime, app.clone(), None).unwrap();
 
-    session.router.start(Page::Home);
+    session.router.start(Page::SignIn);
     wait_for(&pump, "sign-in page", || {
         session.router.current() == Page::SignIn
     });

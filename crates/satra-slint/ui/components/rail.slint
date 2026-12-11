@@ -3,6 +3,7 @@ import { Hues, Tokens } from "../generated/tokens.slint";
 import { NavItem } from "../data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
 import { Icon } from "basics.slint";
+import { Avatar, ProfilesData } from "../profiles.slint";
 
 component RailItem inherits Rectangle {
     in property <NavItem> item;
@@ -130,16 +131,40 @@ export component Rail inherits Rectangle {
                 Rectangle {
                     width: Tokens.button-sm;
                     height: Tokens.button-sm;
-                    border-radius: self.width / 2;
-                    background: @linear-gradient(135deg, Theme.brand-400 0%, Theme.brand-700 100%);
 
-                    Text {
-                        text: "S";
-                        color: Theme.ink;
-                        font-size: Tokens.text-sm;
-                        font-weight: Tokens.weight-semibold;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    Rectangle {
+                        x: -3px;
+                        y: -3px;
+                        width: parent.width + 6px;
+                        height: parent.height + 6px;
+                        border-radius: self.width / 2;
+                        border-width: 2px;
+                        border-color: Theme.ink.with-alpha(0.7);
+                        opacity: avatar-touch.has-hover || ProfilesData.menu-open ? 1 : 0;
+
+                        animate opacity { duration: Tokens.fade-fast; }
+                    }
+
+                    Avatar {
+                        profile: ProfilesData.current;
+                        size: Tokens.button-sm;
+                    }
+
+                    avatar-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            ProfilesData.menu-open = !ProfilesData.menu-open;
+                        }
+                        changed has-hover => {
+                            if self.has-hover {
+                                Tip.text = ProfilesData.current.name;
+                                Tip.x = root.absolute-position.x + root.width;
+                                Tip.y = self.absolute-position.y + self.height / 2;
+                                Tip.open = !ProfilesData.menu-open;
+                            } else if Tip.text == ProfilesData.current.name {
+                                Tip.open = false;
+                            }
+                        }
                     }
                 }
             }

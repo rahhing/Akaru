@@ -42,6 +42,8 @@ pub enum Page {
     SignIn,
     Accounts,
     MyLists(satra_app::MyListsTab),
+    Profiles,
+    Onboarding,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,6 +207,8 @@ impl Page {
             Self::SignIn => PageKind::SignIn,
             Self::Accounts => PageKind::Accounts,
             Self::MyLists(_) => PageKind::MyLists,
+            Self::Profiles => PageKind::Profiles,
+            Self::Onboarding => PageKind::Onboarding,
         }
     }
 
@@ -216,7 +220,11 @@ impl Page {
             Self::SignIn | Self::Accounts => RAIL_SETTINGS,
             Self::MyLists(_) => RAIL_LISTS,
             Self::MatchInbox(_) => RAIL_MATCH_INBOX,
-            Self::Title(_) | Self::ServerTitle(_) | Self::Player(_) => -1,
+            Self::Title(_)
+            | Self::ServerTitle(_)
+            | Self::Player(_)
+            | Self::Profiles
+            | Self::Onboarding => -1,
         }
     }
 

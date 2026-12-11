@@ -37,6 +37,8 @@ export global Ids {
     out property <int> player: 14;
     out property <int> sign-in: 15;
     out property <int> match-inbox: 16;
+    out property <int> profiles: 17;
+    out property <int> onboarding: 18;
     out property <int> home-continue-row: 1;
     out property <int> home-rail-row: 2;
     out property <int> home-aired-row: 40;
@@ -54,7 +56,7 @@ export global Ids {
     out property <int> sign-in-form-row: 1;
 }
 
-export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists }
+export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists, profiles, onboarding }
 
 export global FieldFocus {
     in-out property <bool> editing;

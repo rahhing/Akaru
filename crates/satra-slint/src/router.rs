@@ -25,11 +25,14 @@ use crate::{
         library::{LibraryController, Source as LibrarySource},
         match_inbox::MatchInboxController,
         my_lists::MyListsController,
+        onboarding::OnboardingController,
         player::{PlayerController, PlayerHost, Surface},
+        profiles::ProfilePickerController,
         sign_in::SignInController,
         title::{TitleController, capitalized},
     },
     playback::{self, PlayError, Prepared},
+    profiles::Profiles,
     shell::Shell,
 };
 
@@ -53,6 +56,7 @@ pub struct Router {
     me: std::rc::Weak<Self>,
     pending: RefCell<Option<tokio::task::AbortHandle>>,
     generation: Cell<u64>,
+    profiles: Rc<Profiles>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -65,6 +69,8 @@ enum PageError {
     Play(#[from] PlayError),
     #[error("there are no connected media servers")]
     NoServer,
+    #[error(transparent)]
+    Profile(#[from] satra_app::ProfileError),
     #[error("this library does not exist")]
     NoLibrary,
     #[error("this title is not in the catalog")]
@@ -94,6 +100,7 @@ impl Router {
             me: me.clone(),
             pending: RefCell::new(None),
             generation: Cell::new(0),
+            profiles: Profiles::connect(&ctx, ui),
         });
 
         let weak = Rc::downgrade(&router);
@@ -105,6 +112,12 @@ impl Router {
                     Command::Back => {
                         router.back();
                     }
+                    Command::BackOr(page) => {
+                        if !router.back() {
+                            router.open(page);
+                        }
+                    }
+                    Command::Reset(page) => router.reset(page),
                 }
             }
         });
@@ -210,6 +223,10 @@ impl Router {
 
         history.push(page, self.save());
         self.navigate(history, None);
+    }
+
+    pub fn reset(&self, page: Page) {
+        self.navigate(History::new(page), None);
     }
 
     pub fn back(&self) -> bool {
@@ -433,6 +450,10 @@ impl Router {
             }
             (Page::MatchInbox(tab), _) => MatchInboxController::open(&self.ctx, ui, *tab),
             (Page::SignIn, _) => SignInController::open(&self.ctx, ui),
+            (Page::Profiles, _) => ProfilePickerController::open(&self.ctx, ui, &self.profiles),
+            (Page::Onboarding, _) => {
+                OnboardingController::open(&self.ctx, ui, self.profiles.clone())
+            }
             (Page::Accounts, _) => {
                 AccountsController::open(&self.ctx, ui).map_err(|error| error.to_string())?
             }
@@ -630,10 +651,17 @@ async fn load(
 ) -> Result<(Page, Content), PageError> {
     let (page, content) = match page {
         Page::Home => {
+            if first && let Some(entry) = entry(app).await? {
+                return Ok((entry, Content::Immediate));
+            }
+
             let servers = app.restore_servers().await?;
 
-            if first && servers.is_empty() {
-                (Page::SignIn, Content::Immediate)
+            if servers.is_empty() {
+                (
+                    Page::Home,
+                    Content::Home(Box::new(app.server_home(None).await?)),
+                )
             } else if !servers
                 .iter()
                 .any(|server| server.status == ConnectionStatus::Online)
@@ -692,6 +720,17 @@ async fn load(
     };
 
     Ok((page, content))
+}
+
+async fn entry(app: &App) -> Result<Option<Page>, PageError> {
+    let profiles = app.list_profiles().await?;
+
+    Ok(match app.active_profile() {
+        None => Some(Page::Profiles),
+        Some(_) if profiles.len() > 1 => Some(Page::Profiles),
+        Some(profile) if !profile.set_up => Some(Page::Onboarding),
+        Some(_) => None,
+    })
 }
 
 async fn libraries(app: &App) -> Result<Vec<ServerLibrary>, PageError> {
