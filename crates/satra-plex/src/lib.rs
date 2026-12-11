@@ -2,6 +2,7 @@ mod auth;
 mod browse;
 mod events;
 mod images;
+mod live_tv;
 mod lookup;
 mod music;
 mod playback;
@@ -9,15 +10,17 @@ mod report;
 mod subtitles;
 mod transcode;
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 pub use auth::{
     PlexAuth, PlexEndpoint, PlexPin, PlexPinStatus, PlexResource, connection_candidates,
 };
 use satra_servers::{
-    Browse, ClientIdentity, DownloadResolve, Endpoint, ExternalIds, FetchResponse, Health, Hubs,
-    IdentityProtocol, LibraryEvents, Music, PlaybackInit, PlaybackReport, Search, ServerConnection,
-    ServerError, ServerHttp, ServerIdentity, ServerProfile, ServerResult, Source, Token,
-    VerifiedEndpoint, WatchState, scalar,
+    Browse, ClientIdentity, DownloadResolve, Dvr, Endpoint, ExternalIds, FetchResponse, Health,
+    Hubs, IdentityProtocol, LibraryEvents, LiveTv, Music, PlaybackInit, PlaybackReport, Search,
+    ServerConnection, ServerError, ServerHttp, ServerIdentity, ServerProfile, ServerResult, Source,
+    Token, VerifiedEndpoint, WatchState, scalar,
 };
 use satra_types::{ServerBackend, ServerId};
 use serde_json::Value;
@@ -29,7 +32,7 @@ const IDENTITY: IdentityProtocol = IdentityProtocol {
 };
 
 pub struct PlexClient {
-    connection: ServerConnection,
+    connection: Arc<ServerConnection>,
     profile: ServerProfile,
 }
 
@@ -71,14 +74,14 @@ impl PlexClient {
         let profile = ServerProfile::new(ServerBackend::Plex, identity.version.clone());
 
         Self {
-            connection: ServerConnection::new(
+            connection: Arc::new(ServerConnection::new(
                 http,
                 active,
                 endpoints,
                 identity,
                 IDENTITY,
                 headers(&client, Some(token)),
-            ),
+            )),
             profile,
         }
     }
@@ -142,6 +145,12 @@ impl Source for PlexClient {
         Some(self)
     }
     fn external_ids(&self) -> Option<&dyn ExternalIds> {
+        Some(self)
+    }
+    fn live_tv(&self) -> Option<&dyn LiveTv> {
+        Some(self)
+    }
+    fn dvr(&self) -> Option<&dyn Dvr> {
         Some(self)
     }
     fn music(&self) -> Option<&dyn Music> {

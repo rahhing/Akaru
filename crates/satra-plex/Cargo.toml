@@ -14,7 +14,7 @@ roxmltree = { version = "0.21.2", default-features = false, features = ["std"] }
 uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 url = { version = "2.5.9", default-features = false }
 
-tokio = { version = "1.54.1", default-features = false, features = ["time"] }
+tokio = { version = "1.54.1", default-features = false, features = ["sync", "time"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 
 [dev-dependencies]
