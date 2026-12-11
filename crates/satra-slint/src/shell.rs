@@ -560,6 +560,7 @@ impl Shell {
             left: SharedString::new(),
             title: SharedString::new(),
             thumbnail_url: SharedString::new(),
+            backdrop_url: SharedString::new(),
         }
     }
 }

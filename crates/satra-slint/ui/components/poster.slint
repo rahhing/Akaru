@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Poster } from "../data.slint";
-import { FocusState, HoverCard } from "../state.slint";
+import { FocusState, HoverCard, PageBackdrop } from "../state.slint";
 import { AudienceScore, FocusRing, Icon, PillButton } from "basics.slint";
 
 export global PosterMetrics {
@@ -47,13 +47,16 @@ export component PosterCard inherits Rectangle {
         background: Theme.gray-900;
 
         Image {
-            source: root.poster.cover;
-            width: parent.width;
-            height: parent.height;
-            image-fit: cover;
-            transform-scale: touch.has-hover ? Tokens.poster-zoom : 1;
+            property <float> zoom: touch.has-hover ? Tokens.poster-zoom : 1;
 
-            animate transform-scale { duration: Tokens.zoom; easing: ease-out; }
+            source: root.poster.cover;
+            width: parent.width * self.zoom;
+            height: parent.height * self.zoom;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            image-fit: cover;
+
+            animate zoom { duration: Tokens.zoom; easing: ease-out; }
         }
 
         Rectangle {
@@ -123,6 +126,11 @@ export component PosterCard inherits Rectangle {
             if self.has-hover && root.popups {
                 HoverCard.show(root.poster, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
                 FocusState.visible = false;
+            }
+            if self.has-hover {
+                PageBackdrop.hover(root.poster.banner-url);
+            } else {
+                PageBackdrop.leave();
             }
         }
     }

@@ -3,15 +3,16 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     rc::{Rc, Weak},
+    time::Duration,
 };
 
 use satra_app::{HomeView, QueueItem, RailKind, TitleKey, TodayLayout, TodayRow};
 use satra_focus::{Flow, Focus, Row, RowId, Target};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use super::{Context, Controller, Saved};
 use crate::{
-    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, Poster,
+    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, PageBackdrop, Poster,
     artwork::Kind,
     cards::{Fetch, install_episode_art, install_poster_art},
     diff_model::{DiffModel, bind},
@@ -49,6 +50,19 @@ impl Rail {
     }
 }
 
+const BACKDROP_ROTATION: Duration = Duration::from_secs(9);
+const BACKDROP_HOVER_SETTLE: Duration = Duration::from_millis(140);
+const BACKDROP_LEAVE_SETTLE: Duration = Duration::from_millis(700);
+
+#[derive(Default)]
+struct Backdrop {
+    shown: RefCell<String>,
+    hovered: RefCell<Option<String>>,
+    rotation: Cell<usize>,
+    rotate: Timer,
+    settle: Timer,
+}
+
 pub struct HomeController {
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
@@ -61,7 +75,7 @@ pub struct HomeController {
     playlist: RefCell<Option<TitleKey>>,
     rails: Vec<Rail>,
     aired: Rc<DiffModel<Episode>>,
-    banner_url: String,
+    backdrop: Backdrop,
     pending_scroll: Cell<Option<f32>>,
     bindings: RefCell<Vec<Box<dyn Any>>>,
 }
@@ -127,7 +141,10 @@ impl HomeController {
                 })
                 .collect(),
             aired: observed(me),
-            banner_url: banner_url.clone(),
+            backdrop: Backdrop {
+                shown: RefCell::new(banner_url.clone()),
+                ..Backdrop::default()
+            },
             pending_scroll: Cell::new(None),
             bindings: RefCell::new(Vec::new()),
         });
@@ -237,6 +254,140 @@ impl HomeController {
         });
 
         data.on_scrolled(|_, _| {});
+
+        let backdrop = ui.global::<PageBackdrop>();
+        let weak = Rc::downgrade(self);
+
+        backdrop.on_hover(move |url| {
+            if let Some(controller) = weak.upgrade() {
+                controller.hover_backdrop(url.as_str());
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        backdrop.on_leave(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.leave_backdrop();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        self.backdrop
+            .rotate
+            .start(TimerMode::Repeated, BACKDROP_ROTATION, move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.rotate_backdrop();
+                }
+            });
+    }
+
+    fn hover_backdrop(self: &Rc<Self>, url: &str) {
+        if url.is_empty() {
+            return;
+        }
+
+        self.backdrop.hovered.replace(Some(url.to_owned()));
+        self.ctx.cards.artwork.request(url, Kind::Banner);
+
+        let weak = Rc::downgrade(self);
+
+        self.backdrop
+            .settle
+            .start(TimerMode::SingleShot, BACKDROP_HOVER_SETTLE, move || {
+                if let Some(controller) = weak.upgrade()
+                    && let Some(url) = controller.backdrop.hovered.borrow().clone()
+                {
+                    controller.show_backdrop(&url);
+                }
+            });
+    }
+
+    fn leave_backdrop(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+
+        self.backdrop
+            .settle
+            .start(TimerMode::SingleShot, BACKDROP_LEAVE_SETTLE, move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.backdrop.hovered.replace(None);
+                    controller.backdrop.rotate.restart();
+                    controller.show_rotation();
+                }
+            });
+    }
+
+    fn rotate_backdrop(&self) {
+        if self.backdrop.hovered.borrow().is_some() {
+            return;
+        }
+
+        self.backdrop
+            .rotation
+            .set(self.backdrop.rotation.get().wrapping_add(1));
+        self.show_rotation();
+    }
+
+    fn show_rotation(&self) {
+        let candidates = self.backdrop_candidates();
+
+        if candidates.is_empty() {
+            return;
+        }
+
+        let index = self.backdrop.rotation.get() % candidates.len();
+
+        self.ctx
+            .cards
+            .artwork
+            .request(&candidates[(index + 1) % candidates.len()], Kind::Banner);
+        self.show_backdrop(&candidates[index]);
+    }
+
+    fn backdrop_candidates(&self) -> Vec<String> {
+        let mut candidates: Vec<String> = Vec::new();
+        let wide = std::iter::once(&self.resume)
+            .chain(self.rails.iter().map(|rail| &rail.wide))
+            .flat_map(|model| {
+                model
+                    .rows()
+                    .iter()
+                    .map(|episode| episode.backdrop_url.to_string())
+                    .collect::<Vec<_>>()
+            });
+        let posters = self.rails.iter().flat_map(|rail| {
+            rail.model
+                .rows()
+                .iter()
+                .map(|poster| poster.banner_url.to_string())
+                .collect::<Vec<_>>()
+        });
+
+        for url in wide.chain(posters) {
+            if !url.is_empty() && !candidates.contains(&url) {
+                candidates.push(url);
+            }
+        }
+
+        candidates
+    }
+
+    fn show_backdrop(&self, url: &str) {
+        if *self.backdrop.shown.borrow() == url {
+            return;
+        }
+
+        self.backdrop.shown.replace(url.to_owned());
+
+        match self.ctx.cards.artwork.get(url) {
+            Some(image) => {
+                if let Some(ui) = self.ctx.ui.upgrade() {
+                    ui.global::<HomeData>().set_banner(image);
+                }
+            }
+            None => self.ctx.cards.artwork.request(url, Kind::Banner),
+        }
     }
 
     fn display_layout(&self, data: &HomeData<'_>) {
@@ -786,7 +937,7 @@ impl Controller for HomeController {
             install_episode_art(&rail.wide, url, image);
         }
 
-        if url == self.banner_url
+        if *self.backdrop.shown.borrow() == url
             && let Some(ui) = self.ctx.ui.upgrade()
         {
             ui.global::<HomeData>().set_banner(image.clone());

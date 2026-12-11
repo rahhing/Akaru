@@ -144,6 +144,7 @@ impl Cards {
             left: left.into(),
             title: caption.title.into(),
             thumbnail_url: thumbnail_url.into(),
+            backdrop_url: self.banner(card).into(),
         }
     }
 
@@ -180,6 +181,7 @@ impl Cards {
             left: SharedString::new(),
             title: episode.title.as_str().into(),
             thumbnail_url: thumbnail_url.into(),
+            backdrop_url: SharedString::new(),
         }
     }
 

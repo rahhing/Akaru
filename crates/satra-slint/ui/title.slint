@@ -62,13 +62,16 @@ component EpisodeItem inherits Rectangle {
             background: Theme.gray-900;
 
             Image {
-                width: parent.width;
-                height: parent.height;
+                property <float> zoom: touch.has-hover ? 1.05 : 1;
+
+                width: parent.width * self.zoom;
+                height: parent.height * self.zoom;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
                 source: root.item.thumbnail;
                 image-fit: cover;
-                transform-scale: touch.has-hover ? 1.05 : 1;
 
-                animate transform-scale { duration: Tokens.zoom; easing: ease-out; }
+                animate zoom { duration: Tokens.zoom; easing: ease-out; }
             }
 
             Rectangle {

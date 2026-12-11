@@ -6,19 +6,50 @@ export component HomeBanner inherits Rectangle {
     in property <length> scroll;
 
     property <bool> dimmed: root.scroll > 100px;
+    property <float> shown-opacity: root.dimmed ? 0.05 : 1;
+    property <float> zoom: min(1.03, 1.01 + root.scroll / 1px * 0.0002);
+    property <image> front;
+    property <image> back;
+    property <bool> front-shown: true;
+
+    init => {
+        root.front = root.source;
+    }
+
+    changed source => {
+        if root.front-shown {
+            root.back = root.source;
+        } else {
+            root.front = root.source;
+        }
+        root.front-shown = !root.front-shown;
+    }
 
     height: Tokens.banner-home;
     clip: true;
 
-    art := Image {
-        width: parent.width;
-        height: parent.height;
-        source: root.source;
+    Image {
+        width: parent.width * root.zoom;
+        height: parent.height * root.zoom;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.back;
         image-fit: cover;
-        opacity: root.dimmed ? 0.05 : 1;
-        transform-scale: min(1.03, 1.01 + root.scroll / 1px * 0.0002);
+        opacity: root.front-shown ? 0 : root.shown-opacity;
 
-        animate opacity { duration: Tokens.home-banner-dim; }
+        animate opacity { duration: Tokens.home-banner-dim; easing: ease-in-out; }
+    }
+
+    Image {
+        width: parent.width * root.zoom;
+        height: parent.height * root.zoom;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.front;
+        image-fit: cover;
+        opacity: root.front-shown ? root.shown-opacity : 0;
+
+        animate opacity { duration: Tokens.home-banner-dim; easing: ease-in-out; }
     }
 
     Rectangle {

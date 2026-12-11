@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Episode } from "../data.slint";
-import { FocusState } from "../state.slint";
+import { FocusState, PageBackdrop } from "../state.slint";
 import { FocusRing, Icon } from "basics.slint";
 
 export global EpisodeMetrics {
@@ -28,13 +28,16 @@ export component EpisodeCard inherits Rectangle {
         background: Theme.gray-900;
 
         Image {
-            source: root.episode.thumbnail;
-            width: parent.width;
-            height: parent.height;
-            image-fit: cover;
-            transform-scale: touch.has-hover ? 1.02 : 1;
+            property <float> zoom: touch.has-hover ? 1.02 : 1;
 
-            animate transform-scale { duration: Tokens.zoom; easing: ease-out; }
+            source: root.episode.thumbnail;
+            width: parent.width * self.zoom;
+            height: parent.height * self.zoom;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            image-fit: cover;
+
+            animate zoom { duration: Tokens.zoom; easing: ease-out; }
         }
 
         Rectangle {
@@ -174,6 +177,13 @@ export component EpisodeCard inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.open(root.episode.id);
+        }
+        changed has-hover => {
+            if self.has-hover {
+                PageBackdrop.hover(root.episode.backdrop-url);
+            } else {
+                PageBackdrop.leave();
+            }
         }
     }
 }

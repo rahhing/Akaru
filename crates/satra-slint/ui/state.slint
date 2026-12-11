@@ -64,6 +64,11 @@ export global Toast {
     in-out property <string> text;
 }
 
+export global PageBackdrop {
+    callback hover(string);
+    callback leave();
+}
+
 export global HoverCard {
     in-out property <bool> open;
     in-out property <bool> closing;

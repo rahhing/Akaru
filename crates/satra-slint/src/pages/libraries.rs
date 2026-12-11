@@ -1,4 +1,4 @@
-use std::{cell::RefCell, num::NonZeroUsize, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, num::NonZeroUsize, rc::Rc};
 
 use futures_util::{StreamExt, stream};
 use satra_app::{LibraryQuery, ServerLibrary, ServerLibraryKind, ServerLibraryQuery, TitleKind};
@@ -19,6 +19,8 @@ pub struct Shelf {
     pub name: &'static str,
     pub kind: Option<TitleKind>,
 }
+
+const LOCAL_SOURCE: &str = "On this device";
 
 pub const SHELVES: [Shelf; 4] = [
     Shelf {
@@ -81,7 +83,28 @@ impl LibrariesController {
         let ids = ui.global::<Ids>();
         let mut banner_url = String::new();
 
+        let mut heading = LOCAL_SOURCE.to_owned();
+
         let (destinations, tiles): (Vec<_>, Vec<_>) = if let Some(libraries) = remote {
+            let servers: HashMap<_, _> = ctx
+                .app
+                .servers()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|server| (server.id, server.name))
+                .collect();
+            let mut shown: Vec<&str> = libraries
+                .iter()
+                .filter_map(|library| servers.get(&library.server).map(String::as_str))
+                .collect();
+
+            shown.sort_unstable();
+            shown.dedup();
+            heading = match shown.as_slice() {
+                [only] => (*only).to_owned(),
+                _ => "Your libraries".to_owned(),
+            };
+
             libraries
                 .into_iter()
                 .enumerate()
@@ -91,15 +114,20 @@ impl LibrariesController {
                         ServerLibraryKind::Shows => "Shows",
                         ServerLibraryKind::Mixed => "Library",
                     };
-                    let page = Page::Library {
-                        server: library.server,
-                        library: library.id,
-                    };
                     let tile = LibraryTile {
                         key: i32::try_from(index).unwrap_or_default(),
                         name: library.name.into(),
                         detail: detail.into(),
+                        source: servers
+                            .get(&library.server)
+                            .cloned()
+                            .unwrap_or_default()
+                            .into(),
                         ..Default::default()
+                    };
+                    let page = Page::Library {
+                        server: library.server,
+                        library: library.id,
                     };
 
                     (page, tile)
@@ -129,6 +157,7 @@ impl LibrariesController {
                         key: i32::try_from(index).unwrap_or_default(),
                         name: shelf.name.into(),
                         detail: count_text(collection.total_count().unwrap_or_default()).into(),
+                        source: LOCAL_SOURCE.into(),
                         artwork: ctx.cards.artwork.image(&artwork_url, Kind::Banner),
                         artwork_url: artwork_url.into(),
                     };
@@ -153,6 +182,7 @@ impl LibrariesController {
         });
         let data = ui.global::<LibrariesData>();
 
+        data.set_heading(heading.into());
         data.set_banner(ctx.cards.artwork.image(&banner_url, Kind::Banner));
         data.set_tiles(ModelRc::from(controller.tiles.clone()));
         data.set_scroll(0.0);
