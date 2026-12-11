@@ -76,6 +76,7 @@ pub struct ItemAction {
 pub enum ActionOutcome {
     Navigate { route: Route },
     WatchStateChanged { key: TitleKey, watched: bool },
+    DownloadQueued { key: TitleKey },
 }
 
 #[derive(Debug, thiserror::Error)]

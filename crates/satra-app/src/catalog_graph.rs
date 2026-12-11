@@ -16,10 +16,10 @@ use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
 use crate::{
-    AniListId, App, Availability, Card, EpisodeCard, EpisodeRef, LibraryQuery, LocalLibraryError,
-    MediaError, PlayOptions, PlaybackSession, PlaybackSource, ServerId, ServerItemId, ServerSeason,
-    ServerTitleView, SpecialCode, TitleKey, TitleKind, TitleView, TmdbKey, TmdbKind, View,
-    media::MediaProfile,
+    AniListId, App, Availability, Card, EpisodeCard, EpisodeRef, LibraryQuery, LocalFileId,
+    LocalLibraryError, MediaError, PlayOptions, PlaybackIdentity, PlaybackSession, PlaybackSource,
+    ServerId, ServerItemId, ServerSeason, ServerTitleView, SpecialCode, TitleKey, TitleKind,
+    TitleView, TmdbKey, TmdbKind, View, media::MediaProfile,
 };
 
 const DEMO_SERVER: &str = "satra-demo-server";
@@ -664,6 +664,38 @@ impl App {
             })
             .collect();
 
+        let download_copy = self
+            .local_copy(&episode.title_key, Some(&episode.reference))
+            .or_else(|| {
+                episode.availability.iter().find_map(|avail| match avail {
+                    Availability::ServerItem { server, item, .. } => self.local_copy(
+                        &TitleKey::Server {
+                            server: server.clone(),
+                            item: item.clone(),
+                        },
+                        None,
+                    ),
+                    _ => None,
+                })
+            });
+
+        if let Some(local) = download_copy {
+            let quality = local
+                .metadata
+                .quality_label
+                .unwrap_or_else(|| "Downloads".to_owned());
+
+            copies.push(EpisodeCopy {
+                availability: Availability::LocalFile(LocalFileId::new(format!(
+                    "download:{}",
+                    local.global_key
+                ))),
+                name: "This device".to_owned(),
+                quality,
+                location: CopyLocation::Local,
+            });
+        }
+
         let pin = local.and_then(|profile| profile.pin(&episode.title_key).ok().flatten());
 
         copies.sort_by_key(|copy| {
@@ -761,10 +793,16 @@ impl App {
         options: PlayOptions,
     ) -> Result<CatalogPlayback, CatalogError> {
         if let Some(chosen) = chosen {
-            if !episode
-                .availability
-                .iter()
-                .any(|source| same_copy(source, &chosen))
+            let is_downloaded_choice = matches!(
+                &chosen,
+                Availability::LocalFile(id) if id.as_str().starts_with("download:")
+            );
+
+            if !is_downloaded_choice
+                && !episode
+                    .availability
+                    .iter()
+                    .any(|source| same_copy(source, &chosen))
             {
                 return Err(CatalogError::UnknownCopy(chosen));
             }
@@ -796,6 +834,49 @@ impl App {
         mut options: PlayOptions,
     ) -> Result<CatalogPlayback, CatalogError> {
         match availability {
+            Availability::LocalFile(id) if id.as_str().starts_with("download:") => {
+                let global_key = id.as_str().strip_prefix("download:").unwrap_or(id.as_str());
+                let copy = self
+                    .local_copy_by_key(global_key)
+                    .ok_or_else(|| CatalogError::UnknownCopy(Availability::LocalFile(id)))?;
+                let profile = self.active_profile().ok_or(MediaError::ProfileRequired)?;
+                let identity =
+                    PlaybackIdentity::new(episode.title_key.clone(), episode.reference.clone());
+                let tracking = self.track_playback(identity).ok().map(Arc::new);
+                let (profile_weak, session_weak) = self.media_profile().ok().map_or(
+                    (std::sync::Weak::new(), std::sync::Weak::new()),
+                    |(_, mp)| {
+                        let session = copy
+                            .metadata
+                            .server_id
+                            .as_ref()
+                            .and_then(|server| mp.session(server).ok())
+                            .map_or_else(std::sync::Weak::new, |s| Arc::downgrade(&s));
+
+                        (Arc::downgrade(&mp), session)
+                    },
+                );
+
+                let playback = PlaybackSession::from_local_copy(
+                    &copy,
+                    episode.title_key.clone(),
+                    options,
+                    profile_weak,
+                    session_weak,
+                    crate::playback::LocalPlaybackTarget {
+                        downloads: self.downloads.clone(),
+                        profile_id: profile.id,
+                        server_id: copy.metadata.server_id.clone(),
+                        server_item_id: copy.metadata.server_item_id.clone(),
+                    },
+                    tracking,
+                )?
+                .with_shader_preferences(
+                    self.title_shader_preferences(&episode.title_key, Some(&episode.reference)),
+                );
+
+                Ok(CatalogPlayback::Server(Box::new(playback)))
+            }
             Availability::LocalFile(id) => {
                 let owner = self.local_profile()?;
                 let (file, path) = owner.run(move |profile| profile.file_path(&id)).await?;

@@ -5,6 +5,7 @@ mod calendar;
 mod catalog;
 mod catalog_graph;
 mod continuity;
+mod downloads;
 mod local_library;
 mod media;
 mod media_api;
@@ -33,6 +34,11 @@ pub use catalog::{
 };
 pub use catalog_graph::{CatalogError, CatalogPlayback, CopyLocation, EpisodeCopy, SourcePin};
 pub use continuity::{Continuity, ContinuityError, EpisodeWatchState, ResumePoint};
+pub use downloads::{
+    DebridDownloadRequest, DownloadError, FileSetDownloadFile, FileSetDownloadRequest,
+    OnlineStreamDownloadRequest, OnlineSubtitleSpec, SyncReport, SyncRulesReport,
+    format_download_state,
+};
 pub use local_library::{
     InboxGroup, LocalLibraryError, MatchDecision, MatchInboxSnapshot, ScanProgress, ScanSummary,
 };
@@ -56,7 +62,18 @@ use satra_core::{
 };
 pub use satra_core::{
     DomainEvent, MAX_AVATAR_BYTES, Profile, ProfileError, ProfilePin, ProfileSettings, ScopeClosed,
-    StartError, records::TitleShaderPreferences, settings,
+    StartError,
+    records::{DownloadFilter, SyncTarget, TitleShaderPreferences},
+    settings,
+};
+pub use satra_downloads::{
+    Attachment, AttachmentKind, AttachmentSource, BestSourceCandidate, Checksum, DownloadEngine,
+    DownloadEngineError, DownloadErrorClass, DownloadEvent, DownloadItemMetadata, DownloadJob,
+    DownloadMediaKind, DownloadProgress, DownloadState, EngineSettings, EnqueueOutcome,
+    EnqueueRequest, FileSetEntry, FileSetPayload, HlsVariantPolicy, HlsVodPayload, HttpFilePayload,
+    HttpPartPayload, HttpSource, LocalAttachment, LocalCopy, OfflineOpAction, OfflineOpScope,
+    OfflineProgressOp, Payload, QueueHaltReason, SourceKind, SourcePreferenceTier, SyncRuleRecord,
+    WaitReason,
 };
 pub use satra_images::{CachedImage, ImageError, ImageFit, ImageSize};
 pub use satra_library::{
@@ -113,6 +130,7 @@ pub enum DeleteProfileError {
 pub struct App {
     scope: AppScope,
     local: LocalLibrary,
+    downloads: Arc<DownloadEngine>,
     diagnostics: Option<Diagnostics>,
     bridge_import: Option<FirstLaunchImport>,
     metadata_online: bool,
@@ -130,6 +148,31 @@ impl App {
         secrets: Arc<dyn SecretStore>,
     ) -> Result<Self, StartError> {
         Self::start_internal(config, secrets, MediaOptions::default()).await
+    }
+
+    pub async fn start_with_downloads(
+        config: StartConfig,
+        secrets: Arc<dyn SecretStore>,
+        downloads_root: Option<PathBuf>,
+        address_policy: satra_net::AddressPolicy,
+    ) -> Result<Self, StartError> {
+        let scope = AppScope::open(config.database_path.clone(), secrets.clone()).await?;
+        let local = LocalLibrary::new(
+            scope.store(),
+            MetadataPipeline::new(scope.store(), DEFAULT_TTL),
+            None,
+            Vec::new(),
+        );
+
+        Self::from_scope_with_downloads(
+            scope,
+            config,
+            secrets,
+            MediaOptions::default(),
+            local,
+            downloads_root,
+            address_policy,
+        )
     }
 
     async fn start_internal(
@@ -155,6 +198,36 @@ impl App {
         options: MediaOptions,
         local: LocalLibrary,
     ) -> Self {
+        let fallback_root = config
+            .database_path
+            .parent()
+            .map(|parent| parent.join("downloads"))
+            .unwrap_or_else(|| std::env::temp_dir().join("satra-downloads"));
+        let root = satra_downloads::default_downloads_root()
+            .ok()
+            .or(Some(fallback_root));
+
+        Self::from_scope_with_downloads(
+            scope,
+            config,
+            secrets,
+            options,
+            local,
+            root,
+            satra_net::AddressPolicy::AllowPrivate,
+        )
+        .expect("download engine initialization failed")
+    }
+
+    fn from_scope_with_downloads(
+        scope: AppScope,
+        config: StartConfig,
+        secrets: Arc<dyn SecretStore>,
+        options: MediaOptions,
+        local: LocalLibrary,
+        downloads_root: Option<PathBuf>,
+        address_policy: satra_net::AddressPolicy,
+    ) -> Result<Self, StartError> {
         let tracking = Arc::new(tracking::TrackingHub::new(
             scope.store(),
             secrets.clone(),
@@ -163,6 +236,18 @@ impl App {
 
         *tracking.index.write() = local.mappings.clone();
 
+        let downloads = Arc::new(
+            DownloadEngine::open(
+                scope.store(),
+                scope.runtime(),
+                downloads_root,
+                address_policy,
+            )
+            .map_err(|err| StartError::Runtime(std::io::Error::other(err)))?,
+        );
+
+        downloads::spawn_event_bridge(&downloads, &scope);
+
         let media = Media::new(
             scope.store(),
             secrets,
@@ -170,6 +255,7 @@ impl App {
             options,
             scope.event_sink(),
             tracking.clone(),
+            downloads.clone(),
         );
         let profile = scope.current_profile();
 
@@ -181,9 +267,10 @@ impl App {
 
         let _profile = media.activate(profile);
 
-        Self {
+        Ok(Self {
             scope,
             local,
+            downloads,
             diagnostics: None,
             bridge_import: None,
             metadata_online: false,
@@ -193,12 +280,25 @@ impl App {
             synthetic_catalog: config.synthetic_catalog,
             profile_switch: tokio::sync::Mutex::new(()),
             play_queues: binge::PlayQueues::default(),
-        }
+        })
     }
 
     pub fn synthetic() -> Result<Self, StartError> {
         let secrets = Arc::new(MemorySecretStore::default());
         let scope = AppScope::in_memory(secrets.clone())?;
+        let downloads_root = std::env::temp_dir().join("satra-synthetic-downloads");
+
+        let downloads = Arc::new(
+            DownloadEngine::open(
+                scope.store(),
+                scope.runtime(),
+                Some(downloads_root),
+                satra_net::AddressPolicy::AllowPrivate,
+            )
+            .map_err(|err| StartError::Runtime(std::io::Error::other(err)))?,
+        );
+
+        downloads::spawn_event_bridge(&downloads, &scope);
 
         let tracking = Arc::new(tracking::TrackingHub::new(scope.store(), secrets, true));
         let local = LocalLibrary::new(
@@ -211,6 +311,7 @@ impl App {
         Ok(Self {
             scope,
             local,
+            downloads,
             diagnostics: None,
             bridge_import: None,
             metadata_online: false,
@@ -421,10 +522,19 @@ impl App {
                     _ => Err(ActionUnavailable::NoSource),
                 }
             }
-            MediaAction::Play { .. } | MediaAction::Download { .. }
-                if card.playable_sources.is_empty() =>
-            {
+            MediaAction::Play { .. } if card.playable_sources.is_empty() => {
                 Err(ActionUnavailable::NoSource)
+            }
+            MediaAction::Download { .. } => {
+                if !matches!(card.key, TitleKey::Server { .. }) && card.playable_sources.is_empty()
+                {
+                    return Err(ActionUnavailable::NoSource);
+                }
+
+                self.scope
+                    .current_profile()
+                    .map(|_| ())
+                    .ok_or(ActionUnavailable::ProfileRequired)
             }
             _ => Err(ActionUnavailable::ServiceUnavailable),
         }
@@ -436,6 +546,26 @@ impl App {
             .ok()
             .and_then(|(_, profile)| profile.cached_card(action.key()));
         let graph_card = self.title(action.key()).map(|view| view.card);
+
+        if let MediaAction::Download { key } = &action
+            && graph_card.is_none()
+            && server_card.is_none()
+            && matches!(key, TitleKey::Server { .. })
+        {
+            self.download_title(key.clone())
+                .await
+                .map_err(|err| match err {
+                    DownloadError::Media(media) => ActionError::Media(media),
+                    DownloadError::Profile(profile) => ActionError::Profile(profile),
+                    DownloadError::ProfileRequired => ActionUnavailable::ProfileRequired.into(),
+                    DownloadError::Synthetic | DownloadError::NotDownloadable => {
+                        ActionUnavailable::NoSource.into()
+                    }
+                    _ => ActionUnavailable::ServiceUnavailable.into(),
+                })?;
+
+            return Ok(ActionOutcome::DownloadQueued { key: key.clone() });
+        }
 
         let card = graph_card
             .as_ref()
@@ -465,6 +595,21 @@ impl App {
             }),
             MediaAction::MarkWatched { key } => self.mark_watched(key, true).await,
             MediaAction::MarkUnwatched { key } => self.mark_watched(key, false).await,
+            MediaAction::Download { key } => {
+                self.download_title(key.clone())
+                    .await
+                    .map_err(|err| match err {
+                        DownloadError::Media(media) => ActionError::Media(media),
+                        DownloadError::Profile(profile) => ActionError::Profile(profile),
+                        DownloadError::ProfileRequired => ActionUnavailable::ProfileRequired.into(),
+                        DownloadError::Synthetic | DownloadError::NotDownloadable => {
+                            ActionUnavailable::NoSource.into()
+                        }
+                        _ => ActionUnavailable::ServiceUnavailable.into(),
+                    })?;
+
+                Ok(ActionOutcome::DownloadQueued { key })
+            }
             _ => Err(ActionUnavailable::ServiceUnavailable.into()),
         }
     }
@@ -479,6 +624,8 @@ impl App {
         } else {
             self.scope.mark_watched(key.clone(), watched).await?;
         }
+
+        let _ = self.evaluate_sync_rules().await;
 
         Ok(ActionOutcome::WatchStateChanged { key, watched })
     }
@@ -592,6 +739,7 @@ impl App {
     }
 
     pub async fn shutdown(&self) {
+        self.downloads.shutdown().await;
         self.tracking.shutdown().await;
         self.scope.shutdown().await;
         self.local.stop();

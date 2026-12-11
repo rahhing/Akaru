@@ -50,6 +50,10 @@ impl ScopeTasks {
         self.token.clone()
     }
 
+    pub(crate) fn runtime(&self) -> Handle {
+        self.runtime.clone()
+    }
+
     pub(crate) fn is_closed(&self) -> bool {
         self.token.is_cancelled()
     }

@@ -555,6 +555,12 @@ impl TrackingProfile {
         Ok(())
     }
 
+    pub(crate) fn wake_trackers(&self) {
+        for wake in &self.tracker_wake {
+            wake.notify_one();
+        }
+    }
+
     pub(crate) fn queue_completion(
         &self,
         service: TrackerService,

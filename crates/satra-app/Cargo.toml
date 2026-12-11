@@ -9,6 +9,7 @@ version.workspace = true
 satra-anilist.path = "../satra-anilist"
 satra-calendar.workspace = true
 satra-core.workspace = true
+satra-downloads.workspace = true
 satra-ids.workspace = true
 satra-images.workspace = true
 satra-library.workspace = true
@@ -27,6 +28,7 @@ parking_lot = { version = "0.13.0", default-features = false }
 percent-encoding = { version = "2.3.2", default-features = false, features = ["alloc"] }
 postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+serde_json.workspace = true
 thiserror.workspace = true
 time = { version = "0.3.55", default-features = false, features = ["parsing"] }
 tokio = {
@@ -39,6 +41,6 @@ uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
-serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

@@ -10,6 +10,7 @@ use std::{
 use futures_util::{StreamExt, stream};
 use parking_lot::RwLock;
 use satra_core::{DomainEvent, ProfileSession, ScopeClosed, ViewScope};
+use satra_downloads::DownloadEngine;
 use satra_images::{CacheConfig, ImageCache, ImageError};
 use satra_mediabrowser::{
     Credentials, Dialect, DiscoveredServer, MediaBrowserAuth, MediaBrowserClient, QuickConnect,
@@ -364,6 +365,7 @@ pub(crate) struct Media {
     options: MediaOptions,
     pub(crate) images: ImageCache,
     pub(crate) tracking: Arc<crate::tracking::TrackingHub>,
+    pub(crate) downloads: Arc<DownloadEngine>,
     current: RwLock<Option<Arc<MediaProfile>>>,
     publish: EventSink,
 }
@@ -380,6 +382,7 @@ impl Media {
         options: MediaOptions,
         publish: impl Fn(DomainEvent) + Send + Sync + 'static,
         tracking: Arc<crate::tracking::TrackingHub>,
+        downloads: Arc<DownloadEngine>,
     ) -> Arc<Self> {
         let images = ImageCache::new(CacheConfig::new(database.with_extension("artwork")));
 
@@ -389,6 +392,7 @@ impl Media {
             options,
             images,
             tracking,
+            downloads,
             current: RwLock::new(None),
             publish: Arc::new(publish),
         })

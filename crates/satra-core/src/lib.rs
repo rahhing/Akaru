@@ -214,6 +214,10 @@ impl AppScope {
         self.state.tasks.cancellation()
     }
 
+    pub fn runtime(&self) -> tokio::runtime::Handle {
+        self.state.tasks.runtime()
+    }
+
     pub fn subscribe_events(&self) -> broadcast::Receiver<DomainEvent> {
         self.state.events.subscribe()
     }

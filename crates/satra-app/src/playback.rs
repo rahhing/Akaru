@@ -1,17 +1,25 @@
 use std::{
     sync::{Arc, Weak},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use satra_downloads::{
+    AttachmentKind, DownloadEngine, DownloadMediaKind, LocalCopy, NewOfflineOp, OfflineOpAction,
+    OfflineOpScope,
+};
 use satra_servers::{
     Item, MediaKind, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate, ServerFeature,
     ServerSession,
 };
+use satra_types::IdLinks;
+use serde::Deserialize;
 use tokio::sync::Mutex;
+use url::Url;
 
 use crate::{
-    ArtworkSet, MediaDuration, MediaError, PlaybackIdentity, SeriesEpisode, ServerBackend,
-    ServerError, TitleKey, TitleShaderPreferences, TmdbKind, TrackingPlayback, VersionId,
+    ArtworkSet, MediaDuration, MediaError, PlaybackIdentity, ProfileId, SeriesEpisode,
+    ServerBackend, ServerError, ServerId, ServerItemId, Timestamp, TitleKey,
+    TitleShaderPreferences, TmdbKind, TrackingPlayback, VersionId,
     binge::{EpisodeLocation, aniskip_cues, merge_cues},
     catalog_graph::cached_roots,
     media::{Media, MediaProfile},
@@ -135,6 +143,13 @@ pub struct PlaybackProgress {
     pub subtitle_stream: Option<i32>,
 }
 
+pub(crate) struct LocalPlaybackTarget {
+    pub(crate) downloads: Arc<DownloadEngine>,
+    pub(crate) profile_id: ProfileId,
+    pub(crate) server_id: Option<ServerId>,
+    pub(crate) server_item_id: Option<ServerItemId>,
+}
+
 pub struct PlaybackSession {
     pub source: PlaybackSource,
     profile: Weak<MediaProfile>,
@@ -148,6 +163,7 @@ pub struct PlaybackSession {
     reporting: Arc<Mutex<Reporting>>,
     tracking: Option<Arc<TrackingPlayback>>,
     shader_preferences: Option<TitleShaderPreferences>,
+    local_target: Option<LocalPlaybackTarget>,
 }
 
 #[derive(Default)]
@@ -160,6 +176,158 @@ struct Reporting {
 impl PlaybackSession {
     pub fn shader_preferences(&self) -> Option<&TitleShaderPreferences> {
         self.shader_preferences.as_ref()
+    }
+
+    pub(crate) fn from_local_copy(
+        copy: &LocalCopy,
+        key: TitleKey,
+        options: PlayOptions,
+        profile: Weak<MediaProfile>,
+        session: Weak<ServerSession>,
+        local_target: LocalPlaybackTarget,
+        tracking: Option<Arc<TrackingPlayback>>,
+    ) -> Result<Self, MediaError> {
+        let mut parts = Vec::with_capacity(1 + copy.part_paths.len());
+
+        for (index, path) in std::iter::once(&copy.primary_path)
+            .chain(copy.part_paths.iter())
+            .enumerate()
+        {
+            let url = Url::from_file_path(path).map_err(|()| MediaError::NotPlayable)?;
+
+            parts.push(PlaybackPart {
+                url: url.into(),
+                headers: Vec::new(),
+                duration: if index == 0 {
+                    copy.metadata.duration_ms.map(MediaDuration::from_millis)
+                } else {
+                    None
+                },
+                timeline_offset: MediaDuration::default(),
+            });
+        }
+
+        let mut subtitles = Vec::new();
+        let mut cues = Vec::new();
+
+        for attachment in &copy.attachments {
+            match &attachment.kind {
+                AttachmentKind::Subtitle {
+                    index,
+                    language,
+                    codec,
+                    forced,
+                } => {
+                    if let Ok(url) = Url::from_file_path(&attachment.path) {
+                        subtitles.push(PlaybackSubtitle {
+                            index: *index,
+                            codec: codec.clone(),
+                            language: language.clone(),
+                            forced: *forced,
+                            url: Some(url.into()),
+                            headers: Vec::new(),
+                        });
+                    }
+                }
+                AttachmentKind::Chapters => {
+                    if let Ok(bytes) = std::fs::read(&attachment.path)
+                        && let Ok(markers) =
+                            serde_json::from_slice::<Vec<ChapterMarkerJson>>(&bytes)
+                    {
+                        cues.extend(markers.into_iter().map(|marker| PlaybackCue {
+                            kind: marker.kind,
+                            start: MediaDuration::from_millis(marker.start_ms),
+                            end: MediaDuration::from_millis(marker.end_ms),
+                        }));
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let start = options
+            .start
+            .or_else(|| {
+                tracking
+                    .as_ref()
+                    .and_then(|run| run.resume().ok())
+                    .and_then(|state| state.resume.map(|point| point.position))
+            })
+            .unwrap_or_default();
+        let version = VersionId::new(
+            copy.metadata
+                .media_source_id
+                .clone()
+                .unwrap_or_else(|| copy.global_key.clone()),
+        );
+        let duration = copy.metadata.duration_ms.map(Duration::from_millis);
+        let item_id = copy
+            .metadata
+            .server_item_id
+            .clone()
+            .unwrap_or_else(|| ServerItemId::new(copy.global_key.clone()));
+        let kind = match copy.metadata.media_kind {
+            satra_downloads::DownloadMediaKind::Movie => MediaKind::Movie,
+            satra_downloads::DownloadMediaKind::Episode => MediaKind::Episode,
+            _ => MediaKind::Unknown,
+        };
+
+        Ok(Self {
+            source: PlaybackSource {
+                title: copy.metadata.title.clone(),
+                parts,
+                initial_part: 0,
+                start_in_part: start,
+                version: version.clone(),
+                available_versions: vec![version.clone()],
+                method: PlayMethod::DirectPlay,
+                subtitles,
+                cues,
+                audio_stream: options.audio_stream,
+                subtitle_stream: options.subtitle_stream,
+            },
+            profile,
+            session,
+            key,
+            episode_location: EpisodeLocation {
+                kind,
+                parent: None,
+                series: None,
+                season: copy.metadata.season,
+                episode: copy.metadata.episode,
+            },
+            update: PlaybackUpdate {
+                item: item_id,
+                state: PlaybackState::Started,
+                position: Duration::from(start),
+                duration,
+                play_session: None,
+                live_stream: None,
+                version: Some(version),
+                method: PlayMethod::DirectPlay,
+                audio_stream: options.audio_stream,
+                subtitle_stream: options.subtitle_stream,
+            },
+            reporting: Arc::new(Mutex::new(Reporting::default())),
+            tracking,
+            episode: None,
+            artwork: ArtworkSet::default(),
+            audio_artist: None,
+            shader_preferences: None,
+            local_target: Some(local_target),
+        })
+    }
+
+    pub fn is_local_copy(&self) -> bool {
+        self.local_target.is_some()
+    }
+
+    pub(crate) fn with_shader_preferences(
+        mut self,
+        preferences: Option<TitleShaderPreferences>,
+    ) -> Self {
+        self.shader_preferences = preferences;
+        self
     }
 
     pub fn tracking(&self) -> Option<&Arc<TrackingPlayback>> {
@@ -234,6 +402,15 @@ impl PlaybackSession {
         event: PlaybackEvent,
         progress: PlaybackProgress,
     ) -> Result<(), MediaError> {
+        let local_target = self.local_target.as_ref();
+        let offline = local_target.is_some_and(|target| target.downloads.is_offline_mode())
+            || self.session.upgrade().is_none()
+            || self.profile.upgrade().is_none();
+
+        if offline && let Some(target) = local_target {
+            return self.report_offline(target, event, progress);
+        }
+
         let profile = self.profile.upgrade().ok_or(crate::ScopeClosed)?;
         let session = self
             .session
@@ -244,6 +421,7 @@ impl PlaybackSession {
         let reporting = self.reporting.clone();
         let tracking = self.tracking.clone();
         let owner = profile.clone();
+        let fallback_target = self.local_target.clone();
 
         update.duration = progress.duration.map(Duration::from).or(update.duration);
         update.position = update.duration.map_or(progress.position.into(), |total| {
@@ -252,13 +430,13 @@ impl PlaybackSession {
         update.audio_stream = progress.audio_stream.or(update.audio_stream);
         update.subtitle_stream = progress.subtitle_stream.or(update.subtitle_stream);
 
-        profile
+        let online_result = profile
             .run(async move {
                 let mut reporting = reporting.lock().await;
 
                 owner.ensure_current(&session)?;
 
-                if let Some(tracking) = tracking {
+                if let Some(tracking) = &tracking {
                     let _outcome = tracking.report(
                         event,
                         PlaybackProgress {
@@ -338,8 +516,85 @@ impl PlaybackSession {
 
                 Ok(())
             })
-            .await
+            .await;
+
+        if online_result.is_err()
+            && let Some(target) = fallback_target
+        {
+            return self.report_offline(&target, event, progress);
+        }
+
+        online_result
     }
+
+    fn report_offline(
+        &self,
+        target: &LocalPlaybackTarget,
+        event: PlaybackEvent,
+        progress: PlaybackProgress,
+    ) -> Result<(), MediaError> {
+        if let Some(tracking) = &self.tracking {
+            let _outcome = tracking.report(event, progress);
+        }
+
+        if event == PlaybackEvent::Started {
+            return Ok(());
+        }
+
+        let action = if event == PlaybackEvent::Completed {
+            OfflineOpAction::Watched
+        } else {
+            OfflineOpAction::Progress {
+                position_ms: progress.position.as_millis(),
+                duration_ms: progress.duration.map(|d| d.as_millis()),
+            }
+        };
+        let occurred_at = now_timestamp();
+
+        let _ = target.downloads.record_offline_op(NewOfflineOp {
+            profile_id: target.profile_id.clone(),
+            item: self.key.clone(),
+            server_id: target.server_id.clone(),
+            server_item_id: target.server_item_id.clone(),
+            scope: OfflineOpScope::Item,
+            action,
+            occurred_at,
+        });
+
+        if event == PlaybackEvent::Completed
+            && let Some(profile) = self.profile.upgrade()
+        {
+            profile.record_watch(self.key.clone(), true);
+        }
+
+        Ok(())
+    }
+}
+
+impl Clone for LocalPlaybackTarget {
+    fn clone(&self) -> Self {
+        Self {
+            downloads: Arc::clone(&self.downloads),
+            profile_id: self.profile_id.clone(),
+            server_id: self.server_id.clone(),
+            server_item_id: self.server_item_id.clone(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct ChapterMarkerJson {
+    kind: String,
+    start_ms: u64,
+    end_ms: u64,
+}
+
+fn now_timestamp() -> Timestamp {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+
+    Timestamp::from_unix_millis(millis)
 }
 
 impl MediaProfile {
@@ -349,6 +604,73 @@ impl MediaProfile {
         key: TitleKey,
         options: PlayOptions,
     ) -> Result<PlaybackSession, MediaError> {
+        let profile_id = self.profile.profile().id.clone();
+
+        if let Ok(Some(copy)) = media.downloads.local_copy(&profile_id, &key, None)
+            && options
+                .version
+                .as_ref()
+                .is_none_or(|ver| copy.metadata.media_source_id.as_deref() == Some(ver.as_str()))
+        {
+            let session_weak = copy
+                .metadata
+                .server_id
+                .as_ref()
+                .and_then(|server| self.session(server).ok())
+                .map_or_else(Weak::new, |session| Arc::downgrade(&session));
+            let tracking =
+                if let Some(tracking) = media.tracking.activate(Some(self.profile.clone())) {
+                    let episode = copy
+                        .canonical_episode
+                        .clone()
+                        .unwrap_or(crate::EpisodeRef::Movie);
+                    let title = copy.canonical_title.clone().unwrap_or_else(|| key.clone());
+
+                    tracking
+                        .playback(PlaybackIdentity::new(title, episode))
+                        .ok()
+                        .map(Arc::new)
+                } else {
+                    None
+                };
+
+            let shader_title = copy.canonical_title.clone().unwrap_or_else(|| key.clone());
+            let shader_kind = if matches!(copy.metadata.media_kind, DownloadMediaKind::Movie) {
+                TmdbKind::Movie
+            } else {
+                TmdbKind::Tv
+            };
+            let (primary, aliases) = scope_keys(
+                &shader_title,
+                shader_kind,
+                &IdLinks::default(),
+                &cached_roots(self),
+                None,
+            );
+            let shader_preferences =
+                TitleShaderPreferences::new(media.store(), profile_id.clone(), primary, aliases);
+
+            return PlaybackSession::from_local_copy(
+                &copy,
+                key,
+                options,
+                Arc::downgrade(self),
+                session_weak,
+                LocalPlaybackTarget {
+                    downloads: media.downloads.clone(),
+                    profile_id,
+                    server_id: copy.metadata.server_id.clone(),
+                    server_item_id: copy.metadata.server_item_id.clone(),
+                },
+                tracking,
+            )
+            .map(|session| session.with_shader_preferences(Some(shader_preferences)));
+        }
+
+        if media.downloads.is_offline_mode() {
+            return Err(MediaError::UnknownTitle(key));
+        }
+
         self.restore(media).await?;
 
         let (session, id) = self.target(&key)?;
@@ -542,6 +864,7 @@ impl MediaProfile {
             reporting: Arc::new(Mutex::new(Reporting::default())),
             tracking,
             shader_preferences,
+            local_target: None,
         })
     }
 
