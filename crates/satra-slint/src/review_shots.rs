@@ -14,9 +14,11 @@ use crate::{
     Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
     ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
     HoverCard, MenuRow, MusicCardData, MusicData, MusicMode, OnboardingData, Options, PageKind,
-    Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SettingRow, SettingsData,
-    SettingsPanel, ShellLayout, SignInData, SignInStep, SyncRuleRow, Theme, TitleData, TitleHeader,
-    TrackerCard, TrackerMark, VideoData, VideoMenuKind, navigation::Page,
+    Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SearchData, SettingRow,
+    SettingsData, SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData, SyncRuleRow,
+    Theme, TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
+    navigation::Page,
+    pages::search::{Entry as SearchEntry, rows as search_rows},
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
@@ -398,6 +400,7 @@ fn review_screens() {
     review_music(&shots);
     review_settings(&shots);
     review_streaming_settings(&shots);
+    review_search(&shots);
 }
 
 fn review_extensions(shots: &Shots) {
@@ -1471,4 +1474,149 @@ fn choosing_a_theme_restyles_the_window_without_a_restart() {
         ui.global::<SettingsData>().get_preview().accent,
         Color::from_rgb_u8(0x39, 0xa7, 0x74)
     );
+}
+
+fn review_search(shots: &Shots) {
+    let ui = &shots.ui;
+    let search = ui.global::<SearchData>();
+    let palette = ui.global::<SpotlightData>();
+    let navigation = Page::Home;
+    let result = |title: &str, detail: &str, kind: &str| {
+        SearchEntry::page(title, detail, kind, navigation.clone())
+    };
+    let results = [
+        SearchEntry::heading("Local library"),
+        result("The Last Orbit", "Anime · 2022", "title"),
+        SearchEntry::heading("Home media server"),
+        result("Orbit", "Movie · 2021", "title"),
+        result("Orbital Station", "Show · 2024", "title"),
+        SearchEntry::heading("AniList · Anime"),
+        result("Orbit Breakers", "Anime · 2025", "title"),
+        SearchEntry::heading("AniList · Manga"),
+        result("Life in Orbit", "Manga · 2020", "manga"),
+        SearchEntry::heading("Installed extensions"),
+        result("Orbital Catalog", "Metadata provider", "extension"),
+    ];
+
+    ui.set_page(PageKind::Search);
+    ui.global::<ExtensionsData>().set_update_count(0);
+    ui.set_rail_current(7);
+    ui.set_menu_current(-1);
+    search.set_sources(ModelRc::new(VecModel::from(vec![
+        "All sources".into(),
+        "Local library".into(),
+        "Media servers".into(),
+        "AniList anime".into(),
+        "AniList manga".into(),
+    ])));
+    search.set_source(0);
+    search.set_query("".into());
+    search.set_status("Enter a title to search your sources.".into());
+    search.set_rows(ModelRc::default());
+    search.set_selected(-1);
+    shots.take("70-search-empty.png");
+
+    search.set_query("orbit".into());
+    search.set_status("6 results".into());
+    search.set_rows(search_rows(&results));
+    search.set_selected(3);
+    shots.take("71-search-results.png");
+
+    search.set_rows(ModelRc::default());
+    search.set_selected(-1);
+    search.set_status("Searching…".into());
+    shots.take("72-search-loading.png");
+
+    search.set_query("distant constellations".into());
+    search.set_status("No results from the available sources.".into());
+    search.set_notice("Unavailable: Home media server".into());
+    shots.take("73-search-unavailable.png");
+
+    search.set_query("orbit".into());
+    search.set_status("6 results".into());
+    search.set_notice("".into());
+    search.set_rows(search_rows(&results));
+    palette.set_open(true);
+    palette.set_rows(search_rows(&[
+        SearchEntry::heading("Continue watching"),
+        result("The Last Orbit", "", "title"),
+        SearchEntry::heading("Go to"),
+        result("Search", "", "page"),
+        result("Home", "", "page"),
+        result("Libraries", "", "page"),
+        result("Discover", "", "page"),
+    ]));
+    palette.set_selected(1);
+    shots.take("74-spotlight-navigation.png");
+
+    palette.set_query("/".into());
+    palette.set_rows(search_rows(&[
+        SearchEntry::heading("Commands"),
+        result("/anime", "Search AniList anime", "command"),
+        result("/manga", "Search AniList manga", "command"),
+        result("/library", "Search the local library", "command"),
+        result("/search", "Search all sources", "command"),
+        result("/magnet", "Send a magnet link", "command"),
+        result("/logs", "Show recent logs", "command"),
+    ]));
+    palette.set_selected(2);
+    palette.set_scroll(0.0);
+    shots.take("75-spotlight-commands.png");
+
+    let mut appearance = satra_app::settings::ProfileSettings::default();
+
+    appearance.appearance.navigation_position = NavigationPosition::Bottom;
+    appearance.interface.theme.scheme = satra_app::settings::ThemeScheme::Light;
+    crate::appearance::apply(ui, &appearance, &[]);
+
+    palette.set_query("/manga orbit".into());
+    palette.set_status("1 result".into());
+    palette.set_rows(search_rows(&[
+        results[7].clone(),
+        results[8].clone(),
+        result("Open in Search", "orbit", "page"),
+    ]));
+    palette.set_selected(1);
+    palette.set_scroll(0.0);
+    shots.take("76-spotlight-results-paper.png");
+
+    crate::appearance::apply(ui, &satra_app::settings::ProfileSettings::default(), &[]);
+
+    palette.set_query("/logs".into());
+    palette.set_status("".into());
+    palette.set_rows(search_rows(&[
+        SearchEntry::heading("Recent logs"),
+        result("INFO · Catalog", "Local library indexed", "log"),
+        result("INFO · Satra", "Application started", "log"),
+    ]));
+    palette.set_selected(1);
+    shots.take("77-spotlight-logs.png");
+
+    palette
+        .set_query("/magnet magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567".into());
+    palette.set_rows(search_rows(&[result(
+        "Send magnet link",
+        "Use the configured torrent client",
+        "command",
+    )]));
+    palette.set_selected(0);
+    shots.take("78-spotlight-magnet.png");
+    palette.set_open(false);
+
+    let data = ui.global::<TitleData>();
+
+    ui.set_page(PageKind::Title);
+    data.set_header(TitleHeader {
+        title: "Life in Orbit".into(),
+        kind: "Manga".into(),
+        format_line: "2020 - Manga · 28 chapters".into(),
+        synopsis: "A young engineer chronicles everyday life aboard a station on the edge of the solar system.".into(),
+        banner: still(145),
+        cover: still(100),
+        ..Default::default()
+    });
+    data.set_actions(ModelRc::default());
+    data.set_up_next(ModelRc::default());
+    data.set_episodes(ModelRc::default());
+    shots.take("79-search-manga-title.png");
 }

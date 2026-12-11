@@ -239,7 +239,8 @@ impl Cards {
             .iter()
             .map(|genre| genre.as_str().into())
             .collect();
-        let seasons: Vec<SharedString> = if card.kind == TitleKind::Movie {
+        let seasons: Vec<SharedString> = if matches!(card.kind, TitleKind::Movie | TitleKind::Manga)
+        {
             Vec::new()
         } else {
             vec!["Season 1".into()]

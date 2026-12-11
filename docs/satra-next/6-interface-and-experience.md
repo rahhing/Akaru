@@ -1055,27 +1055,20 @@ From left to right:
 
 ### 6.5.15 Spotlight
 
-Seanime's command palette (`features/sea-command/`).
+Spotlight is a keyboard-first overlay in the desktop shell. Open it with Ctrl+J, or ⌘J on macOS.
+Q opens it outside text fields and the player. S starts it with `/search ` outside those contexts.
+These shortcuts can be rebound in Settings → Keyboard shortcuts.
 
-**Dialog**
-- 672 px wide on `paper`, with a 16 px radius, over a black 30 % scrim.
-- A 48 px input ("Type a command or input...") above a 300 px list.
-
-**Rows**
-- 8 px padding, 8 px radius, 14 px text; `subtle` when selected.
-- Titles show a 48 px cover and a "Preview" button.
-
-**Contents**
-- With an empty input: items from the current page (Continue Watching, Next episode, …), then
-  navigation.
-- Typing "/" lists commands: `/anime`, `/manga`, `/library`, `/search`, `/magnet`, `/logs`,
-  `/reload`, `/spoilers` and Seanime's others, plus "Go to" jumps.
-- Satra adds ([6.9](#69-satras-own-concepts-inside-the-seanime-frame)):
-  - server results;
-  - people;
-  - settings;
-  - `MediaAction`s;
-  - plugin commands.
+- An empty input shows navigation and Settings shortcuts. On Home, it also shows up to three
+  Continue Watching items when available.
+- Plain text searches across the same sources as the Search page. Choose **Open in Search** to
+  carry the query and source filter to that page.
+- Type `/` to list commands. `/search` searches all sources. `/anime`, `/manga` and `/library`
+  search AniList anime, AniList manga and local files respectively.
+- `/logs` opens recent diagnostics, `/reload` refreshes the current page and `/spoilers` toggles
+  the active profile's spoiler protection. `/magnet <link>` offers to send the link to the
+  configured qBittorrent or Transmission client. A magnet pasted into Spotlight offers the same action.
+- Up and Down select a row, Enter opens it, and Escape dismisses the overlay.
 
 ### 6.5.16 Settings rows
 
@@ -1396,26 +1389,19 @@ with a count in `muted`.
 
 ### 6.6.8 Search
 
-**Top of the page**
-- Two buttons: "Discover series" and "Custom sources".
-- A heading built from the filters, such as "Trending Action shows from Spring 2025".
+Search opens from the navigation bar with the title field focused. One query searches the
+local library, connected Plex, Jellyfin and Emby servers, AniList anime and manga, and the names
+of installed extensions. The source picker can narrow the query to one of these categories or
+an individual media server. AniList search uses the active profile's adult content setting.
 
-**Layout.** From 1280 px, a 6-column grid: filters in one column, results in five. Below that,
-the filters stack above the results.
+Results are grouped by source. Within a group, exact and prefix matches come first, followed by
+matches on individual words and the provider's remaining results. Each group shows up to 48
+results. A failure is shown alongside any results returned by the other sources. Offline mode uses
+local titles and installed extensions.
 
-**Filters**
-- Title: autofocused, debounced 500 ms.
-- Type.
-- Sort: Trending, Release date, Highest score (the default), Most popular, Number of episodes.
-- Genre and tags.
-- Format, country, season and year.
-- Status and minimum score.
-- Adult.
-- Reset.
-
-**Results.** 48 at a time, with a "Load more" button.
-
-**Satra** adds a **Source** filter: AniList, the movie and TV catalog, or one server.
+Typing waits 500 ms before starting a new search. Up and Down move through results, Enter opens
+the selected title or extension, and Escape returns through navigation history. The search query
+and filter are restored on Back. AniList manga results open a catalog page with metadata.
 
 ### 6.6.9 Live TV
 
@@ -2005,8 +1991,8 @@ The UX concepts from the original blueprint keep their substance and take Seanim
    default source. Nothing visible changes; Play simply starts faster.
 4. **Seamless binge.** Next-episode resolution at 80 %, intro and outro skipping from server
    markers, Jellyfin media segments and AniSkip, shown with Seanime's skip buttons.
-5. **Spotlight.** Seanime's command palette is the model: one overlay for titles, people,
-   libraries, settings, actions and plugin commands.
+5. **Spotlight.** Search across title sources or jump to a library, settings section or application
+   action from one overlay ([6.5.15](#6515-spotlight)).
 6. **Match Inbox.** Seanime's unmatched-files and scan-summary pages are the model; Satra adds
    the reason for each guess and one-key accept or fix.
 7. **Hover previews.** Continue-watching cards show preview frames on hover on every desktop.
@@ -2186,7 +2172,8 @@ without a page show a toast that names the destination.
   thread and return through the Slint event loop. Leaving or replacing a pending transition
   cancels its UI task, and a late response is discarded. `Route::Play` resolves through
   `App::prepare_play_link`. Routes for pages outside this build show a toast and keep the
-  current page.
+  current page. Global Search opens its own controller, and Spotlight runs above the current page
+  with the same profile-scoped search facade.
 - **Controllers.** Each page except Discover has one controller (`pages::Controller`) that owns
   its models, its `satra-focus` graph and its subscriptions. The router drops the previous
   controller when it shows a page, which cancels that page's view subscriptions.

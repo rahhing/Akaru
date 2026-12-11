@@ -1118,3 +1118,114 @@ fn music_advances_reports_and_stays_paused_after_video() {
 
     server.abort();
 }
+
+#[test]
+fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
+    use slint::platform::{Key, WindowEvent};
+
+    use crate::{SearchData, SpotlightData, start_session};
+
+    const CHILD: &str = "SATRA_SPOTLIGHT_FLOW_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::skeleton_test::spotlight_keyboard_opens_ranked_search_results_and_restores_the_query",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}
+{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        return;
+    }
+
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = start_session(&ui, &options, Video::Headless).unwrap();
+    let spotlight = ui.global::<SpotlightData>();
+    let search = ui.global::<SearchData>();
+    let press = |text: slint::SharedString| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        pump.step();
+    };
+    let modifier = if cfg!(target_os = "macos") {
+        Key::Meta
+    } else {
+        Key::Control
+    };
+
+    session.router.start(Page::Home);
+    pump.step();
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: modifier.into(),
+    });
+    press("j".into());
+    ui.window().dispatch_event(WindowEvent::KeyReleased {
+        text: modifier.into(),
+    });
+    wait_for(&pump, "Spotlight", || spotlight.get_open());
+
+    press(Key::Escape.into());
+
+    assert!(!spotlight.get_open());
+
+    press("s".into());
+    wait_for(&pump, "prefilled Spotlight", || spotlight.get_open());
+
+    assert_eq!(spotlight.get_query(), "/search ");
+
+    for character in "Orbit".chars() {
+        press(character.to_string().into());
+    }
+
+    wait_for(&pump, "ranked local matches", || {
+        spotlight.get_rows().row_count() >= 3
+    });
+
+    assert_eq!(spotlight.get_query(), "/search Orbit");
+
+    let count = spotlight.get_rows().row_count();
+
+    for _ in 0..count {
+        press(Key::DownArrow.into());
+    }
+
+    assert_eq!(spotlight.get_selected(), count as i32 - 1);
+
+    press(Key::Return.into());
+    wait_for(&pump, "Global Search", || ui.get_page() == PageKind::Search);
+    wait_for(&pump, "local results", || search.get_selected() >= 0);
+
+    assert_eq!(search.get_query(), "Orbit");
+
+    press(Key::Return.into());
+    wait_for(&pump, "the matching title", || {
+        ui.get_page() == PageKind::Title
+    });
+
+    assert_eq!(ui.global::<TitleData>().get_header().title, "Orbit of Ash");
+
+    press(Key::Escape.into());
+    wait_for(&pump, "restored Search", || {
+        ui.get_page() == PageKind::Search
+    });
+
+    assert_eq!(search.get_query(), "Orbit");
+
+    session.router.leave();
+    session.runtime.block_on(session.app.shutdown());
+}

@@ -43,6 +43,10 @@ import { StreamRow, StreamingData } from "streaming.slint";
 
 export { StreamRow, StreamingData }
 
+import { SearchData, SearchPage, SearchRow, SpotlightData, SpotlightOverlay } from "search.slint";
+
+export { SearchData, SearchRow, SpotlightData }
+
 export component AppWindow inherits Window {
     out property <[NavItem]> rail-top: [
         { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
@@ -78,6 +82,7 @@ export component AppWindow inherits Window {
     in-out property <int> genre;
     in-out property <PageKind> page: PageKind.discover;
     callback key(string, bool, bool, bool, bool, bool) -> bool;
+    callback spotlight-shortcut(string, bool, bool, bool, bool, bool) -> bool;
     callback navigate(int);
     callback menu-navigate(int);
     callback genre-selected(int);
@@ -117,6 +122,10 @@ export component AppWindow inherits Window {
 
     keys := FocusScope {
         capture-key-pressed(event) => {
+            if root.editing && (event.modifiers.control || event.modifiers.meta || event.modifiers.alt)
+                && root.spotlight-shortcut(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta) {
+                return EventResult.accept;
+            }
             if root.editing && (event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.Escape || event.text == Key.Tab) {
                 if root.key(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta) {
                     return EventResult.accept;
@@ -577,7 +586,12 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
+        if root.page == PageKind.search: SearchPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
             x: 0;
             y: 0;
             width: parent.width;
@@ -668,6 +682,11 @@ export component AppWindow inherits Window {
         }
 
         MusicOverlay {
+            width: root.width;
+            height: root.height;
+        }
+
+        if SpotlightData.open: SpotlightOverlay {
             width: root.width;
             height: root.height;
         }

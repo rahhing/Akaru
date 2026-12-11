@@ -481,6 +481,22 @@ impl SettingsHub {
         *self.write.borrow_mut() = Some(task);
     }
 
+    pub fn toggle_spoilers(&self, ui: &AppWindow) {
+        self.update(ui, |settings| {
+            let content = &mut settings.interface.content;
+
+            content.hide_spoilers = !content.hide_spoilers;
+        });
+
+        let enabled = self.state.borrow().settings.interface.content.hide_spoilers;
+
+        self.ctx.toast(if enabled {
+            "Spoiler protection enabled"
+        } else {
+            "Spoiler protection disabled"
+        });
+    }
+
     fn apply(&self, ui: &AppWindow) {
         {
             let state = self.state.borrow();

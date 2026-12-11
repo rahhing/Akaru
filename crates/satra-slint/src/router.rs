@@ -4,14 +4,16 @@ use std::{
 };
 
 use satra_app::{
-    App, CatalogError, CollectionView, ConnectionStatus, HomeView, LibraryId, MediaError, ServerId,
-    ServerItemId, ServerLibrary, ServerTitleView, TitleKey, TitleView,
+    AniListKind, App, CatalogError, CollectionView, ConnectionStatus, HomeView, LibraryId,
+    MediaError, SearchTitleError, ServerId, ServerItemId, ServerLibrary, ServerTitleView, TitleKey,
+    TitleView,
 };
 use satra_focus::Focus;
 use slint::{ComponentHandle, Image};
 
 use crate::{
-    AppWindow, FieldFocus, FocusState, HomeData, HoverCard, SettingsPanel,
+    AppWindow, FieldFocus, FocusState, HomeData, HoverCard, SearchData, SettingsPanel,
+    SpotlightData,
     artwork::Kind,
     focus::{self, Chrome},
     frost,
@@ -32,8 +34,10 @@ use crate::{
         player::{PlayerController, PlayerHost, Surface},
         profiles::ProfilePickerController,
         schedule::ScheduleController,
+        search::SearchController,
         settings::{SettingsController, SettingsHub},
         sign_in::SignInController,
+        spotlight::Spotlight,
         title::{TitleController, capitalized},
     },
     playback::{self, PlayError, Prepared},
@@ -66,6 +70,7 @@ pub struct Router {
     extensions_badge: ExtensionsBadge,
     music: Rc<MusicPlayback>,
     settings: Rc<SettingsHub>,
+    spotlight: Rc<Spotlight>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -84,6 +89,8 @@ enum PageError {
     NoLibrary,
     #[error("this title is not in the catalog")]
     NoTitle,
+    #[error(transparent)]
+    SearchTitle(#[from] SearchTitleError),
 }
 
 enum Content {
@@ -113,6 +120,7 @@ impl Router {
             extensions_badge: ExtensionsBadge::default(),
             music: MusicPlayback::new(&ctx, ui),
             settings: SettingsHub::new(&ctx, ui),
+            spotlight: Spotlight::new(&ctx, ui),
         });
 
         let weak = Rc::downgrade(&router);
@@ -130,6 +138,12 @@ impl Router {
                         }
                     }
                     Command::Reset(page) => router.reset(page),
+                    Command::Reload => router.reload(),
+                    Command::ToggleSpoilers => {
+                        if let Some(ui) = router.ctx.ui.upgrade() {
+                            router.settings.toggle_spoilers(&ui);
+                        }
+                    }
                     #[cfg(target_os = "linux")]
                     Command::StopPlayback => {
                         if matches!(router.current(), Page::Player(_)) {
@@ -198,6 +212,32 @@ impl Router {
 
         let weak = Rc::downgrade(self);
 
+        ui.on_spotlight_shortcut(move |text, repeat, shift, control, alt, meta| {
+            let Some(router) = weak.upgrade() else {
+                return false;
+            };
+            let Some(ui) = router.ctx.ui.upgrade() else {
+                return false;
+            };
+            let pressed = Pressed {
+                text: text.to_string(),
+                repeat,
+                modifiers: satra_player::keymap::Modifiers {
+                    shift,
+                    control,
+                    alt,
+                    meta,
+                },
+            };
+
+            let global = router.settings.global(&pressed);
+            let open = ui.global::<SpotlightData>().get_open();
+
+            router.handle_spotlight_shortcut(&ui, &pressed, global, open)
+        });
+
+        let weak = Rc::downgrade(self);
+
         ui.on_navigate(move |key| {
             if let Some(router) = weak.upgrade() {
                 router.rail(key);
@@ -242,6 +282,7 @@ impl Router {
 
         let mut history = self.history.borrow().clone();
 
+        self.checkpoint_search(&mut history);
         history.push(page, self.save());
         self.navigate(history, None);
     }
@@ -258,6 +299,7 @@ impl Router {
 
         let mut history = self.history.borrow().clone();
 
+        self.checkpoint_search(&mut history);
         if let Some(saved) = history.back(self.save()) {
             self.navigate(history, Some(saved));
             return true;
@@ -269,12 +311,32 @@ impl Router {
     fn forward(&self) -> bool {
         let mut history = self.history.borrow().clone();
 
+        self.checkpoint_search(&mut history);
         if let Some(saved) = history.forward(self.save()) {
             self.navigate(history, Some(saved));
             return true;
         }
 
         false
+    }
+
+    fn checkpoint_search(&self, history: &mut History<Saved>) {
+        if let Some(ui) = self.ctx.ui.upgrade()
+            && let Some(page) = self
+                .active
+                .borrow()
+                .as_ref()
+                .and_then(|controller| controller.current_page(&ui))
+        {
+            history.replace(page);
+        }
+    }
+
+    fn reload(&self) {
+        let mut history = self.history.borrow().clone();
+
+        self.checkpoint_search(&mut history);
+        self.navigate(history, Some(self.save()));
     }
 
     pub fn loading(&self) -> bool {
@@ -306,6 +368,7 @@ impl Router {
             Page::Library { server, .. } => server.as_str() != SYNTHETIC_SERVER,
             Page::Title(_) => !self.ctx.offline.get(),
             Page::FirstLibrary(_) | Page::ServerTitle(_) | Page::Player(_) => true,
+            Page::MangaSearchTitle(_) => true,
             _ => false,
         };
 
@@ -507,6 +570,13 @@ impl Router {
                     _ => SettingsController::open(ui, &self.settings),
                 }
             }
+            (Page::Search { filters, scope }, _) => {
+                SearchController::open(&self.ctx, ui, filters, scope)
+            }
+            (Page::InstalledExtension(id), _) => {
+                ExtensionsController::open_installed(&self.ctx, ui, id)
+                    .map_err(|error| error.to_string())?
+            }
             _ => return Err(PageError::NoTitle.to_string()),
         };
 
@@ -541,6 +611,7 @@ impl Router {
         }
 
         self.settings.sync(&ui);
+        self.spotlight.close();
 
         let previous = self.active.borrow_mut().take();
 
@@ -567,6 +638,11 @@ impl Router {
         ui.global::<HoverCard>().set_open(false);
         ui.invoke_reclaim_keys();
         ui.set_page(page.kind());
+        if matches!(page, Page::Search { .. }) {
+            let data = ui.global::<SearchData>();
+
+            data.set_refocus(data.get_refocus() + 1);
+        }
         self.extensions_badge.show(&self.ctx, &ui, page);
 
         let rail = page.rail_key();
@@ -599,6 +675,17 @@ impl Router {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;
         };
+
+        let global = self.settings.global(pressed);
+        let spotlight_open = ui.global::<SpotlightData>().get_open();
+
+        if self.handle_spotlight_shortcut(&ui, pressed, global, spotlight_open) {
+            return true;
+        }
+
+        if spotlight_open {
+            return self.spotlight.key(&ui, pressed);
+        }
 
         if let Some(handled) = self.music.key(pressed) {
             return handled;
@@ -648,6 +735,39 @@ impl Router {
 
         self.settle_field(&ui, &controller);
         handled
+    }
+
+    fn handle_spotlight_shortcut(
+        &self,
+        ui: &AppWindow,
+        pressed: &Pressed,
+        global: Option<GlobalAction>,
+        open: bool,
+    ) -> bool {
+        let current = self.current();
+        let editing = ui.global::<FieldFocus>().get_editing();
+        let modified = pressed.modifiers.control || pressed.modifiers.alt || pressed.modifiers.meta;
+
+        if (editing && !modified)
+            || matches!(current, Page::Profiles | Page::Onboarding | Page::SignIn)
+            || (matches!(current, Page::Settings(_))
+                && ui.global::<crate::SettingsData>().get_recording() != "")
+        {
+            return false;
+        }
+
+        let search = match global {
+            Some(GlobalAction::Spotlight) => false,
+            Some(GlobalAction::SpotlightAlternate) if !matches!(current, Page::Player(_)) => false,
+            Some(GlobalAction::SpotlightSearch) if !matches!(current, Page::Player(_)) => true,
+            _ => return false,
+        };
+
+        if !pressed.repeat && (!search || !open) {
+            self.spotlight.toggle(ui, current, search);
+        }
+
+        true
     }
 
     fn settle_field(&self, ui: &AppWindow, controller: &Rc<dyn Controller>) {
@@ -703,6 +823,7 @@ impl Router {
 
     pub fn leave(&self) {
         self.cancel_navigation();
+        self.spotlight.close();
 
         let controller = self.active.borrow_mut().take();
 
@@ -769,6 +890,23 @@ async fn load(
             let library = one_library(app, server, library).await?;
 
             load_library(app, library).await?
+        }
+        Page::Title(TitleKey::AniList(id)) => {
+            let mut view = app.anilist_search_title(id, AniListKind::Anime).await?;
+
+            view.title.overview = crate::text::strip_markup(&view.title.overview);
+
+            (
+                Page::Title(TitleKey::AniList(id)),
+                Content::Title(Box::new(view)),
+            )
+        }
+        Page::MangaSearchTitle(id) => {
+            let mut view = app.anilist_search_title(id, AniListKind::Manga).await?;
+
+            view.title.overview = crate::text::strip_markup(&view.title.overview);
+
+            (Page::MangaSearchTitle(id), Content::Title(Box::new(view)))
         }
         Page::Title(key) => {
             let view = app.catalog_title(key.clone()).await?;

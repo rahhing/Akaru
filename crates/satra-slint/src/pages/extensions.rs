@@ -246,6 +246,21 @@ impl ExtensionsController {
         Ok(controller)
     }
 
+    pub fn open_installed(
+        ctx: &Rc<Context>,
+        ui: &AppWindow,
+        id: &str,
+    ) -> Result<Rc<Self>, ExtensionError> {
+        let page = Self::open(ctx, ui, ExtensionsTab::Installed)?;
+        let index = page.rows.borrow().iter().position(|choice| choice.id == id);
+
+        if let Some(index) = index {
+            page.open_detail(index as i32, false);
+        }
+
+        Ok(page)
+    }
+
     fn connect(&self, ui: &AppWindow) {
         let data = ui.global::<ExtensionsData>();
 

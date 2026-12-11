@@ -33,7 +33,10 @@ impl TitleController {
         let data = ui.global::<StreamingData>();
         let weak = Rc::downgrade(self);
 
-        data.set_available(matches!(self.key, TitleKey::AniList(_)));
+        data.set_available(
+            matches!(self.key, TitleKey::AniList(_))
+                && self.card.borrow().kind != satra_app::TitleKind::Manga,
+        );
         data.on_select(move |tab| {
             if let Some(page) = weak.upgrade() {
                 page.stream_tab(tab);
@@ -202,7 +205,10 @@ impl TitleController {
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<StreamingData>();
 
-            data.set_available(matches!(self.key, TitleKey::AniList(_)));
+            data.set_available(
+                matches!(self.key, TitleKey::AniList(_))
+                    && self.card.borrow().kind != satra_app::TitleKind::Manga,
+            );
             data.set_tab(0);
             data.set_search_open(false);
             data.set_file_picker(false);

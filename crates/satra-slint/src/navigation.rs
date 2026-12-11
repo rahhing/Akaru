@@ -1,8 +1,9 @@
 use std::{path::PathBuf, sync::Arc};
 
 use satra_app::{
-    Availability, EpisodeCard, LibraryId, LibraryTab, MatchInboxTab, MusicKind, PlayLink, Route,
-    ServerId, SettingsTab, TitleKey, TitleTab, streaming::StreamSelection,
+    AniListId, Availability, EpisodeCard, LibraryId, LibraryTab, MatchInboxTab, MusicKind,
+    PlayLink, Route, SearchFilters, SearchScope, ServerId, SettingsTab, TitleKey, TitleTab,
+    streaming::StreamSelection,
 };
 
 use crate::PageKind;
@@ -69,6 +70,12 @@ pub enum Page {
         kind: MusicKind,
     },
     Settings(SettingsTab),
+    Search {
+        filters: SearchFilters,
+        scope: SearchScope,
+    },
+    MangaSearchTitle(AniListId),
+    InstalledExtension(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +158,11 @@ impl Page {
             Route::Extensions { tab } => Ok(Self::Extensions(tab)),
             Route::Play { link } => Ok(Self::Player(PlayRequest::Link(link))),
             Route::Tune { .. } => Err(Unroutable::LivePlayback),
+            Route::Search { filters } => Ok(Self::Search {
+                filters,
+                scope: SearchScope::All,
+            }),
+            Route::MangaTitle { id } => Ok(Self::MangaSearchTitle(id)),
             other => Err(Unroutable::NotBuilt(Destination::of(&other))),
         }
     }
@@ -251,6 +263,9 @@ impl Page {
             Self::Music | Self::MusicDetail { .. } => PageKind::Music,
             Self::Settings(SettingsTab::MediaServers) => PageKind::SettingsServerSignIn,
             Self::Settings(_) => PageKind::Settings,
+            Self::Search { .. } => PageKind::Search,
+            Self::MangaSearchTitle(_) => PageKind::Title,
+            Self::InstalledExtension(_) => PageKind::Extensions,
         }
     }
 
@@ -266,6 +281,9 @@ impl Page {
             Self::Schedule => RAIL_SCHEDULE,
             Self::Extensions(_) => RAIL_EXTENSIONS,
             Self::Music | Self::MusicDetail { .. } => RAIL_MUSIC,
+            Self::Search { .. } => RAIL_SEARCH,
+            Self::InstalledExtension(_) => RAIL_EXTENSIONS,
+            Self::MangaSearchTitle(_) => -1,
             Self::Title(_)
             | Self::ServerTitle(_)
             | Self::Player(_)

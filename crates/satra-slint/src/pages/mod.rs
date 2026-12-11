@@ -11,8 +11,10 @@ pub mod onboarding;
 pub mod player;
 pub mod profiles;
 pub mod schedule;
+pub mod search;
 pub mod settings;
 pub mod sign_in;
+pub mod spotlight;
 pub mod title;
 
 use std::{
@@ -77,6 +79,10 @@ pub trait Controller {
     }
 
     fn leave(&self) {}
+
+    fn current_page(&self, _ui: &AppWindow) -> Option<Page> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,6 +91,8 @@ pub enum Command {
     Back,
     BackOr(Page),
     Reset(Page),
+    Reload,
+    ToggleSpoilers,
     #[cfg(target_os = "linux")]
     StopPlayback,
 }
@@ -153,6 +161,14 @@ impl Context {
 
     pub fn back_or(&self, page: Page) {
         self.command(Command::BackOr(page));
+    }
+
+    pub fn reload(&self) {
+        self.command(Command::Reload);
+    }
+
+    pub fn toggle_spoilers(&self) {
+        self.command(Command::ToggleSpoilers);
     }
 
     pub fn reset(&self, page: Page) {

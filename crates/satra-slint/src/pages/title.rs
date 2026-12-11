@@ -124,7 +124,20 @@ impl TitleController {
 
         let mut header = ctx.cards.header(&card, &view.overview);
 
-        header.playable |= matches!(key, TitleKey::AniList(_));
+        header.playable |= matches!(key, TitleKey::AniList(_)) && card.kind != TitleKind::Manga;
+        if card.kind == TitleKind::Manga {
+            header.progress_text = SharedString::new();
+            if card.episode_count > 0 {
+                let unit = if card.episode_count == 1 {
+                    "chapter"
+                } else {
+                    "chapters"
+                };
+
+                header.format_line =
+                    format!("{} · {} {unit}", header.format_line, card.episode_count).into();
+            }
+        }
 
         if matches!(key, TitleKey::Server { .. }) {
             header.seasons = ModelRc::new(VecModel::from(
@@ -855,12 +868,19 @@ impl TitleController {
         let columns =
             NonZeroUsize::new(episode_columns(logical_width(&ui))).unwrap_or(NonZeroUsize::MIN);
         let seasons = ui.global::<TitleData>().get_header().seasons.row_count();
-        let actions = std::iter::once(Item::new(satra_focus::ItemKey(0)))
+        let is_manga = self.card.borrow().kind == TitleKind::Manga;
+        let actions = (!is_manga)
+            .then(|| Item::new(satra_focus::ItemKey(0)))
+            .into_iter()
             .chain(focus::keyed(self.action_items.iter().map(|item| item.key)));
 
         let rows = [
             Row::new(self.actions_row, Flow::Horizontal, actions),
-            Row::new(self.tabs_row, Flow::Horizontal, focus::indexed(1)),
+            Row::new(
+                self.tabs_row,
+                Flow::Horizontal,
+                focus::indexed(usize::from(!is_manga)),
+            ),
             Row::new(self.seasons_row, Flow::Horizontal, focus::indexed(seasons)),
             Row::new(
                 self.up_next_row,
@@ -961,8 +981,9 @@ impl Controller for TitleController {
             return Some(true);
         }
 
-        if (pressed.text.eq_ignore_ascii_case("p")
-            || pressed.focus_key() == satra_focus::Key::ContextMenu)
+        if self.card.borrow().kind != TitleKind::Manga
+            && (pressed.text.eq_ignore_ascii_case("p")
+                || pressed.focus_key() == satra_focus::Key::ContextMenu)
             && !ui.global::<FieldFocus>().get_editing()
         {
             let index = self

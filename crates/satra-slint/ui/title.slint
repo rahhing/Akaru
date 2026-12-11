@@ -569,7 +569,7 @@ export component TitlePage inherits Rectangle {
                 spacing: 12px;
                 alignment: start;
 
-                Button {
+                if root.header.kind != "Manga": Button {
                     text: "Trailer";
                     icon: @image-url("assets/icons/film.svg");
                     has-icon: true;
@@ -599,7 +599,7 @@ export component TitlePage inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                Button {
+                if root.header.kind != "Manga": Button {
                     text: root.header.play-label;
                     icon: @image-url("assets/icons/play.svg");
                     has-icon: true;
@@ -613,7 +613,7 @@ export component TitlePage inherits Rectangle {
                     }
                 }
 
-                IconButton {
+                if root.header.kind != "Manga": IconButton {
                     icon: @image-url("assets/icons/server.svg");
                     tip: "Play from…";
                     enabled: root.header.playable || StreamingData.available;
@@ -642,6 +642,7 @@ export component TitlePage inherits Rectangle {
             }
 
             tabs := HorizontalLayout {
+                visible: root.header.kind != "Manga";
                 spacing: 16px;
                 alignment: start;
                 padding-top: 8px;

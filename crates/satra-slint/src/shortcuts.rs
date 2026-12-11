@@ -5,6 +5,9 @@ use satra_player::keymap::{Key, KeyChord, Modifiers, PlayerAction, default_playe
 pub enum GlobalAction {
     HistoryBack,
     HistoryForward,
+    Spotlight,
+    SpotlightAlternate,
+    SpotlightSearch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +58,40 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
             key,
             modifiers: history,
         },
+    });
+    let spotlight = [
+        (
+            "spotlight",
+            "Spotlight",
+            Spotlight,
+            KeyChord {
+                key: Key::Character('j'),
+                modifiers: Modifiers {
+                    control: !cfg!(target_os = "macos"),
+                    meta: cfg!(target_os = "macos"),
+                    ..Default::default()
+                },
+            },
+        ),
+        (
+            "spotlight-alternate",
+            "Spotlight (alternate)",
+            SpotlightAlternate,
+            KeyChord::plain(Key::Character('q')),
+        ),
+        (
+            "spotlight-search",
+            "Search in Spotlight",
+            SpotlightSearch,
+            KeyChord::plain(Key::Character('s')),
+        ),
+    ]
+    .into_iter()
+    .map(|(id, label, action, default)| Binding {
+        id: id.into(),
+        label: label.into(),
+        action: Action::Global(action),
+        default,
     });
     let player = default_player_bindings()
         .into_iter()
@@ -112,7 +149,7 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
             }
         });
 
-    globals.chain(player)
+    globals.chain(spotlight).chain(player)
 }
 
 impl Binding {
