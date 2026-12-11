@@ -80,6 +80,8 @@ pub enum Command {
     Back,
     BackOr(Page),
     Reset(Page),
+    #[cfg(target_os = "linux")]
+    StopPlayback,
 }
 
 type Navigate = Rc<dyn Fn(Command)>;
@@ -91,6 +93,8 @@ pub struct Context {
     pub cards: Rc<Cards>,
     pub clip: Option<PathBuf>,
     pub offline: Cell<bool>,
+    #[cfg(all(test, target_os = "linux"))]
+    pub test_mpris_bus: RefCell<Option<zbus::Address>>,
     navigate: RefCell<Option<Navigate>>,
     toast_timer: Timer,
     reporters: RefCell<Vec<tokio::task::JoinHandle<()>>>,
@@ -112,6 +116,8 @@ impl Context {
             cards,
             clip,
             offline: Cell::new(offline),
+            #[cfg(all(test, target_os = "linux"))]
+            test_mpris_bus: RefCell::default(),
             navigate: RefCell::new(None),
             toast_timer: Timer::default(),
             reporters: RefCell::new(Vec::new()),
@@ -144,6 +150,11 @@ impl Context {
 
     pub fn reset(&self, page: Page) {
         self.command(Command::Reset(page));
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn stop_playback(&self) {
+        self.command(Command::StopPlayback);
     }
 
     pub fn toast(&self, text: &str) {

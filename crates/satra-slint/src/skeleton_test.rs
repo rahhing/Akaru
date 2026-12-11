@@ -92,9 +92,10 @@ fn films() -> Vec<Value> {
 fn episode(id: &str, title: &str, number: u32) -> Value {
     json!({
         "Id": id, "Name": title, "Type": "Episode",
-        "ParentId": "season", "SeriesId": "series",
+        "ParentId": "season", "SeriesId": "series", "SeriesName": "Fixture Series",
         "ParentIndexNumber": 1, "IndexNumber": number,
         "RunTimeTicks": CLIP_SECONDS * 10_000_000,
+        "ImageTags": {"Primary":"poster"},
     })
 }
 
@@ -257,6 +258,11 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
                 return json_response(json!({"TotalRecordCount":2,"Items":[
                     episode("episode-1", "Opening Signal", 1),
                     episode("episode-2", "Second Signal", 2)
+                ]}));
+            }
+            if query.get("ParentId").is_some_and(|id| id == "series") {
+                return json_response(json!({"TotalRecordCount":1,"Items":[
+                    {"Id":"season", "Name":"Season 1", "Type":"Season", "IndexNumber":1}
                 ]}));
             }
 
@@ -708,6 +714,19 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         item: ServerItemId::new("episode-1"),
     };
 
+    #[cfg(target_os = "linux")]
+    let (_bus, client) = {
+        let (bus, address) = super::mpris_test::PrivateBus::start();
+        let client = session
+            .runtime
+            .block_on(zbus::connection::Builder::address(address.clone()).build())
+            .unwrap();
+
+        session.router.set_test_mpris_bus(address);
+
+        (bus, client)
+    };
+
     session.router.open(Page::Player(PlayRequest::Title {
         key: episode,
         series: Some("Fixture Series".into()),
@@ -755,6 +774,75 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
             .iter()
             .any(|(path, body)| path == "/Sessions/Playing" && body["ItemId"] == "episode-2")
     });
+
+    #[cfg(target_os = "linux")]
+    {
+        use super::mpris_test::{PLAYER, has_owner, proxy, read_metadata};
+
+        let name = crate::mpris::bus_name();
+        let runtime = &session.runtime;
+
+        wait_for(&pump, "the second episode's media controls", || {
+            runtime.block_on(has_owner(&client, &name))
+        });
+
+        let player = runtime.block_on(proxy(&client, &name, PLAYER));
+        let available = |property| runtime.block_on(player.get_property::<bool>(property)).ok();
+
+        wait_for(&pump, "previous episode only", || {
+            available("CanGoPrevious") == Some(true) && available("CanGoNext") == Some(false)
+        });
+        wait_for(&pump, "cached episode artwork", || {
+            runtime.block_on(async { read_metadata(&player).await.contains_key("mpris:artUrl") })
+        });
+
+        let metadata = runtime.block_on(read_metadata(&player));
+        let artwork = <&str>::try_from(&metadata["mpris:artUrl"]).unwrap();
+        let path = url::Url::parse(artwork).unwrap().to_file_path().unwrap();
+
+        assert_eq!(
+            <&str>::try_from(&metadata["xesam:title"]).unwrap(),
+            "Second Signal"
+        );
+        assert_eq!(
+            Vec::<String>::try_from(metadata["xesam:artist"].clone()).unwrap(),
+            ["Fixture Series · S01E02"]
+        );
+        assert!(artwork.starts_with("file://"));
+        assert!(path.is_file());
+
+        runtime
+            .block_on(player.call::<_, _, ()>("Previous", &()))
+            .unwrap();
+        wait_for(
+            &pump,
+            "the first episode and the queued Next control",
+            || {
+                video.get_episode_title() == "Opening Signal"
+                    && available("CanGoNext") == Some(true)
+            },
+        );
+
+        assert_eq!(available("CanGoPrevious"), Some(false));
+        assert_eq!(app.queued_items().unwrap()[0].title, "Second Signal");
+
+        runtime
+            .block_on(player.call::<_, _, ()>("Next", &()))
+            .unwrap();
+        wait_for(&pump, "the queued episode and Previous control", || {
+            video.get_episode_title() == "Second Signal" && available("CanGoPrevious") == Some(true)
+        });
+
+        assert!(app.queued_items().unwrap().is_empty());
+
+        runtime
+            .block_on(player.call::<_, _, ()>("Stop", &()))
+            .unwrap();
+        wait_for(&pump, "the title page after MPRIS Stop", || {
+            matches!(session.router.current(), Page::Title(_))
+                && !runtime.block_on(has_owner(&client, &name))
+        });
+    }
 
     session.router.leave();
     session.runtime.block_on(session.router.flush_reports());

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Satra
+Exec=satra-slint
+Icon=satra
+StartupWMClass=satra
+Categories=AudioVideo;Player;

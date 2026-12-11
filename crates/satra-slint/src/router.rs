@@ -118,6 +118,15 @@ impl Router {
                         }
                     }
                     Command::Reset(page) => router.reset(page),
+                    #[cfg(target_os = "linux")]
+                    Command::StopPlayback => {
+                        if matches!(router.current(), Page::Player(_)) {
+                            router.leave();
+                            if !router.back() {
+                                router.start(Page::Home);
+                            }
+                        }
+                    }
                 }
             }
         });
@@ -258,6 +267,11 @@ impl Router {
 
     pub fn loading(&self) -> bool {
         self.pending.borrow().is_some()
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub fn set_test_mpris_bus(&self, address: zbus::Address) {
+        self.ctx.test_mpris_bus.replace(Some(address));
     }
 
     fn cancel_navigation(&self) {

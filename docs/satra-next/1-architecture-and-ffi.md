@@ -584,7 +584,7 @@ through a listener as ordered messages.
 | `SecretStore` | Keychain Services with an app access group | Credential Manager, Secret Service, Android Keystore via JNI |
 | `VideoHost` | Creates the `AVSampleBufferDisplayLayer`, hands its pointer to the player as `wid`, applies EDR, owns PiP and `AVDisplayCriteria` | Rust presenters in `satra-present` (the OpenGL underlay in Slint's context on Linux today, then a Wayland subsurface, Win32 child window, Android `SurfaceView` via JNI; see section 2.12.3) |
 | `BackgroundTransfers` | `URLSession` background configuration | Rust engine; Android foreground service keeps the process alive |
-| `NowPlaying` | `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter` | MPRIS and SMTC through desktop media controls; Android `MediaSession` via JNI |
+| `NowPlaying` | `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter` | Linux MPRIS2 in `satra-slint`; planned Windows SMTC and Android `MediaSession` via JNI |
 | `Notifications` | `UserNotifications` | Desktop notifications; Android notification channels |
 | `NetworkPath` | `NWPathMonitor` | Netlink, Network List Manager, `ConnectivityManager` |
 | `Lifecycle` | Scene phase and occlusion | Window focus and occlusion; Activity lifecycle |
@@ -594,6 +594,11 @@ through a listener as ordered messages.
 Traits are declared with `#[uniffi::export(with_foreign)]` and stored in the core's `Platform`
 struct. Every trait method is either fast and synchronous or async with a timeout, so a misbehaving
 native implementation cannot stall the core.
+
+On Linux, Slint owns `org.mpris.MediaPlayer2.satra.instance<pid>` while a player item is loaded.
+The service identifies itself as Satra and uses `satra` for both the window app ID and the
+MPRIS desktop entry. Linux packages install `assets/satra.desktop` in the XDG applications
+directory and `assets/satra.svg` as the `satra` application icon.
 
 ### 1.8.5 Slint binding
 
@@ -840,7 +845,7 @@ a pre-release as newest, the latest stable line is used.
 | `blake3` | Content hashes, move verification | 1.8.9 | Yes with the `pure` feature | |
 | `zip` | `.satx` packages, CBZ | 9.9.0 | Yes | |
 | `keyring` | Desktop secret stores | 4.2.0 | Yes with the D-Bus client in Rust | Apple and Android implement `SecretStore` natively |
-| `souvlaki` | MPRIS and SMTC media controls | 0.9.3 | Yes with its zbus backend | Not used on Apple |
+| `zbus` | Linux MPRIS2 media controls | 6.6.0 | Yes | Service on Tokio with explicit seek signals, navigation capabilities, and private-bus tests |
 | `discord-rich-presence` | Discord IPC | 1.1.0 | Yes | |
 | `chromiumoxide` | Optional headless-browser extensions | 0.9.1 | Yes | Decision D9 |
 | `libmpv2-sys` | libmpv bindings | 4.0.1 | No: binds libmpv | Expected exception, no Rust alternative |

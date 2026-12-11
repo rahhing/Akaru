@@ -55,7 +55,7 @@ pub struct Prepared {
 pub struct Part {
     pub source: MediaSource,
     pub(crate) offset: Duration,
-    duration: Option<Duration>,
+    pub(crate) duration: Option<Duration>,
 }
 
 pub struct Remote {
@@ -269,6 +269,9 @@ pub(crate) async fn remote(
             duration,
         });
     }
+
+    let series = series.or_else(|| playback.episode()?.series.clone());
+    let episode = episode.or_else(|| playback.episode().map(|_| planned.title.clone()));
 
     Ok(Prepared {
         series: series.unwrap_or_else(|| planned.title.clone()),

@@ -219,6 +219,16 @@ impl App {
         }))
     }
 
+    pub fn has_queued_items(&self) -> bool {
+        self.queue_profile().is_ok_and(|profile| {
+            self.play_queues
+                .0
+                .lock()
+                .get(&profile)
+                .is_some_and(|queue| !queue.is_empty())
+        })
+    }
+
     pub fn play_next(&self, item: QueueItem) -> Result<(), MediaError> {
         let profile = self.queue_profile()?;
 
@@ -267,24 +277,71 @@ impl App {
         &self,
         current: &PlaybackSession,
     ) -> Result<Option<ResolvedNext>, MediaError> {
-        let (media, profile) = self.media_profile()?;
+        self.resolve_next(Some(current)).await
+    }
+
+    pub async fn resolve_queued_next(&self) -> Result<Option<ResolvedNext>, MediaError> {
+        self.resolve_next(None).await
+    }
+
+    pub async fn adjacent_episodes(
+        &self,
+        current: &PlaybackSession,
+    ) -> Result<(Option<QueueItem>, Option<QueueItem>), MediaError> {
+        let (_, profile) = self.media_profile()?;
         let (owner, connection) = current.connection()?;
 
         if !Arc::ptr_eq(&profile, &owner) {
             return Err(MediaError::ConnectionChanged);
         }
 
+        let location = current.episode_location().clone();
+
+        profile
+            .run(async move {
+                let (previous, next) = tokio::join!(
+                    adjacent_episode(&connection, &location, Direction::Previous),
+                    adjacent_episode(&connection, &location, Direction::Next),
+                );
+
+                owner.ensure_current(&connection)?;
+
+                Ok((previous.ok().flatten(), next.ok().flatten()))
+            })
+            .await
+    }
+
+    async fn resolve_next(
+        &self,
+        current: Option<&PlaybackSession>,
+    ) -> Result<Option<ResolvedNext>, MediaError> {
+        let (media, profile) = self.media_profile()?;
+        let owner = profile.clone();
+        let connection = current.map(PlaybackSession::connection).transpose()?;
+
+        if connection
+            .as_ref()
+            .is_some_and(|(current, _)| !Arc::ptr_eq(&profile, current))
+        {
+            return Err(MediaError::ConnectionChanged);
+        }
+
         let profile_id = profile.profile.profile().id.clone();
         let queued = self.play_queues.head(&profile_id);
         let expected_head = queued.as_ref().map(|entry| entry.id);
-        let location = current.episode_location().clone();
+        let location = current.map(|current| current.episode_location().clone());
+        let connection = connection.map(|(_, connection)| connection);
 
         profile
             .run(async move {
                 let item = if let Some(entry) = queued {
                     Some(entry.item)
+                } else if let Some((connection, location)) =
+                    connection.as_ref().zip(location.as_ref())
+                {
+                    adjacent_episode(connection, location, Direction::Next).await?
                 } else {
-                    next_episode(&connection, &location).await?
+                    None
                 };
                 let Some(item) = item else {
                     return Ok(None);
@@ -293,7 +350,9 @@ impl App {
                     .prepare_playback(&media, item.key.clone(), PlayOptions::default())
                     .await?;
 
-                owner.ensure_current(&connection)?;
+                if let Some(connection) = &connection {
+                    owner.ensure_current(connection)?;
+                }
 
                 Ok(Some(ResolvedNext {
                     item,
@@ -340,9 +399,29 @@ impl App {
     }
 }
 
-async fn next_episode(
+#[derive(Clone, Copy)]
+enum Direction {
+    Previous,
+    Next,
+}
+
+impl Direction {
+    fn order(self, number: u32) -> u32 {
+        match self {
+            Self::Previous => u32::MAX - number,
+            Self::Next => number,
+        }
+    }
+
+    fn follows(self, number: u32, current: u32) -> bool {
+        self.order(number) > self.order(current)
+    }
+}
+
+async fn adjacent_episode(
     session: &satra_servers::ServerSession,
     location: &EpisodeLocation,
+    direction: Direction,
 ) -> Result<Option<QueueItem>, MediaError> {
     let (MediaKind::Episode, Some(episode)) = (location.kind, location.episode) else {
         return Ok(None);
@@ -358,10 +437,14 @@ async fn next_episode(
         let same_season = siblings.iter().filter(|item| {
             item.kind == MediaKind::Episode
                 && item.season.or(location.season) == location.season
-                && item.episode.is_some_and(|number| number > episode)
+                && item
+                    .episode
+                    .is_some_and(|number| direction.follows(number, episode))
         });
 
-        if let Some(next) = same_season.min_by_key(|item| item.episode) {
+        if let Some(next) =
+            same_season.min_by_key(|item| item.episode.map(|number| direction.order(number)))
+        {
             return Ok(Some(next.into()));
         }
     }
@@ -375,11 +458,15 @@ async fn next_episode(
         .iter()
         .filter(|item| {
             matches!(item.kind, MediaKind::Season | MediaKind::Episode)
-                && item.season.is_some_and(|number| number > season)
+                && item
+                    .season
+                    .is_some_and(|number| direction.follows(number, season))
         })
         .collect::<Vec<_>>();
 
-    later.sort_by_key(|item| (item.season, item.episode));
+    let order = |number: Option<u32>| number.map(|number| direction.order(number));
+
+    later.sort_by_key(|item| (order(item.season), order(item.episode)));
 
     for item in later {
         if item.kind == MediaKind::Episode && item.episode.is_some() {
@@ -390,7 +477,7 @@ async fn next_episode(
                 .await?
                 .iter()
                 .filter(|item| item.kind == MediaKind::Episode && item.episode.is_some())
-                .min_by_key(|item| item.episode)
+                .min_by_key(|item| order(item.episode))
         {
             return Ok(Some(next.into()));
         }

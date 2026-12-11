@@ -73,6 +73,11 @@ impl Frames {
     }
 
     pub fn resume_frame(&self, key: &TitleKey, position: Duration) -> Option<String> {
+        self.resume_path(key, position)
+            .map(|path| format!("file://{}", path.display()))
+    }
+
+    pub fn resume_path(&self, key: &TitleKey, position: Duration) -> Option<PathBuf> {
         if position < WATCHED_ENOUGH {
             return None;
         }
@@ -81,7 +86,7 @@ impl Frames {
         let frame = index.get(&stem(key))?;
 
         (frame.position.abs_diff(position) <= RESUME_DRIFT && frame.path.exists())
-            .then(|| format!("file://{}", frame.path.display()))
+            .then(|| frame.path.clone())
     }
 }
 

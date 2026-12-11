@@ -81,7 +81,7 @@ impl ArtworkCache {
                     })?
             }
             None => {
-                let path = self.directory.join(format!("{:016x}", fnv1a(&job.url)));
+                let path = self.path(&job.url);
 
                 match tokio::fs::read(&path).await {
                     Ok(bytes) => bytes,
@@ -100,6 +100,29 @@ impl ArtworkCache {
             kind: job.kind,
             pixels,
         })
+    }
+
+    fn path(&self, url: &str) -> PathBuf {
+        self.directory.join(format!("{:016x}", fnv1a(url)))
+    }
+
+    #[cfg(target_os = "linux")]
+    pub async fn cache_file(&self, url: String) -> Option<PathBuf> {
+        if !matches!(url::Url::parse(&url).ok()?.scheme(), "https" | "http") {
+            return None;
+        }
+
+        let path = self.path(&url);
+
+        self.load(Job {
+            id: 0,
+            kind: Kind::Cover,
+            url,
+        })
+        .await
+        .ok()?;
+
+        Some(path)
     }
 
     async fn download(&self, url: &str, path: &Path) -> Result<Vec<u8>, ArtworkError> {

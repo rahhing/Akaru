@@ -48,6 +48,12 @@ tokio = {
 
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "6.6.0", default-features = false, features = ["service", "tokio-multithread"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "6.6.0", default-features = false, features = ["proxy"] }
+
 [build-dependencies]
 slint-build = "1.19.1"
 

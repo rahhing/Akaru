@@ -11,6 +11,8 @@ mod frames;
 mod frost;
 mod keys;
 mod loader;
+#[cfg(target_os = "linux")]
+mod mpris;
 mod navigation;
 mod pages;
 mod picker;
@@ -397,6 +399,9 @@ fn open_window(options: &Options) -> Result<(), LaunchError> {
         .backend_name("winit".into())
         .renderer_name("femtovg".into())
         .select()?;
+
+    #[cfg(target_os = "linux")]
+    slint::set_xdg_app_id(mpris::DESKTOP_ENTRY)?;
 
     let ui = AppWindow::new()?;
 

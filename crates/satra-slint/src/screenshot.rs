@@ -279,6 +279,10 @@ fn save(path: &Path, pump: &Pump, size: PhysicalSize) -> Result<(), CaptureError
 #[path = "skeleton_test.rs"]
 mod skeleton_test;
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "mpris_test.rs"]
+mod mpris_test;
+
 #[cfg(test)]
 #[path = "review_shots.rs"]
 mod review_shots;

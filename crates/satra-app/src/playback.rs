@@ -4,13 +4,14 @@ use std::{
 };
 
 use satra_servers::{
-    Item, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate, ServerFeature, ServerSession,
+    Item, MediaKind, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate, ServerFeature,
+    ServerSession,
 };
 use tokio::sync::Mutex;
 
 use crate::{
-    MediaDuration, MediaError, PlaybackIdentity, ServerBackend, ServerError, TitleKey,
-    TrackingPlayback, VersionId,
+    ArtworkSet, MediaDuration, MediaError, PlaybackIdentity, SeriesEpisode, ServerBackend,
+    ServerError, TitleKey, TrackingPlayback, VersionId,
     binge::{EpisodeLocation, aniskip_cues, merge_cues},
     media::{Media, MediaProfile},
     server_catalog::{capability, media_time},
@@ -138,6 +139,9 @@ pub struct PlaybackSession {
     session: Weak<ServerSession>,
     key: TitleKey,
     episode_location: EpisodeLocation,
+    episode: Option<SeriesEpisode>,
+    artwork: ArtworkSet,
+    audio_artist: Option<String>,
     update: PlaybackUpdate,
     reporting: Arc<Mutex<Reporting>>,
     tracking: Option<Arc<TrackingPlayback>>,
@@ -161,6 +165,39 @@ impl PlaybackSession {
 
     pub fn key(&self) -> &TitleKey {
         &self.key
+    }
+
+    pub fn episode(&self) -> Option<&SeriesEpisode> {
+        self.episode.as_ref()
+    }
+
+    pub fn shares_series(&self, other: &Self) -> bool {
+        let (
+            TitleKey::Server { server, .. },
+            TitleKey::Server {
+                server: other_server,
+                ..
+            },
+        ) = (&self.key, &other.key)
+        else {
+            return false;
+        };
+
+        server == other_server
+            && self.episode_location.series.is_some()
+            && self.episode_location.series == other.episode_location.series
+    }
+
+    pub fn artwork(&self) -> &ArtworkSet {
+        &self.artwork
+    }
+
+    pub fn is_audio(&self) -> bool {
+        self.episode_location.kind == MediaKind::Track
+    }
+
+    pub fn audio_artist(&self) -> Option<&str> {
+        self.audio_artist.as_deref()
     }
 
     pub(crate) fn episode_location(&self) -> &EpisodeLocation {
@@ -425,6 +462,14 @@ impl MediaProfile {
         });
         let cues = merge_cues(playback.markers, enrichment, duration);
         let episode_location = EpisodeLocation::from(&item);
+        let episode = (item.kind == MediaKind::Episode).then(|| SeriesEpisode {
+            series: item.series_title.clone(),
+            season: item.season,
+            number: item.episode,
+        });
+        let audio_artist = (item.kind == MediaKind::Track)
+            .then_some(item.series_title)
+            .flatten();
 
         Ok(PlaybackSession {
             source: PlaybackSource {
@@ -448,6 +493,9 @@ impl MediaProfile {
             session: Arc::downgrade(&session),
             key,
             episode_location,
+            episode,
+            artwork: item.artwork,
+            audio_artist,
             update: PlaybackUpdate {
                 item: id,
                 state: PlaybackState::Started,

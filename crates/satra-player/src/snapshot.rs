@@ -106,6 +106,7 @@ pub struct PlayerSnapshot {
     pub phase: PlaybackPhase,
     pub playlist_entry_id: Option<i64>,
     pub title: Option<String>,
+    pub tags: Arc<MediaTags>,
     pub path: Option<String>,
     pub position: Duration,
     pub duration: Option<Duration>,
@@ -114,6 +115,7 @@ pub struct PlayerSnapshot {
     pub buffering: bool,
     pub buffering_percent: Option<u8>,
     pub seeking: bool,
+    pub seekable: bool,
     pub end_reached: bool,
     pub volume: f64,
     pub muted: bool,
@@ -131,6 +133,13 @@ pub struct PlayerSnapshot {
     pub statistics: PlaybackStatistics,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MediaTags {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+}
+
 impl PlayerSnapshot {
     pub(crate) fn new(session: SessionId) -> Self {
         Self {
@@ -140,6 +149,7 @@ impl PlayerSnapshot {
             phase: PlaybackPhase::Idle,
             playlist_entry_id: None,
             title: None,
+            tags: Arc::default(),
             path: None,
             position: Duration::ZERO,
             duration: None,
@@ -148,6 +158,7 @@ impl PlayerSnapshot {
             buffering: false,
             buffering_percent: None,
             seeking: false,
+            seekable: false,
             end_reached: false,
             volume: 100.0,
             muted: false,
@@ -228,10 +239,12 @@ pub(crate) enum ObservedProperty {
     MistimedFrameCount,
     VideoBitrate,
     AudioBitrate,
+    Metadata,
+    Seekable,
 }
 
 impl ObservedProperty {
-    pub(crate) const ALL: [Self; 30] = [
+    pub(crate) const ALL: [Self; 32] = [
         Self::Pause,
         Self::TimePos,
         Self::Duration,
@@ -262,6 +275,8 @@ impl ObservedProperty {
         Self::MistimedFrameCount,
         Self::VideoBitrate,
         Self::AudioBitrate,
+        Self::Metadata,
+        Self::Seekable,
     ];
 
     pub(crate) const USERDATA_BASE: u64 = 1 << 62;
@@ -298,6 +313,8 @@ impl ObservedProperty {
             Self::MistimedFrameCount => "mistimed-frame-count",
             Self::VideoBitrate => "video-bitrate",
             Self::AudioBitrate => "audio-bitrate",
+            Self::Metadata => "metadata",
+            Self::Seekable => "seekable",
         }
     }
 
@@ -487,6 +504,28 @@ pub(crate) fn fold_property(
         ObservedProperty::MediaTitle => {
             snapshot.title = optional_text(value);
             SnapshotChanges::TITLE
+        }
+        ObservedProperty::Metadata => {
+            let mut tags = MediaTags::default();
+
+            if let NodeValue::Map(entries) = value {
+                for (key, value) in entries {
+                    if key.eq_ignore_ascii_case("title") {
+                        tags.title = optional_text(value);
+                    } else if key.eq_ignore_ascii_case("artist") {
+                        tags.artist = optional_text(value);
+                    } else if key.eq_ignore_ascii_case("album") {
+                        tags.album = optional_text(value);
+                    }
+                }
+            }
+
+            snapshot.tags = Arc::new(tags);
+            SnapshotChanges::TITLE
+        }
+        ObservedProperty::Seekable => {
+            snapshot.seekable = value.as_bool().unwrap_or(false);
+            SnapshotChanges::SEEKING
         }
         ObservedProperty::Path => {
             snapshot.path = optional_text(value);

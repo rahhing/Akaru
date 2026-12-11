@@ -8178,6 +8178,7 @@ dependencies = [
  "tungstenite",
  "url",
  "uuid",
+ "zbus 6.6.0",
  "zeroize",
 ]
 

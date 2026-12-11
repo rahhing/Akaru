@@ -50,6 +50,11 @@ pub struct ArtworkStore {
 }
 
 impl ArtworkStore {
+    #[cfg(target_os = "linux")]
+    pub fn cache(&self) -> Arc<ArtworkCache> {
+        self.cache.clone()
+    }
+
     pub fn install(runtime: Handle, app: Arc<App>) -> Result<Rc<Self>, FetchError> {
         let client = ScopedClient::new(ClientProfile::default())?;
         let directory = crate::loader::cache_directory().join("artwork");

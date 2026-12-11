@@ -65,6 +65,13 @@ pub(crate) fn map_item(client: &MediaBrowserClient, row: &Value) -> Option<Item>
     let id = ServerItemId::new(scalar(&row["Id"])?);
     let kind = kind(&row["Type"]);
     let user = &row["UserData"];
+    let series_title = match kind {
+        MediaKind::Track => rows(&row["Artists"])
+            .iter()
+            .find_map(scalar)
+            .or_else(|| scalar(&row["AlbumArtist"])),
+        _ => scalar(&row["SeriesName"]),
+    };
 
     Some(Item {
         key: TitleKey::Server {
@@ -80,7 +87,7 @@ pub(crate) fn map_item(client: &MediaBrowserClient, row: &Value) -> Option<Item>
         library: scalar(&row["CollectionFolderId"]).map(LibraryId::new),
         parent: scalar(&row["ParentId"]).map(ServerItemId::new),
         series: scalar(&row["SeriesId"]).map(ServerItemId::new),
-        series_title: scalar(&row["SeriesName"]),
+        series_title,
         year: number(&row["ProductionYear"]).and_then(|value| value.try_into().ok()),
         season: number(
             &row[if kind == MediaKind::Season {

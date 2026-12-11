@@ -757,6 +757,13 @@ UI ─────────────────────────�
   and swaps it into an `ArcSwap` cell with a change bitset. Position is never pushed per tick;
   the UI reads it on repaint. Discrete events go through an ordered listener. Statistics come from
   one snapshot call, not 34 property reads every 500 ms.
+- **Linux media controls** expose the loaded movie, episode, or audio track through MPRIS2.
+  Episode metadata includes the series and available season and episode numbers. Audio uses mpv
+  tags and available server metadata. Artwork is a local file from the artwork cache or
+  the saved resume frame. Clients poll position in microseconds, receive `Seeked` after a jump,
+  and receive `PropertiesChanged` when playback, metadata, or capabilities change. Commands run on
+  the Slint event loop. Next and Previous follow the play queue, playback history, and adjacent
+  episodes. Stop exits the player and releases the bus name.
 - **Only asynchronous property access** on the event path, so event delivery can never stall
   behind the main thread (a risk in Satra 2's Apple and Windows cores).
 - **The session state machine** moves here from `video_player_screen.dart` and its 16 parts:

@@ -38,6 +38,9 @@ use crate::{
     playback::{self, Prepared, Remote, Timeline},
 };
 
+#[cfg(target_os = "linux")]
+mod mpris;
+
 const HIDE_AFTER: Duration = Duration::from_secs(1);
 const REVEAL_DISTANCE: f32 = 15.0;
 const FLASH_FOR: Duration = Duration::from_millis(400);
@@ -466,6 +469,8 @@ pub struct PlayerController {
     hide_timer: Timer,
     flash_timer: Timer,
     tick_timer: Timer,
+    #[cfg(target_os = "linux")]
+    now_playing: RefCell<mpris::NowPlaying>,
 }
 
 #[derive(Default)]
@@ -625,6 +630,8 @@ impl PlayerController {
             hide_timer: Timer::default(),
             flash_timer: Timer::default(),
             tick_timer: Timer::default(),
+            #[cfg(target_os = "linux")]
+            now_playing: RefCell::default(),
         });
         let data = ui.global::<VideoData>();
 
@@ -680,9 +687,16 @@ impl PlayerController {
     }
 
     fn load_part(&self, index: usize) {
+        self.load_part_at(index, None);
+    }
+
+    fn load_part_at(&self, index: usize, position: Option<Duration>) {
         let playback = self.playback.borrow();
         let mut media = playback.parts[index].source.clone();
 
+        if let Some(position) = position {
+            media = media.starting_at(position);
+        }
         if self.host.is_some() {
             media
                 .file_options
@@ -718,6 +732,12 @@ impl PlayerController {
                 .started
                 .get_or_insert_with(Instant::now);
         }
+
+        #[cfg(target_os = "linux")]
+        self.now_playing.borrow_mut().loading(
+            self.session.snapshot().playlist_entry_id,
+            position.is_some(),
+        );
 
         drop(self.session.load(media));
     }
@@ -804,15 +824,19 @@ impl PlayerController {
     }
 
     fn resolve_next(&self, manual: bool) {
-        let session = self
-            .playback
-            .borrow()
+        let playback = self.playback.borrow();
+        let session = playback
             .remote
             .as_ref()
             .map(|remote| remote.session().clone());
-        let Some(session) = session else {
+        let series = playback.series.clone();
+
+        drop(playback);
+
+        if session.is_none() && (!manual || !self.ctx.app.has_queued_items()) {
             return;
-        };
+        }
+
         let mut binge = self.binge.borrow_mut();
 
         binge.play_when_ready |= manual;
@@ -820,26 +844,29 @@ impl PlayerController {
             return;
         }
 
-        let app = self.ctx.app.clone();
+        let app = Arc::downgrade(&self.ctx.app);
         let weak = self.me.clone();
-        let series = self.playback.borrow().series.clone();
 
         binge.queried = true;
         binge.task = Some(self.ctx.spawn(
             async move {
-                let Some(next) = app
-                    .resolve_up_next(&session)
-                    .await
-                    .map_err(satra_app::PlayLinkError::from)?
-                else {
+                let Some(app) = app.upgrade() else {
                     return Ok(None);
                 };
-                let prepared = playback::remote(
-                    next.playback.clone(),
-                    Some(series),
-                    Some(next.item.title.clone()),
-                )
-                .await?;
+                let next = match &session {
+                    Some(session) => app.resolve_up_next(session).await,
+                    None => app.resolve_queued_next().await,
+                }
+                .map_err(satra_app::PlayLinkError::from)?;
+
+                let Some(next) = next else {
+                    return Ok(None);
+                };
+
+                let series = session
+                    .is_some_and(|session| session.shares_series(&next.playback))
+                    .then_some(series);
+                let prepared = playback::remote(next.playback.clone(), series, None).await?;
 
                 Ok::<_, playback::PlayError>(Some((next, prepared)))
             },
@@ -890,6 +917,13 @@ impl PlayerController {
             }
         }
 
+        #[cfg(target_os = "linux")]
+        self.remember_previous();
+
+        self.replace_playback(prepared);
+    }
+
+    fn replace_playback(&self, prepared: Prepared) {
         if let Some(timeline) = self.timeline.borrow_mut().as_mut() {
             timeline.finish(false);
         }
@@ -909,7 +943,12 @@ impl PlayerController {
 
         self.timeline.replace(timeline);
         self.playback.replace(prepared);
-        self.binge.replace(Binge::default());
+        if let Some(task) = self.binge.replace(Binge::default()).task {
+            task.abort();
+        }
+        #[cfg(target_os = "linux")]
+        self.now_playing.borrow_mut().change_track();
+
         self.load_part(part);
         self.rebuild(self.menu_open());
     }
@@ -1616,6 +1655,10 @@ impl PlayerController {
                 .seeks
                 .compare_exchange(2, 0, Ordering::Relaxed, Ordering::Relaxed)
                 .is_ok();
+
+            #[cfg(target_os = "linux")]
+            self.sync_now_playing(&playback, &snapshot, seeked);
+
             let mut timeline = self.timeline.borrow_mut();
 
             if let Some(timeline) = timeline.as_mut() {
@@ -1635,6 +1678,17 @@ impl PlayerController {
             {
                 timeline.finish(false);
             }
+        }
+
+        #[cfg(target_os = "linux")]
+        if matches!(
+            snapshot.phase,
+            PlaybackPhase::Idle
+                | PlaybackPhase::Failed
+                | PlaybackPhase::Condemned
+                | PlaybackPhase::Closed
+        ) {
+            self.now_playing.borrow_mut().unpublish();
         }
 
         drop(playback);
@@ -1726,6 +1780,9 @@ impl Controller for PlayerController {
 
     fn leave(&self) {
         self.left.set(true);
+
+        #[cfg(target_os = "linux")]
+        self.now_playing.borrow_mut().change_track();
 
         if let Some(task) = self.binge.borrow_mut().task.take() {
             task.abort();
