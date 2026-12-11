@@ -389,3 +389,44 @@ async fn plex_checks_an_agreed_season_for_all_editions_in_one_query() {
 
     replay.finish();
 }
+
+#[tokio::test]
+async fn download_resolve_returns_direct_parts_and_auth_headers_for_plex() {
+    let recording = r#"[
+      {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server","version":"1.43.0"}}},
+      {"method":"GET","path":"/library/metadata/42","query":{"includeStreams":"1","includeMarkers":"1"},"response":{"MediaContainer":{"Metadata":[{"ratingKey":"42","type":"movie","title":"Fixture Movie","Media":[{"id":11,"Part":[{"key":"/library/parts/55/file.mkv","id":55,"duration":25000},{"key":"/library/parts/56/file.mkv","id":56,"duration":35000}]}]}]}}}
+    ]"#;
+    let replay = Replay::start(recording);
+    let client = plex(&replay).await;
+    let resolver = client.download_resolve().expect("plex download_resolve");
+    let parts = resolver
+        .resolve(&ServerItemId::new("42"), None)
+        .await
+        .unwrap();
+
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0].stream.path(), "/library/parts/55/file.mkv");
+    assert_eq!(parts[1].stream.path(), "/library/parts/56/file.mkv");
+    assert!(
+        parts[0]
+            .stream
+            .query_pairs()
+            .any(|(key, value)| key == "download" && value == "1")
+    );
+    assert!(
+        parts[0]
+            .stream
+            .query_pairs()
+            .all(|(key, _)| !key.eq_ignore_ascii_case("x-plex-token"))
+    );
+
+    let headers = client.stream_headers(&parts[0].stream).unwrap();
+
+    assert!(
+        headers
+            .iter()
+            .any(|(name, value)| name == "X-Plex-Token" && value == "test-token")
+    );
+
+    replay.finish();
+}

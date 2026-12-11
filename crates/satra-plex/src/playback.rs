@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use satra_servers::{
-    MediaPart, MediaVersion, PlayMethod, Playback, PlaybackInit, PlaybackMarker, PlaybackRequest,
-    ServerError, ServerResult, number, scalar,
+    DownloadResolve, MediaPart, MediaVersion, PlayMethod, Playback, PlaybackInit, PlaybackMarker,
+    PlaybackRequest, ServerError, ServerResult, number, scalar,
 };
 use satra_types::VersionId;
 use serde_json::Value;
@@ -87,6 +87,54 @@ impl PlaybackInit for PlexClient {
         }
 
         Ok(playback)
+    }
+}
+
+#[async_trait]
+impl DownloadResolve for PlexClient {
+    async fn resolve(
+        &self,
+        item: &satra_types::ServerItemId,
+        version_id: Option<&VersionId>,
+    ) -> ServerResult<Vec<MediaPart>> {
+        let metadata = self
+            .metadata(item, true)
+            .await?
+            .ok_or(ServerError::NoPlayableStream)?;
+        let media = rows(&metadata["Media"]);
+        let versions = media
+            .iter()
+            .enumerate()
+            .map(|(index, source)| version(self, index, source))
+            .collect::<Vec<_>>();
+        let selected = match version_id {
+            Some(id) => versions
+                .iter()
+                .position(|entry| &entry.id == id)
+                .ok_or(ServerError::MissingVersion)?,
+            None => versions
+                .iter()
+                .position(|entry| !entry.parts.is_empty())
+                .ok_or(ServerError::NoPlayableStream)?,
+        };
+
+        let mut parts = versions
+            .into_iter()
+            .nth(selected)
+            .ok_or(ServerError::NoPlayableStream)?
+            .parts;
+
+        for part in &mut parts {
+            if !part.stream.query_pairs().any(|(key, _)| key == "download") {
+                part.stream.query_pairs_mut().append_pair("download", "1");
+            }
+        }
+
+        if parts.is_empty() {
+            return Err(ServerError::NoPlayableStream);
+        }
+
+        Ok(parts)
     }
 }
 

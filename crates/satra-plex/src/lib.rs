@@ -13,10 +13,10 @@ pub use auth::{
     PlexAuth, PlexEndpoint, PlexPin, PlexPinStatus, PlexResource, connection_candidates,
 };
 use satra_servers::{
-    Browse, ClientIdentity, Endpoint, ExternalIds, FetchResponse, Health, Hubs, IdentityProtocol,
-    LibraryEvents, PlaybackInit, PlaybackReport, Search, ServerConnection, ServerError, ServerHttp,
-    ServerIdentity, ServerProfile, ServerResult, Source, Token, VerifiedEndpoint, WatchState,
-    scalar,
+    Browse, ClientIdentity, DownloadResolve, Endpoint, ExternalIds, FetchResponse, Health, Hubs,
+    IdentityProtocol, LibraryEvents, PlaybackInit, PlaybackReport, Search, ServerConnection,
+    ServerError, ServerHttp, ServerIdentity, ServerProfile, ServerResult, Source, Token,
+    VerifiedEndpoint, WatchState, scalar,
 };
 use satra_types::{ServerBackend, ServerId};
 use serde_json::Value;
@@ -135,6 +135,9 @@ impl Source for PlexClient {
         Some(self)
     }
     fn playback_report(&self) -> Option<&dyn PlaybackReport> {
+        Some(self)
+    }
+    fn download_resolve(&self) -> Option<&dyn DownloadResolve> {
         Some(self)
     }
     fn external_ids(&self) -> Option<&dyn ExternalIds> {

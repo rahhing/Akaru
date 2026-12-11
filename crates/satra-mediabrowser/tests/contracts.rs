@@ -456,3 +456,53 @@ async fn jellyfin_searches_title_aliases_and_checks_agreed_seasons_in_a_batch() 
 
     replay.finish();
 }
+
+#[tokio::test]
+async fn download_resolve_returns_static_original_stream_with_auth_headers_for_mediabrowser() {
+    let recording = r#"[
+      {"method":"GET","path":"/System/Info/Public","headers":{"x-emby-token":null},"response":{"Id":"jellyfin-server","Version":"10.10.0","ProductName":"Jellyfin Server"}},
+      {"method":"POST","path":"/Items/movie/PlaybackInfo","query":{"MediaSourceId":"version-hd"},"response":{"PlaySessionId":"playback-session","MediaSources":[{"Id":"version-hd","Container":"mkv","RunTimeTicks":600000000,"SupportsDirectPlay":false,"TranscodingUrl":"/Videos/movie/master.m3u8"}]}}
+    ]"#;
+    let replay = Replay::start(recording);
+    let client = media_browser(&replay, Dialect::Jellyfin).await;
+    let resolver =
+        satra_servers::Source::download_resolve(&client).expect("mediabrowser download_resolve");
+    let parts = resolver
+        .resolve(
+            &ServerItemId::new("movie"),
+            Some(&VersionId::new("version-hd")),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].stream.path(), "/Videos/movie/stream");
+    assert!(
+        parts[0]
+            .stream
+            .query_pairs()
+            .any(|(key, value)| key == "Static" && value == "true")
+    );
+    assert!(
+        parts[0]
+            .stream
+            .query_pairs()
+            .any(|(key, value)| key == "MediaSourceId" && value == "version-hd")
+    );
+    assert!(
+        parts[0]
+            .stream
+            .query_pairs()
+            .any(|(key, value)| key == "Container" && value == "mkv")
+    );
+
+    let headers = client.stream_headers(&parts[0].stream).unwrap();
+
+    assert!(
+        headers
+            .iter()
+            .any(|(name, value)| name == "X-Emby-Token" && value == "test-token")
+    );
+
+    replay.finish();
+}

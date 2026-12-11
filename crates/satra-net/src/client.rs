@@ -7,7 +7,7 @@ use reqwest::{
     header::{HeaderName, HeaderValue},
     redirect::{Attempt, Policy},
 };
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use url::{Host, Url};
 
 use crate::{
@@ -77,6 +77,38 @@ impl FetchRequest {
             method: "GET".to_owned(),
             ..Self::default()
         }
+    }
+}
+
+#[derive(Debug)]
+pub struct FetchStreamResponse {
+    pub status: u16,
+    pub status_text: String,
+    pub url: String,
+    pub redirected: bool,
+    pub headers: Vec<(String, String)>,
+    pub content_length: Option<u64>,
+    response: reqwest::Response,
+    _permit: OwnedSemaphorePermit,
+}
+
+impl FetchStreamResponse {
+    pub fn is_success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, FetchError> {
+        self.response
+            .chunk()
+            .await
+            .map_err(|source| classify(&self.url, source))
     }
 }
 
@@ -205,6 +237,31 @@ impl ScopedClient {
     }
 
     pub async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, FetchError> {
+        let mut streamed = self.fetch_stream(request).await?;
+        let limit = self.profile.max_body_bytes;
+        let mut body = BytesMut::new();
+
+        while let Some(chunk) = streamed.chunk().await? {
+            if body.len() + chunk.len() > limit {
+                return Err(FetchError::BodyTooLarge { limit });
+            }
+            body.extend_from_slice(&chunk);
+        }
+
+        Ok(FetchResponse {
+            status: streamed.status,
+            status_text: streamed.status_text,
+            redirected: streamed.redirected,
+            url: streamed.url,
+            headers: streamed.headers,
+            body: body.freeze(),
+        })
+    }
+
+    pub async fn fetch_stream(
+        &self,
+        request: FetchRequest,
+    ) -> Result<FetchStreamResponse, FetchError> {
         let url = Url::parse(&request.url).map_err(|source| FetchError::InvalidUrl {
             url: request.url.clone(),
             source,
@@ -251,18 +308,18 @@ impl ScopedClient {
             builder = builder.body(body);
         }
 
-        let _permit = self
-            .permits
-            .acquire()
+        let permit = Arc::clone(&self.permits)
+            .acquire_owned()
             .await
             .map_err(|_| FetchError::Closed)?;
-        let mut response = builder
+        let response = builder
             .send()
             .await
             .map_err(|source| classify(&request.url, source))?;
 
         let status = response.status();
         let final_url = response.url().to_string();
+        let content_length = response.content_length();
         let headers = response
             .headers()
             .iter()
@@ -274,27 +331,15 @@ impl ScopedClient {
             })
             .collect();
 
-        let limit = self.profile.max_body_bytes;
-        let mut body = BytesMut::new();
-
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|source| classify(&request.url, source))?
-        {
-            if body.len() + chunk.len() > limit {
-                return Err(FetchError::BodyTooLarge { limit });
-            }
-            body.extend_from_slice(&chunk);
-        }
-
-        Ok(FetchResponse {
+        Ok(FetchStreamResponse {
             status: status.as_u16(),
             status_text: reason_phrase(status),
             redirected: final_url != url.as_str(),
             url: final_url,
             headers,
-            body: body.freeze(),
+            content_length,
+            response,
+            _permit: permit,
         })
     }
 }

@@ -19,10 +19,10 @@ pub use discovery::{
     probe,
 };
 use satra_servers::{
-    Browse, ClientIdentity, Endpoint, ExternalIds, FetchResponse, Health, Hubs, IdentityProtocol,
-    LibraryEvents, PlaybackInit, PlaybackReport, Search, ServerConnection, ServerError,
-    ServerFeature, ServerHttp, ServerIdentity, ServerProfile, ServerResult, Source, Token,
-    WatchState, scalar,
+    Browse, ClientIdentity, DownloadResolve, Endpoint, ExternalIds, FetchResponse, Health, Hubs,
+    IdentityProtocol, LibraryEvents, PlaybackInit, PlaybackReport, Search, ServerConnection,
+    ServerError, ServerFeature, ServerHttp, ServerIdentity, ServerProfile, ServerResult, Source,
+    Token, WatchState, scalar,
 };
 use satra_types::ServerId;
 use serde_json::Value;
@@ -163,6 +163,9 @@ impl Source for MediaBrowserClient {
         Some(self)
     }
     fn playback_report(&self) -> Option<&dyn PlaybackReport> {
+        Some(self)
+    }
+    fn download_resolve(&self) -> Option<&dyn DownloadResolve> {
         Some(self)
     }
     fn external_ids(&self) -> Option<&dyn ExternalIds> {

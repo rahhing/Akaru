@@ -3,8 +3,8 @@ mod guard;
 mod tls;
 
 pub use client::{
-    ClientProfile, FetchError, FetchRequest, FetchResponse, RedirectMode, ScopedClient,
-    satra_user_agent,
+    ClientProfile, FetchError, FetchRequest, FetchResponse, FetchStreamResponse, RedirectMode,
+    ScopedClient, satra_user_agent,
 };
 pub use guard::{AddressPolicy, is_public_address};
 

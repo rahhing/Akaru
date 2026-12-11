@@ -2,10 +2,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use satra_servers::{
-    MediaPart, MediaRequest, MediaVersion, PlayMethod, Playback, PlaybackInit, PlaybackMarker,
-    PlaybackRequest, ServerError, ServerFeature, ServerResult, number, scalar, segment,
+    DownloadResolve, MediaPart, MediaRequest, MediaVersion, PlayMethod, Playback, PlaybackInit,
+    PlaybackMarker, PlaybackRequest, ServerError, ServerFeature, ServerResult, number, scalar,
+    segment,
 };
-use satra_types::VersionId;
+use satra_types::{ServerItemId, VersionId};
 use serde_json::Value;
 use url::Url;
 
@@ -116,6 +117,65 @@ impl PlaybackInit for MediaBrowserClient {
         }
 
         Ok(playback)
+    }
+}
+
+#[async_trait]
+impl DownloadResolve for MediaBrowserClient {
+    async fn resolve(
+        &self,
+        item: &ServerItemId,
+        version: Option<&VersionId>,
+    ) -> ServerResult<Vec<MediaPart>> {
+        let mut request = PlaybackRequest::new(item.clone());
+
+        request.version = version.cloned();
+
+        let body = self
+            .connection
+            .json(
+                self.playback_info_request(&request),
+                "MediaBrowser PlaybackInfo",
+            )
+            .await?;
+        let sources = body["MediaSources"]
+            .as_array()
+            .ok_or(ServerError::InvalidPayload {
+                resource: "MediaBrowser PlaybackInfo",
+            })?;
+
+        if sources.is_empty() {
+            return Err(ServerError::NoPlayableStream);
+        }
+
+        let selected = match version {
+            Some(id) => sources
+                .iter()
+                .position(|source| source["Id"].as_str() == Some(id.as_str()))
+                .ok_or(ServerError::MissingVersion)?,
+            None => 0,
+        };
+        let source = &sources[selected];
+        let id = scalar(&source["Id"])
+            .map(VersionId::new)
+            .ok_or(ServerError::InvalidPayload {
+                resource: "MediaBrowser media source",
+            })?;
+        let duration = number(&source["RunTimeTicks"]).map(ticks_duration);
+        let mut stream = MediaRequest::get(format!("/Videos/{}/stream", segment(item.as_str())))
+            .param("Static", true)
+            .param("DeviceId", self.client.installation_id())
+            .param("MediaSourceId", &id);
+
+        if let Some(container) = scalar(&source["Container"]) {
+            stream = stream.param("Container", container);
+        }
+
+        Ok(vec![MediaPart {
+            stream: stream.url(&self.endpoint())?,
+            duration,
+            offset: Duration::ZERO,
+        }])
     }
 }
 
