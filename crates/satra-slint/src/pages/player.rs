@@ -14,11 +14,12 @@ use satra_app::{BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, a
 use satra_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
 use satra_player::{
     ContentKey, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
-    PlayerSnapshot, SeekMode, SeekTarget, SessionConfig, StartupProfile, ThumbnailRequest,
-    Thumbnailer, TrackTarget,
+    PlayerSnapshot, SeekMode, SeekTarget, SessionConfig, ShaderPreset, StartupProfile,
+    ThumbnailRequest, Thumbnailer, TrackTarget,
     display::DynamicRange,
     keymap::{PlayerAction, PlayerKeymap},
     markers::{self, SeekSegment as CoreSegment},
+    shaders::{BuiltinShaderPreset, OFF, SHADER_PRESETS},
     thumbnail::ThumbnailerOptions,
     tracks::{Track, TrackKind},
 };
@@ -45,6 +46,7 @@ const HIDE_AFTER: Duration = Duration::from_secs(1);
 const REVEAL_DISTANCE: f32 = 15.0;
 const FLASH_FOR: Duration = Duration::from_millis(400);
 const TICK: Duration = Duration::from_millis(250);
+const SHADERS_ROW: i32 = 5;
 const WARM_UP: Duration = Duration::from_millis(500);
 const PREVIEW_SIZE: (u32, u32) = (200, 112);
 const STILL_SIZE: (u32, u32) = (1920, 1080);
@@ -444,6 +446,24 @@ struct Chrome {
     still_requested: bool,
 }
 
+struct PlaybackShaders {
+    preset: &'static BuiltinShaderPreset,
+    last_enabled: &'static BuiltinShaderPreset,
+    chain: Option<ShaderPreset>,
+    applied: bool,
+}
+
+impl Default for PlaybackShaders {
+    fn default() -> Self {
+        Self {
+            preset: &OFF,
+            last_enabled: &SHADER_PRESETS[1],
+            chain: None,
+            applied: false,
+        }
+    }
+}
+
 pub struct PlayerController {
     ctx: Rc<Context>,
     me: Weak<Self>,
@@ -465,6 +485,7 @@ pub struct PlayerController {
     keymap: PlayerKeymap,
     chrome: RefCell<Chrome>,
     menu: Cell<VideoMenuKind>,
+    shaders: RefCell<PlaybackShaders>,
     menu_targets: RefCell<Vec<TrackTarget>>,
     hide_timer: Timer,
     flash_timer: Timer,
@@ -626,6 +647,7 @@ impl PlayerController {
                 ..Chrome::default()
             }),
             menu: Cell::new(VideoMenuKind::None),
+            shaders: RefCell::new(PlaybackShaders::default()),
             menu_targets: RefCell::new(Vec::new()),
             hide_timer: Timer::default(),
             flash_timer: Timer::default(),
@@ -654,6 +676,7 @@ impl PlayerController {
         data.set_progress(0.0);
         data.set_buffered(0.0);
         data.set_time_text("00:00 / 00:00".into());
+        controller.restore_shader();
         controller.connect(ui);
         controller.rebuild(false);
 
@@ -739,6 +762,7 @@ impl PlayerController {
             position.is_some(),
         );
 
+        self.apply_shader(false);
         drop(self.session.load(media));
     }
 
@@ -943,6 +967,10 @@ impl PlayerController {
 
         self.timeline.replace(timeline);
         self.playback.replace(prepared);
+        self.restore_shader();
+        if self.menu_open() {
+            self.close_menu();
+        }
         if let Some(task) = self.binge.replace(Binge::default()).task {
             task.abort();
         }
@@ -1085,7 +1113,7 @@ impl PlayerController {
             ("Auto-play next", preferences.auto_play_next),
             ("Force OpenGL after restart", preferences.force_opengl),
         ];
-        let rows = values
+        let mut rows = values
             .into_iter()
             .enumerate()
             .map(|(index, (label, selected))| MenuRow {
@@ -1097,7 +1125,122 @@ impl PlayerController {
             })
             .collect::<Vec<_>>();
 
+        rows.push(MenuRow {
+            key: SHADERS_ROW,
+            label: "Shaders".into(),
+            detail: self.shaders.borrow().preset.name.into(),
+            selected: false,
+            heading: false,
+        });
+
         data.set_menu_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+    }
+
+    fn restore_shader(&self) {
+        let saved = self
+            .playback
+            .borrow()
+            .shader_preferences()
+            .map(|preferences| preferences.get());
+
+        let preset = match saved.transpose() {
+            Ok(id) => id
+                .flatten()
+                .as_deref()
+                .and_then(BuiltinShaderPreset::from_id)
+                .unwrap_or(&OFF),
+            Err(error) => {
+                self.ctx.toast(&error.to_string());
+                &OFF
+            }
+        };
+        let mut shaders = PlaybackShaders::default();
+
+        match preset.materialize() {
+            Ok(chain) => {
+                shaders.preset = preset;
+                shaders.chain = chain;
+
+                if !preset.is_off() {
+                    shaders.last_enabled = preset;
+                }
+            }
+            Err(error) => self.ctx.toast(&error.to_string()),
+        }
+
+        self.shaders.replace(shaders);
+    }
+
+    fn pick_shader(&self, preset: &'static BuiltinShaderPreset, remember: bool) {
+        let chain = match preset.materialize() {
+            Ok(chain) => chain,
+            Err(error) => {
+                self.ctx.toast(&error.to_string());
+                return;
+            }
+        };
+        let playback = self.playback.borrow();
+        let snapshot = self.session.snapshot();
+
+        let sdr = Self::is_sdr_frame(&snapshot, &playback.parts[self.part.get()].source.uri);
+
+        if remember
+            && let Some(preferences) = playback.shader_preferences()
+            && let Err(error) = preferences.set((!preset.is_off()).then_some(preset.id))
+        {
+            self.ctx.toast(&error.to_string());
+            return;
+        }
+
+        let mut shaders = self.shaders.borrow_mut();
+
+        shaders.preset = preset;
+        shaders.chain = chain;
+
+        if !preset.is_off() {
+            shaders.last_enabled = preset;
+        } else if remember {
+            shaders.last_enabled = &SHADER_PRESETS[1];
+        }
+
+        drop(shaders);
+        self.apply_shader(sdr);
+    }
+
+    fn is_sdr_frame(snapshot: &PlayerSnapshot, uri: &str) -> bool {
+        snapshot.phase == PlaybackPhase::Ready
+            && snapshot.path.as_deref() == Some(uri)
+            && snapshot.video.as_ref().is_some_and(|video| {
+                !video.dynamic_range.is_hdr()
+                    && video.primaries.as_deref() != Some("bt.2020")
+                    && !video
+                        .colormatrix
+                        .as_deref()
+                        .is_some_and(|matrix| matrix.starts_with("bt.2020"))
+            })
+    }
+
+    fn apply_shader(&self, sdr: bool) {
+        let mut shaders = self.shaders.borrow_mut();
+
+        let enabled = shaders.chain.is_some() && (!shaders.preset.skip_on_hdr || sdr);
+        let chain = enabled.then(|| shaders.chain.clone()).flatten();
+
+        shaders.applied = enabled;
+        self.send(PlayerCommand::ApplyShaderPreset(chain));
+    }
+
+    fn toggle_shader(&self) {
+        let shaders = self.shaders.borrow();
+        let preset = if shaders.preset.is_off() {
+            shaders.last_enabled
+        } else {
+            &OFF
+        };
+
+        drop(shaders);
+        self.pick_shader(preset, !preset.is_off());
+        self.show_controls();
     }
 
     fn toggle_preference(&self, index: i32) {
@@ -1180,10 +1323,10 @@ impl PlayerController {
             rows.push(Row::new(
                 self.menu_row,
                 Flow::Vertical,
-                focus::indexed(if self.menu.get() == VideoMenuKind::Settings {
-                    5
-                } else {
-                    self.menu_targets.borrow().len()
+                focus::indexed(match self.menu.get() {
+                    VideoMenuKind::Settings => SHADERS_ROW as usize + 1,
+                    VideoMenuKind::Shaders => SHADER_PRESETS.len(),
+                    _ => self.menu_targets.borrow().len(),
                 }),
             ));
         }
@@ -1217,6 +1360,7 @@ impl PlayerController {
             PlayerAction::Escape if ui.window().is_fullscreen() => self.set_fullscreen(&ui, false),
             PlayerAction::Escape => self.ctx.back(),
             PlayerAction::CycleSubtitle | PlayerAction::CycleAudio => self.show_controls(),
+            PlayerAction::ToggleShader => self.toggle_shader(),
             PlayerAction::NextEpisode if self.playback.borrow().remote.is_some() => {
                 self.play_next();
             }
@@ -1459,12 +1603,17 @@ impl PlayerController {
             return;
         }
 
-        let track_kind = if kind == VideoMenuKind::Subtitles {
-            TrackKind::Subtitle
+        let (rows, targets) = if kind == VideoMenuKind::Shaders {
+            self.shader_menu_rows()
         } else {
-            TrackKind::Audio
+            let track_kind = if kind == VideoMenuKind::Subtitles {
+                TrackKind::Subtitle
+            } else {
+                TrackKind::Audio
+            };
+
+            menu_rows(&self.session.snapshot(), track_kind)
         };
-        let (rows, targets) = menu_rows(&self.session.snapshot(), track_kind);
         let selected = rows.iter().position(|row| row.selected).unwrap_or_default();
 
         *self.menu_targets.borrow_mut() = targets;
@@ -1483,6 +1632,27 @@ impl PlayerController {
         self.show_controls();
     }
 
+    fn shader_menu_rows(&self) -> (Vec<MenuRow>, Vec<TrackTarget>) {
+        let active = self.shaders.borrow().preset.id;
+        let rows = SHADER_PRESETS
+            .iter()
+            .enumerate()
+            .map(|(index, preset)| MenuRow {
+                key: i32::try_from(index).unwrap_or_default(),
+                label: preset.name.into(),
+                detail: if preset.skip_on_hdr {
+                    "SDR only".into()
+                } else {
+                    SharedString::new()
+                },
+                selected: active == preset.id,
+                heading: false,
+            })
+            .collect();
+
+        (rows, Vec::new())
+    }
+
     fn close_menu(&self) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
@@ -1490,7 +1660,7 @@ impl PlayerController {
         let opened = std::mem::take(&mut *self.menu_targets.borrow_mut());
         let control = match self.menu.get() {
             VideoMenuKind::Audio => AUDIO,
-            VideoMenuKind::Settings => SETTINGS,
+            VideoMenuKind::Settings | VideoMenuKind::Shaders => SETTINGS,
             _ => SUBTITLES,
         };
 
@@ -1513,9 +1683,39 @@ impl PlayerController {
     }
 
     fn pick(&self, key: i32) {
-        if self.menu.get() == VideoMenuKind::Settings {
-            self.toggle_preference(key);
-            return;
+        match self.menu.get() {
+            VideoMenuKind::Settings => {
+                if key == SHADERS_ROW {
+                    self.open_menu(VideoMenuKind::Shaders);
+                } else {
+                    self.toggle_preference(key);
+                }
+                return;
+            }
+            VideoMenuKind::Shaders => {
+                if let Some(preset) = usize::try_from(key)
+                    .ok()
+                    .and_then(|index| SHADER_PRESETS.get(index))
+                {
+                    self.pick_shader(preset, true);
+                }
+
+                self.open_menu(VideoMenuKind::Settings);
+                if let Some(ui) = self.ctx.ui.upgrade() {
+                    let mut focus = self.focus.borrow_mut();
+
+                    let content = focus.content();
+
+                    focus.focus_on(Target::item(
+                        content,
+                        self.menu_row,
+                        focus::key(SHADERS_ROW as usize),
+                    ));
+                    focus.sync(&ui);
+                }
+                return;
+            }
+            _ => {}
         }
 
         let kind = if self.menu.get() == VideoMenuKind::Audio {
@@ -1563,6 +1763,20 @@ impl PlayerController {
         };
         let data = ui.global::<VideoData>();
         let snapshot = self.session.snapshot();
+        let playback = self.playback.borrow();
+        let uri = &playback.parts[self.part.get()].source.uri;
+        let shaders = self.shaders.borrow();
+
+        let sdr = Self::is_sdr_frame(&snapshot, uri);
+        let reapply = shaders.preset.skip_on_hdr && shaders.applied != sdr;
+
+        drop(shaders);
+        drop(playback);
+
+        if reapply {
+            self.apply_shader(sdr);
+        }
+
         let duration = snapshot.duration.unwrap_or_default();
         let fraction = |time: Duration| {
             if duration.is_zero() {

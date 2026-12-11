@@ -162,11 +162,21 @@ impl AppScope {
     ) -> Result<Arc<ApplicationState>, StartError> {
         let store = Arc::new(store);
         let profiles = Arc::new(Profiles::new(store.clone(), secrets)?);
-        let active = profiles
-            .list()?
+        let stored_profiles = profiles.list()?;
+        let default_profile = stored_profiles
             .iter()
             .filter(|profile| !profile.pin_required)
-            .max_by_key(|profile| profile.last_used_at)
+            .max_by_key(|profile| profile.last_used_at);
+        let preference_owner = stored_profiles
+            .iter()
+            .find(|profile| !profile.pin_required)
+            .or_else(|| stored_profiles.first());
+
+        if let Some(owner) = preference_owner {
+            records::migrate_player_preferences(&store, &owner.id)?;
+        }
+
+        let active = default_profile
             .map(|profile| {
                 profiles
                     .open_session(tasks.child(), &profile.id, None)
@@ -272,6 +282,7 @@ impl AppScope {
         self.run(async move {
             let _operation = state.operations.lock().await;
             let profiles = Arc::clone(&state.profiles);
+            let store = Arc::clone(&state.store);
             let child = state.tasks.child();
 
             let next = state
@@ -279,6 +290,7 @@ impl AppScope {
                 .spawn_blocking(move || {
                     let session = profiles.open_session(child, &id, pin)?;
 
+                    records::migrate_player_preferences(&store, &id)?;
                     session.refresh(profiles.touch(&id)?);
 
                     Ok::<_, ProfileError>(session)

@@ -369,6 +369,10 @@ pub(crate) struct Media {
 }
 
 impl Media {
+    pub(crate) fn store(&self) -> &Arc<Store> {
+        &self.vault.store
+    }
+
     pub(crate) fn new(
         store: Arc<Store>,
         secrets: Arc<dyn SecretStore>,

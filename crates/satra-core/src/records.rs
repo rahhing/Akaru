@@ -1,5 +1,9 @@
+use std::sync::{Arc, Weak};
+
 use satra_export::Section;
-use satra_store::{ReadTransaction, Record, Store, StoreError, TableSpec, WriteTransaction};
+use satra_store::{
+    ReadTransaction, Record, RecordError, Store, StoreError, TableSpec, WriteTransaction,
+};
 use satra_types::{MediaDuration, ProfileId, ServerBackend, ServerId, ServerItemId, Timestamp};
 use serde::{Deserialize, Serialize};
 
@@ -88,12 +92,182 @@ impl Record for HiddenLibrary {}
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct ScopedPlayerPreference {
+    pub profile_id: Option<ProfileId>,
     pub scope_key: String,
     pub updated_at: Timestamp,
     pub value: PlayerPreferenceValue,
 }
 
-impl Record for ScopedPlayerPreference {}
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct ScopedPlayerPreferenceV1 {
+    scope_key: String,
+    updated_at: Timestamp,
+    value: PlayerPreferenceValue,
+}
+
+impl Record for ScopedPlayerPreference {
+    const VERSION: u16 = 2;
+
+    fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
+        if version != 1 {
+            return Err(RecordError::UnsupportedVersion {
+                found: version,
+                current: Self::VERSION,
+            });
+        }
+
+        let old = RecordError::decode::<ScopedPlayerPreferenceV1>(payload)?;
+
+        Ok(Self {
+            profile_id: None,
+            scope_key: old.scope_key,
+            updated_at: old.updated_at,
+            value: old.value,
+        })
+    }
+}
+
+const LEGACY_PLAYER_PREFERENCES: TableSpec<(&str, &str), ScopedPlayerPreference> =
+    TableSpec::new("player_preferences");
+const SHADER_PRESET_PROPERTY: &str = "shader_preset";
+
+pub(crate) fn migrate_player_preferences(
+    store: &Store,
+    profile: &ProfileId,
+) -> Result<(), StoreError> {
+    let read = store.read()?;
+    let Some(legacy) = read.open_if_exists(&LEGACY_PLAYER_PREFERENCES)? else {
+        return Ok(());
+    };
+
+    if legacy.range(..)?.next().is_none() {
+        return Ok(());
+    }
+
+    drop(legacy);
+    drop(read);
+
+    let tx = store.write()?;
+
+    {
+        let mut legacy = tx.open(&LEGACY_PLAYER_PREFERENCES)?;
+        let mut preferences = tx.open(&PLAYER_PREFERENCES)?;
+        let records = legacy
+            .range(..)?
+            .map(|row| row.map(|(_, record)| record))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        for mut record in records {
+            record.profile_id = Some(profile.clone());
+
+            let property = record.value.property();
+            let scope = record.scope_key.as_str();
+
+            let key = (Some(profile.as_str()), property, scope);
+
+            if preferences.get(key)?.is_none() {
+                preferences.insert(key, &record)?;
+            }
+            legacy.remove((property, scope))?;
+        }
+    }
+
+    tx.commit()
+}
+
+pub struct TitleShaderPreferences {
+    store: Weak<Store>,
+    profile: ProfileId,
+    scopes: Vec<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum TitleShaderPreferenceError {
+    #[error("the player preference store has closed")]
+    StoreClosed,
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+impl TitleShaderPreferences {
+    pub fn new(
+        store: &Arc<Store>,
+        profile: ProfileId,
+        primary: String,
+        aliases: impl IntoIterator<Item = String>,
+    ) -> Self {
+        let scopes = std::iter::once(primary).chain(aliases).collect();
+
+        Self {
+            store: Arc::downgrade(store),
+            profile,
+            scopes,
+        }
+    }
+
+    pub fn get(&self) -> Result<Option<String>, TitleShaderPreferenceError> {
+        let store = self
+            .store
+            .upgrade()
+            .ok_or(TitleShaderPreferenceError::StoreClosed)?;
+        let read = store.read()?;
+        let Some(table) = read.open_if_exists(&PLAYER_PREFERENCES)? else {
+            return Ok(None);
+        };
+
+        let mut latest = None;
+
+        for scope in &self.scopes {
+            if let Some(record) = table.get(self.key(scope))?
+                && latest
+                    .as_ref()
+                    .is_none_or(|(updated, _)| record.updated_at > *updated)
+                && let PlayerPreferenceValue::ShaderPreset(preset) = record.value
+            {
+                latest = Some((record.updated_at, preset));
+            }
+        }
+
+        Ok(latest.map(|(_, preset)| preset))
+    }
+
+    pub fn set(&self, preset: Option<&str>) -> Result<(), TitleShaderPreferenceError> {
+        let store = self
+            .store
+            .upgrade()
+            .ok_or(TitleShaderPreferenceError::StoreClosed)?;
+        let tx = store.write()?;
+
+        {
+            let mut table = tx.open(&PLAYER_PREFERENCES)?;
+            let primary = &self.scopes[0];
+
+            for alias in &self.scopes[1..] {
+                table.remove(self.key(alias))?;
+            }
+
+            if let Some(preset) = preset {
+                let record = ScopedPlayerPreference {
+                    profile_id: Some(self.profile.clone()),
+                    scope_key: primary.clone(),
+                    updated_at: Timestamp::now(),
+                    value: PlayerPreferenceValue::ShaderPreset(preset.to_owned()),
+                };
+
+                table.insert(self.key(primary), &record)?;
+            } else {
+                table.remove(self.key(primary))?;
+            }
+        }
+
+        Ok(tx.commit()?)
+    }
+
+    fn key<'a>(&'a self, scope: &'a str) -> (Option<&'a str>, &'static str, &'a str) {
+        (Some(self.profile.as_str()), SHADER_PRESET_PROPERTY, scope)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub enum PlayerPreferenceValue {
@@ -338,7 +512,7 @@ impl PlayerPreferenceValue {
     pub(crate) fn property(&self) -> &'static str {
         match self {
             Self::PlaybackSpeed(_) => "playback_speed",
-            Self::ShaderPreset(_) => "shader_preset",
+            Self::ShaderPreset(_) => SHADER_PRESET_PROPERTY,
             Self::BoxFitMode(_) => "box_fit_mode",
             Self::VideoZoom(_) => "video_zoom",
             Self::AudioSyncOffset(_) => "audio_sync_offset",
@@ -399,6 +573,34 @@ impl<'a> RecordWriter<'a> {
     pub(crate) fn new(transaction: &'a WriteTransaction) -> Self {
         Self { transaction }
     }
+
+    pub(crate) fn import_player_preferences(
+        &self,
+        rows: impl IntoIterator<Item = ScopedPlayerPreference>,
+        profile: Option<ProfileId>,
+    ) -> Result<(), BridgeError> {
+        let rows = rows.into_iter();
+
+        if let Some(profile) = profile {
+            self.scoped_player_preferences(rows.map(|mut record| {
+                record.profile_id = Some(profile.clone());
+                record
+            }))
+        } else {
+            let mut legacy = self.transaction.open(&LEGACY_PLAYER_PREFERENCES)?;
+
+            for record in rows {
+                let key = (record.value.property(), record.scope_key.as_str());
+
+                check(
+                    legacy.insert_or_compare(key, &record)?,
+                    Section::ScopedPlayerPreferences,
+                )?;
+            }
+
+            Ok(())
+        }
+    }
 }
 
 macro_rules! record_tables {
@@ -449,7 +651,7 @@ record_tables! {
     PROFILE_CONNECTIONS, profile_connections, profile_connections: (&str, &str) => ProfileConnection, ProfileConnections, "profile_connections", |row| (row.profile_id.as_str(), row.connection_id.as_str());
     PREFERENCES, preferences, preferences: (Option<&str>, &str) => Preference, Settings, "preferences", |row| (row.profile_id.as_ref().map(ProfileId::as_str), row.key.as_str());
     HIDDEN_LIBRARIES, hidden_libraries, hidden_libraries: (&str, &str) => HiddenLibrary, HiddenLibraries, "hidden_libraries", |row| (row.profile_id.as_str(), row.library_global_key.as_str());
-    PLAYER_PREFERENCES, scoped_player_preferences, scoped_player_preferences: (&str, &str) => ScopedPlayerPreference, ScopedPlayerPreferences, "player_preferences", |row| (row.value.property(), row.scope_key.as_str());
+    PLAYER_PREFERENCES, scoped_player_preferences, scoped_player_preferences: (Option<&str>, &str, &str) => ScopedPlayerPreference, ScopedPlayerPreferences, "profile_player_preferences", |row| (row.profile_id.as_ref().map(ProfileId::as_str), row.value.property(), row.scope_key.as_str());
     PLAY_HISTORY, play_history, play_history: &str => PlayHistory, LocalPlayHistory, "local_play_history", |row| row.global_key.as_str();
     OFFLINE_PROGRESS, offline_progress_by_owner, offline_progress: (Option<&str>, &str, u64) => OfflineProgress, OfflineProgressQueue, "offline_progress_queue", |row| (row.profile_id.as_ref().map(ProfileId::as_str), row.server_id.as_str(), row.id);
     TRACKER_QUEUES, tracker_queues, tracker_queues: &str => TrackerQueue, TrackerWriteQueues, "tracker_write_queues", |row| row.profile_id.as_str();
@@ -458,4 +660,56 @@ record_tables! {
     DOWNLOADS, downloads, downloads: &str => Download, Downloads, "downloads", |row| row.global_key.as_str();
     DOWNLOAD_OWNERS, download_owners, download_owners: (&str, &str) => DownloadOwner, DownloadOwners, "download_owners", |row| (row.profile_id.as_str(), row.global_key.as_str());
     THEMES, themes, themes: () => Theme, Theme, "themes", |_row| ();
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use satra_store::{Record, Store, TableSpec};
+    use satra_types::{ProfileId, Timestamp};
+
+    use super::{
+        PlayerPreferenceValue, SHADER_PRESET_PROPERTY, ScopedPlayerPreferenceV1,
+        TitleShaderPreferences, migrate_player_preferences,
+    };
+
+    impl Record for ScopedPlayerPreferenceV1 {}
+
+    #[test]
+    fn legacy_player_preferences_move_to_one_profile_and_stay_cleared() {
+        const LEGACY: TableSpec<(&str, &str), ScopedPlayerPreferenceV1> =
+            TableSpec::new("player_preferences");
+
+        let store = Arc::new(Store::in_memory().unwrap());
+        let key = "title:server:series";
+        let legacy = ScopedPlayerPreferenceV1 {
+            scope_key: key.to_owned(),
+            updated_at: Timestamp::now(),
+            value: PlayerPreferenceValue::ShaderPreset("nvscaler".to_owned()),
+        };
+        let owner = ProfileId::new("owner");
+        let guest = ProfileId::new("guest");
+        let write = store.write().unwrap();
+
+        write
+            .open(&LEGACY)
+            .unwrap()
+            .insert((SHADER_PRESET_PROPERTY, key), &legacy)
+            .unwrap();
+        write.commit().unwrap();
+        migrate_player_preferences(&store, &owner).unwrap();
+        migrate_player_preferences(&store, &guest).unwrap();
+
+        let saved = TitleShaderPreferences::new(&store, owner.clone(), key.to_owned(), []);
+        let isolated = TitleShaderPreferences::new(&store, guest, key.to_owned(), []);
+
+        assert_eq!(saved.get().unwrap().as_deref(), Some("nvscaler"));
+        assert_eq!(isolated.get().unwrap(), None);
+
+        saved.set(None).unwrap();
+        migrate_player_preferences(&store, &owner).unwrap();
+
+        assert_eq!(saved.get().unwrap(), None);
+    }
 }

@@ -11,10 +11,12 @@ use tokio::sync::Mutex;
 
 use crate::{
     ArtworkSet, MediaDuration, MediaError, PlaybackIdentity, SeriesEpisode, ServerBackend,
-    ServerError, TitleKey, TrackingPlayback, VersionId,
+    ServerError, TitleKey, TitleShaderPreferences, TmdbKind, TrackingPlayback, VersionId,
     binge::{EpisodeLocation, aniskip_cues, merge_cues},
+    catalog_graph::cached_roots,
     media::{Media, MediaProfile},
     server_catalog::{capability, media_time},
+    shader_preferences::{scope_keys, server_title},
 };
 
 const REPORT_INTERVAL: Duration = Duration::from_secs(10);
@@ -145,6 +147,7 @@ pub struct PlaybackSession {
     update: PlaybackUpdate,
     reporting: Arc<Mutex<Reporting>>,
     tracking: Option<Arc<TrackingPlayback>>,
+    shader_preferences: Option<TitleShaderPreferences>,
 }
 
 #[derive(Default)]
@@ -155,6 +158,10 @@ struct Reporting {
 }
 
 impl PlaybackSession {
+    pub fn shader_preferences(&self) -> Option<&TitleShaderPreferences> {
+        self.shader_preferences.as_ref()
+    }
+
     pub fn tracking(&self) -> Option<&Arc<TrackingPlayback>> {
         self.tracking.as_ref()
     }
@@ -350,19 +357,43 @@ impl MediaProfile {
             .playback_init()
             .ok_or_else(|| capability(&session, "playback"))?;
 
-        let item = self
+        let mut item = self
             .playback_item(&session, &id, &key, options.start.is_none())
             .await?;
-        let tracking = if let Some(tracking) = media.tracking.activate(Some(self.profile.clone())) {
-            let index = media.tracking.index.read().clone();
-            let show = self.playback_show(&session, &item).await;
+        let index = media.tracking.index.read().clone();
+        let show = self.playback_show(&session, &mut item).await;
 
+        let tracking = if item.kind != MediaKind::Track
+            && let Some(tracking) = media.tracking.activate(Some(self.profile.clone()))
+        {
             let identity = PlaybackIdentity::for_server(&item, show.as_ref(), index.as_deref());
 
             tracking.playback(identity).ok().map(Arc::new)
         } else {
             None
         };
+        let shader_preferences =
+            server_title(&session.id, &item, show.as_ref()).map(|(title, links)| {
+                let roots = if item.kind == MediaKind::Track {
+                    Vec::new()
+                } else {
+                    cached_roots(self)
+                };
+                let kind = if item.kind == MediaKind::Movie {
+                    TmdbKind::Movie
+                } else {
+                    TmdbKind::Tv
+                };
+
+                let (primary, aliases) = scope_keys(&title, kind, &links, &roots, index.as_deref());
+
+                TitleShaderPreferences::new(
+                    media.store(),
+                    self.profile.profile().id.clone(),
+                    primary,
+                    aliases,
+                )
+            });
         let resume = tracking
             .as_ref()
             .and_then(|run| run.resume().ok())
@@ -510,11 +541,43 @@ impl MediaProfile {
             },
             reporting: Arc::new(Mutex::new(Reporting::default())),
             tracking,
+            shader_preferences,
         })
     }
 
-    async fn playback_show(&self, session: &ServerSession, item: &Item) -> Option<Item> {
-        let series = item.series.as_ref().filter(|series| *series != &item.id)?;
+    async fn playback_show(&self, session: &ServerSession, item: &mut Item) -> Option<Item> {
+        if item.kind != MediaKind::Episode {
+            return None;
+        }
+
+        let series = if let Some(series) = item.series.as_ref().filter(|series| *series != &item.id)
+        {
+            series.clone()
+        } else {
+            let parent = item.parent.as_ref()?;
+            let browse = session.source.browse()?;
+
+            let parent = browse.item(parent).await.ok().flatten()?;
+
+            match parent.kind {
+                MediaKind::Series => {
+                    item.series = Some(parent.id.clone());
+                    self.items
+                        .write()
+                        .insert(parent.key.clone(), parent.clone());
+                    return Some(parent);
+                }
+                MediaKind::Season => parent.series.or(parent.parent)?,
+                _ => return None,
+            }
+        };
+
+        if series == item.id {
+            return None;
+        }
+
+        item.series = Some(series.clone());
+
         let key = TitleKey::Server {
             server: session.id.clone(),
             item: series.clone(),
@@ -525,7 +588,17 @@ impl MediaProfile {
             return cached;
         }
 
-        session.source.browse()?.item(series).await.ok().flatten()
+        let show = session
+            .source
+            .browse()?
+            .item(&series)
+            .await
+            .ok()
+            .flatten()
+            .filter(|show| show.kind == MediaKind::Series)?;
+
+        self.items.write().insert(key, show.clone());
+        Some(show)
     }
 
     async fn playback_item(
@@ -557,7 +630,7 @@ impl MediaProfile {
 
         if !matches!(
             item.kind,
-            satra_servers::MediaKind::Movie | satra_servers::MediaKind::Episode
+            MediaKind::Movie | MediaKind::Episode | MediaKind::Track
         ) {
             return Err(MediaError::NotPlayable);
         }

@@ -110,6 +110,12 @@ async fn v25_promotes_all_sections_and_repeat_is_idempotent() {
         PlayerPreferenceValue::PlaybackSpeed(1.25)
     );
     assert_eq!(
+        records.scoped_player_preferences().unwrap()[0]
+            .profile_id
+            .as_ref(),
+        Some(&home)
+    );
+    assert_eq!(
         records.play_history().unwrap()[0].played_at.unix_millis(),
         1715000000000
     );

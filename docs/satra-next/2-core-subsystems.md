@@ -798,6 +798,20 @@ UI ─────────────────────────�
 - The §6.8.1 key bindings live in `satra_player::keymap` as data (`PlayerKeymap`,
   `PlayerAction::player_command`), so every front end resolves keys the same way and only maps
   its own key events to `KeyChord`.
+- The desktop player's **Settings → Shaders** menu offers Off, NVScaler, six ArtCNN presets,
+  and Anime4K Fast and HQ in modes A, B, C, A+A, B+B, and C+A. It uses Satra 2's preset
+  IDs and ordered chains. The binary embeds the shaders and atomically extracts each
+  selected file under `$XDG_CACHE_HOME/satra/shaders/<bundle-sha256>/` on first use.
+  `ApplyShaderPreset` replaces mpv's `glsl-shaders` array in one write.
+- The player reads the preset before loading a title, including at the transition to a
+  prefetched next episode. NVScaler uses the decoded video parameters to skip HDR video.
+  **G** temporarily disables shaders and can restore the preset within the current playback.
+- `profile_player_preferences` stores selections by profile, property, and title scope.
+  Episodes use their series identity across seasons. Movies, music tracks, and standalone
+  files have individual scopes. Linked copies share a scope through the catalog's external
+  IDs, and legacy server-title keys remain readable as aliases. Each title starts Off
+  until the profile saves a preset. Picking Off removes the saved entry, and an unavailable
+  preset ID resolves to Off.
 - Pure policy is separate from the event loop and unit-tested on its own: `policy` (error
   END_FILE hold, hang verdicts, audio recovery), `tracks` (selection), `markers` (chapters,
   markers, seek segments), `display` (HDR and display-match decisions as data).
@@ -940,6 +954,7 @@ machine in CI against sample media.
 As built: the suite is the public module `satra_player::contract`. A presenter implements
 `ContractHarness` (a name, a startup profile, and an `attach` step) and runs the same cases
 through `run_suite`. `HeadlessHarness` runs them in `cargo test -p satra-player`, one test per
-case. Sample media is never committed: `generate_clips` builds it with `ffmpeg` into the cargo
-target directory at test time (a chaptered clip with two audio languages and a subtitle, and a
-colour-segment clip for the thumbnailer), so `ffmpeg` is a test dependency.
+case. `generate_clips` uses `ffmpeg` to build the chaptered playback and colour-segment
+thumbnail fixtures into the cargo target directory. On Linux, the shader contract test
+renders the local-library Orbit of Ash fixture through surfaceless OpenGL. It checks mpv's
+ordered shader paths, a changed frame, and the shader compilation log.

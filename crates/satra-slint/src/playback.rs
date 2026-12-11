@@ -7,7 +7,7 @@ use std::{
 use satra_app::{
     App, CatalogError, CatalogPlayback, CustomItemId, EpisodeRef, ExtensionId, MediaDuration,
     PlayLink, PlayLinkError, PlayMethod, PlayOptions, PlayTarget, PlaybackEvent, PlaybackIdentity,
-    PlaybackProgress, PlaybackSession, TitleKey, TrackingPlayback,
+    PlaybackProgress, PlaybackSession, TitleKey, TitleShaderPreferences, TrackingPlayback,
 };
 use satra_player::{
     ExternalSubtitle, MediaSource, PlaybackPhase, PlayerCommand, PlayerSession, PlayerSnapshot,
@@ -50,6 +50,7 @@ pub struct Prepared {
     pub local: Option<PathBuf>,
     pub remote: Option<Remote>,
     pub tracking: Option<Arc<TrackingPlayback>>,
+    pub shader_preferences: Option<TitleShaderPreferences>,
 }
 
 pub struct Part {
@@ -85,6 +86,8 @@ pub async fn prepare(
                     source,
                     tracking,
                 } => {
+                    let shader_preferences =
+                        app.title_shader_preferences(&episode.title_key, Some(&episode.reference));
                     let part = source.parts.first().ok_or(PlayError::NoParts)?;
                     let media = MediaSource::new(part.url.clone())
                         .with_title(source.title)
@@ -102,10 +105,18 @@ pub async fn prepare(
                         local: Some(path),
                         remote: None,
                         tracking,
+                        shader_preferences,
                     })
                 }
                 CatalogPlayback::Server(playback) => {
-                    remote(*playback, Some(series), Some(episode.title)).await
+                    let mut prepared = remote(*playback, Some(series), Some(episode.title)).await?;
+
+                    if prepared.shader_preferences().is_none() {
+                        prepared.shader_preferences = app
+                            .title_shader_preferences(&episode.title_key, Some(&episode.reference));
+                    }
+
+                    Ok(prepared)
                 }
             }
         }
@@ -162,6 +173,7 @@ async fn local(
             .unwrap_or_default()
     });
 
+    let catalog_title = key.is_some();
     let key = key.unwrap_or_else(|| TitleKey::Custom {
         source: ExtensionId::new("local-file"),
         item: CustomItemId::new(
@@ -169,6 +181,12 @@ async fn local(
                 .map_or_else(|()| path.display().to_string(), |url| url.into()),
         ),
     });
+
+    let shader_preferences = if catalog_title {
+        app.title_shader_preferences(&key, None)
+    } else {
+        app.local_shader_preferences(&path, &key).await
+    };
     let tracking = app
         .track_playback(PlaybackIdentity::new(key, EpisodeRef::Movie))
         .ok()
@@ -194,6 +212,7 @@ async fn local(
         local: Some(path),
         remote: None,
         tracking,
+        shader_preferences,
     })
 }
 
@@ -280,12 +299,22 @@ pub(crate) async fn remote(
         initial_part,
         local: None,
         tracking: playback.tracking().cloned(),
+        shader_preferences: None,
         remote: Some(Remote {
             playback,
             _relay: relay,
             subtitles,
         }),
     })
+}
+
+impl Prepared {
+    pub fn shader_preferences(&self) -> Option<&TitleShaderPreferences> {
+        self.remote
+            .as_ref()
+            .and_then(|remote| remote.session().shader_preferences())
+            .or(self.shader_preferences.as_ref())
+    }
 }
 
 impl Remote {

@@ -13,6 +13,7 @@ pub mod policy;
 pub mod profile;
 pub mod render;
 pub mod session;
+pub mod shaders;
 pub mod snapshot;
 pub mod thumbnail;
 pub mod tracks;

@@ -152,7 +152,7 @@ fn promote(tx: &WriteTransaction, data: BridgeData) -> Result<(), BridgeError> {
     let theme = data.theme.map(Theme::from);
     let profile_settings = profile_settings(&data.settings, theme.as_ref());
 
-    {
+    let preference_owner = {
         let mut profiles = tx.open(&PROFILES)?;
         let mut settings = tx.open(&SETTINGS)?;
 
@@ -166,7 +166,17 @@ fn promote(tx: &WriteTransaction, data: BridgeData) -> Result<(), BridgeError> {
                 Section::Settings,
             )?;
         }
-    }
+
+        profiles
+            .range(..)?
+            .map(|row| {
+                row.map(|(_, profile)| (profile.pin.is_some(), profile.created_at, profile.id))
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .min()
+            .map(|(_, _, id)| id)
+    };
 
     let writer = RecordWriter::new(tx);
 
@@ -174,7 +184,10 @@ fn promote(tx: &WriteTransaction, data: BridgeData) -> Result<(), BridgeError> {
     writer.profile_connections(data.profile_connections.into_iter().map(Into::into))?;
     writer.preferences(data.settings.into_iter().map(Into::into))?;
     writer.hidden_libraries(data.hidden_libraries.into_iter().map(Into::into))?;
-    writer.scoped_player_preferences(data.scoped_player_preferences.into_iter().map(Into::into))?;
+    writer.import_player_preferences(
+        data.scoped_player_preferences.into_iter().map(Into::into),
+        preference_owner,
+    )?;
     writer.play_history(data.local_play_history.into_iter().map(Into::into))?;
     writer.offline_progress(data.offline_progress_queue.into_iter().map(Into::into))?;
     writer.tracker_queues(data.tracker_write_queues.into_iter().map(Into::into))?;

@@ -8075,9 +8075,12 @@ name = "satra-player"
 version = "3.0.0-dev.1"
 dependencies = [
  "arc-swap",
+ "khronos-egl",
  "libmpv2-sys",
  "parking_lot 0.13.0",
  "serde_json",
+ "sha2",
+ "tempfile",
  "thiserror 2.0.21",
  "tracing",
 ]

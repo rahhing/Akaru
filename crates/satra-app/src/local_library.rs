@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
@@ -516,6 +516,39 @@ impl LocalProfile {
         let path = root.directory.join(file.path.as_path());
 
         Ok((file, path))
+    }
+
+    pub(crate) fn matched_title_at(
+        &self,
+        path: &Path,
+    ) -> Result<Option<(TitleKey, bool)>, LocalLibraryError> {
+        let record = self.read()?;
+
+        for root in record
+            .roots
+            .iter()
+            .filter(|root| root.enabled)
+            .map(|row| row.root())
+        {
+            let directory = root.directory.canonicalize().unwrap_or(root.directory);
+            let Ok(relative) = path.strip_prefix(directory) else {
+                continue;
+            };
+
+            for file in self.library.files_for_root(&root.id)? {
+                if file.path.as_path() == relative
+                    && matches!(file.state, FileState::Active | FileState::Locked)
+                    && !record.hidden.contains(&file.id)
+                    && let Assignment::Matched {
+                        title, episodes, ..
+                    } = file.assignment
+                {
+                    return Ok(Some((title, episodes.as_slice() == [EpisodeRef::Movie])));
+                }
+            }
+        }
+
+        Ok(None)
     }
 
     pub(crate) fn visible_files(

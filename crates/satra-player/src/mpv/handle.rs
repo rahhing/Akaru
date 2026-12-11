@@ -42,6 +42,7 @@ pub enum PropertyValue {
     Int(i64),
     Double(f64),
     String(String),
+    StringList(Vec<String>),
 }
 
 pub(crate) fn c_string(value: &str, field: &'static str) -> Result<CString, PlayerError> {
@@ -213,6 +214,42 @@ impl MpvHandle {
                         c_name.as_ptr(),
                         sys::mpv_format_MPV_FORMAT_STRING,
                         ptr::from_mut(&mut data).cast::<c_void>(),
+                    )
+                }
+            }
+            PropertyValue::StringList(strings) => {
+                let strings = strings
+                    .iter()
+                    .map(|text| CString::new(text.as_str()).map_err(|_| invalid))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let mut values = strings
+                    .iter()
+                    .map(|text| sys::mpv_node {
+                        u: sys::mpv_node__bindgen_ty_1 {
+                            string: text.as_ptr().cast_mut(),
+                        },
+                        format: sys::mpv_format_MPV_FORMAT_STRING,
+                    })
+                    .collect::<Vec<_>>();
+
+                let mut list = sys::mpv_node_list {
+                    num: c_int::try_from(values.len()).map_err(|_| invalid)?,
+                    values: values.as_mut_ptr(),
+                    keys: ptr::null_mut(),
+                };
+
+                let mut node = sys::mpv_node {
+                    u: sys::mpv_node__bindgen_ty_1 { list: &mut list },
+                    format: sys::mpv_format_MPV_FORMAT_NODE_ARRAY,
+                };
+
+                unsafe {
+                    sys::mpv_set_property_async(
+                        self.as_ptr(),
+                        userdata,
+                        c_name.as_ptr(),
+                        sys::mpv_format_MPV_FORMAT_NODE,
+                        ptr::from_mut(&mut node).cast::<c_void>(),
                     )
                 }
             }

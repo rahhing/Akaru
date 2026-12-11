@@ -461,6 +461,9 @@ impl EventLoop {
             PropertyValue::Int(number) => NodeValue::Int(*number),
             PropertyValue::Double(number) => NodeValue::Double(*number),
             PropertyValue::String(text) => NodeValue::String(text.clone()),
+            PropertyValue::StringList(items) => {
+                NodeValue::Array(items.iter().cloned().map(NodeValue::String).collect())
+            }
         };
 
         let changes = fold_property(&mut self.working, property, &node);

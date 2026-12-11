@@ -5,7 +5,7 @@ import { FocusState, Ids } from "state.slint";
 import { Icon } from "components/basics.slint";
 import { VideoMenu } from "components/overlay.slint";
 
-export enum VideoMenuKind { none, subtitles, audio, settings }
+export enum VideoMenuKind { none, subtitles, audio, settings, shaders }
 
 export struct VideoFrostRect {
     x: physical-length,
@@ -147,6 +147,30 @@ component SeekBar inherits Rectangle {
     }
 }
 
+component ShaderMenu inherits Flickable {
+    in property <[MenuRow]> rows;
+    in property <int> focused-index;
+    callback picked(int);
+
+    content-width: self.width;
+    content-height: list.height;
+
+    changed focused-index => {
+        if root.focused-index >= 0 {
+            let top = 12px + root.focused-index * 40px;
+            let visible = -root.content-y;
+            let offset = top < visible ? top : max(visible, top + 40px - root.height);
+            root.content-y = -clamp(offset, 0px, max(0px, root.content-height - root.height));
+        }
+    }
+
+    list := VideoMenu {
+        rows: root.rows;
+        focused-index: root.focused-index;
+        picked(key) => { root.picked(key); }
+    }
+}
+
 export component PlayerPage inherits Rectangle {
     in property <string> series-title;
     in property <string> episode-title;
@@ -192,6 +216,7 @@ export component PlayerPage inherits Rectangle {
         seek-preview.visible ? root.frost-rect(seek-preview.absolute-position, seek-preview.width, seek-preview.height, seek-preview.border-radius) : {},
         diagnostics-panel.visible ? root.frost-rect(diagnostics-panel.absolute-position, diagnostics-panel.width, diagnostics-panel.height, diagnostics-panel.border-radius) : {},
         menu-panel.visible ? root.frost-rect(menu-panel.absolute-position, menu-panel.width, menu-panel.height, menu-panel.border-radius) : {},
+        shader-panel.visible ? root.frost-rect(shader-panel.absolute-position, shader-panel.width, shader-panel.height, Tokens.radius-lg) : {},
         next-panel.visible ? root.frost-rect(next-panel.absolute-position, next-panel.width, next-panel.height, next-panel.border-radius) : {},
         toast-panel.visible ? root.frost-rect(toast-panel.absolute-position, toast-panel.width, toast-panel.height, toast-panel.border-radius) : {},
     ];
@@ -496,9 +521,20 @@ export component PlayerPage inherits Rectangle {
     }
 
     menu-panel := VideoMenu {
-        visible: root.menu != VideoMenuKind.none;
+        visible: root.menu != VideoMenuKind.none && root.menu != VideoMenuKind.shaders;
         x: parent.width - self.width - 24px;
         y: parent.height - root.zone - self.height - 8px;
+        rows: root.menu-rows;
+        focused-index: root.menu-focus;
+        picked(key) => { root.pick(key); }
+    }
+
+    shader-panel := ShaderMenu {
+        visible: root.menu == VideoMenuKind.shaders;
+        x: parent.width - self.width - 24px;
+        y: parent.height - root.zone - self.height - 8px;
+        width: 320px;
+        height: min(root.menu-rows.length * 40px + 24px, max(40px, root.height - root.zone - 16px), 424px);
         rows: root.menu-rows;
         focused-index: root.menu-focus;
         picked(key) => { root.pick(key); }

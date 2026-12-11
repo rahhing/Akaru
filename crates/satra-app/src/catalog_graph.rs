@@ -373,7 +373,7 @@ impl App {
         Ok(view)
     }
 
-    fn catalog_links(&self, key: &TitleKey) -> IdLinks {
+    pub(crate) fn catalog_links(&self, key: &TitleKey) -> IdLinks {
         let mut links = match key {
             TitleKey::AniList(id) => IdLinks {
                 anilist: Some(*id),
@@ -853,7 +853,7 @@ impl App {
     }
 }
 
-fn cached_roots(profile: &MediaProfile) -> Vec<Item> {
+pub(crate) fn cached_roots(profile: &MediaProfile) -> Vec<Item> {
     let mut items: Vec<_> = profile
         .items
         .read()
@@ -944,7 +944,7 @@ fn anime_ids(links: &IdLinks, movie: bool, index: &Index) -> BTreeSet<AniListId>
         .collect()
 }
 
-fn identity(item: &Item, links: &IdLinks, index: Option<&Index>) -> TitleKey {
+pub(crate) fn identity(item: &Item, links: &IdLinks, index: Option<&Index>) -> TitleKey {
     let movie = item.kind == MediaKind::Movie;
     let anime = links.anilist.or_else(|| {
         let index = index?;

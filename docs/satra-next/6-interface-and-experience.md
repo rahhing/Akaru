@@ -1826,6 +1826,7 @@ else is Seanime's.
 | Shift+↑ / Shift+↓ | Volume boost |
 | M | Mute |
 | J / K | Cycle subtitle, audio track |
+| G | Toggle shaders |
 | B / N | Previous, next episode |
 | F | Full screen |
 | P | Picture in picture |

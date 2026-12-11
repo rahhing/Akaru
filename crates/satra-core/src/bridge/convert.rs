@@ -107,6 +107,7 @@ impl From<satra_export::HiddenLibrary> for HiddenLibrary {
 impl From<satra_export::ScopedPlayerPreference> for ScopedPlayerPreference {
     fn from(row: satra_export::ScopedPlayerPreference) -> Self {
         Self {
+            profile_id: None,
             scope_key: row.scope_key,
             updated_at: Timestamp::from_unix_millis(row.updated_at),
             value: Into::into(row.value),

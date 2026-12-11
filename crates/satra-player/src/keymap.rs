@@ -94,6 +94,7 @@ pub enum PlayerAction {
     ToggleMute,
     CycleSubtitle,
     CycleAudio,
+    ToggleShader,
     PreviousEpisode,
     NextEpisode,
     ToggleFullscreen,
@@ -135,6 +136,7 @@ pub fn default_player_bindings() -> Vec<(KeyChord, PlayerAction)> {
         (character('m'), PlayerAction::ToggleMute),
         (character('j'), PlayerAction::CycleSubtitle),
         (character('k'), PlayerAction::CycleAudio),
+        (character('g'), PlayerAction::ToggleShader),
         (character('b'), PlayerAction::PreviousEpisode),
         (character('n'), PlayerAction::NextEpisode),
         (character('f'), PlayerAction::ToggleFullscreen),
@@ -253,6 +255,7 @@ impl PlayerAction {
             | Self::TogglePictureInPicture
             | Self::Screenshot
             | Self::CharacterStrip
+            | Self::ToggleShader
             | Self::Statistics
             | Self::Escape => return None,
         };
@@ -274,8 +277,12 @@ mod tests {
         let unique: std::collections::HashSet<KeyChord> =
             bindings.iter().map(|(chord, _)| *chord).collect();
 
-        assert_eq!(bindings.len(), 39);
+        assert_eq!(bindings.len(), 40);
         assert_eq!(unique.len(), bindings.len());
+        assert!(bindings.contains(&(
+            KeyChord::plain(Key::Character('g')),
+            PlayerAction::ToggleShader
+        )));
     }
 
     #[test]

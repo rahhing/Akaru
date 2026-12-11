@@ -323,21 +323,20 @@ pub(crate) fn compile(
                 .collect(),
         ),
         PlayerCommand::ApplyShaderPreset(preset) => {
-            let mut ops = vec![MpvOp::command(&["change-list", "glsl-shaders", "clr", ""])];
+            let paths = preset
+                .iter()
+                .flat_map(|preset| &preset.shaders)
+                .map(|path| {
+                    path.to_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| PlayerError::ShaderPath(path.clone()))
+                })
+                .collect::<Result<_, _>>()?;
 
-            for shader in preset.iter().flat_map(|preset| &preset.shaders) {
-                let path = shader
-                    .to_str()
-                    .ok_or_else(|| PlayerError::ShaderPath(shader.clone()))?;
-
-                ops.push(MpvOp::command(&[
-                    "change-list",
-                    "glsl-shaders",
-                    "append",
-                    path,
-                ]));
-            }
-            CommandPlan::ops(ops)
+            CommandPlan::ops(vec![MpvOp::set(
+                "glsl-shaders",
+                PropertyValue::StringList(paths),
+            )])
         }
         PlayerCommand::SetMarkers(markers) => CommandPlan {
             ops: Vec::new(),

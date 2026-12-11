@@ -13,7 +13,7 @@ use crate::{
     events::{LogSeverity, PlayerEvent},
     markers::{Marker, MarkerKind},
     media::MediaSource,
-    mpv::EndFileReason,
+    mpv::{EndFileReason, NodeValue},
     profile::StartupProfile,
     session::{PlayerSession, SessionConfig},
     snapshot::{PlaybackPhase, PlayerSnapshot},
@@ -335,6 +335,19 @@ impl Probe {
                 return Ok(seen);
             }
         }
+    }
+
+    pub fn expect_shader_chain(&self, paths: &[PathBuf]) -> Result<(), ContractFailure> {
+        let property = self.session.property("glsl-shaders");
+        let matches = property.as_ref().is_ok_and(|value| {
+            value
+                .as_array()
+                .iter()
+                .map(NodeValue::as_str)
+                .eq(paths.iter().map(|path| path.to_str()))
+        });
+
+        expect("glsl-shaders", matches, property)
     }
 
     pub fn run(&self, command: PlayerCommand) -> Result<(), ContractFailure> {

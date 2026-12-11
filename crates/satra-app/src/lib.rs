@@ -14,6 +14,7 @@ mod playback_tracking;
 mod playlists;
 mod routes;
 mod server_catalog;
+mod shader_preferences;
 mod startup;
 mod today;
 mod tracking;
@@ -49,7 +50,7 @@ use satra_core::{
 };
 pub use satra_core::{
     DomainEvent, MAX_AVATAR_BYTES, Profile, ProfileError, ProfilePin, ProfileSettings, ScopeClosed,
-    StartError, settings,
+    StartError, records::TitleShaderPreferences, settings,
 };
 pub use satra_images::{CachedImage, ImageError, ImageFit, ImageSize};
 pub use satra_library::{
