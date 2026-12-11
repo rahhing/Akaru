@@ -8136,18 +8136,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "satra-player-spike"
-version = "3.0.0-dev.1"
-dependencies = [
- "png",
- "satra-player",
- "satra-present",
- "slint",
- "slint-build",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "satra-plex"
 version = "3.0.0-dev.1"
 dependencies = [

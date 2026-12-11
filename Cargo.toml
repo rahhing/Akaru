@@ -37,7 +37,6 @@ members = [
     "tools/satra-i18n",
     "tools/satra-ids-build",
     "tools/satra-market-translate",
-    "tools/satra-player-spike"
 ]
 
 [workspace.package]
