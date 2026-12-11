@@ -18,6 +18,13 @@ use tokio::{
 use crate::playback::{self, PlayError, Prepared, Timeline};
 
 #[derive(Clone, Debug)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(
+        dead_code,
+        reason = "only the MPRIS service sends Play, Pause and SeekRelative"
+    )
+)]
 pub enum Action {
     Start(Vec<MusicItem>, Option<usize>, bool),
     Insert(Vec<MusicItem>, bool),

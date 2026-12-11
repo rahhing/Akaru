@@ -11,9 +11,9 @@ use crate::{
     Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
     ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
     HoverCard, MenuRow, MusicCardData, MusicData, MusicMode, OnboardingData, Options, PageKind,
-    Poster, ProfileCard, ProfilesData,
-    SavedDownloadCard, ScheduleData, SignInData, SignInStep, SyncRuleRow, TitleData, TitleHeader,
-    TrackerCard, TrackerMark, VideoData, VideoMenuKind, navigation::Page,
+    Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SignInData, SignInStep,
+    SyncRuleRow, TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
+    navigation::Page,
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
