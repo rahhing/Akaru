@@ -18,12 +18,11 @@ use satra_types::{AniListId, CreditlessKind, EpisodeRef, SpecialCode, TitleKey};
 use tempfile::TempDir;
 
 fn fixture() -> TempDir {
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"));
-    let tests = target.join("library-tests");
+    let tests = Path::new(env!("CARGO_TARGET_TMPDIR")).join("library-tests");
 
     fs::create_dir_all(&tests).unwrap();
+
+    let tests = fs::canonicalize(tests).unwrap();
 
     tempfile::Builder::new()
         .prefix("test-")
