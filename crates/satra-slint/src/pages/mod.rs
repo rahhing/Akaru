@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod downloads;
+pub mod extensions;
 pub mod home;
 pub mod libraries;
 pub mod library;

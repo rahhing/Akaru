@@ -149,8 +149,10 @@ sha256 = "<hex>"
   for a downgrade. Seanime treats any differing version string as an update.
 - `api` is the Satra extension API version; the host refuses majors it does not support and runs
   older minors through adapters.
-- Config fields are typed (`text`, `secret`, `switch`, `select`, `number`, `url`) with validation.
-  `secret` values live in `SecretStore`, never in extension storage.
+- The Extensions page validates `text`, `secret`, `switch`, `select`, `number` and `url`
+  preferences from an installed manifest. Each profile has its own enabled state and values.
+  `SecretStore` holds secret preferences. The provider receives its effective preferences
+  when Satra calls `getSettings`.
 
 **Package**: a `.satx` file (zip) with the manifest, `main.js` or `component.wasm`, optional
 assets and the licence, plus a detached minisign signature. Integrity is the SHA-256 of the
@@ -325,47 +327,58 @@ pub enum UiNode {
 - **Network.** Plugins must declare domains with a reason. Providers may reach any public host,
   because scrapers follow video CDNs discovered at runtime, but never private or loopback
   addresses without `network.local`, and never with another extension's cookies.
-- **Consent screen** before install and enable, written in plain language ("can change your
-  AniList list", "can read files in Downloads"). Grants are stored against the SHA-256 of the
-  permission set; any change requires a new consent showing the difference.
+- **Consent screen** before install, update and re-enable. The stored installation includes the
+  approved permissions and the SHA-256 of the downloaded payload. The update dialog shows added
+  and removed domains and scopes. Approval applies to the downloaded payload and the version that
+  was installed when the dialog opened.
 - **Sensitive scopes** (`anilist-token`, `system`, `browser`, `network.local`, `auth`,
-  `settings`, `extensions`) are highlighted and never auto-updated.
-- **Per-extension switches** to pause, reset storage, revoke grants and view logs.
+  `settings`, `extensions`) are highlighted. Every update requires approval, including each item
+  in **Update all**.
+- **Provider runtime.** The installed JavaScript and TypeScript providers run with the existing
+  Seanime compatibility layer. Its network client permits public addresses and isolates cookies
+  for each loaded provider. The consent dialog shows declared permissions and known domains.
 
 ## 3.7 Marketplace client
 
 **Repository formats accepted**
 
-1. **Satra index** (`index.json` with a detached minisign signature): the default Satra
-   marketplace and any third party that publishes this format.
+1. **Satra index.** The app includes the default index from `marketplace/index/v1/index.json`.
+   A remote index requires a detached `.minisig` signature and the repository's Ed25519 minisign
+   public key entered in Base64 when adding it.
 2. **Seanime marketplace arrays** such as `Main.json` and Seanime's own `marketplace.json`: a bare
    array of manifest objects. Parsing is lenient (mixed-case `lang`, empty `payloadURI` resolved
-   through `manifestURI`, community fields kept). Each entry is analysed on device with the same
-   analyzer the pipeline uses, then shown with its compatibility level.
-3. **A single manifest URL** (Seanime or Satra).
+   through `manifestURI`, community fields kept). Inline scripts get compatibility labels when
+   the index loads. When the user requests consent, Satra reads the linked manifest for missing
+   preferences and analyses the payload.
+3. **A single manifest URL.** Seanime uses JSON. Satra accepts TOML or JSON with a pinned payload
+   and resolves relative entry paths against the manifest URL.
 
 **Trust levels**
 
 | Level | Source | Behaviour |
 |---|---|---|
-| Official | Default Satra index, signature verified against an embedded key list | Updates install automatically unless permissions change |
-| Trusted repository | A repository whose signing key the user accepted | Same, scoped to that key |
-| Unverified | Seanime arrays, raw URLs | Warning badge; payload hash pinned at install; every update shows a diff and asks |
+| Bundled | Default index shipped with Satra | Payloads must match the hashes in the bundled index |
+| Trusted repository | Remote Satra index verified with the key entered for that repository | Payloads must match the hashes in the signed index |
+| Unverified | Seanime arrays and standalone manifests | The consent dialog identifies the trust level. The app records the downloaded payload hash |
 
-**Updates**: conditional requests with ETag; the payload is downloaded only when the manifest
-version increases (Seanime re-downloads every payload every 12 hours); semver ordering; broken and
-deprecated upstream tags hide entries by default and warn when an installed extension becomes
-broken.
+The client uses ETags for conditional refreshes of configured URLs. Updates require a newer
+semantic version from the repository that supplied the installation. Broken and deprecated entries
+are hidden in the marketplace. The Installed tab flags matching installations. Removing a
+repository stops update checks for its installations. Repository URL queries live in
+`SecretStore` and are hidden from the configured repository list.
 
-**Store UI**: browse by kind and language, compatibility level, working status, stars, last
-update, required permissions, and the author's links. Native views on both frontends.
+The Slint page provides search, kind filters, compatibility and trust badges, author links, a
+detail drawer, and repository management. JavaScript and TypeScript torrent, streaming, manga and
+catalog providers are installable. Data-only palettes can be installed from supported manifests.
+The catalog can display additional kinds with their compatibility status.
 
 ## 3.8 The default Satra marketplace and its translation pipeline
 
 ### 3.8.1 Repository
 
-A separate repository (`<org>/satra-marketplace`) publishes the signed index through static
-hosting (GitHub Pages or equivalent):
+Satra builds the default marketplace from the translation pipeline's checked-in index. Its
+payload hashes bind the bundled entries to their translated upstream versions. A separately
+published marketplace uses the same index format with a detached signature.
 
 ```text
 sources.toml                 upstream marketplaces and individual manifests to follow
@@ -420,8 +433,8 @@ sync ─▶ fetch ─▶ analyze ─▶ transpile ─▶ classify ─▶ verify 
 9. **pull request**: the scheduled job (every six hours) opens or updates one PR. New extensions,
    new permissions, new domains, new sensitive APIs and compatibility downgrades are highlighted
    for human review; nothing merges without a maintainer.
-10. **publish**: merging publishes the index; clients pick it up through their next conditional
-    request.
+10. **Publish the index.** Clients fetch configured remote indexes with conditional requests. The bundled
+    index is distributed with the app.
 
 ### 3.8.3 Licensing and attribution (decision D7)
 
@@ -431,7 +444,8 @@ sync ─▶ fetch ─▶ analyze ─▶ transpile ─▶ classify ─▶ verify 
 - **Hosted mode**: used when the upstream licence permits redistribution (or the author
   opts in), for example to ship a fixed version or a shim. Attribution and the licence travel in
   the package.
-- Authors, upstream links and licences are shown in the store for every entry.
+- Cards show named authors and link to documentation and source code when the index supplies
+  their URLs.
 - The extension SDK and typings are published under a permissive licence so extension authors are
   not bound by the app's GPL.
 

@@ -46,6 +46,7 @@ pub enum Page {
     Profiles,
     Onboarding,
     Schedule,
+    Extensions(satra_app::ExtensionsTab),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +121,7 @@ impl Page {
             Route::MyLists { tab } => Ok(Self::MyLists(tab)),
             Route::Schedule => Ok(Self::Schedule),
             Route::Downloads { tab } => Ok(Self::Downloads(tab)),
+            Route::Extensions { tab } => Ok(Self::Extensions(tab)),
             Route::Play { link } => Ok(Self::Player(PlayRequest::Link(link))),
             Route::Tune { .. } => Err(Unroutable::LivePlayback),
             other => Err(Unroutable::NotBuilt(Destination::of(&other))),
@@ -215,6 +217,7 @@ impl Page {
             Self::Profiles => PageKind::Profiles,
             Self::Onboarding => PageKind::Onboarding,
             Self::Schedule => PageKind::Schedule,
+            Self::Extensions(_) => PageKind::Extensions,
         }
     }
 
@@ -228,6 +231,7 @@ impl Page {
             Self::Downloads(_) => RAIL_DOWNLOADS,
             Self::MatchInbox(_) => RAIL_MATCH_INBOX,
             Self::Schedule => RAIL_SCHEDULE,
+            Self::Extensions(_) => RAIL_EXTENSIONS,
             Self::Title(_)
             | Self::ServerTitle(_)
             | Self::Player(_)
@@ -392,6 +396,10 @@ mod tests {
             Ok(Page::MyLists(Default::default()))
         );
         assert_eq!(Page::from_rail(RAIL_SCHEDULE), Ok(Page::Schedule));
+        assert_eq!(
+            Page::from_rail(RAIL_EXTENSIONS),
+            Ok(Page::Extensions(Default::default()))
+        );
     }
 
     #[test]

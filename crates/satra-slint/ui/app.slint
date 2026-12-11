@@ -25,8 +25,10 @@ import { ProfileCard, ProfileEditor, ProfileMenu, ProfilePickerPage, ProfilesDat
 import { DownloadQueueRow, DownloadsData, DownloadsPage, SavedDownloadCard, SyncRuleDraft, SyncRuleRow } from "downloads.slint";
 import { OnboardingData, OnboardingPage } from "onboarding.slint";
 import { CalendarCellEntry, CalendarDayCell, ScheduleData, SchedulePage } from "schedule.slint";
+import { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, ExtensionsOverlay, ExtensionsPage } from "extensions.slint";
 
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
+export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Frost, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
 
 export component AppWindow inherits Window {
@@ -42,7 +44,7 @@ export component AppWindow inherits Window {
         { key: 8, label: "Refresh", icon: @image-url("assets/icons/refresh.svg") },
     ];
     out property <[NavItem]> rail-bottom: [
-        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: "2" },
+        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: ExtensionsData.update-count > 0 ? "" + ExtensionsData.update-count : "" },
         { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg") },
         { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
@@ -517,12 +519,17 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
+        if root.page == PageKind.extensions: ExtensionsPage {
+            width: root.width;
+            height: root.height;
+        }
+
         if root.page == PageKind.downloads: DownloadsPage {
             width: root.width;
             height: root.height;
         }
 
-        if root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads: TopBar {
+        if root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions: TopBar {
             x: Tokens.rail-width;
             y: 0;
             width: root.width - self.x;
@@ -548,6 +555,11 @@ export component AppWindow inherits Window {
             navigate(key) => {
                 root.navigate(key);
             }
+        }
+
+        if root.page == PageKind.extensions && (ExtensionsData.detail-open || ExtensionsData.modal != ""): ExtensionsOverlay {
+            width: root.width;
+            height: root.height;
         }
 
         if root.page == PageKind.profiles: ProfilePickerPage {

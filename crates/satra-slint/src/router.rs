@@ -21,6 +21,7 @@ use crate::{
         Command, Context, Controller, Saved,
         accounts::AccountsController,
         downloads::DownloadsController,
+        extensions::{ExtensionsBadge, ExtensionsController},
         home::HomeController,
         libraries::{LibrariesController, Shelf},
         library::{LibraryController, Source as LibrarySource},
@@ -59,6 +60,7 @@ pub struct Router {
     pending: RefCell<Option<tokio::task::AbortHandle>>,
     generation: Cell<u64>,
     profiles: Rc<Profiles>,
+    extensions_badge: ExtensionsBadge,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -103,6 +105,7 @@ impl Router {
             pending: RefCell::new(None),
             generation: Cell::new(0),
             profiles: Profiles::connect(&ctx, ui),
+            extensions_badge: ExtensionsBadge::default(),
         });
 
         let weak = Rc::downgrade(&router);
@@ -478,6 +481,8 @@ impl Router {
             }
             (Page::Schedule, _) => ScheduleController::open(&self.ctx, ui),
             (Page::Downloads(tab), _) => DownloadsController::open(&self.ctx, ui, *tab),
+            (Page::Extensions(tab), _) => ExtensionsController::open(&self.ctx, ui, *tab)
+                .map_err(|error| error.to_string())?,
             _ => return Err(PageError::NoTitle.to_string()),
         };
 
@@ -523,6 +528,7 @@ impl Router {
         ui.global::<HoverCard>().set_open(false);
         ui.invoke_reclaim_keys();
         ui.set_page(page.kind());
+        self.extensions_badge.show(&self.ctx, &ui, page);
 
         let rail = page.rail_key();
         let menu = page.menu_index();

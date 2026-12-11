@@ -67,7 +67,7 @@ pub enum LaunchError {
     #[error("{0} is not a number of seconds")]
     InvalidSeconds(String),
     #[error(
-        "{0} is not a route; use home, libraries, library[:id], discover, title[:index], match-inbox, my-lists, accounts, player or sign-in"
+        "{0} is not a route; use home, libraries, library[:id], discover, title[:index], match-inbox, my-lists, accounts, extensions, player or sign-in"
     )]
     UnknownRoute(String),
     #[error("the player route needs a clip from --play or --clip")]
@@ -110,6 +110,7 @@ pub enum RouteName {
     MyLists(satra_app::MyListsTab),
     Schedule,
     Downloads(satra_app::DownloadsTab),
+    Extensions(satra_app::ExtensionsTab),
 }
 
 pub struct Options {
@@ -202,6 +203,12 @@ impl RouteName {
                 "rules" => Ok(Self::Downloads(satra_app::DownloadsTab::Rules)),
                 _ => Err(LaunchError::UnknownRoute(text.to_owned())),
             },
+            ("extensions", None) => Ok(Self::Extensions(Default::default())),
+            ("extensions", Some(tab)) => match tab.as_str() {
+                "installed" => Ok(Self::Extensions(Default::default())),
+                "marketplace" => Ok(Self::Extensions(satra_app::ExtensionsTab::Marketplace)),
+                _ => Err(LaunchError::UnknownRoute(text.to_owned())),
+            },
             _ => Err(LaunchError::UnknownRoute(text.to_owned())),
         }
     }
@@ -221,6 +228,7 @@ impl RouteName {
             Self::Schedule => Page::Schedule,
             Self::MyLists(tab) => Page::MyLists(*tab),
             Self::Downloads(tab) => Page::Downloads(*tab),
+            Self::Extensions(tab) => Page::Extensions(*tab),
             Self::Player => Page::Player(PlayRequest::Local(
                 options.clip.clone().ok_or(LaunchError::MissingClip)?,
             )),

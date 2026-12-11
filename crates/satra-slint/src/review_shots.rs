@@ -8,10 +8,11 @@ use slint::{
 use super::{Pump, save, setup};
 use crate::{
     AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData,
-    Episode, EpisodeSourceRow, HomeData, HomeRail, HoverCard, MenuRow, OnboardingData, Options,
-    PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SignInData,
-    SignInStep, SyncRuleRow, TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData,
-    VideoMenuKind, navigation::Page,
+    Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
+    ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
+    HoverCard, MenuRow, OnboardingData, Options, PageKind, Poster, ProfileCard, ProfilesData,
+    SavedDownloadCard, ScheduleData, SignInData, SignInStep, SyncRuleRow, TitleData, TitleHeader,
+    TrackerCard, TrackerMark, VideoData, VideoMenuKind, navigation::Page,
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
@@ -388,6 +389,264 @@ fn review_screens() {
     review_player(&shots);
     review_schedule(&shots);
     review_downloads(&shots);
+    review_extensions(&shots);
+}
+
+fn review_extensions(shots: &Shots) {
+    let data = shots.ui.global::<ExtensionsData>();
+    let lavender = slint::Color::from_argb_encoded(0xffc7c2ff);
+    let green = slint::Color::from_argb_encoded(0xff8adab0);
+    let amber = slint::Color::from_argb_encoded(0xfffcd34d);
+    let orange = slint::Color::from_argb_encoded(0xffebad7d);
+    let gray = slint::Color::from_argb_encoded(0xffb7b7bf);
+
+    let archive = ExtensionCardData {
+        key: 0,
+        name: "Archive Index".into(),
+        author: "Archive contributors".into(),
+        version: "2.4.0".into(),
+        kind: "Anime torrent".into(),
+        description:
+            "Search seasonal releases and browse recent uploads from the community archive.".into(),
+        icon_kind: 1,
+        trust: "Bundled".into(),
+        trust_tone: lavender,
+        status: "Update available".into(),
+        status_tone: green,
+        installed: true,
+        update: true,
+        docs: true,
+        code: true,
+        ..Default::default()
+    };
+    let subtitles = ExtensionCardData {
+        key: 1,
+        name: "Night Screening".into(),
+        author: "Screening collective".into(),
+        version: "1.1.3".into(),
+        kind: "Online streaming".into(),
+        description: "Stream episodes with configurable audio and subtitle preferences.".into(),
+        icon_kind: 2,
+        trust: "Trusted".into(),
+        trust_tone: slint::Color::from_argb_encoded(0xffb8cdea),
+        status: "Enabled".into(),
+        status_tone: green,
+        installed: true,
+        ..Default::default()
+    };
+    let chapters = ExtensionCardData {
+        key: 2,
+        name: "Chapter Shelf".into(),
+        author: "Shelf contributors".into(),
+        version: "0.9.2".into(),
+        kind: "Manga".into(),
+        description: "Find chapters across community translations in multiple languages.".into(),
+        icon_kind: 3,
+        trust: "Unverified".into(),
+        trust_tone: amber,
+        status: "Invalid".into(),
+        status_tone: orange,
+        installed: true,
+        broken: true,
+        ..Default::default()
+    };
+    let palette = ExtensionCardData {
+        key: 3,
+        name: "After Dusk".into(),
+        author: "Studio Meridian".into(),
+        version: "1.0.0".into(),
+        kind: "Palettes".into(),
+        description: "A slate palette with indigo accents and warmer interface text.".into(),
+        icon_kind: 9,
+        trust: "Bundled".into(),
+        trust_tone: lavender,
+        status: "Disabled".into(),
+        status_tone: gray,
+        installed: true,
+        ..Default::default()
+    };
+    let group = |title: &str, cards: Vec<ExtensionCardData>| ExtensionGroupData {
+        title: title.into(),
+        cards: ModelRc::new(VecModel::from(cards)),
+    };
+    let note = |text: &str, tone| ExtensionNote {
+        text: text.into(),
+        tone,
+    };
+
+    shots.ui.set_page(PageKind::Extensions);
+    shots
+        .ui
+        .set_rail_current(crate::navigation::RAIL_EXTENSIONS);
+    shots.ui.set_menu_current(-1);
+    data.set_tab(0);
+    data.set_groups(ModelRc::default());
+    shots.take("30-extensions-empty.png");
+
+    data.set_update_count(1);
+    data.set_groups(ModelRc::new(VecModel::from(vec![
+        group("Needs permissions", vec![archive.clone()]),
+        group("Invalid", vec![chapters.clone()]),
+        group("Disabled", vec![palette.clone()]),
+        group("Online streaming", vec![subtitles.clone()]),
+    ])));
+    shots.take("31-extensions-installed.png");
+
+    data.set_detail(archive.clone());
+    data.set_detail_installed(true);
+    data.set_detail_enabled(true);
+    data.set_detail_updatable(true);
+    data.set_detail_open(true);
+    data.set_language("English · Multi".into());
+    data.set_permissions(ModelRc::new(VecModel::from(vec![
+        note("Connect to public websites", gray),
+        note("Known domains · archive.example.org", gray),
+        note("Save data for this extension", gray),
+    ])));
+    data.set_provider_summary("Smart search".into());
+    data.set_preferences(ModelRc::new(VecModel::from(vec![
+        ExtensionPreferenceData {
+            key: "mirror".into(),
+            label: "Preferred mirror".into(),
+            kind: 2,
+            selected: 0,
+            options: ModelRc::new(VecModel::from(vec!["Primary".into(), "Secondary".into()])),
+            option_values: ModelRc::new(VecModel::from(vec!["primary".into(), "secondary".into()])),
+            ..Default::default()
+        },
+        ExtensionPreferenceData {
+            key: "recent".into(),
+            label: "Show recent uploads".into(),
+            kind: 1,
+            value: "true".into(),
+            ..Default::default()
+        },
+        ExtensionPreferenceData {
+            key: "token".into(),
+            label: "Access token".into(),
+            kind: 3,
+            has_secret: true,
+            ..Default::default()
+        },
+    ])));
+    shots.take("32-extensions-preferences.png");
+
+    data.set_modal("consent".into());
+    data.set_modal_title("Update Archive Index?".into());
+    data.set_modal_subtitle("2.4.0 → 2.5.0 · Bundled".into());
+    data.set_modal_action("Update".into());
+    data.set_consent_notes(ModelRc::new(VecModel::from(vec![
+        note("Added domain · cdn.example.org", green),
+        note("Added sensitive permission · Access app settings", amber),
+        note("Removed domain · archive.example.org", gray),
+        note("Requested by this version", lavender),
+        note("Connect to public websites", gray),
+        note("Known domains · cdn.example.org", gray),
+        note("Sensitive · Access app settings", amber),
+    ])));
+    shots.take("33-extensions-update-consent.png");
+
+    data.set_modal("uninstall".into());
+    data.set_modal_title("Uninstall Archive Index?".into());
+    data.set_modal_subtitle(
+        "This removes the extension and its preferences from this profile.".into(),
+    );
+    data.set_modal_action("Uninstall".into());
+    data.set_consent_notes(ModelRc::default());
+    shots.take("34-extensions-uninstall.png");
+
+    data.set_modal("consent".into());
+    data.set_modal_title("Enable After Dusk?".into());
+    data.set_modal_subtitle("1.0.0 · Bundled".into());
+    data.set_modal_action("Enable".into());
+    data.set_consent_notes(ModelRc::new(VecModel::from(vec![note(
+        "No permissions declared",
+        gray,
+    )])));
+    shots.take("35-extensions-enable-consent.png");
+
+    data.set_modal("".into());
+    data.set_detail_open(false);
+    data.set_tab(1);
+
+    let marketplace: Vec<_> = [archive, subtitles, chapters.clone(), palette]
+        .into_iter()
+        .map(|mut card| {
+            card.installed = false;
+            card.update = false;
+            card.broken = false;
+            card.status = "Compatible".into();
+            card.status_tone = green;
+
+            card
+        })
+        .collect();
+
+    data.set_groups(ModelRc::new(VecModel::from(vec![group(
+        "",
+        marketplace.clone(),
+    )])));
+    shots.take("36-extensions-marketplace.png");
+
+    data.set_kind(3);
+    data.set_search("chapter".into());
+    data.set_groups(ModelRc::new(VecModel::from(vec![group(
+        "",
+        vec![marketplace[2].clone()],
+    )])));
+    shots.take("37-extensions-filtered.png");
+
+    data.set_detail(marketplace[2].clone());
+    data.set_detail_installed(false);
+    data.set_detail_enabled(false);
+    data.set_detail_updatable(false);
+    data.set_detail_open(true);
+    data.set_can_install(true);
+    data.set_language("English".into());
+    data.set_permissions(ModelRc::new(VecModel::from(vec![note(
+        "Connect to public websites",
+        gray,
+    )])));
+    shots.take("38-extensions-marketplace-detail.png");
+
+    data.set_modal_title("Install Chapter Shelf?".into());
+    data.set_modal_subtitle("0.9.2 · Unverified".into());
+    data.set_modal_action("Install".into());
+    data.set_consent_notes(ModelRc::new(VecModel::from(vec![
+        note(
+            "The repository’s identity and publisher have not been verified.",
+            amber,
+        ),
+        note("Connect to public websites", gray),
+    ])));
+    data.set_modal("consent".into());
+    shots.take("39-extensions-install-consent.png");
+
+    data.set_detail_open(false);
+    data.set_modal("repository".into());
+    data.set_repository_url("https://example.org/extensions/index.json".into());
+    data.set_repositories(ModelRc::new(VecModel::from(vec![
+        ExtensionRepositoryData {
+            key: "bundled".into(),
+            name: "Satra default marketplace".into(),
+            address: "Included with Satra".into(),
+            trust: "Bundled".into(),
+            removable: false,
+        },
+        ExtensionRepositoryData {
+            key: "preview".into(),
+            name: "Community archive".into(),
+            address: "https://example.org/extensions/archive.json".into(),
+            trust: "Trusted".into(),
+            removable: true,
+        },
+    ])));
+    shots.take("40-extensions-add-repository.png");
+
+    data.set_modal_notice(
+        "The repository is signed with an unsupported or invalid signature".into(),
+    );
+    shots.take("41-extensions-repository-error.png");
 }
 
 fn review_player(shots: &Shots) {
