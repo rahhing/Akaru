@@ -617,7 +617,17 @@ pub(crate) fn merge_cues(
 mod tests {
     use std::time::{Duration, Instant};
 
-    use crate::{BingeCountdown, NextAction};
+    use satra_metadata::AniSkipProvider;
+    use satra_net::{AddressPolicy, ClientProfile, ScopedClient};
+    use satra_servers::PlaybackMarker;
+    use satra_types::MalId;
+    use serde_json::json;
+
+    use super::{fetch_aniskip, merge_cues};
+    use crate::{
+        BingeCountdown, MediaDuration, NextAction, PlaybackCue, media_tests::replay::Replay,
+        skip_target,
+    };
 
     #[test]
     fn prefetch_at_eighty_percent_then_count_down_and_cancel() {
@@ -685,5 +695,63 @@ mod tests {
             countdown.update(now + position(20), duration, duration, credits, false, true),
             NextAction::Hidden
         );
+    }
+
+    #[tokio::test]
+    async fn aniskip_adds_missing_cues_and_preserves_overlapping_server_markers() {
+        let response = json!([{
+            "method": "GET",
+            "path": "/v2/skip-times/420/1",
+            "query": {"episodeLength": "0"},
+            "query_contains": {"types": ["op"]},
+            "response": {"results": [
+                {"skipType": "op", "interval": {"startTime": 12, "endTime": 24}, "episodeLength": 100},
+                {"skipType": "recap", "interval": {"startTime": 0, "endTime": 8}, "episodeLength": 100},
+                {"skipType": "ed", "interval": {"startTime": 90, "endTime": 105}, "episodeLength": 100},
+                {"skipType": "mixed-op", "interval": {"startTime": 35, "endTime": 45}, "episodeLength": 200}
+            ]}
+        }]);
+        let server = Replay::start(&response.to_string());
+        let client = ScopedClient::new(ClientProfile {
+            address_policy: AddressPolicy::AllowPrivate,
+            ..ClientProfile::default()
+        })
+        .unwrap();
+        let endpoint = server.base.join("v2/skip-times/").unwrap();
+
+        let provider = AniSkipProvider::new(client, endpoint.into());
+        let duration = Some(Duration::from_secs(100));
+
+        let aniskip = fetch_aniskip(&provider, MalId::new(420), 1, duration)
+            .await
+            .unwrap();
+        let cues = merge_cues(
+            vec![PlaybackMarker {
+                kind: "Opening".to_owned(),
+                start: Duration::from_secs(10),
+                end: Duration::from_secs(20),
+            }],
+            aniskip,
+            duration,
+        );
+        let time = |seconds: u64| MediaDuration::from_millis(seconds * 1000);
+        let cue = |kind: &str, start, end| PlaybackCue {
+            kind: kind.to_owned(),
+            start: time(start),
+            end: time(end),
+        };
+
+        assert_eq!(
+            cues,
+            [
+                cue("recap", 0, 8),
+                cue("intro", 10, 20),
+                cue("credits", 90, 100),
+            ]
+        );
+        assert_eq!(skip_target(&cues[1], time(10)), Some(time(20)));
+        assert_eq!(skip_target(&cues[1], time(20)), None);
+
+        server.finish();
     }
 }

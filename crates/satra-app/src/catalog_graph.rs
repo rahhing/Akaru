@@ -22,6 +22,9 @@ use crate::{
     TitleView, TmdbKey, TmdbKind, View, media::MediaProfile,
 };
 
+#[cfg(test)]
+mod tests;
+
 const DEMO_SERVER: &str = "satra-demo-server";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

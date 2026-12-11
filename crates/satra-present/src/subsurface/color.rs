@@ -267,3 +267,34 @@ impl Dispatch<WpImageDescriptionInfoV1, Mutex<PreferredInfo>> for QueueState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use wayland_protocols::wp::color_management::v1::client::wp_color_manager_v1::TransferFunction;
+
+    use super::PreferredInfo;
+
+    #[test]
+    fn preferred_pq_description_requires_a_peak_and_rejects_sdr_transfer() {
+        let mut info = PreferredInfo::new(1);
+
+        assert_eq!(info.hdr_peak(), None);
+
+        info.transfer = Some(TransferFunction::St2084Pq);
+
+        assert_eq!(info.hdr_peak(), None);
+
+        info.peak = Some(1000);
+        info.target_peak = Some(600);
+
+        assert_eq!(info.hdr_peak(), Some(600));
+
+        info.target_peak = None;
+
+        assert_eq!(info.hdr_peak(), Some(1000));
+
+        info.transfer = Some(TransferFunction::Srgb);
+
+        assert_eq!(info.hdr_peak(), None);
+    }
+}

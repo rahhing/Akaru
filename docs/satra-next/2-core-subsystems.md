@@ -99,6 +99,15 @@ and Jellyfin, for linking server anime to AniList, and for library matching.
   entry does not absorb an unmapped season, and mapped AniDB specials carry no list progress.
   This follows the Satra 2 resolution policy in `lib/services/trackers/tracker_id_resolver.dart`.
 
+**As built.** The app facade resolves server items to AniList through their external IDs or the
+`satra-ids` index, falls back to TMDB when available, and retains server identity for unlinked
+items. `library` combines known server titles with matched local files. `catalog_title` also
+looks up linked server items and combines the local and server copies on each episode.
+`episode_copies` ranks device files, LAN servers, then remote servers. `episode_versions`
+expands server copies with available versions. A profile's `SourcePin` gives a device or server
+priority for that title. `prepare_catalog_playback` takes an explicit copy or tries the ranked
+copies in order, and builds a `file://` URL from the canonical path for a device file.
+
 ## 2.2 AniList
 
 `satra-anilist::AniList` owns one Satra profile's account binding, collection snapshots and list
@@ -419,6 +428,19 @@ until `satra-metadata` provides one). `Library::with_id_mappings` adds the `satr
 - **Watch.** `RootWatch` uses `notify` with a full debouncer and picks up folders created after
   startup; shares without events and roots past the inotify limit fall back to fingerprint
   polling, reported as `WatchMode::Polling { reason }`.
+
+**As built in the facade.** `add_library_root` records a folder for the active profile, runs
+an initial incremental scan, and starts a watcher. When the local library activates a profile,
+it restores its enabled roots, scans for changes made while it was closed, and restarts the
+watchers.
+`library_scan_progress` and `library_events` publish changes through profile-scoped views.
+`match_inbox` groups review, ignored, and hidden files by folder and includes the profile's
+recent scan summaries. `review_match` persists accepts, corrections, ignores, and locks in the
+library and stores hidden status with the profile. A lock keeps the match through a scan, and
+unhiding returns a file to its current review or catalog state.
+
+The disk-backed facade test with 10,000 synthetic files takes 2.466 s to add the root and run
+its first scan, and 68 ms for an unchanged rescan. The rescan reuses all 10,000 matches.
 
 **Measured on Linux** (Ryzen 7 9800X3D, release build, disk-backed redb): a synthetic tree of
 10,000 files scans in 290 ms the first time and 17 ms unchanged (median of five rescans). The
@@ -910,9 +932,27 @@ for 8 s under the §6.7 chrome:
 The subsurface path also cuts UI frames from about 400 to about 105 over the same run, because
 video frames no longer force a UI redraw.
 
-Not yet verified: HDR10 output end to end. With KWin's HDR enabled on the test display, the
-generated test clip was not detected as HDR10 and the compositor reported no preferred peak, so
-the PQ path never engaged. The X11 underlay has not been re-measured since the selector landed.
+**As built in the Slint player.** The player attaches `DesktopPresenter` to the window and
+loads playback when the presenter is ready. Linux uses the Wayland subsurface when available
+and falls back to the OpenGL underlay on X11 or XWayland. The profile preference can select the
+underlay directly. Both paths support frosted player popups.
+
+Offline verification used 1080p24 clips and an eight-second window run on KDE Plasma 6 with an
+RX 9070 XT. The frame ratio uses the playback position after warm-up. Wayland compositor
+counts cover the full run. KDE reported a locked desktop, so the Wayland runs confirm
+submission timing and leave on-screen presentation and first-frame latency unverified.
+
+| Clip and path | Frames after warm-up / expected | Compositor presented / discarded | First frame | Slowest render | mpv output / decoder drops |
+|---|---:|---:|---:|---:|---:|
+| H.264, Wayland subsurface | 168 / 168 | 0 / 185 | — | 29.55 ms | 0 / 0 |
+| H.264, XWayland underlay | 170 / 174 | Unavailable | 50.3 ms | 19.72 ms | 4 / 0 |
+| HDR10 HEVC, Wayland subsurface | 174 / 174 | 0 / 186 | — | 24.59 ms | 0 / 0 |
+
+mpv identified the HDR10 clip as BT.2020 PQ with a 1,000-nit signal peak. The clip carries
+mastering display metadata, MaxCLL of 1,000 nits, and MaxFALL of 400 nits. The test compositor
+advertised an SDR preferred description and the presenter output SDR. Unit tests cover
+PQ output selection and the preferred peak rules. Verifying HDR10 output on screen requires an
+unlocked, HDR-enabled desktop and approval for any display setting change.
 
 ### 2.12.4 HDR, Dolby Vision and display matching
 

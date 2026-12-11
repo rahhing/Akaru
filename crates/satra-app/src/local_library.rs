@@ -23,6 +23,9 @@ use uuid::Uuid;
 
 use crate::{App, EpisodeRef, LocalFileId, Timestamp, TitleKey, View};
 
+#[cfg(test)]
+mod tests;
+
 const PROFILES: TableSpec<&str, LibraryProfileRecord> = TableSpec::new("app_local_library");
 const HISTORY_LIMIT: usize = 100;
 
@@ -248,7 +251,8 @@ impl LocalLibrary {
         }
 
         let scope = profile.view_scope();
-        let profile_scope = scope.child();
+        let events = View::new(scope.child(), []);
+        let progress = View::new(scope.child(), []);
         let receiver = self.library.subscribe();
 
         let active = Arc::new(LocalProfile {
@@ -258,8 +262,8 @@ impl LocalLibrary {
             library: self.library.clone(),
             operations: Mutex::new(()),
             watchers: Mutex::new(BTreeMap::new()),
-            events: View::new(profile_scope.child(), []),
-            progress: View::new(profile_scope.child(), []),
+            events,
+            progress,
             server_titles: RwLock::new(BTreeMap::new()),
         });
         let previous = current.replace(active.clone());

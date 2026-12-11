@@ -1,5 +1,5 @@
 #[path = "../../../fixtures/servers/replay.rs"]
-mod replay;
+pub(super) mod replay;
 
 use std::{path::Path, sync::Arc, time::Duration};
 

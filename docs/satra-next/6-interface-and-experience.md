@@ -1178,6 +1178,14 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 - The next step: connect a server, link AniList, or add a library folder.
 - "Trending Right Now" below.
 
+**As built.** Today starts with Continue Watching, Next Up, Recently Added, and Airing Next.
+Customize stores the order and visibility of those rows per profile. Continue Watching uses
+the connected servers' resume items, newest activity first. Next Up uses the servers' next
+episodes and excludes titles already in Continue Watching. Airing Next displays an empty
+state when schedule data is unavailable. Playlists browses the connected servers' playlists.
+Playing a playlist starts its first item and replaces the remaining queue, with optional
+shuffle. Queue also exposes Play next and Add to queue.
+
 ### 6.6.2 Libraries and library pages
 
 Seanime has no counterpart.
@@ -1329,6 +1337,12 @@ Each row carries its source badges.
 - The title page header, with the person's photo.
 - A short biography.
 - A poster grid of their titles, those in the user's libraries first.
+
+**As built.** Episode rows display source badges and quality from the matched copies.
+Play from opens a drawer for the selected episode, initially listing each source with its
+location and quality. Available server versions replace their source's initial row as version
+details load. Selecting a copy plays it once. Always use saves that source as the profile's
+preference for the title.
 
 ### 6.6.5 Torrent search
 
@@ -1531,6 +1545,13 @@ Keys:
   - a virtualized file tree, with 40 px rows and 20 px indents;
   - unmatched files in orange-300;
   - a 320 px info panel.
+
+**As built.** Match Inbox groups files by folder in To review, Ignored, and Hidden and shows
+the facade's scan history in Scan summaries. The review page supports choosing a scored
+suggestion, fixing a match by AniList or TMDB ID, ignoring or hiding a selection, and locking
+a corrected match. Ignored files can be reopened and hidden files can be restored. Library
+folders exposes root management and scanning for the active profile. Scan-progress and
+watcher updates refresh the page.
 
 ### 6.6.13 Torrents, debrid and auto-downloader
 
@@ -1766,6 +1787,14 @@ underneath ([part 2, section 2.12](2-core-subsystems.md#212-mpv-integration)).
   - audio delay;
   - video adjustments;
   - "Play from…", listing the title's sources.
+
+**As built.** The player shows a skip button during an intro, recap, or credits cue. Server
+markers take precedence when an AniSkip cue of the same kind overlaps. Automatic skipping is
+an opt-in setting for each cue kind. The player starts resolving Up next at 80% of server
+playback, checking the play queue before looking for the following episode. It offers the
+resolved item at the credits marker when that marker falls after the prefetch point, or in the
+final 30 seconds from 80% onward. Auto-play is off by default. When enabled, the offer starts a
+cancellable ten-second countdown that pauses with playback or buffering.
 
 ### 6.7.3 Special playback
 
