@@ -6,7 +6,7 @@ import "assets/fonts/Inter-ExtraBold.ttf";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader } from "data.slint";
-import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, Toast } from "state.slint";
+import { FieldFocus, FocusState, Frost, HoverCard, Ids, PageBackdrop, PageKind, Tip, Toast } from "state.slint";
 import { HoverPopup } from "components/poster.slint";
 import { ToastCard } from "components/overlay.slint";
 import { Rail } from "components/rail.slint";
@@ -23,7 +23,7 @@ import { MatchInboxPage } from "match-inbox.slint";
 import { TitlePage } from "title.slint";
 
 export { AccountsData, ListEdit, ListRow, MyListsData, TrackerCard, TrackerMark }
-export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
+export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Frost, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
 
 export component AppWindow inherits Window {
     out property <[NavItem]> rail-top: [

@@ -6,8 +6,8 @@ use slint::{
 
 use super::{Pump, save, setup};
 use crate::{
-    AccountsData, AppWindow, Episode, HomeData, HomeRail, HoverCard, Options, PageKind, Poster,
-    SignInData, SignInStep, TrackerCard, TrackerMark,
+    AccountsData, AppWindow, Episode, EpisodeSourceRow, HomeData, HomeRail, HoverCard, Options,
+    PageKind, Poster, SignInData, SignInStep, TitleData, TitleHeader, TrackerCard, TrackerMark,
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
@@ -114,6 +114,7 @@ fn review_screens() {
     };
     let data = shots.ui.global::<SignInData>();
 
+    crate::frost::connect(&shots.ui);
     shots.ui.set_page(PageKind::SignIn);
     data.set_step(SignInStep::Choose);
     shots.take("01-choose.png");
@@ -247,4 +248,40 @@ fn review_screens() {
         410.0,
     );
     shots.take("14-hover-cover.png");
+
+    hover.set_open(false);
+
+    let title = shots.ui.global::<TitleData>();
+
+    shots.ui.set_page(PageKind::Title);
+    title.set_header(TitleHeader {
+        id: 11,
+        title: "Planet Earth".into(),
+        kind: "show".into(),
+        format_line: "2006 - Documentary".into(),
+        synopsis: "A journey across the planet's habitats.".into(),
+        cover: still(60),
+        banner: still(240),
+        banner_url: "banner".into(),
+        playable: true,
+        play_label: "Play".into(),
+        ..Default::default()
+    });
+    title.set_source_episode("S2 E4".into());
+    title.set_source_rows(ModelRc::new(VecModel::from(vec![
+        EpisodeSourceRow {
+            name: "Living Room".into(),
+            quality: "2160p HDR".into(),
+            place: "Plex".into(),
+            local: false,
+        },
+        EpisodeSourceRow {
+            name: "This device".into(),
+            quality: "1080p".into(),
+            place: "Downloads".into(),
+            local: true,
+        },
+    ])));
+    title.set_source_drawer(true);
+    shots.take("15-title-sources.png");
 }

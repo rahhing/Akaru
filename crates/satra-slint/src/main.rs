@@ -8,6 +8,7 @@ mod catalog;
 mod diff_model;
 mod focus;
 mod frames;
+mod frost;
 mod keys;
 mod loader;
 mod navigation;
