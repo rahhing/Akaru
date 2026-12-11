@@ -277,6 +277,16 @@ impl SeerrHub {
 }
 
 impl App {
+    pub fn seerr_target(&self, key: &crate::TitleKey) -> Option<(MediaKind, u32)> {
+        let tmdb = self.catalog_links(key).tmdb?;
+        let kind = match tmdb.kind {
+            crate::TmdbKind::Movie => MediaKind::Movie,
+            crate::TmdbKind::Tv => MediaKind::Show,
+        };
+
+        Some((kind, tmdb.id))
+    }
+
     fn seerr_profile(&self) -> Result<ProfileId, SeerrAppError> {
         self.active_profile()
             .map(|profile| profile.id)

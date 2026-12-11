@@ -98,6 +98,7 @@ route_tab!(SettingsTab {
     SatraLink,
     RemoteControl,
     Discord,
+    Requests,
     LogsAndCache,
     Appearance,
     KeyboardShortcuts,

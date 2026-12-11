@@ -117,7 +117,7 @@ remote_enums! {
     SettingsTab {
         App, Interface, ProfilesAndAccounts, MediaServers, LocalLibrary, Playback, Player,
         ExternalPlayers, TorrentProvider, TorrentClient, TorrentStreaming, OnlineStreaming, Manga,
-        DownloadsAndOffline, LiveTv, SatraLink, RemoteControl, Discord, LogsAndCache,
+        DownloadsAndOffline, LiveTv, SatraLink, RemoteControl, Discord, Requests, LogsAndCache,
         Appearance, KeyboardShortcuts, ExportAndImport, About,
     }
     NavigationPosition { Left, Right, Top, Bottom }

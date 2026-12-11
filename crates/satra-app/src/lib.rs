@@ -572,6 +572,21 @@ impl App {
                     .map(|_| ())
                     .ok_or(ActionUnavailable::ProfileRequired)
             }
+            MediaAction::Request { key } => {
+                if matches!(card.key, TitleKey::Server { .. }) || !card.playable_sources.is_empty()
+                {
+                    return Err(ActionUnavailable::AlreadyOnServer);
+                }
+
+                if self.seerr_target(key).is_none() {
+                    return Err(ActionUnavailable::NotOnTmdb);
+                }
+
+                match self.seerr_account() {
+                    Ok(Some(_)) => Ok(()),
+                    _ => Err(ActionUnavailable::RequestsNotConnected),
+                }
+            }
             _ => Err(ActionUnavailable::ServiceUnavailable),
         }
     }

@@ -64,6 +64,12 @@ pub enum ActionUnavailable {
     UnsupportedTitleKind,
     #[error("the service for this action is unavailable")]
     ServiceUnavailable,
+    #[error("a media server already has this title")]
+    AlreadyOnServer,
+    #[error("Seerr only knows titles that are listed on TMDB")]
+    NotOnTmdb,
+    #[error("connect Overseerr or Jellyseerr in Settings → Requests")]
+    RequestsNotConnected,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

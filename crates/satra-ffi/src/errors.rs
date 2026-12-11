@@ -203,6 +203,9 @@ pub enum ActionUnavailable {
     ProfileRequired,
     UnsupportedTitleKind,
     ServiceUnavailable,
+    AlreadyOnServer,
+    NotOnTmdb,
+    RequestsNotConnected,
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
