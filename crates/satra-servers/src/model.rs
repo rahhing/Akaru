@@ -52,6 +52,10 @@ pub enum ServerError {
     MissingVersion,
     #[error("server did not return a playable stream")]
     NoPlayableStream,
+    #[error("the live tune worker failed")]
+    LiveTuneWorker(#[source] tokio::task::JoinError),
+    #[error("invalid recording option {id}")]
+    InvalidRecordingOption { id: String },
 }
 
 impl ServerError {

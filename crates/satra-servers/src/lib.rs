@@ -1,6 +1,7 @@
 mod cache;
 mod capability;
 mod http;
+mod live_tv;
 mod model;
 mod music;
 mod session;
@@ -10,6 +11,7 @@ pub use http::{
     ClientIdentity, IdentityProtocol, MediaRequest, RequestMode, ServerConnection, ServerHttp,
     ServerIdentity, Token, decode_json, number, scalar, segment,
 };
+pub use live_tv::*;
 pub use model::*;
 pub use music::{collect_music_pages, lyrics_as_lrc};
 pub use satra_net::{

@@ -571,6 +571,8 @@ pub enum ServerFailure {
     PlaybackTerminated { code: i32 },
     MissingVersion,
     NoPlayableStream,
+    LiveTuneWorker,
+    InvalidRecordingOption { id: String },
 }
 
 fn media_error(error: AppError) -> MediaError {
@@ -678,6 +680,10 @@ impl From<&AppServerError> for ServerFailure {
             AppServerError::PlaybackTerminated { code } => Self::PlaybackTerminated { code: *code },
             AppServerError::MissingVersion => Self::MissingVersion,
             AppServerError::NoPlayableStream => Self::NoPlayableStream,
+            AppServerError::LiveTuneWorker(_) => Self::LiveTuneWorker,
+            AppServerError::InvalidRecordingOption { id } => {
+                Self::InvalidRecordingOption { id: id.clone() }
+            }
         }
     }
 }

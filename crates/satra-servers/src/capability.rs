@@ -4,9 +4,11 @@ use tokio::sync::broadcast;
 use url::Url;
 
 use crate::{
-    BrowseQuery, ExternalLookup, FetchResponse, Filters, Health, Hub, IdLinks, Item, Library,
-    LibraryChange, MediaKind, MediaPart, Page, PageRequest, Playback, PlaybackRequest,
-    PlaybackUpdate, SearchQuery, ServerError, ServerProfile, ServerResult, TrackPreferences,
+    BrowseQuery, ExternalLookup, FetchResponse, Filters, GuideRange, Health, Hub, IdLinks, Item,
+    Library, LibraryChange, LiveStream, MediaKind, MediaPart, Page, PageRequest, Playback,
+    PlaybackRequest, PlaybackUpdate, RecordingEdits, RecordingMode, RecordingRule,
+    RecordingTemplate, SearchQuery, ServerError, ServerProfile, ServerResult, TrackPreferences,
+    TvChannel, TvProgramme, TvRecording,
 };
 
 #[async_trait]
@@ -135,15 +137,33 @@ pub trait DownloadResolve: Send + Sync {
 
 #[async_trait]
 pub trait LiveTv: Send + Sync {
-    async fn channels(&self) -> ServerResult<Vec<Item>>;
-    async fn guide(&self, channel: &ServerItemId) -> ServerResult<Vec<Item>>;
+    async fn channels(&self) -> ServerResult<Vec<TvChannel>>;
+    async fn guide(
+        &self,
+        channels: &[TvChannel],
+        range: GuideRange,
+    ) -> ServerResult<Vec<TvProgramme>>;
+    async fn tune(&self, channel: &ServerItemId) -> ServerResult<LiveStream>;
 }
 
 #[async_trait]
 pub trait Dvr: Send + Sync {
-    async fn recordings(&self) -> ServerResult<Vec<Item>>;
-    async fn add_rule(&self, program: &ServerItemId) -> ServerResult<ServerItemId>;
+    async fn recordings(&self) -> ServerResult<Vec<TvRecording>>;
+    async fn rules(&self) -> ServerResult<Vec<RecordingRule>>;
+    async fn recording_options(
+        &self,
+        programme: &TvProgramme,
+    ) -> ServerResult<Vec<RecordingTemplate>>;
+    async fn record(
+        &self,
+        programme: &TvProgramme,
+        mode: RecordingMode,
+        edits: &RecordingEdits,
+    ) -> ServerResult<()>;
+    async fn update_rule(&self, rule: &ServerItemId, edits: &RecordingEdits) -> ServerResult<()>;
     async fn remove_rule(&self, rule: &ServerItemId) -> ServerResult<()>;
+    async fn cancel_recording(&self, recording: &ServerItemId) -> ServerResult<()>;
+    async fn delete_recording(&self, recording: &ServerItemId) -> ServerResult<()>;
 }
 
 #[async_trait]

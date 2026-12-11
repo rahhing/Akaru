@@ -88,6 +88,7 @@ impl RequestMode {
     }
 }
 
+#[derive(Clone)]
 pub struct MediaRequest {
     pub method: &'static str,
     pub path: String,
