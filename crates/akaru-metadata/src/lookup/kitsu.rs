@@ -67,6 +67,7 @@ pub(super) async fn search(
             let (english, native) = attributes
                 .titles
                 .map_or((None, None), |titles| (text(titles.en), text(titles.ja_jp)));
+
             let title = text(attributes.canonical_title).or_else(|| english.clone())?;
 
             Some(LookupMatch {

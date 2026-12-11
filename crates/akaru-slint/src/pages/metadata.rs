@@ -161,6 +161,7 @@ impl MetadataUi {
         } else {
             menu.title.clone()
         };
+
         let overridden = menu.overridden || self.ctx.cards.has_override(&key);
         let watch = self.ctx.app.actions(&key).ok().and_then(|actions| {
             actions.into_iter().find_map(
@@ -321,6 +322,7 @@ impl MetadataUi {
                 }
             }
         };
+
         let fields = MetadataFields {
             title: data.get_title().trim().to_owned(),
             sort_title: data.get_sort_title().trim().to_owned(),
@@ -452,10 +454,12 @@ impl MetadataUi {
         let preferred = state
             .providers
             .iter()
-            .position(|provider| match (provider, &state.key) {
-                (MatchProvider::Server, _) => true,
-                (MatchProvider::AniList, Some(TitleKey::AniList(_))) => true,
-                _ => false,
+            .position(|provider| {
+                matches!(
+                    (provider, &state.key),
+                    (MatchProvider::Server, _)
+                        | (MatchProvider::AniList, Some(TitleKey::AniList(_)))
+                )
             })
             .or_else(|| {
                 state.providers.iter().position(|provider| {

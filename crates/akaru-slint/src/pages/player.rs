@@ -374,6 +374,7 @@ impl PlayerHost {
         };
 
         data.set_subsurface(presenter.path() == PresentationPath::WaylandSubsurface);
+
         let details = controller
             .ctx
             .app

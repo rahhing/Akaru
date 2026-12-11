@@ -42,6 +42,7 @@ impl Server {
 
                     loop {
                         let mut header = String::new();
+
                         if reader.read_line(&mut header).await.unwrap() == 0 || header == "\r\n" {
                             break;
                         }

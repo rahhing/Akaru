@@ -45,6 +45,7 @@ impl MetadataEdit for PlexClient {
         let kind = type_id(kind(&row["type"])).ok_or(ServerError::Unsupported {
             feature: "metadata editing for this item",
         })?;
+
         let edit = || {
             MediaRequest::write(
                 "PUT",

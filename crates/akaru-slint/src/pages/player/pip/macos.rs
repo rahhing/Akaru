@@ -218,6 +218,7 @@ impl VideoView {
     fn new(mtm: MainThreadMarker, layer: &AVSampleBufferDisplayLayer) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(());
         let frame = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(16.0, 9.0));
+
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
 
         this.setWantsLayer(true);
@@ -296,6 +297,7 @@ impl LayerFeed {
 
         let (pool, _) = self.pool.as_ref()?;
         let mut buffer: *mut CVPixelBuffer = ptr::null_mut();
+
         let status = unsafe {
             CVPixelBufferPool::create_pixel_buffer(None, pool, NonNull::from(&mut buffer))
         };
@@ -314,6 +316,7 @@ impl LayerFeed {
         }
 
         let mut format: *const CMVideoFormatDescription = ptr::null();
+
         let status = unsafe {
             CMVideoFormatDescriptionCreateForImageBuffer(None, buffer, NonNull::from(&mut format))
         };
@@ -350,6 +353,7 @@ impl LayerFeed {
             decodeTimeStamp: unsafe { kCMTimeInvalid },
         };
         let mut sample: *mut CMSampleBuffer = ptr::null_mut();
+
         let status = unsafe {
             CMSampleBuffer::create_ready_with_image_buffer(
                 None,
@@ -363,6 +367,7 @@ impl LayerFeed {
         if status != 0 {
             return;
         }
+
         let Some(sample) =
             NonNull::new(sample).map(|sample| unsafe { CFRetained::from_raw(sample) })
         else {
@@ -394,6 +399,7 @@ impl FrameCapture for LayerFeed {
         let base = CVPixelBufferGetBaseAddress(&buffer).cast::<u8>();
         let stride = CVPixelBufferGetBytesPerRow(&buffer);
         let rows = CVPixelBufferGetHeight(&buffer);
+
         let filled = !base.is_null()
             && rows >= height as usize
             && fill(
@@ -414,6 +420,7 @@ fn pool(width: u32, height: u32) -> Option<CFRetained<CVPixelBufferPool>> {
     let width = CFNumber::new_i32(i32::try_from(width).ok()?);
     let height = CFNumber::new_i32(i32::try_from(height).ok()?);
     let surface = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
+
     let attributes = unsafe {
         CFDictionary::<CFString, CFType>::from_slices(
             &[
@@ -431,6 +438,7 @@ fn pool(width: u32, height: u32) -> Option<CFRetained<CVPixelBufferPool>> {
         )
     };
     let mut pool: *mut CVPixelBufferPool = ptr::null_mut();
+
     let status = unsafe {
         CVPixelBufferPool::create(
             None,
@@ -449,12 +457,14 @@ fn pool(width: u32, height: u32) -> Option<CFRetained<CVPixelBufferPool>> {
 fn timebase() -> Option<CFRetained<CMTimebase>> {
     let clock = unsafe { CMClock::host_time_clock() };
     let mut timebase: *mut CMTimebase = ptr::null_mut();
+
     let status =
         unsafe { CMTimebaseCreateWithSourceClock(None, &clock, NonNull::from(&mut timebase)) };
 
     if status != 0 {
         return None;
     }
+
     let timebase =
         NonNull::new(timebase).map(|timebase| unsafe { CFRetained::from_raw(timebase) })?;
 
@@ -520,6 +530,7 @@ impl NativePip {
         let controller: Option<Retained<AnyObject>> = unsafe { msg_send![class, new] };
         let content: Option<Retained<AnyObject>> =
             AnyClass::get(c"NSViewController").and_then(|class| unsafe { msg_send![class, new] });
+
         let (Some(controller), Some(content)) = (controller, content) else {
             return Err(NativeError::Unsupported);
         };

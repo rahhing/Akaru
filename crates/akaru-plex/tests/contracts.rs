@@ -438,6 +438,7 @@ async fn metadata_edits_lock_changed_fields_and_matches_follow_the_plex_agent() 
     ));
     let client = plex(&replay).await;
     let item = ServerItemId::new("42");
+
     let before = client.editable(&item).await.unwrap().unwrap();
 
     assert_eq!(before.title, "Cowboy Bebop");

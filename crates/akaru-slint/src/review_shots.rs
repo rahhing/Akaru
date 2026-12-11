@@ -346,6 +346,7 @@ fn review_rail() {
     let options = Options::parse(["--size".to_owned(), "1440x900".to_owned()].into_iter()).unwrap();
     let (pump, ui) = setup(&options).unwrap();
     let size = PhysicalSize::new(options.width, options.height);
+
     let shots = Shots {
         pump,
         ui,
@@ -3233,6 +3234,7 @@ fn review_metadata_screens() {
     std::fs::create_dir_all(&output).unwrap();
 
     let (pump, ui, _context) = review_window(1440, 900);
+
     let shots = Shots {
         pump,
         ui,
@@ -3259,6 +3261,7 @@ fn review_metadata(shots: &Shots) {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let directory = tempfile::tempdir().unwrap();
     let app = std::sync::Arc::new(akaru_app::App::synthetic().unwrap());
+
     let artwork =
         crate::artwork_store::ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
     let cards = crate::cards::Cards::new(
@@ -3276,6 +3279,7 @@ fn review_metadata(shots: &Shots) {
     );
     let shelf = Shelf::find("all").unwrap();
     let snapshot = app.library(shelf.query()).view().snapshot();
+
     let posters: Vec<Poster> = snapshot
         .iter()
         .take(15)

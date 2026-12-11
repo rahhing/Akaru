@@ -309,6 +309,7 @@ impl App {
 
         let changed = |base: &String, value: &String| (base != value).then(|| value.clone());
         let base = &editor.base;
+
         let saved = MetadataOverride {
             title: changed(&base.title, &fields.title).filter(|title| !title.trim().is_empty()),
             sort_title: changed(&base.sort_title, &fields.sort_title),
@@ -346,6 +347,7 @@ impl App {
                     .source
                     .metadata_edit()
                     .ok_or(MetadataEditError::Unsupported("Plex"))?;
+
                 let found = edit
                     .matches(
                         &target.item,
@@ -469,6 +471,7 @@ impl App {
     fn edit_target(&self, key: &TitleKey) -> Option<EditTarget> {
         let (_, profile) = self.media_profile().ok()?;
         let server = self.server_root(&profile, key)?;
+
         let (session, item) = profile.target(&server).ok()?;
         let summary = profile
             .summaries()
