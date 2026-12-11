@@ -430,6 +430,17 @@ impl ExtensionsProfile {
         Ok(palettes)
     }
 
+    pub(crate) fn searchable_extensions(
+        &self,
+    ) -> Result<Vec<MarketplaceExtension>, ExtensionError> {
+        Ok(self
+            .read()?
+            .installed
+            .into_values()
+            .map(|item| item.entry)
+            .collect())
+    }
+
     pub fn snapshot(&self) -> Result<ExtensionSnapshot, ExtensionError> {
         let state = self.read()?;
         let offers = self.store.catalogs.offers(&state)?;

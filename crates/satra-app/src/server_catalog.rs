@@ -414,7 +414,7 @@ impl MediaProfile {
         Some(card)
     }
 
-    fn remember(&self, item: Item) -> Card {
+    pub(crate) fn remember(&self, item: Item) -> Card {
         let mut card = item_card(&item);
 
         apply_server_watch(&self.profile, &mut card);

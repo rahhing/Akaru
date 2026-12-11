@@ -18,6 +18,7 @@ mod playback_tracking;
 mod playlists;
 mod presence;
 mod routes;
+mod search;
 mod server_catalog;
 mod settings_transfer;
 mod shader_preferences;
@@ -103,6 +104,10 @@ pub use satra_types::{
     MediaDuration, OnlineEpisodeRef, PeerFileRef, PersonKey, PluginId, PluginPageId, ProfileId,
     ServerBackend, ServerId, ServerItemId, SpecialCode, Timestamp, TitleKey, TitleKind, TmdbKey,
     TmdbKind, TorrentCandidateId, VersionId,
+};
+pub use search::{
+    SearchError, SearchFailure, SearchGroup, SearchHit, SearchResponse, SearchScope, SearchSource,
+    SearchSourceError, SearchTitleError,
 };
 pub use server_catalog::{
     ServerLibrary, ServerLibraryKind, ServerLibraryQuery, ServerLibrarySort, ServerSeason,

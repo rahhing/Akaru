@@ -50,10 +50,31 @@ impl App {
         Ok(())
     }
 
+    pub async fn submit_magnet(&self, magnet: &str) -> Result<(), StreamingError> {
+        let magnet = super::torrents::valid_magnet(magnet.trim()).ok_or(StreamingError::Magnet)?;
+        let client = self.settings()?.streaming.torrent_client;
+
+        if client == TorrentClient::BuiltIn {
+            return Err(StreamingError::MagnetRequiresExternalClient);
+        }
+
+        self.submit_external_link(client, async { Ok(magnet) })
+            .await
+    }
+
     pub(super) async fn submit_external_torrent(
         &self,
         client: TorrentClient,
         release: &TorrentRelease,
+    ) -> Result<(), StreamingError> {
+        self.submit_external_link(client, self.torrent_magnet(release))
+            .await
+    }
+
+    async fn submit_external_link(
+        &self,
+        client: TorrentClient,
+        magnet: impl Future<Output = Result<String, StreamingError>>,
     ) -> Result<(), StreamingError> {
         self.ensure_streaming_online()?;
 
@@ -81,7 +102,7 @@ impl App {
             ..ClientProfile::default()
         })
         .map_err(StreamingError::Network)?;
-        let magnet = self.torrent_magnet(release).await?;
+        let magnet = magnet.await?;
 
         self.ensure_streaming_profile(&profile)?;
 

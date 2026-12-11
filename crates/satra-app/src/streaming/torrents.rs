@@ -780,7 +780,7 @@ pub(super) async fn convert(
     })
 }
 
-fn valid_magnet(value: &str) -> Option<String> {
+pub(super) fn valid_magnet(value: &str) -> Option<String> {
     let value = value.trim();
 
     magnet_hash(value).map(|_| value.to_owned())

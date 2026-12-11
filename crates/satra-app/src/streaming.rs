@@ -57,6 +57,8 @@ pub enum StreamingError {
     TorrentsMissing,
     #[error("torrent provider returned an unsupported magnet link")]
     Magnet,
+    #[error("select qBittorrent or Transmission in Streaming settings to send a standalone magnet")]
+    MagnetRequiresExternalClient,
     #[error("choose the file for this episode")]
     FileRequired,
     #[error("no video files were found in this torrent")]

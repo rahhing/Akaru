@@ -141,6 +141,18 @@ impl App {
             }
         }
 
+        self.add_local_cards(files, &mut cards);
+
+        crate::catalog::filter_cards(cards.into_values(), query)
+    }
+
+    pub(crate) fn add_local_cards(
+        &self,
+        files: Vec<LocalFile>,
+        cards: &mut BTreeMap<TitleKey, Card>,
+    ) {
+        let candidates = self.local.candidates.read();
+
         for file in files {
             let Assignment::Matched {
                 title, episodes, ..
@@ -148,11 +160,10 @@ impl App {
             else {
                 continue;
             };
-            let candidate = self.local.candidates.read();
 
             let entry = cards
                 .entry(title.clone())
-                .or_insert_with(|| local_card(title, &file, candidate.get(title)));
+                .or_insert_with(|| local_card(title, &file, candidates.get(title)));
 
             extend_sources(
                 &mut entry.playable_sources,
@@ -160,8 +171,6 @@ impl App {
             );
             entry.episode_count = entry.episode_count.max(episode_count(episodes.as_slice()));
         }
-
-        crate::catalog::filter_cards(cards.into_values(), query)
     }
 
     pub(crate) fn graph_title(&self, key: &TitleKey) -> Option<TitleView> {
