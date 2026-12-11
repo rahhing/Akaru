@@ -39,7 +39,7 @@ tokio = {
     features = ["sync", "time", "macros", "rt"]
 }
 url = { version = "2.5.9", default-features = false }
-uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
+uuid = { version = "1.29.3", default-features = false, features = ["serde", "v4"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]

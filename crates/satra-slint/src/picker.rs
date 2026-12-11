@@ -1,15 +1,38 @@
 use std::path::PathBuf;
 
+#[cfg(target_os = "linux")]
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PickerError {
+    #[cfg(target_os = "linux")]
     #[error("the file chooser is unavailable")]
     Portal(#[from] ashpd::Error),
+    #[cfg(target_os = "linux")]
     #[error("the chosen location {0} is not a local file")]
     NotLocal(String),
 }
 
+#[cfg(not(target_os = "linux"))]
+pub async fn picture() -> Result<Option<PathBuf>, PickerError> {
+    Ok(rfd::AsyncFileDialog::new()
+        .set_title("Choose a profile picture")
+        .add_filter("Images", &["png", "jpg", "jpeg", "webp"])
+        .pick_file()
+        .await
+        .map(|file| file.path().to_owned()))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub async fn folder() -> Result<Option<PathBuf>, PickerError> {
+    Ok(rfd::AsyncFileDialog::new()
+        .set_title("Choose a media folder")
+        .pick_folder()
+        .await
+        .map(|folder| folder.path().to_owned()))
+}
+
+#[cfg(target_os = "linux")]
 pub async fn picture() -> Result<Option<PathBuf>, PickerError> {
     let images = FileFilter::new("Images")
         .mimetype("image/png")
@@ -27,6 +50,7 @@ pub async fn picture() -> Result<Option<PathBuf>, PickerError> {
     first_path(request.response())
 }
 
+#[cfg(target_os = "linux")]
 pub async fn folder() -> Result<Option<PathBuf>, PickerError> {
     let request = SelectedFiles::open_file()
         .title("Choose a media folder")
@@ -40,6 +64,7 @@ pub async fn folder() -> Result<Option<PathBuf>, PickerError> {
     first_path(request.response())
 }
 
+#[cfg(target_os = "linux")]
 fn first_path(
     response: Result<SelectedFiles, ashpd::Error>,
 ) -> Result<Option<PathBuf>, PickerError> {
@@ -56,6 +81,7 @@ fn first_path(
         .transpose()
 }
 
+#[cfg(target_os = "linux")]
 fn local_path(uri: &str) -> Result<PathBuf, PickerError> {
     url::Url::parse(uri)
         .ok()
@@ -64,7 +90,7 @@ fn local_path(uri: &str) -> Result<PathBuf, PickerError> {
         .ok_or_else(|| PickerError::NotLocal(uri.to_owned()))
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use std::path::PathBuf;
 

@@ -4,7 +4,6 @@ use std::{
 };
 
 use md5::{Digest, Md5};
-use rustix::fs::statvfs;
 
 use crate::{
     error::StorageError,
@@ -307,12 +306,10 @@ impl DiskSpaceProbe for StatvfsProbe {
             }
         }
 
-        let stat = statvfs(&probe_path).map_err(|err| StorageError::Io {
+        fs4::available_space(&probe_path).map_err(|source| StorageError::Io {
             path: probe_path,
-            source: err.into(),
-        })?;
-
-        Ok(stat.f_bavail.saturating_mul(stat.f_frsize))
+            source,
+        })
     }
 }
 

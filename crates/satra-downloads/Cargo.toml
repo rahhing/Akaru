@@ -7,10 +7,10 @@ version.workspace = true
 
 [dependencies]
 bytes = { version = "1.12.2", default-features = false, features = ["std"] }
+fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 md-5 = { version = "0.11.0", default-features = false }
 parking_lot.workspace = true
-rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }
 satra-core.workspace = true
 satra-net.workspace = true
 satra-store.workspace = true

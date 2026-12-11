@@ -58,7 +58,7 @@ impl SourcePin {
 pub enum CatalogPlayback {
     Local {
         path: PathBuf,
-        source: PlaybackSource,
+        source: Box<PlaybackSource>,
         tracking: Option<Arc<crate::TrackingPlayback>>,
     },
     Server(Box<PlaybackSession>),
@@ -913,7 +913,7 @@ impl App {
 
                 Ok(CatalogPlayback::Local {
                     path,
-                    source,
+                    source: Box::new(source),
                     tracking,
                 })
             }

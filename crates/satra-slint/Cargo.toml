@@ -7,7 +7,6 @@ version.workspace = true
 
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
-ashpd = { version = "0.14.3", default-features = false, features = ["file_chooser", "tokio"] }
 parking_lot.workspace = true
 reqwest = {
     version = "0.13.5",
@@ -50,7 +49,11 @@ tokio = {
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.14.3", default-features = false, features = ["file_chooser", "tokio"] }
 zbus = { version = "6.6.0", default-features = false, features = ["service", "tokio-multithread"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rfd = { version = "0.18.0", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus = { version = "6.6.0", default-features = false, features = ["proxy"] }

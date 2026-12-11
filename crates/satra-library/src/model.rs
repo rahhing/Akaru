@@ -112,11 +112,8 @@ impl NativePath {
     pub(crate) fn into_path(self) -> PathBuf {
         use std::os::windows::ffi::OsStringExt;
 
-        let characters: Vec<_> = self
-            .0
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
+        let (pairs, _) = self.0.as_chunks::<2>();
+        let characters: Vec<_> = pairs.iter().copied().map(u16::from_le_bytes).collect();
 
         OsString::from_wide(&characters).into()
     }

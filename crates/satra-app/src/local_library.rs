@@ -761,10 +761,8 @@ fn encode_path(path: PathBuf) -> Vec<u8> {
 fn decode_path(bytes: &[u8]) -> PathBuf {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt};
 
-    let wide: Vec<_> = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-        .collect();
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let wide: Vec<_> = pairs.iter().copied().map(u16::from_le_bytes).collect();
 
     OsString::from_wide(&wide).into()
 }
