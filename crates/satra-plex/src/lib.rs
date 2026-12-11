@@ -3,6 +3,7 @@ mod browse;
 mod events;
 mod images;
 mod lookup;
+mod music;
 mod playback;
 mod report;
 mod subtitles;
@@ -14,7 +15,7 @@ pub use auth::{
 };
 use satra_servers::{
     Browse, ClientIdentity, DownloadResolve, Endpoint, ExternalIds, FetchResponse, Health, Hubs,
-    IdentityProtocol, LibraryEvents, PlaybackInit, PlaybackReport, Search, ServerConnection,
+    IdentityProtocol, LibraryEvents, Music, PlaybackInit, PlaybackReport, Search, ServerConnection,
     ServerError, ServerHttp, ServerIdentity, ServerProfile, ServerResult, Source, Token,
     VerifiedEndpoint, WatchState, scalar,
 };
@@ -141,6 +142,9 @@ impl Source for PlexClient {
         Some(self)
     }
     fn external_ids(&self) -> Option<&dyn ExternalIds> {
+        Some(self)
+    }
+    fn music(&self) -> Option<&dyn Music> {
         Some(self)
     }
     fn library_events(&self) -> Option<&dyn LibraryEvents> {

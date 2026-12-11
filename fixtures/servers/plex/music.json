@@ -1,0 +1,15 @@
+[
+  {"method":"GET","path":"/identity","headers":{"x-plex-token":null},"response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+  {"method":"GET","path":"/library/sections","response":{"MediaContainer":{"Directory":[{"key":"7","title":"Music","type":"artist"}]}}},
+  {"method":"GET","path":"/library/sections/7/all","query":{"type":"8"},"response":{"MediaContainer":{"totalSize":1,"Metadata":[{"ratingKey":"81","type":"artist","title":"Night Atlas"}]}}},
+  {"method":"GET","path":"/library/metadata/81","response":{"MediaContainer":{"Metadata":[{"ratingKey":"81","type":"artist","title":"Night Atlas","librarySectionID":7}]}}},
+  {"method":"GET","path":"/library/sections/7/all","query":{"type":"9","artist.id":"81","sort":"album.year:desc"},"response":{"MediaContainer":{"totalSize":1,"Metadata":[{"ratingKey":"91","type":"album","title":"Low Orbit","parentTitle":"Night Atlas","year":2024}]}}},
+  {"method":"GET","path":"/library/metadata/91/children","query":{"X-Plex-Container-Start":"0"},"response":{"MediaContainer":{"totalSize":2,"Metadata":[{"ratingKey":"101","type":"track","title":"Signal","parentTitle":"Low Orbit","grandparentTitle":"Night Atlas","parentThumb":"/library/metadata/91/thumb/1","index":1}]}}},
+  {"method":"GET","path":"/library/metadata/91/children","query":{"X-Plex-Container-Start":"1"},"response":{"MediaContainer":{"totalSize":2,"Metadata":[{"ratingKey":"102","type":"track","title":"Evening","index":2}]}}},
+  {"method":"GET","path":"/playlists","query":{"playlistType":"audio"},"response":{"MediaContainer":{"totalSize":1,"Metadata":[{"ratingKey":"121","type":"playlist","title":"After Hours","playlistType":"audio"}]}}},
+  {"method":"GET","path":"/playlists/121","response":{"MediaContainer":{"Metadata":[{"ratingKey":"121","type":"playlist","title":"After Hours","playlistType":"audio"}]}}},
+  {"method":"GET","path":"/playlists/121/items","response":{"MediaContainer":{"totalSize":1,"Metadata":[{"ratingKey":"101","type":"track","title":"Signal"}]}}},
+  {"method":"POST","path":"/playQueues","query":{"type":"audio"},"query_contains":{"uri":["server://plex-server/com.plexapp.plugins.library/library/metadata/91/station/","?type=10"]},"response":{"MediaContainer":{"Metadata":[{"ratingKey":"101","type":"track","title":"Signal"}]}}},
+  {"method":"GET","path":"/library/metadata/101","query":{"checkFiles":"1","includeStreams":"1"},"response":{"MediaContainer":{"Metadata":[{"ratingKey":"101","Media":[{"Part":[{"Stream":[{"streamType":4,"key":"/library/streams/501","format":"txt"},{"streamType":4,"key":"/library/streams/502","format":"lrc"}]}]}]}]}}},
+  {"method":"GET","path":"/library/streams/502","query":{"format":"xml"},"headers":{"accept":"application/xml"},"raw":"<MediaContainer><Lyrics timed=\"1\"><Line startOffset=\"1250\"><Span text=\"Send a \"/><Span text=\"signal &amp; stay\"/></Line></Lyrics></MediaContainer>"}
+]

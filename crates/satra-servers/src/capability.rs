@@ -150,6 +150,13 @@ pub trait Dvr: Send + Sync {
 pub trait Music: Send + Sync {
     async fn albums(&self, artist: &ServerItemId) -> ServerResult<Vec<Item>>;
     async fn tracks(&self, album: &ServerItemId) -> ServerResult<Vec<Item>>;
+    async fn artist_tracks(
+        &self,
+        artist: &ServerItemId,
+        limit: Option<u32>,
+    ) -> ServerResult<Vec<Item>>;
+    async fn music_playlists(&self, page: PageRequest) -> ServerResult<Page<Item>>;
+    async fn music_playlist(&self, id: &ServerItemId) -> ServerResult<Option<Item>>;
     async fn lyrics(&self, track: &ServerItemId) -> ServerResult<Option<String>>;
     async fn instant_mix(&self, item: &ServerItemId) -> ServerResult<Vec<Item>>;
 }

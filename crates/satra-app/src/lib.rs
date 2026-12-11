@@ -12,6 +12,7 @@ mod media;
 mod media_api;
 #[cfg(test)]
 mod media_tests;
+mod music;
 mod playback;
 mod playback_tracking;
 mod playlists;
@@ -46,6 +47,10 @@ pub use local_library::{
 pub use media::{
     ConnectionStatus, MediaBrowserKind, MediaError, ServerResource, ServerSummary, SignInId,
     SignInState,
+};
+pub use music::{
+    LyricLine, Lyrics, MusicDetail, MusicHome, MusicItem, MusicKind, MusicQueue, MusicTab,
+    RepeatMode,
 };
 pub use playback::{
     PlayLinkError, PlayOptions, PlaybackCue, PlaybackEvent, PlaybackPart, PlaybackProgress,

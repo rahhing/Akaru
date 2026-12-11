@@ -66,7 +66,7 @@ pub(crate) fn map_item(client: &MediaBrowserClient, row: &Value) -> Option<Item>
     let kind = kind(&row["Type"]);
     let user = &row["UserData"];
     let series_title = match kind {
-        MediaKind::Track => rows(&row["Artists"])
+        MediaKind::Track | MediaKind::Album => rows(&row["Artists"])
             .iter()
             .find_map(scalar)
             .or_else(|| scalar(&row["AlbumArtist"])),
@@ -85,7 +85,12 @@ pub(crate) fn map_item(client: &MediaBrowserClient, row: &Value) -> Option<Item>
         id,
         kind,
         library: scalar(&row["CollectionFolderId"]).map(LibraryId::new),
-        parent: scalar(&row["ParentId"]).map(ServerItemId::new),
+        parent: if kind == MediaKind::Track {
+            scalar(&row["AlbumId"]).or_else(|| scalar(&row["ParentId"]))
+        } else {
+            scalar(&row["ParentId"])
+        }
+        .map(ServerItemId::new),
         series: scalar(&row["SeriesId"]).map(ServerItemId::new),
         series_title,
         year: number(&row["ProductionYear"]).and_then(|value| value.try_into().ok()),
@@ -102,6 +107,8 @@ pub(crate) fn map_item(client: &MediaBrowserClient, row: &Value) -> Option<Item>
         progress: ticks_duration(number(&user["PlaybackPositionTicks"]).unwrap_or(0)),
         played: user["Played"] == true,
         last_played: scalar(&user["LastPlayedDate"]).or_else(|| scalar(&row["LastPlayedDate"])),
+        date_added: scalar(&row["DateCreated"]),
+        album_title: scalar(&row["Album"]),
         ids: ids_from(row, kind),
     })
 }
@@ -123,7 +130,7 @@ impl MediaBrowserClient {
             .param("EnableImageTypes", "Primary,Backdrop,Logo,Thumb")
     }
 
-    async fn page(
+    pub(crate) async fn page(
         &self,
         request: MediaRequest,
         page: PageRequest,
@@ -208,13 +215,19 @@ impl Browse for MediaBrowserClient {
     }
 
     async fn library_items(&self, id: &LibraryId, query: &BrowseQuery) -> ServerResult<Page<Item>> {
-        let mut request = self
-            .item_query("/Items")
-            .param("ParentId", id)
-            .param("Recursive", true);
+        let artists = query.kind == Some(MediaKind::Artist);
+        let path = if artists {
+            "/Artists/AlbumArtists"
+        } else {
+            "/Items"
+        };
+        let mut request = self.item_query(path).param("ParentId", id);
 
-        if let Some(kind) = query.kind.and_then(wire_kind) {
-            request = request.param("IncludeItemTypes", kind);
+        if !artists {
+            request = request.param("Recursive", true);
+            if let Some(kind) = query.kind.and_then(wire_kind) {
+                request = request.param("IncludeItemTypes", kind);
+            }
         }
         if let Some(genre) = &query.genre {
             request = request.param("Genres", genre);
@@ -244,7 +257,13 @@ impl Browse for MediaBrowserClient {
             );
         }
 
-        self.page(request, query.page, Some(id)).await
+        let mut page = self.page(request, query.page, Some(id)).await?;
+
+        if artists && page.total == Some(0) && !page.items.is_empty() {
+            page.total = None;
+        }
+
+        Ok(page)
     }
 
     async fn children(&self, id: &ServerItemId, page: PageRequest) -> ServerResult<Page<Item>> {

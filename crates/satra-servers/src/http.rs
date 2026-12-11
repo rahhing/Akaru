@@ -200,7 +200,13 @@ impl ServerHttp {
         url: &Url,
         mut headers: Vec<(String, String)>,
     ) -> ServerResult<FetchResponse> {
-        headers.push(("Accept".to_owned(), "application/json".to_owned()));
+        if !request
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("accept"))
+        {
+            headers.push(("Accept".to_owned(), "application/json".to_owned()));
+        }
         headers.extend(request.headers.iter().cloned());
 
         if request.body.is_some() {

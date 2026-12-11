@@ -9,11 +9,22 @@ pub(crate) fn artwork(id: &ServerItemId, row: &Value) -> Artwork {
     let path = format!("/Items/{}/Images", segment(id.as_str()));
 
     Artwork {
-        poster: scalar(&row["ImageTags"]["Primary"]).map(|tag| {
-            let tag: String = url::form_urlencoded::byte_serialize(tag.as_bytes()).collect();
+        poster: scalar(&row["ImageTags"]["Primary"])
+            .map(|tag| {
+                let tag: String = url::form_urlencoded::byte_serialize(tag.as_bytes()).collect();
 
-            format!("{path}/Primary?tag={tag}")
-        }),
+                format!("{path}/Primary?tag={tag}")
+            })
+            .or_else(|| {
+                let album = scalar(&row["AlbumId"])?;
+                let tag = scalar(&row["AlbumPrimaryImageTag"])?;
+                let tag: String = url::form_urlencoded::byte_serialize(tag.as_bytes()).collect();
+
+                Some(format!(
+                    "/Items/{}/Images/Primary?tag={tag}",
+                    segment(&album)
+                ))
+            }),
         backdrop: backdrop(id.as_str(), &row["BackdropImageTags"]).or_else(|| {
             backdrop(
                 scalar(&row["ParentBackdropItemId"])?.as_str(),

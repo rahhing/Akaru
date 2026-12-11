@@ -730,6 +730,7 @@ impl MediaProfile {
         let start = item.duration.map_or(start, |duration| start.min(duration));
         let request = PlaybackRequest {
             item: id.clone(),
+            kind: item.kind,
             version: options.version,
             max_bitrate: options.max_bitrate,
             audio_stream: options.audio_stream,

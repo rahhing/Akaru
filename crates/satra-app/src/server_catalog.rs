@@ -679,6 +679,8 @@ mod tests {
             progress: Duration::from_secs(progress),
             played: false,
             last_played: last_played.map(str::to_owned),
+            date_added: None,
+            album_title: None,
             ids: IdLinks::default(),
             artwork: Artwork::default(),
         }

@@ -17,7 +17,7 @@ pub(crate) fn kind(value: &Value) -> MediaKind {
         "show" => MediaKind::Series,
         "season" => MediaKind::Season,
         "episode" => MediaKind::Episode,
-        "artist" => MediaKind::Artist,
+        "artist" | "music" => MediaKind::Artist,
         "album" => MediaKind::Album,
         "track" => MediaKind::Track,
         "collection" => MediaKind::Collection,
@@ -77,7 +77,11 @@ pub(crate) fn map_item(server: &ServerId, row: &Value, fallback_kind: MediaKind)
             .map(LibraryId::new),
         parent: scalar(&row["parentRatingKey"]).map(ServerItemId::new),
         series: scalar(&row["grandparentRatingKey"]).map(ServerItemId::new),
-        series_title: scalar(&row["grandparentTitle"]),
+        series_title: scalar(&row["grandparentTitle"]).or_else(|| {
+            (kind == MediaKind::Album)
+                .then(|| scalar(&row["parentTitle"]))
+                .flatten()
+        }),
         year: number(&row["year"]).and_then(|value| value.try_into().ok()),
         season: number(
             &row[if kind == MediaKind::Season {
@@ -92,9 +96,17 @@ pub(crate) fn map_item(server: &ServerId, row: &Value, fallback_kind: MediaKind)
         progress: Duration::from_millis(number(&row["viewOffset"]).unwrap_or(0)),
         played: number(&row["viewCount"]).unwrap_or(0) > 0,
         last_played: scalar(&row["lastViewedAt"]),
+        date_added: scalar(&row["addedAt"]),
+        album_title: (kind == MediaKind::Track)
+            .then(|| scalar(&row["parentTitle"]))
+            .flatten(),
         ids: ids_from(row, kind),
         artwork: Artwork {
-            poster: scalar(&row["thumb"]),
+            poster: scalar(&row["thumb"]).or_else(|| match kind {
+                MediaKind::Track => scalar(&row["parentThumb"]),
+                MediaKind::Playlist => scalar(&row["composite"]),
+                _ => None,
+            }),
             backdrop: scalar(&row["art"]).or_else(|| scalar(&row["grandparentArt"])),
             logo: None,
         },
@@ -190,7 +202,7 @@ impl PlexClient {
         Ok(rows(&container["Metadata"]).first().cloned())
     }
 
-    async fn page(
+    pub(crate) async fn page(
         &self,
         request: MediaRequest,
         page: PageRequest,

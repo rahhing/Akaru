@@ -246,6 +246,8 @@ mod tests {
             progress: Duration::ZERO,
             played: false,
             last_played: None,
+            date_added: None,
+            album_title: None,
             ids: IdLinks::default(),
             artwork: Default::default(),
         }

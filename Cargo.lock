@@ -8189,12 +8189,14 @@ version = "3.0.0-dev.1"
 dependencies = [
  "async-trait",
  "futures-util",
+ "roxmltree",
  "satra-servers",
  "satra-types",
  "serde_json",
  "tokio",
  "tungstenite",
  "url",
+ "uuid",
 ]
 
 [[package]]

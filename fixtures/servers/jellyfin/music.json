@@ -1,0 +1,15 @@
+[
+  {"method":"GET","path":"/System/Info/Public","headers":{"x-emby-token":null},"response":{"Id":"jellyfin-server","ProductName":"Jellyfin Server","Version":"10.11.0"}},
+  {"method":"GET","path":"/Users/viewer/Views","response":{"Items":[{"Id":"lib","Name":"Music","CollectionType":"music"}]}},
+  {"method":"GET","path":"/Artists/AlbumArtists","query":{"ParentId":"lib","userId":"viewer"},"response":{"TotalRecordCount":1,"Items":[{"Id":"artist","Type":"MusicArtist","Name":"Night Atlas"}]}},
+  {"method":"GET","path":"/Items","query":{"AlbumArtistIds":"artist","IncludeItemTypes":"MusicAlbum","SortOrder":"Descending"},"response":{"TotalRecordCount":1,"Items":[{"Id":"album","Type":"MusicAlbum","Name":"Low Orbit","AlbumArtist":"Night Atlas"}]}},
+  {"method":"GET","path":"/Items","query":{"AlbumIds":"album","IncludeItemTypes":"Audio","SortBy":"ParentIndexNumber,IndexNumber,SortName"},"response":{"TotalRecordCount":1,"Items":[{"Id":"song","Type":"Audio","Name":"Signal","Album":"Low Orbit","AlbumId":"album","AlbumPrimaryImageTag":"cover","Artists":["Night Atlas"],"ParentIndexNumber":2,"IndexNumber":1,"RunTimeTicks":1640000000}]}},
+  {"method":"GET","path":"/Items","query":{"ArtistIds":"artist","IncludeItemTypes":"Audio","Limit":"12"},"response":{"TotalRecordCount":1,"Items":[{"Id":"song","Type":"Audio","Name":"Signal"}]}},
+  {"method":"GET","path":"/Items","query":{"IncludeItemTypes":"Playlist","MediaTypes":"Audio"},"response":{"TotalRecordCount":1,"Items":[{"Id":"mix","Type":"Playlist","Name":"After Hours","MediaType":"Audio"}]}},
+  {"method":"GET","path":"/Users/viewer/Items/mix","response":{"Id":"mix","Type":"Playlist","Name":"After Hours","MediaType":"Audio"}},
+  {"method":"GET","path":"/Playlists/mix/Items","response":{"TotalRecordCount":1,"Items":[{"Id":"song","Type":"Audio","Name":"Signal"}]}},
+  {"method":"GET","path":"/Items/album/InstantMix","query":{"Limit":"100"},"response":{"Items":[{"Id":"song","Type":"Audio","Name":"Signal"}]}},
+  {"method":"POST","path":"/Items/song/PlaybackInfo","response":{"PlaySessionId":"song-session","MediaSources":[{"Id":"original","Container":"flac","RunTimeTicks":1640000000,"SupportsDirectPlay":true}]}},
+  {"method":"GET","path":"/Audio/song/Lyrics","response":{"Lyrics":[{"Start":12500000,"Text":"Send a signal"},{"Start":21800000,"Text":"Stay"}]}},
+  {"method":"GET","path":"/Audio/absent/Lyrics","status":404}
+]

@@ -2,6 +2,7 @@ mod cache;
 mod capability;
 mod http;
 mod model;
+mod music;
 mod session;
 
 pub use capability::*;
@@ -10,6 +11,7 @@ pub use http::{
     ServerIdentity, Token, decode_json, number, scalar, segment,
 };
 pub use model::*;
+pub use music::{collect_music_pages, lyrics_as_lrc};
 pub use satra_net::{
     FetchResponse,
     server::{Endpoint, EndpointError, RaceTier, RetryPolicy, VerifiedEndpoint, race_endpoints},

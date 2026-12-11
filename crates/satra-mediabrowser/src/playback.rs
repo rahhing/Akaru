@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use satra_servers::{
-    DownloadResolve, MediaPart, MediaRequest, MediaVersion, PlayMethod, Playback, PlaybackInit,
-    PlaybackMarker, PlaybackRequest, ServerError, ServerFeature, ServerResult, number, scalar,
-    segment,
+    DownloadResolve, MediaKind, MediaPart, MediaRequest, MediaVersion, PlayMethod, Playback,
+    PlaybackInit, PlaybackMarker, PlaybackRequest, ServerError, ServerFeature, ServerResult,
+    number, scalar, segment,
 };
 use satra_types::{ServerItemId, VersionId};
 use serde_json::Value;
@@ -97,7 +97,9 @@ impl PlaybackInit for MediaBrowserClient {
                 playback.selected = Some(id.clone());
                 playback.method = method;
                 playback.live_stream = live;
-                playback.markers = self.markers(request, source).await;
+                if request.kind != MediaKind::Track {
+                    playback.markers = self.markers(request, source).await;
+                }
             }
 
             playback.versions.push(MediaVersion {
@@ -218,11 +220,18 @@ impl MediaBrowserClient {
             return Err(ServerError::NoPlayableStream);
         }
 
-        let mut stream =
-            MediaRequest::get(format!("/Videos/{}/stream", segment(request.item.as_str())))
-                .param("Static", true)
-                .param("DeviceId", self.client.installation_id())
-                .param("MediaSourceId", id);
+        let media = if request.kind == MediaKind::Track {
+            "Audio"
+        } else {
+            "Videos"
+        };
+        let mut stream = MediaRequest::get(format!(
+            "/{media}/{}/stream",
+            segment(request.item.as_str())
+        ))
+        .param("Static", true)
+        .param("DeviceId", self.client.installation_id())
+        .param("MediaSourceId", id);
 
         if let Some(container) = scalar(&source["Container"]) {
             stream = stream.param("Container", container);

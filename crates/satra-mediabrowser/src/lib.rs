@@ -6,6 +6,7 @@ mod events;
 mod hubs;
 mod images;
 mod lookup;
+mod music;
 mod playback;
 mod report;
 mod subtitles;
@@ -20,7 +21,7 @@ pub use discovery::{
 };
 use satra_servers::{
     Browse, ClientIdentity, DownloadResolve, Endpoint, ExternalIds, FetchResponse, Health, Hubs,
-    IdentityProtocol, LibraryEvents, PlaybackInit, PlaybackReport, Search, ServerConnection,
+    IdentityProtocol, LibraryEvents, Music, PlaybackInit, PlaybackReport, Search, ServerConnection,
     ServerError, ServerFeature, ServerHttp, ServerIdentity, ServerProfile, ServerResult, Source,
     Token, WatchState, scalar,
 };
@@ -169,6 +170,9 @@ impl Source for MediaBrowserClient {
         Some(self)
     }
     fn external_ids(&self) -> Option<&dyn ExternalIds> {
+        Some(self)
+    }
+    fn music(&self) -> Option<&dyn Music> {
         Some(self)
     }
     fn library_events(&self) -> Option<&dyn LibraryEvents> {

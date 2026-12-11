@@ -172,6 +172,8 @@ pub struct Item {
     pub progress: Duration,
     pub played: bool,
     pub last_played: Option<String>,
+    pub date_added: Option<String>,
+    pub album_title: Option<String>,
     pub ids: IdLinks,
     pub artwork: ArtworkSet,
 }
@@ -290,6 +292,7 @@ pub struct Hub {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlaybackRequest {
     pub item: ServerItemId,
+    pub kind: MediaKind,
     pub version: Option<VersionId>,
     pub max_bitrate: Option<u32>,
     pub audio_stream: Option<i32>,
@@ -302,6 +305,7 @@ impl PlaybackRequest {
     pub fn new(item: ServerItemId) -> Self {
         Self {
             item,
+            kind: MediaKind::Unknown,
             version: None,
             max_bitrate: None,
             audio_stream: None,

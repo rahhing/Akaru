@@ -1,4 +1,4 @@
-use satra_servers::{MediaRequest, PlaybackRequest, ServerFeature, scalar, segment};
+use satra_servers::{MediaKind, MediaRequest, PlaybackRequest, ServerFeature, scalar, segment};
 use serde_json::{Value, json};
 
 use crate::{MediaBrowserClient, duration_ticks};
@@ -40,7 +40,11 @@ impl MediaBrowserClient {
         }
 
         fields["UserId"] = json!(self.user);
-        fields["DeviceProfile"] = self.device_profile(bitrate, request.burn_subtitles);
+        fields["DeviceProfile"] = if request.kind == MediaKind::Track {
+            music_profile(bitrate)
+        } else {
+            self.device_profile(bitrate, request.burn_subtitles)
+        };
 
         wire.body(fields)
     }
@@ -78,4 +82,20 @@ impl MediaBrowserClient {
             "SubtitleProfiles": subtitles
         })
     }
+}
+
+fn music_profile(bitrate: u32) -> Value {
+    json!({
+        "Name": "Satra",
+        "MaxStreamingBitrate": bitrate,
+        "MusicStreamingTranscodingBitrate": 320_000,
+        "CodecProfiles": [],
+        "TranscodingProfiles": [
+            { "Type": "Audio", "Container": "mp3", "AudioCodec": "mp3", "Protocol": "http", "Context": "Streaming" }
+        ],
+        "DirectPlayProfiles": [
+            { "Type": "Audio", "Container": "mp3,aac,m4a,mp4,flac,wav,ogg,oga,opus,webm,alac,wma,mka,aiff" }
+        ],
+        "SubtitleProfiles": []
+    })
 }
