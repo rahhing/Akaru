@@ -287,7 +287,13 @@ impl App {
     }
 
     pub fn set_offline_mode(&self, offline: bool) -> Result<(), DownloadError> {
-        Ok(self.downloads.set_offline_mode(offline)?)
+        self.downloads.set_offline_mode(offline)?;
+
+        if offline {
+            self.link.suspend(&self.scope.runtime());
+        }
+
+        Ok(())
     }
 
     pub fn queue_halt(&self) -> Option<QueueHaltReason> {

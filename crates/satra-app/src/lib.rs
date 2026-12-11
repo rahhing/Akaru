@@ -8,6 +8,7 @@ mod catalog_graph;
 mod continuity;
 mod downloads;
 pub mod extensions;
+pub mod link;
 pub mod live_tv;
 mod local_library;
 mod media;
@@ -163,6 +164,7 @@ pub struct App {
     extensions: extensions::ExtensionStore,
     seerr: Arc<seerr::SeerrHub>,
     autodl: autodl::AutoDownloader,
+    link: link::LinkHub,
 }
 
 impl App {
@@ -273,6 +275,7 @@ impl App {
         let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
         let streaming = streaming::StreamingState::new(secrets.clone());
         let seerr = Arc::new(seerr::SeerrHub::new(scope.store(), secrets.clone()));
+        let link = link::LinkHub::new(secrets.clone());
         let media = Media::new(
             scope.store(),
             secrets,
@@ -314,6 +317,7 @@ impl App {
             extensions,
             seerr,
             autodl: autodl::AutoDownloader::default(),
+            link,
         })
     }
 
@@ -337,6 +341,7 @@ impl App {
         let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
         let streaming = streaming::StreamingState::new(secrets.clone());
         let seerr = Arc::new(seerr::SeerrHub::new(scope.store(), secrets.clone()));
+        let link = link::LinkHub::new(secrets.clone());
         let tracking = Arc::new(tracking::TrackingHub::new(scope.store(), secrets, true));
         let local = LocalLibrary::new(
             scope.store(),
@@ -362,6 +367,7 @@ impl App {
             extensions,
             seerr,
             autodl: autodl::AutoDownloader::default(),
+            link,
         })
     }
 
@@ -757,6 +763,8 @@ impl App {
 
         let deleted = self.scope.delete_profile().await?;
 
+        self.link.stop().await;
+
         if let Some(media) = &self.media {
             let _profile = media.activate(None);
         }
@@ -786,6 +794,10 @@ impl App {
         let _switch = self.profile_switch.lock().await;
         let profile = self.scope.switch_profile(id, pin).await?;
 
+        if self.active_link().is_none() {
+            self.link.stop().await;
+        }
+
         if let Some(media) = &self.media {
             let _profile = media.activate(self.scope.current_profile());
         }
@@ -812,6 +824,7 @@ impl App {
 
     pub async fn shutdown(&self) {
         self.stop_auto_downloader().await;
+        self.link.stop().await;
         self.downloads.shutdown().await;
         self.streaming.stop().await;
         self.tracking.shutdown().await;

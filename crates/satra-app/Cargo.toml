@@ -18,6 +18,7 @@ satra-ext-seanime.workspace = true
 satra-ids.workspace = true
 satra-images.workspace = true
 satra-library.workspace = true
+satra-link.workspace = true
 satra-market.workspace = true
 satra-mediabrowser.path = "../satra-mediabrowser"
 satra-metadata.workspace = true

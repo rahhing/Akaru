@@ -18,6 +18,7 @@ members = [
     "crates/satra-ids",
     "crates/satra-images",
     "crates/satra-library",
+    "crates/satra-link",
     "crates/satra-market",
     "crates/satra-mediabrowser",
     "crates/satra-metadata",
@@ -63,6 +64,7 @@ satra-html.path = "crates/satra-html"
 satra-ids.path = "crates/satra-ids"
 satra-images.path = "crates/satra-images"
 satra-library.path = "crates/satra-library"
+satra-link.path = "crates/satra-link"
 satra-market.path = "crates/satra-market"
 satra-metadata.path = "crates/satra-metadata"
 satra-net.path = "crates/satra-net"

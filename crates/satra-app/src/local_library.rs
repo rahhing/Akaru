@@ -896,3 +896,95 @@ impl App {
         matches!(&file.assignment, Assignment::Matched { title, episodes, .. } if title == key && episodes.as_slice().contains(episode))
     }
 }
+
+impl LocalProfile {
+    pub(crate) fn link_library(
+        &self,
+        root: &LibraryRootId,
+        start: u32,
+    ) -> Result<satra_link::LibraryPage, LocalLibraryError> {
+        if self.profile.cancellation().is_cancelled() {
+            return Ok(satra_link::LibraryPage::default());
+        }
+
+        let root = match self.root(root) {
+            Ok(root) => root,
+            Err(LocalLibraryError::UnknownRoot(_)) => return Ok(satra_link::LibraryPage::default()),
+            Err(error) => return Err(error),
+        };
+        let name = root
+            .directory
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Local library".to_owned());
+        let mut files = self.library.files_for_root(&root.id)?;
+
+        files.sort_by(|first, second| first.path.as_path().cmp(second.path.as_path()));
+
+        let mut files = files
+            .into_iter()
+            .filter(|file| matches!(file.state, FileState::Active | FileState::Locked))
+            .skip(start as usize)
+            .filter_map(|file| {
+                Some(satra_link::SharedFile {
+                    id: file.id.as_str().to_owned(),
+                    name: file
+                        .path
+                        .as_path()
+                        .file_name()?
+                        .to_string_lossy()
+                        .into_owned(),
+                    size: file.fingerprint.size,
+                })
+            });
+
+        let page: Vec<_> = files.by_ref().take(satra_link::LIBRARY_PAGE_SIZE).collect();
+        let next = files
+            .next()
+            .and_then(|_| start.checked_add(page.len() as u32));
+
+        Ok(satra_link::LibraryPage {
+            name: Some(name),
+            files: page,
+            next,
+        })
+    }
+
+    pub(crate) fn link_path(
+        &self,
+        root: &LibraryRootId,
+        id: &str,
+    ) -> Result<Option<(LibraryRoot, LocalFile)>, LocalLibraryError> {
+        if self.profile.cancellation().is_cancelled() {
+            return Ok(None);
+        }
+
+        let root = match self.root(root) {
+            Ok(root) => root,
+            Err(LocalLibraryError::UnknownRoot(_)) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let file = self.library.file(&LocalFileId::new(id))?;
+
+        Ok(file
+            .filter(|file| {
+                file.root == root.id && matches!(file.state, FileState::Active | FileState::Locked)
+            })
+            .map(|file| (root, file)))
+    }
+
+    pub(crate) fn link_file(
+        &self,
+        root: &LibraryRootId,
+        id: &str,
+    ) -> Result<Option<std::fs::File>, satra_link::LibraryError> {
+        let Some((root, file)) = self.link_path(root, id)? else {
+            return Ok(None);
+        };
+
+        Ok(satra_link::open_shared_file(
+            root.directory,
+            file.path.as_path().to_owned(),
+        )?)
+    }
+}
