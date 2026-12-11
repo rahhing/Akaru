@@ -84,7 +84,9 @@ async fn the_guide_orders_channels_by_number_and_remembers_favourites() {
     let twelve = guide.now_next(2, EIGHT + 600);
     let favourite = guide.channels[2].key.clone();
 
-    app.set_live_favourite(favourite.clone(), true).await.unwrap();
+    app.set_live_favourite(favourite.clone(), true)
+        .await
+        .unwrap();
 
     let channels = app.live_channels().await.unwrap();
     let unknown = app
@@ -97,10 +99,19 @@ async fn the_guide_orders_channels_by_number_and_remembers_favourites() {
         .await;
 
     assert_eq!(names, ["Two", "Two Kids", "Twelve", "Stream"]);
-    assert_eq!(two.current.map(|entry| entry.value.title.as_str()), Some("News"));
-    assert_eq!(two.next.map(|entry| entry.value.title.as_str()), Some("Film"));
+    assert_eq!(
+        two.current.map(|entry| entry.value.title.as_str()),
+        Some("News")
+    );
+    assert_eq!(
+        two.next.map(|entry| entry.value.title.as_str()),
+        Some("Film")
+    );
     assert_eq!(twelve.current, None);
-    assert_eq!(twelve.next.map(|entry| entry.value.title.as_str()), Some("Sport"));
+    assert_eq!(
+        twelve.next.map(|entry| entry.value.title.as_str()),
+        Some("Sport")
+    );
     assert!(guide.failures.is_empty());
     assert_eq!(
         channels

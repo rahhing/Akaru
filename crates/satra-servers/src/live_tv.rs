@@ -299,6 +299,7 @@ mod tests {
         runtime().block_on(async {
             let releases = Arc::default();
             let beats = Arc::default();
+
             let lease = counting_lease(&releases, &beats);
 
             sleep(Duration::from_millis(20)).await;
@@ -320,6 +321,7 @@ mod tests {
         runtime().block_on(async {
             let releases = Arc::default();
             let beats = Arc::default();
+
             let mut lease = counting_lease(&releases, &beats);
 
             lease.release().unwrap().await.unwrap();

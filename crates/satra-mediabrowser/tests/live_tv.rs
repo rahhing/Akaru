@@ -54,6 +54,7 @@ async fn lists_channels_reads_the_guide_and_closes_the_live_stream_on_release() 
     let channels = live.channels().await.unwrap();
     let guide = live.guide(&channels, range).await.unwrap();
     let mut stream = live.tune(&channels[0].id).await.unwrap();
+
     let released = stream.tuner.release().unwrap();
 
     released.await.unwrap();
@@ -102,6 +103,7 @@ async fn schedules_edits_and_removes_timers_and_series_timers() {
     let programme = news();
 
     let templates = dvr.recording_options(&programme).await.unwrap();
+
     dvr.record(
         &programme,
         RecordingMode::Series,
@@ -112,6 +114,7 @@ async fn schedules_edits_and_removes_timers_and_series_timers() {
     )
     .await
     .unwrap();
+
     let invalid = dvr
         .record(
             &programme,
@@ -120,11 +123,14 @@ async fn schedules_edits_and_removes_timers_and_series_timers() {
         )
         .await;
     let rules = dvr.rules().await.unwrap();
+
     dvr.update_rule(&rules[0].id, &vec![("KeepUpTo".into(), "10".into())])
         .await
         .unwrap();
     dvr.remove_rule(&rules[0].id).await.unwrap();
+
     let recordings = dvr.recordings().await.unwrap();
+
     dvr.cancel_recording(&recordings[0].id).await.unwrap();
     dvr.delete_recording(&recordings[2].id).await.unwrap();
 
