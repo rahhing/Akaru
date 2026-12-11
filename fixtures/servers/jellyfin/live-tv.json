@@ -1,0 +1,9 @@
+[
+  {"method":"GET","path":"/System/Info/Public","headers":{"x-emby-token":null},"response":{"Id":"jellyfin-server","ProductName":"Jellyfin Server","Version":"10.11.0"}},
+  {"method":"GET","path":"/LiveTv/Channels","query":{"userId":"viewer","startIndex":"0","limit":"1000"},"response":{"TotalRecordCount":2,"Items":[{"Id":"ch1","Name":"KQED","ChannelNumber":"5.1","ImageTags":{"Primary":"logo"}},{"Id":"ch2","Name":"Nine","Number":"9"}]}},
+  {"method":"GET","path":"/LiveTv/Programs","query":{"userId":"viewer","minEndDate":"2027-01-15T08:00:00Z","maxStartDate":"2027-01-15T10:00:00Z","startIndex":"0"},"response":{"TotalRecordCount":3,"Items":[{"Id":"p1","ChannelId":"ch1","Name":"Evening News","SeriesName":"News Hour","IsSeries":true,"Overview":"Headlines","StartDate":"2027-01-15T08:00:00.0000000Z","EndDate":"2027-01-15T09:00:00.0000000Z"},{"Id":"p2","ChannelId":"ch2","Name":"Late Film","StartDate":"2027-01-15T09:00:00","EndDate":"2027-01-15T11:00:00"},{"Id":"p3","ChannelId":"ch9","Name":"Elsewhere","StartDate":"2027-01-15T08:00:00Z","EndDate":"2027-01-15T09:00:00Z"}]}},
+  {"method":"POST","path":"/Items/ch1/PlaybackInfo","query":{"userId":"viewer","AutoOpenLiveStream":"true"},"body":{"AutoOpenLiveStream":true},"response":{"PlaySessionId":"play-1","MediaSources":[{"Id":"source-1","LiveStreamId":"live-1","SupportsDirectPlay":false,"SupportsDirectStream":false,"TranscodingUrl":"/videos/ch1/master.m3u8?LiveStreamId=live-1&PlaySessionId=play-1"}]}},
+  {"method":"POST","path":"/Sessions/Playing","body":{"ItemId":"ch1","PlaySessionId":"play-1","MediaSourceId":"source-1","LiveStreamId":"live-1","PlayMethod":"Transcode","CanSeek":false}},
+  {"method":"POST","path":"/LiveStreams/Close","query":{"liveStreamId":"live-1"}},
+  {"method":"POST","path":"/Sessions/Playing/Stopped","body":{"ItemId":"ch1","LiveStreamId":"live-1","PlaySessionId":"play-1"}}
+]

@@ -5,12 +5,15 @@ mod discovery;
 mod events;
 mod hubs;
 mod images;
+mod live_tv;
 mod lookup;
 mod music;
 mod playback;
 mod report;
 mod subtitles;
 mod transcode;
+
+use std::sync::Arc;
 
 use async_trait::async_trait;
 pub use auth::{Credentials, MediaBrowserAuth, QuickConnect, QuickConnectStatus};
@@ -20,10 +23,10 @@ pub use discovery::{
     probe,
 };
 use satra_servers::{
-    Browse, ClientIdentity, DownloadResolve, Endpoint, ExternalIds, FetchResponse, Health, Hubs,
-    IdentityProtocol, LibraryEvents, Music, PlaybackInit, PlaybackReport, Search, ServerConnection,
-    ServerError, ServerFeature, ServerHttp, ServerIdentity, ServerProfile, ServerResult, Source,
-    Token, WatchState, scalar,
+    Browse, ClientIdentity, DownloadResolve, Dvr, Endpoint, ExternalIds, FetchResponse, Health,
+    Hubs, IdentityProtocol, LibraryEvents, LiveTv, Music, PlaybackInit, PlaybackReport, Search,
+    ServerConnection, ServerError, ServerFeature, ServerHttp, ServerIdentity, ServerProfile,
+    ServerResult, Source, Token, WatchState, scalar,
 };
 use satra_types::ServerId;
 use serde_json::Value;
@@ -35,7 +38,7 @@ const IDENTITY: IdentityProtocol = IdentityProtocol {
 };
 
 pub struct MediaBrowserClient {
-    connection: ServerConnection,
+    connection: Arc<ServerConnection>,
     dialect: Dialect,
     profile: ServerProfile,
     client: ClientIdentity,
@@ -87,7 +90,9 @@ impl MediaBrowserClient {
         let headers = headers(&client, Some(&credentials.token));
 
         Ok(Self {
-            connection: ServerConnection::new(http, active, endpoints, identity, IDENTITY, headers),
+            connection: Arc::new(ServerConnection::new(
+                http, active, endpoints, identity, IDENTITY, headers,
+            )),
             dialect,
             profile,
             client,
@@ -170,6 +175,12 @@ impl Source for MediaBrowserClient {
         Some(self)
     }
     fn external_ids(&self) -> Option<&dyn ExternalIds> {
+        Some(self)
+    }
+    fn live_tv(&self) -> Option<&dyn LiveTv> {
+        Some(self)
+    }
+    fn dvr(&self) -> Option<&dyn Dvr> {
         Some(self)
     }
     fn music(&self) -> Option<&dyn Music> {

@@ -1,0 +1,15 @@
+[
+  {"method":"GET","path":"/System/Info/Public","headers":{"x-emby-token":null},"response":{"Id":"jellyfin-server","ProductName":"Jellyfin Server","Version":"10.11.0"}},
+  {"method":"GET","path":"/LiveTv/Timers/Defaults","query":{"programId":"p1"},"response":{"ProgramId":"p1","ChannelId":"ch1","PrePaddingSeconds":0,"PostPaddingSeconds":60,"RecordNewOnly":false,"RecordAnyChannel":false,"RecordAnyTime":false,"SkipEpisodesInLibrary":false,"KeepUpTo":0}},
+  {"method":"GET","path":"/LiveTv/Timers/Defaults","query":{"programId":"p1"},"response":{"ProgramId":"p1","ChannelId":"ch1","PrePaddingSeconds":0,"PostPaddingSeconds":60,"RecordNewOnly":false,"KeepUpTo":0}},
+  {"method":"POST","path":"/LiveTv/SeriesTimers","body":{"ProgramId":"p1","ChannelId":"ch1","RecordNewOnly":true,"PrePaddingSeconds":120,"PostPaddingSeconds":60}},
+  {"method":"GET","path":"/LiveTv/Timers/Defaults","query":{"programId":"p1"},"response":{"ProgramId":"p1","PrePaddingSeconds":0,"PostPaddingSeconds":60}},
+  {"method":"GET","path":"/LiveTv/SeriesTimers","query":{"startIndex":"0"},"response":{"TotalRecordCount":1,"Items":[{"Id":"st1","Name":"News Hour","RecordNewOnly":true,"PrePaddingSeconds":120,"PostPaddingSeconds":60,"KeepUpTo":5,"ChannelId":"ch1"}]}},
+  {"method":"GET","path":"/LiveTv/SeriesTimers/st1","response":{"Id":"st1","Name":"News Hour","RecordNewOnly":true,"PrePaddingSeconds":120,"PostPaddingSeconds":60,"KeepUpTo":5,"ChannelId":"ch1"}},
+  {"method":"POST","path":"/LiveTv/SeriesTimers/st1","body":{"Id":"st1","ChannelId":"ch1","KeepUpTo":10,"RecordNewOnly":true,"PrePaddingSeconds":120}},
+  {"method":"DELETE","path":"/LiveTv/SeriesTimers/st1"},
+  {"method":"GET","path":"/LiveTv/Timers","query":{"startIndex":"0"},"response":{"TotalRecordCount":3,"Items":[{"Id":"t1","Name":"Evening News","SeriesName":"News Hour","Status":"New","StartDate":"2027-01-15T08:00:00Z"},{"Id":"t2","Name":"Dropped","Status":"Cancelled"},{"Id":"t3","Name":"Late Film","Status":"InProgress","StartDate":"2027-01-15T09:00:00Z"}]}},
+  {"method":"GET","path":"/LiveTv/Recordings","query":{"userId":"viewer","startIndex":"0"},"response":{"TotalRecordCount":2,"Items":[{"Id":"r1","Name":"Morning News","ProgramInfo":{"SeriesName":"News Hour"},"StartDate":"2027-01-15T06:00:00Z"},{"Id":"r2","Name":"Late Film","Status":"InProgress"}]}},
+  {"method":"DELETE","path":"/LiveTv/Timers/t1"},
+  {"method":"DELETE","path":"/LiveTv/Recordings/r1"}
+]
