@@ -27,6 +27,9 @@ import { OnboardingData, OnboardingPage } from "onboarding.slint";
 import { CalendarCellEntry, CalendarDayCell, ScheduleData, SchedulePage } from "schedule.slint";
 import { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, ExtensionsOverlay, ExtensionsPage } from "extensions.slint";
 
+import { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode, MusicOverlay, MusicPage } from "music.slint";
+
+export { MusicAction, MusicCardData, MusicControl, MusicData, MusicMode }
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Frost, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
@@ -529,7 +532,12 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions: TopBar {
+        if root.page == PageKind.music: MusicPage {
+            width: root.width;
+            height: root.height;
+        }
+
+        if root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions: TopBar {
             x: Tokens.rail-width;
             y: 0;
             width: root.width - self.x;
@@ -606,6 +614,11 @@ export component AppWindow inherits Window {
                 HoverCard.open = false;
                 HoverCard.closing = false;
             }
+        }
+
+        MusicOverlay {
+            width: root.width;
+            height: root.height;
         }
 
         if Toast.text != "": ToastCard {

@@ -574,7 +574,7 @@ fixed `video/mp4`) for external players and casting. Satra Link uses QUIC stream
 | `DownloadResolve` | Direct file URLs for every part |
 | `ExternalIds` | Both directions of ID lookup |
 | `LiveTv`, `Dvr` | Channels, guide, recordings, rules |
-| `Music` | Artists, albums, lyrics, instant mix |
+| `Music` | Artist discography and tracks, audio playlists, lyrics, instant mix |
 | `AccountPrefs` | Server-side audio and subtitle preferences |
 | `LibraryEvents` | Change notifications |
 
@@ -732,10 +732,16 @@ detects dead peers.
 
 ## 2.11 Music, live TV, Seerr, Discord, manga
 
-- **Music** keeps Satra 2's feature set (artists, albums, discographies, instant mix, gapless
-  queue, synced lyrics, mini-player, offline albums) on an audio-only mpv session with
-  `gapless-audio=weak` and track-transition events. Lyrics parsing (LRC) and queue logic move to
-  Rust.
+- **Music** browses server music libraries and audio playlists through the facade. Plex
+  resolves artist releases and album tracks from library metadata, creates station queues for
+  instant mixes, and reads lyric streams. Jellyfin and Emby resolve tag-linked artists and albums
+  through MediaBrowser. Jellyfin versions with the lyrics capability provide timestamped lyric
+  lines. The facade normalizes the server formats and resolves the active LRC line at the
+  playback position.
+- **Music playback** keeps its queue in Rust and appends the upcoming stream to an audio-only mpv
+  playlist using `gapless-audio=weak`. Each track has its own playback session for progress
+  and scrobbling. Music pauses before video starts and stays paused until resumed. Linux media
+  controls use the current track's artist, album and cached cover through MPRIS.
 - **Live TV and DVR** port behind `LiveTv` and `Dvr`: channels, guide, What's On, favourites,
   recording rules, scheduled grabs, tuner release on dropped tunes. The guide uses a virtualized
   two-axis grid on both frontends.

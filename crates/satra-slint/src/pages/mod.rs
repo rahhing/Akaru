@@ -5,6 +5,7 @@ pub mod home;
 pub mod libraries;
 pub mod library;
 pub mod match_inbox;
+pub mod music;
 pub mod my_lists;
 pub mod onboarding;
 pub mod player;

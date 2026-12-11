@@ -399,6 +399,17 @@ pub struct Timeline {
 
 impl Timeline {
     pub fn new(ctx: &Context, prepared: &Prepared) -> Option<Self> {
+        let (timeline, task) = Self::start(&ctx.runtime, prepared, None)?;
+
+        ctx.track_reporter(task);
+        Some(timeline)
+    }
+
+    pub fn start(
+        runtime: &tokio::runtime::Handle,
+        prepared: &Prepared,
+        previous: Option<tokio::task::JoinHandle<()>>,
+    ) -> Option<(Self, tokio::task::JoinHandle<()>)> {
         let playback = prepared
             .remote
             .as_ref()
@@ -412,7 +423,11 @@ impl Timeline {
         let duration = playback.as_ref().and_then(|playback| playback.duration());
         let (send, mut recv) = mpsc::unbounded_channel();
 
-        ctx.track_reporter(ctx.runtime.spawn(async move {
+        let task = runtime.spawn(async move {
+            if let Some(previous) = previous {
+                let _ = previous.await;
+            }
+
             while let Some((event, progress)) = recv.recv().await {
                 let terminal = matches!(event, PlaybackEvent::Stopped | PlaybackEvent::Completed);
 
@@ -430,18 +445,21 @@ impl Timeline {
                     }
                 }
             }
-        }));
+        });
 
-        Some(Self {
-            send,
-            latest: PlaybackProgress {
-                duration,
-                ..Default::default()
+        Some((
+            Self {
+                send,
+                latest: PlaybackProgress {
+                    duration,
+                    ..Default::default()
+                },
+                started: false,
+                ended: false,
+                state: None,
             },
-            started: false,
-            ended: false,
-            state: None,
-        })
+            task,
+        ))
     }
 
     pub fn observe(
@@ -530,6 +548,10 @@ impl Timeline {
     pub fn finish(&mut self, eof: bool) {
         if !self.started || std::mem::replace(&mut self.ended, true) {
             return;
+        }
+
+        if eof && let Some(duration) = self.latest.duration {
+            self.latest.position = duration;
         }
 
         let complete = eof

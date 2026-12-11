@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use satra_app::{
-    Availability, EpisodeCard, LibraryId, LibraryTab, MatchInboxTab, PlayLink, Route, ServerId,
-    SettingsTab, TitleKey, TitleTab,
+    Availability, EpisodeCard, LibraryId, LibraryTab, MatchInboxTab, MusicKind, PlayLink, Route,
+    ServerId, SettingsTab, TitleKey, TitleTab,
 };
 
 use crate::PageKind;
@@ -47,6 +47,11 @@ pub enum Page {
     Onboarding,
     Schedule,
     Extensions(satra_app::ExtensionsTab),
+    Music,
+    MusicDetail {
+        key: TitleKey,
+        kind: MusicKind,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +125,14 @@ impl Page {
             } => Ok(Self::Accounts),
             Route::MyLists { tab } => Ok(Self::MyLists(tab)),
             Route::Schedule => Ok(Self::Schedule),
+            Route::Album { server, item } => Ok(Self::MusicDetail {
+                key: TitleKey::Server { server, item },
+                kind: MusicKind::Album,
+            }),
+            Route::Artist { server, item } => Ok(Self::MusicDetail {
+                key: TitleKey::Server { server, item },
+                kind: MusicKind::Artist,
+            }),
             Route::Downloads { tab } => Ok(Self::Downloads(tab)),
             Route::Extensions { tab } => Ok(Self::Extensions(tab)),
             Route::Play { link } => Ok(Self::Player(PlayRequest::Link(link))),
@@ -129,6 +142,10 @@ impl Page {
     }
 
     pub fn from_rail(key: i32) -> Result<Self, Unroutable> {
+        if key == RAIL_MUSIC {
+            return Ok(Self::Music);
+        }
+
         let route = match key {
             RAIL_HOME => Route::Home,
             RAIL_LIBRARIES => Route::Libraries,
@@ -157,7 +174,6 @@ impl Page {
             RAIL_DOWNLOADS => Route::Downloads {
                 tab: Default::default(),
             },
-            RAIL_MUSIC => return Err(Unroutable::NotBuilt(Destination::Music)),
             _ => return Err(Unroutable::NotBuilt(Destination::Refresh)),
         };
 
@@ -218,6 +234,7 @@ impl Page {
             Self::Onboarding => PageKind::Onboarding,
             Self::Schedule => PageKind::Schedule,
             Self::Extensions(_) => PageKind::Extensions,
+            Self::Music | Self::MusicDetail { .. } => PageKind::Music,
         }
     }
 
@@ -232,6 +249,7 @@ impl Page {
             Self::MatchInbox(_) => RAIL_MATCH_INBOX,
             Self::Schedule => RAIL_SCHEDULE,
             Self::Extensions(_) => RAIL_EXTENSIONS,
+            Self::Music | Self::MusicDetail { .. } => RAIL_MUSIC,
             Self::Title(_)
             | Self::ServerTitle(_)
             | Self::Player(_)
@@ -400,6 +418,7 @@ mod tests {
             Page::from_rail(RAIL_EXTENSIONS),
             Ok(Page::Extensions(Default::default()))
         );
+        assert_eq!(Page::from_rail(RAIL_MUSIC), Ok(Page::Music));
     }
 
     #[test]

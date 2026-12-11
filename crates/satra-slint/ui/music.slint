@@ -1,0 +1,979 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Overlay, Tokens } from "generated/tokens.slint";
+import { FocusState, Ids } from "state.slint";
+import { FocusRing, Icon } from "components/basics.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Segmented } from "components/tabs.slint";
+
+export enum MusicMode { library, album, artist, playlist }
+export enum MusicAction { play, shuffle, mix, play-next, add, back }
+export enum MusicControl { previous, play-pause, next, shuffle, repeat, stop }
+
+export struct MusicCardData {
+    title: string,
+    subtitle: string,
+    image: image,
+    has-image: bool,
+    position: string,
+    duration: string,
+}
+
+export global MusicData {
+    in-out property <MusicMode> mode;
+    in-out property <MusicCardData> header;
+    in-out property <int> tab;
+    in-out property <string> status;
+    in-out property <[MusicCardData]> played;
+    in-out property <[MusicCardData]> added;
+    in-out property <[MusicCardData]> cards;
+    in-out property <[MusicCardData]> tracks;
+    in-out property <length> scroll;
+    callback tab-selected(int);
+    callback open(int, int);
+    callback view-art(int, int);
+    callback action(MusicAction, int);
+    callback columns(int);
+
+    in-out property <bool> visible;
+    in-out property <bool> expanded;
+    in-out property <bool> queue-open;
+    in-out property <bool> video;
+    in-out property <bool> paused;
+    in-out property <bool> seekable;
+    in-out property <bool> can-next;
+    in-out property <bool> shuffled;
+    in-out property <int> repeat;
+    in-out property <MusicCardData> current;
+    in-out property <image> backdrop;
+    in-out property <bool> has-backdrop;
+    in-out property <string> album;
+    in-out property <string> elapsed;
+    in-out property <string> total;
+    in-out property <float> progress;
+    in-out property <float> volume;
+    in-out property <string> lyric-status;
+    in-out property <[string]> lyrics;
+    in-out property <int> lyric: -1;
+    in-out property <[MusicCardData]> queue;
+    in-out property <int> queue-index: -1;
+    callback control(MusicControl);
+    callback jump(int);
+    callback seek(float);
+    callback set-volume(float);
+}
+
+component AlbumArt inherits Rectangle {
+    in property <MusicCardData> entry;
+    in property <length> radius: 8px;
+    in property <image> placeholder: @image-url("assets/icons/music.svg");
+
+    clip: true;
+    border-radius: root.radius;
+    background: Theme.gray-800;
+
+    if root.entry.has-image: Image {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        source: root.entry.image;
+        image-fit: cover;
+    }
+
+    if !root.entry.has-image: Icon {
+        source: root.placeholder;
+        size: min(44px, parent.width * 0.38);
+        tint: Theme.muted;
+    }
+}
+
+component PageTitle inherits Text {
+    color: Theme.ink;
+    font-size: 40px;
+    font-weight: Tokens.weight-bold;
+    overflow: elide;
+}
+
+component SectionTitle inherits Text {
+    color: Theme.ink;
+    font-size: 23px;
+    font-weight: Tokens.weight-semibold;
+}
+
+component SquareCard inherits Rectangle {
+    in property <MusicCardData> entry;
+    in property <bool> focused;
+    in property <image> placeholder;
+    callback clicked();
+
+    height: self.width + 47px;
+
+    AlbumArt {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.width;
+        entry: root.entry;
+        placeholder: root.placeholder;
+    }
+
+    Text {
+        y: parent.width + 7px;
+        height: 20px;
+        width: parent.width;
+        text: root.entry.title;
+        color: Theme.ink;
+        font-size: Tokens.text-base;
+        font-weight: Tokens.weight-semibold;
+        overflow: elide;
+    }
+
+    Text {
+        y: parent.width + 28px;
+        height: 17px;
+        width: parent.width;
+        text: root.entry.subtitle;
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        overflow: elide;
+    }
+
+    FocusRing {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.width + 6px;
+        shown: root.focused || touch.has-hover;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component RecentShelf inherits Rectangle {
+    in property <[MusicCardData]> entries;
+    in property <int> group;
+    out property <int> selected: FocusState.index-in(Ids.music, root.group);
+    property <length> card-width: 134px;
+    property <length> pitch: root.card-width + 16px;
+
+    min-height: root.card-width + 47px;
+
+    changed selected => {
+        if self.selected >= 0 {
+            if self.selected * root.pitch + shelf.content-x < 0px {
+                shelf.content-x = -self.selected * root.pitch;
+            } else if self.selected * root.pitch + shelf.content-x + root.card-width > shelf.width {
+                shelf.content-x = shelf.width - self.selected * root.pitch - root.card-width;
+            }
+        }
+    }
+
+    shelf := Flickable {
+        width: root.width;
+        height: root.height;
+        content-width: max(self.width, root.entries.length * root.pitch - 16px);
+        content-height: self.height;
+
+        for entry[index] in root.entries: SquareCard {
+            entry: entry;
+            x: index * root.pitch;
+            width: root.card-width;
+            placeholder: @image-url("assets/icons/music.svg");
+            focused: root.selected == index;
+            clicked => { MusicData.open(root.group, index); }
+            init => { MusicData.view-art(root.group, index); }
+        }
+    }
+}
+
+component MusicGrid inherits Rectangle {
+    in property <[MusicCardData]> entries;
+    in property <image> placeholder;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    callback reveal(length, length);
+
+    property <int> columns: max(2, floor((self.width + 16px) / 160px));
+    property <length> card-width: (self.width - (root.columns - 1) * 16px) / root.columns;
+    property <length> pitch: root.card-width + 62px;
+    property <int> first: max(0, floor(root.viewport-top / root.pitch) - 1) * root.columns;
+    property <int> slots: (ceil(root.viewport-height / root.pitch) + 2) * root.columns;
+    property <int> selected: FocusState.index-in(Ids.music, 4);
+
+    min-height: max(0px, ceil(root.entries.length / root.columns) * root.pitch - 16px);
+
+    init => { MusicData.columns(self.columns); }
+    changed columns => { MusicData.columns(self.columns); }
+    changed selected => {
+        if self.selected >= 0 {
+            root.reveal(floor(self.selected / root.columns) * root.pitch, root.pitch);
+        }
+    }
+
+    for slot[index] in root.slots: SquareCard {
+        property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
+
+        x: mod(self.item, root.columns) * (root.card-width + 16px);
+        y: floor(self.item / root.columns) * root.pitch;
+        width: root.card-width;
+        entry: root.entries[self.item];
+        placeholder: root.placeholder;
+        visible: self.item < root.entries.length;
+        focused: root.selected == self.item;
+
+        clicked => { MusicData.open(4, self.item); }
+        init => { MusicData.view-art(4, self.item); }
+        changed item => { MusicData.view-art(4, self.item); }
+    }
+}
+
+component TrackLine inherits Rectangle {
+    in property <MusicCardData> entry;
+    in property <bool> focused;
+    in property <bool> active;
+    in property <bool> controls: true;
+    callback play();
+    callback play-next();
+    callback add();
+
+    height: 54px;
+    border-radius: Tokens.radius;
+    background: root.active ? Theme.brand-50.with-alpha(0.13) : touch.has-hover || root.focused ? Theme.subtle : transparent;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.play(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 12px;
+
+        Text {
+            width: 28px;
+            text: root.entry.position;
+            color: root.active ? Theme.brand-text : Theme.muted-highlight;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.entry.title;
+                color: root.active ? Theme.brand-text : Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-medium;
+                overflow: elide;
+            }
+
+            if root.entry.subtitle != "": Text {
+                text: root.entry.subtitle;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                overflow: elide;
+            }
+        }
+
+        Text {
+            width: 43px;
+            horizontal-alignment: right;
+            text: root.entry.duration;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+        }
+
+        if root.controls: IconButton {
+            size: 30px;
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("assets/icons/skip-forward.svg");
+            tip: "Play next";
+            intent: ButtonIntent.gray-outline;
+            clicked => { root.play-next(); }
+        }
+
+        if root.controls: IconButton {
+            size: 30px;
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("assets/icons/plus.svg");
+            tip: "Add to queue";
+            intent: ButtonIntent.gray-outline;
+            clicked => { root.add(); }
+        }
+    }
+}
+
+component TrackList inherits Rectangle {
+    in property <[MusicCardData]> entries;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    callback reveal(length, length);
+
+    property <int> first: max(0, floor(root.viewport-top / 54px) - 1);
+    property <int> slots: ceil(root.viewport-height / 54px) + 2;
+    property <int> selected: FocusState.index-in(Ids.music, 5);
+
+    min-height: root.entries.length * 54px;
+
+    changed selected => {
+        if self.selected >= 0 {
+            root.reveal(self.selected * 54px, 54px);
+        }
+    }
+
+    for slot[index] in root.slots: TrackLine {
+        property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
+
+        y: self.item * 54px;
+        width: parent.width;
+        entry: root.entries[self.item];
+        visible: self.item < root.entries.length;
+        focused: root.selected == self.item;
+        play => { MusicData.open(5, self.item); }
+        play-next => { MusicData.action(MusicAction.play-next, self.item); }
+        add => { MusicData.action(MusicAction.add, self.item); }
+    }
+}
+
+export component MusicPage inherits Rectangle {
+    property <bool> library: MusicData.mode == MusicMode.library;
+    property <bool> artist: MusicData.mode == MusicMode.artist;
+    property <bool> show-recent: root.library && MusicData.tab == 0;
+    property <length> page-padding: 38px;
+
+    background: Theme.background;
+
+    function reveal(y: length, height: length) {
+        if y + page.content-y < 0px {
+            page.content-y = -y;
+        } else if y + height + page.content-y > page.height {
+            page.content-y = min(0px, page.height - y - height);
+        }
+    }
+
+    page := ScrollView {
+        x: Tokens.rail-width;
+        y: Tokens.top-bar-height;
+        width: parent.width - self.x;
+        height: parent.height - self.y;
+        content-width: self.width;
+        content-y <=> MusicData.scroll;
+
+        VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            padding-left: root.page-padding;
+            padding-right: root.page-padding;
+            padding-top: 24px;
+            padding-bottom: MusicData.visible ? 132px : 40px;
+            spacing: 15px;
+
+            if root.library: PageTitle { text: "Music"; }
+
+            if root.library: Segmented {
+                items: ["Artists", "Albums", "Playlists", "Songs"];
+                section-id: Ids.music;
+                row-id: 1;
+                current: MusicData.tab;
+                selected(index) => { MusicData.tab-selected(index); }
+            }
+
+            if !root.library: Button {
+                text: "Back";
+                icon: @image-url("assets/icons/arrow-left.svg");
+                has-icon: true;
+                size: Tokens.button-sm;
+                intent: ButtonIntent.gray-outline;
+                focused: FocusState.is(Ids.music, 1, 0);
+                clicked => { MusicData.action(MusicAction.back, -1); }
+            }
+
+            if !root.library: HorizontalLayout {
+                min-height: 210px;
+                spacing: 26px;
+
+                AlbumArt {
+                    width: 210px;
+                    height: 210px;
+                    radius: 10px;
+                    entry: MusicData.header;
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 12px;
+                    alignment: end;
+
+                    PageTitle { text: MusicData.header.title; }
+
+                    if MusicData.header.subtitle != "": Text {
+                        text: MusicData.header.subtitle;
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-lg;
+                        overflow: elide;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 9px;
+
+                        if !root.artist: Button {
+                            text: "Play";
+                            icon: @image-url("assets/icons/play.svg");
+                            has-icon: true;
+                            enabled: MusicData.tracks.length > 0;
+                            intent: ButtonIntent.gray-subtle;
+                            focused: FocusState.is(Ids.music, 1, 1);
+                            clicked => { MusicData.action(MusicAction.play, -1); }
+                        }
+
+                        Button {
+                            text: "Instant mix";
+                            enabled: MusicData.header.title != "";
+                            intent: ButtonIntent.white;
+                            focused: FocusState.is(Ids.music, 1, 2);
+                            clicked => { MusicData.action(MusicAction.mix, -1); }
+                        }
+
+                        Button {
+                            text: "Shuffle";
+                            enabled: root.artist ? MusicData.header.title != "" : MusicData.tracks.length > 0;
+                            focused: FocusState.is(Ids.music, 1, 3);
+                            clicked => { MusicData.action(MusicAction.shuffle, -1); }
+                        }
+
+                        if !root.artist: IconButton {
+                            icon: @image-url("assets/icons/skip-forward.svg");
+                            tip: "Play next";
+                            size: Tokens.button-md;
+                            enabled: MusicData.tracks.length > 0;
+                            focused: FocusState.is(Ids.music, 1, 4);
+                            clicked => { MusicData.action(MusicAction.play-next, -1); }
+                        }
+
+                        if !root.artist: IconButton {
+                            icon: @image-url("assets/icons/plus.svg");
+                            tip: "Add to queue";
+                            size: Tokens.button-md;
+                            enabled: MusicData.tracks.length > 0;
+                            focused: FocusState.is(Ids.music, 1, 5);
+                            clicked => { MusicData.action(MusicAction.add, -1); }
+                        }
+                    }
+                }
+            }
+
+            if !root.library: Rectangle { height: 8px; }
+
+            if root.show-recent && MusicData.played.length > 0: SectionTitle { text: "Recently played"; }
+            if root.show-recent && MusicData.played.length > 0: RecentShelf {
+                entries: MusicData.played;
+                group: 2;
+            }
+
+            if root.show-recent && MusicData.added.length > 0: SectionTitle { text: "Recently added"; }
+            if root.show-recent && MusicData.added.length > 0: RecentShelf {
+                entries: MusicData.added;
+                group: 3;
+            }
+
+            if root.artist && MusicData.cards.length > 0: SectionTitle { text: "Discography"; }
+            if root.library && MusicData.cards.length > 0: SectionTitle {
+                text: MusicData.tab == 0 ? "Artists" : MusicData.tab == 1 ? "Albums" : "Playlists";
+            }
+
+            if MusicData.cards.length > 0: cards := MusicGrid {
+                entries: MusicData.cards;
+                placeholder: root.library && MusicData.tab == 0 ? @image-url("assets/icons/users.svg") :
+                    root.library && MusicData.tab == 2 ? @image-url("assets/icons/lists.svg") : @image-url("assets/icons/music.svg");
+                viewport-top: -page.content-y - self.y;
+                viewport-height: page.height;
+                reveal(top, height) => { root.reveal(cards.y + top, height); }
+            }
+
+            if MusicData.tracks.length > 0: SectionTitle { text: root.artist ? "Top tracks" : MusicData.mode == MusicMode.album ? "Tracks" : "Songs"; }
+            if MusicData.tracks.length > 0: tracks := TrackList {
+                entries: MusicData.tracks;
+                viewport-top: -page.content-y - self.y;
+                viewport-height: page.height;
+                reveal(top, height) => { root.reveal(tracks.y + top, height); }
+            }
+
+            if MusicData.status != "": Text {
+                text: MusicData.status;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-base;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+component ProgressBar inherits Rectangle {
+    in property <float> value;
+    in property <bool> enabled: true;
+    in property <length> bar-height: 4px;
+    callback set(float);
+
+    height: 20px;
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: root.bar-height;
+        border-radius: root.bar-height / 2;
+        background: Overlay.light.with-alpha(0.20);
+
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.value, 0, 1);
+            height: parent.height;
+            border-radius: parent.border-radius;
+            background: Theme.ink;
+        }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.set(clamp(self.mouse-x / self.width, 0, 1)); }
+        moved => {
+            if self.pressed {
+                root.set(clamp(self.mouse-x / self.width, 0, 1));
+            }
+        }
+    }
+}
+
+component TransportButtons inherits HorizontalLayout {
+    in property <bool> mini;
+
+    spacing: root.mini ? 3px : 14px;
+    alignment: center;
+
+    IconButton {
+        size: root.mini ? 32px : 40px;
+        y: (parent.height - self.height) / 2;
+        intent: ButtonIntent.gray-subtle;
+        icon: @image-url("assets/icons/skip-back.svg");
+        tip: "Previous";
+        clicked => { MusicData.control(MusicControl.previous); }
+    }
+
+    IconButton {
+        size: root.mini ? 36px : 52px;
+        y: (parent.height - self.height) / 2;
+        intent: ButtonIntent.white;
+        icon: MusicData.paused ? @image-url("assets/icons/play.svg") : @image-url("assets/icons/pause.svg");
+        tip: MusicData.paused ? "Play" : "Pause";
+        clicked => { MusicData.control(MusicControl.play-pause); }
+    }
+
+    IconButton {
+        size: root.mini ? 32px : 40px;
+        y: (parent.height - self.height) / 2;
+        enabled: MusicData.can-next;
+        intent: ButtonIntent.gray-subtle;
+        icon: @image-url("assets/icons/skip-forward.svg");
+        tip: "Next";
+        clicked => { MusicData.control(MusicControl.next); }
+    }
+}
+
+component MiniPlayer inherits Rectangle {
+    callback shift(length);
+    callback drag-start();
+    property <length> press-x;
+    property <bool> dragged;
+
+    width: 400px;
+    height: 88px;
+    background: Theme.gray-900;
+    border-color: Theme.border;
+    border-width: 1px;
+    border-radius: 12px;
+    drop-shadow-color: #000000bb;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    clip: true;
+
+    HorizontalLayout {
+        x: 12px;
+        width: parent.width - 24px;
+        spacing: 10px;
+
+        AlbumArt {
+            width: 64px;
+            height: 64px;
+            y: 12px;
+            entry: MusicData.current;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 5px;
+
+            Text {
+                text: MusicData.current.title;
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+
+            Text {
+                text: MusicData.current.subtitle;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                overflow: elide;
+            }
+        }
+
+        TransportButtons {
+            mini: true;
+        }
+    }
+
+    drag := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width - 126px;
+        height: parent.height;
+        mouse-cursor: pointer;
+
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.press-x = self.absolute-position.x + self.mouse-x;
+                root.dragged = false;
+                root.drag-start();
+            }
+        }
+
+        moved => {
+            if self.pressed {
+                let delta = self.absolute-position.x + self.mouse-x - root.press-x;
+                if root.dragged || abs(delta) > 4px {
+                    root.dragged = true;
+                    root.shift(delta);
+                }
+            }
+        }
+
+        clicked => {
+            if !root.dragged {
+                MusicData.expanded = true;
+            }
+        }
+    }
+
+    Rectangle {
+        x: 0;
+        y: parent.height - 2px;
+        height: 2px;
+        width: parent.width * MusicData.progress;
+        background: Theme.brand-text;
+    }
+}
+
+component NowPlaying inherits Rectangle {
+    property <length> side: min(360px, root.height - 300px);
+    property <length> drawer-width: 448px;
+
+    background: Theme.background;
+
+    TouchArea {}
+
+    if MusicData.has-backdrop: Image {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        source: MusicData.backdrop;
+        image-fit: cover;
+        opacity: 0.65;
+    }
+
+    Rectangle {
+        background: @linear-gradient(180deg, #090a0d80 0%, #090a0dd9 91%);
+    }
+
+    HorizontalLayout {
+        x: 32px;
+        y: 21px;
+        width: parent.width - 64px;
+        height: 40px;
+        spacing: 10px;
+
+        IconButton {
+            icon: @image-url("assets/icons/arrow-left.svg");
+            tip: "Minimize now playing";
+            size: 36px;
+            clicked => {
+                MusicData.expanded = false;
+                MusicData.queue-open = false;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: "Now playing";
+            color: Theme.ink;
+            font-size: 22px;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+        }
+
+        Button {
+            text: "Queue";
+            icon: @image-url("assets/icons/lists.svg");
+            has-icon: true;
+            intent: MusicData.queue-open ? ButtonIntent.white : ButtonIntent.gray-subtle;
+            clicked => { MusicData.queue-open = !MusicData.queue-open; }
+        }
+    }
+
+    HorizontalLayout {
+        x: 52px;
+        y: 100px;
+        width: root.width - 104px;
+        height: root.height - 152px;
+        spacing: 56px;
+
+        VerticalLayout {
+            width: max(320px, root.side);
+            alignment: center;
+            spacing: 9px;
+
+            AlbumArt {
+                width: root.side;
+                height: root.side;
+                x: (parent.width - self.width) / 2;
+                entry: MusicData.current;
+                radius: 12px;
+            }
+
+            Text {
+                text: MusicData.current.title;
+                color: Theme.ink;
+                font-size: 29px;
+                font-weight: Tokens.weight-bold;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                text: MusicData.album == "" ? MusicData.current.subtitle :
+                    MusicData.current.subtitle == "" ? MusicData.album : MusicData.current.subtitle + " · " + MusicData.album;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-base;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            ProgressBar {
+                value: MusicData.progress;
+                enabled: MusicData.seekable;
+                set(value) => { MusicData.seek(value); }
+            }
+
+            HorizontalLayout {
+                Text {
+                    text: MusicData.elapsed;
+                    horizontal-stretch: 1;
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-xs;
+                }
+                Text {
+                    text: MusicData.total;
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-xs;
+                }
+            }
+
+            TransportButtons {}
+
+            HorizontalLayout {
+                spacing: 9px;
+                alignment: center;
+
+                Button {
+                    text: "Shuffle";
+                    size: Tokens.button-sm;
+                    intent: MusicData.shuffled ? ButtonIntent.white : ButtonIntent.gray-subtle;
+                    clicked => { MusicData.control(MusicControl.shuffle); }
+                }
+
+                Button {
+                    text: MusicData.repeat == 1 ? "Repeat all" : MusicData.repeat == 2 ? "Repeat one" : "Repeat";
+                    size: Tokens.button-sm;
+                    intent: MusicData.repeat == 0 ? ButtonIntent.gray-subtle : ButtonIntent.white;
+                    clicked => { MusicData.control(MusicControl.repeat); }
+                }
+
+                Icon {
+                    source: MusicData.volume > 0 ? @image-url("assets/icons/volume.svg") : @image-url("assets/icons/volume-off.svg");
+                    size: 16px;
+                    y: (parent.height - self.height) / 2;
+                }
+
+                ProgressBar {
+                    width: 70px;
+                    y: (parent.height - self.height) / 2;
+                    value: MusicData.volume;
+                    set(value) => { MusicData.set-volume(value); }
+                }
+
+                Button {
+                    text: "Stop";
+                    size: Tokens.button-sm;
+                    clicked => { MusicData.control(MusicControl.stop); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            spacing: 20px;
+
+            SectionTitle {
+                height: 30px;
+                text: "Lyrics";
+            }
+
+            if MusicData.lyrics.length == 0: Text {
+                height: 24px;
+                vertical-stretch: 0;
+                text: MusicData.lyric-status;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-base;
+                vertical-alignment: top;
+            }
+
+            if MusicData.lyrics.length > 0: lyric-scroll := ScrollView {
+                height: parent.height - 50px;
+                content-width: self.width;
+                property <int> selected: MusicData.lyric;
+
+                function follow() {
+                    if self.selected >= 0 {
+                        self.content-y = -clamp(self.selected * 66px - self.height * 0.25, 0px, max(0px, self.content-height - self.height));
+                    }
+                }
+
+                init => { self.follow(); }
+                changed selected => { self.follow(); }
+
+                VerticalLayout {
+                    width: parent.width;
+                    alignment: start;
+
+                    for line[index] in MusicData.lyrics: Text {
+                        height: 66px;
+                        text: line;
+                        color: index == MusicData.lyric ? Theme.ink : Theme.muted-highlight;
+                        font-weight: Tokens.weight-semibold;
+                        font-size: 25px;
+                        overflow: elide;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+
+                        animate color { duration: Tokens.fade-fast; }
+                    }
+                }
+            }
+        }
+    }
+
+    if MusicData.queue-open: Rectangle {
+        background: Overlay.dark.with-alpha(0.50);
+        TouchArea {
+            clicked => { MusicData.queue-open = false; }
+        }
+    }
+
+    if MusicData.queue-open: Rectangle {
+        x: root.width - root.drawer-width;
+        width: root.drawer-width;
+        height: root.height;
+        background: Theme.paper;
+        border-color: Theme.border;
+        border-width: 1px;
+
+        TouchArea {}
+
+        SectionTitle {
+            x: 22px;
+            y: 23px;
+            text: "Queue";
+        }
+
+        IconButton {
+            x: parent.width - self.width - 19px;
+            y: 18px;
+            size: 36px;
+            icon: @image-url("assets/icons/close.svg");
+            tip: "Close queue";
+            clicked => { MusicData.queue-open = false; }
+        }
+
+        ScrollView {
+            x: 13px;
+            y: 72px;
+            width: parent.width - 26px;
+            height: parent.height - 84px;
+            content-width: self.width;
+            property <int> selected: MusicData.queue-index;
+
+            function follow() {
+                if self.selected >= 0 {
+                    self.content-y = -clamp(self.selected * 56px - self.height * 0.25, 0px, max(0px, self.content-height - self.height));
+                }
+            }
+
+            init => { self.follow(); }
+            changed selected => { self.follow(); }
+
+            VerticalLayout {
+                width: parent.width;
+                alignment: start;
+                spacing: 2px;
+
+                for entry[index] in MusicData.queue: TrackLine {
+                    entry: entry;
+                    active: MusicData.queue-index == index;
+                    controls: false;
+                    play => { MusicData.jump(index); }
+                }
+            }
+        }
+    }
+}
+
+export component MusicOverlay inherits Rectangle {
+    property <length> dock-offset;
+    property <length> drag-origin;
+
+    if MusicData.visible && !MusicData.video && !MusicData.expanded: MiniPlayer {
+        x: clamp(parent.width - self.width - 24px + root.dock-offset, Tokens.rail-width + 16px, parent.width - self.width - 16px);
+        y: parent.height - self.height - 20px;
+
+        drag-start => { root.drag-origin = root.dock-offset; }
+        shift(delta) => {
+            root.dock-offset = clamp(root.drag-origin + delta, Tokens.rail-width + 40px + self.width - root.width, 8px);
+        }
+    }
+
+    if MusicData.visible && !MusicData.video && MusicData.expanded: NowPlaying {
+        width: parent.width;
+        height: parent.height;
+    }
+}

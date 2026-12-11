@@ -26,6 +26,7 @@ use crate::{
         libraries::{LibrariesController, Shelf},
         library::{LibraryController, Source as LibrarySource},
         match_inbox::MatchInboxController,
+        music::{MusicController, MusicPlayback},
         my_lists::MyListsController,
         onboarding::OnboardingController,
         player::{PlayerController, PlayerHost, Surface},
@@ -61,6 +62,7 @@ pub struct Router {
     generation: Cell<u64>,
     profiles: Rc<Profiles>,
     extensions_badge: ExtensionsBadge,
+    music: Rc<MusicPlayback>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -106,6 +108,7 @@ impl Router {
             generation: Cell::new(0),
             profiles: Profiles::connect(&ctx, ui),
             extensions_badge: ExtensionsBadge::default(),
+            music: MusicPlayback::new(&ctx, ui),
         });
 
         let weak = Rc::downgrade(&router);
@@ -483,6 +486,10 @@ impl Router {
             (Page::Downloads(tab), _) => DownloadsController::open(&self.ctx, ui, *tab),
             (Page::Extensions(tab), _) => ExtensionsController::open(&self.ctx, ui, *tab)
                 .map_err(|error| error.to_string())?,
+            (Page::Music, _) => MusicController::open(&self.ctx, ui, &self.music, None),
+            (Page::MusicDetail { key, kind }, _) => {
+                MusicController::open(&self.ctx, ui, &self.music, Some((key.clone(), *kind)))
+            }
             _ => return Err(PageError::NoTitle.to_string()),
         };
 
@@ -508,6 +515,14 @@ impl Router {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;
         };
+        let video = matches!(page, Page::Player(_));
+
+        if video && !self.music.video(true) {
+            self.music.video(matches!(self.current(), Page::Player(_)));
+            self.ctx.toast("Could not pause music playback");
+            return false;
+        }
+
         let previous = self.active.borrow_mut().take();
 
         if let Some(previous) = &previous {
@@ -519,12 +534,17 @@ impl Router {
             Err(reason) => {
                 self.ctx.toast(&reason);
                 *self.active.borrow_mut() = previous;
+                self.music.video(matches!(self.current(), Page::Player(_)));
 
                 return false;
             }
         };
 
         drop(previous);
+        if !video {
+            self.music.video(false);
+        }
+
         ui.global::<HoverCard>().set_open(false);
         ui.invoke_reclaim_keys();
         ui.set_page(page.kind());
@@ -560,6 +580,10 @@ impl Router {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;
         };
+
+        if let Some(handled) = self.music.key(pressed) {
+            return handled;
+        }
 
         if pressed.is_history_back() && !ui.global::<FieldFocus>().get_editing() {
             return self.back();
@@ -638,6 +662,10 @@ impl Router {
         if let Some(controller) = controller {
             controller.artwork(url, image);
         }
+    }
+
+    pub fn shutdown_music(&self) {
+        self.music.shutdown();
     }
 
     pub async fn flush_reports(&self) {

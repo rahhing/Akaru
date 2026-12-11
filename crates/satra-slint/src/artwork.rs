@@ -13,6 +13,7 @@ const BANNER_WIDTH: u32 = 1920;
 pub enum Kind {
     Cover,
     Banner,
+    Square,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,7 +60,7 @@ pub struct ArtworkCache {
 impl Kind {
     const fn max_width(self) -> u32 {
         match self {
-            Self::Cover => COVER_WIDTH,
+            Self::Cover | Self::Square => COVER_WIDTH,
             Self::Banner => BANNER_WIDTH,
         }
     }

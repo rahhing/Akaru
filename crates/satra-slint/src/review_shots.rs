@@ -10,7 +10,8 @@ use crate::{
     AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData,
     Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
     ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
-    HoverCard, MenuRow, OnboardingData, Options, PageKind, Poster, ProfileCard, ProfilesData,
+    HoverCard, MenuRow, MusicCardData, MusicData, MusicMode, OnboardingData, Options, PageKind,
+    Poster, ProfileCard, ProfilesData,
     SavedDownloadCard, ScheduleData, SignInData, SignInStep, SyncRuleRow, TitleData, TitleHeader,
     TrackerCard, TrackerMark, VideoData, VideoMenuKind, navigation::Page,
 };
@@ -390,6 +391,7 @@ fn review_screens() {
     review_schedule(&shots);
     review_downloads(&shots);
     review_extensions(&shots);
+    review_music(&shots);
 }
 
 fn review_extensions(shots: &Shots) {
@@ -913,4 +915,216 @@ fn review_downloads(shots: &Shots) {
         enabled: true,
     }])));
     shots.take("29-downloads.png");
+}
+
+fn music_art(index: usize, blur: bool) -> Image {
+    let palettes = [
+        ([7, 23, 47], [247, 148, 106], [85, 140, 180]),
+        ([28, 19, 53], [249, 159, 173], [141, 87, 136]),
+        ([14, 33, 32], [241, 199, 110], [67, 144, 116]),
+        ([33, 13, 31], [252, 119, 89], [119, 42, 75]),
+        ([15, 31, 42], [201, 209, 250], [91, 131, 175]),
+        ([25, 30, 55], [192, 154, 237], [107, 90, 163]),
+    ];
+    let (dark, bright, accent) = palettes[index % palettes.len()];
+    let side = if blur { 32 } else { 360 };
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(side, side);
+    let mix = |left: [u8; 3], right: [u8; 3], amount: f32| -> [u8; 3] {
+        std::array::from_fn(|channel| {
+            (f32::from(left[channel]) * (1.0 - amount) + f32::from(right[channel]) * amount) as u8
+        })
+    };
+
+    for (offset, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let x = (offset as u32 % side) as f32 / side as f32;
+        let y = (offset as u32 / side) as f32 / side as f32;
+        let horizon = 0.62
+            + ((x * 8.6 + index as f32).sin() * 0.08)
+            + ((x * 19.0 + index as f32).sin() * 0.025);
+
+        let sun = ((x - 0.58).powi(2) + (y - 0.46).powi(2)).sqrt();
+        let ring = (sun - 0.22).abs() < 0.003 || (sun - 0.25).abs() < 0.002;
+        let noise = ((offset.wrapping_mul(40503) % 103) as f32 / 103.0) * 0.065;
+
+        let tones = if blur {
+            mix(dark, accent, (1.09 - sun * 2.0).clamp(0.0, 0.8))
+        } else if y > horizon {
+            mix(
+                dark,
+                accent,
+                (1.0 - (y - horizon) * 6.0).clamp(0.0, 0.45) + noise,
+            )
+        } else if sun < 0.16 || ring {
+            mix(bright, accent, ((y - 0.32) * 1.2 + noise).clamp(0.0, 0.6))
+        } else {
+            mix(dark, accent, (y * 0.8 + noise).clamp(0.0, 1.0))
+        };
+
+        *pixel = Rgba8Pixel::new(tones[0], tones[1], tones[2], 255);
+    }
+
+    Image::from_rgba8(buffer)
+}
+
+fn music_card(title: &str, subtitle: &str, index: usize) -> MusicCardData {
+    MusicCardData {
+        title: title.into(),
+        subtitle: subtitle.into(),
+        has_image: true,
+        image: music_art(index, false),
+        ..MusicCardData::default()
+    }
+}
+
+fn music_cards(rows: &[MusicCardData]) -> ModelRc<MusicCardData> {
+    ModelRc::new(VecModel::from(rows.to_vec()))
+}
+
+fn review_music(shots: &Shots) {
+    let data = shots.ui.global::<MusicData>();
+    let albums = [
+        music_card("Low Orbit", "Night Atlas · 2024", 0),
+        music_card("Glass Harbor", "Mira Vale · 2025", 1),
+        music_card("Beneath the Pines", "Cedar & Coast · 2023", 2),
+        music_card("Orange Street", "Soft Weather · 2025", 3),
+        music_card("The Quiet Hours", "Northing · 2021", 4),
+        music_card("Slow Signal", "Juniper Field · 2024", 5),
+    ];
+    let artists = [
+        music_card("Night Atlas", "", 0),
+        music_card("Mira Vale", "", 1),
+        music_card("Cedar & Coast", "", 2),
+        music_card("Soft Weather", "", 3),
+        music_card("Northing", "", 4),
+        music_card("Juniper Field", "", 5),
+    ];
+    let played = [
+        music_card("Signal at Dusk", "Night Atlas", 0),
+        music_card("Salt on the Window", "Mira Vale", 1),
+        music_card("Hollow Branches", "Cedar & Coast", 2),
+        music_card("Passenger Lights", "Soft Weather", 3),
+        music_card("Upstream", "Northing", 4),
+        music_card("A Place for Rain", "Juniper Field", 5),
+    ];
+    let playlists = [
+        music_card("After Hours", "", 5),
+        music_card("Night Drive", "", 3),
+        music_card("Sunday Morning", "", 2),
+    ];
+    let tracks = [
+        ("First Light", "2:16"),
+        ("Signal at Dusk", "4:09"),
+        ("Low Orbit", "5:12"),
+        ("Blue Fluorescence", "3:27"),
+        ("The Last Frequency", "4:45"),
+        ("Southbound", "3:34"),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, (title, duration))| MusicCardData {
+        title: title.into(),
+        subtitle: "Night Atlas".into(),
+        position: (index + 1).to_string().into(),
+        duration: duration.into(),
+        ..MusicCardData::default()
+    })
+    .collect::<Vec<_>>();
+
+    shots.ui.set_page(PageKind::Music);
+    shots.ui.set_rail_current(3);
+    shots.ui.set_menu_current(3);
+    data.set_mode(MusicMode::Library);
+    data.set_status("Loading music…".into());
+    shots.take("42-music-loading.png");
+
+    data.set_status("No artists found on your connected music libraries.".into());
+    shots.take("42-music-empty.png");
+
+    data.set_status("".into());
+    data.set_played(music_cards(&played));
+    data.set_added(music_cards(&albums));
+    data.set_cards(music_cards(&artists));
+    data.set_tab(0);
+    shots.take("42-music-home.png");
+
+    data.set_tab(1);
+    data.set_cards(music_cards(&albums));
+    shots.take("42-music-albums.png");
+
+    data.set_tab(2);
+    data.set_cards(music_cards(&playlists));
+    shots.take("42-music-playlists.png");
+
+    data.set_tab(3);
+    data.set_cards(ModelRc::default());
+    data.set_tracks(music_cards(&tracks));
+    shots.take("42-music-songs.png");
+
+    data.set_scroll(0.0);
+    data.set_mode(MusicMode::Artist);
+    data.set_header(music_card("Night Atlas", "", 0));
+    data.set_cards(music_cards(&[
+        albums[0].clone(),
+        music_card("Between Satellites", "Night Atlas · 2022", 4),
+        music_card("Transmission", "Night Atlas · 2019", 5),
+    ]));
+    shots.take("42-music-artist.png");
+
+    data.set_mode(MusicMode::Album);
+    data.set_cards(ModelRc::default());
+    data.set_header(albums[0].clone());
+    shots.take("42-music-album.png");
+
+    data.set_mode(MusicMode::Playlist);
+    data.set_header(playlists[0].clone());
+    shots.take("42-music-playlist.png");
+
+    data.set_visible(true);
+    data.set_current(played[0].clone());
+    data.set_album("Low Orbit".into());
+    data.set_backdrop(music_art(0, true));
+    data.set_has_backdrop(true);
+    data.set_volume(0.76);
+    data.set_progress(0.36);
+    data.set_elapsed("1:30".into());
+    data.set_total("4:09".into());
+    data.set_can_next(true);
+    data.set_seekable(true);
+    data.set_queue_index(1);
+    data.set_queue(music_cards(&tracks));
+    shots.take("42-music-mini-playing.png");
+
+    data.set_mode(MusicMode::Album);
+    data.set_header(albums[0].clone());
+    data.set_paused(true);
+    shots.take("42-music-mini-paused.png");
+
+    data.set_paused(false);
+    data.set_expanded(true);
+    data.set_lyric_status("Lyrics are unavailable for this track.".into());
+    shots.take("42-music-now-playing-no-lyrics.png");
+
+    data.set_lyrics(ModelRc::new(VecModel::from(
+        [
+            "The windows hold the last of the day",
+            "And the streetlights come on one by one",
+            "Send a signal through the blue",
+            "I can hear it coming back to you",
+            "Somewhere past the quiet hour",
+            "Count the lights along the shoreline",
+            "I can hear it coming back to you",
+            "Stay until the morning comes",
+        ]
+        .map(slint::SharedString::from)
+        .to_vec(),
+    )));
+    data.set_lyric(2);
+    shots.take("42-music-now-playing.png");
+
+    data.set_queue_open(true);
+    shots.take("42-music-queue.png");
+
+    data.set_queue_open(false);
+    data.set_expanded(false);
+    data.set_visible(false);
 }

@@ -22,7 +22,8 @@ use axum::{
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
 use parking_lot::Mutex;
 use satra_app::{
-    App, LibraryId, MemorySecretStore, PlayOptions, ServerItemId, StartConfig, TitleKey,
+    App, LibraryId, MediaBrowserKind, MemorySecretStore, MusicKind, PlayOptions, ServerItemId,
+    StartConfig, TitleKey,
 };
 use serde_json::{Value, json};
 use slint::Model;
@@ -30,8 +31,8 @@ use tokio::net::TcpListener;
 
 use super::*;
 use crate::{
-    HomeData, LibrariesData, SignInData, SignInStep, TitleData, bind_session,
-    navigation::PlayRequest, prepare_profile, stream::StreamRelay, ui_runtime,
+    HomeData, LibrariesData, MusicControl, MusicData, PageKind, SignInData, SignInStep, TitleData,
+    bind_session, navigation::PlayRequest, prepare_profile, stream::StreamRelay, ui_runtime,
 };
 
 const AUTH: &str = include_str!("../../../fixtures/servers/jellyfin/sign-in.json");
@@ -880,4 +881,240 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     });
     server.abort();
     foreign.finish();
+}
+
+#[derive(Clone)]
+struct MusicFixture {
+    clip: axum::body::Bytes,
+    art: axum::body::Bytes,
+    reports: Reports,
+}
+
+fn music_wav() -> Vec<u8> {
+    let samples = 32_000u32;
+    let rate = 8_000u32;
+    let size = samples * 2;
+    let mut wav = Vec::new();
+
+    wav.extend(b"RIFF");
+    wav.extend((36 + size).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend(1u16.to_le_bytes());
+    wav.extend(1u16.to_le_bytes());
+    wav.extend(rate.to_le_bytes());
+    wav.extend((rate * 2).to_le_bytes());
+    wav.extend(2u16.to_le_bytes());
+    wav.extend(16u16.to_le_bytes());
+    wav.extend(b"data");
+    wav.extend(size.to_le_bytes());
+
+    for sample in 0..samples {
+        let amplitude =
+            (sample as f32 * std::f32::consts::TAU * 220.0 / rate as f32).sin() * 1200.0;
+
+        wav.extend((amplitude as i16).to_le_bytes());
+    }
+
+    wav
+}
+
+fn music_song(id: &str, title: &str, index: u32) -> Value {
+    json!({
+        "Id": id, "Name": title, "Type": "Audio", "IndexNumber": index,
+        "AlbumId":"album", "Album":"Low Orbit", "Artists":["Night Atlas"],
+        "AlbumPrimaryImageTag":"cover", "RunTimeTicks":40_000_000,
+    })
+}
+
+async fn handle_music_fixture(State(fixture): State<MusicFixture>, request: Request) -> Response {
+    let path = request.uri().path().to_owned();
+    let auth: Vec<Value> = serde_json::from_str(AUTH).unwrap();
+
+    if path == "/System/Info/Public" {
+        return json_response(auth[0]["response"].clone());
+    }
+    if path == "/Users/AuthenticateByName" {
+        return json_response(auth[1]["response"].clone());
+    }
+    if path.starts_with("/Sessions/Playing") {
+        let body = body_json(request).await;
+
+        fixture.reports.lock().push((path, body));
+
+        return StatusCode::NO_CONTENT.into_response();
+    }
+
+    match path.as_str() {
+        "/Users/Me" | "/Users/viewer" => json_response(json!({"Id":"viewer"})),
+        "/Users/viewer/Items/album" => json_response(json!({
+            "Id":"album","Type":"MusicAlbum","Name":"Low Orbit","AlbumArtist":"Night Atlas","ImageTags":{"Primary":"cover"},
+        })),
+        "/Items" => json_response(json!({"Items":[
+            music_song("song-1", "Signal at Dusk", 1),
+            music_song("song-2", "The Last Frequency", 2),
+        ],"TotalRecordCount":2})),
+        "/Users/viewer/Items/song-1" => json_response(music_song("song-1", "Signal at Dusk", 1)),
+        "/Users/viewer/Items/song-2" => {
+            json_response(music_song("song-2", "The Last Frequency", 2))
+        }
+        "/Items/song-1/PlaybackInfo" | "/Items/song-2/PlaybackInfo" => json_response(json!({
+            "PlaySessionId": path,
+            "MediaSources":[{"Id":"original","Container":"wav","RunTimeTicks":40_000_000,"SupportsDirectPlay":true}],
+        })),
+        "/Items/album/Images/Primary" => {
+            ([(header::CONTENT_TYPE, "image/jpeg")], fixture.art).into_response()
+        }
+        "/Audio/song-1/Lyrics" | "/Audio/song-2/Lyrics" => json_response(json!({
+            "Lyrics":[{"Start":0,"Text":"Find the first signal"},{"Start":10000000,"Text":"Stay for the next one"}],
+        })),
+        "/Audio/song-1/stream" | "/Audio/song-2/stream" => {
+            let mut response = clip_response(fixture.clip, &request);
+
+            response
+                .headers_mut()
+                .insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/wav"));
+            response
+        }
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[test]
+fn music_advances_reports_and_stays_paused_after_video() {
+    const CHILD: &str = "SATRA_MUSIC_FLOW_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::skeleton_test::music_advances_reports_and_stays_paused_after_video",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+
+        return;
+    }
+
+    let runtime = ui_runtime().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let video = directory.path().join("music-test-video.mp4");
+    let fixture = MusicFixture {
+        clip: music_wav().into(),
+        art: gallery().remove(0),
+        reports: Arc::new(Mutex::new(Vec::new())),
+    };
+
+    make_clip(&video);
+
+    let (app, target, server) = runtime.block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let router = Router::new()
+            .fallback(handle_music_fixture)
+            .with_state(fixture.clone());
+
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let app = App::start(
+            StartConfig {
+                database_path: directory.path().join("music.redb"),
+                synthetic_catalog: false,
+            },
+            Arc::new(MemorySecretStore::default()),
+        )
+        .await
+        .unwrap();
+
+        prepare_profile(&app).await.unwrap();
+        app.finish_profile_setup().await.unwrap();
+
+        let connected = app
+            .sign_in_with_password(
+                MediaBrowserKind::Jellyfin,
+                vec![address],
+                "test-user".into(),
+                "test-password".into(),
+                true,
+            )
+            .await
+            .unwrap();
+        let key = TitleKey::Server {
+            server: connected.id,
+            item: ServerItemId::new("album"),
+        };
+
+        (Arc::new(app), key, server)
+    });
+    let options = Options::parse(std::iter::empty()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = bind_session(&ui, &options, Video::Headless, runtime, app, None).unwrap();
+    let music = ui.global::<MusicData>();
+
+    session.router.start(Page::MusicDetail {
+        key: target,
+        kind: MusicKind::Album,
+    });
+    wait_for(&pump, "the album tracks", || {
+        music.get_tracks().row_count() == 2
+    });
+    music.invoke_open(5, 0);
+    wait_for(&pump, "a music track and the current lyric", || {
+        music.get_current().title == "Signal at Dusk" && music.get_lyric() == 1
+    });
+    wait_for(&pump, "the next track and its play report", || {
+        let reports = fixture.reports.lock();
+
+        music.get_current().title == "The Last Frequency"
+            && reports
+                .iter()
+                .any(|(path, report)| path == "/Sessions/Playing" && report["ItemId"] == "song-2")
+    });
+
+    session.router.open(Page::Player(PlayRequest::Local(video)));
+    wait_for(&pump, "video with music paused", || {
+        ui.get_page() == PageKind::Player && music.get_paused() && music.get_video()
+    });
+
+    assert!(session.router.back());
+
+    wait_for(&pump, "the album with music still paused", || {
+        ui.get_page() == PageKind::Music && music.get_paused() && !music.get_video()
+    });
+
+    music.invoke_control(MusicControl::Stop);
+    wait_for(&pump, "music stopped", || !music.get_visible());
+    session.router.shutdown_music();
+    session.runtime.block_on(session.router.flush_reports());
+
+    let reports = fixture.reports.lock();
+    let first_stop = reports
+        .iter()
+        .position(|(path, report)| {
+            path == "/Sessions/Playing/Stopped" && report["ItemId"] == "song-1"
+        })
+        .unwrap();
+    let second_start = reports
+        .iter()
+        .position(|(path, report)| path == "/Sessions/Playing" && report["ItemId"] == "song-2")
+        .unwrap();
+
+    assert!(first_stop < second_start);
+    assert_eq!(reports[first_stop].1["PositionTicks"], 40_000_000);
+    assert!(reports.iter().any(|(path, report)| {
+        path == "/Sessions/Playing/Progress"
+            && report["ItemId"] == "song-2"
+            && report["IsPaused"] == true
+    }));
+
+    server.abort();
 }

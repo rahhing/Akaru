@@ -43,7 +43,7 @@ thiserror.workspace = true
 tokio = {
     version = "1.54.1",
     default-features = false,
-    features = ["fs", "net", "rt-multi-thread", "sync", "time"]
+    features = ["fs", "macros", "net", "rt-multi-thread", "sync", "time"]
 }
 
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }

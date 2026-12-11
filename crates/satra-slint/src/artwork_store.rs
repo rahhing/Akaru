@@ -173,6 +173,7 @@ impl ArtworkStore {
                 Some(artwork) => {
                     let (width, height) = match artwork.kind {
                         Kind::Cover => (480, 720),
+                        Kind::Square => (480, 480),
                         Kind::Banner => (1920, 1080),
                     };
 

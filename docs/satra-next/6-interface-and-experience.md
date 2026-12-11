@@ -78,7 +78,7 @@ The rail is one column, with a top group and a bottom group pushed to opposite e
 | Home | `IoHomeOutline` | always | — |
 | Libraries (Satra) | Lucide `library-big` | a media server is connected | — |
 | Live TV (Satra) | Lucide `tv` | a connected server offers `LiveTv` | red dot while recording |
-| Music (Satra) | Lucide `music` | a connected server has a music library | — |
+| Music (Satra) | Lucide `music` | always in Slint | — |
 | Schedule | `LuCalendar` | always | missing episodes, red |
 | Manga | `LuBookOpen` | manga is enabled (Satra 3.1, decision D10) | — |
 | My lists | `RiListCheck3` | a tracker is linked | — |
@@ -1459,32 +1459,24 @@ Seanime has no counterpart. The page is built from the Schedule and Auto Downloa
 
 ### 6.6.10 Music
 
-Seanime has no counterpart.
+**Music library.** The Music rail entry opens recently played songs and recently added albums,
+with square artwork cards. Artists, Albums and Playlists use the same square grid. The Songs
+tab uses track rows with duration and queue actions.
 
-**Music library**
-- Square cards.
-- A segmented control: Artists | Albums | Playlists | Songs.
+**Album, artist and playlist pages.** The header pairs the title with a square cover. Album
+and playlist pages show tracks in server order. Artist pages show the discography and top
+tracks. The Instant mix button starts a server-generated mix from the current artist, album or
+playlist. Shuffle starts the selected collection in a randomized order. Play next inserts
+tracks after the current song, and Add to queue puts them at the end.
 
-**Album and artist pages**
-- The title page header, with a square cover.
-- An album lists its tracks as track rows.
-- An artist shows an albums grid and their top tracks.
-- "Instant mix" (white) and "Shuffle" (gray) buttons.
+**Mini-player.** A 400 × 88 px card stays docked across navigation. Its 64 px cover sits next
+to the title, artist and transport buttons, with a 2 px progress line along the bottom. Drag the
+card along the bottom edge or click the cover or title to expand it.
 
-**Mini-player**
-- Takes the video mini-player's place and drag behaviour ([6.7](#67-player-chrome)).
-- 400 × 88 px, with:
-  - 64 px artwork;
-  - the title and artist;
-  - previous, play and next;
-  - a 2 px progress line along the bottom.
-
-**Now Playing**
-- A full-height sheet, with the blurred album art behind it.
-- A 360 px cover.
-- Controls and a seek bar in the player's style.
-- Synced lyrics in a column: the current line white, the others `muted`.
-- The queue opens in a 448 px drawer.
+**Now Playing.** The full-height sheet uses the blurred album cover as its backdrop and shows
+the cover up to 360 px square, seek and volume sliders, and shuffle and repeat controls.
+Timed lyrics scroll with the track and highlight the current line in white. The 448 px queue
+drawer shows playback order and lets the user jump to another song.
 
 ### 6.6.11 Downloads
 
@@ -2152,9 +2144,9 @@ Each preset is a background and accent pair.
 ## 6.13 The Slint frontend as built
 
 `crates/satra-slint` is the Linux desktop shell of [6.3.1](#631-desktop) on top of the `satra-app`
-facade. It builds Home, Libraries, a library page, Discover, the title page, the player and
-sign-in. The other rail entries (Live TV, Music, Schedule, Lists, Search, Refresh, Extensions,
-Downloads and Settings) show a toast that names the missing page.
+facade. Music uses the same rail and history as the other pages. Its playback session belongs
+to the router, so music continues when navigating between library and title pages. Rail entries
+without a page show a toast that names the destination.
 
 ### 6.13.1 Router and back stack
 
