@@ -7,6 +7,7 @@ pub mod my_lists;
 pub mod onboarding;
 pub mod player;
 pub mod profiles;
+pub mod schedule;
 pub mod sign_in;
 pub mod title;
 

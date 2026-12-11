@@ -7732,6 +7732,7 @@ dependencies = [
  "percent-encoding",
  "postcard",
  "satra-anilist",
+ "satra-calendar",
  "satra-core",
  "satra-ids",
  "satra-images",
@@ -7755,6 +7756,23 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "satra-calendar"
+version = "3.0.0-dev.1"
+dependencies = [
+ "axum",
+ "parking_lot 0.13.0",
+ "satra-anilist",
+ "satra-net",
+ "satra-store",
+ "satra-types",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
 ]
 
 [[package]]
@@ -8164,6 +8182,7 @@ dependencies = [
  "axum",
  "futures-util",
  "image",
+ "jiff 1.1.1",
  "parking_lot 0.13.0",
  "reqwest",
  "satra-app",

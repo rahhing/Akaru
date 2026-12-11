@@ -1356,25 +1356,23 @@ destination sheet.
 
 ### 6.6.6 Schedule
 
-**Sections**, in order:
-1. "Missing from your library", a rail.
-2. "Silenced episodes".
-3. The release calendar.
-4. "Upcoming episodes".
+The Schedule shows the release calendar followed by upcoming episodes. Profiles without an
+AniList account see releases from matched library titles and can connect AniList from the page.
 
-**Calendar**
 - **Grid:** a month of 7 × 6 day cells with 8 px gaps, in a bordered box with a 12 px radius.
-- **Header:** month arrows and a settings popover, with week start, statuses, watched marks and
-  still images.
-- **Day cells:** 160 px tall from 1024 px, with a 6 px radius.
-  - Background: one of the day's episodes, rotating every 5 s, at 20 % (30 % on hover). Today is
-    at 80 %, with its date in a white circle.
-  - Contents: up to four "Title — Ep. N" lines, then "+ N more".
-  - Marks: a blue flag on season finales and a check on watched episodes.
-  - Clicking a day opens a modal.
-- **Below 1024 px:** a list of days, with 40 × 56 px posters.
+- **Header:** month arrows, Today, refresh, and settings for the release filter, week start,
+  watched marks and still images.
+- **Day cells:** from 1024 px, cells are 160 px tall with a 6 px radius. Episode or title
+  artwork rotates every 5 s at 20% opacity (30% on hover and 80% for today). Today has its
+  date in a white circle. Cells show up to four “Title — Ep. N” lines with SUB or DUB tags,
+  then “+ N more”. A blue flag marks finales and a check marks watched episodes.
+- **Below 1024 px:** a list of days with releases, plus today, uses 40 × 56 px posters.
+- **Day details:** clicking a day opens a modal listing its releases, local air times, and
+  premiere, finale, watched and delay marks. Selecting a release opens its title when Satra
+  can resolve it.
 
-**Satra** adds scheduled Live TV recordings, marked with a record icon.
+The title and release model supports additional calendar sources. “Missing from your library”,
+“Silenced episodes” and Live TV recordings are deferred, pending the data for those sections.
 
 ### 6.6.7 My lists
 

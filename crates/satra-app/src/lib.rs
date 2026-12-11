@@ -1,6 +1,7 @@
 mod actions;
 mod anilist;
 mod binge;
+mod calendar;
 mod catalog;
 mod catalog_graph;
 mod continuity;
@@ -25,6 +26,7 @@ use std::{path::PathBuf, sync::Arc};
 pub use actions::{ActionError, ActionOutcome, ActionUnavailable, ItemAction, MediaAction};
 pub use anilist::*;
 pub use binge::{BingeCountdown, NextAction, QueueItem, ResolvedNext, automatic_skip, skip_target};
+pub use calendar::{CalendarPreferences, CalendarSnapshot, ResolvedCalendarEntry, WeekStart};
 pub use catalog::{
     Card, CatalogRail, CollectionStatus, CollectionView, EpisodeCard, HomeView, LibraryQuery,
     LibrarySort, Progress, RailKind, SeriesEpisode, SpotlightView, TitleView, Viewport,
@@ -45,6 +47,10 @@ pub use playback::{
 pub use playback_tracking::{PlaybackIdentity, TrackingPlayback};
 pub use playlists::ServerPlaylist;
 pub use routes::*;
+pub use satra_calendar::{
+    CalendarEntry, CalendarError, CalendarSourceKind, DEFAULT_FEED_TTL, DubEndpoints,
+    ReleaseFilter, ReleaseFlags, ReleaseKind, TimeRange, merge_and_filter,
+};
 use satra_core::{
     AppScope, ProfileSession, ViewScope, bridge::FirstLaunchImport, diagnostics::Diagnostics,
 };

@@ -19,6 +19,7 @@ url = { version = "2.5.9", default-features = false }
 uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
 satra-app.workspace = true
 satra-focus.workspace = true
 satra-net.workspace = true

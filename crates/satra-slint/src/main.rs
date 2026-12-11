@@ -108,6 +108,7 @@ pub enum RouteName {
     SignIn,
     Accounts,
     MyLists(satra_app::MyListsTab),
+    Schedule,
 }
 
 pub struct Options {
@@ -186,6 +187,7 @@ impl RouteName {
             ("player", None) => Ok(Self::Player),
             ("sign-in", None) => Ok(Self::SignIn),
             ("accounts", None) => Ok(Self::Accounts),
+            ("schedule", None) => Ok(Self::Schedule),
             ("my-lists", None) => Ok(Self::MyLists(Default::default())),
             ("my-lists", Some(tab)) => match tab.as_str() {
                 "manga" => Ok(Self::MyLists(satra_app::MyListsTab::Manga)),
@@ -208,6 +210,7 @@ impl RouteName {
             Self::MatchInbox(tab) => Page::MatchInbox(*tab),
             Self::SignIn => Page::SignIn,
             Self::Accounts => Page::Accounts,
+            Self::Schedule => Page::Schedule,
             Self::MyLists(tab) => Page::MyLists(*tab),
             Self::Player => Page::Player(PlayRequest::Local(
                 options.clip.clone().ok_or(LaunchError::MissingClip)?,
@@ -636,10 +639,7 @@ mod tests {
             RouteName::parse("title").ok(),
             Some(RouteName::Title(DEFAULT_TITLE.to_owned()))
         );
-        assert!(matches!(
-            RouteName::parse("schedule"),
-            Err(LaunchError::UnknownRoute(_))
-        ));
+        assert_eq!(RouteName::parse("schedule").ok(), Some(RouteName::Schedule));
     }
 
     #[test]

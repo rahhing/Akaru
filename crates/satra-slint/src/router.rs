@@ -28,6 +28,7 @@ use crate::{
         onboarding::OnboardingController,
         player::{PlayerController, PlayerHost, Surface},
         profiles::ProfilePickerController,
+        schedule::ScheduleController,
         sign_in::SignInController,
         title::{TitleController, capitalized},
     },
@@ -474,6 +475,7 @@ impl Router {
             (Page::MyLists(tab), _) => {
                 MyListsController::open(&self.ctx, ui, *tab).map_err(|error| error.to_string())?
             }
+            (Page::Schedule, _) => ScheduleController::open(&self.ctx, ui),
             _ => return Err(PageError::NoTitle.to_string()),
         };
 

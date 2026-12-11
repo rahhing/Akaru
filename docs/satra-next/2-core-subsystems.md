@@ -182,6 +182,33 @@ model and progress rules for anime and manga. `stage_local_push` queues local en
 creation after sign-in. An existing account entry wins a conflict. Local entries remain
 available under the profile's local scope.
 
+### Release calendar
+
+`satra-calendar` defines a common release entry and time-range source interface. Each
+entry carries the title identity, episode number, air time, release kind, source, artwork,
+and premiere, finale and delay flags. `satra-app` combines sources for the active profile's
+AniList Watching and Planning lists and library titles already matched to AniList. Matching
+from the library also works while signed out.
+
+- **Subbed releases** come from AniList's paginated airing schedule.
+- **Dubbed releases** come from the same feeds as Seanime's Dub Schedule extension. The
+  [upcoming dub schedule](https://raw.githubusercontent.com/RockinChaos/AniSchedule/refs/heads/master/raw/v2/dub-schedule.json)
+  supplies new air times and delay flags. The
+  [released episode feed](https://raw.githubusercontent.com/RockinChaos/AniSchedule/refs/heads/master/raw/dub-episode-feed.json)
+  takes precedence when both feeds carry the same AniList ID and episode number. A delayed
+  episode appears at its revised time. Indefinite delays have no calendar date.
+
+The facade reads from the versioned store first and refreshes in the background. The dub
+feeds use `satra-net` and revalidate at most every three hours with ETag and Last-Modified
+when provided. Recent AniList time windows are cached per profile. Cached releases remain
+available offline.
+
+Each profile defaults to **Show both**, with separate SUB and DUB entries. **Prefer sub**
+keeps subbed releases for a title if that title has any subbed releases in the loaded
+schedule, and otherwise shows its dubs. **Prefer dub** applies the same rule with the
+languages reversed. **Sub only** and **Dub only** each show one release kind. Preference
+changes apply to the loaded calendar and upcoming list immediately.
+
 ## 2.3 Other trackers
 
 `satra-trackers` implements `SeriesProgressTracker` through `MalTracker` and

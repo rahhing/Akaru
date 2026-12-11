@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/satra-anilist",
     "crates/satra-app",
+    "crates/satra-calendar",
     "crates/satra-core",
     "crates/satra-debrid",
     "crates/satra-export",
@@ -46,6 +47,7 @@ version = "3.0.0-dev.1"
 
 [workspace.dependencies]
 satra-app.path = "crates/satra-app"
+satra-calendar.path = "crates/satra-calendar"
 satra-core.path = "crates/satra-core"
 satra-debrid.path = "crates/satra-debrid"
 satra-ext-runtime.path = "crates/satra-ext-runtime"

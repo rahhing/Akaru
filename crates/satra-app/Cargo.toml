@@ -7,6 +7,7 @@ version.workspace = true
 
 [dependencies]
 satra-anilist.path = "../satra-anilist"
+satra-calendar.workspace = true
 satra-core.workspace = true
 satra-ids.workspace = true
 satra-images.workspace = true

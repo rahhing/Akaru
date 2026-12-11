@@ -123,7 +123,7 @@ impl App {
             .await
     }
 
-    fn read_profile_preference<T: Record + Default>(
+    pub(crate) fn read_profile_preference<T: Record + Default>(
         &self,
         table: &TableSpec<&'static str, T>,
     ) -> Result<T, ProfilePreferenceError> {
@@ -138,7 +138,7 @@ impl App {
             .unwrap_or_default())
     }
 
-    async fn write_profile_preference<T: Record + Send + 'static>(
+    pub(crate) async fn write_profile_preference<T: Record + Send + 'static>(
         &self,
         expected: ProfileId,
         table: TableSpec<&'static str, T>,

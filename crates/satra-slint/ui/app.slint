@@ -23,8 +23,9 @@ import { MatchInboxPage } from "match-inbox.slint";
 import { TitlePage } from "title.slint";
 import { ProfileCard, ProfileEditor, ProfileMenu, ProfilePickerPage, ProfilesData } from "profiles.slint";
 import { OnboardingData, OnboardingPage } from "onboarding.slint";
+import { CalendarCellEntry, CalendarDayCell, ScheduleData, SchedulePage } from "schedule.slint";
 
-export { AccountsData, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, TrackerCard, TrackerMark }
+export { AccountsData, CalendarCellEntry, CalendarDayCell, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, ScheduleData, TrackerCard, TrackerMark }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Frost, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
 
 export component AppWindow inherits Window {
@@ -508,7 +509,12 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if root.page == PageKind.accounts || root.page == PageKind.my-lists: TopBar {
+        if root.page == PageKind.schedule: SchedulePage {
+            width: root.width;
+            height: root.height;
+        }
+
+        if root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule: TopBar {
             x: Tokens.rail-width;
             y: 0;
             width: root.width - self.x;

@@ -44,6 +44,7 @@ pub enum Page {
     MyLists(satra_app::MyListsTab),
     Profiles,
     Onboarding,
+    Schedule,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +117,7 @@ impl Page {
                 tab: SettingsTab::ProfilesAndAccounts,
             } => Ok(Self::Accounts),
             Route::MyLists { tab } => Ok(Self::MyLists(tab)),
+            Route::Schedule => Ok(Self::Schedule),
             Route::Play { link } => Ok(Self::Player(PlayRequest::Link(link))),
             Route::Tune { .. } => Err(Unroutable::LivePlayback),
             other => Err(Unroutable::NotBuilt(Destination::of(&other))),
@@ -209,6 +211,7 @@ impl Page {
             Self::MyLists(_) => PageKind::MyLists,
             Self::Profiles => PageKind::Profiles,
             Self::Onboarding => PageKind::Onboarding,
+            Self::Schedule => PageKind::Schedule,
         }
     }
 
@@ -220,6 +223,7 @@ impl Page {
             Self::SignIn | Self::Accounts => RAIL_SETTINGS,
             Self::MyLists(_) => RAIL_LISTS,
             Self::MatchInbox(_) => RAIL_MATCH_INBOX,
+            Self::Schedule => RAIL_SCHEDULE,
             Self::Title(_)
             | Self::ServerTitle(_)
             | Self::Player(_)
@@ -383,10 +387,7 @@ mod tests {
             Page::from_rail(RAIL_LISTS),
             Ok(Page::MyLists(Default::default()))
         );
-        assert_eq!(
-            Page::from_rail(RAIL_SCHEDULE),
-            Err(Unroutable::NotBuilt(Destination::Schedule))
-        );
+        assert_eq!(Page::from_rail(RAIL_SCHEDULE), Ok(Page::Schedule));
     }
 
     #[test]

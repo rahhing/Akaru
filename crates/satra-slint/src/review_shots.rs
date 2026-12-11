@@ -6,9 +6,10 @@ use slint::{
 
 use super::{Pump, save, setup};
 use crate::{
-    AccountsData, AppWindow, Episode, EpisodeSourceRow, HomeData, HomeRail, HoverCard, MenuRow,
-    OnboardingData, Options, PageKind, Poster, ProfileCard, ProfilesData, SignInData, SignInStep,
-    TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
+    AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, Episode, EpisodeSourceRow,
+    HomeData, HomeRail, HoverCard, MenuRow, OnboardingData, Options, PageKind, Poster, ProfileCard,
+    ProfilesData, ScheduleData, SignInData, SignInStep, TitleData, TitleHeader, TrackerCard,
+    TrackerMark, VideoData, VideoMenuKind,
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
@@ -383,6 +384,7 @@ fn review_screens() {
     }
 
     review_player(&shots);
+    review_schedule(&shots);
 }
 
 fn review_player(shots: &Shots) {
@@ -452,4 +454,131 @@ fn review_player(shots: &Shots) {
     shots.pump.step();
 
     assert!(regions.borrow().is_empty());
+}
+
+fn review_schedule(shots: &Shots) {
+    let releases = [
+        (2, "Dorohedoro", 1, "Dec 2 17:00", false, false, 1, 142),
+        (4, "Frieren", 8, "Dec 4 18:00", false, false, 4, 179),
+        (5, "Spy × Family", 5, "Dec 5 17:30", true, false, 5, 80),
+        (8, "ONE PIECE", 1163, "Dec 8 18:00", true, false, 5, 195),
+        (
+            9,
+            "The Detective Is Already Dead",
+            8,
+            "Dec 9 14:30",
+            true,
+            false,
+            1,
+            115,
+        ),
+        (11, "Frieren", 9, "Today 18:00", false, false, 0, 170),
+        (11, "Frieren", 7, "Today 20:30", true, false, 0, 170),
+        (11, "Dorohedoro", 2, "Today 21:00", false, false, 0, 142),
+        (11, "Spy × Family", 6, "Today 22:30", true, true, 0, 80),
+        (11, "ONE PIECE", 1167, "Today 23:00", false, false, 0, 195),
+        (12, "Dr. Stone", 12, "Tomorrow 18:30", true, false, 2, 112),
+        (13, "ONE PIECE", 1168, "Dec 13 16:00", false, false, 0, 195),
+        (15, "ONE PIECE", 1164, "Dec 15 18:00", true, false, 0, 195),
+        (16, "Dorohedoro", 3, "Dec 16 17:00", false, false, 0, 142),
+        (18, "Frieren", 10, "Dec 18 18:00", false, false, 0, 170),
+        (18, "Frieren", 8, "Dec 18 20:30", true, false, 0, 170),
+        (19, "Spy × Family", 7, "Dec 19 17:30", true, false, 0, 80),
+        (20, "ONE PIECE", 1169, "Dec 20 16:00", false, false, 0, 195),
+        (22, "ONE PIECE", 1165, "Dec 22 18:00", true, false, 0, 195),
+        (29, "ONE PIECE", 1166, "Dec 29 18:00", true, false, 0, 195),
+    ];
+    let weekdays = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    let mut upcoming = Vec::new();
+    let mut days = Vec::new();
+    let data = shots.ui.global::<ScheduleData>();
+
+    for index in 0..42 {
+        let in_month = (1..=31).contains(&index);
+        let (month, day) = match index {
+            0 => ("Nov", 30),
+            1..=31 => ("Dec", index),
+            _ => ("Jan", index - 31),
+        };
+        let mut entries = Vec::new();
+        let mut bg = Image::default();
+
+        for (id, &(date, title, episode, time, dub, delayed, flags, hue)) in
+            releases.iter().enumerate()
+        {
+            if index != date {
+                continue;
+            }
+
+            let artwork = still(hue);
+            let entry = CalendarCellEntry {
+                id: i32::try_from(id).unwrap(),
+                title: title.into(),
+                episode_label: format!("Ep. {episode}").into(),
+                time_label: time.into(),
+                tag: if dub { "DUB" } else { "SUB" }.into(),
+                release_kind: i32::from(dub),
+                delayed,
+                premiere: flags & 1 != 0,
+                finale: flags & 2 != 0,
+                watched: flags & 4 != 0,
+                resolvable: true,
+                artwork: artwork.clone(),
+                ..CalendarCellEntry::default()
+            };
+
+            if index >= 11 {
+                upcoming.push(entry.clone());
+            }
+            if entries.is_empty() {
+                bg = artwork;
+            }
+
+            entries.push(entry);
+        }
+
+        let entry_count = i32::try_from(entries.len()).unwrap();
+
+        days.push(CalendarDayCell {
+            day_number: day.to_string().into(),
+            date_label: format!("{}, {month} {day}", weekdays[index % 7]).into(),
+            in_month,
+            is_today: index == 11,
+            entry_count,
+            more_count: entry_count.saturating_sub(4),
+            entries: ModelRc::new(VecModel::from(entries)),
+            bg,
+        });
+    }
+
+    shots.ui.set_page(PageKind::Schedule);
+    shots.ui.set_rail_current(crate::navigation::RAIL_SCHEDULE);
+    shots
+        .ui
+        .set_menu_current(crate::navigation::Page::Schedule.menu_index());
+    data.set_month_label("December 2026".into());
+    data.set_status_line("20 releases this month · 11 dub".into());
+    data.set_anilist_signed_in(true);
+    data.set_upcoming(ModelRc::new(VecModel::from(upcoming)));
+    data.set_day_modal_title(days[11].date_label.clone());
+    data.set_day_modal_entries(days[11].entries.clone());
+    data.set_days(ModelRc::new(VecModel::from(days)));
+    shots.take("25-schedule.png");
+
+    data.set_settings_open(true);
+    shots.take("26-schedule-settings.png");
+    data.set_settings_open(false);
+    data.set_day_modal_open(true);
+    shots.take("27-schedule-day.png");
+    data.set_day_modal_open(false);
+    data.set_scroll(-930.0);
+    shots.take("28-schedule-upcoming.png");
 }
