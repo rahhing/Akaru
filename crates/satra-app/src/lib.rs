@@ -7,6 +7,7 @@ mod catalog_graph;
 mod continuity;
 mod downloads;
 pub mod extensions;
+pub mod live_tv;
 mod local_library;
 mod media;
 mod media_api;
