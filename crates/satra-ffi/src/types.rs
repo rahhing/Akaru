@@ -18,6 +18,10 @@ pub use satra_app::{
         ShortcutOverride, SortingSettings, TextSize, ThemePreset, ThemeScheme, ThemeSettings,
         TitleBanner, TitleBannerSize,
     },
+    streaming::{
+        StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingMap,
+        TitleStreamingSettings, TorrentClient, TorrentClientEndpoint,
+    },
 };
 
 macro_rules! string_ids {
@@ -113,8 +117,8 @@ remote_enums! {
     SettingsTab {
         App, Interface, ProfilesAndAccounts, MediaServers, LocalLibrary, Playback, Player,
         ExternalPlayers, TorrentProvider, TorrentClient, TorrentStreaming, OnlineStreaming, Manga,
-        DownloadsAndOffline, LiveTv, SatraLink, RemoteControl, Discord, LogsAndCache, Appearance,
-        KeyboardShortcuts, ExportAndImport, About,
+        DownloadsAndOffline, LiveTv, SatraLink, RemoteControl, Discord, LogsAndCache,
+        Appearance, KeyboardShortcuts, ExportAndImport, About,
     }
     NavigationPosition { Left, Right, Top, Bottom }
     ThemeScheme { Dark, Light, System }
@@ -423,6 +427,65 @@ pub struct ProfileSettings {
     pub appearance: AppearanceSettings,
     pub player: PlayerSettings,
     pub shortcuts: Vec<ShortcutOverride>,
+    pub streaming: StreamingSettings,
+}
+
+#[uniffi::remote(Record)]
+pub struct StreamingSettings {
+    pub online_provider: String,
+    pub torrent_provider: String,
+    pub torrent_resolution: String,
+    pub dub: bool,
+    pub manual_torrent_selection: bool,
+    pub torrent_client: TorrentClient,
+    pub qbittorrent: Option<TorrentClientEndpoint>,
+    pub transmission: Option<TorrentClientEndpoint>,
+    pub debrid: Option<DebridProvider>,
+    pub titles: TitleStreamingMap,
+}
+
+uniffi::custom_type!(TitleStreamingMap, std::collections::HashMap<u32, TitleStreamingSettings>, {
+    remote,
+    lower: |map| map.0.into_iter().collect(),
+    try_lift: |map| Ok(TitleStreamingMap(map.into_iter().collect())),
+});
+
+#[uniffi::remote(Enum)]
+pub enum TorrentClient {
+    BuiltIn,
+    QBittorrent,
+    Transmission,
+}
+
+#[uniffi::remote(Record)]
+pub struct TorrentClientEndpoint {
+    pub url: String,
+    pub username: String,
+}
+
+#[uniffi::remote(Record)]
+pub struct TitleStreamingSettings {
+    pub online_provider: String,
+    pub online_server: String,
+    pub online_quality: String,
+    pub dub: Option<bool>,
+    pub source: Option<StreamingSource>,
+    pub mappings: Vec<StreamingEpisodeMapping>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum StreamingSource {
+    Online,
+    Torrent,
+    Debrid,
+}
+
+#[uniffi::remote(Record)]
+pub struct StreamingEpisodeMapping {
+    pub provider: String,
+    pub dub: bool,
+    pub series_id: String,
+    pub episode_offset: i32,
 }
 
 #[uniffi::remote(Record)]

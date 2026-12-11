@@ -6,8 +6,8 @@ use std::{collections::HashMap, fmt, sync::Arc, time::Instant};
 
 use parking_lot::Mutex;
 pub use satra_core::settings::{
-    StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingSettings,
-    TorrentClient, TorrentClientEndpoint,
+    StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingMap,
+    TitleStreamingSettings, TorrentClient, TorrentClientEndpoint,
 };
 use satra_debrid::{AccountStatus, DebridError, DebridProvider, ProviderKind};
 pub use satra_ext_seanime::types::Media as AnimeMedia;

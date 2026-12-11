@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    ops::{Deref, DerefMut},
+    path::PathBuf,
+};
 
 pub use satra_export::SettingsTransferError;
 use satra_store::{Record, RecordError};
@@ -81,7 +85,25 @@ pub struct StreamingSettings {
     pub qbittorrent: Option<TorrentClientEndpoint>,
     pub transmission: Option<TorrentClientEndpoint>,
     pub debrid: Option<satra_types::DebridProvider>,
-    pub titles: BTreeMap<u32, TitleStreamingSettings>,
+    pub titles: TitleStreamingMap,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(transparent)]
+pub struct TitleStreamingMap(pub BTreeMap<u32, TitleStreamingSettings>);
+
+impl Deref for TitleStreamingMap {
+    type Target = BTreeMap<u32, TitleStreamingSettings>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for TitleStreamingMap {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
