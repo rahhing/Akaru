@@ -10,7 +10,9 @@ use url::{Url, form_urlencoded};
 
 use crate::{AniList, RequestError, ScoreFormat, Viewer};
 
-pub const CALLBACK_URL: &str = "satra://anilist-auth";
+pub const LOOPBACK_PORT: u16 = 43230;
+pub const LOOPBACK_PATH: &str = "/anilist";
+pub const LOOPBACK_URL: &str = "http://127.0.0.1:43230/anilist";
 pub const PIN_REDIRECT_URL: &str = "https://anilist.co/api/v2/oauth/pin";
 const AUTHORIZE_URL: &str = "https://anilist.co/api/v2/oauth/authorize";
 const GRANT_LIFETIME: Duration = Duration::from_secs(600);
@@ -31,6 +33,10 @@ impl ImplicitGrant {
     pub fn url(&self) -> &Url {
         &self.url
     }
+
+    pub fn deadline(&self) -> Instant {
+        self.created + GRANT_LIFETIME
+    }
 }
 
 impl AuthConfig {
@@ -40,7 +46,7 @@ impl AuthConfig {
         getrandom::fill(&mut random).map_err(AuthError::Random)?;
 
         let state = URL_SAFE_NO_PAD.encode(random);
-        let mut url = authorize_url(&self.client_id, CALLBACK_URL)?;
+        let mut url = authorize_url(&self.client_id, LOOPBACK_URL)?;
 
         url.query_pairs_mut().append_pair("state", &state);
 
@@ -157,6 +163,19 @@ pub enum AuthError {
     CredentialInvalid,
 }
 
+impl AuthError {
+    pub fn is_foreign_callback(&self) -> bool {
+        matches!(
+            self,
+            Self::CallbackUrl(_)
+                | Self::CallbackMismatch
+                | Self::CallbackFragmentMissing
+                | Self::CallbackParameterRepeated { .. }
+                | Self::StateMismatch
+        )
+    }
+}
+
 struct Credential {
     account: Account,
     token: Option<Arc<Token>>,
@@ -199,20 +218,20 @@ impl Token {
         })
     }
 
-    fn from_callback(grant: ImplicitGrant, callback: &str) -> Result<Self, AuthError> {
+    fn from_callback(grant: &ImplicitGrant, callback: &str) -> Result<Self, AuthError> {
         if grant.created.elapsed() > GRANT_LIFETIME {
             return Err(AuthError::GrantExpired);
         }
 
         let callback = Url::parse(callback).map_err(AuthError::CallbackUrl)?;
 
-        if callback.scheme() != "satra"
-            || callback.host_str() != Some("anilist-auth")
-            || !matches!(callback.path(), "" | "/")
+        if callback.scheme() != "http"
+            || callback.host_str() != Some("127.0.0.1")
+            || callback.port() != Some(LOOPBACK_PORT)
+            || callback.path() != LOOPBACK_PATH
             || callback.query().is_some()
             || !callback.username().is_empty()
             || callback.password().is_some()
-            || callback.port().is_some()
         {
             return Err(AuthError::CallbackMismatch);
         }
@@ -435,7 +454,7 @@ impl AniList {
 
     pub async fn finish_implicit(
         &self,
-        grant: ImplicitGrant,
+        grant: &ImplicitGrant,
         callback: &str,
     ) -> Result<Viewer, AuthError> {
         self.bind_token(Token::from_callback(grant, callback)?)

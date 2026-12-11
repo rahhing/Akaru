@@ -2,11 +2,13 @@ use std::{sync::Arc, time::Duration};
 
 use satra_anilist::{AniList, Availability, RefreshReason};
 pub use satra_anilist::{
-    AuthState as AniListAuthState, EntryPatch as AniListEntryPatch, ListDate as AniListDate,
-    ListEntry as AniListEntry, ListKey as AniListKey, ListMedia as AniListMedia,
-    ListScope as AniListScope, ListStatus as AniListStatus, MediaKind as AniListKind,
-    OperationId as AniListOperationId, PlaybackOutcome as AniListPlaybackOutcome, RewatchMode,
-    WatchThreshold,
+    AuthError as AniListAuthError, AuthState as AniListAuthState, EntryPatch as AniListEntryPatch,
+    ImplicitGrant as AniListGrant, LOOPBACK_PATH as ANILIST_LOOPBACK_PATH,
+    LOOPBACK_PORT as ANILIST_LOOPBACK_PORT, LOOPBACK_URL as ANILIST_LOOPBACK_URL,
+    ListDate as AniListDate, ListEntry as AniListEntry, ListKey as AniListKey,
+    ListMedia as AniListMedia, ListScope as AniListScope, ListStatus as AniListStatus,
+    MediaKind as AniListKind, OperationId as AniListOperationId,
+    PlaybackOutcome as AniListPlaybackOutcome, RewatchMode, WatchThreshold,
 };
 use tokio::time::{Instant, sleep_until};
 
@@ -23,25 +25,19 @@ impl TrackingProfile {
         Ok(self.anilist()?.auth_state())
     }
 
-    pub fn anilist_start(&self) -> Result<url::Url, TrackingError> {
-        let grant = self.settings()?.anilist_auth().implicit_grant()?;
-        let url = grant.url().clone();
-
-        *self.anilist_grant.lock() = Some(grant);
-
-        Ok(url)
+    pub fn anilist_login(&self) -> Result<AniListGrant, TrackingError> {
+        Ok(self.settings()?.anilist_auth().implicit_grant()?)
     }
 
     pub fn anilist_pin_url(&self) -> Result<url::Url, TrackingError> {
         Ok(self.settings()?.anilist_auth().pin_url()?)
     }
 
-    pub async fn anilist_finish(&self, callback: &str) -> Result<(), TrackingError> {
-        let grant = self
-            .anilist_grant
-            .lock()
-            .take()
-            .ok_or(TrackingError::NoAniListGrant)?;
+    pub async fn anilist_complete(
+        &self,
+        grant: &AniListGrant,
+        callback: &str,
+    ) -> Result<(), TrackingError> {
         let anilist = self.anilist()?;
 
         anilist.finish_implicit(grant, callback).await?;

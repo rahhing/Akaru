@@ -6,10 +6,13 @@ use satra_app::{
 };
 use satra_focus::Focus;
 use slint::{ComponentHandle, ModelRc, SharedString};
+use tokio::task::AbortHandle;
 use zeroize::Zeroizing;
 
 use crate::{
-    AccountsData, AppWindow, TrackerCard, TrackerMark, browser,
+    AccountsData, AppWindow, TrackerCard, TrackerMark,
+    anilist_login::{self, LoginError},
+    browser,
     focus::{self, Exit, PageFocus},
     navigation::Page,
     pages::{Context, Controller},
@@ -19,6 +22,24 @@ pub struct AccountsController {
     ctx: Rc<Context>,
     profile: Arc<TrackingProfile>,
     focus: RefCell<PageFocus>,
+    login: RefCell<Option<AbortHandle>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Flow {
+    Idle,
+    Browser,
+    Token,
+}
+
+impl Flow {
+    fn code(self) -> i32 {
+        match self {
+            Self::Idle => 0,
+            Self::Browser => 1,
+            Self::Token => 2,
+        }
+    }
 }
 
 impl AccountsController {
@@ -29,14 +50,13 @@ impl AccountsController {
             profile,
             ctx: ctx.clone(),
             focus: RefCell::new(PageFocus::with_chrome(ui, focus::section(16), Exit::ToRail)),
+            login: RefCell::new(None),
         });
         let data = ui.global::<AccountsData>();
 
-        data.set_client_id(settings.anilist_client_id.into());
-        data.set_pin_client_id(settings.anilist_pin_client_id.into());
         data.set_automatic_rewatch(settings.anilist_rewatch == RewatchMode::Automatic);
         data.set_busy(false);
-        data.set_flow(0);
+        data.set_flow(Flow::Idle.code());
         data.set_credential(SharedString::new());
         data.set_notice(SharedString::new());
         controller.refresh(ui);
@@ -53,9 +73,35 @@ impl AccountsController {
 
         let weak = Rc::downgrade(&controller);
 
-        data.on_start(move |flow| {
+        data.on_log_in(move || {
             if let Some(controller) = weak.upgrade() {
-                controller.start(flow);
+                controller.log_in();
+            }
+        });
+
+        let weak = Rc::downgrade(&controller);
+
+        data.on_use_token(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.stop_login();
+                controller.show(Flow::Token);
+            }
+        });
+
+        let weak = Rc::downgrade(&controller);
+
+        data.on_get_token(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.get_token();
+            }
+        });
+
+        let weak = Rc::downgrade(&controller);
+
+        data.on_cancel(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.stop_login();
+                controller.show(Flow::Idle);
             }
         });
 
@@ -165,8 +211,6 @@ impl AccountsController {
         let data = ui.global::<AccountsData>();
         let mut settings = self.profile.settings()?;
 
-        settings.anilist_client_id = data.get_client_id().trim().to_owned();
-        settings.anilist_pin_client_id = data.get_pin_client_id().trim().to_owned();
         settings.anilist_rewatch = if data.get_automatic_rewatch() {
             RewatchMode::Automatic
         } else {
@@ -176,45 +220,80 @@ impl AccountsController {
         self.profile.set_settings(&settings)
     }
 
-    fn start(self: &Rc<Self>, flow: i32) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-        let data = ui.global::<AccountsData>();
+    fn show(&self, flow: Flow) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<AccountsData>();
 
-        if let Err(error) = self.save_settings() {
-            self.notice(&error.to_string());
-            return;
+            data.set_flow(flow.code());
+            data.set_credential(SharedString::new());
+            data.set_notice(SharedString::new());
         }
+    }
 
-        data.set_flow(flow);
-        data.set_credential(SharedString::new());
+    fn stop_login(&self) {
+        if let Some(login) = self.login.borrow_mut().take() {
+            login.abort();
+        }
+    }
 
+    fn log_in(self: &Rc<Self>) {
         if self.ctx.offline.get() {
             self.notice("Sign-in is unavailable in offline mode.");
             return;
         }
 
-        if flow == 2 && data.get_pin_client_id().is_empty() && data.get_client_id().is_empty() {
-            self.notice("Enter your AniList client ID first.");
+        self.stop_login();
+        self.show(Flow::Browser);
+
+        let weak = Rc::downgrade(self);
+        let login = self.ctx.spawn(
+            anilist_login::sign_in(self.profile.clone()),
+            move |result| {
+                if let Some(controller) = weak.upgrade() {
+                    controller.login.borrow_mut().take();
+                    controller.logged_in(result);
+                }
+            },
+        );
+
+        *self.login.borrow_mut() = Some(login);
+    }
+
+    fn logged_in(&self, result: Result<(), LoginError>) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+
+        match result {
+            Ok(()) => {
+                self.show(Flow::Idle);
+                self.refresh(&ui);
+            }
+            Err(LoginError::Stopped) => {}
+            Err(error @ (LoginError::Listen { .. } | LoginError::Browser(_))) => {
+                self.show(Flow::Token);
+                self.notice(&format!("{error}. Paste a token from AniList instead."));
+            }
+            Err(error) => {
+                self.show(Flow::Idle);
+                self.notice(&error.to_string());
+            }
+        }
+    }
+
+    fn get_token(self: &Rc<Self>) {
+        if self.ctx.offline.get() {
+            self.notice("Sign-in is unavailable in offline mode.");
             return;
         }
 
-        let url = if flow == 1 {
-            self.profile.anilist_start()
-        } else {
-            self.profile.anilist_pin_url()
-        };
-        let url = match url {
+        let url = match self.profile.anilist_pin_url() {
             Ok(url) => url,
             Err(error) => {
                 self.notice(&error.to_string());
                 return;
             }
         };
-
-        self.notice("");
-
         let weak = Rc::downgrade(self);
 
         drop(self.ctx.spawn(
@@ -237,21 +316,14 @@ impl AccountsController {
         };
         let data = ui.global::<AccountsData>();
         let credential = Zeroizing::new(data.get_credential().trim().to_owned());
-        let flow = data.get_flow();
         let profile = self.profile.clone();
 
-        if self.ctx.offline.get() || data.get_busy() || credential.is_empty() || flow == 0 {
+        if self.ctx.offline.get() || data.get_busy() || credential.is_empty() {
             return;
         }
 
         data.set_credential(SharedString::new());
-        self.run(async move {
-            if flow == 1 {
-                profile.anilist_finish(&credential).await
-            } else {
-                profile.anilist_sign_in_with_pin(&credential).await
-            }
-        });
+        self.run(async move { profile.anilist_sign_in_with_pin(&credential).await });
     }
 
     fn notice(&self, notice: &str) {
@@ -284,7 +356,7 @@ impl AccountsController {
 
                 match result {
                     Ok(()) => {
-                        data.set_flow(0);
+                        data.set_flow(Flow::Idle.code());
                         controller.refresh(&ui);
                     }
                     Err(error) => controller.notice(&error.to_string()),
@@ -304,9 +376,7 @@ impl Controller for AccountsController {
     }
 
     fn leave(&self) {
-        if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<AccountsData>()
-                .set_credential(SharedString::new());
-        }
+        self.stop_login();
+        self.show(Flow::Idle);
     }
 }

@@ -21,11 +21,12 @@ use tokio::{
 };
 
 use crate::{
-    AdvancedScore, AiringFilter, AniList, AuthConfig, AuthError, AuthState, Availability,
-    CALLBACK_URL, Conflict, EntryPatch, Error, ListDate, ListEntry, ListKey, ListScope, ListStatus,
-    MediaKind, NetworkEvent, OperationOutcome, PIN_REDIRECT_URL, Page, PlaybackOutcome,
-    PlaybackSample, PlaybackSession, ProgressDecision, ProgressTarget, RefreshReason, RequestError,
-    RewatchMode, ScoreFormat, SignInReason, WatchThreshold, net::Transport, unwatched,
+    AdvancedScore, AiringFilter, AniList, AuthConfig, AuthError, AuthState, Availability, Conflict,
+    EntryPatch, Error, LOOPBACK_PATH, LOOPBACK_PORT, LOOPBACK_URL, ListDate, ListEntry, ListKey,
+    ListScope, ListStatus, MediaKind, NetworkEvent, OperationOutcome, PIN_REDIRECT_URL, Page,
+    PlaybackOutcome, PlaybackSample, PlaybackSession, ProgressDecision, ProgressTarget,
+    RefreshReason, RequestError, RewatchMode, ScoreFormat, SignInReason, WatchThreshold,
+    net::Transport, unwatched,
 };
 
 const VIEWER: &str = include_str!("../tests/fixtures/viewer.json");
@@ -282,27 +283,35 @@ async fn implicit_grant_binds_callback_state_and_validates_viewer() {
     assert_eq!(params["response_type"], "token");
 
     let grant = config.implicit_grant().unwrap();
-    let error = client
-        .finish_implicit(grant, &format!("{CALLBACK_URL}#state=incorrect"))
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, AuthError::StateMismatch));
-
-    let grant = config.implicit_grant().unwrap();
     let params = grant
         .url()
         .query_pairs()
         .collect::<std::collections::BTreeMap<_, _>>();
     let state = params["state"].as_ref();
+    let loopback = url::Url::parse(LOOPBACK_URL).unwrap();
 
-    assert_eq!(params["redirect_uri"], CALLBACK_URL);
+    assert_eq!(params["redirect_uri"], LOOPBACK_URL);
+    assert_eq!(loopback.port(), Some(LOOPBACK_PORT));
+    assert_eq!(loopback.path(), LOOPBACK_PATH);
+
+    let forged = client
+        .finish_implicit(&grant, &format!("{LOOPBACK_URL}#state=incorrect"))
+        .await
+        .unwrap_err();
+    let elsewhere = client
+        .finish_implicit(&grant, &format!("http://127.0.0.1:1/anilist#state={state}"))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(forged, AuthError::StateMismatch));
+    assert!(matches!(elsewhere, AuthError::CallbackMismatch));
+    assert!(forged.is_foreign_callback() && elsewhere.is_foreign_callback());
 
     let expiry = Timestamp::from_unix_millis(Timestamp::now().unix_millis() + 3_600_000);
     let pin = synthetic_pin(expiry);
     let callback =
-        format!("{CALLBACK_URL}#access_token={pin}&state={state}&expires_in=300&token_type=Bearer");
-    let viewer = client.finish_implicit(grant, &callback).await.unwrap();
+        format!("{LOOPBACK_URL}#access_token={pin}&state={state}&expires_in=300&token_type=Bearer");
+    let viewer = client.finish_implicit(&grant, &callback).await.unwrap();
 
     assert_eq!(viewer.id(), 41);
     assert!(

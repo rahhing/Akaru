@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 pub use api::{AiringFilter, BrowseFacets, BrowseFilter, Favourite, Page};
 pub use auth::{
-    Account, AuthConfig, AuthError, AuthState, CALLBACK_URL, ImplicitGrant, PIN_REDIRECT_URL,
-    SignInReason,
+    Account, AuthConfig, AuthError, AuthState, ImplicitGrant, LOOPBACK_PATH, LOOPBACK_PORT,
+    LOOPBACK_URL, PIN_REDIRECT_URL, SignInReason,
 };
 pub use cache::{CollectionSnapshot, ListScope, OperationId, RefreshReason};
 pub use graphql::*;

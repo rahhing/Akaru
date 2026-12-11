@@ -1,3 +1,4 @@
+mod anilist_login;
 mod artwork;
 mod artwork_store;
 mod bench;

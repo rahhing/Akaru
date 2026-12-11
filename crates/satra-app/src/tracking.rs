@@ -1,9 +1,7 @@
 use std::{array, sync::Arc, time::Duration};
 
 use parking_lot::{Mutex, RwLock};
-use satra_anilist::{
-    AniList, AuthConfig, AuthError, ImplicitGrant, PlaybackSession, ProgressTarget,
-};
+use satra_anilist::{AniList, AuthConfig, AuthError, PlaybackSession, ProgressTarget};
 use satra_core::ProfileSession;
 use satra_ids::Index;
 use satra_net::{ClientProfile, ScopedClient};
@@ -40,6 +38,8 @@ pub(crate) const SERVICES: [TrackerService; 4] = [
     TrackerService::Simkl,
     TrackerService::Mdblist,
 ];
+const ANILIST_CLIENT_ID: &str = "";
+const ANILIST_PIN_CLIENT_ID: &str = "";
 const IDLE_INTERVAL: Duration = Duration::from_secs(600);
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -92,11 +92,27 @@ impl TrackingSettings {
 
     pub(crate) fn anilist_auth(&self) -> AuthConfig {
         AuthConfig {
-            client_id: self.anilist_client_id.clone(),
-            pin_client_id: (!self.anilist_pin_client_id.trim().is_empty())
-                .then(|| self.anilist_pin_client_id.clone()),
+            client_id: chosen(&self.anilist_client_id, ANILIST_CLIENT_ID),
+            pin_client_id: Some(chosen(&self.anilist_pin_client_id, ANILIST_PIN_CLIENT_ID)),
         }
     }
+}
+
+impl TrackingError {
+    pub fn is_foreign_anilist_callback(&self) -> bool {
+        matches!(self, Self::AniListAuth(error) if error.is_foreign_callback())
+    }
+}
+
+fn chosen(configured: &str, built_in: &str) -> String {
+    let configured = configured.trim();
+
+    if configured.is_empty() {
+        built_in
+    } else {
+        configured
+    }
+    .to_owned()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,8 +136,6 @@ pub enum TrackingError {
     AniList(#[from] satra_anilist::Error),
     #[error(transparent)]
     AniListAuth(#[from] AuthError),
-    #[error("start AniList sign-in before submitting its callback")]
-    NoAniListGrant,
     #[error("watch threshold {0}% must be between 1 and 100")]
     InvalidThreshold(u8),
     #[error(transparent)]
@@ -183,7 +197,6 @@ impl TrackingHub {
             secrets: self.secrets.clone(),
             synthetic: self.synthetic,
             anilist: Mutex::default(),
-            anilist_grant: Mutex::default(),
             anilist_lists: Mutex::default(),
             anilist_wake: Notify::new(),
             tracker_wake: array::from_fn(|_| Notify::new()),
@@ -229,7 +242,6 @@ pub struct TrackingProfile {
     synthetic: bool,
     pub(crate) scope: satra_core::ViewScope,
     pub(crate) anilist: Mutex<Option<Arc<AniList>>>,
-    pub(crate) anilist_grant: Mutex<Option<ImplicitGrant>>,
     pub(crate) anilist_lists: Mutex<AniListViews>,
     pub(crate) anilist_wake: Notify,
     tracker_wake: [Notify; 4],

@@ -170,9 +170,13 @@ fn review_screens() {
     accounts.set_trackers(trackers());
     shots.take("10-accounts.png");
 
-    accounts.set_client_id("12345".into());
+    accounts.set_flow(1);
+    shots.take("11-accounts-waiting.png");
+
     accounts.set_flow(2);
-    shots.take("11-accounts-code.png");
+    shots.take("11-accounts-token.png");
+
+    accounts.set_flow(0);
 
     let home = shots.ui.global::<HomeData>();
 

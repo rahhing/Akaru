@@ -3,7 +3,8 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
-import { Checkbox } from "components/basics.slint";
+import { Checkbox, Waiting } from "components/basics.slint";
+import { Modal } from "components/overlay.slint";
 
 export enum TrackerMark { myanimelist, trakt, simkl, mdblist }
 
@@ -17,8 +18,6 @@ export struct TrackerCard {
 export global AccountsData {
     in-out property <string> account-state;
     in-out property <bool> signed-in;
-    in-out property <string> client-id;
-    in-out property <string> pin-client-id;
     in-out property <string> credential;
     in-out property <int> flow;
     in-out property <bool> busy;
@@ -26,7 +25,10 @@ export global AccountsData {
     in-out property <string> notice;
     in-out property <[TrackerCard]> trackers;
     callback save-settings();
-    callback start(int);
+    callback log-in();
+    callback use-token();
+    callback get-token();
+    callback cancel();
     callback submit();
     callback sign-out();
     callback open-servers();
@@ -128,94 +130,65 @@ export component AccountsPage inherits Rectangle {
                         }
                     }
 
-                    if !AccountsData.signed-in && AccountsData.flow == 0: Text {
-                        text: "Connect AniList to sync your lists and watch progress. Until then, My lists stays on this device.";
+                    if !AccountsData.signed-in && AccountsData.flow != 1: Text {
+                        text: "Log in to sync your lists and watch progress with AniList. Until then, My lists stays on this device.";
                         color: Theme.foreground;
                         font-size: Tokens.text-sm;
                         wrap: word-wrap;
                     }
 
-                    if !AccountsData.signed-in && AccountsData.flow == 0: HorizontalLayout {
+                    if !AccountsData.signed-in && AccountsData.flow != 1: HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
 
-                        TextField {
-                            width: 280px;
-                            label: "AniList client ID";
-                            placeholder: "For example 12345";
-                            text <=> AccountsData.client-id;
-                            accepted => { AccountsData.save-settings(); }
+                        Button {
+                            text: "Log in with AniList";
+                            has-icon: true;
+                            icon: @image-url("assets/icons/anilist.svg");
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.white;
+                            enabled: !AccountsData.busy;
+                            clicked => { AccountsData.log-in(); }
                         }
 
-                        VerticalLayout {
-                            alignment: end;
-
-                            Button {
-                                text: "Sign in with AniList";
-                                size: Tokens.button-lg;
-                                intent: ButtonIntent.white;
-                                enabled: !AccountsData.busy && AccountsData.client-id != "";
-                                clicked => { AccountsData.start(2); }
-                            }
+                        Button {
+                            text: "Use a token";
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.gray-subtle;
+                            enabled: !AccountsData.busy;
+                            clicked => { AccountsData.use-token(); }
                         }
                     }
 
-                    if !AccountsData.signed-in && AccountsData.flow == 0: Text {
-                        text: "Create a client at anilist.co/settings/developer with the redirect URL https://anilist.co/api/v2/oauth/pin, then paste its ID here.";
-                        color: Theme.muted;
-                        font-size: Tokens.text-xs;
-                        wrap: word-wrap;
-                    }
-
-                    if !AccountsData.signed-in && AccountsData.flow > 0: VerticalLayout {
+                    if !AccountsData.signed-in && AccountsData.flow == 1: VerticalLayout {
                         spacing: 12px;
+                        max-width: 560px;
 
-                        Text {
-                            text: "AniList opened in your browser. Approve Satra there, then paste the code AniList shows you.";
-                            color: Theme.foreground;
-                            font-size: Tokens.text-sm;
-                            wrap: word-wrap;
+                        Waiting {
+                            status: "Approve Satra on the AniList page in your browser. Satra connects as soon as you do.";
+                            active: true;
                         }
 
                         HorizontalLayout {
                             spacing: 8px;
-                            max-width: 560px;
+                            alignment: start;
 
-                            TextField {
-                                horizontal-stretch: 1;
-                                label: "Code from AniList";
-                                placeholder: "Paste the code";
-                                password: true;
-                                text <=> AccountsData.credential;
-                                accepted => { AccountsData.submit(); }
+                            Button {
+                                text: "Open AniList again";
+                                intent: ButtonIntent.gray-outline;
+                                clicked => { AccountsData.log-in(); }
                             }
 
-                            VerticalLayout {
-                                alignment: end;
-
-                                Button {
-                                    text: AccountsData.busy ? "Connecting…" : "Connect";
-                                    size: Tokens.button-lg;
-                                    intent: ButtonIntent.white;
-                                    enabled: !AccountsData.busy && AccountsData.credential != "";
-                                    clicked => { AccountsData.submit(); }
-                                }
+                            Button {
+                                text: "Use a token";
+                                intent: ButtonIntent.gray-subtle;
+                                clicked => { AccountsData.use-token(); }
                             }
 
-                            VerticalLayout {
-                                alignment: end;
-
-                                Button {
-                                    text: "Cancel";
-                                    size: Tokens.button-lg;
-                                    intent: ButtonIntent.gray-subtle;
-                                    enabled: !AccountsData.busy;
-                                    clicked => {
-                                        AccountsData.flow = 0;
-                                        AccountsData.credential = "";
-                                        AccountsData.notice = "";
-                                    }
-                                }
+                            Button {
+                                text: "Cancel";
+                                intent: ButtonIntent.gray-subtle;
+                                clicked => { AccountsData.cancel(); }
                             }
                         }
                     }
@@ -246,7 +219,7 @@ export component AccountsPage inherits Rectangle {
                 }
             }
 
-            if AccountsData.notice != "": Text {
+            if AccountsData.notice != "" && AccountsData.flow != 2: Text {
                 text: AccountsData.notice;
                 color: Theme.brand-text;
                 wrap: word-wrap;
@@ -317,6 +290,54 @@ export component AccountsPage inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+
+    if AccountsData.flow == 2: Modal {
+        title: "Log in with AniList";
+        panel-width: 440px;
+        close => { AccountsData.cancel(); }
+
+        Text {
+            text: "Approve Satra on AniList, copy the token it shows you, and paste it here.";
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+
+            Button {
+                text: "Get AniList token";
+                has-icon: true;
+                icon: @image-url("assets/icons/anilist.svg");
+                intent: ButtonIntent.white;
+                clicked => { AccountsData.get-token(); }
+            }
+        }
+
+        TextField {
+            label: "Enter the token";
+            placeholder: "Paste the token";
+            password: true;
+            text <=> AccountsData.credential;
+            accepted => { AccountsData.submit(); }
+        }
+
+        if AccountsData.notice != "": Text {
+            text: AccountsData.notice;
+            color: Theme.brand-text;
+            wrap: word-wrap;
+            font-size: Tokens.text-sm;
+        }
+
+        Button {
+            text: AccountsData.busy ? "Connecting…" : "Continue";
+            size: Tokens.button-lg;
+            intent: ButtonIntent.white;
+            enabled: !AccountsData.busy && AccountsData.credential != "";
+            clicked => { AccountsData.submit(); }
         }
     }
 }

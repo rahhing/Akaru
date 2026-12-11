@@ -106,15 +106,26 @@ operation log. The facade supplies a `ProfileId`, a shared `Store` and the platf
 `SecretStore`. The catalog uses `satra-types::AniListId`; the facade resolves server episodes
 through `satra-ids` before passing the resulting progress number to AniList.
 
-**Authentication.** `AuthConfig` starts with an empty client ID. The user registers
-`satra://anilist-auth` as the implicit-grant redirect and supplies their client ID. The facade
-opens the URL from `implicit_grant()` using the system browser or Apple authentication session
-and delivers the callback and pending grant to `finish_implicit`. The crate binds the fragment
-to a one-time OAuth state and respects the token expiry. `pin_url` supports a client ID registered
-with AniList's PIN redirect. Configure a separate PIN client ID to offer both flows from the
-same settings. `sign_in_with_pin` accepts the pasted access token. Both flows verify the token
-with `Viewer` before storing it in `SecretStore`. Expiry and revocation surface as
-`AuthState::NeedsSignIn` with the account scope available for offline reads and writes.
+**Authentication.** Satra ships two registered AniList clients, so signing in never asks for a
+client ID. The facade's `TrackingSettings` keeps optional overrides that fall back to them.
+- The main client's redirect is the loopback URL `http://127.0.0.1:43230/anilist`
+  (`LOOPBACK_URL`).
+  - `implicit_grant()` binds a one-time OAuth state to a ten-minute deadline.
+  - On the desktop, `satra-slint` listens on that port only while a sign-in is pending and opens
+    the authorize URL in the browser.
+  - The page it serves reads the fragment, removes it from the address bar, and posts it back to
+    `/anilist/token`. The listener checks the `Host` and `Origin` headers and caps the body size.
+  - `finish_implicit(&grant, callback)` borrows the grant. A callback from another origin, with a
+    different state, or with a malformed fragment (`AuthError::is_foreign_callback`) is rejected
+    without ending the attempt. A matching callback, successful or not, ends it.
+  - If the port is taken or the browser cannot open, the app falls back to the token flow.
+- The PIN client's redirect is AniList's `https://anilist.co/api/v2/oauth/pin`. `pin_url`
+  opens it, AniList shows the token, and `sign_in_with_pin` accepts the pasted token. This is the
+  "Use a token" path, matching Seanime's login modal.
+
+Both flows verify the token with `Viewer` before storing it in `SecretStore`, and respect its
+expiry. Expiry and revocation surface as `AuthState::NeedsSignIn`, with the account scope still
+available for offline reads and writes.
 [Implicit grant](https://docs.anilist.co/guide/auth/implicit) · [PIN registration](https://docs.anilist.co/guide/auth/)
 
 **GraphQL.** Cynic checks selections, arguments, enums and input types at compile time against

@@ -1,5 +1,5 @@
 import { Theme } from "../generated/theme.slint";
-import { Tokens } from "../generated/tokens.slint";
+import { Hues, Tokens } from "../generated/tokens.slint";
 
 global Hue {
     out property <color> indigo-300: #a5b4fc;
@@ -185,3 +185,41 @@ export component Checkbox inherits Rectangle {
     }
 }
 
+export component Waiting inherits Rectangle {
+    in property <string> status;
+    in property <bool> active;
+    in property <bool> failed;
+
+    height: 56px;
+    border-radius: Tokens.radius-lg;
+    background: Theme.gray-900;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+
+        VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: root.failed ? Hues.red-400 : root.active ? Theme.brand-400 : Theme.muted;
+                opacity: root.active ? 0.45 + 0.55 * abs(sin(animation-tick() / 1.4s * 180deg)) : 1;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.status;
+            color: root.failed ? Hues.red-300 : Theme.foreground;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}

@@ -571,7 +571,7 @@ through a listener as ordered messages.
 | `NetworkPath` | `NWPathMonitor` | Netlink, Network List Manager, `ConnectivityManager` |
 | `Lifecycle` | Scene phase and occlusion | Window focus and occlusion; Activity lifecycle |
 | `SystemShelf` | Top Shelf and widgets read a shared container snapshot | Android TV Watch Next provider |
-| `AuthSession` | `ASWebAuthenticationSession` | System browser plus `satra://` callback or PIN flow |
+| `AuthSession` | `ASWebAuthenticationSession` | System browser with a loopback listener on `127.0.0.1`, or the PIN flow |
 
 Traits are declared with `#[uniffi::export(with_foreign)]` and stored in the core's `Platform`
 struct. Every trait method is either fast and synchronous or async with a timeout, so a misbehaving
