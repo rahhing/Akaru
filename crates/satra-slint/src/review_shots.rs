@@ -458,6 +458,7 @@ fn review_screens() {
     review_search(&shots);
     review_seerr(&shots);
     review_live_tv(&shots);
+    review_auto_downloader(&shots);
 }
 
 fn review_extensions(shots: &Shots) {
@@ -2234,4 +2235,271 @@ fn seerr_rails_take_the_discover_focus_on_the_movies_tab() {
     assert_eq!(rows.last(), Some(&62), "{rows:?}");
     assert_eq!(focus.get_index(), 1);
     assert_eq!(opened.borrow().as_slice(), &[(2, 1)]);
+}
+
+fn review_auto_downloader(shots: &Shots) {
+    use satra_app::{
+        AniListId, AutoDownloaderTab, EpisodeRef, Timestamp, TitleKey,
+        autodl::{
+            AutoDownloadSnapshot, Condition, ConditionMode, Configuration, Destination,
+            EpisodeSelection, EvaluationContext, Failure, Feed, Filters, MatchHint,
+            MatchedEpisodes, ProfileCondition, QueueItem, QueueState, Release, Rule,
+            ScoringProfile, Settings, Target, Ticket, TitleComparison, evaluate,
+        },
+    };
+
+    use crate::{
+        AutoDownloaderData, AutoListRow,
+        pages::autodl::{
+            condition_fields, feed_fields, model, profile_row, queue_row, rule_fields, rule_row,
+            scoring_fields, settings_fields, show_simulation,
+        },
+    };
+
+    let ui = &shots.ui;
+    let data = ui.global::<AutoDownloaderData>();
+    let title = TitleKey::AniList(AniListId::new(9851));
+    let now = Timestamp::now();
+    let rule = Rule {
+        id: 33,
+        title: title.clone(),
+        name: "Glass Harbor".to_owned(),
+        cover: None,
+        aliases: vec!["The Glass Harbor".to_owned()],
+        comparison: TitleComparison::Likely,
+        episodes: EpisodeSelection::Next,
+        offset: -12,
+        filters: Filters {
+            groups: vec!["North".to_owned()],
+            resolutions: vec![1080],
+            excluded_terms: vec!["Dub".to_owned()],
+            min_seeders: Some(5),
+            ..Filters::default()
+        },
+        providers: vec!["rss:4".into()],
+        profile: Some(12),
+        enabled: true,
+    };
+    let second = Rule {
+        id: 34,
+        name: "Orbit of Ash".to_owned(),
+        title: TitleKey::AniList(AniListId::new(9852)),
+        episodes: EpisodeSelection::Range { first: 1, last: 12 },
+        offset: 0,
+        ..rule.clone()
+    };
+    let third = Rule {
+        id: 35,
+        name: "The Last Lantern".to_owned(),
+        title: TitleKey::AniList(AniListId::new(9853)),
+        episodes: EpisodeSelection::Movie,
+        offset: 0,
+        enabled: false,
+        ..rule.clone()
+    };
+    let profile = ScoringProfile {
+        id: 12,
+        name: "Preferred 1080p".into(),
+        conditions: vec![
+            ProfileCondition {
+                mode: ConditionMode::Required,
+                condition: Condition::Resolution(1080),
+                points: 15,
+            },
+            ProfileCondition {
+                mode: ConditionMode::Score,
+                condition: Condition::Group("North".into()),
+                points: 10,
+            },
+            ProfileCondition {
+                mode: ConditionMode::Blocking,
+                condition: Condition::Term("dub".into()),
+                points: 0,
+            },
+        ],
+        minimum_score: 15,
+        delay_minutes: 20,
+    };
+
+    let queue = QueueItem {
+        id: 31,
+        rule: 33,
+        title: rule.name.clone(),
+        release: "[North] Glass Harbor - 19 (1080p)".into(),
+        provider: "rss:4".into(),
+        resolution: Some(1080),
+        hint: MatchHint {
+            title,
+            episodes: MatchedEpisodes::Single {
+                episode: EpisodeRef::Main { number: 7 },
+                release_number: Some(19),
+            },
+        },
+        score: 25,
+        seeders: Some(42),
+        ready_at: Timestamp::from_unix_millis(now.unix_millis() + 720_000),
+        added_at: now,
+        updated_at: now,
+        source_secret: "review-item".into(),
+        destination: Destination {
+            target: Target::BuiltIn,
+            root: None,
+            client_directory: String::new(),
+        },
+        state: QueueState::Queued,
+    };
+    let snapshot = AutoDownloadSnapshot {
+        configuration: Configuration {
+            rules: vec![rule.clone(), second.clone(), third.clone()],
+            profiles: vec![profile.clone()],
+        },
+        settings: Settings {
+            enabled: true,
+            target: Target::QBittorrent,
+            feeds: vec![Feed {
+                id: 4,
+                name: "North releases".into(),
+            }],
+            library_root: Some("review".into()),
+            client_directory: "/shared/anime".into(),
+        },
+        queue: vec![
+            queue.clone(),
+            QueueItem {
+                id: 32,
+                title: second.name.clone(),
+                release: "[North] Orbit of Ash - 04 (1080p)".into(),
+                state: QueueState::Running(Ticket::Downloads(vec!["review-32".into()])),
+                ..queue.clone()
+            },
+            QueueItem {
+                id: 33,
+                release: "[North] Glass Harbor - 18 (1080p)".into(),
+                state: QueueState::Finished,
+                ..queue.clone()
+            },
+            QueueItem {
+                id: 34,
+                title: third.name.clone(),
+                release: "[North] The Last Lantern (1080p)".into(),
+                state: QueueState::Failed {
+                    reason: Failure::Client,
+                    ticket: None,
+                },
+                ..queue
+            },
+        ],
+        providers: vec![("rss:4".into(), "North releases".into())],
+        library_folders: vec![("review".into(), "/Media/Anime".into())],
+    };
+    let rule_rows = vec![
+        rule_row(&rule, still(130)),
+        rule_row(&second, still(74)),
+        rule_row(&third, still(205)),
+    ];
+
+    ui.set_page(PageKind::AutoDownloader);
+    ui.set_rail_current(Page::AutoDownloader(AutoDownloaderTab::Rules).rail_key());
+    data.set_available(true);
+    data.set_pending(2);
+    data.set_tab(0);
+    data.set_editor(0);
+    data.set_busy(false);
+    data.set_notice("".into());
+    data.set_rules(model(rule_rows.clone()));
+    data.set_profiles(model(
+        snapshot.configuration.profiles.iter().map(profile_row),
+    ));
+    data.set_queue(model(snapshot.queue.iter().map(queue_row)));
+    shots.take("90-auto-downloader-rules.png");
+
+    let [identity, episodes, filters, sources] =
+        rule_fields(&rule, &snapshot.configuration.profiles);
+
+    data.set_editor(1);
+    data.set_editor_title("Edit Glass Harbor".into());
+    data.set_editing_existing(true);
+    data.set_identity(model(identity));
+    data.set_episodes(model(episodes));
+    data.set_filters(model(filters));
+    data.set_sources(model(sources));
+    data.set_providers("North releases (rss:4)".into());
+    shots.take("91-auto-downloader-rule-editor.png");
+
+    let mut release = Release::parse("rss:4", "[North] Glass Harbor - 19 (1080p)");
+
+    release.seeders = Some(42);
+
+    let results = evaluate(
+        &rule,
+        Some(&profile),
+        &[release],
+        EvaluationContext {
+            now,
+            next_episode: Some(7),
+            aired_at: Some(Timestamp::from_unix_millis(now.unix_millis() - 3_600_000)),
+            episode_count: Some(12),
+        },
+    );
+
+    show_simulation(&data, &results);
+    shots.take("92-auto-downloader-simulation.png");
+
+    data.set_editor(0);
+    data.set_tab(1);
+    data.set_simulation_summary("".into());
+    shots.take("93-auto-downloader-profiles.png");
+
+    data.set_editor(2);
+    data.set_editor_title("Edit Preferred 1080p".into());
+    data.set_scoring(model(scoring_fields(&profile)));
+    data.set_conditions(model(condition_fields(&profile.conditions)));
+    data.set_condition_count(3);
+    shots.take("94-auto-downloader-profile-editor.png");
+
+    data.set_editor(0);
+    data.set_tab(2);
+    shots.take("95-auto-downloader-queue.png");
+
+    data.set_tab(3);
+    data.set_settings(model(settings_fields(&snapshot)));
+    data.set_feed_form(model(feed_fields()));
+    data.set_feeds(model([AutoListRow {
+        id: "4".into(),
+        title: "North releases".into(),
+        detail: "rss:4".into(),
+        state: "RSS feed".into(),
+        ..Default::default()
+    }]));
+    shots.take("96-auto-downloader-settings.png");
+
+    data.set_tab(0);
+    data.set_rules(ModelRc::default());
+    data.set_available(false);
+    shots.take("97-auto-downloader-setup.png");
+
+    let mut appearance = satra_app::settings::ProfileSettings::default();
+
+    appearance.appearance.navigation_position = NavigationPosition::Bottom;
+    appearance.interface.theme.scheme = satra_app::settings::ThemeScheme::Light;
+    crate::appearance::apply(ui, &appearance, &[]);
+    data.set_notice("".into());
+    data.set_available(true);
+    data.set_rules(model(rule_rows));
+    shots.take("98-auto-downloader-rules-paper.png");
+
+    crate::appearance::apply(ui, &satra_app::settings::ProfileSettings::default(), &[]);
+
+    let settings = ui.global::<SettingsData>();
+    let (heading, description) = crate::pages::settings::heading(SettingsPanel::AutoDownloader);
+
+    ui.set_page(PageKind::Settings);
+    ui.set_rail_current(Page::Settings(satra_app::SettingsTab::AutoDownloader).rail_key());
+    settings.set_panel(SettingsPanel::AutoDownloader);
+    settings.set_heading(heading.into());
+    settings.set_description(description.into());
+    settings.set_rows(model(crate::pages::settings::auto_download_rows(
+        &snapshot.settings,
+    )));
+    shots.take("99-auto-downloader-preferences.png");
 }

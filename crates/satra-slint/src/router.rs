@@ -22,6 +22,7 @@ use crate::{
     pages::{
         Command, Context, Controller, Saved,
         accounts::AccountsController,
+        autodl::{AutoDownloaderController, bind_auto_downloads},
         downloads::DownloadsController,
         extensions::{ExtensionsBadge, ExtensionsController},
         home::HomeController,
@@ -74,6 +75,7 @@ pub struct Router {
     settings: Rc<SettingsHub>,
     spotlight: Rc<Spotlight>,
     seerr: Rc<SeerrUi>,
+    _autodl_badge: slint::Timer,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -129,6 +131,7 @@ impl Router {
             settings: SettingsHub::new(&ctx, ui),
             spotlight: Spotlight::new(&ctx, ui),
             seerr,
+            _autodl_badge: bind_auto_downloads(&ctx, ui),
         });
 
         let weak = Rc::downgrade(&router);
@@ -623,6 +626,15 @@ impl Router {
             (Page::Schedule, _) => ScheduleController::open(&self.ctx, ui),
             (Page::LiveTv(tab), _) => LiveTvController::open(&self.ctx, ui, *tab),
             (Page::Downloads(tab), _) => DownloadsController::open(&self.ctx, ui, *tab),
+            (Page::AutoDownloader(tab), _) => {
+                AutoDownloaderController::open(&self.ctx, ui, *tab, None)
+            }
+            (Page::AutoDownloadRule(key, title, cover), _) => AutoDownloaderController::open(
+                &self.ctx,
+                ui,
+                Default::default(),
+                Some((key.clone(), title.clone(), cover.clone())),
+            ),
             (Page::Extensions(tab), _) => ExtensionsController::open(&self.ctx, ui, *tab)
                 .map_err(|error| error.to_string())?,
             (Page::Music, _) => MusicController::open(&self.ctx, ui, &self.music, None),

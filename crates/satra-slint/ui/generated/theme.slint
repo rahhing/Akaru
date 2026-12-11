@@ -1,4 +1,8 @@
+import { Hues } from "tokens.slint";
+
 export global Theme {
+    out property <color> status-success: Hues.green-500;
+    out property <color> status-error: Hues.red-400;
     in-out property <color> background: #070707;
     in-out property <color> foreground: #d1d1d1;
     in-out property <color> paper: #0b0b0b;

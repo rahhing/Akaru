@@ -41,6 +41,7 @@ export global Ids {
     out property <int> profiles: 17;
     out property <int> onboarding: 18;
     out property <int> downloads: 19;
+    out property <int> auto-downloader: 31;
     out property <int> schedule: 20;
     out property <int> extensions: 21;
     out property <int> music: 22;
@@ -64,7 +65,7 @@ export global Ids {
     out property <int> sign-in-form-row: 1;
 }
 
-export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists, profiles, onboarding, schedule, downloads, extensions, music, settings, settings-server-sign-in, search, live-tv }
+export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists, profiles, onboarding, schedule, downloads, extensions, music, settings, settings-server-sign-in, search, live-tv, auto-downloader }
 
 export global FieldFocus {
     in-out property <bool> editing;
@@ -72,6 +73,8 @@ export global FieldFocus {
 
 export global Toast {
     in-out property <string> text;
+    in-out property <bool> has-link;
+    callback open-link();
 }
 
 export global Frost {

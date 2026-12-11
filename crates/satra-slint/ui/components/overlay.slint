@@ -233,6 +233,8 @@ export component VideoMenu inherits Rectangle {
 
 export component ToastCard inherits Rectangle {
     in property <string> text;
+    in property <bool> has-link;
+    callback open-link();
 
     width: label.preferred-width + 32px;
     height: label.preferred-height + 24px;
@@ -243,8 +245,13 @@ export component ToastCard inherits Rectangle {
     drop-shadow-blur: 16px;
     drop-shadow-color: Overlay.dark.with-alpha(0.4);
 
+    if root.has-link: TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open-link(); }
+    }
+
     label := Text {
-        text: root.text;
+        text: root.text + (root.has-link ? "   ↗" : "");
         color: Hues.blue-100;
         font-size: Tokens.text-sm;
         font-weight: Tokens.weight-medium;

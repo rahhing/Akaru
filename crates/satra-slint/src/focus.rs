@@ -85,6 +85,7 @@ impl PageFocus {
             ui.get_rail_top()
                 .iter()
                 .chain(ui.get_rail_bottom().iter())
+                .filter(|item| !item.hidden)
                 .map(|item| item.key),
         )
         .collect();

@@ -87,7 +87,7 @@ The rail is one column, with a top group and a bottom group pushed to opposite e
 | Torrent list | the torrent client's own icon | a torrent provider and client are set | active torrents, green |
 | Debrid | `HiOutlineServerStack` | debrid is enabled | — |
 | Match Inbox | `TbReportSearch` | a local library folder is set | items to review, red |
-| Auto Downloader | `LuRss` | a provider and library folder are set | queued items, red |
+| Auto Downloader | `LuRss` | a torrent provider or RSS feed and a library folder are set | queued and active items, red |
 | Plugin pages | the plugin's icon | a plugin registers one | — |
 | More | `BiChevronRight` | an item is unpinned or does not fit | — |
 | Refresh | `LuRefreshCw` | always | — |
@@ -1267,7 +1267,7 @@ One page for any title (anime, show or movie), whatever its sources (`app/(main)
 
 **Actions**, in order:
 1. **More** menu: open folder, Library Explorer, external IDs, metadata, bulk actions, Fix match.
-2. **Auto-downloader rule.**
+2. **Auto-downloader rule.** Open the rule editor with this AniList title selected.
 3. **Keep offline:** Seanime's offline save. It opens this title's sync rule.
 4. **New-episode notifications**, on or off.
 5. **Lock files.**
@@ -1553,7 +1553,17 @@ The transfer status and auto-downloader designs follow Seanime:
 | Debrid | the same rows | every 30 s, or 5 s while active |
 | Auto Downloader | Tabs for Rules, Profiles, Queue and Settings. Rule rows carry a round cover and an RSS status icon. The rule editor uses fieldsets and includes Run simulation. | — |
 
-Where the client supports it, Satra replaces periodic refresh with events from the core.
+**Rules** opens an editor for a new or existing AniList rule. The title, episode, release filter
+and source fieldsets include provider and scoring profile selection. The RSS icon is green for
+enabled rules. **Run simulation** shows matching releases and scores from the current inputs.
+
+**Profiles** edits score, required and blocking conditions, the minimum score and the delay.
+**Queue** shows staged, active, finished and failed transfers. A failed transfer can be retried,
+and each row opens its title. **Check now** polls enabled rules on demand.
+
+**Settings → Auto Downloader** controls automatic polling and target selection. The page's
+**Settings** tab also manages RSS feeds, the library folder, and the optional path mapping for
+external clients. External client and debrid credentials use Streaming settings.
 
 ### 6.6.14 Extensions and plugins
 

@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod autodl;
 pub mod downloads;
 pub mod extensions;
 pub mod home;
@@ -190,6 +191,7 @@ impl Context {
         };
 
         ui.global::<Toast>().set_text(text.into());
+        ui.global::<Toast>().set_has_link(false);
 
         let weak = self.ui.clone();
 
@@ -199,6 +201,23 @@ impl Context {
                     ui.global::<Toast>().set_text("".into());
                 }
             });
+    }
+
+    pub fn toast_title(self: &Rc<Self>, text: &str, title: Option<satra_app::TitleKey>) {
+        self.toast(text);
+
+        if let (Some(ui), Some(title)) = (self.ui.upgrade(), title) {
+            let toast = ui.global::<Toast>();
+            let weak = Rc::downgrade(self);
+
+            toast.set_has_link(true);
+            toast.on_open_link(move || {
+                if let Some(ctx) = weak.upgrade() {
+                    ctx.open(Page::Title(title.clone()));
+                    ctx.toast("");
+                }
+            });
+        }
     }
 
     pub fn track_reporter(&self, task: tokio::task::JoinHandle<()>) {

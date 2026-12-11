@@ -66,7 +66,15 @@ pub fn slint_theme() -> String {
     let theme = Theme::resolve(ThemeInput::DEFAULT);
     let mut out = String::new();
 
+    writeln!(out, "import {{ Hues }} from \"tokens.slint\";").ok();
+    writeln!(out).ok();
     writeln!(out, "export global Theme {{").ok();
+    writeln!(
+        out,
+        "    out property <color> status-success: Hues.green-500;"
+    )
+    .ok();
+    writeln!(out, "    out property <color> status-error: Hues.red-400;").ok();
 
     for (name, color) in theme_colors(&theme) {
         writeln!(

@@ -101,6 +101,7 @@ pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
         SettingsTab::ExportAndImport => SettingsPanel::Transfer,
         SettingsTab::About => SettingsPanel::About,
         SettingsTab::Requests => SettingsPanel::Requests,
+        SettingsTab::AutoDownloader => SettingsPanel::AutoDownloader,
         _ => return None,
     })
 }
@@ -119,6 +120,7 @@ pub fn tab(panel: SettingsPanel) -> SettingsTab {
         SettingsPanel::Transfer => SettingsTab::ExportAndImport,
         SettingsPanel::About => SettingsTab::About,
         SettingsPanel::Requests => SettingsTab::Requests,
+        SettingsPanel::AutoDownloader => SettingsTab::AutoDownloader,
     }
 }
 
@@ -132,6 +134,7 @@ pub fn parse_tab(text: &str) -> Option<SettingsTab> {
         "player" => SettingsTab::Player,
         "downloads" => SettingsTab::DownloadsAndOffline,
         "streaming" => SettingsTab::OnlineStreaming,
+        "auto-downloader" => SettingsTab::AutoDownloader,
         "shortcuts" => SettingsTab::KeyboardShortcuts,
         "transfer" => SettingsTab::ExportAndImport,
         "about" => SettingsTab::About,
@@ -541,6 +544,14 @@ impl SettingsHub {
             SettingsPanel::Library => library_rows(&state.roots),
             SettingsPanel::Downloads => download_rows(&self.ctx.app.download_settings()),
             SettingsPanel::Streaming => streaming_rows(&self.ctx.app, &state.settings.streaming),
+            SettingsPanel::AutoDownloader => auto_download_rows(
+                &self
+                    .ctx
+                    .app
+                    .auto_download_snapshot()
+                    .map(|snapshot| snapshot.settings)
+                    .unwrap_or_default(),
+            ),
             SettingsPanel::Shortcuts => shortcut_rows(&self.bindings, &state.settings),
             SettingsPanel::Transfer => transfer_rows(),
             SettingsPanel::About => about_rows(),
@@ -554,7 +565,43 @@ impl SettingsHub {
             .set_rows(ModelRc::new(VecModel::from(rows)));
     }
 
-    fn change(&self, ui: &AppWindow, id: &str, value: &str) {
+    fn change(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
+        if matches!(id, "autodl.enabled" | "autodl.target") {
+            let app = self.ctx.app.clone();
+            let Some(owner) = app.active_profile().map(|profile| profile.id) else {
+                return;
+            };
+            let Ok(snapshot) = app.auto_download_snapshot() else {
+                return;
+            };
+            let mut settings = snapshot.settings;
+            let weak = Rc::downgrade(self);
+
+            if id == "autodl.enabled" {
+                settings.enabled = value == "true";
+            } else {
+                settings.target = super::autodl::target(value);
+            }
+
+            self.ctx.spawn(
+                async move { app.set_auto_download_settings(owner, settings).await },
+                move |result| {
+                    if let Some(hub) = weak.upgrade()
+                        && let Some(ui) = hub.ctx.ui.upgrade()
+                    {
+                        let message = result
+                            .err()
+                            .map_or_else(String::new, |error| error.to_string());
+
+                        hub.message(&ui, &message);
+                        hub.render(&ui);
+                    }
+                },
+            );
+
+            return;
+        }
+
         let on = value == "true";
 
         match id {
@@ -882,6 +929,9 @@ impl SettingsHub {
                 .ctx
                 .open(Page::Extensions(satra_app::ExtensionsTab::Marketplace)),
             "open.appearance" => self.ctx.open(Page::Settings(SettingsTab::Appearance)),
+            "open.autodl" => self
+                .ctx
+                .open(Page::AutoDownloader(satra_app::AutoDownloaderTab::Settings)),
             "open.inbox" => self.ctx.open(Page::MatchInbox(Default::default())),
             "library.add" => self.add_root(ui),
             "downloads.folder" => self.choose_download_folder(ui),
@@ -1156,6 +1206,10 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
             "Requests",
             "Ask your Overseerr or Jellyseerr server for films and shows your media servers do not have yet.",
         ),
+        SettingsPanel::AutoDownloader => (
+            "Auto Downloader",
+            "Find releases for your rules and send matches to your download target.",
+        ),
         SettingsPanel::About => (
             "About",
             "A media client for Plex, Jellyfin, Emby and your own files.",
@@ -1209,6 +1263,36 @@ fn button(id: &str, section: &str, label: &str, detail: &str, action: &str) -> S
         kind: BUTTON,
         ..row(id, section, label, detail)
     }
+}
+
+pub(crate) fn auto_download_rows(settings: &satra_app::autodl::Settings) -> Vec<SettingRow> {
+    vec![
+        toggle(
+            "autodl.enabled",
+            "Polling",
+            "Automatic polling",
+            "Check more often after tracked titles air.",
+            settings.enabled,
+        ),
+        choice(
+            "autodl.target",
+            "Destination",
+            "Download target",
+            "External clients and debrid use the credentials in Streaming settings.",
+            super::autodl::target_label(settings.target).to_owned(),
+            super::autodl::TARGETS
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        ),
+        button(
+            "open.autodl",
+            "Sources",
+            "RSS feeds and folders",
+            "Manage feeds and map the external client's destination folder.",
+            "Open Auto Downloader",
+        ),
+    ]
 }
 
 const DEBRID_ACCOUNTS: [(DebridProvider, &str); 4] = [

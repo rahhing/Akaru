@@ -350,6 +350,9 @@ export component TitlePage inherits Rectangle {
     property <float> fade: -page.content-y > 400px ? max(0.1, 1 - (-page.content-y - 400px) / 400px) : 1;
 
     pure function action-icon(key: int) -> image {
+        if key == 31 {
+            return @image-url("assets/icons/rss.svg");
+        }
         if key == 2 {
             return @image-url("assets/icons/circle-check.svg");
         }

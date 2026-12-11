@@ -461,6 +461,15 @@ impl Spotlight {
             .into_iter()
             .map(|(label, icon, page)| (Entry::page(label, "", icon, page), None)),
         );
+        choices.push((
+            Entry::page(
+                "Auto Downloader",
+                "",
+                "rss",
+                Page::AutoDownloader(Default::default()),
+            ),
+            None,
+        ));
         choices.push((Entry::heading("Settings"), None));
         choices.extend(
             [
@@ -472,6 +481,7 @@ impl Spotlight {
                 ("Player", SettingsTab::Player),
                 ("Keyboard shortcuts", SettingsTab::KeyboardShortcuts),
                 ("Requests", SettingsTab::Requests),
+                ("Auto Downloader", SettingsTab::AutoDownloader),
             ]
             .into_iter()
             .map(|(label, tab)| {

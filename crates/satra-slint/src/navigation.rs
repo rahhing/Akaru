@@ -61,6 +61,8 @@ pub enum Page {
     Accounts,
     MyLists(satra_app::MyListsTab),
     Downloads(satra_app::DownloadsTab),
+    AutoDownloader(satra_app::AutoDownloaderTab),
+    AutoDownloadRule(TitleKey, String, Option<String>),
     Profiles,
     Onboarding,
     Schedule,
@@ -119,6 +121,7 @@ pub const RAIL_EXTENSIONS: i32 = 20;
 pub const RAIL_DOWNLOADS: i32 = 21;
 pub const RAIL_SETTINGS: i32 = 22;
 pub const RAIL_MATCH_INBOX: i32 = 23;
+pub const RAIL_AUTO_DOWNLOADER: i32 = 31;
 
 const MENU_RAIL_KEYS: [i32; 7] = [
     RAIL_HOME,
@@ -155,6 +158,7 @@ impl Page {
                 kind: MusicKind::Artist,
             }),
             Route::Downloads { tab } => Ok(Self::Downloads(tab)),
+            Route::AutoDownloader { tab } => Ok(Self::AutoDownloader(tab)),
             Route::Extensions { tab } => Ok(Self::Extensions(tab)),
             Route::Play { link } => Ok(Self::Player(PlayRequest::Link(link))),
             Route::Tune { link } => Ok(Self::Player(PlayRequest::Live(link))),
@@ -199,6 +203,9 @@ impl Page {
                 tab: Default::default(),
             },
             RAIL_DOWNLOADS => Route::Downloads {
+                tab: Default::default(),
+            },
+            RAIL_AUTO_DOWNLOADER => Route::AutoDownloader {
                 tab: Default::default(),
             },
             _ => return Err(Unroutable::NotBuilt(Destination::Refresh)),
@@ -257,6 +264,7 @@ impl Page {
             Self::Accounts => PageKind::Accounts,
             Self::MyLists(_) => PageKind::MyLists,
             Self::Downloads(_) => PageKind::Downloads,
+            Self::AutoDownloader(_) | Self::AutoDownloadRule(..) => PageKind::AutoDownloader,
             Self::Profiles => PageKind::Profiles,
             Self::Onboarding => PageKind::Onboarding,
             Self::Schedule => PageKind::Schedule,
@@ -279,6 +287,7 @@ impl Page {
             Self::SignIn | Self::Accounts | Self::Settings(_) => RAIL_SETTINGS,
             Self::MyLists(_) => RAIL_LISTS,
             Self::Downloads(_) => RAIL_DOWNLOADS,
+            Self::AutoDownloader(_) | Self::AutoDownloadRule(..) => RAIL_AUTO_DOWNLOADER,
             Self::MatchInbox(_) => RAIL_MATCH_INBOX,
             Self::Schedule => RAIL_SCHEDULE,
             Self::Extensions(_) => RAIL_EXTENSIONS,

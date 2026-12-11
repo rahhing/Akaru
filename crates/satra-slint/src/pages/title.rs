@@ -339,7 +339,7 @@ impl TitleController {
 
     fn refresh_actions(&self) {
         let actions = self.ctx.app.actions(&self.key).unwrap_or_default();
-        let items: Vec<ActionItem> = actions
+        let mut items: Vec<ActionItem> = actions
             .iter()
             .filter(|item| {
                 !matches!(item.action, MediaAction::Request { .. }) || item.availability.is_ok()
@@ -361,6 +361,18 @@ impl TitleController {
             })
             .collect();
 
+        if matches!(self.key, TitleKey::AniList(_)) {
+            items.insert(
+                0,
+                ActionItem {
+                    key: 31,
+                    label: "Auto-downloader rule".into(),
+                    enabled: true,
+                    reason: "".into(),
+                },
+            );
+        }
+
         *self.actions.borrow_mut() = actions;
         self.action_items.set_vec(items);
         self.rebuild();
@@ -375,6 +387,18 @@ impl TitleController {
     }
 
     fn act(self: &Rc<Self>, key: i32) {
+        if key == 31 && matches!(self.key, TitleKey::AniList(_)) {
+            let card = self.card.borrow();
+
+            self.ctx.open(Page::AutoDownloadRule(
+                self.key.clone(),
+                card.title.clone(),
+                card.artwork.poster.clone(),
+            ));
+
+            return;
+        }
+
         let action = self
             .actions
             .borrow()

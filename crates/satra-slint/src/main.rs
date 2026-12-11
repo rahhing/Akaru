@@ -125,6 +125,7 @@ pub enum RouteName {
     MyLists(satra_app::MyListsTab),
     Schedule,
     Downloads(satra_app::DownloadsTab),
+    AutoDownloader(satra_app::AutoDownloaderTab),
     Extensions(satra_app::ExtensionsTab),
     Settings(satra_app::SettingsTab),
 }
@@ -219,6 +220,10 @@ impl RouteName {
                 _ => Err(LaunchError::UnknownRoute(text.to_owned())),
             },
             ("downloads", None) => Ok(Self::Downloads(Default::default())),
+            ("auto-downloader", None) => Ok(Self::AutoDownloader(Default::default())),
+            ("auto-downloader", Some(tab)) => satra_app::AutoDownloaderTab::parse(&tab)
+                .map(Self::AutoDownloader)
+                .ok_or_else(|| LaunchError::UnknownRoute(text.to_owned())),
             ("downloads", Some(tab)) => match tab.as_str() {
                 "queue" => Ok(Self::Downloads(satra_app::DownloadsTab::Queue)),
                 "saved" => Ok(Self::Downloads(satra_app::DownloadsTab::Saved)),
@@ -250,6 +255,7 @@ impl RouteName {
             Self::Schedule => Page::Schedule,
             Self::MyLists(tab) => Page::MyLists(*tab),
             Self::Downloads(tab) => Page::Downloads(*tab),
+            Self::AutoDownloader(tab) => Page::AutoDownloader(*tab),
             Self::Extensions(tab) => Page::Extensions(*tab),
             Self::Settings(tab) => Page::Settings(*tab),
             Self::Player => Page::Player(PlayRequest::Local(
@@ -419,6 +425,10 @@ fn bind_session(
         options.offline(),
     );
     let shell = Shell::new(ui);
+
+    if !options.offline() {
+        let _ = app.start_auto_downloader();
+    }
 
     let router = Router::new(ctx, ui, shell.clone(), video);
 

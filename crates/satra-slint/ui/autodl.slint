@@ -1,0 +1,554 @@
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { FocusState, Ids } from "state.slint";
+import { Icon } from "components/basics.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { TextField } from "components/field.slint";
+
+export struct AutoRuleRow {
+    id: string,
+    title: string,
+    detail: string,
+    cover: image,
+    enabled: bool,
+}
+
+export struct AutoListRow {
+    id: string,
+    title: string,
+    detail: string,
+    state: string,
+    tone: int,
+    retry: bool,
+}
+
+export struct AutoField {
+    id: string,
+    label: string,
+    value: string,
+    hint: string,
+    choices: [string],
+    selected: int,
+    secret: bool,
+}
+
+export global AutoDownloaderData {
+    in-out property <bool> available;
+    in-out property <int> pending;
+    in-out property <int> tab;
+    in-out property <int> editor;
+    in-out property <string> editor-title;
+    in-out property <bool> editing-existing;
+    in-out property <int> condition-count;
+    in-out property <bool> busy;
+    in-out property <string> notice;
+    in-out property <string> providers;
+    in-out property <string> simulation-summary;
+    in-out property <[AutoRuleRow]> rules;
+    in-out property <[AutoListRow]> profiles;
+    in-out property <[AutoListRow]> queue;
+    in-out property <[AutoListRow]> feeds;
+    in-out property <[AutoListRow]> simulation;
+    in-out property <[AutoField]> identity;
+    in-out property <[AutoField]> episodes;
+    in-out property <[AutoField]> filters;
+    in-out property <[AutoField]> sources;
+    in-out property <[AutoField]> scoring;
+    in-out property <[AutoField]> conditions;
+    in-out property <[AutoField]> settings;
+    in-out property <[AutoField]> feed-form;
+    callback select-tab(int);
+    callback action(string, string);
+    callback field(string, string);
+}
+
+component SmallText inherits Text {
+    color: Theme.muted-highlight;
+    font-size: Tokens.text-sm;
+    overflow: elide;
+}
+
+component RowText inherits Text {
+    color: Theme.ink;
+    font-size: Tokens.text-base;
+    font-weight: Tokens.weight-semibold;
+    overflow: elide;
+}
+
+component RowSurface inherits Rectangle {
+    background: Theme.paper;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+component AutoRuleCard inherits RowSurface {
+    in property <AutoRuleRow> entry;
+
+    height: 76px;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 14px;
+        spacing: 14px;
+
+        Rectangle {
+            width: 46px;
+            height: 46px;
+            y: (parent.height - self.height) / 2;
+            clip: true;
+            border-radius: self.width / 2;
+            background: Theme.brand-900;
+
+            if root.entry.cover.width > 0: Image {
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+                source: root.entry.cover;
+            }
+
+            if root.entry.cover.width == 0: Text {
+                text: "RSS";
+                color: Theme.brand-text;
+                font-size: Tokens.text-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 5px;
+
+            RowText { text: root.entry.title; }
+            SmallText { text: root.entry.detail; }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: root.entry.enabled ? "On" : "Off";
+                size: Tokens.button-sm;
+                intent: ButtonIntent.gray-subtle;
+                clicked => { AutoDownloaderData.action("toggle-rule", root.entry.id); }
+            }
+        }
+
+        Rectangle {
+            width: 20px;
+
+            Icon {
+                source: @image-url("assets/icons/rss.svg");
+                tint: root.entry.enabled ? Theme.status-success : Theme.muted;
+                size: 19px;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: "Edit";
+                size: Tokens.button-sm;
+                intent: ButtonIntent.gray-outline;
+                clicked => { AutoDownloaderData.action("edit-rule", root.entry.id); }
+            }
+        }
+    }
+}
+
+component AutoListCard inherits RowSurface {
+    in property <AutoListRow> entry;
+    in property <string> action;
+    in property <string> button;
+
+    min-height: 65px;
+
+    HorizontalLayout {
+        spacing: 12px;
+        padding: 14px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            alignment: center;
+
+            RowText { text: root.entry.title; }
+            if root.entry.detail != "": SmallText { text: root.entry.detail; }
+        }
+
+        if root.entry.state != "": Rectangle {
+            width: state.preferred-width + 20px;
+            height: 26px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 13px;
+            background: Theme.subtle;
+
+            state := Text {
+                text: root.entry.state;
+                color: root.entry.tone == 1 ? Theme.brand-text : root.entry.tone == 2 ? Theme.status-success : root.entry.tone == 3 ? Theme.status-error : Theme.muted-highlight;
+                font-size: Tokens.text-xs;
+                font-weight: Tokens.weight-semibold;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.entry.retry: Button {
+            text: "Retry";
+            size: Tokens.button-sm;
+            y: (parent.height - self.height) / 2;
+            clicked => { AutoDownloaderData.action("retry", root.entry.id); }
+        }
+
+        if root.button != "": Button {
+            text: root.button;
+            size: Tokens.button-sm;
+            intent: ButtonIntent.gray-outline;
+            y: (parent.height - self.height) / 2;
+            clicked => { AutoDownloaderData.action(root.action, root.entry.id); }
+        }
+    }
+}
+
+component FormField inherits VerticalLayout {
+    in property <AutoField> field;
+
+    spacing: 6px;
+
+    if root.field.choices.length == 0: TextField {
+        label: root.field.label;
+        placeholder: root.field.hint;
+        password: root.field.secret;
+        text: root.field.value;
+        edited(value) => { AutoDownloaderData.field(root.field.id, value); }
+    }
+
+    if root.field.choices.length > 0: VerticalLayout {
+        spacing: 7px;
+
+        Text {
+            text: root.field.label;
+            color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        ComboBox {
+            model: root.field.choices;
+            current-index: root.field.selected;
+            selected(value) => { AutoDownloaderData.field(root.field.id, value); }
+        }
+    }
+}
+
+component FormSet inherits RowSurface {
+    in property <string> legend;
+    in property <[AutoField]> fields;
+    in property <bool> paired;
+
+    VerticalLayout {
+        alignment: start;
+        padding: 16px;
+        spacing: 12px;
+
+        Text {
+            text: root.legend;
+            color: Theme.brand-text;
+            font-size: Tokens.text-xs;
+            font-weight: Tokens.weight-semibold;
+            letter-spacing: 1px;
+        }
+
+        if !root.paired: VerticalLayout {
+            alignment: start;
+            spacing: 10px;
+
+            for field in root.fields: FormField { field: field; }
+        }
+
+        if root.paired: VerticalLayout {
+            alignment: start;
+            spacing: 10px;
+
+            for pair in (root.fields.length + 1) / 2: HorizontalLayout {
+                spacing: 10px;
+
+                FormField { horizontal-stretch: 1; field: root.fields[pair * 2]; }
+
+                if pair * 2 + 1 < root.fields.length: FormField {
+                    horizontal-stretch: 1;
+                    field: root.fields[pair * 2 + 1];
+                }
+            }
+        }
+    }
+}
+
+component AutoEmpty inherits RowSurface {
+    in property <string> title;
+    in property <string> detail;
+
+    height: 116px;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding: 20px;
+
+        RowText { text: root.title; horizontal-alignment: center; }
+        SmallText { text: root.detail; horizontal-alignment: center; wrap: word-wrap; overflow: clip; }
+    }
+}
+
+export component AutoDownloaderPage inherits Rectangle {
+    background: Theme.background;
+
+    ScrollView {
+        y: 51px;
+        width: parent.width;
+        height: parent.height - self.y;
+        horizontal-scrollbar-policy: always-off;
+
+        VerticalLayout {
+            width: min(parent.width - 64px, 1100px);
+            alignment: start;
+            x: (parent.width - self.width) / 2;
+            spacing: 15px;
+            padding-top: 21px;
+            padding-bottom: 32px;
+
+            HorizontalLayout {
+                spacing: 14px;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Auto Downloader";
+                    color: Theme.ink;
+                    font-size: Tokens.text-3xl;
+                    font-weight: Tokens.weight-semibold;
+                }
+
+                if AutoDownloaderData.editor == 0 && AutoDownloaderData.tab == 0: Button {
+                    text: "New rule";
+                    has-icon: true;
+                    icon: @image-url("assets/icons/plus.svg");
+                    intent: ButtonIntent.primary-subtle;
+                    clicked => { AutoDownloaderData.action("edit-rule", ""); }
+                }
+
+                if AutoDownloaderData.editor == 0 && AutoDownloaderData.tab == 1: Button {
+                    text: "New profile";
+                    intent: ButtonIntent.primary-subtle;
+                    clicked => { AutoDownloaderData.action("edit-profile", ""); }
+                }
+
+                if AutoDownloaderData.editor == 0 && AutoDownloaderData.tab == 2: Button {
+                    text: AutoDownloaderData.busy ? "Checking…" : "Check now";
+                    enabled: AutoDownloaderData.available && !AutoDownloaderData.busy;
+                    clicked => { AutoDownloaderData.action("check-now", ""); }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 7px;
+
+                for label[index] in ["Rules", "Profiles", "Queue", "Settings"]: Button {
+                    text: label;
+                    intent: index == AutoDownloaderData.tab ? ButtonIntent.white-subtle : ButtonIntent.gray-subtle;
+                    focused: FocusState.is(Ids.auto-downloader, 0, index);
+                    clicked => { AutoDownloaderData.select-tab(index); }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            if AutoDownloaderData.notice != "": Text {
+                text: AutoDownloaderData.notice;
+                color: Theme.foreground;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
+            }
+
+            if AutoDownloaderData.tab == 0 && AutoDownloaderData.editor == 0: VerticalLayout {
+                spacing: 9px;
+
+                if AutoDownloaderData.rules.length == 0: AutoEmpty {
+                    title: "No rules yet";
+                    detail: AutoDownloaderData.available ? "Choose an AniList title and the releases to download." : "Add a library folder and an input in Settings to start polling.";
+                }
+
+                for row in AutoDownloaderData.rules: AutoRuleCard { entry: row; }
+            }
+
+            if AutoDownloaderData.tab == 1 && AutoDownloaderData.editor == 0: VerticalLayout {
+                spacing: 9px;
+
+                if AutoDownloaderData.profiles.length == 0: AutoEmpty {
+                    title: "No scoring profiles";
+                    detail: "Create a profile to rank releases and share its conditions across rules.";
+                }
+
+                for row in AutoDownloaderData.profiles: AutoListCard {
+                    entry: row;
+                    action: "edit-profile";
+                    button: "Edit";
+                }
+            }
+
+            if AutoDownloaderData.tab == 2: VerticalLayout {
+                spacing: 9px;
+
+                if AutoDownloaderData.queue.length == 0: AutoEmpty {
+                    title: "Queue is empty";
+                    detail: "Matches and completed transfers appear here.";
+                }
+
+                for row in AutoDownloaderData.queue: AutoListCard {
+                    entry: row;
+                    action: "open-title";
+                    button: "Title";
+                }
+            }
+
+            if AutoDownloaderData.tab == 3: VerticalLayout {
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 14px;
+
+                    FormSet { horizontal-stretch: 1; legend: "POLLING AND DESTINATION"; fields: AutoDownloaderData.settings; }
+                    FormSet { horizontal-stretch: 1; legend: "ADD RSS FEED"; fields: AutoDownloaderData.feed-form; }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    Button {
+                        text: "Save settings";
+                        intent: ButtonIntent.primary-subtle;
+                        enabled: !AutoDownloaderData.busy;
+                        clicked => { AutoDownloaderData.action("save-settings", ""); }
+                    }
+
+                    Button {
+                        text: "Add feed";
+                        enabled: !AutoDownloaderData.busy;
+                        clicked => { AutoDownloaderData.action("add-feed", ""); }
+                    }
+
+                    Button {
+                        text: "Streaming settings";
+                        clicked => { AutoDownloaderData.action("streaming-settings", ""); }
+                    }
+
+                    Button {
+                        text: "Library folders";
+                        clicked => { AutoDownloaderData.action("library-settings", ""); }
+                    }
+                }
+
+                for row in AutoDownloaderData.feeds: AutoListCard {
+                    entry: row;
+                    action: "delete-feed";
+                    button: "Remove";
+                }
+            }
+
+            if AutoDownloaderData.editor != 0: VerticalLayout {
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    RowText { text: AutoDownloaderData.editor-title; horizontal-stretch: 1; vertical-alignment: center; }
+
+                    if AutoDownloaderData.editing-existing: Button {
+                        text: "Delete";
+                        enabled: !AutoDownloaderData.busy;
+                        clicked => { AutoDownloaderData.action("delete-editor", ""); }
+                    }
+
+                    Button {
+                        text: "Cancel";
+                        clicked => { AutoDownloaderData.action("close-editor", ""); }
+                    }
+
+                    if AutoDownloaderData.editor == 1: Button {
+                        text: AutoDownloaderData.busy ? "Running…" : "Run simulation";
+                        enabled: !AutoDownloaderData.busy;
+                        clicked => { AutoDownloaderData.action("simulate", ""); }
+                    }
+
+                    Button {
+                        text: "Save";
+                        intent: ButtonIntent.primary-subtle;
+                        enabled: !AutoDownloaderData.busy;
+                        clicked => { AutoDownloaderData.action("save-editor", ""); }
+                    }
+                }
+
+                if AutoDownloaderData.simulation-summary != "": VerticalLayout {
+                    spacing: 6px;
+
+                    RowText { text: AutoDownloaderData.simulation-summary; }
+                    for row in AutoDownloaderData.simulation: AutoListCard { entry: row; }
+                }
+
+                if AutoDownloaderData.editor == 1: HorizontalLayout {
+                    spacing: 14px;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 12px;
+
+                        FormSet { paired: true; legend: "TITLE"; fields: AutoDownloaderData.identity; }
+                        FormSet { paired: true; legend: "EPISODES"; fields: AutoDownloaderData.episodes; }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 12px;
+
+                        FormSet { paired: true; legend: "RELEASE FILTERS"; fields: AutoDownloaderData.filters; }
+                        FormSet { paired: true; legend: "INPUTS AND SCORING"; fields: AutoDownloaderData.sources; }
+
+                        if AutoDownloaderData.providers != "": SmallText {
+                            text: AutoDownloaderData.providers;
+                            wrap: word-wrap;
+                            overflow: clip;
+                        }
+                    }
+                }
+
+                if AutoDownloaderData.editor == 2: VerticalLayout {
+                    spacing: 12px;
+
+                    FormSet { paired: true; legend: "SCORING PROFILE"; fields: AutoDownloaderData.scoring; }
+                    FormSet { paired: true; legend: "CONDITIONS"; fields: AutoDownloaderData.conditions; }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        Button {
+                            text: "Add condition";
+                            clicked => { AutoDownloaderData.action("add-condition", ""); }
+                        }
+
+                        if AutoDownloaderData.condition-count > 0: Button {
+                            text: "Remove last condition";
+                            clicked => { AutoDownloaderData.action("remove-condition", "" + (AutoDownloaderData.condition-count - 1)); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -136,8 +136,9 @@ export component Rail inherits Rectangle {
     out property <bool> expanded: !root.horizontal && ShellLayout.expand-navigation && pointer.has-hover;
     callback navigate(int);
 
+    property <int> bottom-count: root.bottom-items.length - (root.bottom-items.length > 0 && root.bottom-items[root.bottom-items.length - 1].hidden ? 1 : 0);
     property <length> margin: root.horizontal ? 16px : 12px;
-    property <length> item-step: root.horizontal ? clamp((root.width - 126px) / max(1, root.top-items.length + root.bottom-items.length), 28px, 52px) : clamp((root.height - 112px) / max(1, root.top-items.length + root.bottom-items.length), 27px, 44px);
+    property <length> item-step: root.horizontal ? clamp((root.width - 126px) / max(1, root.top-items.length + root.bottom-count), 28px, 52px) : clamp((root.height - 112px) / max(1, root.top-items.length + root.bottom-count), 27px, 44px);
     property <length> item-width: root.expanded ? root.width - 24px : root.horizontal ? min(Tokens.rail-item-width, root.item-step - 4px) : Tokens.rail-item-width;
     property <length> item-height: root.horizontal ? Tokens.rail-item-height : min(Tokens.rail-item-height, root.item-step - 3px);
     property <length> start: root.margin + Tokens.rail-logo-size + 10px;
@@ -169,8 +170,9 @@ export component Rail inherits Rectangle {
     }
 
     for item[index] in root.bottom-items: RailItem {
-        x: root.horizontal ? root.end - (root.bottom-items.length - index) * root.item-step : (parent.width - self.width) / 2;
-        y: root.horizontal ? (parent.height - self.height) / 2 : root.end - (root.bottom-items.length - index) * root.item-step;
+        visible: !item.hidden;
+        x: root.horizontal ? root.end - (root.bottom-count - index) * root.item-step : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : root.end - (root.bottom-count - index) * root.item-step;
         width: root.item-width;
         height: root.item-height;
         edge: root.edge;

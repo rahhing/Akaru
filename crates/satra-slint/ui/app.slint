@@ -53,6 +53,10 @@ import { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SeerrShe
 
 export { SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason }
 
+import { AutoDownloaderData, AutoDownloaderPage, AutoField, AutoListRow, AutoRuleRow } from "autodl.slint";
+
+export { AutoDownloaderData, AutoField, AutoListRow, AutoRuleRow }
+
 export component AppWindow inherits Window {
     out property <[NavItem]> rail-top: [
         { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
@@ -70,6 +74,7 @@ export component AppWindow inherits Window {
         { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg") },
         { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
+        { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
     ];
     out property <[string]> menu: ["Home", "Libraries", "Live TV", "Music", "Schedule", "My lists", "Discover"];
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
@@ -611,7 +616,12 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
+        if root.page == PageKind.auto-downloader: AutoDownloaderPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
             x: 0;
             y: 0;
             width: parent.width;
@@ -725,6 +735,8 @@ export component AppWindow inherits Window {
             x: root.width - self.width - 16px - (root.chrome ? ShellLayout.right : 0px);
             y: 16px + (root.chrome ? ShellLayout.top : 0px);
             text: Toast.text;
+            has-link: Toast.has-link;
+            open-link => { Toast.open-link(); }
         }
 
         if Tip.open: Rectangle {
