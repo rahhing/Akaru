@@ -1,0 +1,727 @@
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Hues, Tokens } from "generated/tokens.slint";
+import { Checkbox, Icon } from "components/basics.slint";
+import { Button, ButtonIntent, IconButton, SoftBadge } from "components/buttons.slint";
+import { TextField } from "components/field.slint";
+
+export struct DownloadQueueRow {
+    key: string,
+    title: string,
+    subtitle: string,
+    status: string,
+    progress: float,
+    progress-text: string,
+    speed: string,
+    running: bool,
+    paused: bool,
+    failed: bool,
+    waiting: bool,
+    tone: color,
+}
+
+export struct SavedDownloadCard {
+    key: string,
+    title: string,
+    detail: string,
+    size: string,
+    cover: image,
+}
+
+export struct SyncRuleRow {
+    id: int,
+    title: string,
+    summary: string,
+    enabled: bool,
+}
+
+export struct SyncRuleDraft {
+    id: int,
+    title: string,
+    episode-count: string,
+    filter-index: int,
+    include-specials: bool,
+    enabled: bool,
+}
+
+export global DownloadsData {
+    in-out property <int> tab;
+    in-out property <bool> offline-mode;
+    in-out property <bool> syncing;
+    in-out property <bool> settings-open;
+    in-out property <string> summary;
+    in-out property <string> notice;
+    in-out property <[DownloadQueueRow]> queue;
+    in-out property <[SavedDownloadCard]> saved;
+    in-out property <[SyncRuleRow]> rules;
+    in-out property <bool> editing-rule;
+    in-out property <SyncRuleDraft> rule-draft;
+    in-out property <string> download-path;
+    in-out property <string> global-concurrency;
+    in-out property <string> host-concurrency;
+    callback tab-selected(int);
+    callback toggle-offline();
+    callback sync-now();
+    callback toggle-settings();
+    callback save-settings(string, string, string);
+    callback pause-job(string);
+    callback resume-job(string);
+    callback cancel-job(string);
+    callback open-saved(string);
+    callback remove-saved(string);
+    callback edit-rule(int);
+    callback save-rule(SyncRuleDraft);
+    callback delete-rule(int);
+    callback close-rule-editor();
+}
+
+component OfflineSwitch inherits Rectangle {
+    in property <bool> active;
+    callback toggled();
+
+    height: Tokens.button-lg;
+    width: layout.preferred-width;
+    border-radius: self.height / 2;
+    background: root.active ? Hues.amber-800.with-alpha(0.35) : Theme.paper;
+    border-width: 1px;
+    border-color: root.active ? Hues.amber-400.with-alpha(0.6) : Theme.border;
+
+    layout := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 12px;
+        spacing: 10px;
+
+        Text {
+            text: root.active ? "Offline mode: On" : "Offline mode";
+            color: root.active ? Hues.amber-300 : Theme.foreground;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-medium;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: 34px;
+                height: 20px;
+                border-radius: 10px;
+                background: root.active ? Hues.amber-500 : Theme.gray-700;
+
+                animate background { duration: Tokens.fade-fast; }
+
+                Rectangle {
+                    x: root.active ? parent.width - self.width - 3px : 3px;
+                    y: (parent.height - self.height) / 2;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: Theme.ink;
+
+                    animate x { duration: Tokens.fade-fast; }
+                }
+            }
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+component RuleEditor inherits Rectangle {
+    in-out property <SyncRuleDraft> draft <=> DownloadsData.rule-draft;
+
+    border-radius: 16px;
+    background: Theme.popup;
+    border-color: Theme.gray-700;
+    border-width: 1px;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        HorizontalLayout {
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+
+                Text {
+                    text: "Edit sync rule";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                }
+
+                Text {
+                    text: root.draft.title;
+                    color: Theme.ink;
+                    font-size: Tokens.text-xl;
+                    font-weight: Tokens.weight-semibold;
+                    overflow: elide;
+                }
+            }
+
+            Button {
+                text: "Close";
+                clicked => { DownloadsData.close-rule-editor(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            TextField {
+                horizontal-stretch: 1;
+                label: "Keep episodes (0 = all)";
+                text <=> root.draft.episode-count;
+            }
+
+            VerticalLayout {
+                width: 180px;
+                spacing: 6px;
+
+                Text {
+                    text: "Mode";
+                    color: Theme.foreground;
+                    font-size: Tokens.text-sm;
+                }
+
+                ComboBox {
+                    model: ["Unwatched", "All episodes"];
+                    current-index: root.draft.filter-index;
+                    selected => { root.draft.filter-index = self.current-index; }
+                }
+            }
+        }
+
+        Checkbox {
+            text: "Include specials";
+            checked <=> root.draft.include-specials;
+        }
+
+        Checkbox {
+            text: "Rule enabled";
+            checked <=> root.draft.enabled;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Button {
+                text: "Delete";
+                intent: ButtonIntent.gray-outline;
+                clicked => { DownloadsData.delete-rule(root.draft.id); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Button {
+                text: "Save rule";
+                intent: ButtonIntent.white;
+                clicked => { DownloadsData.save-rule(root.draft); }
+            }
+        }
+    }
+}
+
+component EmptyCard inherits Rectangle {
+    in property <string> heading;
+    in property <string> body;
+
+    height: 196px;
+    border-radius: Tokens.radius-lg;
+    background: Theme.paper;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 10px;
+        padding: 24px;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Icon {
+                source: @image-url("assets/icons/downloads.svg");
+                size: 40px;
+                tint: Theme.muted;
+            }
+        }
+
+        Text {
+            text: root.heading;
+            color: Theme.ink;
+            font-size: Tokens.text-xl;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: root.body;
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component DownloadsPage inherits Rectangle {
+    background: Theme.background;
+
+    ScrollView {
+        x: Tokens.rail-width;
+        width: parent.width - self.x;
+        y: Tokens.top-bar-height;
+        height: parent.height - self.y;
+        content-width: self.width;
+
+        VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            padding-left: 46px;
+            padding-right: 46px;
+            padding-top: 40px;
+            padding-bottom: 48px;
+            spacing: 20px;
+
+            HorizontalLayout {
+                spacing: 12px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    spacing: 8px;
+
+                    Text {
+                        text: "Downloads";
+                        color: Theme.ink;
+                        font-size: 40px;
+                        font-weight: Tokens.weight-bold;
+                    }
+
+                    Text {
+                        text: DownloadsData.summary;
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-sm;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+
+                        OfflineSwitch {
+                            active: DownloadsData.offline-mode;
+                            toggled => { DownloadsData.toggle-offline(); }
+                        }
+
+                        Button {
+                            text: DownloadsData.syncing ? "Syncing…" : "Sync now";
+                            icon: @image-url("assets/icons/refresh.svg");
+                            has-icon: true;
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.white;
+                            enabled: !DownloadsData.syncing;
+                            clicked => { DownloadsData.sync-now(); }
+                        }
+
+                        IconButton {
+                            icon: @image-url("assets/icons/settings.svg");
+                            tip: "Download settings";
+                            intent: DownloadsData.settings-open ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
+                            clicked => { DownloadsData.toggle-settings(); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+
+            if DownloadsData.settings-open: Rectangle {
+                border-radius: Tokens.radius-lg;
+                background: Theme.paper;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
+
+                    Text {
+                        text: "Download settings";
+                        color: Theme.ink;
+                        font-size: Tokens.text-lg;
+                        font-weight: Tokens.weight-semibold;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        TextField {
+                            horizontal-stretch: 1;
+                            label: "Download folder";
+                            text <=> DownloadsData.download-path;
+                        }
+
+                        TextField {
+                            width: 150px;
+                            label: "Max parallel";
+                            text <=> DownloadsData.global-concurrency;
+                        }
+
+                        TextField {
+                            width: 150px;
+                            label: "Per host (Plex: 1)";
+                            text <=> DownloadsData.host-concurrency;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Button {
+                            text: "Save settings";
+                            intent: ButtonIntent.white;
+                            clicked => {
+                                DownloadsData.save-settings(
+                                    DownloadsData.download-path,
+                                    DownloadsData.global-concurrency,
+                                    DownloadsData.host-concurrency,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                for label[index] in ["Queue", "Saved", "Rules"]: Button {
+                    text: label;
+                    size: Tokens.button-lg;
+                    intent: DownloadsData.tab == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
+                    clicked => { DownloadsData.tab-selected(index); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            if DownloadsData.notice != "": Text {
+                text: DownloadsData.notice;
+                color: Theme.brand-text;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
+            }
+
+            if DownloadsData.tab == 0: VerticalLayout {
+                spacing: 8px;
+
+                if DownloadsData.queue.length == 0: EmptyCard {
+                    heading: "Your queue is clear";
+                    body: "Download movies, episodes, seasons or chapters from any title page to watch or read offline.";
+                }
+
+                for row in DownloadsData.queue: Rectangle {
+                    height: 76px;
+                    border-radius: Tokens.radius-lg;
+                    background: row.running ? Hues.green-900.with-alpha(0.2) : row.failed ? Hues.red-900.with-alpha(0.18) : Theme.paper;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 12px;
+                        padding-bottom: 10px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            spacing: 14px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: center;
+
+                                Text {
+                                    text: row.title;
+                                    color: Theme.ink;
+                                    font-size: Tokens.text-base;
+                                    font-weight: Tokens.weight-semibold;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    text: row.subtitle;
+                                    color: Theme.muted;
+                                    font-size: Tokens.text-xs;
+                                    overflow: elide;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+
+                                SoftBadge {
+                                    text: row.status;
+                                    tone: row.tone;
+                                    edge: row.tone;
+                                }
+                            }
+
+                            VerticalLayout {
+                                width: 150px;
+                                alignment: center;
+                                spacing: 2px;
+
+                                Text {
+                                    text: row.progress-text;
+                                    color: Theme.foreground;
+                                    font-size: Tokens.text-xs;
+                                    horizontal-alignment: right;
+                                    overflow: elide;
+                                }
+
+                                if row.speed != "": Text {
+                                    text: row.speed;
+                                    color: Theme.muted-highlight;
+                                    font-size: Tokens.text-xs;
+                                    horizontal-alignment: right;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: center;
+
+                                if row.running || row.waiting: IconButton {
+                                    size: Tokens.button-sm;
+                                    icon: @image-url("assets/icons/pause.svg");
+                                    tip: "Pause";
+                                    clicked => { DownloadsData.pause-job(row.key); }
+                                }
+
+                                if row.paused || row.failed: IconButton {
+                                    size: Tokens.button-sm;
+                                    icon: @image-url("assets/icons/play.svg");
+                                    tip: row.failed ? "Retry" : "Resume";
+                                    clicked => { DownloadsData.resume-job(row.key); }
+                                }
+
+                                IconButton {
+                                    size: Tokens.button-sm;
+                                    icon: @image-url("assets/icons/trash.svg");
+                                    tip: "Cancel";
+                                    clicked => { DownloadsData.cancel-job(row.key); }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 4px;
+                            border-radius: 2px;
+                            background: Theme.subtle;
+
+                            Rectangle {
+                                x: 0;
+                                width: parent.width * row.progress;
+                                height: parent.height;
+                                border-radius: 2px;
+                                background: row.failed ? Hues.red-400 : row.waiting ? Hues.amber-400 : Theme.brand-text;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if DownloadsData.tab == 1: VerticalLayout {
+                spacing: 12px;
+
+                if DownloadsData.saved.length == 0: EmptyCard {
+                    heading: "Nothing saved offline yet";
+                    body: "Completed downloads appear here for offline playback and reading across all your devices.";
+                }
+
+                for card in DownloadsData.saved: Rectangle {
+                    height: 92px;
+                    border-radius: Tokens.radius-lg;
+                    background: Theme.paper;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 14px;
+
+                        Rectangle {
+                            width: 48px;
+                            height: 68px;
+                            border-radius: Tokens.radius;
+                            clip: true;
+                            background: Theme.gray-900;
+
+                            if card.cover.width > 0: Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: card.cover;
+                                image-fit: cover;
+                            }
+
+                            if card.cover.width == 0: Icon {
+                                source: @image-url("assets/icons/downloads.svg");
+                                size: 22px;
+                                tint: Theme.muted;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 4px;
+
+                            Text {
+                                text: card.title;
+                                color: Theme.ink;
+                                font-size: Tokens.text-base;
+                                font-weight: Tokens.weight-semibold;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: card.detail;
+                                color: Theme.muted;
+                                font-size: Tokens.text-sm;
+                                overflow: elide;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Text {
+                                text: card.size;
+                                color: Theme.muted-highlight;
+                                font-size: Tokens.text-sm;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+
+                            Button {
+                                text: "Open";
+                                size: Tokens.button-sm;
+                                intent: ButtonIntent.gray-subtle;
+                                clicked => { DownloadsData.open-saved(card.key); }
+                            }
+
+                            IconButton {
+                                size: Tokens.button-sm;
+                                icon: @image-url("assets/icons/trash.svg");
+                                tip: "Remove offline copy";
+                                clicked => { DownloadsData.remove-saved(card.key); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if DownloadsData.tab == 2: VerticalLayout {
+                spacing: 8px;
+
+                if DownloadsData.rules.length == 0: EmptyCard {
+                    heading: "No sync rules";
+                    body: "Create a rule on any show to keep upcoming unwatched episodes saved automatically.";
+                }
+
+                for rule in DownloadsData.rules: Rectangle {
+                    height: 68px;
+                    border-radius: Tokens.radius-lg;
+                    background: Theme.paper;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 14px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 4px;
+
+                            Text {
+                                text: rule.title;
+                                color: Theme.ink;
+                                font-size: Tokens.text-base;
+                                font-weight: Tokens.weight-semibold;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: rule.summary;
+                                color: Theme.muted;
+                                font-size: Tokens.text-sm;
+                                overflow: elide;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            SoftBadge {
+                                text: rule.enabled ? "Active" : "Paused";
+                                tone: rule.enabled ? Hues.green-300 : Theme.gray-400;
+                                edge: rule.enabled ? Hues.green-500 : Theme.gray-500;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+
+                            Button {
+                                text: "Edit";
+                                size: Tokens.button-sm;
+                                intent: ButtonIntent.gray-subtle;
+                                clicked => { DownloadsData.edit-rule(rule.id); }
+                            }
+
+                            IconButton {
+                                size: Tokens.button-sm;
+                                icon: @image-url("assets/icons/trash.svg");
+                                tip: "Delete rule";
+                                clicked => { DownloadsData.delete-rule(rule.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if DownloadsData.editing-rule: Rectangle {
+        background: Theme.background.with-alpha(0.76);
+
+        TouchArea {
+            clicked => { DownloadsData.close-rule-editor(); }
+        }
+
+        RuleEditor {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(560px, parent.width - 48px);
+        }
+    }
+}

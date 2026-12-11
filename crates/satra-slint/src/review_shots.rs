@@ -1,15 +1,17 @@
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use slint::{
-    ComponentHandle, Image, Model, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, VecModel,
+    Color, ComponentHandle, Image, Model, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer,
+    VecModel,
 };
 
 use super::{Pump, save, setup};
 use crate::{
-    AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, Episode, EpisodeSourceRow,
-    HomeData, HomeRail, HoverCard, MenuRow, OnboardingData, Options, PageKind, Poster, ProfileCard,
-    ProfilesData, ScheduleData, SignInData, SignInStep, TitleData, TitleHeader, TrackerCard,
-    TrackerMark, VideoData, VideoMenuKind,
+    AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData,
+    Episode, EpisodeSourceRow, HomeData, HomeRail, HoverCard, MenuRow, OnboardingData, Options,
+    PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SignInData,
+    SignInStep, SyncRuleRow, TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData,
+    VideoMenuKind, navigation::Page,
 };
 
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
@@ -385,6 +387,7 @@ fn review_screens() {
 
     review_player(&shots);
     review_schedule(&shots);
+    review_downloads(&shots);
 }
 
 fn review_player(shots: &Shots) {
@@ -561,9 +564,7 @@ fn review_schedule(shots: &Shots) {
 
     shots.ui.set_page(PageKind::Schedule);
     shots.ui.set_rail_current(crate::navigation::RAIL_SCHEDULE);
-    shots
-        .ui
-        .set_menu_current(crate::navigation::Page::Schedule.menu_index());
+    shots.ui.set_menu_current(Page::Schedule.menu_index());
     data.set_month_label("December 2026".into());
     data.set_status_line("20 releases this month · 11 dub".into());
     data.set_anilist_signed_in(true);
@@ -581,4 +582,75 @@ fn review_schedule(shots: &Shots) {
     data.set_day_modal_open(false);
     data.set_scroll(-930.0);
     shots.take("28-schedule-upcoming.png");
+}
+
+fn review_downloads(shots: &Shots) {
+    shots
+        .ui
+        .set_menu_current(Page::Downloads(Default::default()).menu_index());
+    shots.ui.set_page(PageKind::Downloads);
+
+    let downloads = shots.ui.global::<DownloadsData>();
+
+    downloads.set_tab(0);
+    downloads.set_offline_mode(false);
+    downloads.set_summary("3 queued · 2 saved · 4.8 GB used".into());
+    downloads.set_queue(ModelRc::new(VecModel::from(vec![
+        DownloadQueueRow {
+            key: "plex:living-room:204".into(),
+            title: "Planet Earth — Episode 4: Caves".into(),
+            subtitle: "Living Room (Plex) · 1080p".into(),
+            status: "Downloading".into(),
+            progress: 0.64,
+            progress_text: "64% · 1.4 GB / 2.2 GB".into(),
+            speed: "18.4 MB/s".into(),
+            running: true,
+            paused: false,
+            failed: false,
+            waiting: false,
+            tone: Color::from_argb_u8(255, 117, 188, 160),
+        },
+        DownloadQueueRow {
+            key: "plex:living-room:205".into(),
+            title: "Planet Earth — Episode 5: Deserts".into(),
+            subtitle: "Living Room (Plex) · 1080p".into(),
+            status: "Waiting for Living Room (Plex)".into(),
+            progress: 0.0,
+            progress_text: "0% · 0 B".into(),
+            speed: "".into(),
+            running: false,
+            paused: false,
+            failed: false,
+            waiting: true,
+            tone: Color::from_argb_u8(255, 221, 170, 109),
+        },
+        DownloadQueueRow {
+            key: "manga:seanime:ch12".into(),
+            title: "Frieren — Chapter 12".into(),
+            subtitle: "Mangafire · Original".into(),
+            status: "Paused".into(),
+            progress: 0.5,
+            progress_text: "50% · 12/24 files".into(),
+            speed: "".into(),
+            running: false,
+            paused: true,
+            failed: false,
+            waiting: false,
+            tone: Color::from_argb_u8(255, 151, 165, 188),
+        },
+    ])));
+    downloads.set_saved(ModelRc::new(VecModel::from(vec![SavedDownloadCard {
+        key: "Planet Earth".into(),
+        title: "Planet Earth".into(),
+        detail: "2 items offline".into(),
+        size: "4.8 GB".into(),
+        cover: still(120),
+    }])));
+    downloads.set_rules(ModelRc::new(VecModel::from(vec![SyncRuleRow {
+        id: 1,
+        title: "Planet Earth".into(),
+        summary: "Keep 3 unwatched episodes".into(),
+        enabled: true,
+    }])));
+    shots.take("29-downloads.png");
 }

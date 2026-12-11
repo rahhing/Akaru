@@ -68,6 +68,8 @@ export global TitleData {
     in-out property <[EpisodeSourceRow]> source-rows;
     in-out property <int> source-index;
     callback play-from(int);
+    callback download-episode(int);
+    callback download-season();
     callback choose-copy(int, bool);
     callback close-sources();
     callback select-season(int);

@@ -39,6 +39,7 @@ component EpisodeItem inherits Rectangle {
     in property <length> thumbnail-height: 128px;
     callback play(int);
     callback play-from(int);
+    callback download(int);
 
     height: root.thumbnail-height + 24px;
     border-radius: Tokens.radius;
@@ -51,7 +52,7 @@ component EpisodeItem inherits Rectangle {
         padding-top: 12px;
         padding-bottom: 12px;
         padding-left: 8px;
-        padding-right: 48px;
+        padding-right: 84px;
         spacing: 16px;
 
         thumb := Rectangle {
@@ -98,6 +99,18 @@ component EpisodeItem inherits Rectangle {
                     background: Theme.brand-text;
                 }
             }
+
+            if root.item.download-progress > 0 && !root.item.downloaded: Rectangle {
+                y: parent.height - self.height - (root.item.progress > 0 ? Tokens.progress-strip : 0px);
+                height: Tokens.progress-strip;
+                background: Theme.subtle;
+
+                Rectangle {
+                    x: 0;
+                    width: parent.width * root.item.download-progress;
+                    background: Hues.blue-400;
+                }
+            }
         }
 
         VerticalLayout {
@@ -139,6 +152,16 @@ component EpisodeItem inherits Rectangle {
                     text: source;
                 }
 
+                if root.item.downloaded: SoftBadge {
+                    text: "Saved";
+                    tone: Hues.green-300;
+                    edge: Hues.green-500;
+                }
+
+                if !root.item.downloaded && root.item.download-status != "": SoftBadge {
+                    text: root.item.download-status;
+                }
+
                 if root.item.length != "": Text {
                     text: root.item.length;
                     color: Theme.muted;
@@ -164,14 +187,27 @@ component EpisodeItem inherits Rectangle {
         }
     }
 
-    if root.item.sources.length > 0: IconButton {
+    HorizontalLayout {
         x: parent.width - self.width - 8px;
         y: (parent.height - self.height) / 2;
-        size: Tokens.button-sm;
-        icon: @image-url("assets/icons/ellipsis.svg");
-        tip: "Play from…";
-        clicked => {
-            root.play-from(root.item.key);
+        spacing: 4px;
+
+        if root.item.playable: IconButton {
+            size: Tokens.button-sm;
+            icon: root.item.downloaded ? @image-url("assets/icons/check.svg") : @image-url("assets/icons/downloads.svg");
+            tip: root.item.downloaded ? "Saved on this device" : "Download episode";
+            clicked => {
+                root.download(root.item.key);
+            }
+        }
+
+        if root.item.sources.length > 0: IconButton {
+            size: Tokens.button-sm;
+            icon: @image-url("assets/icons/ellipsis.svg");
+            tip: "Play from…";
+            clicked => {
+                root.play-from(root.item.key);
+            }
         }
     }
 }
@@ -284,6 +320,8 @@ export component TitlePage inherits Rectangle {
     callback scrolled(int, length);
     callback trailer();
     callback play-from(int);
+    callback download-episode(int);
+    callback download-season();
     callback choose-copy(int, bool);
     callback close-sources();
 
@@ -640,9 +678,24 @@ export component TitlePage inherits Rectangle {
                 }
             }
 
-            if root.episodes.length > 0: SectionHeader {
-                text: "Episodes";
-                count: root.episodes.length;
+            if root.episodes.length > 0: HorizontalLayout {
+                alignment: space-between;
+
+                SectionHeader {
+                    text: "Episodes";
+                    count: root.episodes.length;
+                }
+
+                Button {
+                    text: "Download season";
+                    icon: @image-url("assets/icons/downloads.svg");
+                    has-icon: true;
+                    size: Tokens.button-sm;
+                    intent: ButtonIntent.gray-subtle;
+                    clicked => {
+                        root.download-season();
+                    }
+                }
             }
 
             grid := Rectangle {
@@ -661,6 +714,9 @@ export component TitlePage inherits Rectangle {
                     }
                     play-from(key) => {
                         root.play-from(key);
+                    }
+                    download(key) => {
+                        root.download-episode(key);
                     }
                 }
             }

@@ -61,7 +61,7 @@ pub struct Part {
 
 pub struct Remote {
     playback: Arc<PlaybackSession>,
-    _relay: StreamRelay,
+    _relay: Option<StreamRelay>,
     subtitles: Vec<(i32, String)>,
 }
 
@@ -222,13 +222,27 @@ pub(crate) async fn remote(
     episode: Option<String>,
 ) -> Result<Prepared, PlayError> {
     let playback = playback.into();
-    let relay = StreamRelay::start(playback.clone()).await?;
     let planned = &playback.source;
     let initial_part = usize::try_from(planned.initial_part).map_err(|_| PlayError::NoParts)?;
 
     if planned.parts.get(initial_part).is_none() {
         return Err(PlayError::NoParts);
     }
+
+    let needs_relay = planned
+        .parts
+        .iter()
+        .any(|part| !part.url.starts_with("file://"))
+        || planned.subtitles.iter().any(|sub| {
+            sub.url
+                .as_deref()
+                .is_some_and(|url| !url.starts_with("file://"))
+        });
+    let relay = if needs_relay {
+        Some(StreamRelay::start(playback.clone()).await?)
+    } else {
+        None
+    };
 
     let mut subtitles = Vec::new();
     let mut external = Vec::new();
@@ -237,7 +251,13 @@ pub(crate) async fn remote(
         let Some(url) = &subtitle.url else {
             continue;
         };
-        let uri = relay.resource(url)?;
+        let uri = if url.starts_with("file://") {
+            url.clone()
+        } else if let Some(relay) = &relay {
+            relay.resource(url)?
+        } else {
+            continue;
+        };
 
         subtitles.push((subtitle.index, uri.clone()));
         external.push(ExternalSubtitle {
@@ -271,8 +291,15 @@ pub(crate) async fn remote(
                 (start < end).then(|| Marker::new(kind, start, end))
             })
             .collect();
+        let part_uri = if part.url.starts_with("file://") {
+            part.url.clone()
+        } else if let Some(relay) = &relay {
+            relay.resource(&part.url)?
+        } else {
+            return Err(PlayError::NoParts);
+        };
 
-        let mut source = MediaSource::new(relay.resource(&part.url)?)
+        let mut source = MediaSource::new(part_uri)
             .with_title(planned.title.clone())
             .with_markers(markers);
 

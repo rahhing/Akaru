@@ -1,0 +1,614 @@
+use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, rc::Rc};
+
+use satra_app::{
+    DownloadFilter, DownloadJob, DownloadState, DownloadsTab, SyncRuleRecord, TitleKey, WaitReason,
+    format_download_state,
+};
+use satra_focus::{Flow, Focus, Row};
+use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
+
+use crate::{
+    AppWindow, DownloadQueueRow, DownloadsData, Ids, SavedDownloadCard, SyncRuleDraft, SyncRuleRow,
+    focus::{self, Exit, PageFocus},
+    navigation::Page,
+    pages::{Context, Controller},
+};
+
+pub struct DownloadsController {
+    ctx: Rc<Context>,
+    focus: RefCell<PageFocus>,
+    rules: RefCell<Vec<SyncRuleRecord>>,
+    saved_keys: RefCell<BTreeMap<String, TitleKey>>,
+    listener: RefCell<Option<tokio::task::AbortHandle>>,
+}
+
+impl DownloadsController {
+    pub fn open(ctx: &Rc<Context>, ui: &AppWindow, tab: DownloadsTab) -> Rc<Self> {
+        let ids = ui.global::<Ids>();
+        let controller = Rc::new(Self {
+            ctx: ctx.clone(),
+            focus: RefCell::new(PageFocus::with_chrome(
+                ui,
+                focus::section(ids.get_downloads()),
+                Exit::ToRail,
+            )),
+            rules: RefCell::new(Vec::new()),
+            saved_keys: RefCell::new(BTreeMap::new()),
+            listener: RefCell::new(None),
+        });
+        let data = ui.global::<DownloadsData>();
+
+        data.set_tab(match tab {
+            DownloadsTab::Queue => 0,
+            DownloadsTab::Saved => 1,
+            DownloadsTab::Rules => 2,
+        });
+        data.set_offline_mode(ctx.app.is_offline_mode());
+        data.set_syncing(false);
+        data.set_settings_open(false);
+        data.set_editing_rule(false);
+        data.set_notice(SharedString::new());
+
+        let settings = ctx.app.download_settings();
+        let path_text = settings
+            .custom_root
+            .unwrap_or_else(|| ctx.app.downloads_engine().root())
+            .display()
+            .to_string();
+
+        data.set_download_path(path_text.into());
+        data.set_global_concurrency(settings.global_concurrency.to_string().into());
+        data.set_host_concurrency(settings.host_concurrency.to_string().into());
+
+        controller.connect(ui);
+        controller.refresh();
+        controller.subscribe_events();
+        controller.rebuild();
+
+        controller
+    }
+
+    fn connect(self: &Rc<Self>, ui: &AppWindow) {
+        let data = ui.global::<DownloadsData>();
+        let weak = Rc::downgrade(self);
+
+        data.on_tab_selected(move |tab| {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                ui.global::<DownloadsData>().set_tab(tab);
+                controller.refresh();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_toggle_offline(move || {
+            if let Some(controller) = weak.upgrade() {
+                let next = !controller.ctx.app.is_offline_mode();
+
+                match controller.ctx.app.set_offline_mode(next) {
+                    Ok(()) => {
+                        controller.ctx.offline.set(next);
+
+                        if let Some(ui) = controller.ctx.ui.upgrade() {
+                            ui.global::<DownloadsData>().set_offline_mode(next);
+                        }
+
+                        controller.refresh();
+                        controller.ctx.toast(if next {
+                            "Offline mode enabled"
+                        } else {
+                            "Offline mode disabled"
+                        });
+                    }
+                    Err(error) => controller.notice(&error.to_string()),
+                }
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_sync_now(move || {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                ui.global::<DownloadsData>().set_syncing(true);
+
+                let app = controller.ctx.app.clone();
+                let weak_inner = Rc::downgrade(&controller);
+
+                controller
+                    .ctx
+                    .spawn(async move { app.sync_now().await }, move |result| {
+                        let Some(controller) = weak_inner.upgrade() else {
+                            return;
+                        };
+
+                        if let Some(ui) = controller.ctx.ui.upgrade() {
+                            ui.global::<DownloadsData>().set_syncing(false);
+                        }
+
+                        match result {
+                            Ok(report) => {
+                                controller.refresh();
+                                controller.ctx.toast(&format!(
+                                    "Synced {} progress updates · {} rules evaluated",
+                                    report.replayed_ops, report.rules.evaluated
+                                ));
+                            }
+                            Err(error) => controller.notice(&error.to_string()),
+                        }
+                    });
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_toggle_settings(move || {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                let data = ui.global::<DownloadsData>();
+
+                data.set_settings_open(!data.get_settings_open());
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_save_settings(move |path, global, host| {
+            if let Some(controller) = weak.upgrade() {
+                let mut settings = controller.ctx.app.download_settings();
+                let trimmed = path.trim();
+
+                settings.custom_root = (!trimmed.is_empty()).then(|| PathBuf::from(trimmed));
+                if let Ok(val) = global.trim().parse::<usize>()
+                    && val > 0
+                {
+                    settings.global_concurrency = val;
+                }
+                if let Ok(val) = host.trim().parse::<usize>()
+                    && val > 0
+                {
+                    settings.host_concurrency = val;
+                }
+
+                match controller.ctx.app.set_download_settings(settings) {
+                    Ok(()) => {
+                        controller.notice("");
+                        controller.ctx.toast("Download settings saved");
+                    }
+                    Err(error) => controller.notice(&error.to_string()),
+                }
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_pause_job(move |key| {
+            if let Some(controller) = weak.upgrade() {
+                if let Err(error) = controller.ctx.app.pause_download(key.as_str()) {
+                    controller.notice(&error.to_string());
+                }
+
+                controller.refresh();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_resume_job(move |key| {
+            if let Some(controller) = weak.upgrade() {
+                if let Err(error) = controller.ctx.app.resume_download(key.as_str()) {
+                    controller.notice(&error.to_string());
+                }
+
+                controller.refresh();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_cancel_job(move |key| {
+            if let Some(controller) = weak.upgrade() {
+                if let Err(error) = controller.ctx.app.cancel_download(key.as_str()) {
+                    controller.notice(&error.to_string());
+                }
+
+                controller.refresh();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_open_saved(move |key| {
+            if let Some(controller) = weak.upgrade()
+                && let Some(title) = controller.saved_keys.borrow().get(key.as_str()).cloned()
+            {
+                controller.ctx.open(Page::title(title));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_remove_saved(move |key| {
+            if let Some(controller) = weak.upgrade() {
+                let jobs = controller.ctx.app.downloads().unwrap_or_default();
+
+                for job in jobs {
+                    let group_key = saved_group_key(&job);
+
+                    if group_key == key.as_str() {
+                        let _ = controller.ctx.app.remove_download(&job.global_key);
+                    }
+                }
+
+                controller.refresh();
+                controller.ctx.toast("Removed offline copy");
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_edit_rule(move |id| {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                let rules = controller.rules.borrow();
+
+                if let Some(rule) = rules
+                    .iter()
+                    .find(|r| r.id == u64::try_from(id).unwrap_or(0))
+                {
+                    let data = ui.global::<DownloadsData>();
+
+                    data.set_rule_draft(SyncRuleDraft {
+                        id: i32::try_from(rule.id).unwrap_or(0),
+                        title: rule.title_name.as_str().into(),
+                        episode_count: rule.episode_count.to_string().into(),
+                        filter_index: if rule.download_filter == DownloadFilter::All {
+                            1
+                        } else {
+                            0
+                        },
+                        include_specials: rule.include_specials,
+                        enabled: rule.enabled,
+                    });
+                    data.set_editing_rule(true);
+                }
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_close_rule_editor(move || {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                ui.global::<DownloadsData>().set_editing_rule(false);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_save_rule(move |draft| {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                let id = u64::try_from(draft.id).unwrap_or(0);
+                let existing = controller
+                    .rules
+                    .borrow()
+                    .iter()
+                    .find(|r| r.id == id)
+                    .cloned();
+
+                if let Some(mut rule) = existing {
+                    rule.episode_count = draft.episode_count.trim().parse::<u32>().unwrap_or(0);
+                    rule.download_filter = if draft.filter_index == 1 {
+                        DownloadFilter::All
+                    } else {
+                        DownloadFilter::Unwatched
+                    };
+                    rule.include_specials = draft.include_specials;
+                    rule.enabled = draft.enabled;
+
+                    if let Err(error) = controller.ctx.app.upsert_sync_rule(rule) {
+                        controller.notice(&error.to_string());
+                        return;
+                    }
+
+                    ui.global::<DownloadsData>().set_editing_rule(false);
+                    controller.refresh();
+                    controller.ctx.toast("Sync rule updated");
+                }
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_delete_rule(move |id| {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                let rule_id = u64::try_from(id).unwrap_or(0);
+
+                if let Err(error) = controller.ctx.app.delete_sync_rule(rule_id) {
+                    controller.notice(&error.to_string());
+                    return;
+                }
+
+                ui.global::<DownloadsData>().set_editing_rule(false);
+                controller.refresh();
+                controller.ctx.toast("Sync rule deleted");
+            }
+        });
+    }
+
+    fn subscribe_events(self: &Rc<Self>) {
+        let mut rx = self.ctx.app.subscribe_downloads();
+        let (tx, mut local_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+
+        let task = self.ctx.runtime.spawn(async move {
+            while rx.recv().await.is_ok() {
+                if tx.send(()).is_err() {
+                    break;
+                }
+            }
+        });
+        let weak = Rc::downgrade(self);
+
+        let _ = slint::spawn_local(async move {
+            while local_rx.recv().await.is_some() {
+                if let Some(controller) = weak.upgrade() {
+                    controller.refresh();
+                } else {
+                    break;
+                }
+            }
+        });
+
+        *self.listener.borrow_mut() = Some(task.abort_handle());
+    }
+
+    fn refresh(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let jobs = self.ctx.app.downloads().unwrap_or_default();
+        let rules = self.ctx.app.sync_rules().unwrap_or_default();
+        let mut queue_rows = Vec::new();
+        let mut saved_groups: BTreeMap<String, Vec<DownloadJob>> = BTreeMap::new();
+        let mut total_saved_bytes = 0_u64;
+
+        for job in jobs {
+            if job.state == DownloadState::Completed {
+                total_saved_bytes = total_saved_bytes.saturating_add(
+                    job.progress
+                        .total_bytes
+                        .unwrap_or(job.progress.downloaded_bytes),
+                );
+                saved_groups
+                    .entry(saved_group_key(&job))
+                    .or_default()
+                    .push(job);
+            } else {
+                queue_rows.push(queue_row(&job));
+            }
+        }
+
+        let mut saved_cards = Vec::new();
+        let mut saved_key_map = BTreeMap::new();
+
+        for (group_key, items) in saved_groups {
+            let first = &items[0];
+            let title = first
+                .metadata
+                .series_title
+                .clone()
+                .unwrap_or_else(|| first.metadata.title.clone());
+            let bytes: u64 = items
+                .iter()
+                .map(|j| {
+                    j.progress
+                        .total_bytes
+                        .unwrap_or(j.progress.downloaded_bytes)
+                })
+                .sum();
+            let detail = if items.len() == 1 {
+                first
+                    .metadata
+                    .quality_label
+                    .clone()
+                    .unwrap_or_else(|| "Offline".to_owned())
+            } else {
+                format!("{} items offline", items.len())
+            };
+
+            if let Some(title_key) = &first.canonical_title {
+                saved_key_map.insert(group_key.clone(), title_key.clone());
+            }
+
+            saved_cards.push(SavedDownloadCard {
+                key: group_key.into(),
+                title: title.into(),
+                detail: detail.into(),
+                size: format_bytes(bytes).into(),
+                cover: Image::default(),
+            });
+        }
+
+        let rule_rows: Vec<_> = rules
+            .iter()
+            .map(|rule| {
+                let count_text = if rule.episode_count == 0 {
+                    "Keep all".to_owned()
+                } else {
+                    format!("Keep {}", rule.episode_count)
+                };
+                let filter_text = match rule.download_filter {
+                    DownloadFilter::Unwatched => "unwatched",
+                    DownloadFilter::All => "episodes",
+                };
+                let specials_text = if rule.include_specials {
+                    "with specials"
+                } else {
+                    "no specials"
+                };
+
+                SyncRuleRow {
+                    id: i32::try_from(rule.id).unwrap_or(0),
+                    title: rule.title_name.as_str().into(),
+                    summary: format!("{count_text} {filter_text} · {specials_text}").into(),
+                    enabled: rule.enabled,
+                }
+            })
+            .collect();
+
+        *self.rules.borrow_mut() = rules;
+        *self.saved_keys.borrow_mut() = saved_key_map;
+
+        let data = ui.global::<DownloadsData>();
+
+        data.set_offline_mode(self.ctx.app.is_offline_mode());
+        data.set_summary(
+            format!(
+                "{} queued · {} saved · {} used",
+                queue_rows.len(),
+                saved_cards.len(),
+                format_bytes(total_saved_bytes)
+            )
+            .into(),
+        );
+        data.set_queue(ModelRc::new(VecModel::from(queue_rows)));
+        data.set_saved(ModelRc::new(VecModel::from(saved_cards)));
+        data.set_rules(ModelRc::new(VecModel::from(rule_rows)));
+    }
+
+    fn notice(&self, text: &str) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<DownloadsData>().set_notice(text.into());
+        }
+    }
+
+    fn rebuild(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let rows = [Row::new(focus::row(0), Flow::Horizontal, Vec::new())];
+        let mut focus = self.focus.borrow_mut();
+
+        if focus.set_rows(rows) {
+            focus.sync(&ui);
+        }
+    }
+}
+
+impl Controller for DownloadsController {
+    fn focus(&self) -> &RefCell<PageFocus> {
+        &self.focus
+    }
+
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
+        false
+    }
+
+    fn leave(&self) {
+        if let Some(handle) = self.listener.borrow_mut().take() {
+            handle.abort();
+        }
+    }
+}
+
+fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
+    let title = match &job.metadata.series_title {
+        Some(series) => format!("{series} — {}", job.metadata.title),
+        None => job.metadata.title.clone(),
+    };
+    let subtitle = format!(
+        "{}{}",
+        job.source.display_name(),
+        job.metadata
+            .quality_label
+            .as_deref()
+            .map_or_else(String::new, |q| format!(" · {q}"))
+    );
+    let progress = job.progress.fraction();
+    let pct = (progress * 100.0).round() as u32;
+    let progress_text = match (job.progress.total_units, job.progress.total_bytes) {
+        (Some(units), _) if units > 1 => {
+            format!("{pct}% · {}/{} files", job.progress.completed_units, units)
+        }
+        (_, Some(total)) if total > 0 => format!(
+            "{pct}% · {} / {}",
+            format_bytes(job.progress.downloaded_bytes),
+            format_bytes(total)
+        ),
+        _ => format!("{pct}% · {}", format_bytes(job.progress.downloaded_bytes)),
+    };
+    let speed = if job.progress.speed_bytes_per_sec > 0 {
+        format!("{}/s", format_bytes(job.progress.speed_bytes_per_sec))
+    } else {
+        String::new()
+    };
+    let running = job.state == DownloadState::Running;
+    let paused = job.state == DownloadState::Paused;
+    let failed = matches!(job.state, DownloadState::Failed { .. });
+    let waiting = matches!(
+        job.state,
+        DownloadState::Queued | DownloadState::Waiting { .. }
+    );
+    let tone = match &job.state {
+        DownloadState::Running => Color::from_argb_u8(255, 117, 188, 160),
+        DownloadState::Waiting {
+            reason: WaitReason::DiskFull { .. },
+        }
+        | DownloadState::Failed { .. } => Color::from_argb_u8(255, 211, 133, 138),
+        DownloadState::Waiting { .. } | DownloadState::Queued => {
+            Color::from_argb_u8(255, 221, 170, 109)
+        }
+        DownloadState::Paused => Color::from_argb_u8(255, 151, 165, 188),
+        DownloadState::Completed => Color::from_argb_u8(255, 117, 188, 160),
+    };
+
+    DownloadQueueRow {
+        key: job.global_key.as_str().into(),
+        title: title.into(),
+        subtitle: subtitle.into(),
+        status: format_download_state(&job.state).into(),
+        progress,
+        progress_text: progress_text.into(),
+        speed: speed.into(),
+        running,
+        paused,
+        failed,
+        waiting,
+        tone,
+    }
+}
+
+fn saved_group_key(job: &DownloadJob) -> String {
+    job.metadata
+        .series_title
+        .clone()
+        .unwrap_or_else(|| job.global_key.clone())
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+
+    let value = bytes as f64;
+
+    if value >= GB {
+        format!("{:.1} GB", value / GB)
+    } else if value >= MB {
+        format!("{:.1} MB", value / MB)
+    } else if value >= KB {
+        format!("{:.0} KB", value / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}

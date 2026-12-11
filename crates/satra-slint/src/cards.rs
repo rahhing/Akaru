@@ -223,6 +223,9 @@ impl Cards {
             watched,
             playable: !episode.availability.is_empty(),
             sources: ModelRc::from(Rc::new(VecModel::from(sources))),
+            download_progress: 0.0,
+            download_status: SharedString::new(),
+            downloaded: false,
         }
     }
 

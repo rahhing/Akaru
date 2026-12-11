@@ -20,6 +20,7 @@ use crate::{
     pages::{
         Command, Context, Controller, Saved,
         accounts::AccountsController,
+        downloads::DownloadsController,
         home::HomeController,
         libraries::{LibrariesController, Shelf},
         library::{LibraryController, Source as LibrarySource},
@@ -476,6 +477,7 @@ impl Router {
                 MyListsController::open(&self.ctx, ui, *tab).map_err(|error| error.to_string())?
             }
             (Page::Schedule, _) => ScheduleController::open(&self.ctx, ui),
+            (Page::Downloads(tab), _) => DownloadsController::open(&self.ctx, ui, *tab),
             _ => return Err(PageError::NoTitle.to_string()),
         };
 

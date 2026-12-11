@@ -109,6 +109,7 @@ pub enum RouteName {
     Accounts,
     MyLists(satra_app::MyListsTab),
     Schedule,
+    Downloads(satra_app::DownloadsTab),
 }
 
 pub struct Options {
@@ -194,6 +195,13 @@ impl RouteName {
                 "stats" => Ok(Self::MyLists(satra_app::MyListsTab::Stats)),
                 _ => Err(LaunchError::UnknownRoute(text.to_owned())),
             },
+            ("downloads", None) => Ok(Self::Downloads(Default::default())),
+            ("downloads", Some(tab)) => match tab.as_str() {
+                "queue" => Ok(Self::Downloads(satra_app::DownloadsTab::Queue)),
+                "saved" => Ok(Self::Downloads(satra_app::DownloadsTab::Saved)),
+                "rules" => Ok(Self::Downloads(satra_app::DownloadsTab::Rules)),
+                _ => Err(LaunchError::UnknownRoute(text.to_owned())),
+            },
             _ => Err(LaunchError::UnknownRoute(text.to_owned())),
         }
     }
@@ -212,6 +220,7 @@ impl RouteName {
             Self::Accounts => Page::Accounts,
             Self::Schedule => Page::Schedule,
             Self::MyLists(tab) => Page::MyLists(*tab),
+            Self::Downloads(tab) => Page::Downloads(*tab),
             Self::Player => Page::Player(PlayRequest::Local(
                 options.clip.clone().ok_or(LaunchError::MissingClip)?,
             )),
