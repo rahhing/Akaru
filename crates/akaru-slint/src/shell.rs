@@ -15,6 +15,7 @@ use crate::{
     artwork::{Artwork, Kind},
     catalog::{Aired, Catalog, Title, now_seconds},
     keys::Pressed,
+    loader::{self, Source, Update},
     text,
 };
 
@@ -48,6 +49,7 @@ pub struct Shell {
     ui: slint::Weak<AppWindow>,
     graph: Graph,
     active: Cell<bool>,
+    loading_discover: Cell<bool>,
     navigator: RefCell<Navigator>,
     catalog: RefCell<Catalog>,
     images: RefCell<HashMap<(i32, Kind), Image>>,
@@ -96,6 +98,7 @@ impl Shell {
             ui: ui.as_weak(),
             graph: Graph::read(ui),
             active: Cell::new(false),
+            loading_discover: Cell::new(false),
             navigator: RefCell::new(Navigator::new()),
             catalog: RefCell::new(Catalog::default()),
             images: RefCell::new(HashMap::new()),
@@ -129,6 +132,48 @@ impl Shell {
 
     pub fn set_active(&self, active: bool) {
         self.active.set(active);
+    }
+
+    pub fn load_discover(
+        self: &Rc<Self>,
+        runtime: &tokio::runtime::Handle,
+        source: Source,
+        refresh: bool,
+    ) {
+        if self.loading_discover.replace(true) {
+            return;
+        }
+
+        if refresh {
+            self.set_status("Refreshing Discover…");
+        }
+
+        let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+        let task = runtime.spawn(async move {
+            loader::run(source, refresh, |update| {
+                let _ = send.send(update);
+            })
+            .await;
+        });
+        let weak = Rc::downgrade(self);
+
+        let _ = slint::spawn_local(async move {
+            while let Some(update) = receive.recv().await {
+                let Some(shell) = weak.upgrade() else {
+                    task.abort();
+                    return;
+                };
+                match update {
+                    Update::Catalog(catalog) => shell.install_catalog(catalog),
+                    Update::Artwork(artwork) => shell.install_artwork(artwork),
+                    Update::Status(status) => shell.set_status(&status),
+                }
+            }
+
+            if let Some(shell) = weak.upgrade() {
+                shell.loading_discover.set(false);
+            }
+        });
     }
 
     pub fn refresh_discover(&self) {
@@ -175,17 +220,28 @@ impl Shell {
             .map(|aired| self.episode(aired, now))
             .collect();
 
+        let selected_genre = self
+            .ui
+            .upgrade()
+            .and_then(|ui| usize::try_from(ui.get_genre()).ok())
+            .and_then(|index| self.genres.row_data(index));
+        let genre = selected_genre
+            .and_then(|selected| genres.iter().position(|label| *label == selected))
+            .unwrap_or_default() as i32;
+        let last_slide = slides.len().saturating_sub(1) as i32;
+
         self.slides.set_vec(slides);
         self.genres.set_vec(genres);
         self.aired.set_vec(aired);
         *self.catalog.borrow_mut() = catalog;
 
         if let Some(ui) = self.ui.upgrade() {
-            ui.set_genre(0);
+            ui.set_genre(genre);
+            ui.set_slide_index(ui.get_slide_index().clamp(0, last_slide));
             ui.set_status(SharedString::new());
         }
 
-        self.select_genre(0);
+        self.select_genre(genre);
     }
 
     pub fn install_artwork(&self, artwork: Artwork) {

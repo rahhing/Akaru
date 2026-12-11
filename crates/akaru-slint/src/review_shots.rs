@@ -4059,6 +4059,7 @@ fn notification_history_coalesces_cooldowns_and_keeps_dismissed_notices() {
     let (pump, ui, _context) = review_window(options.width, options.height);
     let session = crate::start_session(&ui, &options, crate::router::Video::Still).unwrap();
     ui.set_page(PageKind::Home);
+    pump.step();
     let ctx = session.router.context();
     let data = ui.global::<NoticeData>();
     let at = tokio::time::Instant::now();
@@ -4174,4 +4175,37 @@ fn discover_provider_menu_supports_arrow_keys_and_escape() {
     press(Key::Escape);
     assert!(!controls.get_provider_open());
     assert_eq!(selected.get(), 3);
+}
+
+#[test]
+fn refresh_rail_keeps_navigation_history_and_refreshes_the_selected_discover_feed() {
+    use crate::{NoticeData, PlexDiscoverData, navigation::RAIL_REFRESH};
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui, _context) = review_window(options.width, options.height);
+    let session = crate::start_session(&ui, &options, crate::router::Video::Still).unwrap();
+    let router = &session.router;
+    router.start(Page::Home);
+    router.open(Page::Discover);
+    session.shell.install_catalog(crate::catalog::synthetic());
+    pump.step();
+
+    let count = ui.get_trending().row_count();
+    assert!(count > 0);
+    ui.invoke_navigate(RAIL_REFRESH);
+    assert_eq!(router.current(), Page::Discover);
+    assert_eq!(ui.get_trending().row_count(), count);
+    assert!(ui.get_status().contains("offline"));
+    assert_eq!(ui.global::<NoticeData>().get_history().row_count(), 0);
+
+    let plex = ui.global::<PlexDiscoverData>();
+    ui.set_tab(plex.get_tab_index());
+    ui.invoke_navigate(RAIL_REFRESH);
+    assert!(plex.get_status().contains("Connect to Plex"));
+    assert_eq!(router.current(), Page::Discover);
+
+    assert!(router.back());
+    assert_eq!(router.current(), Page::Home);
+    ui.invoke_navigate(RAIL_REFRESH);
+    assert_eq!(router.current(), Page::Home);
+    assert!(!router.back(), "refresh must not add another history entry");
 }

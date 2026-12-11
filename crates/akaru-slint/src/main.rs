@@ -35,7 +35,7 @@ mod stream;
 mod text;
 mod window_chrome;
 
-use std::{cell::RefCell, path::PathBuf, process::ExitCode, rc::Rc, sync::Arc, time::Duration};
+use std::{path::PathBuf, process::ExitCode, rc::Rc, sync::Arc, time::Duration};
 
 use akaru_app::{
     AniListId, App, Candidate, CustomItemId, DesktopSecretStore, ExtensionId, LibraryId,
@@ -51,7 +51,7 @@ use crate::{
     artwork_store::ArtworkStore,
     cards::Cards,
     frames::Frames,
-    loader::{Source, Update},
+    loader::Source,
     navigation::{Page, PlayRequest},
     pages::Context,
     router::{Router, Video},
@@ -59,10 +59,6 @@ use crate::{
 };
 
 slint::include_modules!();
-
-thread_local! {
-    static SHELL: RefCell<Option<Rc<Shell>>> = const { RefCell::new(None) };
-}
 
 const SYNTHETIC_SOURCE: &str = "akaru-synthetic";
 const DEFAULT_TITLE: &str = "1";
@@ -528,26 +524,11 @@ fn run_window(
     ));
 
     let session = start_session(&ui, options, Video::Live)?;
-    let source = options.source;
-
-    SHELL.with(|slot| *slot.borrow_mut() = Some(session.shell.clone()));
     connect_window_controls(&ui);
     window_chrome::connect(&ui);
-
-    std::thread::spawn(move || {
-        let runtime = match tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => runtime,
-            Err(error) => {
-                deliver(Update::Status(format!("Loading failed: {error}")));
-                return;
-            }
-        };
-
-        runtime.block_on(loader::run(source, deliver));
-    });
+    session
+        .shell
+        .load_discover(session.runtime.handle(), options.source, false);
 
     let page = match &options.play {
         Some(path) => Page::Player(PlayRequest::Local(path.clone())),
@@ -593,29 +574,12 @@ fn run_window(
             eprintln!("akaru-slint: timed out waiting for playback progress to be reported");
         }
     });
-    SHELL.with(|slot| slot.borrow_mut().take());
     drop(session.router);
     session.runtime.shutdown_timeout(Duration::from_secs(1));
     drop(session.artwork);
     drop(session.app);
 
     Ok(())
-}
-
-fn deliver(update: Update) {
-    let _queued = slint::invoke_from_event_loop(move || {
-        SHELL.with(|slot| {
-            let Some(shell) = slot.borrow().clone() else {
-                return;
-            };
-
-            match update {
-                Update::Catalog(catalog) => shell.install_catalog(catalog),
-                Update::Artwork(artwork) => shell.install_artwork(artwork),
-                Update::Status(status) => shell.set_status(&status),
-            }
-        });
-    });
 }
 
 fn connect_window_controls(ui: &AppWindow) {

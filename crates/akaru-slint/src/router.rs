@@ -454,6 +454,33 @@ impl Router {
     }
 
     fn reload(&self) {
+        if self.loading() {
+            return;
+        }
+
+        if self.current() == Page::Discover {
+            if let Some(ui) = self.ctx.ui.upgrade() {
+                let tab = ui.get_tab();
+                let plex = ui.global::<crate::PlexDiscoverData>();
+                let seerr = ui.global::<crate::SeerrData>();
+                if tab >= 0 && tab == plex.get_tab_index() {
+                    plex.invoke_refresh();
+                } else if tab >= 0 && tab == seerr.get_discover_tab() {
+                    self.seerr.load_rails();
+                } else if self.ctx.offline.get() {
+                    self.discover
+                        .set_status("You’re offline. Discover can’t check for updates.");
+                } else {
+                    self.discover.load_discover(
+                        &self.ctx.runtime,
+                        crate::loader::Source::AniList,
+                        true,
+                    );
+                }
+            }
+            return;
+        }
+
         let mut history = self.history.borrow().clone();
 
         self.checkpoint_search(&mut history);
@@ -584,6 +611,10 @@ impl Router {
     }
 
     fn rail(&self, key: i32) {
+        if key == crate::navigation::RAIL_REFRESH {
+            self.reload();
+            return;
+        }
         if key == crate::notifications::RAIL_NOTICES {
             self.ctx.notices.toggle();
             return;

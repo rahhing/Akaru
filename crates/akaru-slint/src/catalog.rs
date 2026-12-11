@@ -164,10 +164,28 @@ struct NextAiring {
     airing_at: i64,
 }
 
-pub async fn load(client: &ScopedClient, cache: &Path) -> Result<Catalog, CatalogError> {
+pub async fn load(
+    client: &ScopedClient,
+    cache: &Path,
+    refresh: bool,
+) -> Result<Catalog, CatalogError> {
+    load_with(cache, refresh, |body| {
+        anilist_discover_document(client, body)
+    })
+    .await
+}
+
+async fn load_with<Fut>(
+    cache: &Path,
+    refresh: bool,
+    fetch: impl Fn(Vec<u8>) -> Fut,
+) -> Result<Catalog, CatalogError>
+where
+    Fut: std::future::Future<Output = Result<Vec<u8>, AniListRequestError>>,
+{
     let path = cache.join(CACHE_FILE);
 
-    if let Some(catalog) = cached(&path) {
+    if !refresh && let Some(catalog) = cached(&path) {
         return Ok(catalog);
     }
 
@@ -176,15 +194,15 @@ pub async fn load(client: &ScopedClient, cache: &Path) -> Result<Catalog, Catalo
         "query": QUERY,
         "variables": { "since": now - AIRED_WINDOW_SECONDS, "until": now },
     }))?;
-    let body = match anilist_discover_document(client, body.clone()).await {
+    let body = match fetch(body.clone()).await {
         Ok(body) => body,
         Err(error) => {
-            if let Some(catalog) = read_cache(&path) {
+            if !refresh && let Some(catalog) = read_cache(&path) {
                 return Ok(catalog);
             }
-            if matches!(error, AniListRequestError::RateLimited { .. }) {
+            if !refresh && matches!(error, AniListRequestError::RateLimited { .. }) {
                 // The shared gate waits for the server's deadline. Retry the initial load once.
-                anilist_discover_document(client, body).await?
+                fetch(body).await?
             } else {
                 return Err(error.into());
             }
@@ -369,6 +387,48 @@ impl From<Media> for Title {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn manual_refresh_bypasses_a_fresh_cache_and_keeps_it_if_the_fetch_fails() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = directory.path();
+        let document = |id| {
+            serde_json::to_vec(&serde_json::json!({
+                "data": {
+                    "trending": { "media": [{ "id": id, "title": { "userPreferred": "Title" } }] },
+                    "aired": { "airingSchedules": [] }
+                }
+            }))
+            .unwrap()
+        };
+        std::fs::write(cache.join(CACHE_FILE), document(1)).unwrap();
+
+        let startup = load_with(cache, false, |_| async {
+            panic!("fresh cache should avoid a request")
+        })
+        .await
+        .unwrap();
+        assert_eq!(startup.trending[0].id, 1);
+
+        let refreshed = load_with(cache, true, |_| async { Ok(document(2)) })
+            .await
+            .unwrap();
+        assert_eq!(refreshed.trending[0].id, 2);
+
+        let error = load_with(cache, true, |_| async {
+            Err(AniListRequestError::Http { status: 503 })
+        })
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            CatalogError::Request(AniListRequestError::Http { status: 503 })
+        ));
+        assert_eq!(
+            read_cache(&cache.join(CACHE_FILE)).unwrap().trending[0].id,
+            2
+        );
+    }
 
     #[test]
     fn a_response_with_errors_and_no_data_is_rejected() {

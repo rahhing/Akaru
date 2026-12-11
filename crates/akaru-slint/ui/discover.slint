@@ -238,6 +238,13 @@ export component DiscoverPage inherits Rectangle {
                     text: "Trending Right Now";
                 }
 
+                if root.status != "": Text {
+                    text: root.status;
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                }
+
                 GenreChips {
                     genres: root.genres;
                     current <=> root.genre;
@@ -282,12 +289,6 @@ export component DiscoverPage inherits Rectangle {
                 }
             }
 
-            if root.status != "": Text {
-                text: root.status;
-                color: Theme.muted;
-                font-size: Tokens.text-sm;
-                horizontal-alignment: center;
-            }
         }
 
         TopBar {

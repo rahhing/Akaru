@@ -22,7 +22,7 @@ pub enum Update {
     Status(String),
 }
 
-pub async fn run(source: Source, deliver: impl Fn(Update)) {
+pub async fn run(source: Source, refresh: bool, deliver: impl Fn(Update)) {
     if source == Source::Offline {
         deliver(Update::Catalog(catalog::synthetic()));
         return;
@@ -34,16 +34,14 @@ pub async fn run(source: Source, deliver: impl Fn(Update)) {
             deliver(Update::Status(format!(
                 "AniList Discover isn’t available right now: {error}"
             )));
-            deliver(Update::Catalog(Catalog::default()));
             return;
         }
     };
     let cache = cache_directory();
 
-    let catalog = match catalog::load(&client, &cache).await {
+    let catalog = match catalog::load(&client, &cache, refresh).await {
         Ok(catalog) => catalog,
         Err(error) => {
-            deliver(Update::Catalog(Catalog::default()));
             deliver(Update::Status(format!(
                 "AniList Discover isn’t available right now: {error}"
             )));

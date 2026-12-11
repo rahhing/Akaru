@@ -90,6 +90,7 @@ pub struct SeerrUi {
     state: RefCell<State>,
     request_rows: Rc<VecModel<SeerrRequestRow>>,
     generation: Cell<u64>,
+    rails_loading: Cell<bool>,
 }
 
 impl SeerrUi {
@@ -100,6 +101,7 @@ impl SeerrUi {
             state: RefCell::default(),
             request_rows: Rc::new(VecModel::default()),
             generation: Cell::new(0),
+            rails_loading: Cell::new(false),
         })
     }
 
@@ -439,7 +441,11 @@ impl SeerrUi {
         });
     }
 
-    fn load_rails(self: &Rc<Self>) {
+    pub(crate) fn load_rails(self: &Rc<Self>) {
+        if self.rails_loading.replace(true) {
+            return;
+        }
+        let profile = self.state.borrow().profile.clone();
         self.data(|data| data.set_rails_status("Loading Movies & TV…".into()));
 
         let app = self.ctx.app.clone();
@@ -459,6 +465,14 @@ impl SeerrUi {
             },
             move |results| {
                 if let Some(this) = weak.upgrade() {
+                    this.rails_loading.set(false);
+                    if this.state.borrow().profile != profile {
+                        if this.state.borrow().account.is_some() {
+                            this.load_rails();
+                        }
+                        return;
+                    }
+
                     this.show_rails(results);
                 }
             },

@@ -116,13 +116,14 @@ pub enum Destination {
     PluginPage,
     Settings,
     ExternalPlayer,
-    Refresh,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Unroutable {
     #[error("{0:?} is not part of this build yet")]
     NotBuilt(Destination),
+    #[error("This navigation item is unavailable")]
+    InvalidNavigation,
 }
 
 pub const RAIL_HOME: i32 = 0;
@@ -241,7 +242,7 @@ impl Page {
             RAIL_AUTO_DOWNLOADER => Route::AutoDownloader {
                 tab: Default::default(),
             },
-            _ => return Err(Unroutable::NotBuilt(Destination::Refresh)),
+            _ => return Err(Unroutable::InvalidNavigation),
         };
 
         Self::from_route(route)
@@ -252,7 +253,7 @@ impl Page {
             .ok()
             .and_then(|index| MENU_RAIL_KEYS.get(index))
             .copied()
-            .unwrap_or(RAIL_REFRESH);
+            .ok_or(Unroutable::InvalidNavigation)?;
 
         Self::from_rail(key)
     }

@@ -211,7 +211,7 @@ pub fn capture(path: &Path, options: &Options) -> Result<(), CaptureError> {
 
         session
             .runtime
-            .block_on(loader::run(options.source, |update| {
+            .block_on(loader::run(options.source, false, |update| {
                 updates.borrow_mut().push(update)
             }));
 
