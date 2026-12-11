@@ -26,6 +26,7 @@ members = [
     "crates/satra-plex",
     "crates/satra-present",
     "crates/satra-secrets",
+    "crates/satra-seerr",
     "crates/satra-servers",
     "crates/satra-slint",
     "crates/satra-store",
@@ -66,6 +67,7 @@ satra-net.path = "crates/satra-net"
 satra-parse.path = "crates/satra-parse"
 satra-player.path = "crates/satra-player"
 satra-secrets.path = "crates/satra-secrets"
+satra-seerr.path = "crates/satra-seerr"
 satra-servers.path = "crates/satra-servers"
 satra-store.path = "crates/satra-store"
 satra-trackers.path = "crates/satra-trackers"
