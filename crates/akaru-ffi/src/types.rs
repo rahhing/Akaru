@@ -505,6 +505,7 @@ pub struct PlayerSettings {
     pub speed_percent: u16,
     pub binge: Option<BingeSettings>,
     pub force_opengl: Option<bool>,
+    pub show_video_details: bool,
 }
 
 #[uniffi::remote(Record)]
@@ -592,6 +593,7 @@ pub struct InterfaceTweaks {
 #[uniffi::remote(Record)]
 pub struct NavigationSettings {
     pub expand_sidebar_on_hover: bool,
+    pub keep_sidebar_expanded: bool,
     pub disable_sidebar_transparency: bool,
     pub hide_top_navbar: Option<bool>,
     pub unpinned_items: Vec<MenuItem>,

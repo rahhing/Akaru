@@ -768,7 +768,11 @@ impl SettingsHub {
     fn rows_for(&self, state: &State, panel: SettingsPanel) -> Vec<SettingRow> {
         match panel {
             SettingsPanel::App => app_rows(&state.settings, state.presence),
-            SettingsPanel::Player => player_rows(&binge(state), force_opengl(state)),
+            SettingsPanel::Player => player_rows(
+                &binge(state),
+                force_opengl(state),
+                state.settings.player.show_video_details,
+            ),
             SettingsPanel::Library => library_rows(&state.roots),
             SettingsPanel::Downloads => download_rows(&self.ctx.app.download_settings()),
             SettingsPanel::Reading => {
@@ -844,6 +848,9 @@ impl SettingsHub {
             "navigation.expand" => self.update(ui, move |settings| {
                 settings.interface.navigation.expand_sidebar_on_hover = on;
             }),
+            "navigation.keep-expanded" => self.update(ui, move |settings| {
+                settings.interface.navigation.keep_sidebar_expanded = on;
+            }),
             "navigation.solid" => self.update(ui, move |settings| {
                 settings.interface.navigation.disable_sidebar_transparency = on;
             }),
@@ -862,6 +869,9 @@ impl SettingsHub {
             id if id.starts_with("books.") => self.change_books(id, value),
             "player.opengl" => self.update(ui, move |settings| {
                 settings.player.force_opengl = Some(on);
+            }),
+            "player.details" => self.update(ui, move |settings| {
+                settings.player.show_video_details = on;
             }),
             "binge.intro" | "binge.recap" | "binge.credits" | "binge.next" => {
                 let mut next = binge(&self.state.borrow());
@@ -1989,14 +1999,25 @@ pub(crate) fn app_rows(
     let navigation = &settings.interface.navigation;
     let reduced = settings.interface.accessibility.motion == MotionPreference::Reduce;
 
-    vec![
-        toggle(
-            "navigation.expand",
-            "Navigation",
-            "Expand the navigation on hover",
-            "Shows labels beside the icons while the pointer rests on the bar.",
-            navigation.expand_sidebar_on_hover,
-        ),
+    let mut rows = vec![toggle(
+        "navigation.expand",
+        "Navigation",
+        "Expand the navigation on hover",
+        "Shows labels beside the icons while the pointer rests on the bar.",
+        navigation.expand_sidebar_on_hover,
+    )];
+
+    if navigation.expand_sidebar_on_hover {
+        rows.push(toggle(
+            "navigation.keep-expanded",
+            "",
+            "Keep the navigation expanded",
+            "Always shows the labels and moves the page over to make room.",
+            navigation.keep_sidebar_expanded,
+        ));
+    }
+
+    rows.extend([
         toggle(
             "navigation.solid",
             "",
@@ -2032,7 +2053,9 @@ pub(crate) fn app_rows(
             "Choose them with live previews in Appearance.",
             "Open Appearance",
         ),
-    ]
+    ]);
+
+    rows
 }
 
 fn manga_rows(settings: MangaReaderSettings) -> Vec<SettingRow> {
@@ -2152,7 +2175,11 @@ fn book_rows(settings: BookSettings) -> Vec<SettingRow> {
     ]
 }
 
-pub(crate) fn player_rows(binge: &BingeSettings, force_opengl: bool) -> Vec<SettingRow> {
+pub(crate) fn player_rows(
+    binge: &BingeSettings,
+    force_opengl: bool,
+    show_video_details: bool,
+) -> Vec<SettingRow> {
     vec![
         toggle(
             "binge.intro",
@@ -2188,6 +2215,13 @@ pub(crate) fn player_rows(binge: &BingeSettings, force_opengl: bool) -> Vec<Sett
             "Force OpenGL output",
             "Use this when video stays black or stutters. It applies to the next video you open.",
             force_opengl,
+        ),
+        toggle(
+            "player.details",
+            "Advanced",
+            "Show video output details",
+            "Shows how video is drawn, such as OpenGL underlay, above the player's settings menu.",
+            show_video_details,
         ),
     ]
 }
@@ -2448,4 +2482,31 @@ pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) ->
     }
 
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use akaru_app::{PresencePreferences, ProfileSettings};
+
+    use super::app_rows;
+
+    fn keep_expanded(settings: &ProfileSettings) -> Option<bool> {
+        app_rows(settings, PresencePreferences::default())
+            .into_iter()
+            .find(|row| row.id == "navigation.keep-expanded")
+            .map(|row| row.checked)
+    }
+
+    #[test]
+    fn keeping_the_navigation_expanded_is_offered_only_with_expand_on_hover() {
+        let mut settings = ProfileSettings::default();
+
+        settings.interface.navigation.keep_sidebar_expanded = true;
+
+        assert_eq!(keep_expanded(&settings), None);
+
+        settings.interface.navigation.expand_sidebar_on_hover = true;
+
+        assert_eq!(keep_expanded(&settings), Some(true));
+    }
 }

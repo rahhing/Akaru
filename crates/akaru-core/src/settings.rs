@@ -26,32 +26,158 @@ pub struct ProfileSettings {
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
 struct ProfileSettingsV1 {
-    interface: InterfaceSettings,
+    interface: InterfaceSettingsV1,
     home: HomeLayout,
 }
 
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
 struct ProfileSettingsV2 {
-    interface: InterfaceSettings,
+    interface: InterfaceSettingsV1,
+    home: HomeLayout,
+    appearance: AppearanceSettings,
+    player: PlayerSettingsV1,
+    shortcuts: Vec<ShortcutOverride>,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct ProfileSettingsV3 {
+    interface: InterfaceSettingsV1,
+    home: HomeLayout,
+    appearance: AppearanceSettings,
+    player: PlayerSettingsV1,
+    shortcuts: Vec<ShortcutOverride>,
+    streaming: StreamingSettings,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct ProfileSettingsV4 {
+    interface: InterfaceSettingsV1,
     home: HomeLayout,
     appearance: AppearanceSettings,
     player: PlayerSettings,
     shortcuts: Vec<ShortcutOverride>,
+    streaming: StreamingSettings,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct InterfaceSettingsV1 {
+    theme: ThemeSettings,
+    sorting: SortingSettings,
+    banners: BannerSettings,
+    tweaks: InterfaceTweaks,
+    navigation: NavigationSettingsV1,
+    content: ContentSettings,
+    accessibility: AccessibilitySettings,
+}
+
+impl From<InterfaceSettingsV1> for InterfaceSettings {
+    fn from(old: InterfaceSettingsV1) -> Self {
+        Self {
+            theme: old.theme,
+            sorting: old.sorting,
+            banners: old.banners,
+            tweaks: old.tweaks,
+            navigation: old.navigation.into(),
+            content: old.content,
+            accessibility: old.accessibility,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct NavigationSettingsV1 {
+    expand_sidebar_on_hover: bool,
+    disable_sidebar_transparency: bool,
+    hide_top_navbar: Option<bool>,
+    unpinned_items: Vec<MenuItem>,
+    preloading: Preloading,
+}
+
+impl From<NavigationSettingsV1> for NavigationSettings {
+    fn from(old: NavigationSettingsV1) -> Self {
+        Self {
+            expand_sidebar_on_hover: old.expand_sidebar_on_hover,
+            keep_sidebar_expanded: false,
+            disable_sidebar_transparency: old.disable_sidebar_transparency,
+            hide_top_navbar: old.hide_top_navbar,
+            unpinned_items: old.unpinned_items,
+            preloading: old.preloading,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct PlayerSettingsV1 {
+    subtitles_enabled: bool,
+    subtitle_scale_percent: u8,
+    subtitle_language: String,
+    audio_language: String,
+    volume: u8,
+    speed_percent: u16,
+    binge: Option<BingeSettings>,
+    force_opengl: Option<bool>,
+}
+
+impl From<PlayerSettingsV1> for PlayerSettings {
+    fn from(old: PlayerSettingsV1) -> Self {
+        Self {
+            subtitles_enabled: old.subtitles_enabled,
+            subtitle_scale_percent: old.subtitle_scale_percent,
+            subtitle_language: old.subtitle_language,
+            audio_language: old.audio_language,
+            volume: old.volume,
+            speed_percent: old.speed_percent,
+            binge: old.binge,
+            force_opengl: old.force_opengl,
+            show_video_details: false,
+        }
+    }
 }
 
 impl Record for ProfileSettings {
-    const VERSION: u16 = 3;
+    const VERSION: u16 = 5;
 
     fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
+        if version == 4 {
+            let old = RecordError::decode::<ProfileSettingsV4>(payload)?;
+
+            return Ok(Self {
+                interface: old.interface.into(),
+                home: old.home,
+                appearance: old.appearance,
+                player: old.player,
+                shortcuts: old.shortcuts,
+                streaming: old.streaming,
+            });
+        }
+
+        if version == 3 {
+            let old = RecordError::decode::<ProfileSettingsV3>(payload)?;
+
+            return Ok(Self {
+                interface: old.interface.into(),
+                home: old.home,
+                appearance: old.appearance,
+                player: old.player.into(),
+                shortcuts: old.shortcuts,
+                streaming: old.streaming,
+            });
+        }
+
         if version == 2 {
             let old = RecordError::decode::<ProfileSettingsV2>(payload)?;
 
             return Ok(Self {
-                interface: old.interface,
+                interface: old.interface.into(),
                 home: old.home,
                 appearance: old.appearance,
-                player: old.player,
+                player: old.player.into(),
                 shortcuts: old.shortcuts,
                 ..Self::default()
             });
@@ -67,7 +193,7 @@ impl Record for ProfileSettings {
         let old = RecordError::decode::<ProfileSettingsV1>(payload)?;
 
         Ok(Self {
-            interface: old.interface,
+            interface: old.interface.into(),
             home: old.home,
             ..Self::default()
         })
@@ -173,6 +299,7 @@ pub struct PlayerSettings {
     pub speed_percent: u16,
     pub binge: Option<BingeSettings>,
     pub force_opengl: Option<bool>,
+    pub show_video_details: bool,
 }
 
 impl Default for PlayerSettings {
@@ -186,6 +313,7 @@ impl Default for PlayerSettings {
             speed_percent: 100,
             binge: None,
             force_opengl: None,
+            show_video_details: false,
         }
     }
 }
@@ -526,6 +654,8 @@ stable_enum! {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct NavigationSettings {
     pub expand_sidebar_on_hover: bool,
+    #[serde(default)]
+    pub keep_sidebar_expanded: bool,
     pub disable_sidebar_transparency: bool,
     pub hide_top_navbar: Option<bool>,
     pub unpinned_items: Vec<MenuItem>,
@@ -738,24 +868,28 @@ mod tests {
     use akaru_store::Record;
 
     use super::{
-        NavigationPosition, ProfileSettings, ProfileSettingsV1, ProfileSettingsV2, Rgb,
-        SettingsError, SettingsTransferError,
+        InterfaceSettingsV1, NavigationPosition, NavigationSettingsV1, PlayerSettingsV1,
+        ProfileSettings, ProfileSettingsV1, ProfileSettingsV2, ProfileSettingsV3,
+        ProfileSettingsV4, Rgb, SettingsError, SettingsTransferError,
     };
 
     #[test]
     fn version_one_records_keep_their_interface_and_gain_default_appearance() {
-        let mut old = ProfileSettings::default();
-
-        old.interface.navigation.expand_sidebar_on_hover = true;
-
-        let payload = postcard::to_allocvec(&ProfileSettingsV1 {
-            interface: old.interface.clone(),
-            home: old.home.clone(),
-        })
-        .unwrap();
+        let old = ProfileSettingsV1 {
+            interface: InterfaceSettingsV1 {
+                navigation: NavigationSettingsV1 {
+                    expand_sidebar_on_hover: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            home: Default::default(),
+        };
+        let payload = postcard::to_allocvec(&old).unwrap();
         let upgraded = ProfileSettings::upgrade(1, &payload).unwrap();
 
-        assert_eq!(upgraded.interface, old.interface);
+        assert_eq!(upgraded.interface, old.interface.clone().into());
+        assert!(upgraded.interface.navigation.expand_sidebar_on_hover);
         assert_eq!(upgraded.home, old.home);
         assert_eq!(
             upgraded.appearance.navigation_position,
@@ -775,7 +909,7 @@ mod tests {
             interface: Default::default(),
             home: Default::default(),
             appearance,
-            player: super::PlayerSettings {
+            player: PlayerSettingsV1 {
                 volume: 39,
                 ..Default::default()
             },
@@ -785,8 +919,67 @@ mod tests {
         let upgraded = ProfileSettings::upgrade(2, &payload).unwrap();
 
         assert_eq!(upgraded.appearance, old.appearance);
-        assert_eq!(upgraded.player, old.player);
+        assert_eq!(upgraded.player, old.player.clone().into());
+        assert_eq!(upgraded.player.volume, 39);
         assert_eq!(upgraded.streaming, Default::default());
+    }
+
+    #[test]
+    fn version_three_records_keep_everything_and_hide_video_details() {
+        let old = ProfileSettingsV3 {
+            interface: Default::default(),
+            home: Default::default(),
+            appearance: Default::default(),
+            player: PlayerSettingsV1 {
+                volume: 42,
+                force_opengl: Some(true),
+                ..Default::default()
+            },
+            shortcuts: Vec::new(),
+            streaming: super::StreamingSettings {
+                dub: true,
+                ..Default::default()
+            },
+        };
+        let payload = postcard::to_allocvec(&old).unwrap();
+        let upgraded = ProfileSettings::upgrade(3, &payload).unwrap();
+
+        assert_eq!(upgraded.player.volume, 42);
+        assert_eq!(upgraded.player.force_opengl, Some(true));
+        assert!(!upgraded.player.show_video_details);
+        assert!(upgraded.streaming.dub);
+    }
+
+    #[test]
+    fn version_four_records_keep_everything_and_leave_the_sidebar_unpinned() {
+        let old = ProfileSettingsV4 {
+            interface: InterfaceSettingsV1 {
+                navigation: NavigationSettingsV1 {
+                    expand_sidebar_on_hover: true,
+                    disable_sidebar_transparency: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            home: Default::default(),
+            appearance: Default::default(),
+            player: super::PlayerSettings {
+                volume: 57,
+                show_video_details: true,
+                ..Default::default()
+            },
+            shortcuts: Vec::new(),
+            streaming: Default::default(),
+        };
+        let payload = postcard::to_allocvec(&old).unwrap();
+        let upgraded = ProfileSettings::upgrade(4, &payload).unwrap();
+        let navigation = &upgraded.interface.navigation;
+
+        assert!(navigation.expand_sidebar_on_hover);
+        assert!(navigation.disable_sidebar_transparency);
+        assert!(!navigation.keep_sidebar_expanded);
+        assert_eq!(upgraded.player.volume, 57);
+        assert!(upgraded.player.show_video_details);
     }
 
     #[test]

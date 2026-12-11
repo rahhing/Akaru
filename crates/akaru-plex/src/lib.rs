@@ -4,6 +4,7 @@ mod events;
 mod images;
 mod live_tv;
 mod lookup;
+mod metadata;
 mod music;
 mod playback;
 mod previews;
@@ -15,9 +16,10 @@ use std::sync::Arc;
 
 use akaru_servers::{
     Browse, ClientIdentity, DownloadResolve, Dvr, Endpoint, ExternalIds, FetchResponse, Health,
-    Hubs, IdentityProtocol, LibraryEvents, LiveTv, Music, PlaybackInit, PlaybackReport, Search,
-    SeekPreviews, ServerConnection, ServerError, ServerHttp, ServerIdentity, ServerProfile,
-    ServerResult, Source, Token, VerifiedEndpoint, WatchState, scalar,
+    Hubs, IdentityProtocol, LibraryEvents, LiveTv, MetadataEdit, Music, PlaybackInit,
+    PlaybackReport, Search, SeekPreviews, ServerConnection, ServerError, ServerHttp,
+    ServerIdentity, ServerProfile, ServerResult, Source, Token, VerifiedEndpoint, WatchState,
+    scalar,
 };
 use akaru_types::{ServerBackend, ServerId};
 use async_trait::async_trait;
@@ -161,6 +163,9 @@ impl Source for PlexClient {
         Some(self)
     }
     fn library_events(&self) -> Option<&dyn LibraryEvents> {
+        Some(self)
+    }
+    fn metadata_edit(&self) -> Option<&dyn MetadataEdit> {
         Some(self)
     }
 }

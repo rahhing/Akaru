@@ -6,9 +6,9 @@ use std::time::Duration;
 use akaru_plex::{PlexAuth, PlexClient, PlexEndpoint, PlexPinStatus, connection_candidates};
 use akaru_servers::{
     Browse, BrowseQuery, ClientIdentity, Endpoint, ExternalIds, ExternalLookup, ExternalSeason,
-    Health, HubKind, Hubs, IdLinks, LibraryEvents, MediaKind, PageRequest, PlayMethod,
-    PlaybackInit, PlaybackReport, PlaybackRequest, PlaybackState, PlaybackUpdate, Search,
-    SearchQuery, ServerError, ServerHttp, Source, Token, WatchState,
+    Health, HubKind, Hubs, IdLinks, LibraryEvents, MatchQuery, MediaKind, MetadataEdit,
+    PageRequest, PlayMethod, PlaybackInit, PlaybackReport, PlaybackRequest, PlaybackState,
+    PlaybackUpdate, Search, SearchQuery, ServerError, ServerHttp, Source, Token, WatchState,
 };
 use akaru_types::{ServerId, ServerItemId};
 use url::Url;
@@ -428,5 +428,57 @@ async fn download_resolve_returns_direct_parts_and_auth_headers_for_plex() {
             .any(|(name, value)| name == "X-Plex-Token" && value == "test-token")
     );
 
+    replay.finish();
+}
+
+#[tokio::test]
+async fn metadata_edits_lock_changed_fields_and_matches_follow_the_plex_agent() {
+    let replay = Replay::start(include_str!(
+        "../../../fixtures/servers/plex/metadata-edit.json"
+    ));
+    let client = plex(&replay).await;
+    let item = ServerItemId::new("42");
+    let before = client.editable(&item).await.unwrap().unwrap();
+
+    assert_eq!(before.title, "Cowboy Bebop");
+    assert_eq!(before.year, Some(1998));
+    assert_eq!(before.studio, "Sunrise");
+    assert_eq!(before.genres, ["Action", "Drama", "Sci-Fi, Space"]);
+    assert_eq!(
+        before.poster.as_deref(),
+        Some("/library/metadata/42/thumb/1")
+    );
+
+    let mut after = before.clone();
+
+    after.title = "Cowboy Bebop (TV)".to_owned();
+    after.year = Some(1999);
+    after.genres = vec!["Action".to_owned(), "Space Western".to_owned()];
+    after.poster = Some("https://images.example.com/bebop.jpg".to_owned());
+
+    client.save_metadata(&item, &before, &after).await.unwrap();
+
+    let matches = client
+        .matches(
+            &item,
+            &MatchQuery {
+                title: "Cowboy Bebop".to_owned(),
+                year: Some(1998),
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(matches.len(), 2);
+    assert!(matches[0].matched);
+    assert_eq!(matches[0].score, Some(100));
+    assert_eq!(
+        matches[0].thumb.as_deref(),
+        Some("https://metadata-static.plex.tv/bebop.jpg")
+    );
+    assert_eq!(matches[1].year, Some(2021));
+
+    client.apply_match(&item, &matches[1]).await.unwrap();
+    client.refresh_metadata(&item).await.unwrap();
     replay.finish();
 }

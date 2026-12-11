@@ -437,3 +437,34 @@ pub struct TrackPreferences {
     pub remember_audio: bool,
     pub remember_subtitles: bool,
 }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EditableMetadata {
+    pub title: String,
+    pub sort_title: String,
+    pub original_title: String,
+    pub year: Option<u32>,
+    pub summary: String,
+    pub studio: String,
+    pub content_rating: String,
+    pub genres: Vec<String>,
+    pub poster: Option<String>,
+    pub backdrop: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MatchQuery {
+    pub title: String,
+    pub year: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerMatch {
+    pub guid: String,
+    pub name: String,
+    pub year: Option<u32>,
+    pub score: Option<u32>,
+    pub thumb: Option<String>,
+    pub summary: Option<String>,
+    pub matched: bool,
+}

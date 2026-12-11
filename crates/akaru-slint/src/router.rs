@@ -34,6 +34,7 @@ use crate::{
         manga::MangaController,
         manga_reader::MangaReader,
         match_inbox::MatchInboxController,
+        metadata::MetadataUi,
         music::{MusicController, MusicPlayback},
         my_lists::MyListsController,
         onboarding::OnboardingController,
@@ -79,6 +80,7 @@ pub struct Router {
     settings: Rc<SettingsHub>,
     spotlight: Rc<Spotlight>,
     seerr: Rc<SeerrUi>,
+    metadata: Rc<MetadataUi>,
     _autodl_badge: slint::Timer,
     link: Rc<LinkUi>,
 }
@@ -136,6 +138,7 @@ impl Router {
             settings: SettingsHub::new(&ctx, ui),
             spotlight: Spotlight::new(&ctx, ui),
             seerr,
+            metadata: MetadataUi::new(&ctx, ui),
             _autodl_badge: bind_auto_downloads(&ctx, ui),
             link: LinkUi::new(&ctx, ui, me.clone()),
         });
@@ -736,6 +739,8 @@ impl Router {
         self.spotlight.close();
         self.seerr.sync();
         self.link.sync();
+        self.metadata.sync();
+        ui.global::<crate::TitleMenu>().set_open(false);
 
         let previous = self.active.borrow_mut().take();
 
@@ -809,6 +814,12 @@ impl Router {
         if ui.global::<crate::LinkData>().get_chat_open() && ui.global::<FieldFocus>().get_editing()
         {
             return false;
+        }
+        if self.metadata.open() {
+            return matches!(
+                pressed.routed().intent,
+                Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
+            ) && self.metadata.close();
         }
 
         let global = self.settings.global(pressed);
@@ -947,6 +958,7 @@ impl Router {
         }
 
         self.seerr.artwork(url, image);
+        self.metadata.artwork(url, image);
 
         let controller = self.active.borrow().clone();
 

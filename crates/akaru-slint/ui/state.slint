@@ -117,3 +117,10 @@ export global Tip {
     in-out property <length> x;
     in-out property <length> y;
 }
+
+export global TitleMenu {
+    in-out property <bool> open;
+    in-out property <length> x;
+    in-out property <length> y;
+    callback request(int, string, length, length);
+}

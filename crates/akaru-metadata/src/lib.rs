@@ -1,4 +1,5 @@
 mod cache;
+mod lookup;
 mod model;
 mod sources;
 
@@ -12,6 +13,7 @@ pub use crate::{
         CachedMetadata, EpisodeMetadataProvider, LoadPolicy, MetadataPipeline, MetadataResult,
         ProviderFailure, ProviderRequirement, ProviderStage,
     },
+    lookup::{LookupEndpoints, LookupMatch, LookupProvider, TitleLookup},
     model::{
         AnimeMetadata, AnimeQuery, AnimeRelation, ArtworkOrigin, CountDiscrepancy, EpisodeMetadata,
         FillerKind, Marker, MarkerKind, MetadataPerson, ParentMetadata, SeriesCoordinate,

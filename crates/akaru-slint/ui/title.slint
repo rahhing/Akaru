@@ -338,7 +338,7 @@ export component TitlePage inherits Rectangle {
     property <length> column-width: root.width - root.column-x - root.page-padding;
     property <length> cover-width: TitleMetrics.cover-width(root.width);
     property <length> cover-height: root.cover-width / Tokens.poster-aspect;
-    property <length> banner-height: root.width >= 1024px ? Tokens.banner-title : Tokens.banner-title-compact;
+    property <length> banner-height: root.width >= 1024px ? clamp(root.width * 9 / 16, Tokens.banner-title, max(Tokens.banner-title, min(root.height * 0.7, 760px))) : Tokens.banner-title-compact;
     property <int> columns: TitleMetrics.episode-columns(root.width);
     property <length> episode-width: (root.column-width - (root.columns - 1) * 16px) / root.columns;
     property <length> episode-pitch: TitleMetrics.thumbnail-height(root.width) + 24px + 8px;
@@ -408,6 +408,7 @@ export component TitlePage inherits Rectangle {
         x: 0;
         y: 0;
         width: root.width;
+        height: root.banner-height;
         source: root.header.banner;
         scroll: -page.content-y;
         compact: root.width < 1024px;
@@ -563,7 +564,7 @@ export component TitlePage inherits Rectangle {
 
         body := VerticalLayout {
             x: root.column-x;
-            y: max(root.banner-height + 16px, info.y + info.height + 16px);
+            y: max(root.banner-height + 16px, root.banner-height - root.cover-height + 8px + info.height + 16px);
             width: root.column-width;
             spacing: 20px;
             alignment: start;

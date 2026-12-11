@@ -1,6 +1,9 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
+use std::{borrow::Cow, cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
-use akaru_app::{Availability, Card, EpisodeCard, EpisodeRef, MediaDuration, TitleKey, TitleKind};
+use akaru_app::{
+    Availability, Card, EpisodeCard, EpisodeRef, MediaDuration, MetadataOverride, TitleKey,
+    TitleKind,
+};
 use slint::{Image, ModelRc, SharedString, VecModel};
 
 use crate::{
@@ -46,6 +49,7 @@ pub struct Cards {
     pub registry: RefCell<Registry>,
     pub artwork: Rc<ArtworkStore>,
     pub frames: Frames,
+    overrides: RefCell<HashMap<TitleKey, MetadataOverride>>,
 }
 
 impl Cards {
@@ -54,6 +58,7 @@ impl Cards {
             registry: RefCell::new(Registry::default()),
             artwork,
             frames,
+            overrides: RefCell::new(HashMap::new()),
         })
     }
 
@@ -72,15 +77,48 @@ impl Cards {
         }
     }
 
+    pub fn set_overrides(&self, overrides: HashMap<TitleKey, MetadataOverride>) {
+        *self.overrides.borrow_mut() = overrides;
+    }
+
+    pub fn has_override(&self, key: &TitleKey) -> bool {
+        self.overrides.borrow().contains_key(key)
+    }
+
+    pub fn shown<'a>(&self, card: &'a Card) -> Cow<'a, Card> {
+        match self.overrides.borrow().get(&card.key) {
+            Some(saved) => {
+                let mut card = card.clone();
+
+                saved.apply(&mut card);
+                Cow::Owned(card)
+            }
+            None => Cow::Borrowed(card),
+        }
+    }
+
+    fn art(&self, card: &Card, path: Option<&str>, kind: Kind) -> String {
+        let chosen = path.is_some_and(|path| {
+            self.overrides.borrow().get(&card.key).is_some_and(|saved| {
+                saved.poster.as_deref() == Some(path) || saved.backdrop.as_deref() == Some(path)
+            })
+        });
+
+        match path {
+            Some(path) if chosen => path.to_owned(),
+            _ => self.artwork.key(&card.key, path, kind),
+        }
+    }
+
     pub fn banner(&self, card: &Card) -> String {
-        self.artwork
-            .key(&card.key, card.artwork.backdrop.as_deref(), Kind::Banner)
+        let card = self.shown(card);
+
+        self.art(&card, card.artwork.backdrop.as_deref(), Kind::Banner)
     }
 
     pub fn poster(&self, card: &Card, fetch: Fetch) -> Poster {
-        let cover_url = self
-            .artwork
-            .key(&card.key, card.artwork.poster.as_deref(), Kind::Cover);
+        let card = &*self.shown(card);
+        let cover_url = self.art(card, card.artwork.poster.as_deref(), Kind::Cover);
         let banner_url = self.banner(card);
         let progress = card.progress.as_ref().map_or(0.0, |progress| {
             fraction(progress.position, progress.duration)
@@ -109,6 +147,7 @@ impl Cards {
     }
 
     pub fn wide(&self, card: &Card) -> Episode {
+        let card = &*self.shown(card);
         let thumbnail_url = card
             .progress
             .as_ref()
@@ -152,8 +191,7 @@ impl Cards {
         let backdrop = self.banner(card);
 
         if backdrop.is_empty() {
-            self.artwork
-                .key(&card.key, card.artwork.poster.as_deref(), Kind::Banner)
+            self.art(card, card.artwork.poster.as_deref(), Kind::Banner)
         } else {
             backdrop
         }
@@ -230,9 +268,12 @@ impl Cards {
     }
 
     pub fn header(&self, card: &Card, overview: &str) -> TitleHeader {
-        let cover_url = self
-            .artwork
-            .key(&card.key, card.artwork.poster.as_deref(), Kind::Cover);
+        let saved = self.overrides.borrow().get(&card.key).cloned();
+        let overview = saved
+            .as_ref()
+            .map_or(overview, |saved| saved.overview(overview));
+        let card = &*self.shown(card);
+        let cover_url = self.art(card, card.artwork.poster.as_deref(), Kind::Cover);
         let banner_url = self.banner(card);
         let genres: Vec<SharedString> = card
             .genres

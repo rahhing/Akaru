@@ -131,18 +131,6 @@ objc2-media-player = {
         "objc2-core-foundation"
     ]
 }
-objc2-av-kit = {
-    version = "0.3.2",
-    default-features = false,
-    features = [
-        "std",
-        "AVPictureInPictureController",
-        "AVPictureInPictureController_AVSampleBufferDisplayLayerSupport",
-        "objc2-av-foundation",
-        "objc2-core-media",
-        "block2"
-    ]
-}
 objc2-av-foundation = {
     version = "0.3.2",
     default-features = false,
@@ -162,7 +150,6 @@ objc2-core-media = {
         "CMSampleBuffer",
         "CMFormatDescription",
         "CMTime",
-        "CMTimeRange",
         "CMSync",
         "CMBase",
         "CMAttachment",

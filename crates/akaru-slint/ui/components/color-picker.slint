@@ -1,0 +1,164 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Button, ButtonIntent } from "buttons.slint";
+
+component Knob inherits Rectangle {
+    in property <color> fill;
+
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    border-width: 2px;
+    border-color: #ffffff;
+    background: root.fill;
+    drop-shadow-blur: 4px;
+    drop-shadow-color: #00000080;
+}
+
+export component ColorPicker inherits Rectangle {
+    in property <color> initial;
+    in property <string> apply-label: "Apply";
+    out property <color> current: hsv(root.hue, root.saturation, root.value);
+    out property <string> hex: "#" + root.byte(root.current.red) + root.byte(root.current.green) + root.byte(root.current.blue);
+    callback changed-color(string);
+    callback picked(string);
+
+    property <float> hue;
+    property <float> saturation;
+    property <float> value;
+    property <[string]> digits: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"];
+
+    pure function byte(channel: int) -> string {
+        return root.digits[floor(channel / 16)] + root.digits[mod(channel, 16)];
+    }
+
+    public function load(color: color) {
+        let hsva = color.to-hsv();
+        root.hue = hsva.hue;
+        root.saturation = hsva.saturation;
+        root.value = hsva.value;
+    }
+
+    init => {
+        root.load(root.initial);
+    }
+
+    changed hex => {
+        root.changed-color(root.hex);
+    }
+
+    width: layout.preferred-width + 32px;
+    height: layout.preferred-height + 32px;
+    border-radius: Tokens.radius-lg;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.subtle;
+
+    layout := HorizontalLayout {
+        x: 16px;
+        y: 16px;
+        spacing: 20px;
+
+        VerticalLayout {
+            spacing: 14px;
+
+            plane := Rectangle {
+                width: 260px;
+                height: 170px;
+
+                Rectangle {
+                    border-radius: Tokens.radius;
+                    clip: true;
+                    background: hsv(root.hue, 1, 1);
+
+                    Rectangle {
+                        background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%);
+                    }
+
+                    Rectangle {
+                        background: @linear-gradient(0deg, #000000 0%, #00000000 100%);
+                    }
+                }
+
+                Knob {
+                    x: root.saturation * parent.width - self.width / 2;
+                    y: (1 - root.value) * parent.height - self.height / 2;
+                    fill: root.current;
+                }
+
+                TouchArea {
+                    mouse-cursor: crosshair;
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            root.saturation = clamp(self.mouse-x / self.width, 0, 1);
+                            root.value = 1 - clamp(self.mouse-y / self.height, 0, 1);
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            root.saturation = clamp(self.mouse-x / self.width, 0, 1);
+                            root.value = 1 - clamp(self.mouse-y / self.height, 0, 1);
+                        }
+                    }
+                }
+            }
+
+            hue-bar := Rectangle {
+                width: plane.width;
+                height: 16px;
+                border-radius: 8px;
+                background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.66%, #00ff00 33.33%, #00ffff 50%, #0000ff 66.66%, #ff00ff 83.33%, #ff0000 100%);
+
+                Knob {
+                    x: root.hue / 360 * parent.width - self.width / 2;
+                    y: (parent.height - self.height) / 2;
+                    fill: hsv(root.hue, 1, 1);
+                }
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            root.hue = clamp(self.mouse-x / self.width, 0, 0.999) * 360;
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            root.hue = clamp(self.mouse-x / self.width, 0, 0.999) * 360;
+                        }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 12px;
+            alignment: start;
+
+            Rectangle {
+                width: 112px;
+                height: 72px;
+                border-radius: Tokens.radius;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: root.current;
+            }
+
+            Text {
+                text: root.hex;
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+            }
+
+            Button {
+                text: root.apply-label;
+                size: Tokens.button-lg;
+                intent: ButtonIntent.gray-outline;
+                clicked => {
+                    root.picked(root.hex);
+                }
+            }
+        }
+    }
+}

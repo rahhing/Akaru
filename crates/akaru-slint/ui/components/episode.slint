@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Episode, HomeRail } from "../data.slint";
-import { FocusState, PageBackdrop } from "../state.slint";
+import { FocusState, PageBackdrop, TitleMenu } from "../state.slint";
 import { FocusRing, Icon, SectionHeader } from "basics.slint";
 
 export global EpisodeMetrics {
@@ -177,6 +177,11 @@ export component EpisodeCard inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.open(root.episode.id);
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                TitleMenu.request(root.episode.id, root.episode.series, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+            }
         }
         changed has-hover => {
             if self.has-hover {

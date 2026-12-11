@@ -2,31 +2,28 @@
 
 use std::{
     cell::{Cell, RefCell},
+    ffi::{CStr, c_char, c_int, c_void},
     ptr::{self, NonNull},
     rc::Rc,
+    sync::OnceLock,
     time::Duration,
 };
 
 use akaru_present::{DesktopPresenter, FrameCapture, fit_frame};
 use objc2::{
-    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
+    DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
     rc::Retained,
-    runtime::{Bool, ProtocolObject},
+    runtime::{AnyClass, AnyObject, Bool, Sel},
 };
-use objc2_app_kit::{NSResponder, NSView};
+use objc2_app_kit::{NSAutoresizingMaskOptions, NSResponder, NSView};
 use objc2_av_foundation::AVSampleBufferDisplayLayer;
-use objc2_av_kit::{
-    AVPictureInPictureController, AVPictureInPictureControllerContentSource,
-    AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate,
-};
 use objc2_core_foundation::{
     CFAllocator, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize,
 };
 use objc2_core_media::{
-    CMClock, CMSampleBuffer, CMSampleTimingInfo, CMTime, CMTimeRange, CMTimebase,
-    CMVideoDimensions, CMVideoFormatDescription, CMVideoFormatDescriptionCreateForImageBuffer,
-    CMVideoFormatDescriptionMatchesImageBuffer, kCMTimeInvalid, kCMTimeNegativeInfinity,
-    kCMTimePositiveInfinity, kCMTimeRangeInvalid,
+    CMClock, CMSampleBuffer, CMSampleTimingInfo, CMTime, CMTimebase, CMVideoFormatDescription,
+    CMVideoFormatDescriptionCreateForImageBuffer, CMVideoFormatDescriptionMatchesImageBuffer,
+    kCMTimeInvalid,
 };
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
@@ -35,35 +32,26 @@ use objc2_core_video::{
     kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey,
     kCVPixelFormatType_32BGRA, kCVReturnSuccess,
 };
-use objc2_foundation::{NSError, NSObject, NSObjectProtocol};
+use objc2_foundation::{NSObject, NSObjectProtocol};
+use objc2_quartz_core::CAAutoresizingMask;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, Timer, TimerMode, winit_030::WinitWindowAccessor};
 
 use super::{Event, Handler, Playback};
 use crate::AppWindow;
 
-const DEFAULT_BOUNDS: (u32, u32) = (960, 540);
 const MAX_BOUNDS: (u32, u32) = (1920, 1080);
 const MIN_BOUNDS: (u32, u32) = (320, 180);
 const TIMESCALE: i32 = 600;
 const DRIFT: f64 = 0.5;
-const POSSIBLE_POLL: Duration = Duration::from_millis(50);
-const POSSIBLE_TRIES: u32 = 60;
+const FIRST_FRAME_POLL: Duration = Duration::from_millis(30);
+const FIRST_FRAME_TRIES: u32 = 100;
 
-#[derive(Debug, thiserror::Error)]
-pub(in crate::pages::player) enum NativeError {
-    #[error("picture in picture is not supported on this Mac")]
-    Unsupported,
-    #[error("the app window has no layer to host picture in picture")]
-    NoLayer,
-    #[error("the video presenter cannot render frames for picture in picture")]
-    NoCapture,
-    #[error("picture in picture could not prepare its video layer")]
-    Layer,
-}
+const PIP_FRAMEWORK: &CStr = c"/System/Library/PrivateFrameworks/PIP.framework/PIP";
+const RTLD_LAZY: c_int = 0x1;
 
-pub(in crate::pages::player) fn supported() -> bool {
-    unsafe { AVPictureInPictureController::isPictureInPictureSupported() }
+unsafe extern "C" {
+    fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
 }
 
 #[link(name = "CoreMedia", kind = "framework")]
@@ -75,29 +63,58 @@ unsafe extern "C-unwind" {
     ) -> i32;
 }
 
+#[derive(Debug, thiserror::Error)]
+pub(in crate::pages::player) enum NativeError {
+    #[error("picture in picture is not supported on this Mac")]
+    Unsupported,
+    #[error("the app window has no view to host picture in picture")]
+    NoView,
+    #[error("the video presenter cannot render frames for picture in picture")]
+    NoCapture,
+    #[error("picture in picture could not prepare its video layer")]
+    Layer,
+}
+
+const REQUIRED: [&CStr; 6] = [
+    c"presentViewControllerAsPictureInPicture:",
+    c"dismissViewController:",
+    c"setAspectRatio:",
+    c"setPlaying:",
+    c"setReplacementRect:",
+    c"setReplacementWindow:",
+];
+
+fn controller_class() -> Option<&'static AnyClass> {
+    static CLASS: OnceLock<Option<&'static AnyClass>> = OnceLock::new();
+
+    *CLASS.get_or_init(|| {
+        if unsafe { dlopen(PIP_FRAMEWORK.as_ptr(), RTLD_LAZY) }.is_null() {
+            return None;
+        }
+
+        let class = AnyClass::get(c"PIPViewController")?;
+
+        REQUIRED
+            .iter()
+            .all(|name| class.instance_method(Sel::register(name)).is_some())
+            .then_some(class)
+    })
+}
+
+pub(in crate::pages::player) fn supported() -> bool {
+    controller_class().is_some()
+}
+
 fn seconds(time: Duration) -> CMTime {
     unsafe { CMTime::with_seconds(time.as_secs_f64(), TIMESCALE) }
 }
 
-fn time_range(playback: Playback) -> CMTimeRange {
-    unsafe {
-        match playback.duration {
-            _ if playback.live => CMTimeRange {
-                start: kCMTimeNegativeInfinity,
-                duration: kCMTimePositiveInfinity,
-            },
-            Some(duration) if !duration.is_zero() => CMTimeRange {
-                start: CMTime::with_seconds(0.0, TIMESCALE),
-                duration: seconds(duration),
-            },
-            _ => kCMTimeRangeInvalid,
-        }
-    }
-}
-
 struct DelegateState {
     handler: RefCell<Option<Handler>>,
-    playback: Cell<Playback>,
+    window: Retained<AnyObject>,
+    return_rect: Cell<CGRect>,
+    stopping: Cell<bool>,
+    closed: Cell<bool>,
 }
 
 impl DelegateState {
@@ -106,6 +123,13 @@ impl DelegateState {
 
         if let Some(handler) = handler {
             handler(event);
+        }
+    }
+
+    fn set_return_target(&self, controller: &AnyObject) {
+        unsafe {
+            let _: () = msg_send![controller, setReplacementRect: self.return_rect.get()];
+            let _: () = msg_send![controller, setReplacementWindow: &*self.window];
         }
     }
 }
@@ -119,82 +143,70 @@ define_class!(
 
     unsafe impl NSObjectProtocol for Delegate {}
 
-    unsafe impl AVPictureInPictureControllerDelegate for Delegate {
-        #[unsafe(method(pictureInPictureControllerDidStartPictureInPicture:))]
-        fn did_start(&self, _controller: &AVPictureInPictureController) {
-            self.ivars().emit(Event::Started);
-        }
+    impl Delegate {
+        #[unsafe(method(pipShouldClose:))]
+        fn should_close(&self, controller: &AnyObject) -> Bool {
+            let state = self.ivars();
 
-        #[unsafe(method(pictureInPictureController:failedToStartPictureInPictureWithError:))]
-        fn failed(&self, _controller: &AVPictureInPictureController, error: &NSError) {
-            self.ivars()
-                .emit(Event::Failed(error.localizedDescription().to_string()));
-        }
-
-        #[unsafe(method(pictureInPictureControllerDidStopPictureInPicture:))]
-        fn did_stop(&self, _controller: &AVPictureInPictureController) {
-            self.ivars().emit(Event::Stopped);
-        }
-
-        #[unsafe(method(pictureInPictureController:restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:))]
-        fn restore(
-            &self,
-            _controller: &AVPictureInPictureController,
-            completion: &block2::DynBlock<dyn Fn(Bool)>,
-        ) {
-            self.ivars().emit(Event::Restore);
-            completion.call((Bool::YES,));
-        }
-    }
-
-    unsafe impl AVPictureInPictureSampleBufferPlaybackDelegate for Delegate {
-        #[unsafe(method(pictureInPictureController:setPlaying:))]
-        fn set_playing(&self, _controller: &AVPictureInPictureController, playing: bool) {
-            self.ivars().emit(Event::SetPlaying(playing));
-        }
-
-        #[unsafe(method(pictureInPictureControllerTimeRangeForPlayback:))]
-        fn time_range(&self, _controller: &AVPictureInPictureController) -> CMTimeRange {
-            time_range(self.ivars().playback.get())
-        }
-
-        #[unsafe(method(pictureInPictureControllerIsPlaybackPaused:))]
-        fn is_paused(&self, _controller: &AVPictureInPictureController) -> bool {
-            self.ivars().playback.get().paused
-        }
-
-        #[unsafe(method(pictureInPictureController:didTransitionToRenderSize:))]
-        fn render_size(&self, _controller: &AVPictureInPictureController, size: CMVideoDimensions) {
-            let width = u32::try_from(size.width).unwrap_or_default();
-            let height = u32::try_from(size.height).unwrap_or_default();
-
-            self.ivars().emit(Event::RenderSize(width, height));
-        }
-
-        #[unsafe(method(pictureInPictureController:skipByInterval:completionHandler:))]
-        fn skip(
-            &self,
-            _controller: &AVPictureInPictureController,
-            interval: CMTime,
-            completion: &block2::DynBlock<dyn Fn()>,
-        ) {
-            let seconds = unsafe { interval.seconds() };
-
-            if seconds.is_finite() {
-                self.ivars().emit(Event::Skip(seconds));
+            state.set_return_target(controller);
+            if !state.stopping.get() {
+                state.emit(Event::Restore);
             }
-            completion.call(());
+            Bool::YES
+        }
+
+        #[unsafe(method(pipWillClose:))]
+        fn will_close(&self, controller: &AnyObject) {
+            self.ivars().set_return_target(controller);
+        }
+
+        #[unsafe(method(pipDidClose:))]
+        fn did_close(&self, _controller: &AnyObject) {
+            let state = self.ivars();
+
+            if !state.closed.replace(true) {
+                state.emit(Event::Stopped);
+            }
+        }
+
+        #[unsafe(method(pipActionPlay:))]
+        fn play(&self, _controller: &AnyObject) {
+            self.ivars().emit(Event::SetPlaying(true));
+        }
+
+        #[unsafe(method(pipActionPause:))]
+        fn pause(&self, _controller: &AnyObject) {
+            self.ivars().emit(Event::SetPlaying(false));
+        }
+
+        #[unsafe(method(pipActionStop:))]
+        fn stop(&self, _controller: &AnyObject) {
+            self.ivars().stopping.set(true);
         }
     }
 );
 
+impl Delegate {
+    fn new(mtm: MainThreadMarker, handler: Handler, window: Retained<AnyObject>) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(DelegateState {
+            handler: RefCell::new(Some(handler)),
+            window,
+            return_rect: Cell::new(CGRect::ZERO),
+            stopping: Cell::new(false),
+            closed: Cell::new(false),
+        });
+
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
 define_class!(
     #[unsafe(super(NSView, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "AkaruPictureInPictureSource"]
-    struct SourceView;
+    #[name = "AkaruPictureInPictureView"]
+    struct VideoView;
 
-    impl SourceView {
+    impl VideoView {
         #[unsafe(method(hitTest:))]
         fn hit_test(&self, _point: CGPoint) -> *mut NSView {
             ptr::null_mut()
@@ -202,15 +214,20 @@ define_class!(
     }
 );
 
-impl SourceView {
+impl VideoView {
     fn new(mtm: MainThreadMarker, layer: &AVSampleBufferDisplayLayer) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(());
-        let frame = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(1.0, 1.0));
-
+        let frame = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(16.0, 9.0));
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
 
-        this.setLayer(Some(layer));
         this.setWantsLayer(true);
+        if let Some(root) = this.layer() {
+            layer.setFrame(root.bounds());
+            layer.setAutoresizingMask(
+                CAAutoresizingMask::LayerWidthSizable | CAAutoresizingMask::LayerHeightSizable,
+            );
+            root.addSublayer(layer);
+        }
         this
     }
 }
@@ -234,20 +251,27 @@ fn video_rect(bounds: CGRect, video: (u32, u32)) -> CGRect {
     )
 }
 
-impl Delegate {
-    fn new(mtm: MainThreadMarker, handler: Handler) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(DelegateState {
-            handler: RefCell::new(Some(handler)),
-            playback: Cell::new(Playback::default()),
-        });
+fn pixel_bounds(size: CGSize, scale: f64) -> (u32, u32) {
+    let pixels = |points: f64, (min, max): (u32, u32)| {
+        let value = (points * scale.max(1.0)).round();
 
-        unsafe { msg_send![super(this), init] }
-    }
+        if value.is_finite() && value > 0.0 {
+            (value as u32).clamp(min, max)
+        } else {
+            min
+        }
+    };
+
+    (
+        pixels(size.width, (MIN_BOUNDS.0, MAX_BOUNDS.0)),
+        pixels(size.height, (MIN_BOUNDS.1, MAX_BOUNDS.1)),
+    )
 }
 
 struct Shared {
     video: Cell<(u32, u32)>,
     bounds: Cell<(u32, u32)>,
+    frames: Cell<u64>,
 }
 
 struct LayerFeed {
@@ -272,7 +296,6 @@ impl LayerFeed {
 
         let (pool, _) = self.pool.as_ref()?;
         let mut buffer: *mut CVPixelBuffer = ptr::null_mut();
-
         let status = unsafe {
             CVPixelBufferPool::create_pixel_buffer(None, pool, NonNull::from(&mut buffer))
         };
@@ -291,7 +314,6 @@ impl LayerFeed {
         }
 
         let mut format: *const CMVideoFormatDescription = ptr::null();
-
         let status = unsafe {
             CMVideoFormatDescriptionCreateForImageBuffer(None, buffer, NonNull::from(&mut format))
         };
@@ -328,7 +350,6 @@ impl LayerFeed {
             decodeTimeStamp: unsafe { kCMTimeInvalid },
         };
         let mut sample: *mut CMSampleBuffer = ptr::null_mut();
-
         let status = unsafe {
             CMSampleBuffer::create_ready_with_image_buffer(
                 None,
@@ -342,7 +363,6 @@ impl LayerFeed {
         if status != 0 {
             return;
         }
-
         let Some(sample) =
             NonNull::new(sample).map(|sample| unsafe { CFRetained::from_raw(sample) })
         else {
@@ -351,6 +371,7 @@ impl LayerFeed {
 
         unsafe { self.layer.enqueueSampleBuffer(&sample) };
         self.last_time = Some(now_seconds);
+        self.shared.frames.set(self.shared.frames.get() + 1);
     }
 }
 
@@ -373,7 +394,6 @@ impl FrameCapture for LayerFeed {
         let base = CVPixelBufferGetBaseAddress(&buffer).cast::<u8>();
         let stride = CVPixelBufferGetBytesPerRow(&buffer);
         let rows = CVPixelBufferGetHeight(&buffer);
-
         let filled = !base.is_null()
             && rows >= height as usize
             && fill(
@@ -394,7 +414,6 @@ fn pool(width: u32, height: u32) -> Option<CFRetained<CVPixelBufferPool>> {
     let width = CFNumber::new_i32(i32::try_from(width).ok()?);
     let height = CFNumber::new_i32(i32::try_from(height).ok()?);
     let surface = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
-
     let attributes = unsafe {
         CFDictionary::<CFString, CFType>::from_slices(
             &[
@@ -412,7 +431,6 @@ fn pool(width: u32, height: u32) -> Option<CFRetained<CVPixelBufferPool>> {
         )
     };
     let mut pool: *mut CVPixelBufferPool = ptr::null_mut();
-
     let status = unsafe {
         CVPixelBufferPool::create(
             None,
@@ -431,14 +449,12 @@ fn pool(width: u32, height: u32) -> Option<CFRetained<CVPixelBufferPool>> {
 fn timebase() -> Option<CFRetained<CMTimebase>> {
     let clock = unsafe { CMClock::host_time_clock() };
     let mut timebase: *mut CMTimebase = ptr::null_mut();
-
     let status =
         unsafe { CMTimebaseCreateWithSourceClock(None, &clock, NonNull::from(&mut timebase)) };
 
     if status != 0 {
         return None;
     }
-
     let timebase =
         NonNull::new(timebase).map(|timebase| unsafe { CFRetained::from_raw(timebase) })?;
 
@@ -462,17 +478,20 @@ fn window_view(ui: &AppWindow) -> Option<Retained<NSView>> {
 }
 
 pub(in crate::pages::player) struct NativePip {
-    controller: Retained<AVPictureInPictureController>,
+    controller: Retained<AnyObject>,
+    content: Retained<AnyObject>,
     delegate: Retained<Delegate>,
     layer: Retained<AVSampleBufferDisplayLayer>,
-    source: Retained<SourceView>,
+    view: Retained<VideoView>,
     host: Retained<NSView>,
     timebase: CFRetained<CMTimebase>,
     presenter: Rc<DesktopPresenter>,
     shared: Rc<Shared>,
-    start: Timer,
-    settled: Rc<Cell<bool>>,
+    open: Timer,
+    presented: Rc<Cell<bool>>,
     rate: Cell<f64>,
+    playing: Cell<Option<bool>>,
+    aspect: Cell<(u32, u32)>,
 }
 
 impl NativePip {
@@ -484,45 +503,39 @@ impl NativePip {
         handler: Handler,
     ) -> Result<Self, NativeError> {
         let mtm = MainThreadMarker::new().ok_or(NativeError::Unsupported)?;
+        let class = controller_class().ok_or(NativeError::Unsupported)?;
 
-        if !supported() {
-            return Err(NativeError::Unsupported);
-        }
         if !presenter.supports_capture() {
             return Err(NativeError::NoCapture);
         }
 
-        let host = window_view(ui).ok_or(NativeError::NoLayer)?;
+        let host = window_view(ui).ok_or(NativeError::NoView)?;
+        let window: Option<Retained<AnyObject>> = unsafe { msg_send![&*host, window] };
+        let window = window.ok_or(NativeError::NoView)?;
         let timebase = timebase().ok_or(NativeError::Layer)?;
         let layer = unsafe { AVSampleBufferDisplayLayer::new() };
 
         unsafe { layer.setControlTimebase(Some(&timebase)) };
 
-        let view = SourceView::new(mtm, &layer);
-
-        place(&host, &view, &layer, video);
-        host.addSubview(&view);
-
-        let delegate = Delegate::new(mtm, handler.clone());
-        let source = unsafe {
-            AVPictureInPictureControllerContentSource::initWithSampleBufferDisplayLayer_playbackDelegate(
-                AVPictureInPictureControllerContentSource::alloc(),
-                &layer,
-                ProtocolObject::from_ref(&*delegate),
-            )
+        let controller: Option<Retained<AnyObject>> = unsafe { msg_send![class, new] };
+        let content: Option<Retained<AnyObject>> =
+            AnyClass::get(c"NSViewController").and_then(|class| unsafe { msg_send![class, new] });
+        let (Some(controller), Some(content)) = (controller, content) else {
+            return Err(NativeError::Unsupported);
         };
-        let controller = unsafe {
-            AVPictureInPictureController::initWithContentSource(
-                AVPictureInPictureController::alloc(),
-                &source,
-            )
-        };
+        let view = VideoView::new(mtm, &layer);
+        let delegate = Delegate::new(mtm, handler.clone(), window);
 
-        unsafe { controller.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
+        unsafe {
+            let _: () = msg_send![&*content, setView: &*view];
+            let _: () = msg_send![&*controller, setDelegate: &*delegate];
+            let _: () = msg_send![&*controller, setUserCanResize: Bool::YES];
+        }
 
         let shared = Rc::new(Shared {
             video: Cell::new(video),
-            bounds: Cell::new(DEFAULT_BOUNDS),
+            bounds: Cell::new(MAX_BOUNDS),
+            frames: Cell::new(0),
         });
         let feed = LayerFeed {
             shared: shared.clone(),
@@ -533,72 +546,111 @@ impl NativePip {
             last_time: None,
         };
 
-        if !presenter.start_capture(Box::new(feed)) {
-            view.removeFromSuperview();
-            return Err(NativeError::NoCapture);
-        }
+        host.addSubview(&view);
 
         let pip = Self {
             controller,
+            content,
             delegate,
             layer,
-            source: view,
+            view,
             host,
             timebase,
             presenter,
             shared,
-            start: Timer::default(),
-            settled: Rc::new(Cell::new(false)),
+            open: Timer::default(),
+            presented: Rc::new(Cell::new(false)),
             rate: Cell::new(-1.0),
+            playing: Cell::new(None),
+            aspect: Cell::new((0, 0)),
         };
 
         pip.sync(playback, video);
-        pip.start_when_possible(handler);
+
+        if !pip.presenter.start_capture(Box::new(feed)) {
+            pip.view.removeFromSuperview();
+            return Err(NativeError::NoCapture);
+        }
+
+        pip.open_after_first_frame(handler);
         Ok(pip)
     }
 
-    fn start_when_possible(&self, handler: Handler) {
+    fn open_after_first_frame(&self, handler: Handler) {
         let controller = self.controller.clone();
+        let content = self.content.clone();
+        let view = self.view.clone();
+        let shared = self.shared.clone();
+        let presented = self.presented.clone();
         let tries = Cell::new(0);
-        let settled = self.settled.clone();
 
-        self.start
-            .start(TimerMode::Repeated, POSSIBLE_POLL, move || {
-                if settled.get() {
+        self.open
+            .start(TimerMode::Repeated, FIRST_FRAME_POLL, move || {
+                if presented.get() {
                     return;
                 }
 
-                if unsafe { controller.isPictureInPicturePossible() } {
-                    unsafe { controller.startPictureInPicture() };
-                } else if tries.replace(tries.get() + 1) < POSSIBLE_TRIES {
-                    return;
-                } else {
+                if shared.frames.get() > 0 {
+                    presented.set(true);
+                    unsafe {
+                        let _: () = msg_send![
+                            &*controller,
+                            presentViewControllerAsPictureInPicture: &*content
+                        ];
+                    }
+                    fill(&view);
+                    handler(Event::Started);
+                } else if tries.replace(tries.get() + 1) >= FIRST_FRAME_TRIES {
+                    presented.set(true);
                     handler(Event::Failed(
-                        "picture in picture did not become available".to_owned(),
+                        "no video frame arrived for picture in picture".to_owned(),
                     ));
                 }
-
-                settled.set(true);
             });
     }
 
     pub(in crate::pages::player) fn sync(&self, playback: Playback, video: (u32, u32)) {
-        if self.settled.get() && self.start.running() {
-            self.start.stop();
+        if self.presented.get() && self.open.running() {
+            self.open.stop();
         }
 
         if video.0 > 0 && video.1 > 0 {
             self.shared.video.set(video);
         }
 
-        place(
-            &self.host,
-            &self.source,
-            &self.layer,
-            self.shared.video.get(),
-        );
+        let video = self.shared.video.get();
+        let in_app = video_rect(self.host.bounds(), video);
+        let scale: f64 = unsafe { msg_send![&*self.delegate.ivars().window, backingScaleFactor] };
 
-        let previous = self.delegate.ivars().playback.replace(playback);
+        if self.in_host() {
+            if self.view.frame() != in_app {
+                self.view.setFrame(in_app);
+            }
+        } else {
+            self.fill_panel();
+        }
+
+        self.delegate
+            .ivars()
+            .return_rect
+            .set(self.host.convertRect_toView(in_app, None));
+        self.shared
+            .bounds
+            .set(pixel_bounds(self.view.bounds().size, scale));
+
+        unsafe {
+            if self.aspect.replace(video) != video {
+                let size = CGSize::new(f64::from(video.0), f64::from(video.1));
+                let _: () = msg_send![&*self.controller, setAspectRatio: size];
+            }
+
+            let playing = !playback.paused;
+
+            if self.playing.replace(Some(playing)) != Some(playing) {
+                let _: () = msg_send![&*self.controller, setPlaying: Bool::new(playing)];
+            }
+        }
+
         let position = playback.position.as_secs_f64();
         let rate = if playback.paused { 0.0 } else { playback.speed };
 
@@ -615,49 +667,58 @@ impl NativePip {
                 self.timebase.set_rate(rate);
                 self.rate.set(rate);
             }
-            if previous.paused != playback.paused
-                || previous.live != playback.live
-                || previous.duration != playback.duration
-            {
-                self.controller.invalidatePlaybackState();
-            }
         }
     }
 
-    pub(in crate::pages::player) fn resize(&self, width: u32, height: u32) {
-        if width == 0 || height == 0 {
-            return;
-        }
+    fn in_host(&self) -> bool {
+        let superview = unsafe { self.view.superview() };
 
-        self.shared.bounds.set((
-            width.clamp(MIN_BOUNDS.0, MAX_BOUNDS.0),
-            height.clamp(MIN_BOUNDS.1, MAX_BOUNDS.1),
-        ));
+        superview.is_some_and(|superview| *superview == *self.host)
+    }
+
+    fn fill_panel(&self) {
+        fill(&self.view);
     }
 
     pub(in crate::pages::player) fn stop(self) {
-        self.start.stop();
-        self.delegate.ivars().handler.borrow_mut().take();
+        self.open.stop();
 
-        unsafe {
-            if self.controller.isPictureInPictureActive() {
-                self.controller.stopPictureInPicture();
+        let state = self.delegate.ivars();
+
+        state.handler.borrow_mut().take();
+        state.stopping.set(true);
+
+        let open = self.presented.get() && !state.closed.get();
+
+        if open {
+            state.set_return_target(&self.controller);
+            unsafe {
+                let _: () = msg_send![&*self.controller, dismissViewController: &*self.content];
             }
         }
 
         self.presenter.stop_capture();
 
-        unsafe { self.layer.flushAndRemoveImage() };
-        self.source.removeFromSuperview();
+        if !open {
+            unsafe { self.layer.flushAndRemoveImage() };
+        }
+        if self.in_host() {
+            self.view.removeFromSuperview();
+        }
     }
 }
 
-fn place(host: &NSView, source: &NSView, layer: &AVSampleBufferDisplayLayer, video: (u32, u32)) {
-    let frame = video_rect(host.bounds(), video);
+fn fill(view: &NSView) {
+    let Some(superview) = (unsafe { view.superview() }) else {
+        return;
+    };
+    let bounds = superview.bounds();
 
-    if source.frame() != frame {
-        source.setFrame(frame);
-        layer.setFrame(CGRect::new(CGPoint::new(0.0, 0.0), frame.size));
+    view.setAutoresizingMask(
+        NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
+    );
+    if view.frame() != bounds {
+        view.setFrame(bounds);
     }
 }
 
@@ -677,27 +738,28 @@ pub(in crate::pages::player) fn restore_window(ui: &AppWindow) {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 
-    use objc2_core_media::CMTimeFlags;
-
-    use super::{Playback, time_range};
+    use super::{MAX_BOUNDS, MIN_BOUNDS, pixel_bounds, video_rect};
 
     #[test]
-    fn system_controls_see_the_file_range_or_an_open_live_range() {
-        let file = time_range(Playback {
-            duration: Some(Duration::from_secs(1440)),
-            ..Playback::default()
-        });
-        let live = time_range(Playback {
-            live: true,
-            ..Playback::default()
-        });
-        let unknown = time_range(Playback::default());
+    fn the_video_rectangle_is_letterboxed_and_centred() {
+        let bounds = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(1440.0, 900.0));
+        let rect = video_rect(bounds, (1920, 1080));
 
-        assert_eq!(unsafe { file.duration.seconds() }, 1440.0);
-        assert_eq!(unsafe { file.start.seconds() }, 0.0);
-        assert!(live.duration.flags.contains(CMTimeFlags::PositiveInfinity));
-        assert!(!unknown.start.flags.contains(CMTimeFlags::Valid));
+        assert_eq!(rect.size, CGSize::new(1440.0, 810.0));
+        assert_eq!(rect.origin, CGPoint::new(0.0, 45.0));
+        assert_eq!(video_rect(bounds, (0, 1080)), bounds);
+    }
+
+    #[test]
+    fn frames_follow_the_panel_in_pixels_within_limits() {
+        assert_eq!(pixel_bounds(CGSize::new(480.0, 270.0), 2.0), (960, 540));
+        assert_eq!(pixel_bounds(CGSize::new(1440.0, 810.0), 2.0), MAX_BOUNDS);
+        assert_eq!(pixel_bounds(CGSize::new(16.0, 9.0), 1.0), MIN_BOUNDS);
+        assert_eq!(
+            pixel_bounds(CGSize::new(f64::NAN, 9.0), 2.0).0,
+            MIN_BOUNDS.0
+        );
     }
 }

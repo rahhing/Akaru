@@ -295,6 +295,7 @@ export component PlayerPage inherits Rectangle {
     property <int> menu-focus: FocusState.index-in(Ids.player, Ids.player-menu-row);
     property <bool> volume-open: volume-zone.has-hover || root.control-focus == 4;
     property <length> zone: 112px;
+    property <length> menu-bottom: root.height - root.zone + (root.can-seek ? root.zone - 48px - 6px - 28px : root.zone - 48px) - 4px;
 
     Image {
         visible: !root.pip-active;
@@ -324,6 +325,35 @@ export component PlayerPage inherits Rectangle {
         }
     }
 
+    if root.pip-active: VerticalLayout {
+        alignment: center;
+        spacing: 12px;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Icon {
+                source: @image-url("assets/icons/picture-in-picture.svg");
+                size: 56px;
+                tint: Overlay.light.with-alpha(0.6);
+            }
+        }
+
+        Text {
+            text: "Playing in Picture in Picture";
+            color: Overlay.light;
+            font-size: Tokens.text-lg;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: "Use the picture-in-picture button to bring the video back here.";
+            color: Overlay.light.with-alpha(0.6);
+            font-size: Tokens.text-sm;
+            horizontal-alignment: center;
+        }
+    }
 
     if root.status != "" && !root.pip-active: Text {
         text: root.status;
@@ -634,7 +664,7 @@ export component PlayerPage inherits Rectangle {
     menu-panel := VideoMenu {
         visible: root.menu != VideoMenuKind.none && root.menu != VideoMenuKind.shaders;
         x: parent.width - self.width - 24px;
-        y: parent.height - root.zone - self.height - 8px;
+        y: root.menu-bottom - self.height;
         rows: root.menu-rows;
         focused-index: root.menu-focus;
         picked(key) => { root.pick(key); }
@@ -643,9 +673,9 @@ export component PlayerPage inherits Rectangle {
     shader-panel := ShaderMenu {
         visible: root.menu == VideoMenuKind.shaders;
         x: parent.width - self.width - 24px;
-        y: parent.height - root.zone - self.height - 8px;
+        y: root.menu-bottom - self.height;
         width: 320px;
-        height: min(root.menu-rows.length * 40px + 24px, max(40px, root.height - root.zone - 16px), 424px);
+        height: min(root.menu-rows.length * 40px + 24px, max(40px, root.menu-bottom - 16px), 424px);
         rows: root.menu-rows;
         focused-index: root.menu-focus;
         picked(key) => { root.pick(key); }

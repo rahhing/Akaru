@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Poster } from "../data.slint";
-import { FocusState, HoverCard, PageBackdrop } from "../state.slint";
+import { FocusState, HoverCard, PageBackdrop, TitleMenu } from "../state.slint";
 import { AudienceScore, FocusRing, Icon, PillButton } from "basics.slint";
 
 export global PosterMetrics {
@@ -121,6 +121,12 @@ export component PosterCard inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.open(root.poster.id);
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                HoverCard.open = false;
+                TitleMenu.request(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+            }
         }
         changed has-hover => {
             if self.has-hover && root.popups {
@@ -270,6 +276,12 @@ export component HoverPopup inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.open(root.poster.id);
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                HoverCard.open = false;
+                TitleMenu.request(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+            }
         }
         changed has-hover => {
             if !self.has-hover {

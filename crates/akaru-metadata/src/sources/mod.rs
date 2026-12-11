@@ -32,7 +32,7 @@ impl Default for MetadataEndpoints {
     }
 }
 
-fn path(base: &str, segments: &[&str]) -> Result<Url, MetadataError> {
+pub(crate) fn path(base: &str, segments: &[&str]) -> Result<Url, MetadataError> {
     let mut url = Url::parse(base)?;
 
     url.path_segments_mut()

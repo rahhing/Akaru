@@ -29,6 +29,7 @@ mod settings_transfer;
 mod shader_preferences;
 mod startup;
 pub mod streaming;
+mod title_metadata;
 mod today;
 mod tracking;
 mod views;
@@ -64,7 +65,7 @@ pub use akaru_library::{
     LibraryEvent, LibraryRoot, LibraryRootId, LocalFile, ReviewReason, ScanMode, ScoredCandidate,
     UnmatchedReason,
 };
-pub use akaru_metadata::{AnimeQuery, LoadPolicy};
+pub use akaru_metadata::{AnimeQuery, LoadPolicy, LookupProvider};
 use akaru_metadata::{DEFAULT_TTL, MetadataPipeline};
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub use akaru_secrets::DesktopSecretStore;
@@ -121,6 +122,10 @@ pub use server_catalog::{
 };
 pub use settings_transfer::SettingsTransferError;
 pub use startup::{StartupError, StartupOptions};
+pub use title_metadata::{
+    MatchCandidate, MatchProvider, MetadataEditError, MetadataEditor, MetadataFields, MetadataMenu,
+    MetadataOverride, MetadataTarget,
+};
 pub use today::{PlaybackPreferences, ProfilePreferenceError, TodayItem, TodayLayout, TodayRow};
 pub use tracking::{
     DeviceAuthorization, DevicePoll, MalAuthorization, MalListEntry, MalListPatch, MalListStatus,
@@ -168,6 +173,7 @@ pub struct App {
     autodl: autodl::AutoDownloader,
     link: link::LinkHub,
     reading: reading::Reading,
+    lookups: title_metadata::Lookups,
 }
 
 impl App {
@@ -323,6 +329,7 @@ impl App {
             autodl: autodl::AutoDownloader::default(),
             link,
             reading,
+            lookups: title_metadata::Lookups::default(),
         })
     }
 
@@ -374,6 +381,7 @@ impl App {
             autodl: autodl::AutoDownloader::default(),
             link,
             reading: reading::Reading::new(),
+            lookups: title_metadata::Lookups::default(),
         })
     }
 

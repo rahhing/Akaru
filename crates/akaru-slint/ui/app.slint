@@ -8,7 +8,7 @@ import "assets/fonts/Inter-ExtraBold.ttf";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader } from "data.slint";
-import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, Toast } from "state.slint";
+import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, TitleMenu, Toast } from "state.slint";
 import { HoverPopup } from "components/poster.slint";
 import { Glass } from "components/buttons.slint";
 import { ToastCard } from "components/overlay.slint";
@@ -64,6 +64,10 @@ export { AutoDownloaderData, AutoField, AutoListRow, AutoRuleRow }
 import { LinkChatTrigger, LinkChat, LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkModal, LinkPanel } from "link.slint";
 
 export { LinkChatRow, LinkData, LinkDeviceRow, LinkFileRow, LinkPanel }
+
+import { MatchRow, MatchSheet, MetadataData, MetadataEditorSheet, TitleMenuItem, TitleMenuPopup } from "metadata.slint";
+
+export { MatchRow, MetadataData, TitleMenu, TitleMenuItem }
 
 export component AppWindow inherits Window {
     out property <[NavItem]> rail-top: [
@@ -692,7 +696,12 @@ export component AppWindow inherits Window {
         if root.chrome: Rail {
             x: ShellLayout.edge == NavigationEdge.right ? root.width - self.width : 0px;
             y: ShellLayout.edge == NavigationEdge.bottom ? root.height - self.height : 0px;
-            width: self.horizontal ? root.width : self.expanded ? Tokens.rail-expanded-width : Tokens.rail-width;
+            width: self.horizontal ? root.width : self.target-width;
+
+            animate width {
+                duration: ShellLayout.reduced-motion ? 0ms : self.expanded ? 260ms : 200ms;
+                easing: ease-out-quart;
+            }
             height: self.horizontal ? ShellLayout.bar-height : root.height;
             edge: ShellLayout.edge;
             top-items: root.rail-top;
@@ -812,6 +821,21 @@ export component AppWindow inherits Window {
         }
 
         if SpotlightData.open: SpotlightOverlay {
+            width: root.width;
+            height: root.height;
+        }
+
+        if TitleMenu.open: TitleMenuPopup {
+            width: root.width;
+            height: root.height;
+        }
+
+        if MetadataData.editor-open: MetadataEditorSheet {
+            width: root.width;
+            height: root.height;
+        }
+
+        if MetadataData.match-open: MatchSheet {
             width: root.width;
             height: root.height;
         }

@@ -17,8 +17,6 @@ pub(super) enum Event {
     Restore,
     Failed(String),
     SetPlaying(bool),
-    Skip(f64),
-    RenderSize(u32, u32),
 }
 
 #[cfg(target_os = "macos")]
@@ -28,9 +26,7 @@ pub(super) type Handler = Rc<dyn Fn(Event)>;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Playback {
     pub position: Duration,
-    pub duration: Option<Duration>,
     pub paused: bool,
-    pub live: bool,
     pub speed: f64,
 }
 
@@ -39,9 +35,7 @@ impl Default for Playback {
     fn default() -> Self {
         Self {
             position: Duration::ZERO,
-            duration: None,
             paused: true,
-            live: false,
             speed: 1.0,
         }
     }
@@ -49,12 +43,10 @@ impl Default for Playback {
 
 #[cfg(target_os = "macos")]
 impl Playback {
-    pub(super) fn of(snapshot: &PlayerSnapshot, live: bool) -> Self {
+    pub(super) fn of(snapshot: &PlayerSnapshot) -> Self {
         Self {
             position: snapshot.position,
-            duration: snapshot.duration.filter(|duration| !duration.is_zero()),
             paused: snapshot.paused,
-            live,
             speed: if snapshot.speed.is_finite() && snapshot.speed > 0.0 {
                 snapshot.speed
             } else {

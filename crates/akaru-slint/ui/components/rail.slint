@@ -12,6 +12,8 @@ component RailItem inherits Rectangle {
     in property <bool> current;
     in property <NavigationEdge> edge;
     in property <bool> expanded;
+    in property <float> reveal;
+    out property <bool> hovered: touch.has-hover;
     callback activated(int);
 
     property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
@@ -34,11 +36,13 @@ component RailItem inherits Rectangle {
         animate tint, transform-rotation, transform-scale { duration: Tokens.fade-fast; }
     }
 
-    if root.expanded: Text {
-        x: Tokens.rail-item-width;
-        width: root.width - self.x - 12px;
+    if root.reveal > 0: Text {
+        x: Tokens.rail-item-width - 8px * (1 - root.reveal);
+        width: max(0px, root.width - Tokens.rail-item-width - 12px);
         height: parent.height;
         vertical-alignment: center;
+        overflow: elide;
+        opacity: root.reveal;
         text: root.item.label;
         color: root.lit ? Theme.foreground : Theme.muted-highlight;
         font-size: Tokens.text-sm;
@@ -68,7 +72,7 @@ component RailItem inherits Rectangle {
             root.activated(root.item.key);
         }
         changed has-hover => {
-            if self.has-hover {
+            if self.has-hover && !root.expanded {
                 RailTooltip.show(root.item.label, root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.edge);
             } else if Tip.text == root.item.label {
                 Tip.open = false;
@@ -133,12 +137,17 @@ export component Rail inherits Rectangle {
     in property <int> current;
     in property <NavigationEdge> edge;
     out property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
-    out property <bool> expanded: !root.horizontal && ShellLayout.expand-navigation && pointer.has-hover;
+    out property <bool> expanded: (root.open || ShellLayout.pinned-navigation) && !root.horizontal && ShellLayout.expand-navigation;
+    out property <length> target-width: root.horizontal ? 0px : root.expanded ? Tokens.rail-expanded-width : Tokens.rail-width;
     callback navigate(int);
     callback drag();
     callback toggle-maximize();
 
     property <length> inset-top: root.edge == NavigationEdge.left ? ShellLayout.titlebar-inset : 0px;
+    property <bool> open;
+    property <int> hovered-items;
+    property <bool> intent: !pointer.pressed && (root.hovered-items > 0 || (pointer.has-hover && pointer.mouse-y > root.inset-top + 4px));
+    property <float> reveal: root.horizontal ? 0 : clamp((root.width - Tokens.rail-width) / (Tokens.rail-expanded-width - Tokens.rail-width) * 1.6 - 0.6, 0, 1);
     property <length> inset-leading: root.edge == NavigationEdge.top ? ShellLayout.titlebar-leading : 0px;
 
     property <int> bottom-count: root.bottom-items.length - root.hidden-before(root.bottom-items.length);
@@ -153,12 +162,34 @@ export component Rail inherits Rectangle {
 
     property <length> margin: root.horizontal ? 16px : 12px;
     property <length> item-step: root.horizontal ? clamp((root.width - 126px - root.inset-leading) / max(1, root.top-items.length + root.bottom-count), 28px, 52px) : clamp((root.height - 112px - root.inset-top) / max(1, root.top-items.length + root.bottom-count), 27px, 44px);
-    property <length> item-width: root.expanded ? root.width - 24px : root.horizontal ? min(Tokens.rail-item-width, root.item-step - 4px) : Tokens.rail-item-width;
+    property <length> item-width: root.horizontal ? min(Tokens.rail-item-width, root.item-step - 4px) : max(Tokens.rail-item-width, root.width - Tokens.rail-width + Tokens.rail-item-width);
     property <length> item-height: root.horizontal ? Tokens.rail-item-height : min(Tokens.rail-item-height, root.item-step - 3px);
     property <length> start: root.margin + (root.horizontal ? root.inset-leading : root.inset-top) + Tokens.rail-logo-size + 10px;
     property <length> end: (root.horizontal ? root.width : root.height) - root.margin - Tokens.button-sm - 10px;
 
-    background: root.expanded || ShellLayout.opaque-navigation ? Theme.paper : Theme.background;
+    background: root.reveal > 0 || ShellLayout.opaque-navigation ? Theme.paper : Theme.background;
+    drop-shadow-blur: ShellLayout.pinned-navigation ? 0px : root.reveal * 32px;
+    drop-shadow-color: #00000099;
+
+    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+
+    Timer {
+        interval: ShellLayout.reduced-motion ? 1ms : 160ms;
+        running: root.intent && !root.open && ShellLayout.expand-navigation && !ShellLayout.pinned-navigation && !root.horizontal;
+        triggered => { root.open = true; }
+    }
+
+    changed expanded => {
+        if self.expanded {
+            Tip.open = false;
+        }
+    }
+
+    Timer {
+        interval: 220ms;
+        running: !root.intent && root.open;
+        triggered => { root.open = false; }
+    }
 
     pointer := TouchArea {
         pointer-event(event) => {
@@ -169,10 +200,9 @@ export component Rail inherits Rectangle {
         double-clicked => {
             root.toggle-maximize();
         }
-    }
 
     AkaruLogo {
-        x: root.horizontal ? root.margin + root.inset-leading : (parent.width - self.width) / 2;
+        x: root.horizontal ? root.margin + root.inset-leading : root.edge == NavigationEdge.right ? parent.width - (Tokens.rail-width + self.width) / 2 : (Tokens.rail-width - self.width) / 2;
         y: root.horizontal ? (parent.height - self.height) / 2 : root.margin + root.inset-top;
         width: Tokens.rail-logo-size;
     }
@@ -184,6 +214,8 @@ export component Rail inherits Rectangle {
         height: root.item-height;
         edge: root.edge;
         expanded: root.expanded;
+        reveal: root.reveal;
+        changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
         item: item;
         current: item.key == root.current;
         activated(key) => { root.navigate(key); }
@@ -197,15 +229,18 @@ export component Rail inherits Rectangle {
         height: root.item-height;
         edge: root.edge;
         expanded: root.expanded;
+        reveal: root.reveal;
+        changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
         item: item;
         current: item.key == root.current;
         activated(key) => { root.navigate(key); }
     }
 
     RailAvatar {
-        x: root.horizontal ? parent.width - self.width - root.margin : (parent.width - self.width) / 2;
+        x: root.horizontal ? parent.width - self.width - root.margin : root.edge == NavigationEdge.right ? parent.width - (Tokens.rail-width + self.width) / 2 : (Tokens.rail-width - self.width) / 2;
         y: root.horizontal ? (parent.height - self.height) / 2 : parent.height - self.height - root.margin;
         edge: root.edge;
+    }
     }
 
     Rectangle {

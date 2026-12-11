@@ -107,6 +107,7 @@ export component HomePage inherits Rectangle {
         x: 0;
         y: 0;
         width: root.width;
+        limit: root.height * 0.7;
         source: root.banner;
         scroll: -page.content-y;
     }
@@ -148,7 +149,7 @@ export component HomePage inherits Rectangle {
 
         column := VerticalLayout {
             x: root.column-x;
-            y: Tokens.top-bar-height + 112px;
+            y: Tokens.top-bar-height + 112px + banner.grown * 0.75;
             width: root.column-width;
             spacing: Tokens.section-gap;
             alignment: start;

@@ -4,11 +4,11 @@ use tokio::sync::broadcast;
 use url::Url;
 
 use crate::{
-    BrowseQuery, ExternalLookup, FetchResponse, Filters, GuideRange, Health, Hub, IdLinks, Item,
-    Library, LibraryChange, LiveStream, MediaKind, MediaPart, Page, PageRequest, Playback,
-    PlaybackRequest, PlaybackUpdate, PreviewIndex, RecordingEdits, RecordingMode, RecordingRule,
-    RecordingTemplate, SearchQuery, ServerError, ServerProfile, ServerResult, TrackPreferences,
-    TvChannel, TvProgramme, TvRecording,
+    BrowseQuery, EditableMetadata, ExternalLookup, FetchResponse, Filters, GuideRange, Health, Hub,
+    IdLinks, Item, Library, LibraryChange, LiveStream, MatchQuery, MediaKind, MediaPart, Page,
+    PageRequest, Playback, PlaybackRequest, PlaybackUpdate, PreviewIndex, RecordingEdits,
+    RecordingMode, RecordingRule, RecordingTemplate, SearchQuery, ServerError, ServerMatch,
+    ServerProfile, ServerResult, TrackPreferences, TvChannel, TvProgramme, TvRecording,
 };
 
 #[async_trait]
@@ -121,9 +121,20 @@ pub trait Collections: Send + Sync {
 
 #[async_trait]
 pub trait MetadataEdit: Send + Sync {
-    async fn set_title(&self, item: &ServerItemId, title: &str) -> ServerResult<()>;
-    async fn replace_tags(&self, item: &ServerItemId, tags: &[String]) -> ServerResult<()>;
-    async fn fix_match(&self, item: &ServerItemId, ids: &IdLinks) -> ServerResult<()>;
+    async fn editable(&self, item: &ServerItemId) -> ServerResult<Option<EditableMetadata>>;
+    async fn save_metadata(
+        &self,
+        item: &ServerItemId,
+        before: &EditableMetadata,
+        after: &EditableMetadata,
+    ) -> ServerResult<()>;
+    async fn matches(
+        &self,
+        item: &ServerItemId,
+        query: &MatchQuery,
+    ) -> ServerResult<Vec<ServerMatch>>;
+    async fn apply_match(&self, item: &ServerItemId, choice: &ServerMatch) -> ServerResult<()>;
+    async fn refresh_metadata(&self, item: &ServerItemId) -> ServerResult<()>;
 }
 
 #[async_trait]

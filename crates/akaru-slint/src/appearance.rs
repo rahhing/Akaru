@@ -267,6 +267,7 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     layout.set_hide_top_menu(interface.navigation.hides_top_navbar(false));
     layout.set_opaque_navigation(interface.navigation.disable_sidebar_transparency);
     layout.set_expand_navigation(interface.navigation.expand_sidebar_on_hover);
+    layout.set_keep_navigation_expanded(interface.navigation.keep_sidebar_expanded);
     layout.set_reduced_motion(interface.accessibility.motion == MotionPreference::Reduce);
     data.set_preview(preview(&palette));
     data.set_hide_genre(interface.tweaks.remove_genre_selector);

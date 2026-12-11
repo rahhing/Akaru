@@ -5,6 +5,7 @@ import { Button, ButtonIntent } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
 import { Icon } from "components/basics.slint";
+import { ColorPicker } from "components/color-picker.slint";
 import { FieldFocus } from "state.slint";
 import { SeerrSettingsPanel } from "seerr.slint";
 import { AppearancePreview, NavigationEdge, SettingsData, SettingsPanel, SettingRow, ShellLayout } from "settings-data.slint";
@@ -333,7 +334,7 @@ component AppearancePanel inherits VerticalLayout {
     }
 
     SectionTitle { height: 36px; vertical-alignment: bottom; text: "Accent colour"; }
-    SettingsDescription { text: "Pick a swatch or enter a six-digit hex colour."; }
+    SettingsDescription { text: "Pick a swatch, choose any colour, or enter a six-digit hex colour."; }
 
     HorizontalLayout {
         spacing: 8px;
@@ -373,6 +374,41 @@ component AppearancePanel inherits VerticalLayout {
                 clicked => { SettingsData.select-accent(accent.hex); }
             }
         }
+
+        custom-swatch := Rectangle {
+            width: 36px;
+            height: 36px;
+            border-radius: 18px;
+            border-color: SettingsData.accent-picker-open || custom-key.has-focus ? Theme.brand-text : custom-touch.has-hover ? Theme.gray-500 : Theme.border;
+            border-width: SettingsData.accent-picker-open ? 2px : 1px;
+
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 13px;
+                background: @linear-gradient(135deg, #ff3b3b 0%, #ffd23b 25%, #3bff7a 50%, #3b9dff 75%, #c63bff 100%);
+            }
+
+            accessible-role: button;
+            accessible-label: "Custom colour";
+            accessible-description: SettingsData.accent-picker-open ? "Open" : "";
+            accessible-action-default => { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
+
+            custom-key := FocusScope {
+                key-pressed(event) => {
+                    if event.text == Key.Return || event.text == Key.Space {
+                        SettingsData.accent-picker-open = !SettingsData.accent-picker-open;
+                        return EventResult.accept;
+                    }
+                    return EventResult.reject;
+                }
+            }
+
+            custom-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
+            }
+        }
     }
 
     HorizontalLayout {
@@ -401,6 +437,17 @@ component AppearancePanel inherits VerticalLayout {
         }
     }
 
+    if SettingsData.accent-picker-open: HorizontalLayout {
+        alignment: start;
+
+        ColorPicker {
+            initial: Theme.brand-500;
+            apply-label: "Apply accent";
+            changed-color(hex) => { SettingsData.accent-input = hex; }
+            picked(hex) => { SettingsData.select-accent(hex); }
+        }
+    }
+
     SectionTitle { height: 36px; vertical-alignment: bottom; text: "Custom background"; }
     SettingsDescription { text: "Set a background colour to create a custom theme."; }
 
@@ -420,6 +467,24 @@ component AppearancePanel inherits VerticalLayout {
             size: Tokens.button-lg;
             intent: ButtonIntent.gray-outline;
             clicked => { SettingsData.select-background(background-field.text); }
+        }
+
+        Button {
+            text: SettingsData.background-picker-open ? "Hide colour picker" : "Pick a colour";
+            size: Tokens.button-lg;
+            intent: ButtonIntent.gray-outline;
+            clicked => { SettingsData.background-picker-open = !SettingsData.background-picker-open; }
+        }
+    }
+
+    if SettingsData.background-picker-open: HorizontalLayout {
+        alignment: start;
+
+        ColorPicker {
+            initial: Theme.background;
+            apply-label: "Apply background";
+            changed-color(hex) => { SettingsData.background-input = hex; }
+            picked(hex) => { SettingsData.select-background(hex); }
         }
     }
 }
@@ -506,6 +571,7 @@ export component SettingsContent inherits Rectangle {
 
     if !SettingsData.searching && root.panel == SettingsPanel.appearance: ScrollView {
         content-width: self.width;
+        content-y <=> SettingsData.appearance-scroll;
 
         VerticalLayout {
             padding: 25px;

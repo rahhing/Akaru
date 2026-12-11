@@ -592,7 +592,7 @@ fn title_hit(card: Card, aliases: Vec<String>) -> RankedHit {
     }
 }
 
-fn anilist_card(media: MediaSummary, kind: AniListKind) -> Option<(Card, Vec<String>)> {
+pub(crate) fn anilist_card(media: MediaSummary, kind: AniListKind) -> Option<(Card, Vec<String>)> {
     let id = media.id();
     let titles = media.title?;
     let mut titles = [

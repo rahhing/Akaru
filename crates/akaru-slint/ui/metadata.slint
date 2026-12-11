@@ -1,0 +1,565 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Overlay, Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent, Glass } from "components/buttons.slint";
+import { Icon } from "components/basics.slint";
+import { TextField } from "components/field.slint";
+import { Modal } from "components/overlay.slint";
+import { FieldFocus, TitleMenu } from "state.slint";
+
+export struct TitleMenuItem {
+    key: int,
+    label: string,
+    icon: int,
+    divider: bool,
+}
+
+export struct MatchRow {
+    title: string,
+    detail: string,
+    overview: string,
+    poster: image,
+    poster-url: string,
+    current: bool,
+}
+
+export global MetadataData {
+    in-out property <string> menu-title;
+    in-out property <string> menu-detail;
+    in-out property <[TitleMenuItem]> menu-items;
+    callback pick(int);
+
+    in-out property <bool> editor-open;
+    in-out property <string> editor-heading;
+    in-out property <string> editor-note;
+    in-out property <bool> editor-resettable;
+    in-out property <string> title;
+    in-out property <string> sort-title;
+    in-out property <string> original-title;
+    in-out property <string> year;
+    in-out property <string> summary;
+    in-out property <string> studio;
+    in-out property <string> genres;
+    in-out property <string> rating;
+    in-out property <string> poster;
+    in-out property <string> backdrop;
+    in-out property <bool> busy;
+    in-out property <string> status;
+    callback save();
+    callback reset();
+    callback close-editor();
+
+    in-out property <bool> match-open;
+    in-out property <string> match-heading;
+    in-out property <string> match-note;
+    in-out property <[string]> providers;
+    in-out property <int> provider;
+    in-out property <string> query;
+    in-out property <string> query-year;
+    in-out property <[MatchRow]> results;
+    in-out property <bool> searching;
+    in-out property <string> match-status;
+    callback search();
+    callback choose-provider(int);
+    callback apply(int);
+    callback close-match();
+}
+
+component MenuItem inherits Rectangle {
+    in property <TitleMenuItem> item;
+    callback clicked();
+
+    height: 36px;
+    border-radius: Tokens.radius;
+    background: touch.has-hover ? Theme.subtle-highlight : transparent;
+
+    animate background { duration: Tokens.fade-fast; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+
+        Icon {
+            source: root.item.icon == 1 ? @image-url("assets/icons/pencil.svg") : root.item.icon == 2 ? @image-url("assets/icons/search.svg") : root.item.icon == 3 ? @image-url("assets/icons/refresh.svg") : root.item.icon == 4 ? @image-url("assets/icons/trash.svg") : root.item.icon == 5 ? @image-url("assets/icons/circle-check.svg") : @image-url("assets/icons/chevron-right.svg");
+            size: 16px;
+            tint: touch.has-hover ? Theme.ink : Theme.muted-highlight;
+            y: (parent.height - self.height) / 2;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.item.label;
+            color: touch.has-hover ? Theme.ink : Theme.foreground;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component TitleMenuPopup inherits Rectangle {
+    TouchArea {
+        clicked => {
+            TitleMenu.open = false;
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button != PointerEventButton.left {
+                TitleMenu.open = false;
+            }
+        }
+    }
+
+    panel := Rectangle {
+        x: clamp(TitleMenu.x + 2px, 8px, root.width - self.width - 8px);
+        y: TitleMenu.y + self.height + 8px > root.height ? max(8px, TitleMenu.y - self.height) : TitleMenu.y + 2px;
+        width: 268px;
+        height: list.preferred-height;
+        background: Glass.live ? Theme.popup.with-alpha(0.72) : Theme.popup;
+        backdrop-blur: Glass.blur;
+        border-radius: Tokens.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Overlay.dark.with-alpha(0.45);
+        clip: true;
+        opacity: 0;
+
+        init => {
+            self.opacity = 1;
+        }
+
+        animate opacity { duration: Tokens.fade-fast; easing: ease-out; }
+
+        TouchArea { }
+
+        list := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+
+            VerticalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 8px;
+                padding-bottom: 6px;
+                spacing: 2px;
+
+                Text {
+                    text: MetadataData.menu-title;
+                    color: Theme.ink;
+                    font-size: Tokens.text-sm;
+                    font-weight: Tokens.weight-semibold;
+                    overflow: elide;
+                }
+
+                if MetadataData.menu-detail != "": Text {
+                    text: MetadataData.menu-detail;
+                    color: Theme.muted;
+                    font-size: Tokens.text-xs;
+                    overflow: elide;
+                }
+            }
+
+            for entry in MetadataData.menu-items: VerticalLayout {
+                spacing: 2px;
+
+                if entry.divider: Rectangle {
+                    height: 9px;
+
+                    Rectangle {
+                        y: 4px;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+                }
+
+                MenuItem {
+                    item: entry;
+                    clicked => {
+                        TitleMenu.open = false;
+                        MetadataData.pick(entry.key);
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Notes inherits Rectangle {
+    in property <string> label;
+    in-out property <string> text;
+
+    min-height: label-text.preferred-height + 8px + 104px;
+
+    label-text := Text {
+        x: 0;
+        y: 0;
+        text: root.label;
+        color: Theme.foreground;
+        font-size: Tokens.text-sm;
+        font-weight: Tokens.weight-semibold;
+    }
+
+    box := Rectangle {
+        y: label-text.preferred-height + 8px;
+        height: 104px;
+        border-radius: Tokens.radius;
+        background: Theme.gray-900;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.brand-text : Theme.border;
+        clip: true;
+
+        animate border-color { duration: Tokens.fade-fast; }
+
+        input := TextInput {
+            x: 12px;
+            y: 10px;
+            width: parent.width - 24px;
+            height: parent.height - 20px;
+            text <=> root.text;
+            color: Theme.ink;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+            single-line: false;
+            selection-background-color: Theme.brand-700;
+            selection-foreground-color: Theme.ink;
+            changed has-focus => {
+                if self.has-focus {
+                    FieldFocus.editing = true;
+                }
+            }
+        }
+    }
+}
+
+export component MetadataEditorSheet inherits Modal {
+    title: MetadataData.editor-heading;
+    panel-width: 720px;
+    close => {
+        MetadataData.close-editor();
+    }
+
+    Text {
+        text: MetadataData.editor-note;
+        color: Theme.muted;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        TextField {
+            label: "Title";
+            text <=> MetadataData.title;
+        }
+
+        TextField {
+            label: "Sort title";
+            text <=> MetadataData.sort-title;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        TextField {
+            label: "Original title";
+            text <=> MetadataData.original-title;
+        }
+
+        TextField {
+            width: 120px;
+            label: "Year";
+            placeholder: "YYYY";
+            text <=> MetadataData.year;
+        }
+
+        TextField {
+            width: 150px;
+            label: "Content rating";
+            placeholder: "TV-14";
+            text <=> MetadataData.rating;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        TextField {
+            label: "Studio";
+            text <=> MetadataData.studio;
+        }
+
+        TextField {
+            label: "Genres";
+            placeholder: "Comma separated";
+            text <=> MetadataData.genres;
+        }
+    }
+
+    Notes {
+        label: "Summary";
+        text <=> MetadataData.summary;
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        TextField {
+            label: "Poster URL";
+            placeholder: "https://";
+            text <=> MetadataData.poster;
+        }
+
+        TextField {
+            label: "Backdrop URL";
+            placeholder: "https://";
+            text <=> MetadataData.backdrop;
+        }
+    }
+
+    if MetadataData.status != "": Text {
+        text: MetadataData.status;
+        color: Theme.brand-text;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        if MetadataData.editor-resettable: Button {
+            text: "Reset to original";
+            intent: ButtonIntent.gray-outline;
+            enabled: !MetadataData.busy;
+            clicked => {
+                MetadataData.reset();
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        Button {
+            text: "Cancel";
+            intent: ButtonIntent.gray-subtle;
+            clicked => {
+                MetadataData.close-editor();
+            }
+        }
+
+        Button {
+            text: MetadataData.busy ? "Saving…" : "Save";
+            intent: ButtonIntent.white;
+            enabled: !MetadataData.busy && MetadataData.title != "";
+            clicked => {
+                MetadataData.save();
+            }
+        }
+    }
+}
+
+component ProviderChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback clicked();
+
+    height: 30px;
+    width: label.preferred-width + 26px;
+    border-radius: self.height / 2;
+    background: root.current ? Theme.ink : touch.has-hover ? Theme.subtle-highlight : Theme.subtle;
+    border-width: 1px;
+    border-color: root.current ? transparent : Theme.border;
+
+    animate background { duration: Tokens.fade-fast; }
+
+    label := Text {
+        text: root.text;
+        color: root.current ? Theme.background : Theme.foreground;
+        font-size: Tokens.text-sm;
+        font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component ResultRow inherits Rectangle {
+    in property <MatchRow> result;
+    in property <bool> enabled: true;
+    callback apply();
+
+    height: 108px;
+    border-radius: Tokens.radius-lg;
+    background: touch.has-hover ? Theme.subtle-highlight : Theme.subtle;
+    border-width: 1px;
+    border-color: root.result.current ? Theme.brand-text.with-alpha(0.45) : Theme.border;
+
+    animate background { duration: Tokens.fade-fast; }
+
+    touch := TouchArea { }
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 14px;
+
+        Rectangle {
+            width: 58px;
+            border-radius: Tokens.radius;
+            clip: true;
+            background: Theme.gray-800;
+
+            Image {
+                source: root.result.poster;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+            alignment: start;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.result.title;
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+
+            if root.result.detail != "": Text {
+                text: root.result.detail;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-xs;
+                overflow: elide;
+            }
+
+            if root.result.overview != "": Text {
+                height: 2 * 18px;
+                text: root.result.overview;
+                color: Theme.foreground;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: root.result.current ? "Current" : "Use";
+                size: Tokens.button-sm;
+                intent: root.result.current ? ButtonIntent.gray-outline : ButtonIntent.white;
+                enabled: root.enabled && !root.result.current;
+                clicked => {
+                    root.apply();
+                }
+            }
+        }
+    }
+}
+
+export component MatchSheet inherits Modal {
+    title: MetadataData.match-heading;
+    panel-width: 780px;
+    close => {
+        MetadataData.close-match();
+    }
+
+    Text {
+        text: MetadataData.match-note;
+        color: Theme.muted;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+
+        for name[index] in MetadataData.providers: ProviderChip {
+            text: name;
+            current: index == MetadataData.provider;
+            clicked => {
+                MetadataData.choose-provider(index);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        TextField {
+            text <=> MetadataData.query;
+            placeholder: "Title";
+            has-icon: true;
+            icon: @image-url("assets/icons/search.svg");
+            accepted => {
+                MetadataData.search();
+            }
+        }
+
+        TextField {
+            width: 96px;
+            text <=> MetadataData.query-year;
+            placeholder: "Year";
+            accepted => {
+                MetadataData.search();
+            }
+        }
+
+        Button {
+            text: MetadataData.searching ? "Searching…" : "Search";
+            intent: ButtonIntent.white;
+            size: Tokens.button-lg;
+            enabled: !MetadataData.searching && MetadataData.query != "";
+            clicked => {
+                MetadataData.search();
+            }
+        }
+    }
+
+    if MetadataData.match-status != "": Text {
+        text: MetadataData.match-status;
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+
+    ScrollView {
+        height: min(420px, max(120px, MetadataData.results.length * 116px));
+
+        VerticalLayout {
+            spacing: 8px;
+            padding-right: 6px;
+
+            for found[index] in MetadataData.results: ResultRow {
+                result: found;
+                enabled: !MetadataData.busy;
+                apply => {
+                    MetadataData.apply(index);
+                }
+            }
+        }
+    }
+}

@@ -374,7 +374,20 @@ impl PlayerHost {
         };
 
         data.set_subsurface(presenter.path() == PresentationPath::WaylandSubsurface);
-        data.set_diagnostics(self.diagnostics().into());
+        let details = controller
+            .ctx
+            .app
+            .settings()
+            .is_ok_and(|settings| settings.player.show_video_details);
+
+        data.set_diagnostics(
+            if details {
+                self.diagnostics()
+            } else {
+                String::new()
+            }
+            .into(),
+        );
         presenter.set_visible(true);
 
         let weak = Rc::downgrade(&controller);
@@ -2420,7 +2433,7 @@ impl PlayerController {
         if pip::native_supported()
             && let Some(presenter) = host.presenter()
         {
-            let playback = pip::Playback::of(&snapshot, self.playback.borrow().live.is_some());
+            let playback = pip::Playback::of(&snapshot);
 
             if let Ok(native) =
                 pip::NativePip::start(&ui, presenter, playback, video, self.pip_handler())
@@ -2474,10 +2487,7 @@ impl PlayerController {
 
             #[cfg(target_os = "macos")]
             if let pip::Pip::Native(native) = active {
-                native.sync(
-                    pip::Playback::of(snapshot, playback.live.is_some()),
-                    pip::video_size(snapshot),
-                );
+                native.sync(pip::Playback::of(snapshot), pip::video_size(snapshot));
             }
 
             #[cfg(not(target_os = "macos"))]
@@ -2561,15 +2571,6 @@ impl PlayerController {
             } else {
                 PlayerCommand::Pause
             }),
-            pip::Event::Skip(seconds) => self.send(PlayerCommand::Seek {
-                target: SeekTarget::Relative(seconds),
-                mode: SeekMode::Exact,
-            }),
-            pip::Event::RenderSize(width, height) => {
-                if let Some(pip::Pip::Native(native)) = self.pip.borrow().as_ref() {
-                    native.resize(width, height);
-                }
-            }
         }
     }
 }

@@ -34,12 +34,12 @@ use crate::{
     AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData,
     Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
     ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, FocusState, HomeData,
-    HomeRail, HoverCard, Ids, LibraryData, LiveTvData, MenuRow, MusicCardData, MusicData,
-    MusicMode, OnboardingData, Options, PageKind, Poster, ProfileCard, ProfilesData,
-    SavedDownloadCard, ScheduleData, SearchData, SeekSegment, SeerrCard, SeerrData, SeerrRail,
-    SeerrRequestRow, SeerrSeason, SettingRow, SettingsData, SettingsPanel, ShellLayout, SignInData,
-    SignInStep, SpotlightData, SyncRuleRow, Theme, TitleData, TitleHeader, TrackerCard,
-    TrackerMark, VideoData, VideoMenuKind,
+    HomeRail, HoverCard, Ids, LibraryData, LiveTvData, MatchRow, MenuRow, MetadataData,
+    MusicCardData, MusicData, MusicMode, OnboardingData, Options, PageKind, Poster, ProfileCard,
+    ProfilesData, SavedDownloadCard, ScheduleData, SearchData, SeekSegment, SeerrCard, SeerrData,
+    SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow, SettingsData, SettingsPanel, ShellLayout,
+    SignInData, SignInStep, SpotlightData, SyncRuleRow, Theme, TitleData, TitleHeader, TitleMenu,
+    TrackerCard, TrackerMark, VideoData, VideoMenuKind,
     navigation::Page,
     pages::{
         Context, Controller,
@@ -244,7 +244,7 @@ fn library_shots(shots: &Shots) {
     shots.ui.window().dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(
             shots.size.width as f32 * 0.33,
-            640.0_f32.min(shots.size.height as f32 - 24.0),
+            360.0_f32.min(shots.size.height as f32 - 24.0),
         ),
     });
     shots.pump.step();
@@ -332,6 +332,29 @@ fn software_presenter_draws_video_into_the_offscreen_player() {
     assert!(ui.global::<VideoData>().get_still().size().width > 0);
 
     drop(load);
+}
+
+#[test]
+#[ignore = "renders the navigation rail expanding for visual review into AKARU_REVIEW_SHOTS"]
+fn review_rail() {
+    let output = PathBuf::from(
+        std::env::var_os("AKARU_REVIEW_SHOTS").expect("AKARU_REVIEW_SHOTS names a folder"),
+    );
+
+    std::fs::create_dir_all(&output).unwrap();
+
+    let options = Options::parse(["--size".to_owned(), "1440x900".to_owned()].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let size = PhysicalSize::new(options.width, options.height);
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size,
+    };
+
+    shots.ui.set_page(PageKind::Home);
+    review_rail_expansion(&shots);
 }
 
 #[test]
@@ -451,6 +474,8 @@ fn review_screens() {
     shots.pump.run_for(Duration::from_secs(3));
     shots.take("12-home-banner.png");
     crate::pages::home::show_banner(&home, Image::default());
+
+    review_rail_expansion(&shots);
 
     library_shots(&shots);
 
@@ -630,6 +655,7 @@ fn review_screens() {
     review_live_tv(&shots);
     review_auto_downloader(&shots);
     review_link(&shots);
+    review_metadata(&shots);
 }
 
 fn review_extensions(shots: &Shots) {
@@ -974,6 +1000,33 @@ fn review_player(shots: &Shots) {
     shots.pump.step();
 
     assert!(regions.borrow().is_empty());
+}
+
+fn review_rail_expansion(shots: &Shots) {
+    let layout = shots.ui.global::<ShellLayout>();
+    let point = |x: f32, y: f32| WindowEvent::PointerMoved {
+        position: LogicalPosition::new(x, y),
+    };
+
+    layout.set_expand_navigation(true);
+    shots.ui.window().dispatch_event(point(40.0, 300.0));
+    shots.advance(Duration::from_millis(400));
+    shots.advance(Duration::from_millis(400));
+    shots.take("12-rail-expanded.png");
+
+    shots.ui.window().dispatch_event(point(30.0, 320.0));
+    shots.ui.window().dispatch_event(point(700.0, 400.0));
+    shots.advance(Duration::from_millis(400));
+    shots.advance(Duration::from_millis(400));
+    shots.take("12-rail-collapsed.png");
+
+    layout.set_keep_navigation_expanded(true);
+    shots.advance(Duration::from_millis(400));
+    shots.advance(Duration::from_millis(400));
+    shots.take("12-rail-pinned.png");
+
+    layout.set_keep_navigation_expanded(false);
+    layout.set_expand_navigation(false);
 }
 
 fn hover_seek_bar(shots: &Shots, fraction: f32) {
@@ -1491,6 +1544,15 @@ fn review_settings(shots: &Shots) {
     show(SettingsPanel::Appearance, Vec::new());
     shots.take("43-settings-appearance.png");
 
+    ui.global::<SettingsData>().set_accent_picker_open(true);
+    ui.global::<SettingsData>().set_background_picker_open(true);
+    ui.global::<SettingsData>().set_appearance_scroll(-1000.0);
+    shots.take("43-settings-colour-pickers.png");
+    ui.global::<SettingsData>().set_appearance_scroll(0.0);
+    ui.global::<SettingsData>().set_accent_picker_open(false);
+    ui.global::<SettingsData>()
+        .set_background_picker_open(false);
+
     for (position, name) in [
         (NavigationPosition::Right, "right"),
         (NavigationPosition::Top, "top"),
@@ -1526,7 +1588,7 @@ fn review_settings(shots: &Shots) {
     data.set_recording("".into());
     show(
         SettingsPanel::Player,
-        crate::pages::settings::player_rows(&Default::default(), false),
+        crate::pages::settings::player_rows(&Default::default(), false, false),
     );
     shots.take("47-settings-player.png");
 
@@ -3130,4 +3192,222 @@ fn review_books(shots: &Shots) {
         );
         shots.take(name);
     }
+}
+
+fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintContext) {
+    let (sender, events) = std::sync::mpsc::channel();
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clock = Rc::new(std::cell::Cell::new(Duration::ZERO));
+
+    let context = SlintContext::new(Box::new(super::CapturePlatform {
+        window: window.clone(),
+        clock: clock.clone(),
+        events: sender,
+    }));
+    let pump = Pump {
+        clock,
+        events,
+        window: window.clone(),
+        pixels: RefCell::new(vec![
+            slint::Rgb8Pixel::default();
+            width as usize * height as usize
+        ]),
+        width: width as usize,
+    };
+    let ui = AppWindow::new().unwrap();
+
+    window.set_size(PhysicalSize::new(width, height));
+    ui.set_window_buttons(true);
+    ui.show().unwrap();
+
+    (pump, ui, context)
+}
+
+#[test]
+#[ignore = "renders the title menu and metadata dialogs into AKARU_REVIEW_SHOTS"]
+fn review_metadata_screens() {
+    let output = PathBuf::from(
+        std::env::var_os("AKARU_REVIEW_SHOTS").expect("AKARU_REVIEW_SHOTS names a folder"),
+    );
+
+    std::fs::create_dir_all(&output).unwrap();
+
+    let (pump, ui, _context) = review_window(1440, 900);
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size: PhysicalSize::new(1440, 900),
+    };
+
+    review_metadata(&shots);
+}
+
+fn match_row(title: &str, detail: &str, overview: &str, hue: usize, current: bool) -> MatchRow {
+    MatchRow {
+        title: title.into(),
+        detail: detail.into(),
+        overview: overview.into(),
+        poster: music_art(hue, false),
+        poster_url: "".into(),
+        current,
+    }
+}
+
+fn review_metadata(shots: &Shots) {
+    let ui = &shots.ui;
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let app = std::sync::Arc::new(akaru_app::App::synthetic().unwrap());
+    let artwork =
+        crate::artwork_store::ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+    let cards = crate::cards::Cards::new(
+        artwork.clone(),
+        crate::frames::Frames::open(directory.path().join("frames")),
+    );
+    let ctx = Context::new(
+        ui,
+        app.clone(),
+        runtime.handle().clone(),
+        cards,
+        StoryboardStore::new(directory.path().join("storyboards"), 0),
+        None,
+        true,
+    );
+    let shelf = Shelf::find("all").unwrap();
+    let snapshot = app.library(shelf.query()).view().snapshot();
+    let posters: Vec<Poster> = snapshot
+        .iter()
+        .take(15)
+        .enumerate()
+        .map(|(index, card)| Poster {
+            cover: music_art(index, false),
+            ..ctx.cards.poster(card, crate::cards::Fetch::Later)
+        })
+        .collect();
+    let library = ui.global::<LibraryData>();
+    let metadata = crate::pages::metadata::MetadataUi::new(&ctx, ui);
+
+    library.set_name("All titles".into());
+    library.set_count(format!("{} titles", snapshot.len()).into());
+    library.set_tabs(strings(&["Library"]));
+    library.set_sorts(strings(&["Catalog order", "Title", "Newest", "Score"]));
+    library.set_banner(music_art(1, false));
+    library.set_posters(ModelRc::new(VecModel::from(posters)));
+    ui.set_page(PageKind::Library);
+    ui.set_menu_current(1);
+    ui.set_rail_current(1);
+    shots.pump.run_for(Duration::from_millis(300));
+    shots.advance(Duration::from_millis(750));
+
+    let posters = ui.global::<LibraryData>().get_posters();
+    let first = posters
+        .row_data(1)
+        .expect("the synthetic library has posters");
+    let menu = ui.global::<TitleMenu>();
+    let data = ui.global::<MetadataData>();
+
+    menu.invoke_request(first.id, first.title.clone(), 300.0, 840.0);
+
+    assert!(menu.get_open());
+    assert!(data.get_menu_items().row_count() >= 3);
+    assert_eq!(data.get_menu_title(), first.title);
+
+    shots.take("140-title-menu.png");
+
+    menu.set_open(false);
+    data.invoke_pick(1);
+
+    let started = Instant::now();
+
+    while data.get_busy() && started.elapsed() < Duration::from_secs(10) {
+        shots.pump.step();
+        std::thread::sleep(Duration::from_millis(16));
+    }
+
+    assert!(data.get_editor_open());
+    assert_eq!(data.get_title(), first.title);
+
+    data.set_studio("Studio Sunrise".into());
+    data.set_rating("TV-14".into());
+    data.set_original_title("カウボーイビバップ".into());
+    shots.take("141-metadata-editor.png");
+
+    data.set_year("19x8".into());
+    data.invoke_save();
+    shots.take("142-metadata-editor-error.png");
+    data.invoke_close_editor();
+
+    assert!(!data.get_editor_open());
+
+    data.set_match_heading("Fix match".into());
+    data.set_match_note("Pick the right entry for Cowboy Bebop. Plex results rematch it on Living Room; other sources replace the details shown in Akaru.".into());
+    data.set_providers(strings(&[
+        "Plex",
+        "AniList",
+        "TVmaze",
+        "Kitsu",
+        "MyAnimeList",
+        "Wikidata",
+    ]));
+    data.set_provider(0);
+    data.set_query("Cowboy Bebop".into());
+    data.set_query_year("1998".into());
+    data.set_match_status("".into());
+    data.set_results(ModelRc::new(VecModel::from(vec![
+        match_row(
+            "Cowboy Bebop",
+            "1998 · Score 100",
+            "In 2071, roughly fifty years after an accident with a hyperspace gateway made the Earth almost uninhabitable, humanity has colonized most of the rocky planets and moons of the Solar System.",
+            0,
+            true,
+        ),
+        match_row(
+            "Cowboy Bebop",
+            "2021 · Score 88",
+            "A ragtag crew of bounty hunters chases down the galaxy's most dangerous criminals, saving the world for the right price.",
+            3,
+            false,
+        ),
+        match_row(
+            "Cowboy Bebop: The Movie",
+            "2001 · Score 74",
+            "A terrorist explosion releases a deadly virus on the masses, and it's up to the bounty-hunting family on the Bebop to catch the cold-blooded culprit.",
+            5,
+            false,
+        ),
+    ])));
+    data.set_match_open(true);
+    shots.take("143-metadata-match-plex.png");
+
+    data.set_provider(2);
+    data.set_results(ModelRc::new(VecModel::from(vec![
+        match_row(
+            "Cowboy Bebop",
+            "1998 · Animation · WOWOW · Action, Adventure, Anime",
+            "In the year 2071, the crew of the spaceship Bebop travel the solar system trying to apprehend bounties.",
+            1,
+            false,
+        ),
+        match_row(
+            "Cowboy Bebop",
+            "2021 · Scripted · Netflix · Action",
+            "",
+            4,
+            false,
+        ),
+    ])));
+    shots.take("144-metadata-match-tvmaze.png");
+
+    data.set_results(ModelRc::default());
+    data.set_match_status("Kitsu has no matches for this search.".into());
+    data.set_provider(3);
+    shots.take("145-metadata-match-empty.png");
+    data.set_match_open(false);
+
+    drop(metadata);
+    ui.set_page(PageKind::Home);
+    ui.set_menu_current(0);
+    ui.set_rail_current(0);
+    runtime.block_on(app.shutdown());
 }

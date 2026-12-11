@@ -4,6 +4,9 @@ import { Tokens } from "../generated/tokens.slint";
 export component HomeBanner inherits Rectangle {
     in property <image> source;
     in property <length> scroll;
+    in property <length> base: Tokens.banner-home;
+    in property <length> limit: 760px;
+    out property <length> grown: root.height - root.base;
 
     property <bool> dimmed: root.scroll > 100px;
     out property <float> shown-opacity: root.dimmed ? 0.05 : 1;
@@ -25,7 +28,7 @@ export component HomeBanner inherits Rectangle {
         root.front-shown = !root.front-shown;
     }
 
-    height: Tokens.banner-home;
+    height: clamp(root.width * 9 / 16, root.base, max(root.base, min(root.limit, 760px)));
     clip: true;
 
     Image {
@@ -66,7 +69,7 @@ export component HomeBanner inherits Rectangle {
 
     Rectangle {
         y: parent.height - self.height;
-        height: 240px;
+        height: max(240px, parent.height * 0.45);
         background: @linear-gradient(0deg, Theme.background 0%, transparent 100%);
     }
 }
