@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, Glass } from "components/buttons.slint";
@@ -43,13 +43,24 @@ export global MetadataData {
     in-out property <string> rating;
     in-out property <string> poster;
     in-out property <string> backdrop;
+    in-out property <image> poster-preview;
+    in-out property <image> backdrop-preview;
+    in-out property <string> poster-key;
+    in-out property <string> backdrop-key;
     in-out property <bool> busy;
     in-out property <string> status;
     callback save();
     callback reset();
     callback close-editor();
+    callback find-details();
+    callback find-artwork(bool);
 
     in-out property <bool> match-open;
+    in-out property <bool> artwork-mode;
+    in-out property <bool> landscape;
+    in-out property <bool> title-search: true;
+    in-out property <string> image-url;
+    callback use-image-url();
     in-out property <string> match-heading;
     in-out property <string> match-note;
     in-out property <[string]> providers;
@@ -240,9 +251,73 @@ component Notes inherits Rectangle {
     }
 }
 
+component EditorArtwork inherits Rectangle {
+    in property <image> preview;
+    in property <bool> landscape;
+    callback choose();
+
+    height: 150px;
+    background: Theme.subtle;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 13px;
+
+        Rectangle {
+            width: root.landscape ? 114px : 78px;
+            clip: true;
+            border-radius: 6px;
+            background: Theme.gray-900;
+
+            if root.preview.width > 0: Image {
+                source: root.preview;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if root.preview.width == 0: Icon {
+                source: @image-url("assets/icons/film.svg");
+                size: 20px;
+                tint: Theme.muted;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            alignment: center;
+            Text {
+                text: root.landscape ? "Backdrop" : "Poster";
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+            Text {
+                text: root.preview.width > 0 ? "Current selection" : "No preview";
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                overflow: elide;
+            }
+            Button {
+                text: "Choose image";
+                size: Tokens.button-sm;
+                enabled: !MetadataData.busy;
+                intent: ButtonIntent.gray-outline;
+                clicked => { root.choose(); }
+            }
+        }
+    }
+}
+
 export component MetadataEditorSheet inherits Modal {
     title: MetadataData.editor-heading;
-    panel-width: 720px;
+    panel-width: 780px;
     close => {
         MetadataData.close-editor();
     }
@@ -254,76 +329,125 @@ export component MetadataEditorSheet inherits Modal {
         wrap: word-wrap;
     }
 
-    HorizontalLayout {
-        spacing: 12px;
+    ScrollView {
+        height: min(form.preferred-height, max(130px, root.height - 215px));
+        content-width: self.width;
 
-        TextField {
-            label: "Title";
-            text <=> MetadataData.title;
-        }
+        form := VerticalLayout {
+            width: parent.width;
+            spacing: 13px;
+            padding-right: 6px;
 
-        TextField {
-            label: "Sort title";
-            text <=> MetadataData.sort-title;
-        }
-    }
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Title details";
+                    color: Theme.ink;
+                    font-size: Tokens.text-base;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                }
+                Button {
+                    text: "Find metadata";
+                    icon: @image-url("assets/icons/search.svg");
+                    has-icon: true;
+                    size: Tokens.button-sm;
+                    enabled: !MetadataData.busy;
+                    intent: ButtonIntent.gray-outline;
+                    clicked => { MetadataData.find-details(); }
+                }
+            }
 
-    HorizontalLayout {
-        spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
 
-        TextField {
-            label: "Original title";
-            text <=> MetadataData.original-title;
-        }
+                TextField {
+                    label: "Title";
+                    text <=> MetadataData.title;
+                }
 
-        TextField {
-            width: 120px;
-            label: "Year";
-            placeholder: "YYYY";
-            text <=> MetadataData.year;
-        }
+                TextField {
+                    label: "Sort title";
+                    text <=> MetadataData.sort-title;
+                }
+            }
 
-        TextField {
-            width: 150px;
-            label: "Content rating";
-            placeholder: "TV-14";
-            text <=> MetadataData.rating;
-        }
-    }
+            HorizontalLayout {
+                spacing: 12px;
 
-    HorizontalLayout {
-        spacing: 12px;
+                TextField {
+                    label: "Original title";
+                    text <=> MetadataData.original-title;
+                }
 
-        TextField {
-            label: "Studio";
-            text <=> MetadataData.studio;
-        }
+                TextField {
+                    width: 120px;
+                    label: "Year";
+                    placeholder: "YYYY";
+                    text <=> MetadataData.year;
+                }
 
-        TextField {
-            label: "Genres";
-            placeholder: "Comma separated";
-            text <=> MetadataData.genres;
-        }
-    }
+                TextField {
+                    width: 150px;
+                    label: "Content rating";
+                    placeholder: "TV-14";
+                    text <=> MetadataData.rating;
+                }
+            }
 
-    Notes {
-        label: "Summary";
-        text <=> MetadataData.summary;
-    }
+            HorizontalLayout {
+                spacing: 12px;
 
-    HorizontalLayout {
-        spacing: 12px;
+                TextField {
+                    label: "Studio";
+                    text <=> MetadataData.studio;
+                }
 
-        TextField {
-            label: "Poster URL";
-            placeholder: "https://";
-            text <=> MetadataData.poster;
-        }
+                TextField {
+                    label: "Genres";
+                    placeholder: "Comma separated";
+                    text <=> MetadataData.genres;
+                }
+            }
 
-        TextField {
-            label: "Backdrop URL";
-            placeholder: "https://";
-            text <=> MetadataData.backdrop;
+            Notes {
+                label: "Summary";
+                text <=> MetadataData.summary;
+            }
+
+            Text {
+                text: "Artwork";
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+            }
+
+            if root.width >= 680px: HorizontalLayout {
+                spacing: 12px;
+                EditorArtwork {
+                    horizontal-stretch: 1;
+                    preview: MetadataData.poster-preview;
+                    choose => { MetadataData.find-artwork(false); }
+                }
+                EditorArtwork {
+                    horizontal-stretch: 1;
+                    landscape: true;
+                    preview: MetadataData.backdrop-preview;
+                    choose => { MetadataData.find-artwork(true); }
+                }
+            }
+            if root.width < 680px: VerticalLayout {
+                spacing: 12px;
+                EditorArtwork {
+                    preview: MetadataData.poster-preview;
+                    choose => { MetadataData.find-artwork(false); }
+                }
+                EditorArtwork {
+                    landscape: true;
+                    preview: MetadataData.backdrop-preview;
+                    choose => { MetadataData.find-artwork(true); }
+                }
+            }
         }
     }
 
@@ -479,9 +603,82 @@ component ResultRow inherits Rectangle {
     }
 }
 
+component ArtworkChoice inherits Rectangle {
+    in property <MatchRow> choice;
+    in property <bool> landscape;
+    callback chosen();
+
+    property <length> image-height: self.width / (self.landscape ? 1.77 : 0.72);
+    height: self.image-height + 56px;
+    accessible-role: button;
+    accessible-label: root.choice.title + ", " + root.choice.detail;
+
+    Rectangle {
+        width: parent.width;
+        height: root.image-height;
+        clip: true;
+        border-radius: 9px;
+        background: Theme.subtle;
+        border-width: root.choice.current || thumb.has-hover ? 2px : 1px;
+        border-color: root.choice.current || thumb.has-hover ? Theme.brand-400 : Theme.border;
+
+        if root.choice.poster.width > 0: Image {
+            source: root.choice.poster;
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            image-fit: cover;
+        }
+
+        if root.choice.current: Rectangle {
+            x: 8px;
+            y: 8px;
+            width: 72px;
+            height: 25px;
+            border-radius: 5px;
+            background: #111111e8;
+            Text {
+                text: "Selected";
+                color: #ffffff;
+                font-size: Tokens.text-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    VerticalLayout {
+        y: root.image-height;
+        height: 56px;
+        padding-top: 6px;
+        spacing: 3px;
+        alignment: start;
+        Text {
+            text: root.choice.title;
+            color: Theme.ink;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+        }
+        Text {
+            text: root.choice.detail;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-xs;
+            overflow: elide;
+        }
+    }
+
+    thumb := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.chosen(); }
+    }
+}
+
 export component MatchSheet inherits Modal {
     title: MetadataData.match-heading;
-    panel-width: 780px;
+    panel-width: MetadataData.artwork-mode ? 880px : 780px;
+    property <int> columns: MetadataData.landscape ? (root.width < 640px ? 2 : 3) : (root.width < 540px ? 2 : root.width < 750px ? 3 : 4);
     close => {
         MetadataData.close-match();
     }
@@ -493,7 +690,7 @@ export component MatchSheet inherits Modal {
         wrap: word-wrap;
     }
 
-    HorizontalLayout {
+    if root.width >= 760px: HorizontalLayout {
         spacing: 6px;
         alignment: start;
 
@@ -506,7 +703,13 @@ export component MatchSheet inherits Modal {
         }
     }
 
-    HorizontalLayout {
+    if root.width < 760px: ComboBox {
+        model: MetadataData.providers;
+        current-index: MetadataData.provider;
+        selected => { MetadataData.choose-provider(self.current-index); }
+    }
+
+    if MetadataData.title-search: HorizontalLayout {
         spacing: 8px;
 
         TextField {
@@ -546,8 +749,8 @@ export component MatchSheet inherits Modal {
         wrap: word-wrap;
     }
 
-    ScrollView {
-        height: min(420px, max(120px, MetadataData.results.length * 116px));
+    if !MetadataData.artwork-mode: ScrollView {
+        height: min(420px, max(86px, root.height - 320px), max(108px, MetadataData.results.length * 116px));
 
         VerticalLayout {
             spacing: 8px;
@@ -560,6 +763,45 @@ export component MatchSheet inherits Modal {
                     MetadataData.apply(index);
                 }
             }
+        }
+    }
+
+    if MetadataData.artwork-mode && MetadataData.results.length > 0: gallery := ScrollView {
+        height: min(440px, max(110px, root.height - 365px), artworks.preferred-height);
+        content-width: self.width;
+
+        artworks := VerticalLayout {
+            width: gallery.width;
+            padding-right: 6px;
+            spacing: 12px;
+
+            for line in ceil(MetadataData.results.length / root.columns): HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                for col in min(root.columns, MetadataData.results.length - line * root.columns): ArtworkChoice {
+                    width: (gallery.width - 6px - (root.columns - 1) * 12px) / root.columns;
+                    landscape: MetadataData.landscape;
+                    choice: MetadataData.results[line * root.columns + col];
+                    chosen => { MetadataData.apply(line * root.columns + col); }
+                }
+            }
+        }
+    }
+
+    if MetadataData.artwork-mode: HorizontalLayout {
+        spacing: 8px;
+        TextField {
+            placeholder: "Or paste an image URL";
+            text <=> MetadataData.image-url;
+            accepted => { MetadataData.use-image-url(); }
+        }
+        Button {
+            text: "Use URL";
+            size: Tokens.button-lg;
+            intent: ButtonIntent.gray-outline;
+            enabled: MetadataData.image-url != "";
+            clicked => { MetadataData.use-image-url(); }
         }
     }
 }

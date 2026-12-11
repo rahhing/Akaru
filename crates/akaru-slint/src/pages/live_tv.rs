@@ -44,6 +44,7 @@ pub struct LiveTvController {
     guide: RefCell<Option<Guide>>,
     dvr: RefCell<Option<DvrSnapshot>>,
     viewport: Cell<GuideViewport>,
+    viewport_paint_pending: Cell<bool>,
     guide_cells: RefCell<Vec<DvrEntry<TvProgramme>>>,
     now_cards: RefCell<Vec<DvrEntry<TvProgramme>>>,
     logos: RefCell<BTreeMap<ChannelKey, Option<Image>>>,
@@ -107,6 +108,7 @@ impl LiveTvController {
             guide: RefCell::default(),
             dvr: RefCell::default(),
             viewport: Cell::new(viewport(0.0, 0.0, 0.0, 0.0)),
+            viewport_paint_pending: Cell::default(),
             guide_cells: RefCell::default(),
             now_cards: RefCell::default(),
             logos: RefCell::default(),
@@ -177,8 +179,16 @@ impl LiveTvController {
         callback!(on_viewport, |this, x, y, width, height| {
             let next = viewport(x, y, width, height);
 
-            if this.viewport.replace(next) != next {
-                this.paint_window();
+            if this.viewport.replace(next) != next && !this.viewport_paint_pending.replace(true) {
+                let weak = this.weak.clone();
+                // Repeated rows can publish their initial geometry while Slint is laying
+                // them out. Rebuild the models after that layout pass has finished.
+                Timer::single_shot(Duration::ZERO, move || {
+                    if let Some(this) = weak.upgrade() {
+                        this.viewport_paint_pending.set(false);
+                        this.paint_window();
+                    }
+                });
             }
         });
         callback!(on_tune, |this, index| this.tune(index));
@@ -335,7 +345,14 @@ impl LiveTvController {
                 "Loading channels and guide…".into()
             } else if let Some(guide) = guide.as_ref() {
                 if let Some(failure) = guide.failures.first() {
-                    format!("Some guide data is unavailable · {}", failure.error)
+                    if guide.channels.is_empty() {
+                        format!(
+                            "No channels loaded. Check Live TV setup on your media server. · {}",
+                            failure.error
+                        )
+                    } else {
+                        format!("Some guide data is unavailable · {}", failure.error)
+                    }
                 } else if guide.channels.is_empty() {
                     "No channels found on connected media servers.".into()
                 } else {
@@ -391,6 +408,14 @@ impl LiveTvController {
         let Some(guide) = guide.as_ref() else { return };
         let data = ui.global::<LiveTvData>();
         let viewport = self.viewport.get();
+        if guide.channels.is_empty() || viewport.width <= 0.0 || viewport.height <= 0.0 {
+            self.guide_cells.replace(Vec::new());
+            data.set_visible_programmes(ModelRc::default());
+            data.set_visible_channels(ModelRc::default());
+            data.set_visible_times(ModelRc::default());
+            data.set_now_left(-10.0);
+            return;
+        }
 
         let (cells, rows) = paint_window(
             &data,
@@ -1005,11 +1030,18 @@ fn week_range() -> GuideRange {
 }
 
 pub(crate) fn viewport(x: f32, y: f32, width: f32, height: f32) -> GuideViewport {
+    let finite_nonnegative = |value: f32| {
+        if value.is_finite() {
+            f64::from(value.max(0.0))
+        } else {
+            0.0
+        }
+    };
     GuideViewport {
-        x: f64::from(x),
-        y: f64::from(y),
-        width: f64::from(width),
-        height: f64::from(height),
+        x: finite_nonnegative(x),
+        y: finite_nonnegative(y),
+        width: finite_nonnegative(width),
+        height: finite_nonnegative(height),
         row_height: ROW_HEIGHT,
         half_hour_width: SLOT_WIDTH,
     }

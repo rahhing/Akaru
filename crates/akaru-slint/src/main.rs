@@ -78,7 +78,7 @@ pub enum LaunchError {
     #[error("{0} is not a number of seconds")]
     InvalidSeconds(String),
     #[error(
-        "{0} is not a route; use home, libraries, library[:id], discover, title[:index], match-inbox, my-lists, accounts, extensions, player or sign-in"
+        "{0} is not a route; use home, libraries, library[:id], discover, title[:index], match-inbox, my-lists, stats, accounts, extensions, player or sign-in"
     )]
     UnknownRoute(String),
     #[error("the player route needs a clip from --play or --clip")]
@@ -123,6 +123,7 @@ pub enum RouteName {
     SignIn,
     Accounts,
     MyLists(akaru_app::MyListsTab),
+    Stats,
     Schedule,
     Downloads(akaru_app::DownloadsTab),
     AutoDownloader(akaru_app::AutoDownloaderTab),
@@ -224,10 +225,11 @@ impl RouteName {
                 .filter(|id| *id > 0)
                 .map(|id| Self::MangaTitle(akaru_app::AniListId::new(id)))
                 .ok_or_else(|| LaunchError::UnknownRoute(text.to_owned())),
+            ("stats", None) => Ok(Self::Stats),
             ("my-lists", None) => Ok(Self::MyLists(Default::default())),
             ("my-lists", Some(tab)) => match tab.as_str() {
                 "manga" => Ok(Self::MyLists(akaru_app::MyListsTab::Manga)),
-                "stats" => Ok(Self::MyLists(akaru_app::MyListsTab::Stats)),
+                "stats" => Ok(Self::Stats),
                 _ => Err(LaunchError::UnknownRoute(text.to_owned())),
             },
             ("downloads", None) => Ok(Self::Downloads(Default::default())),
@@ -265,6 +267,7 @@ impl RouteName {
             Self::Accounts => Page::Accounts,
             Self::Schedule => Page::Schedule,
             Self::MyLists(tab) => Page::MyLists(*tab),
+            Self::Stats => Page::Stats,
             Self::Downloads(tab) => Page::Downloads(*tab),
             Self::AutoDownloader(tab) => Page::AutoDownloader(*tab),
             Self::Extensions(tab) => Page::Extensions(*tab),

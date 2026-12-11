@@ -931,3 +931,92 @@ async fn today_merges_plex_and_emby_by_last_watched_and_plays_server_playlists()
     plex.finish();
     emby.finish();
 }
+
+#[tokio::test]
+async fn connected_jellyfin_stats_keep_server_plays_and_measured_client_time_separate() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut fixtures = recording(JELLYFIN_SIGN_IN);
+    fixtures.truncate(2);
+    fixtures.push(json!({
+        "method": "GET", "path": "/Items",
+        "query": {"userId":"viewer", "Filters":"IsPlayed", "StartIndex":"0"},
+        "response": {"TotalRecordCount":3, "Items":[
+            {"Id":"film", "Type":"Movie", "RunTimeTicks":600000000, "UserData":{"Played":true,"PlayCount":2}},
+            {"Id":"episode", "Type":"Episode", "UserData":{"Played":true}},
+            {"Id":"not-watched", "Type":"Movie", "UserData":{"Played":false,"PlayCount":0}}
+        ]}
+    }));
+    fixtures.push(json!({
+        "method":"GET", "path":"/Items", "query":{"userId":"viewer","ParentId":"films","Fields":"MediaSources"},
+        "response":{"TotalRecordCount":3,"Items":[
+            {"Id":"film","Type":"Movie","MediaSources":[{"Id":"physical","Size":1024},{"Id":"second","Size":2048}]},
+            {"Id":"another","Type":"Movie","MediaSources":[{"Id":"physical","Size":1024},{"Id":"remote","Size":5000,"IsRemote":true}]},
+            {"Id":"episode","Type":"Episode"}
+        ]}
+    }));
+    let replay = Replay::start(&serde_json::to_string(&fixtures).unwrap());
+    let app = start(
+        directory.path(),
+        Arc::new(MemorySecretStore::default()),
+        MediaOptions::default(),
+    )
+    .await;
+    let summary = app
+        .sign_in_with_password(
+            MediaBrowserKind::Jellyfin,
+            vec![replay.base.to_string()],
+            "test-user".into(),
+            "test-password".into(),
+            true,
+        )
+        .await
+        .unwrap();
+    let profile = app.tracking().unwrap();
+    profile
+        .record_playback_time(Some(&summary.id), false, true, 80_000)
+        .unwrap();
+    profile
+        .record_playback_time(Some(&summary.id), true, false, 40_000)
+        .unwrap();
+    profile
+        .record_playback_time(None, false, false, 20_000)
+        .unwrap();
+    let usage = profile.activity_stats().unwrap().usage;
+    assert_eq!(usage.watched_ms, 100_000);
+    assert_eq!(usage.listened_ms, 40_000);
+    assert_eq!(usage.anilist_linked_ms, 80_000);
+    assert_eq!(usage.server_watched_ms[&summary.id], 80_000);
+
+    let stats = app.connected_history().await.unwrap();
+    let server = stats
+        .iter()
+        .find(|row| row.name.contains("Jellyfin"))
+        .unwrap();
+    assert!(
+        server
+            .values
+            .iter()
+            .any(|metric| metric.label == "Movie plays" && metric.value == "2")
+    );
+    assert!(
+        server
+            .values
+            .iter()
+            .any(|metric| metric.label == "Episode plays" && metric.value == "1")
+    );
+    assert!(server.contribution.contains("1m"));
+    assert!(server.contribution.contains("40s"));
+
+    let inventory = app
+        .server_library_inventory(
+            summary.id,
+            LibraryId::new("films"),
+            crate::ServerLibraryKind::Movies,
+        )
+        .await
+        .unwrap();
+    assert_eq!(inventory.items(), 3);
+    assert_eq!(inventory.sized_items, 2);
+    assert_eq!(inventory.known_bytes, 3072);
+    replay.finish();
+}

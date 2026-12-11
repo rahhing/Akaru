@@ -23,55 +23,12 @@ component Dash inherits Rectangle {
     }
 }
 
-export component DiscoverHero inherits Rectangle {
-    in property <[Slide]> slides;
-    in property <length> content-x: 0px;
-    in-out property <int> index;
-    callback open(int);
-    callback preview(int);
-
-    property <Slide> slide: root.slides[root.index];
-    property <int> dash-count: min(root.slides.length, 12);
-    property <bool> swapping;
-    property <int> next-index;
-    property <bool> hovered: meta-touch.has-hover;
-    property <length> meta-offset;
-    property <float> meta-opacity: 1;
-
-    public function go(target: int) {
-        if target != root.index && !root.swapping {
-            root.next-index = target;
-            root.swapping = true;
-        }
-    }
-
+// A stationary background surface is shared by the scrollable hero content.
+export component DiscoverBackdrop inherits Rectangle {
+    in property <Slide> current;
+    in property <bool> transitioning;
     height: Tokens.hero-container-height;
     clip: true;
-    opacity: 0;
-
-    init => {
-        self.opacity = 1;
-    }
-
-    animate opacity { duration: Tokens.hero-fade; }
-
-    Timer {
-        interval: Tokens.hero-interval;
-        running: root.dash-count > 1 && !root.hovered && !root.swapping;
-        triggered => {
-            root.go(mod(root.index + 1, root.dash-count));
-        }
-    }
-
-    Timer {
-        interval: Tokens.hero-swap / 2;
-        running: root.swapping;
-        triggered => {
-            root.index = root.next-index;
-            root.swapping = false;
-        }
-    }
-
     Rectangle {
         width: parent.width;
         height: Tokens.hero-image-height;
@@ -79,12 +36,12 @@ export component DiscoverHero inherits Rectangle {
         background: Theme.background;
 
         Image {
-            source: root.slide.has-banner ? root.slide.banner : root.slide.cover;
+            source: root.current.banner;
             width: parent.width;
             height: parent.height;
             image-fit: cover;
-            opacity: root.slide.has-banner ? 1 : 0.35;
-            transform-scale: root.swapping ? 1.01 : 1;
+            opacity: root.current.has-banner && root.current.banner.width > root.current.banner.height * 1.15 ? 1 : 0;
+            transform-scale: root.transitioning ? 1.01 : 1;
 
             animate transform-scale { duration: 1000ms; }
         }
@@ -96,7 +53,7 @@ export component DiscoverHero inherits Rectangle {
         }
 
         Rectangle {
-            background: root.swapping ? Theme.background.with-alpha(0.7) : transparent;
+            background: root.transitioning ? Theme.background.with-alpha(0.7) : transparent;
 
             animate background { duration: Tokens.hero-swap / 2; }
         }
@@ -113,10 +70,67 @@ export component DiscoverHero inherits Rectangle {
             background: @linear-gradient(90deg, Theme.background.with-alpha(0.7) 0%, Theme.background.with-alpha(0.7) 5%, transparent 100%);
         }
 
-        Rectangle {
-            y: parent.height - self.height;
-            height: 320px;
-            background: @linear-gradient(0deg, Theme.background 0%, Theme.background 10%, transparent 100%);
+    }
+
+    // The source image can extend beyond the hero. Finish the fade on the
+    // visible container edge rather than at the bottom of the clipped image.
+    Rectangle {
+        y: root.height - self.height;
+        width: root.width;
+        height: min(root.height, 200px);
+        background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.9) 12%, transparent 100%);
+    }
+
+}
+
+export component DiscoverHero inherits Rectangle {
+    in property <[Slide]> slides;
+    in property <length> content-x: 0px;
+    in-out property <int> index;
+    callback open(int);
+    callback preview(int);
+    in property <string> preview-label: "Preview";
+    in property <bool> fade-in: true;
+
+    property <Slide> slide: root.slides[root.index];
+    property <int> dash-count: min(root.slides.length, 12);
+    out property <bool> swapping: root.next-index >= 0;
+    property <int> next-index: -1;
+    property <bool> hovered: meta-touch.has-hover;
+    property <length> meta-offset;
+    property <float> meta-opacity: 1;
+
+    public function go(target: int) {
+        if target != root.index && !root.swapping {
+            root.next-index = target;
+
+        }
+    }
+
+    height: Tokens.hero-container-height;
+    clip: true;
+    opacity: 0;
+
+    init => {
+        self.opacity = 1;
+    }
+
+    animate opacity { duration: root.fade-in ? Tokens.hero-fade : 0ms; }
+
+    Timer {
+        interval: Tokens.hero-interval;
+        running: root.dash-count > 1 && !root.hovered && !root.swapping;
+        triggered => {
+            root.go(mod(root.index + 1, root.dash-count));
+        }
+    }
+
+    Timer {
+        interval: Tokens.hero-swap / 2;
+        running: root.swapping;
+        triggered => {
+            root.index = root.next-index;
+            root.next-index = -1;
         }
     }
 
@@ -271,7 +285,7 @@ export component DiscoverHero inherits Rectangle {
                         alignment: start;
 
                         PillButton {
-                            text: "Preview";
+                            text: root.preview-label;
                             outline: true;
                             focused: FocusState.is(Ids.content, Ids.tabs-row, -2);
                             clicked => {

@@ -82,7 +82,34 @@ impl ArtworkStore {
         let Some(path) = path.filter(|path| !path.is_empty()) else {
             return String::new();
         };
-        let TitleKey::Server { server, .. } = title else {
+        let server = match title {
+            TitleKey::Server { server, .. } => Some(server),
+            _ => None,
+        };
+        self.server_key(path, kind, server)
+    }
+
+    pub fn server_key(&self, path: &str, kind: Kind, server: Option<&ServerId>) -> String {
+        if path.is_empty() {
+            return String::new();
+        }
+        // Known public CDN images do not belong on the media-server URL.
+        // The generic cache independently validates public destinations.
+        if url::Url::parse(path).ok().is_some_and(|url| {
+            url.scheme() == "https"
+                && matches!(
+                    url.host_str(),
+                    Some(
+                        "metadata-static.plex.tv"
+                            | "image.tmdb.org"
+                            | "artworks.thetvdb.com"
+                            | "s4.anilist.co"
+                    )
+                )
+        }) {
+            return path.to_owned();
+        }
+        let Some(server) = server else {
             return path.to_owned();
         };
 

@@ -1,4 +1,4 @@
-import { MangaData, MangaImage, MangaPage, MangaReaderData, MangaReaderPage, MangaRow } from "reading.slint";
+import { MangaData, MangaImage, MangaPage, MangaReaderData, MangaReaderPage, MangaRow, MangaShelf, MangaSpotlight } from "reading.slint";
 import { BookParagraphData, BookReaderData, BookReaderPage, BookShelfRow, BooksData, BooksPage } from "books.slint";
 import "assets/fonts/Inter-Regular.ttf";
 import "assets/fonts/Inter-Medium.ttf";
@@ -15,11 +15,14 @@ import { ToastCard } from "components/overlay.slint";
 import { Rail } from "components/rail.slint";
 import { TopBar } from "components/top-bar.slint";
 import { AccountsData, AccountsPage, TrackerCard, TrackerMark } from "accounts.slint";
-import { ListEdit, ListRow, MyListsData, MyListsPage } from "my-lists.slint";
+import { ListEdit, ListFilter, ListRow, ListSection, MyListsData, MyListsPage } from "my-lists.slint";
+import { StatsData, StatsDay, StatsMetric, StatsPage, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource } from "stats.slint";
 import { DiscoverPage } from "discover.slint";
+import { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard, PlexDiscoverDetails } from "plex-discover.slint";
+export { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard }
 import { HomePage } from "home.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
-import { HomeData, LibrariesData, LibraryData, MatchInboxData, SignInData, TitleData, VideoData } from "pages.slint";
+import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, TitleData, VideoData } from "pages.slint";
 import { PlayerPage, VideoMenuKind } from "player.slint";
 import { SignInPage, SignInStep } from "sign-in.slint";
 import { MatchInboxPage } from "match-inbox.slint";
@@ -38,11 +41,11 @@ import { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsDa
 import { SettingsContent, SettingsLicense, SettingsSidebar } from "settings.slint";
 
 export { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
-export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
+export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsDay, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
-export { MangaData, MangaImage, MangaReaderData, MangaRow }
+export { MangaData, MangaImage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight }
 export { BookParagraphData, BookReaderData, BookShelfRow, BooksData }
-export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
+export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
 
 import { StreamRow, StreamingData } from "streaming.slint";
 
@@ -70,14 +73,16 @@ import { MatchRow, MatchSheet, MetadataData, MetadataEditorSheet, TitleMenuItem,
 export { MatchRow, MetadataData, TitleMenu, TitleMenuItem }
 
 export component AppWindow inherits Window {
+    in property <bool> live-tv-enabled;
     out property <[NavItem]> rail-top: [
         { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
         { key: 1, label: "Libraries", icon: @image-url("assets/icons/libraries.svg") },
-        { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg") },
+        { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), hidden: !root.live-tv-enabled },
         { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
         { key: 4, label: "Schedule", icon: @image-url("assets/icons/schedule.svg") },
         { key: 9, label: "Manga", icon: @image-url("assets/icons/book-open.svg") },
         { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
+        { key: 35, label: "Stats", icon: @image-url("assets/icons/stats.svg") },
         { key: 6, label: "Discover", icon: @image-url("assets/icons/discover.svg") },
         { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
         { key: 8, label: "Refresh", icon: @image-url("assets/icons/refresh.svg") },
@@ -90,7 +95,7 @@ export component AppWindow inherits Window {
         { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
         { key: 34, label: "Akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
     ];
-    out property <[string]> menu: ["Home", "Libraries", "Live TV", "Music", "Schedule", "Manga", "My lists", "Discover"];
+    out property <[string]> menu: ["Home", "Libraries", root.live-tv-enabled ? "Live TV" : "", "Music", "Schedule", "Manga", "My lists", "Stats", "Discover"];
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
     in property <[Slide]> slides;
     in property <[string]> genres;
@@ -237,6 +242,9 @@ export component AppWindow inherits Window {
             heading: LibrariesData.heading;
             banner: LibrariesData.banner;
             tiles: LibrariesData.tiles;
+            inventory-dashboard: LibrariesData.inventory-dashboard;
+            storage-status: LibrariesData.storage-status;
+            focus-backdrop(url) => { LibrariesData.focus-backdrop(url); }
             scroll <=> LibrariesData.scroll;
             menu-navigate(index) => {
                 root.menu-navigate(index);
@@ -616,6 +624,11 @@ export component AppWindow inherits Window {
             height: parent.height - self.y;
         }
 
+        if root.page == PageKind.stats: StatsPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
         if root.page == PageKind.my-lists: MyListsPage {
             width: parent.width;
             height: parent.height;
@@ -676,7 +689,7 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if root.page == PageKind.books || root.page == PageKind.manga || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
+        if root.page == PageKind.books || root.page == PageKind.manga || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.stats || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
             x: 0;
             y: 0;
             width: parent.width;
@@ -772,6 +785,11 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
+        if root.page == PageKind.discover && PlexDiscoverData.details-open: PlexDiscoverDetails {
+            width: parent.width;
+            height: parent.height;
+        }
+
         if HoverCard.open: HoverPopup {
             width: HoverCard.width * 1.03;
             height: HoverCard.height * 1.05;
@@ -782,8 +800,8 @@ export component AppWindow inherits Window {
                 HoverCard.open = false;
                 root.open-title(id);
             }
-            leave => {
-                HoverCard.closing = true;
+            hover-changed(inside) => {
+                HoverCard.closing = !inside;
             }
         }
 
@@ -830,7 +848,7 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if MetadataData.editor-open: MetadataEditorSheet {
+        if MetadataData.editor-open && !MetadataData.match-open: MetadataEditorSheet {
             width: root.width;
             height: root.height;
         }

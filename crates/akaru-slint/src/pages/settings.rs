@@ -96,6 +96,7 @@ pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
         SettingsTab::Playback | SettingsTab::Player => SettingsPanel::Player,
         SettingsTab::DownloadsAndOffline => SettingsPanel::Downloads,
         SettingsTab::Manga => SettingsPanel::Reading,
+        SettingsTab::LiveTv => SettingsPanel::LiveTv,
         SettingsTab::OnlineStreaming
         | SettingsTab::TorrentStreaming
         | SettingsTab::TorrentClient
@@ -120,6 +121,7 @@ pub fn tab(panel: SettingsPanel) -> SettingsTab {
         SettingsPanel::Player => SettingsTab::Player,
         SettingsPanel::Downloads => SettingsTab::DownloadsAndOffline,
         SettingsPanel::Reading => SettingsTab::Manga,
+        SettingsPanel::LiveTv => SettingsTab::LiveTv,
         SettingsPanel::Streaming => SettingsTab::OnlineStreaming,
         SettingsPanel::Shortcuts => SettingsTab::KeyboardShortcuts,
         SettingsPanel::Transfer => SettingsTab::ExportAndImport,
@@ -141,6 +143,7 @@ pub fn parse_tab(text: &str) -> Option<SettingsTab> {
         "downloads" => SettingsTab::DownloadsAndOffline,
         "manga" | "reading" => SettingsTab::Manga,
         "streaming" => SettingsTab::OnlineStreaming,
+        "live-tv" => SettingsTab::LiveTv,
         "auto-downloader" => SettingsTab::AutoDownloader,
         "shortcuts" => SettingsTab::KeyboardShortcuts,
         "transfer" => SettingsTab::ExportAndImport,
@@ -164,21 +167,24 @@ struct State {
     roots: Vec<LibraryRoot>,
     panel: Option<SettingsPanel>,
     streaming_account: Option<DebridProvider>,
+    streaming_sections: [bool; 3],
     recording: Option<String>,
     search: String,
     link: Option<(tokio::task::AbortHandle, String)>,
 }
 
-const SECTION_ORDER: [SettingsPanel; 14] = [
+const SECTION_ORDER: [SettingsPanel; 16] = [
     SettingsPanel::App,
     SettingsPanel::Appearance,
     SettingsPanel::Accounts,
     SettingsPanel::Servers,
     SettingsPanel::Library,
+    SettingsPanel::Reading,
     SettingsPanel::Player,
     SettingsPanel::Downloads,
     SettingsPanel::AutoDownloader,
     SettingsPanel::Streaming,
+    SettingsPanel::LiveTv,
     SettingsPanel::Requests,
     SettingsPanel::Shortcuts,
     SettingsPanel::Transfer,
@@ -209,6 +215,7 @@ fn section_keywords(panel: SettingsPanel) -> &'static [&'static str] {
         ],
         SettingsPanel::Servers => &["server", "plex", "jellyfin", "emby", "sign in"],
         SettingsPanel::Requests => &["seerr", "jellyseerr", "overseerr", "request"],
+        SettingsPanel::LiveTv => &["tv", "guide", "channels", "tuner", "dvr", "recordings"],
         SettingsPanel::Streaming => &[
             "debrid",
             "torbox",
@@ -269,6 +276,9 @@ impl SettingsHub {
         {
             let mut state = self.state.borrow_mut();
 
+            if state.profile != profile {
+                state.streaming_sections = [false; 3];
+            }
             state.loaded = true;
             state.profile = profile;
             state.settings = settings;
@@ -278,6 +288,7 @@ impl SettingsHub {
             state.recording = None;
         }
 
+        ui.set_live_tv_enabled(self.ctx.app.live_tv_enabled());
         self.ctx.presence.enable(presence.discord);
         self.apply(ui);
     }
@@ -781,7 +792,12 @@ impl SettingsHub {
                 rows.extend(book_rows(self.ctx.app.book_settings().unwrap_or_default()));
                 rows
             }
-            SettingsPanel::Streaming => streaming_rows(&self.ctx.app, &state.settings.streaming),
+            SettingsPanel::Streaming => streaming_rows(
+                &self.ctx.app,
+                &state.settings.streaming,
+                state.streaming_sections,
+            ),
+            SettingsPanel::LiveTv => live_tv_rows(self.ctx.app.live_tv_enabled()),
             SettingsPanel::AutoDownloader => auto_download_rows(
                 &self
                     .ctx
@@ -805,6 +821,15 @@ impl SettingsHub {
     }
 
     fn change(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
+        if let Some(index) = STREAMING_GROUPS.iter().position(|(key, _)| *key == id) {
+            self.state.borrow_mut().streaming_sections[index] = value == "true";
+            self.render(ui);
+            return;
+        }
+        if id == "live-tv.enabled" {
+            self.change_live_tv(ui, value == "true");
+            return;
+        }
         if matches!(id, "autodl.enabled" | "autodl.target") {
             let app = self.ctx.app.clone();
             let Some(owner) = app.active_profile().map(|profile| profile.id) else {
@@ -1207,6 +1232,34 @@ impl SettingsHub {
         self.render(&ui);
     }
 
+    fn change_live_tv(self: &Rc<Self>, ui: &AppWindow, enabled: bool) {
+        if ui.global::<SettingsData>().get_working() {
+            return;
+        }
+        let app = self.ctx.app.clone();
+        let Some(profile) = app.active_profile() else {
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        self.working(ui, true, "");
+        self.ctx.spawn(
+            async move { app.set_live_tv_enabled(profile.id, enabled).await },
+            move |result| {
+                let Some(hub) = weak.upgrade() else { return };
+                let Some(ui) = hub.ctx.ui.upgrade() else {
+                    return;
+                };
+                ui.set_live_tv_enabled(hub.ctx.app.live_tv_enabled());
+                let message = result
+                    .err()
+                    .map(|error| error.to_string())
+                    .unwrap_or_default();
+                hub.working(&ui, false, &message);
+                hub.render(&ui);
+            },
+        );
+    }
+
     fn change_link(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) {
         if ui.global::<SettingsData>().get_working() {
             return;
@@ -1434,6 +1487,8 @@ impl SettingsHub {
                 self.stop_recording(ui);
                 self.update(ui, |settings| settings.shortcuts.clear());
             }
+            "live-tv.servers" => self.ctx.open(Page::Settings(SettingsTab::MediaServers)),
+            "live-tv.guide" => self.ctx.open(Page::LiveTv(akaru_app::LiveTvTab::Guide)),
             "streaming.edit-client" => self.edit_torrent_client(ui),
             "link.open" => ui
                 .global::<crate::LinkData>()
@@ -1702,7 +1757,11 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
         SettingsPanel::Reading => ("Reading", "Defaults for this profile’s readers."),
         SettingsPanel::Streaming => (
             "Streaming",
-            "Choose providers and connect a debrid account for anime streaming.",
+            "Show the settings for the streaming methods you use.",
+        ),
+        SettingsPanel::LiveTv => (
+            "Live TV",
+            "Watch channels and manage recordings from media servers that have a tuner configured.",
         ),
         SettingsPanel::Downloads => (
             "Downloads",
@@ -1832,9 +1891,45 @@ fn provider_label(name: &str, id: &str) -> String {
     format!("{name} · {id}")
 }
 
+const STREAMING_GROUPS: [(&str, &str); 3] = [
+    ("streaming.show-online", "Online streaming"),
+    ("streaming.show-torrents", "Torrent streaming"),
+    ("streaming.show-debrid", "Debrid"),
+];
+
+fn live_tv_rows(enabled: bool) -> Vec<SettingRow> {
+    let mut rows = vec![toggle(
+        "live-tv.enabled",
+        "Availability",
+        "Enable Live TV",
+        "Show Live TV in navigation for this profile. Off by default.",
+        enabled,
+    )];
+    if enabled {
+        rows.extend([
+            button(
+                "live-tv.servers",
+                "Sources",
+                "Media servers",
+                "Add a server with Live TV configured.",
+                "Manage servers",
+            ),
+            button(
+                "live-tv.guide",
+                "",
+                "Programme guide",
+                "Browse channels, recordings, and rules.",
+                "Open Live TV",
+            ),
+        ]);
+    }
+    rows
+}
+
 pub(crate) fn streaming_rows(
     app: &akaru_app::App,
     settings: &StreamingSettings,
+    visible: [bool; 3],
 ) -> Vec<SettingRow> {
     let provider = |source, selected: &str, id, label, section| {
         let mut options = vec!["Any provider".to_owned()];
@@ -1853,142 +1948,154 @@ pub(crate) fn streaming_rows(
 
         choice(id, section, label, "", value, options)
     };
-    let mut rows = vec![
-        provider(
-            StreamingSource::Online,
-            &settings.online_provider,
-            "streaming.online-provider",
-            "Preferred online provider",
-            "Online streaming",
-        ),
+    let expand = |index: usize| {
+        let (key, name) = STREAMING_GROUPS[index];
         toggle(
-            "streaming.dub",
-            "",
-            "Prefer dubbed episodes",
-            "Choose dubbed streams when starting a title.",
-            settings.dub,
-        ),
-        provider(
-            StreamingSource::Torrent,
-            &settings.torrent_provider,
-            "streaming.torrent-provider",
-            "Preferred torrent provider",
-            "Torrents",
-        ),
-        choice(
-            "streaming.resolution",
-            "",
-            "Preferred resolution",
-            "Give matching releases priority during auto-selection.",
-            if settings.torrent_resolution.is_empty() {
-                "Any".to_owned()
-            } else {
-                settings.torrent_resolution.clone()
-            },
-            ["Any", "720p", "1080p", "2160p"]
-                .map(str::to_owned)
+            key,
+            name,
+            "Show settings",
+            "Does not change playback or saved preferences.",
+            visible[index],
+        )
+    };
+    let mut rows = vec![expand(0)];
+    if visible[0] {
+        rows.extend([
+            provider(
+                StreamingSource::Online,
+                &settings.online_provider,
+                "streaming.online-provider",
+                "Preferred online provider",
+                "",
+            ),
+            toggle(
+                "streaming.dub",
+                "",
+                "Prefer dubbed episodes",
+                "Choose dubbed streams when starting a title.",
+                settings.dub,
+            ),
+        ]);
+    }
+    rows.push(expand(1));
+    if visible[1] {
+        rows.extend([
+            provider(
+                StreamingSource::Torrent,
+                &settings.torrent_provider,
+                "streaming.torrent-provider",
+                "Preferred torrent provider",
+                "",
+            ),
+            choice(
+                "streaming.resolution",
+                "",
+                "Preferred resolution",
+                "Give matching releases priority during auto-selection.",
+                if settings.torrent_resolution.is_empty() {
+                    "Any".to_owned()
+                } else {
+                    settings.torrent_resolution.clone()
+                },
+                ["Any", "720p", "1080p", "2160p"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            ),
+            toggle(
+                "streaming.auto",
+                "",
+                "Auto-select torrent releases",
+                "Play the highest-ranked release for an episode.",
+                !settings.manual_torrent_selection,
+            ),
+            choice(
+                "streaming.client",
+                "",
+                "Torrent download client",
+                "",
+                client_label(settings.torrent_client).to_owned(),
+                [
+                    TorrentClient::BuiltIn,
+                    TorrentClient::QBittorrent,
+                    TorrentClient::Transmission,
+                ]
+                .map(|client| client_label(client).to_owned())
                 .to_vec(),
-        ),
-        toggle(
-            "streaming.auto",
-            "",
-            "Auto-select torrent releases",
-            "Play the highest-ranked release for an episode.",
-            !settings.manual_torrent_selection,
-        ),
-        choice(
-            "streaming.client",
-            "",
-            "Torrent download client",
-            "",
-            client_label(settings.torrent_client).to_owned(),
-            [
-                TorrentClient::BuiltIn,
-                TorrentClient::QBittorrent,
-                TorrentClient::Transmission,
-            ]
-            .map(|client| client_label(client).to_owned())
-            .to_vec(),
-        ),
-        button(
-            "streaming.extensions",
-            "",
-            "Provider extensions",
-            "Install torrent or online streaming providers.",
-            "Open Extensions",
-        ),
-    ];
-
-    if settings.torrent_client != TorrentClient::BuiltIn {
-        let position = rows.len().saturating_sub(1);
-
-        rows.insert(
-            position,
-            button(
+            ),
+        ]);
+        if settings.torrent_client != TorrentClient::BuiltIn {
+            rows.push(button(
                 "streaming.edit-client",
                 "",
                 client_label(settings.torrent_client),
                 "Connection and credentials",
                 "Configure",
-            ),
+            ));
+        }
+    }
+
+    rows.push(expand(2));
+    if visible[2] {
+        let accounts = DEBRID_ACCOUNTS
+            .into_iter()
+            .filter(|(account, _)| app.has_debrid_key(*account))
+            .collect::<Vec<_>>();
+        let choose_account = accounts.len() > 1;
+
+        if choose_account {
+            let active = accounts
+                .iter()
+                .find(|(account, _)| settings.debrid == Some(*account))
+                .map_or("", |(_, label)| *label);
+            let options = accounts
+                .into_iter()
+                .map(|(_, label)| label.to_owned())
+                .collect();
+
+            rows.push(choice(
+                "streaming.active-debrid",
+                "",
+                "Active account",
+                "",
+                active.to_owned(),
+                options,
+            ));
+        }
+
+        rows.extend(
+            DEBRID_ACCOUNTS
+                .into_iter()
+                .enumerate()
+                .map(|(index, (account, label))| {
+                    let connected = app.has_debrid_key(account);
+                    let detail = if settings.debrid == Some(account) && connected {
+                        "Active account"
+                    } else if connected {
+                        "Connected"
+                    } else {
+                        ""
+                    };
+
+                    button(
+                        &format!("streaming.account:{index}"),
+                        "",
+                        label,
+                        detail,
+                        if connected { "Disconnect" } else { "Connect" },
+                    )
+                }),
         );
     }
 
-    let accounts = DEBRID_ACCOUNTS
-        .into_iter()
-        .filter(|(account, _)| app.has_debrid_key(*account))
-        .collect::<Vec<_>>();
-    let choose_account = accounts.len() > 1;
-
-    if choose_account {
-        let active = accounts
-            .iter()
-            .find(|(account, _)| settings.debrid == Some(*account))
-            .map_or("", |(_, label)| *label);
-        let options = accounts
-            .into_iter()
-            .map(|(_, label)| label.to_owned())
-            .collect();
-
-        rows.push(choice(
-            "streaming.active-debrid",
-            "Debrid accounts",
-            "Active account",
-            "",
-            active.to_owned(),
-            options,
+    if visible[0] || visible[1] {
+        rows.push(button(
+            "streaming.extensions",
+            "Providers",
+            "Provider extensions",
+            "Install torrent or online streaming providers.",
+            "Open Extensions",
         ));
     }
-
-    rows.extend(
-        DEBRID_ACCOUNTS
-            .into_iter()
-            .enumerate()
-            .map(|(index, (account, label))| {
-                let connected = app.has_debrid_key(account);
-                let section = if index == 0 && !choose_account {
-                    "Debrid accounts"
-                } else {
-                    ""
-                };
-                let detail = if settings.debrid == Some(account) && connected {
-                    "Active account"
-                } else if connected {
-                    "Connected"
-                } else {
-                    ""
-                };
-
-                button(
-                    &format!("streaming.account:{index}"),
-                    section,
-                    label,
-                    detail,
-                    if connected { "Disconnect" } else { "Connect" },
-                )
-            }),
-    );
-
     rows
 }
 

@@ -881,11 +881,12 @@ impl App {
             return None;
         };
 
-        self.local
-            .metadata
-            .snapshot(*id)
-            .ok()?
-            .map(|snapshot| snapshot.metadata)
+        let cached = if self.is_offline_mode() {
+            self.local.metadata.snapshot(*id)
+        } else {
+            self.local.metadata.latest(*id)
+        };
+        cached.ok()?.map(|record| record.metadata)
     }
 
     pub(crate) fn file_belongs_to_episode(

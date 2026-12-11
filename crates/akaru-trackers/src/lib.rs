@@ -2,7 +2,9 @@ mod auth;
 mod history;
 mod mal;
 mod queue;
+mod stats;
 mod transport;
+pub use stats::AccountHistoryTotals;
 
 use std::{sync::Arc, time::Duration};
 
@@ -25,6 +27,8 @@ pub use crate::{
 
 #[derive(Debug, thiserror::Error)]
 pub enum TrackerError {
+    #[error("the tracker did not return recognizable watch stats")]
+    HistoryStatsPayload,
     #[error("tracker {service} requires configuration for {field}")]
     MissingConfig {
         service: TrackerService,

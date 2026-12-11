@@ -6,10 +6,11 @@ export component HomeBanner inherits Rectangle {
     in property <length> scroll;
     in property <length> base: Tokens.banner-home;
     in property <length> limit: 760px;
+    in property <bool> pointer-preview;
     out property <length> grown: root.height - root.base;
 
     property <bool> dimmed: root.scroll > 100px;
-    out property <float> shown-opacity: root.dimmed ? 0.05 : 1;
+    out property <float> shown-opacity: root.dimmed ? root.pointer-preview ? 0.55 : 0.05 : 1;
     property <float> zoom: min(1.03, 1.01 + root.scroll / 1px * 0.0002);
     property <image> front;
     property <image> back;
@@ -38,7 +39,7 @@ export component HomeBanner inherits Rectangle {
         y: (parent.height - self.height) / 2;
         source: root.back;
         image-fit: cover;
-        opacity: root.front-shown ? 0 : root.shown-opacity;
+        opacity: root.front-shown || root.back.width <= root.back.height ? 0 : root.shown-opacity;
 
         animate opacity { duration: Tokens.home-banner-dim; easing: ease-in-out; }
     }
@@ -50,7 +51,7 @@ export component HomeBanner inherits Rectangle {
         y: (parent.height - self.height) / 2;
         source: root.front;
         image-fit: cover;
-        opacity: root.front-shown ? root.shown-opacity : 0;
+        opacity: root.front-shown && root.front.width > root.front.height ? root.shown-opacity : 0;
 
         animate opacity { duration: Tokens.home-banner-dim; easing: ease-in-out; }
     }
@@ -90,7 +91,7 @@ export component TitleBanner inherits Rectangle {
         height: parent.height;
         source: root.source;
         image-fit: cover;
-        opacity: root.dim;
+        opacity: root.source.width > root.source.height * 1.15 ? root.dim : 0;
 
         animate opacity { duration: Tokens.title-banner-dim; }
     }

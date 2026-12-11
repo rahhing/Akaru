@@ -452,6 +452,19 @@ pub struct EditableMetadata {
     pub backdrop: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MetadataImageKind {
+    Poster,
+    Backdrop,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerArtworkOption {
+    pub key: String,
+    pub thumbnail: String,
+    pub selected: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MatchQuery {
     pub title: String,

@@ -216,6 +216,14 @@ impl Browse for MediaBrowserClient {
             .and_then(|row| map_item(self, row)))
     }
 
+    async fn library_inventory(
+        &self,
+        id: &LibraryId,
+        _kind: MediaKind,
+    ) -> ServerResult<akaru_servers::LibraryInventory> {
+        self.inventory_for(id).await
+    }
+
     async fn library_items(&self, id: &LibraryId, query: &BrowseQuery) -> ServerResult<Page<Item>> {
         let artists = query.kind == Some(MediaKind::Artist);
         let path = if artists {

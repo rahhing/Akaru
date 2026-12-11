@@ -1,0 +1,438 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { FocusState, Ids } from "state.slint";
+
+export struct StatsMetric { name: string, count: string, detail: string }
+export struct StatsDay { label: string, count: string, fraction: float }
+export struct StatsSelector { label: string, color: color }
+
+export enum StatsPlotKind { bars, ring, line, ranking }
+export struct StatsPoint {
+    label: string,
+    value: string,
+    detail: string,
+    share: string,
+    fraction: float,
+    color: color,
+}
+export struct StatsPlot {
+    title: string,
+    subtitle: string,
+    kind: StatsPlotKind,
+    points: [StatsPoint],
+    axis: [string],
+    center: string,
+    graphic: image,
+}
+export struct StatsSource {
+    name: string,
+    scope: string,
+    color: color,
+    metrics: [StatsMetric],
+    insights: [StatsMetric],
+    charts: [StatsPlot],
+    contribution: string,
+}
+
+export global StatsData {
+    in-out property <[StatsSource]> sections;
+    in-out property <[StatsMetric]> metrics;
+    in-out property <[StatsDay]> days;
+    in-out property <[StatsSelector]> selectors;
+    in-out property <int> selected;
+    in-out property <StatsSource> dashboard;
+    in-out property <string> history-status;
+    in-out property <string> notice;
+    in-out property <bool> busy;
+    callback refresh();
+    callback select(int);
+}
+
+component MetricCard inherits Rectangle {
+    in property <StatsMetric> metric;
+    in property <color> tone;
+    in property <bool> compact;
+    height: root.compact ? 71px : 99px;
+    background: Theme.paper;
+    border-radius: 9px;
+
+    VerticalLayout {
+        padding-left: 15px;
+        padding-right: 15px;
+        padding-top: 11px;
+        padding-bottom: 11px;
+        spacing: 5px;
+        alignment: center;
+
+        HorizontalLayout {
+            spacing: 7px;
+            alignment: start;
+            Rectangle {
+                width: 5px; height: 5px;
+                border-radius: 3px;
+                y: (parent.height - self.height) / 2;
+                background: root.tone;
+            }
+            Text {
+                text: root.metric.name;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.metric.count;
+            color: root.compact ? Theme.foreground : Theme.ink;
+            font-size: root.compact ? Tokens.text-lg : 29px;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+        }
+        if root.metric.detail != "": Text {
+            text: root.metric.detail;
+            color: Theme.muted;
+            font-size: Tokens.text-xs;
+            overflow: elide;
+        }
+    }
+}
+
+component ChartTitle inherits VerticalLayout {
+    in property <StatsPlot> plot;
+    spacing: 4px;
+    Text {
+        text: root.plot.title;
+        color: Theme.foreground;
+        font-size: Tokens.text-base;
+        font-weight: Tokens.weight-semibold;
+        wrap: word-wrap;
+    }
+    Text {
+        text: root.plot.subtitle;
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+}
+
+component PointLegend inherits HorizontalLayout {
+    in property <StatsPoint> point;
+    spacing: 8px;
+    height: 22px;
+    Rectangle {
+        width: 9px; height: 9px; y: (parent.height - self.height) / 2;
+        border-radius: 5px; background: point.color;
+    }
+    Text {
+        text: point.label;
+        color: Theme.foreground;
+        font-size: Tokens.text-sm;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+    Text {
+        text: point.share == "" ? point.value : point.value + "  ·  " + point.share;
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        vertical-alignment: center;
+    }
+}
+
+component RankRow inherits VerticalLayout {
+    in property <StatsPoint> point;
+    in property <int> place;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 7px;
+        Text { text: "" + (root.place + 1); color: Theme.muted; font-size: Tokens.text-xs; min-width: 18px; vertical-alignment: center; }
+        Text { text: root.point.label; color: Theme.foreground; font-size: Tokens.text-sm; overflow: elide; horizontal-stretch: 1; }
+        Text { text: root.point.value; color: Theme.muted-highlight; font-size: Tokens.text-sm; }
+    }
+    Rectangle {
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.subtle;
+        Rectangle {
+            x: 0px;
+            height: parent.height;
+            width: parent.width * root.point.fraction;
+            border-radius: 3px;
+            background: root.point.color;
+        }
+    }
+    if root.point.detail != "": Text { text: root.point.detail; color: Theme.muted; font-size: Tokens.text-xs; overflow: elide; }
+}
+
+component AxesPlot inherits Rectangle {
+    in property <StatsPlot> plot;
+    property <int> tick-spacing: max(1, ceil(root.plot.points.length / max(1, floor((root.width - 39px) / 40px))));
+    height: 207px;
+
+    for tick[index] in root.plot.axis: Rectangle {
+        y: 7px + index * 42px;
+        height: 1px;
+        width: parent.width;
+        Rectangle {
+            x: 34px;
+            width: parent.width - self.x;
+            height: parent.height;
+            background: Theme.border;
+        }
+        Text {
+            x: 0px;
+            y: -7px;
+            width: 28px;
+            text: tick;
+            horizontal-alignment: right;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-xs;
+        }
+    }
+
+    Rectangle {
+        x: 36px;
+        width: max(0px, parent.width - self.x);
+        height: 176px;
+        if root.plot.kind == StatsPlotKind.line: Image {
+            source: root.plot.graphic;
+            width: parent.width;
+            height: parent.height;
+            image-fit: fill;
+        }
+        for point[index] in root.plot.points: Rectangle {
+            property <length> pitch: parent.width / max(1, root.plot.points.length);
+            x: root.plot.kind == StatsPlotKind.line && root.plot.points.length > 1
+                ? clamp(index * (parent.width / (root.plot.points.length - 1)) - self.pitch / 2, 0px, parent.width - self.pitch)
+                : index * self.pitch;
+            width: self.pitch;
+            height: parent.height;
+
+            if root.plot.kind == StatsPlotKind.bars: Rectangle {
+                x: (parent.width - self.width) / 2;
+                width: max(1px, parent.width - clamp(parent.width * 0.18, 2px, 10px));
+                height: point.fraction * 168px;
+                y: 175px - self.height;
+                border-radius: 3px;
+                background: hover.has-hover ? point.color : point.color.with-alpha(0.82);
+            }
+
+            if mod(index, root.tick-spacing) == 0 || index == root.plot.points.length - 1: Text {
+                x: 0px;
+                y: 181px;
+                width: parent.width;
+                text: point.label;
+                font-size: Tokens.text-xs;
+                color: hover.has-hover ? Theme.foreground : Theme.muted-highlight;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            if hover.has-hover: Rectangle {
+                y: 4px;
+                x: (parent.width - self.width) / 2;
+                width: hint.preferred-width + 12px;
+                height: 20px;
+                border-radius: 5px;
+                background: Theme.popup;
+                hint := Text {
+                    text: point.value;
+                    color: Theme.ink;
+                    font-size: Tokens.text-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            hover := TouchArea { }
+        }
+    }
+}
+
+component ChartCard inherits Rectangle {
+    in property <StatsPlot> plot;
+    property <int> rank-cols: self.width >= 580px ? 2 : 1;
+    property <length> ring-legend-height: root.plot.points.length * 22px;
+    min-height: root.plot.kind == StatsPlotKind.ring ? 102px + max(172px, root.ring-legend-height)
+        : root.plot.kind == StatsPlotKind.ranking ? 88px + ceil(root.plot.points.length / root.rank-cols) * 55px
+        : 278px;
+    background: Theme.paper;
+    border-radius: 10px;
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding: 14px;
+        spacing: 10px;
+        alignment: start;
+        ChartTitle { plot: root.plot; }
+        if root.plot.kind == StatsPlotKind.ring: HorizontalLayout {
+            spacing: 13px;
+            Rectangle {
+                width: min(174px, root.width * 0.43); height: 172px;
+                Image {
+                    source: root.plot.graphic;
+                    width: parent.width;
+                    height: parent.height;
+                    image-fit: contain;
+                }
+                Text {
+                    text: root.plot.center;
+                    color: Theme.ink;
+                    font-weight: Tokens.weight-semibold;
+                    font-size: Tokens.text-base;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                for point in root.plot.points: PointLegend { point: point; }
+            }
+        }
+        if root.plot.kind == StatsPlotKind.ranking: VerticalLayout {
+            spacing: 10px;
+            for row in ceil(root.plot.points.length / root.rank-cols): HorizontalLayout {
+                spacing: 19px;
+                alignment: start;
+                for column in min(root.rank-cols, root.plot.points.length - row * root.rank-cols): RankRow {
+                    width: (root.width - 28px - (root.rank-cols - 1) * 19px) / root.rank-cols;
+                    point: root.plot.points[row * root.rank-cols + column];
+                    place: row * root.rank-cols + column;
+                }
+            }
+        }
+        if root.plot.kind == StatsPlotKind.bars || root.plot.kind == StatsPlotKind.line: AxesPlot { plot: root.plot; }
+    }
+}
+
+export component StatsSection inherits VerticalLayout {
+    in property <StatsSource> source;
+    in property <bool> heading: true;
+    in property <bool> compact;
+    property <int> columns: min(max(1, root.source.metrics.length), self.width >= 1120px ? 6 : self.width >= 830px ? 4 : self.width >= 560px ? 3 : self.width >= 320px ? 2 : 1);
+    property <int> insight-columns: min(max(1, root.source.insights.length), self.width >= 920px ? 4 : self.width >= 440px ? 2 : 1);
+    property <int> paired: root.width >= 880px && root.source.charts.length >= 2 &&
+        root.source.charts[0].kind != StatsPlotKind.ranking && root.source.charts[1].kind != StatsPlotKind.line ? 2 : 0;
+
+    spacing: 10px;
+    alignment: start;
+
+    if root.heading: HorizontalLayout {
+        spacing: 9px;
+        Rectangle {
+            width: 9px; height: 9px; y: (parent.height - self.height) / 2;
+            border-radius: 5px;
+            background: root.source.color;
+        }
+        Text { text: root.source.name; color: Theme.ink; font-size: Tokens.text-xl; font-weight: Tokens.weight-semibold; }
+    }
+    if root.source.scope != "": Text {
+        text: root.source.scope; color: Theme.muted-highlight; font-size: Tokens.text-sm; wrap: word-wrap;
+    }
+
+    if root.source.metrics.length > 0: VerticalLayout {
+        spacing: 9px;
+        for line in ceil(root.source.metrics.length / root.columns): HorizontalLayout {
+            spacing: 9px; alignment: start;
+            for col in min(root.columns, root.source.metrics.length - line * root.columns): MetricCard {
+                width: (root.width - (root.columns - 1) * 9px) / root.columns;
+                metric: root.source.metrics[line * root.columns + col];
+                tone: root.source.color;
+                compact: root.compact;
+            }
+        }
+    }
+
+    if root.source.insights.length > 0: VerticalLayout {
+        spacing: 9px;
+        for line in ceil(root.source.insights.length / root.insight-columns): HorizontalLayout {
+            spacing: 9px; alignment: start;
+            for col in min(root.insight-columns, root.source.insights.length - line * root.insight-columns): MetricCard {
+                width: (root.width - (root.insight-columns - 1) * 9px) / root.insight-columns;
+                metric: root.source.insights[line * root.insight-columns + col];
+                tone: root.source.color;
+                compact: true;
+            }
+        }
+    }
+
+    if root.source.contribution != "": Text {
+        text: root.source.contribution;
+        color: root.source.color;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+
+    if root.paired == 2: HorizontalLayout {
+        spacing: 12px;
+        ChartCard { width: (root.width - 12px) / 2; plot: root.source.charts[0]; }
+        ChartCard { width: (root.width - 12px) / 2; plot: root.source.charts[1]; }
+    }
+    for index in root.source.charts.length - root.paired: ChartCard {
+        width: root.width;
+        plot: root.source.charts[index + root.paired];
+    }
+}
+
+export component StatsPage inherits Rectangle {
+    property <length> inset: clamp(self.width * 0.033, 17px, 52px);
+    property <length> inner-width: max(0px, self.width - 2 * self.inset);
+    background: Theme.background;
+
+    ScrollView {
+        y: Tokens.top-bar-height;
+        height: parent.height - self.y;
+        content-width: self.width;
+
+        VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            padding-left: root.inset;
+            padding-right: root.inset;
+            padding-top: 21px;
+            padding-bottom: 40px;
+            spacing: 25px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 5px;
+                    Text { text: "Stats"; color: Theme.ink; font-size: 34px; font-weight: Tokens.weight-bold; }
+                    Text {
+                        text: "Watch, listen and read across your connected sources.";
+                        color: Theme.muted-highlight; font-size: Tokens.text-sm; wrap: word-wrap;
+                    }
+                }
+                Button {
+                    text: StatsData.busy ? "Updating…" : "Refresh";
+                    icon: @image-url("assets/icons/refresh.svg"); has-icon: true;
+                    intent: ButtonIntent.gray-outline; size: 34px; rounded: true;
+                    enabled: !StatsData.busy;
+                    focused: FocusState.is(Ids.stats, 0, 0);
+                    clicked => { StatsData.refresh(); }
+                }
+            }
+
+            if StatsData.notice != "": Text { text: StatsData.notice; color: Theme.brand-text; wrap: word-wrap; }
+            if StatsData.history-status != "": Text {
+                text: StatsData.history-status; color: Theme.muted-highlight;
+                font-size: Tokens.text-sm; wrap: word-wrap;
+            }
+
+            if StatsData.sections.length == 0 && StatsData.metrics.length > 0: StatsSection {
+                width: root.inner-width;
+                source: {name: "Akaru", color: #b5a2ff, metrics: StatsData.metrics};
+            }
+            for section in StatsData.sections: StatsSection {
+                width: root.inner-width;
+                source: section;
+            }
+        }
+    }
+}

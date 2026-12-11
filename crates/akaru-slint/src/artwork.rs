@@ -197,7 +197,7 @@ pub fn jobs(catalog: &Catalog) -> Vec<Job> {
     jobs
 }
 
-fn decode(
+pub(crate) fn decode(
     bytes: &[u8],
     max_width: u32,
 ) -> Result<SharedPixelBuffer<Rgba8Pixel>, image::ImageError> {

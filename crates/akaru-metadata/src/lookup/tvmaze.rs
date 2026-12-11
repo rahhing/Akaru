@@ -74,3 +74,51 @@ pub(super) async fn search(
         })
         .collect())
 }
+
+pub(super) async fn artwork(
+    lookup: &TitleLookup,
+    id: u64,
+    landscape: bool,
+) -> Result<Vec<String>, MetadataError> {
+    #[derive(Deserialize)]
+    struct Variant {
+        #[serde(rename = "type")]
+        kind: String,
+        resolutions: Resolutions,
+    }
+    #[derive(Deserialize)]
+    struct Resolutions {
+        original: Option<Source>,
+        medium: Option<Source>,
+    }
+    #[derive(Deserialize)]
+    struct Source {
+        url: String,
+    }
+
+    let url = path(
+        &lookup.endpoints.tvmaze,
+        &["shows", &id.to_string(), "images"],
+    )?;
+    let choices: Vec<Variant> = lookup
+        .fetch(LookupProvider::TvMaze, url, "application/json")
+        .await?;
+    Ok(choices
+        .into_iter()
+        .filter(|image| {
+            if landscape {
+                image.kind == "background"
+            } else {
+                image.kind == "poster"
+            }
+        })
+        .filter_map(|image| {
+            image
+                .resolutions
+                .original
+                .or(image.resolutions.medium)
+                .map(|source| source.url)
+        })
+        .take(12)
+        .collect())
+}

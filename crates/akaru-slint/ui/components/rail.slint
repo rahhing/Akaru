@@ -150,18 +150,19 @@ export component Rail inherits Rectangle {
     property <float> reveal: root.horizontal ? 0 : clamp((root.width - Tokens.rail-width) / (Tokens.rail-expanded-width - Tokens.rail-width) * 1.6 - 0.6, 0, 1);
     property <length> inset-leading: root.edge == NavigationEdge.top ? ShellLayout.titlebar-leading : 0px;
 
-    property <int> bottom-count: root.bottom-items.length - root.hidden-before(root.bottom-items.length);
+    property <int> top-count: root.top-items.length - root.hidden-before(root.top-items, root.top-items.length);
+    property <int> bottom-count: root.bottom-items.length - root.hidden-before(root.bottom-items, root.bottom-items.length);
 
-    pure function hidden-at(index: int, count: int) -> int {
-        return index < count && root.bottom-items[index].hidden ? 1 : 0;
+    pure function hidden-at(items: [NavItem], index: int, count: int) -> int {
+        return index < count && items[index].hidden ? 1 : 0;
     }
 
-    pure function hidden-before(count: int) -> int {
-        return root.hidden-at(0, count) + root.hidden-at(1, count) + root.hidden-at(2, count) + root.hidden-at(3, count) + root.hidden-at(4, count) + root.hidden-at(5, count) + root.hidden-at(6, count) + root.hidden-at(7, count);
+    pure function hidden-before(items: [NavItem], count: int) -> int {
+        return root.hidden-at(items, 0, count) + root.hidden-at(items, 1, count) + root.hidden-at(items, 2, count) + root.hidden-at(items, 3, count) + root.hidden-at(items, 4, count) + root.hidden-at(items, 5, count) + root.hidden-at(items, 6, count) + root.hidden-at(items, 7, count) + root.hidden-at(items, 8, count) + root.hidden-at(items, 9, count) + root.hidden-at(items, 10, count) + root.hidden-at(items, 11, count);
     }
 
     property <length> margin: root.horizontal ? 16px : 12px;
-    property <length> item-step: root.horizontal ? clamp((root.width - 126px - root.inset-leading) / max(1, root.top-items.length + root.bottom-count), 28px, 52px) : clamp((root.height - 112px - root.inset-top) / max(1, root.top-items.length + root.bottom-count), 27px, 44px);
+    property <length> item-step: root.horizontal ? clamp((root.width - 126px - root.inset-leading) / max(1, root.top-count + root.bottom-count), 28px, 52px) : clamp((root.height - 112px - root.inset-top) / max(1, root.top-count + root.bottom-count), 27px, 44px);
     property <length> item-width: root.horizontal ? min(Tokens.rail-item-width, root.item-step - 4px) : max(Tokens.rail-item-width, root.width - Tokens.rail-width + Tokens.rail-item-width);
     property <length> item-height: root.horizontal ? Tokens.rail-item-height : min(Tokens.rail-item-height, root.item-step - 3px);
     property <length> start: root.margin + (root.horizontal ? root.inset-leading : root.inset-top) + Tokens.rail-logo-size + 10px;
@@ -208,8 +209,10 @@ export component Rail inherits Rectangle {
     }
 
     for item[index] in root.top-items: RailItem {
-        x: root.horizontal ? root.start + index * root.item-step : (parent.width - self.width) / 2;
-        y: root.horizontal ? (parent.height - self.height) / 2 : root.start + index * root.item-step;
+        visible: !item.hidden;
+        property <int> slot: index - root.hidden-before(root.top-items, index);
+        x: root.horizontal ? root.start + self.slot * root.item-step : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : root.start + self.slot * root.item-step;
         width: root.item-width;
         height: root.item-height;
         edge: root.edge;
@@ -223,8 +226,8 @@ export component Rail inherits Rectangle {
 
     for item[index] in root.bottom-items: RailItem {
         visible: !item.hidden;
-        x: root.horizontal ? root.end - (root.bottom-count - index + root.hidden-before(index)) * root.item-step : (parent.width - self.width) / 2;
-        y: root.horizontal ? (parent.height - self.height) / 2 : root.end - (root.bottom-count - index + root.hidden-before(index)) * root.item-step;
+        x: root.horizontal ? root.end - (root.bottom-count - index + root.hidden-before(root.bottom-items, index)) * root.item-step : (parent.width - self.width) / 2;
+        y: root.horizontal ? (parent.height - self.height) / 2 : root.end - (root.bottom-count - index + root.hidden-before(root.bottom-items, index)) * root.item-step;
         width: root.item-width;
         height: root.item-height;
         edge: root.edge;

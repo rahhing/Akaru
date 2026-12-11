@@ -5,10 +5,11 @@ use url::Url;
 
 use crate::{
     BrowseQuery, EditableMetadata, ExternalLookup, FetchResponse, Filters, GuideRange, Health, Hub,
-    IdLinks, Item, Library, LibraryChange, LiveStream, MatchQuery, MediaKind, MediaPart, Page,
-    PageRequest, Playback, PlaybackRequest, PlaybackUpdate, PreviewIndex, RecordingEdits,
-    RecordingMode, RecordingRule, RecordingTemplate, SearchQuery, ServerError, ServerMatch,
-    ServerProfile, ServerResult, TrackPreferences, TvChannel, TvProgramme, TvRecording,
+    IdLinks, Item, Library, LibraryChange, LiveStream, MatchQuery, MediaKind, MediaPart,
+    MetadataImageKind, Page, PageRequest, Playback, PlaybackHistory, PlaybackRequest,
+    PlaybackUpdate, PreviewIndex, RecordingEdits, RecordingMode, RecordingRule, RecordingTemplate,
+    SearchQuery, ServerArtworkOption, ServerError, ServerMatch, ServerProfile, ServerResult,
+    TrackPreferences, TvChannel, TvProgramme, TvRecording,
 };
 
 #[async_trait]
@@ -19,6 +20,16 @@ pub trait Browse: Send + Sync {
     async fn children(&self, id: &ServerItemId, page: PageRequest) -> ServerResult<Page<Item>>;
     async fn folders(&self, id: &LibraryId, page: PageRequest) -> ServerResult<Page<Item>>;
     async fn filters(&self, id: &LibraryId, kind: MediaKind) -> ServerResult<Filters>;
+
+    async fn library_inventory(
+        &self,
+        _id: &LibraryId,
+        _kind: MediaKind,
+    ) -> ServerResult<crate::LibraryInventory> {
+        Err(ServerError::Unsupported {
+            feature: "library inventory",
+        })
+    }
 
     async fn playlists(&self, _page: PageRequest) -> ServerResult<Page<Item>> {
         Err(ServerError::Unsupported {
@@ -122,6 +133,13 @@ pub trait Collections: Send + Sync {
 #[async_trait]
 pub trait MetadataEdit: Send + Sync {
     async fn editable(&self, item: &ServerItemId) -> ServerResult<Option<EditableMetadata>>;
+    async fn artwork_options(
+        &self,
+        _item: &ServerItemId,
+        _kind: MetadataImageKind,
+    ) -> ServerResult<Vec<ServerArtworkOption>> {
+        Ok(Vec::new())
+    }
     async fn save_metadata(
         &self,
         item: &ServerItemId,
@@ -235,6 +253,7 @@ capabilities!(
     search => Search,
     hubs => Hubs,
     watch_state => WatchState,
+    playback_history => PlaybackHistory,
     playlists => Playlists,
     collections => Collections,
     metadata_edit => MetadataEdit,

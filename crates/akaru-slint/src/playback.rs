@@ -5,10 +5,10 @@ use std::{
 };
 
 use akaru_app::{
-    App, CatalogError, CatalogPlayback, CustomItemId, EpisodeCard, EpisodeRef, ExtensionId,
-    LiveLink, MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions, PlayTarget,
-    PlaybackEvent, PlaybackIdentity, PlaybackProgress, PlaybackSession, TitleKey,
-    TitleShaderPreferences, TrackingPlayback,
+    ActivityCategory, App, CatalogError, CatalogPlayback, CustomItemId, EpisodeCard, EpisodeRef,
+    ExtensionId, LiveLink, MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions,
+    PlayTarget, PlaybackEvent, PlaybackIdentity, PlaybackProgress, PlaybackSession, TitleKey,
+    TitleShaderPreferences, TrackingPlayback, TrackingProfile,
     link::{LinkAppError, LinkPlayback},
     live_tv::{ChannelEntry, LiveTvError, TunedChannel},
     streaming::{
@@ -683,8 +683,59 @@ impl Remote {
     }
 }
 
+enum TimelineMessage {
+    Report(PlaybackEvent, PlaybackProgress),
+    Played(u64),
+}
+
+#[derive(Default)]
+struct PlaybackClock {
+    previous: Option<(Instant, Duration, bool)>,
+    pending: Duration,
+}
+
+impl PlaybackClock {
+    fn sample(
+        &mut self,
+        now: Instant,
+        position: Duration,
+        playing: bool,
+        seeked: bool,
+        speed: f64,
+    ) {
+        let prior = self.previous.replace((now, position, playing));
+        if let Some((then, earlier, was_playing)) = prior
+            && playing
+            && was_playing
+            && !seeked
+            && let Some(advanced) = position.checked_sub(earlier)
+        {
+            let elapsed = now.saturating_duration_since(then);
+            let speed = if speed.is_finite() {
+                speed.clamp(0.1, 8.0)
+            } else {
+                1.0
+            };
+            if !advanced.is_zero()
+                && elapsed <= Duration::from_secs(3)
+                && advanced <= elapsed.mul_f64(speed) + Duration::from_millis(450)
+            {
+                self.pending += elapsed.min(advanced.div_f64(speed));
+            }
+        }
+    }
+
+    fn drain(&mut self) -> u64 {
+        std::mem::take(&mut self.pending)
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX)
+    }
+}
+
 pub struct Timeline {
-    send: mpsc::UnboundedSender<(PlaybackEvent, PlaybackProgress)>,
+    send: mpsc::UnboundedSender<TimelineMessage>,
+    clock: PlaybackClock,
     latest: PlaybackProgress,
     started: bool,
     ended: bool,
@@ -693,7 +744,21 @@ pub struct Timeline {
 
 impl Timeline {
     pub fn new(ctx: &Context, prepared: &Prepared) -> Option<Self> {
-        let (timeline, task) = Self::start(&ctx.runtime, prepared, None)?;
+        let category = if prepared.live.is_some() {
+            Some(ActivityCategory::LiveTv)
+        } else if prepared.link.is_some() && prepared.tracking.is_none() {
+            Some(ActivityCategory::SharedVideo)
+        } else if prepared
+            .remote
+            .as_ref()
+            .is_some_and(|remote| remote.session().is_audio())
+        {
+            Some(ActivityCategory::Music)
+        } else {
+            None
+        };
+        let activity = ctx.app.tracking().ok().map(|profile| (profile, category));
+        let (timeline, task) = Self::start(&ctx.runtime, prepared, None, activity)?;
 
         ctx.track_reporter(task);
         Some(timeline)
@@ -703,6 +768,7 @@ impl Timeline {
         runtime: &tokio::runtime::Handle,
         prepared: &Prepared,
         previous: Option<tokio::task::JoinHandle<()>>,
+        activity: Option<(Arc<TrackingProfile>, Option<ActivityCategory>)>,
     ) -> Option<(Self, tokio::task::JoinHandle<()>)> {
         let playback = prepared
             .remote
@@ -710,11 +776,21 @@ impl Timeline {
             .map(|remote| remote.playback.clone());
         let tracking = prepared.tracking.clone();
 
-        if playback.is_none() && tracking.is_none() {
+        if playback.is_none() && tracking.is_none() && activity.is_none() {
             return None;
         }
 
         let duration = playback.as_ref().and_then(|playback| playback.duration());
+        let server = playback.as_ref().and_then(|session| match session.key() {
+            TitleKey::Server { server, .. } if !session.is_local_copy() => Some(server.clone()),
+            _ => None,
+        });
+        let audio = activity
+            .as_ref()
+            .is_some_and(|(_, kind)| *kind == Some(ActivityCategory::Music));
+        let anime = tracking
+            .as_ref()
+            .is_some_and(|track| track.identity().anilist.is_some());
         let (send, mut recv) = mpsc::unbounded_channel();
 
         let task = runtime.spawn(async move {
@@ -722,8 +798,27 @@ impl Timeline {
                 let _ = previous.await;
             }
 
-            while let Some((event, progress)) = recv.recv().await {
+            while let Some(message) = recv.recv().await {
+                let (event, progress) = match message {
+                    TimelineMessage::Report(event, progress) => (event, progress),
+                    TimelineMessage::Played(millis) => {
+                        if let Some((profile, _)) = &activity {
+                            let _recorded =
+                                profile.record_playback_time(server.as_ref(), audio, anime, millis);
+                        }
+                        continue;
+                    }
+                };
                 let terminal = matches!(event, PlaybackEvent::Stopped | PlaybackEvent::Completed);
+                if let Some((profile, Some(kind))) = &activity {
+                    let milestone = match kind {
+                        ActivityCategory::LiveTv => PlaybackEvent::Started,
+                        _ => PlaybackEvent::Completed,
+                    };
+                    if event == milestone {
+                        let _recorded = profile.record_activity(*kind);
+                    }
+                }
 
                 if let Some(playback) = &playback {
                     let result = playback.report(event, progress).await;
@@ -744,6 +839,7 @@ impl Timeline {
         Some((
             Self {
                 send,
+                clock: PlaybackClock::default(),
                 latest: PlaybackProgress {
                     duration,
                     ..Default::default()
@@ -767,7 +863,20 @@ impl Timeline {
             || snapshot.path.as_deref() != Some(&part.source.uri)
             || !matches!(snapshot.phase, PlaybackPhase::Ready | PlaybackPhase::Ended)
         {
+            self.clock.previous = None;
             return;
+        }
+
+        let now = Instant::now();
+        self.clock.sample(
+            now,
+            part.offset.saturating_add(snapshot.position),
+            snapshot.phase == PlaybackPhase::Ready && !snapshot.paused && !snapshot.buffering,
+            seeked || snapshot.seeking,
+            snapshot.speed,
+        );
+        if self.clock.pending >= UPDATE_INTERVAL {
+            self.flush_clock();
         }
 
         let position = if snapshot.phase == PlaybackPhase::Ended {
@@ -855,6 +964,7 @@ impl Timeline {
                         >= duration.as_millis() as f64 * COMPLETION_FRACTION
             });
 
+        self.flush_clock();
         self.send(if complete {
             PlaybackEvent::Completed
         } else {
@@ -871,11 +981,49 @@ impl Timeline {
         self.state = Some((paused, Instant::now()));
     }
 
+    fn flush_clock(&mut self) {
+        let millis = self.clock.drain();
+        if millis > 0 {
+            let _ = self.send.send(TimelineMessage::Played(millis));
+        }
+    }
+
     fn send(&self, event: PlaybackEvent) {
-        let _ = self.send.send((event, self.latest));
+        let _ = self.send.send(TimelineMessage::Report(event, self.latest));
     }
 }
 
 fn media_time(time: Duration) -> MediaDuration {
     MediaDuration::from_millis(time.as_millis().try_into().unwrap_or(u64::MAX))
+}
+
+#[cfg(test)]
+mod playback_clock_tests {
+    use super::*;
+
+    #[test]
+    fn measured_time_ignores_pauses_seeks_and_position_jumps() {
+        let start = Instant::now();
+        let mut clock = PlaybackClock::default();
+        for (elapsed, position, playing, seeked) in [
+            (0, 0, true, false),
+            (1, 2, true, false),
+            (2, 2, false, false),
+            (3, 2, false, false),
+            (4, 100, true, true),
+            (5, 102, true, false),
+            (6, 260, true, false),
+            (12, 272, true, false),
+        ] {
+            clock.sample(
+                start + Duration::from_secs(elapsed),
+                Duration::from_secs(position),
+                playing,
+                seeked,
+                2.0,
+            );
+        }
+        assert_eq!(clock.drain(), 2000);
+        assert_eq!(clock.drain(), 0);
+    }
 }

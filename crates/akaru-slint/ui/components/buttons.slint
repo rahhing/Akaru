@@ -91,6 +91,7 @@ export component Button inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> rounded;
     in property <bool> glass;
+    in property <bool> blur-enabled: true;
     callback clicked();
 
     out property <bool> hovered: touch.has-hover && root.enabled;
@@ -99,7 +100,7 @@ export component Button inherits Rectangle {
     width: row.preferred-width;
     border-radius: root.rounded ? self.height / 2 : Tokens.radius;
     background: root.glass ? Glass.tint : ButtonLook.fill(root.intent, root.hovered);
-    backdrop-blur: root.glass ? Glass.blur : 0px;
+    backdrop-blur: root.glass && root.blur-enabled ? Glass.blur : 0px;
     border-width: root.intent == ButtonIntent.gray-outline ? 1px : 0px;
     border-color: Theme.gray-400.with-alpha(0.2);
     opacity: root.enabled ? 1 : 0.5;

@@ -10,9 +10,7 @@ use std::{
 };
 
 pub use akaru_anilist::ReadingUnit;
-use akaru_anilist::{
-    BrowseFilter, ListMedia, MediaFormat, MediaKind, MediaSort, MediaSummary, Page, ReadingProgress,
-};
+use akaru_anilist::{ListMedia, MediaFormat, MediaKind, MediaSummary, ReadingProgress};
 use akaru_downloads::{EnqueueOutcome, SourceAuth, extension_from_url};
 pub use akaru_ext_seanime::types::{
     ChapterDetails, MangaSearchResult, NovelChapter, NovelDetails, NovelSearchResult,
@@ -832,45 +830,29 @@ impl ReadingProfile {
 
     pub async fn trending_manga(&self) -> Result<Vec<MangaTitle>, ReadingError> {
         let anilist = self.profile.anilist()?;
-        let page = anilist
-            .browse(
-                BrowseFilter {
-                    kind: MediaKind::Manga,
-                    formats: vec![MediaFormat::Manga, MediaFormat::OneShot],
-                    sort: vec![MediaSort::TrendingDesc],
-                    ..BrowseFilter::default()
-                },
-                Page::default(),
-            )
-            .await?;
-
-        Ok(page.media.iter().map(MangaTitle::from_summary).collect())
+        let media = anilist.trending_manga().await?;
+        Ok(media.iter().map(MangaTitle::from_summary).collect())
     }
 
     pub async fn manga_title(&self, id: AniListId) -> Result<MangaTitle, ReadingError> {
         let anilist = self.profile.anilist()?;
         let cancellation = self.profile.scope.cancellation();
-        let page = Page {
-            size: 1,
-            ..Page::default()
-        };
 
         let details = tokio::select! {
             biased;
             () = cancellation.cancelled() => return Err(TrackingError::from(crate::ScopeClosed).into()),
-            result = anilist.details(id, MediaKind::Manga, page) => result?,
+            result = anilist.public_title_info(id, MediaKind::Manga) => result?,
         };
         let details = details.ok_or(ReadingError::UnknownManga)?;
 
-        if details.complete.summary.is_adult == Some(true) && !self.profile.allows_adult_content() {
+        let (summary, description, synonyms) = details.into_parts(MediaKind::Manga);
+        if summary.is_adult == Some(true) && !self.profile.allows_adult_content() {
             return Err(ReadingError::UnknownManga);
         }
 
-        let mut title = MangaTitle::from_summary(&details.complete.summary);
-
-        title.aliases.extend(details.complete.synonyms);
-        title.description = details.complete.description.unwrap_or_default();
-
+        let mut title = MangaTitle::from_summary(&summary);
+        title.aliases.extend(synonyms);
+        title.description = description.unwrap_or_default();
         Ok(title)
     }
 
@@ -1083,4 +1065,22 @@ mod tests {
         assert_eq!(best_manga_match(&title, &results).unwrap().id, "original");
         assert!(best_manga_match(&title, &results[..1]).is_none());
     }
+}
+
+pub(crate) fn completed_reading(
+    store: &Store,
+    profile: &ProfileId,
+) -> Result<(u32, u32), StoreError> {
+    let prefix = format!("{profile}:");
+    let end = format!("{profile};");
+    let read = store.read()?;
+    let mut chapters = 0u32;
+    if let Some(table) = read.open_if_exists(&MANGA_POSITIONS)? {
+        for row in table.range(prefix.as_str()..end.as_str())? {
+            if row?.1.complete {
+                chapters = chapters.saturating_add(1);
+            }
+        }
+    }
+    Ok((chapters, books::completed_books(&read, &prefix, &end)?))
 }

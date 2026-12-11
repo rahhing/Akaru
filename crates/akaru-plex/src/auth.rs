@@ -75,6 +75,47 @@ impl PlexAuth {
         }
     }
 
+    pub async fn discover_feed(&self, token: &Token) -> ServerResult<Vec<crate::DiscoverHub>> {
+        use crate::discover::{PROVIDER, home_feed};
+        let base = Endpoint::new(Url::parse(PROVIDER).expect("fixed Plex provider URL"));
+        let headers = headers(&self.client, Some(token));
+        home_feed(|request| {
+            let (base, headers) = (&base, headers.clone());
+            async move {
+                let response = self
+                    .http
+                    .configured_service(base, &request, headers)
+                    .await?;
+                decode_json(&response, "Plex Discover")
+            }
+        })
+        .await
+    }
+
+    pub async fn discover_artwork(&self, token: &Token, path: &str) -> ServerResult<Vec<u8>> {
+        let (url, authenticated) =
+            crate::discover::artwork_url(path).ok_or(ServerError::InvalidInput {
+                field: "Plex Discover artwork path",
+            })?;
+        let base = Endpoint::new(
+            Url::parse(&url.origin().ascii_serialization()).expect("validated origin"),
+        );
+        let mut request = MediaRequest::get(url.path()).header("Accept", "image/*");
+        for (key, value) in url.query_pairs() {
+            request = request.param(key, value);
+        }
+        let headers = if authenticated {
+            headers(&self.client, Some(token))
+        } else {
+            Vec::new()
+        };
+        let response = self
+            .http
+            .configured_service(&base, &request, headers)
+            .await?;
+        Ok(response.body.to_vec())
+    }
+
     pub async fn create_pin(&self) -> ServerResult<PlexPin> {
         let request = MediaRequest::write("POST", "/pins").param("strong", true);
         let response = self

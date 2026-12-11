@@ -10,6 +10,7 @@ export component Segmented inherits Rectangle {
     in property <int> row-id;
     in-out property <int> current;
     in property <bool> glass;
+    in property <bool> blur-enabled: true;
     callback selected(int);
 
     property <length> pill-x;
@@ -21,7 +22,7 @@ export component Segmented inherits Rectangle {
     border-width: 1px;
     border-color: Theme.border;
     background: root.glass ? Glass.tint : transparent;
-    backdrop-blur: root.glass ? Glass.blur : 0px;
+    backdrop-blur: root.glass && root.blur-enabled ? Glass.blur : 0px;
 
     Rectangle {
         x: root.pill-x;

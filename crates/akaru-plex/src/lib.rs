@@ -1,6 +1,9 @@
 mod auth;
 mod browse;
+mod discover;
+pub use discover::{DiscoverHub, DiscoverTitle};
 mod events;
+mod history;
 mod images;
 mod live_tv;
 mod lookup;
@@ -125,6 +128,9 @@ impl Source for PlexClient {
     ) -> ServerResult<FetchResponse> {
         self.fetch_thumbnail(path, Some(width), Some(height), cover)
             .await
+    }
+    fn playback_history(&self) -> Option<&dyn akaru_servers::PlaybackHistory> {
+        Some(self)
     }
     fn browse(&self) -> Option<&dyn Browse> {
         Some(self)

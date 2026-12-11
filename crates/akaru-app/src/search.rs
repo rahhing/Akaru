@@ -250,35 +250,78 @@ impl App {
         id: AniListId,
         kind: AniListKind,
     ) -> Result<ServerTitleView, SearchTitleError> {
-        if kind == AniListKind::Anime {
-            match self.catalog_title(TitleKey::AniList(id)).await {
-                Ok(title) => return Ok(title),
-                Err(CatalogError::UnknownTitle(_)) => {}
-                Err(error) => return Err(error.into()),
-            }
-        }
-        if self.synthetic_catalog || self.is_offline_mode() {
-            return Err(SearchTitleError::Offline);
-        }
-
         let profile = self.scope.current_profile().ok_or(ScopeClosed)?;
         let cancellation = profile.cancellation();
-        let anilist = self.tracking()?.anilist()?;
-
-        let details = tokio::select! {
+        let resolve_catalog = async {
+            if kind == AniListKind::Anime {
+                self.catalog_title(TitleKey::AniList(id)).await.ok()
+            } else {
+                None
+            }
+        };
+        let resolve_public = async {
+            if self.synthetic_catalog || self.is_offline_mode() {
+                return Err(SearchTitleError::Offline);
+            }
+            let anilist = self.tracking()?.anilist()?;
+            anilist
+                .public_title_info(id, kind)
+                .await?
+                .ok_or(SearchTitleError::UnknownTitle(id))
+        };
+        let (mut catalog, detail) = tokio::select! {
             biased;
             () = cancellation.cancelled() => return Err(ScopeClosed.into()),
-            result = anilist.details(id, kind, Page { number: 1, size: 1 }) => result?,
+            both = async { tokio::join!(resolve_catalog, resolve_public) } => both,
         };
-        let details = details.ok_or(SearchTitleError::UnknownTitle(id))?.complete;
-        let adult = profile.settings().interface.content.adult_content;
-
-        if !adult && details.summary.is_adult == Some(true) {
-            return Err(SearchTitleError::UnknownTitle(id));
+        let (card, overview) = match detail {
+            Ok(details) => {
+                let (summary, description, _) = details.into_parts(kind);
+                if !profile.settings().interface.content.adult_content
+                    && summary.is_adult == Some(true)
+                {
+                    return Err(SearchTitleError::UnknownTitle(id));
+                }
+                let (card, _) =
+                    anilist_card(summary, kind).ok_or(SearchTitleError::UnknownTitle(id))?;
+                (card, description.unwrap_or_default())
+            }
+            Err(error @ (SearchTitleError::Offline | SearchTitleError::AniList(_))) => {
+                let tracking = self.tracking()?;
+                let scope = tracking.anilist_active_scope()?;
+                let available = tracking.anilist_list(scope, kind)?.snapshot();
+                let card = available
+                    .iter()
+                    .find(|entry| entry.key.id == id)
+                    .and_then(cached_list_card);
+                let Some(card) = card else {
+                    return catalog.ok_or(error);
+                };
+                (card, "Showing saved list details. More information will be available when AniList reconnects.".into())
+            }
+            Err(error @ SearchTitleError::UnknownTitle(_)) => return catalog.ok_or(error),
+            Err(error) => return Err(error),
+        };
+        let mut card = card;
+        let mut overview = overview;
+        if let Some(base) = &catalog {
+            let from = &base.title.card;
+            // Keep a purpose-made landscape from the episode metadata or
+            // server. The public AniList banner fills in when none exists.
+            card.artwork.backdrop = from.artwork.backdrop.clone().or(card.artwork.backdrop);
+            card.artwork.poster = card.artwork.poster.or_else(|| from.artwork.poster.clone());
+            card.artwork.logo = from.artwork.logo.clone();
+            card.watched |= from.watched;
+            card.progress = from.progress.clone();
+            card.playable_sources.clone_from(&from.playable_sources);
+            card.episode_count = card.episode_count.max(from.episode_count);
+            if overview.is_empty()
+                || overview.starts_with("Showing saved list details.")
+                    && !base.title.overview.is_empty()
+            {
+                overview.clone_from(&base.title.overview);
+            }
         }
-
-        let (card, _) =
-            anilist_card(details.summary, kind).ok_or(SearchTitleError::UnknownTitle(id))?;
         let references = match card.kind {
             TitleKind::Movie => vec![crate::EpisodeRef::Movie],
             TitleKind::Anime => (1..=card.episode_count.min(1000))
@@ -287,34 +330,80 @@ impl App {
             _ => Vec::new(),
         };
 
-        let episodes = references
-            .into_iter()
-            .map(|reference| {
-                let title = match reference {
-                    crate::EpisodeRef::Main { number } => format!("Episode {number}"),
-                    _ => card.title.clone(),
-                };
-
-                crate::EpisodeCard {
-                    title_key: card.key.clone(),
-                    reference,
-                    title,
-                    overview: String::new(),
-                    thumbnail: None,
-                    duration: None,
-                    availability: Vec::new(),
-                }
+        let mut episodes = catalog
+            .as_ref()
+            .map(|view| {
+                view.title
+                    .episodes
+                    .snapshot()
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
             })
-            .collect::<Vec<_>>();
+            .unwrap_or_default();
+        let existing = episodes
+            .iter()
+            .map(|episode| episode.reference.clone())
+            .collect::<HashSet<_>>();
+        let metadata = self.cached_anime(&card.key);
+        for reference in references {
+            if existing.contains(&reference) {
+                continue;
+            }
+            let code = match reference {
+                crate::EpisodeRef::Main { number } => number.to_string(),
+                crate::EpisodeRef::Movie => "1".into(),
+                _ => String::new(),
+            };
+            let details = metadata
+                .as_ref()
+                .and_then(|data| data.episodes.get(&code))
+                .filter(|_| {
+                    metadata
+                        .as_ref()
+                        .and_then(|data| data.episode_ref(&code))
+                        .as_ref()
+                        == Some(&reference)
+                });
+            let default_title = match reference {
+                crate::EpisodeRef::Main { number } => format!("Episode {number}"),
+                _ => card.title.clone(),
+            };
+            episodes.push(crate::EpisodeCard {
+                title_key: card.key.clone(),
+                reference,
+                title: details
+                    .and_then(|data| data.title.clone())
+                    .unwrap_or(default_title),
+                overview: details
+                    .and_then(|data| data.overview.as_ref().or(data.summary.as_ref()).cloned())
+                    .unwrap_or_default(),
+                thumbnail: details
+                    .filter(|data| data.image_origin != Some(akaru_metadata::ArtworkOrigin::Banner))
+                    .and_then(|data| data.image.clone()),
+                duration: details.and_then(|data| data.duration),
+                availability: Vec::new(),
+            });
+        }
+        if catalog.is_some() {
+            episodes.sort_by_key(|episode| match episode.reference {
+                crate::EpisodeRef::Movie => (0, 0, 0),
+                crate::EpisodeRef::Main { number } => (1, 0, number),
+                _ => (2, 0, 0),
+            });
+        }
         let scope = profile.view_scope();
 
         Ok(ServerTitleView {
             title: TitleView {
                 card,
-                overview: details.description.unwrap_or_default(),
+                overview,
                 episodes: View::new(scope.child(), episodes),
             },
-            seasons: View::new(scope, []),
+            seasons: catalog
+                .take()
+                .map(|view| view.seasons)
+                .unwrap_or_else(|| View::new(scope, [])),
         })
     }
 
@@ -592,6 +681,45 @@ fn title_hit(card: Card, aliases: Vec<String>) -> RankedHit {
     }
 }
 
+fn cached_list_card(entry: &akaru_anilist::ListEntry) -> Option<Card> {
+    let media = entry.media.as_ref()?;
+    let title = media
+        .title
+        .as_ref()
+        .or(media.original_title.as_ref())?
+        .clone();
+    if title.trim().is_empty() {
+        return None;
+    }
+    let kind = if entry.key.kind == AniListKind::Manga {
+        TitleKind::Manga
+    } else {
+        TitleKind::Anime
+    };
+    Some(Card {
+        key: TitleKey::AniList(entry.key.id),
+        title,
+        kind,
+        year: 0,
+        score: None,
+        artwork: ArtworkSet {
+            poster: media.cover_url.clone(),
+            ..Default::default()
+        },
+        genres: Vec::new(),
+        episode_count: if kind == TitleKind::Manga {
+            media.chapters
+        } else {
+            media.episodes
+        }
+        .unwrap_or_default(),
+        watched: entry.status == akaru_anilist::ListStatus::Completed,
+        progress: None,
+        playable_sources: Vec::new(),
+        episode: None,
+    })
+}
+
 pub(crate) fn anilist_card(media: MediaSummary, kind: AniListKind) -> Option<(Card, Vec<String>)> {
     let id = media.id();
     let titles = media.title?;
@@ -615,7 +743,7 @@ pub(crate) fn anilist_card(media: MediaSummary, kind: AniListKind) -> Option<(Ca
     let artwork = ArtworkSet {
         poster: media
             .cover_image
-            .and_then(|image| image.large.or(image.extra_large).or(image.medium)),
+            .and_then(|image| image.extra_large.or(image.large).or(image.medium)),
         backdrop: media.banner_image,
         logo: None,
     };
@@ -729,3 +857,23 @@ fn merge(query: &str, mut results: Vec<SourceResult>) -> SearchResponse {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[test]
+fn saved_list_metadata_has_useful_details_without_a_network_response() {
+    let mut entry = akaru_anilist::ListEntry::new(akaru_anilist::ListKey {
+        id: AniListId::new(12),
+        kind: AniListKind::Anime,
+    });
+    entry.media = Some(akaru_anilist::ListMedia {
+        title: Some("Cached title".into()),
+        cover_url: Some("https://s4.anilist.co/file/cover.jpg".into()),
+        episodes: Some(12),
+        ..Default::default()
+    });
+    let card = cached_list_card(&entry).unwrap();
+    assert_eq!(card.title, "Cached title");
+    assert_eq!(card.episode_count, 12);
+    assert!(card.artwork.poster.is_some());
+    assert!(card.playable_sources.is_empty());
+}

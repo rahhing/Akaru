@@ -676,3 +676,19 @@ mod tests {
         assert!(downloaded.spine[0].blocks[1].markdown.contains("*turned*"));
     }
 }
+
+pub(super) fn completed_books(
+    read: &akaru_store::ReadTransaction,
+    prefix: &str,
+    end: &str,
+) -> Result<u32, akaru_store::StoreError> {
+    let mut count = 0u32;
+    if let Some(table) = read.open_if_exists(&BOOK_POSITIONS)? {
+        for row in table.range(prefix..end)? {
+            if row?.1.complete {
+                count = count.saturating_add(1);
+            }
+        }
+    }
+    Ok(count)
+}

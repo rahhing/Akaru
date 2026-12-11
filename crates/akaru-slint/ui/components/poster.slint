@@ -253,7 +253,7 @@ export component PosterRail inherits Rectangle {
 export component HoverPopup inherits Rectangle {
     in property <Poster> poster;
     callback open(int);
-    callback leave();
+    callback hover-changed(bool);
 
     property <bool> banner-ready: root.poster.has-banner && root.poster.banner.width > 0;
 
@@ -284,9 +284,7 @@ export component HoverPopup inherits Rectangle {
             }
         }
         changed has-hover => {
-            if !self.has-hover {
-                root.leave();
-            }
+            root.hover-changed(self.has-hover);
         }
 
         VerticalLayout {

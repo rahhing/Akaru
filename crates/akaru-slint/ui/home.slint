@@ -1,7 +1,7 @@
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Episode, HomeRail, MenuRow } from "data.slint";
-import { FocusState, HoverCard, Ids, Tip } from "state.slint";
+import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "state.slint";
 import { SectionHeader } from "components/basics.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { HomeBanner } from "components/banner.slint";
@@ -119,6 +119,7 @@ export component HomePage inherits Rectangle {
 
         changed content-y => {
             HoverCard.open = false;
+            PageBackdrop.leave();
             Tip.open = false;
         }
 

@@ -1,8 +1,9 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::Path,
     rc::Rc,
+    time::Duration,
 };
 
 use akaru_app::{
@@ -11,10 +12,10 @@ use akaru_app::{
     best_manga_match, reading_status, reading_title_key,
 };
 use akaru_focus::{Flow, Focus, Row};
-use slint::{ComponentHandle, Image, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
-    AppWindow, Ids, MangaData, MangaRow,
+    AppWindow, Ids, MangaData, MangaRow, MangaShelf, MangaSpotlight,
     artwork::Kind,
     focus::{self, Exit, PageFocus},
     navigation::Page,
@@ -52,6 +53,15 @@ pub struct MangaController {
     matches: RefCell<Vec<MangaSearchResult>>,
     request: Cell<u64>,
     covers: RefCell<VisibleRows>,
+    me: std::rc::Weak<Self>,
+    rotation: Timer,
+    hover_debounce: Timer,
+    choices: RefCell<Vec<(AniListId, i32)>>,
+    rotating: Cell<usize>,
+    hovered: Cell<Option<i32>>,
+    featured: Cell<Option<i32>>,
+    hero_metadata: RefCell<BTreeMap<AniListId, MangaTitle>>,
+    requested: RefCell<BTreeSet<AniListId>>,
 }
 
 impl MangaController {
@@ -63,7 +73,7 @@ impl MangaController {
         let profile = ctx.app.reading_profile()?;
         let entries = profile.manga_list()?;
 
-        let controller = Rc::new(Self {
+        let controller = Rc::new_cyclic(|weak: &std::rc::Weak<Self>| Self {
             profile,
             ctx: ctx.clone(),
             focus: RefCell::new(PageFocus::with_chrome(
@@ -82,6 +92,15 @@ impl MangaController {
             matches: RefCell::default(),
             request: Cell::default(),
             covers: RefCell::default(),
+            me: weak.clone(),
+            rotation: Timer::default(),
+            hover_debounce: Timer::default(),
+            choices: RefCell::default(),
+            rotating: Cell::default(),
+            hovered: Cell::default(),
+            featured: Cell::default(),
+            hero_metadata: RefCell::default(),
+            requested: RefCell::default(),
         });
         let data = ui.global::<MangaData>();
 
@@ -93,6 +112,22 @@ impl MangaController {
         data.set_query("".into());
         data.set_status("".into());
         data.set_rows(ModelRc::default());
+        data.set_shelves(ModelRc::default());
+        data.set_banner(Image::default());
+        data.set_scroll(0.0);
+        data.set_spotlight(MangaSpotlight::default());
+        if id.is_none() {
+            let weak = Rc::downgrade(&controller);
+            controller
+                .rotation
+                .start(TimerMode::Repeated, Duration::from_secs(8), move || {
+                    if let Some(this) = weak.upgrade()
+                        && this.hovered.get().is_none()
+                    {
+                        this.cycle(1);
+                    }
+                });
+        }
         data.set_matches(ModelRc::default());
         data.set_providers(ModelRc::default());
         data.set_languages(ModelRc::default());
@@ -108,6 +143,22 @@ impl MangaController {
 
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<MangaData>();
+        let weak = Rc::downgrade(self);
+
+        data.on_preview(move |index| {
+            if let Some(this) = weak.upgrade() {
+                this.preview(index);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        data.on_cycle(move |direction| {
+            if let Some(this) = weak.upgrade() {
+                this.hover_debounce.stop();
+                this.hovered.set(None);
+                this.cycle(direction);
+                this.rotation.restart();
+            }
+        });
         let weak = Rc::downgrade(self);
 
         data.on_books(move || {
@@ -270,7 +321,10 @@ impl MangaController {
                                 *this.trending.borrow_mut() = trending;
                                 this.render_home();
                             }
-                            Err(_) => this.status("Trending manga is unavailable."),
+                            Err(_) if this.entries.is_empty() && this.local.borrow().is_empty() => {
+                                this.status("Trending manga is temporarily unavailable.");
+                            }
+                            Err(_) => {}
                         }
                     },
                 );
@@ -297,6 +351,7 @@ impl MangaController {
         data.set_description(crate::text::strip_markup(&title.description).into());
         data.set_query(title.title.as_str().into());
         data.set_cover(self.ctx.cards.artwork.image(&title.cover, Kind::Cover));
+        data.set_banner(self.ctx.cards.artwork.image(&title.banner, Kind::Banner));
         *self.title.borrow_mut() = Some(title);
     }
 
@@ -546,6 +601,13 @@ impl MangaController {
         }
 
         for status in STATUSES {
+            if matches!(status, AniListStatus::Current | AniListStatus::Repeating)
+                && rows
+                    .iter()
+                    .any(|(row, _)| row.heading && row.label == "Continue reading")
+            {
+                continue;
+            }
             let mut list: Vec<_> = self
                 .entries
                 .iter()
@@ -570,6 +632,7 @@ impl MangaController {
                     index: items.len() as i32,
                     label: title.title.as_str().into(),
                     detail: "AniList".into(),
+                    banner_url: title.banner.as_str().into(),
                     ..MangaRow::default()
                 };
 
@@ -703,13 +766,196 @@ impl MangaController {
 
         for (row, cover) in &mut rows {
             row.cover = self.ctx.cards.artwork.image(cover, Kind::Cover);
+            if row.banner_url.is_empty() {
+                row.banner_url = cover.as_str().into();
+            }
         }
 
-        ui.global::<MangaData>()
-            .set_rows(ModelRc::new(VecModel::from(
-                rows.iter().map(|(row, _)| row.clone()).collect::<Vec<_>>(),
-            )));
+        publish_rows(&ui.global::<MangaData>(), &rows, self.id.is_some());
         *self.covers.borrow_mut() = rows;
+        if self.id.is_none() {
+            self.refresh_spotlight();
+        }
+    }
+
+    fn refresh_spotlight(&self) {
+        let own = self
+            .entries
+            .iter()
+            .map(|entry| entry.key.id)
+            .collect::<BTreeSet<_>>();
+        let current = self
+            .choices
+            .borrow()
+            .get(self.rotating.get())
+            .map(|choice| choice.0);
+        let mut seen = BTreeSet::new();
+        let choices = self
+            .items
+            .borrow()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| match item {
+                Item::Title(id) if own.contains(id) && seen.insert(*id) => {
+                    Some((*id, index as i32))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let position = current
+            .and_then(|id| choices.iter().position(|choice| choice.0 == id))
+            .unwrap_or_default();
+        self.rotating.set(position);
+        self.choices.replace(choices);
+        self.show_spotlight(self.hovered.get().or_else(|| self.rotation_choice()));
+    }
+
+    fn rotation_choice(&self) -> Option<i32> {
+        self.choices
+            .borrow()
+            .get(self.rotating.get())
+            .map(|choice| choice.1)
+    }
+
+    fn cycle(&self, direction: i32) {
+        let count = self.choices.borrow().len();
+        if count == 0 {
+            return;
+        }
+        let next = if direction < 0 {
+            (self.rotating.get() + count - 1) % count
+        } else {
+            (self.rotating.get() + 1) % count
+        };
+        self.rotating.set(next);
+        self.show_spotlight(self.rotation_choice());
+    }
+
+    fn preview(&self, index: i32) {
+        if self.id.is_some() {
+            return;
+        }
+        let target = (index >= 0).then_some(index);
+        if self.hovered.replace(target) == target {
+            return;
+        }
+        let weak = self.me.clone();
+        let delay = if target.is_some() { 160 } else { 350 };
+        self.hover_debounce.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(delay),
+            move || {
+                if let Some(this) = weak.upgrade() {
+                    this.show_spotlight(target.or_else(|| this.rotation_choice()));
+                    if target.is_none() {
+                        this.rotation.restart();
+                    }
+                }
+            },
+        );
+    }
+
+    fn show_spotlight(&self, index: Option<i32>) {
+        self.featured.set(index);
+        self.paint_spotlight();
+        let Some(index) = index.and_then(|index| usize::try_from(index).ok()) else {
+            return;
+        };
+        let Some(id) = self.items.borrow().get(index).and_then(|item| match item {
+            Item::Title(id) => Some(*id),
+            _ => None,
+        }) else {
+            return;
+        };
+        if self.ctx.offline.get() || !self.requested.borrow_mut().insert(id) {
+            return;
+        }
+        let profile = self.profile.clone();
+        let weak = self.me.clone();
+        self.ctx.spawn(
+            async move { tokio::time::timeout(Duration::from_secs(12), profile.manga_title(id)).await },
+            move |result| {
+                let Some(this) = weak.upgrade() else { return };
+                if let Ok(Ok(title)) = result {
+                    this.hero_metadata.borrow_mut().insert(id, title);
+                    this.paint_spotlight();
+                }
+            },
+        );
+    }
+
+    fn paint_spotlight(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+        let Some(index) = self.featured.get() else {
+            data.set_spotlight(MangaSpotlight::default());
+            return;
+        };
+        let rows = self.covers.borrow();
+        let Some((row, cover_url)) = rows
+            .iter()
+            .find(|(row, _)| !row.heading && row.index == index)
+        else {
+            return;
+        };
+        let items = self.items.borrow();
+        let id = match items.get(index as usize) {
+            Some(Item::Title(id)) => Some(*id),
+            _ => None,
+        };
+        let cached = self.hero_metadata.borrow();
+        let trending = self.trending.borrow();
+        let title = id.and_then(|id| {
+            cached
+                .get(&id)
+                .or_else(|| trending.iter().find(|entry| entry.id == id))
+        });
+        let name = title.map_or_else(|| row.label.to_string(), |title| title.title.clone());
+        let mut detail = row.detail.to_string();
+        let mut description = String::new();
+        let mut banner = Image::default();
+        let mut cover = self.ctx.cards.artwork.image(cover_url, Kind::Cover);
+        if let Some(title) = title {
+            let mut context = Vec::new();
+            if title.year > 0 {
+                context.push(title.year.to_string());
+            }
+            if let Some(chapters) = title.total {
+                context.push(format!("{chapters} chapters"));
+            }
+            if let Some(volumes) = title.volumes {
+                context.push(format!("{volumes} volumes"));
+            }
+            if !context.is_empty() {
+                if !detail.is_empty() {
+                    context.insert(0, detail);
+                }
+                detail = context.join("  ·  ");
+            }
+            description = crate::text::strip_markup(&title.description);
+            if !title.banner.is_empty() && title.banner != title.cover {
+                banner = self.ctx.cards.artwork.image(&title.banner, Kind::Banner);
+            }
+            if !title.cover.is_empty() {
+                let full = self.ctx.cards.artwork.image(&title.cover, Kind::Cover);
+                if full.size().width > 0 {
+                    cover = full;
+                }
+            }
+        }
+        let own = id.is_some_and(|id| self.entries.iter().any(|entry| entry.key.id == id));
+        data.set_spotlight(MangaSpotlight {
+            index,
+            name: name.into(),
+            detail: detail.into(),
+            description: description.into(),
+            cover,
+            banner,
+            from_list: own,
+            cycle: self.choices.borrow().len() > 1,
+        });
     }
 
     fn select(&self, index: i32) {
@@ -880,6 +1126,14 @@ impl Controller for MangaController {
         {
             data.set_cover(image.clone());
         }
+        if self
+            .title
+            .borrow()
+            .as_ref()
+            .is_some_and(|title| !title.banner.is_empty() && title.banner == url)
+        {
+            data.set_banner(image.clone());
+        }
 
         let mut rows = self.covers.borrow_mut();
 
@@ -890,11 +1144,65 @@ impl Controller for MangaController {
                 let _ = cover;
             }
 
-            data.set_rows(ModelRc::new(VecModel::from(
-                rows.iter().map(|(row, _)| row.clone()).collect::<Vec<_>>(),
-            )));
+            publish_rows(&data, &rows, self.id.is_some());
+        }
+        drop(rows);
+        if self.id.is_none()
+            && (self
+                .covers
+                .borrow()
+                .iter()
+                .any(|(row, cover)| Some(row.index) == self.featured.get() && cover == url)
+                || self
+                    .hero_metadata
+                    .borrow()
+                    .values()
+                    .any(|title| title.cover == url || title.banner == url)
+                || self
+                    .trending
+                    .borrow()
+                    .iter()
+                    .any(|title| title.cover == url || title.banner == url))
+        {
+            self.paint_spotlight();
         }
     }
+}
+
+pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows, title: bool) {
+    if title {
+        data.set_rows(ModelRc::from(
+            rows.iter()
+                .map(|(row, _)| row.clone())
+                .collect::<Vec<_>>()
+                .as_slice(),
+        ));
+        return;
+    }
+    let mut shelves = Vec::new();
+    let mut entries = Vec::new();
+    let mut name = slint::SharedString::new();
+    for (row, _) in rows {
+        if row.heading {
+            if !entries.is_empty() {
+                shelves.push(MangaShelf {
+                    title: name,
+                    entries: ModelRc::from(entries.as_slice()),
+                });
+                entries.clear();
+            }
+            name = row.label.clone();
+        } else {
+            entries.push(row.clone());
+        }
+    }
+    if !entries.is_empty() {
+        shelves.push(MangaShelf {
+            title: name,
+            entries: ModelRc::from(entries.as_slice()),
+        });
+    }
+    data.set_shelves(ModelRc::from(shelves.as_slice()));
 }
 
 pub(super) fn chapter_label(chapter: &MangaChapter) -> String {

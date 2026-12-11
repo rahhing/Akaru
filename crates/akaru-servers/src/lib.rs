@@ -1,5 +1,6 @@
 mod cache;
 mod capability;
+mod history;
 mod http;
 mod live_tv;
 mod model;
@@ -14,6 +15,7 @@ pub use akaru_net::{
 };
 pub use akaru_types::{ArtworkSet as Artwork, IdLinks};
 pub use capability::*;
+pub use history::*;
 pub use http::{
     ClientIdentity, IdentityProtocol, MediaRequest, RequestMode, ServerConnection, ServerHttp,
     ServerIdentity, Token, decode_json, number, scalar, segment,

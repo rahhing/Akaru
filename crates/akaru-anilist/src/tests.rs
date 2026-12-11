@@ -23,10 +23,9 @@ use tokio::{
 use crate::{
     AdvancedScore, AiringFilter, AniList, AuthConfig, AuthError, AuthState, Availability, Conflict,
     EntryPatch, Error, LOOPBACK_PATH, LOOPBACK_PORT, LOOPBACK_URL, ListDate, ListEntry, ListKey,
-    ListScope, ListStatus, MediaKind, NetworkEvent, OperationOutcome, PIN_REDIRECT_URL, Page,
-    PlaybackOutcome, PlaybackSample, PlaybackSession, ProgressDecision, ProgressTarget,
-    RefreshReason, RequestError, RewatchMode, ScoreFormat, SignInReason, WatchThreshold,
-    net::Transport, unwatched,
+    ListScope, ListStatus, MediaKind, NetworkEvent, OperationOutcome, Page, PlaybackOutcome,
+    PlaybackSample, PlaybackSession, ProgressDecision, ProgressTarget, RefreshReason, RequestError,
+    RewatchMode, ScoreFormat, SignInReason, WatchThreshold, net::Transport, unwatched,
 };
 
 const VIEWER: &str = include_str!("../tests/fixtures/viewer.json");
@@ -279,7 +278,7 @@ async fn implicit_grant_binds_callback_state_and_validates_viewer() {
         .collect::<std::collections::BTreeMap<_, _>>();
 
     assert_eq!(params["client_id"], "63");
-    assert_eq!(params["redirect_uri"], PIN_REDIRECT_URL);
+    assert_eq!(params.len(), 2);
     assert_eq!(params["response_type"], "token");
 
     let grant = config.implicit_grant().unwrap();
@@ -290,7 +289,9 @@ async fn implicit_grant_binds_callback_state_and_validates_viewer() {
     let state = params["state"].as_ref();
     let loopback = url::Url::parse(LOOPBACK_URL).unwrap();
 
-    assert_eq!(params["redirect_uri"], LOOPBACK_URL);
+    assert_eq!(params["client_id"], "42");
+    assert_eq!(params["response_type"], "token");
+    assert_eq!(params.len(), 3);
     assert_eq!(loopback.port(), Some(LOOPBACK_PORT));
     assert_eq!(loopback.path(), LOOPBACK_PATH);
 
@@ -447,6 +448,25 @@ async fn public_fixtures_use_checked_anime_manga_and_batch_selections() {
 
     assert!(query.contains("media_0: Media(id: 1, type: ANIME)"));
     assert!(query.contains("media_1: Media(id: 30, type: ANIME)"));
+}
+
+#[tokio::test]
+async fn list_card_query_fetches_metadata_by_ids_without_changing_list_records() {
+    let server = Server::start([Reply::ok(r#"{"data":{"Page":{"media":[
+        {"id":1,"coverImage":null,"format":"TV","status":"FINISHED","genres":["Action"],
+        "tags":[{"name":"Space","isGeneralSpoiler":false,"isMediaSpoiler":false}],
+        "season":"SPRING","seasonYear":1998,"startDate":{"year":1998,"month":4,"day":3},"isAdult":false}
+    ]}}}"#)]).await;
+    let client = server.client();
+    let cards = client
+        .list_card_media(&[id(1)], MediaKind::Anime)
+        .await
+        .unwrap();
+    assert_eq!(cards[0].season_year, Some(1998));
+    assert_eq!(cards[0].tags[0].name, "Space");
+    let requests = server.requests.lock();
+    assert_eq!(requests[0]["variables"]["ids"], serde_json::json!([1]));
+    assert_eq!(requests[0]["variables"]["kind"], "ANIME");
 }
 
 #[tokio::test]

@@ -385,6 +385,160 @@ fn capture_page(pump: &Pump, session: &crate::Session, output: Option<&Path>, fi
 }
 
 #[test]
+fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
+    use slint::{LogicalPosition, platform::WindowEvent};
+
+    use crate::{LiveTvData, SettingsData, Tip, navigation::RAIL_LIVE_TV};
+
+    const CHILD: &str = "AKARU_LIVE_TV_FLOW_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::skeleton_test::live_tv_is_opt_in_and_survives_an_unavailable_guide",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        return;
+    }
+
+    let runtime = ui_runtime().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let mut fixtures: Vec<Value> = serde_json::from_str(AUTH).unwrap();
+    fixtures.truncate(2);
+    fixtures.extend([
+        json!({"method":"GET", "path":"/LiveTv/Channels", "status":404, "response":{}}),
+        json!({"method":"GET", "path":"/LiveTv/Channels", "response":{"TotalRecordCount":1,
+            "Items":[{"Id":"news", "Name":"News", "ChannelNumber":"1"}]}}),
+        json!({"method":"GET", "path":"/LiveTv/Programs", "status":404, "response":{}}),
+    ]);
+    let replay = replay::Replay::start(&serde_json::to_string(&fixtures).unwrap());
+    let app = runtime.block_on(async {
+        let app = App::start(
+            StartConfig {
+                database_path: directory.path().join("live-tv.redb"),
+                synthetic_catalog: false,
+            },
+            Arc::new(MemorySecretStore::default()),
+        )
+        .await
+        .unwrap();
+        prepare_profile(&app).await.unwrap();
+        app.finish_profile_setup().await.unwrap();
+        app.sign_in_with_password(
+            MediaBrowserKind::Jellyfin,
+            vec![replay.base.to_string()],
+            "test-user".into(),
+            "test-password".into(),
+            true,
+        )
+        .await
+        .unwrap();
+        Arc::new(app)
+    });
+
+    let options = Options::parse(std::iter::empty()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let session = bind_session(&ui, &options, Video::Headless, runtime, app.clone(), None).unwrap();
+    let guide = Page::LiveTv(akaru_app::LiveTvTab::Guide);
+    let live_settings = Page::Settings(akaru_app::SettingsTab::LiveTv);
+    let hover_third_rail_slot = || {
+        for x in [220.0, 40.0] {
+            ui.window().dispatch_event(WindowEvent::PointerMoved {
+                position: LogicalPosition::new(x, 166.0),
+            });
+            pump.step();
+        }
+        let tip = ui.global::<Tip>();
+        assert!(tip.get_open());
+        tip.get_text()
+    };
+
+    assert!(!app.live_tv_enabled());
+    assert!(
+        ui.get_rail_top()
+            .iter()
+            .find(|row| row.key == RAIL_LIVE_TV)
+            .unwrap()
+            .hidden
+    );
+    assert!(ui.get_menu().row_data(2).unwrap().is_empty());
+    session.router.start(guide.clone());
+    assert_eq!(session.router.current(), live_settings);
+    assert_eq!(hover_third_rail_slot(), "Music");
+
+    let settings = ui.global::<SettingsData>();
+    assert!(
+        settings
+            .get_rows()
+            .iter()
+            .any(|row| row.id == "live-tv.enabled" && !row.checked)
+    );
+    settings.invoke_change("live-tv.enabled".into(), "true".into());
+    wait_for(&pump, "Live TV opt-in", || ui.get_live_tv_enabled());
+    assert!(app.live_tv_enabled());
+    assert_eq!(ui.get_menu().row_data(2).unwrap(), "Live TV");
+    assert_eq!(hover_third_rail_slot(), "Live TV");
+
+    ui.invoke_navigate(RAIL_LIVE_TV);
+    let live = ui.global::<LiveTvData>();
+    wait_for(&pump, "the missing channel list to be reported", || {
+        !live.get_loading() && live.get_status().contains("404")
+    });
+    assert_eq!(session.router.current(), guide);
+    assert_eq!(live.get_lineup().row_count(), 0);
+
+    live.invoke_refresh();
+    wait_for(&pump, "the channel list after refreshing", || {
+        !live.get_loading() && live.get_lineup().row_count() == 1
+    });
+    assert!(live.get_status().contains("404"));
+    pump.step();
+    live.invoke_jump_now();
+    live.invoke_viewport(800.0, 0.0, 960.0, 480.0);
+    for _ in 0..10 {
+        pump.step();
+    }
+    assert_eq!(live.get_visible_channels().row_count(), 1);
+    assert_eq!(live.get_visible_programmes().row_count(), 0);
+
+    session.router.open(live_settings.clone());
+    settings.invoke_change("live-tv.enabled".into(), "false".into());
+    wait_for(&pump, "Live TV opt-out", || !ui.get_live_tv_enabled());
+    assert!(!app.live_tv_enabled());
+    assert_eq!(hover_third_rail_slot(), "Music");
+    session.router.open(guide);
+    assert_eq!(session.router.current(), live_settings);
+
+    session
+        .router
+        .open(Page::Settings(akaru_app::SettingsTab::OnlineStreaming));
+    let shows = |id: &str| settings.get_rows().iter().any(|row| row.id == id);
+    for (group, child) in [
+        ("streaming.show-online", "streaming.online-provider"),
+        ("streaming.show-torrents", "streaming.torrent-provider"),
+        ("streaming.show-debrid", "streaming.account:0"),
+    ] {
+        assert!(shows(group) && !shows(child));
+        settings.invoke_change(group.into(), "true".into());
+        assert!(shows(child));
+        settings.invoke_change(group.into(), "false".into());
+        assert!(!shows(child));
+    }
+    replay.finish();
+}
+
+#[test]
 fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     let output = std::env::var_os("AKARU_SKELETON_SCREENSHOTS").map(PathBuf::from);
     let runtime = ui_runtime().unwrap();

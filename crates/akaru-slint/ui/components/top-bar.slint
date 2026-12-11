@@ -106,7 +106,7 @@ export component TopBar inherits Rectangle {
             for label[index] in (ShellLayout.hide-top-menu ? [] : root.menu): VerticalLayout {
                 alignment: center;
 
-                MenuItem {
+                if label != "": MenuItem {
                     text: label;
                     index: index;
                     current: index == root.current;

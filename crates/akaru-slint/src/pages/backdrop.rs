@@ -21,10 +21,12 @@ pub(super) struct Backdrop {
     initial: RefCell<String>,
     shown: RefCell<String>,
     hovered: RefCell<String>,
+    popup: RefCell<String>,
     focused: RefCell<String>,
     rotation: Cell<usize>,
     rotate: Timer,
     settle: Timer,
+    settling_for: RefCell<Option<String>>,
 }
 
 impl Backdrop {
@@ -42,10 +44,12 @@ impl Backdrop {
             initial: RefCell::default(),
             shown: RefCell::default(),
             hovered: RefCell::default(),
+            popup: RefCell::default(),
             focused: RefCell::default(),
             rotation: Cell::default(),
             rotate: Timer::default(),
             settle: Timer::default(),
+            settling_for: RefCell::default(),
         })
     }
 
@@ -74,6 +78,14 @@ impl Backdrop {
         });
 
         let weak = Rc::downgrade(self);
+        backdrop.on_popup(move |url| {
+            if let Some(backdrop) = weak.upgrade() {
+                backdrop.popup.replace(url.to_string());
+                backdrop.settle_target();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
 
         self.rotate.start(TimerMode::Repeated, ROTATION, move || {
             if let Some(backdrop) = weak.upgrade()
@@ -91,28 +103,31 @@ impl Backdrop {
     pub(super) fn focus(self: &Rc<Self>, url: &str) {
         self.focused.replace(url.to_owned());
 
-        if self.hovered.borrow().is_empty() {
+        if self.hovered.borrow().is_empty() && self.popup.borrow().is_empty() {
             self.settle_target();
         }
     }
 
     fn target(&self) -> Option<String> {
         let hovered = self.hovered.borrow();
+        let popup = self.popup.borrow();
         let focused = self.focused.borrow();
 
-        let url = if hovered.is_empty() {
-            &focused
-        } else {
-            &hovered
-        };
-
-        (!url.is_empty()).then(|| url.to_string())
+        [popup.as_str(), hovered.as_str(), focused.as_str()]
+            .into_iter()
+            .find(|url| !url.is_empty())
+            .map(str::to_owned)
     }
 
     fn settle_target(self: &Rc<Self>) {
+        let target = self.target();
+        if self.settle.running() && *self.settling_for.borrow() == target {
+            return;
+        }
+        self.settling_for.replace(target.clone());
         let weak = Rc::downgrade(self);
 
-        if let Some(url) = self.target() {
+        if let Some(url) = target {
             self.artwork.request(&url, Kind::Banner);
             self.settle
                 .start(TimerMode::SingleShot, HOVER_SETTLE, move || {

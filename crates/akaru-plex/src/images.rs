@@ -1,4 +1,4 @@
-use akaru_servers::{FetchResponse, MediaRequest, RequestMode, ServerResult};
+use akaru_servers::{FetchResponse, MediaRequest, RequestMode, ServerError, ServerResult};
 use url::{Position, Url};
 
 use crate::PlexClient;
@@ -38,9 +38,26 @@ impl PlexClient {
             artwork.query_pairs_mut().append_pair("X-Plex-Token", token);
         }
 
-        self.connection
+        let original = self.connection.resource_url(path)?;
+        match self
+            .connection
             .request(thumbnail_request(&artwork, width, height, cover).mode(RequestMode::Report))
             .await
+        {
+            Ok(response)
+                if !response.body.is_empty()
+                    && !response
+                        .header("content-type")
+                        .is_some_and(|value| value.contains("json") || value.contains("html")) =>
+            {
+                Ok(response)
+            }
+            Ok(_)
+            | Err(ServerError::Status {
+                code: 400 | 404 | 415 | 500 | 502 | 503,
+            }) => self.connection.fetch_resource(&original).await,
+            Err(error) => Err(error),
+        }
     }
 }
 

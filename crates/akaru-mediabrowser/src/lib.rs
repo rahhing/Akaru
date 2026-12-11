@@ -3,6 +3,7 @@ mod browse;
 mod dialect;
 mod discovery;
 mod events;
+mod history;
 mod hubs;
 mod images;
 mod live_tv;
@@ -153,6 +154,9 @@ impl Source for MediaBrowserClient {
         let url = self.thumbnail_url(path, Some(width), Some(height))?;
 
         self.connection.fetch_resource(&url).await
+    }
+    fn playback_history(&self) -> Option<&dyn akaru_servers::PlaybackHistory> {
+        Some(self)
     }
     fn browse(&self) -> Option<&dyn Browse> {
         Some(self)

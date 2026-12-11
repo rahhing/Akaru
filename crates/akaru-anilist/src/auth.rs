@@ -46,7 +46,7 @@ impl AuthConfig {
         getrandom::fill(&mut random).map_err(AuthError::Random)?;
 
         let state = URL_SAFE_NO_PAD.encode(random);
-        let mut url = authorize_url(&self.client_id, LOOPBACK_URL)?;
+        let mut url = authorize_url(&self.client_id)?;
 
         url.query_pairs_mut().append_pair("state", &state);
 
@@ -58,14 +58,11 @@ impl AuthConfig {
     }
 
     pub fn pin_url(&self) -> Result<Url, AuthError> {
-        authorize_url(
-            self.pin_client_id.as_deref().unwrap_or(&self.client_id),
-            PIN_REDIRECT_URL,
-        )
+        authorize_url(self.pin_client_id.as_deref().unwrap_or(&self.client_id))
     }
 }
 
-fn authorize_url(client_id: &str, redirect: &str) -> Result<Url, AuthError> {
+fn authorize_url(client_id: &str) -> Result<Url, AuthError> {
     let client_id = client_id.trim();
 
     if client_id.is_empty() {
@@ -80,10 +77,10 @@ fn authorize_url(client_id: &str, redirect: &str) -> Result<Url, AuthError> {
 
     let mut url = Url::parse(AUTHORIZE_URL).map_err(AuthError::AuthorizationUrl)?;
 
+    // AniList's implicit flow uses the redirect registered for this client ID.
     url.query_pairs_mut()
         .append_pair("client_id", client_id)
-        .append_pair("response_type", "token")
-        .append_pair("redirect_uri", redirect);
+        .append_pair("response_type", "token");
 
     Ok(url)
 }

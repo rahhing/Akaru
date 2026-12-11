@@ -152,6 +152,14 @@ impl TitleLookup {
         Ok(found)
     }
 
+    pub async fn tvmaze_artwork(
+        &self,
+        id: u64,
+        landscape: bool,
+    ) -> Result<Vec<String>, MetadataError> {
+        tvmaze::artwork(self, id, landscape).await
+    }
+
     async fn fetch<T: DeserializeOwned>(
         &self,
         provider: LookupProvider,

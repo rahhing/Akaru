@@ -103,10 +103,14 @@ impl ListMedia {
         Self {
             title: display_title(media.title.as_ref()),
             original_title: media.title.as_ref().and_then(|title| title.native.clone()),
-            cover_url: media
-                .cover_image
-                .as_ref()
-                .and_then(|image| image.large.clone().or_else(|| image.medium.clone())),
+            cover_url: media.cover_image.as_ref().and_then(|image| {
+                image
+                    .extra_large
+                    .as_ref()
+                    .or(image.large.as_ref())
+                    .or(image.medium.as_ref())
+                    .cloned()
+            }),
             episodes: media.episodes.map(nonnegative),
             chapters: media.chapters.map(nonnegative),
             volumes: media.volumes.map(nonnegative),
@@ -203,7 +207,7 @@ impl ListEntry {
             original_title: media.title.as_ref().and_then(|title| title.native.clone()),
             cover_url: media
                 .cover_image
-                .and_then(|image| image.large.or(image.medium)),
+                .and_then(|image| image.extra_large.or(image.large).or(image.medium)),
             episodes: media.episodes.map(nonnegative),
             chapters: media.chapters.map(nonnegative),
             volumes: media.volumes.map(nonnegative),

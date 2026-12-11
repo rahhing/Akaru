@@ -67,9 +67,10 @@ export global Ids {
     out property <int> player-menu-row: 2;
     out property <int> sign-in-form-row: 1;
     out property <int> link: 34;
+    out property <int> stats: 35;
 }
 
-export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists, profiles, onboarding, schedule, downloads, extensions, music, settings, settings-server-sign-in, search, live-tv, auto-downloader, manga, manga-title, manga-reader, books, book-reader }
+export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists, stats, profiles, onboarding, schedule, downloads, extensions, music, settings, settings-server-sign-in, search, live-tv, auto-downloader, manga, manga-title, manga-reader, books, book-reader }
 
 export global FieldFocus {
     in-out property <bool> editing;
@@ -84,6 +85,7 @@ export global Toast {
 export global PageBackdrop {
     callback hover(string);
     callback leave();
+    callback popup(string);
 }
 
 export global HoverCard {
@@ -95,6 +97,9 @@ export global HoverCard {
     in-out property <length> width;
     in-out property <length> height;
     callback load-banner(string);
+    property <string> backdrop-target: self.open ? self.poster.banner-url : "";
+
+    changed backdrop-target => { PageBackdrop.popup(self.backdrop-target); }
 
     public function show(poster: Poster, x: length, y: length, width: length, height: length) {
         self.poster = poster;

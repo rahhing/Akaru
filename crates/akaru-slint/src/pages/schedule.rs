@@ -26,6 +26,8 @@ const CELL_COUNT: usize = 42;
 const STILL_ROTATION: Duration = Duration::from_secs(5);
 const UPCOMING_HORIZON_DAYS: i64 = 30;
 const UPCOMING_LIMIT: usize = 24;
+const RECENT_LIMIT: usize = 3;
+const RECENT_ROW: i32 = 10;
 
 const HEADER_ROW: i32 = 1;
 const CALENDAR_ROW_BASE: i32 = 2;
@@ -393,7 +395,7 @@ impl ScheduleController {
         );
 
         let upcoming = TimeRange::new(
-            date_midnight_timestamp(today),
+            date_midnight_timestamp(today.checked_sub(7.days()).unwrap_or(today)),
             date_midnight_timestamp(upcoming_end),
         );
 
@@ -528,7 +530,12 @@ impl ScheduleController {
         let mut by_date: BTreeMap<Date, Vec<CalendarCellEntry>> = BTreeMap::new();
         let mut stills_by_date: BTreeMap<Date, Vec<String>> = BTreeMap::new();
         let mut upcoming = Vec::new();
+        let mut recent = Vec::new();
         let now_ms = Timestamp::now().unix_millis();
+        let recent_start = today
+            .checked_sub(7.days())
+            .map(date_midnight_timestamp)
+            .map_or(now_ms, Timestamp::unix_millis);
         let upcoming_end = today
             .checked_add(UPCOMING_HORIZON_DAYS.days())
             .map(date_midnight_timestamp)
@@ -554,6 +561,21 @@ impl ScheduleController {
             );
             let artwork = self.image(&artwork_url, Kind::Cover);
 
+            let bg_url = self.artwork_key(
+                item,
+                item.entry
+                    .artwork
+                    .backdrop
+                    .as_deref()
+                    .or(item.entry.artwork.poster.as_deref()),
+                Kind::Banner,
+            );
+            let aired_at = item.entry.air_time.unix_millis();
+            let is_upcoming =
+                (now_ms..upcoming_end).contains(&aired_at) && upcoming.len() < UPCOMING_LIMIT;
+            let is_recent =
+                (recent_start..now_ms).contains(&aired_at) && !item.watched && !item.entry.delayed;
+
             let cell_entry = CalendarCellEntry {
                 id: i32::try_from(index).unwrap_or(-1),
                 title: item.entry.title.as_str().into(),
@@ -572,6 +594,12 @@ impl ScheduleController {
                 resolvable: item.resolvable,
                 artwork_url: artwork_url.clone().into(),
                 artwork,
+                feature_url: bg_url.clone().into(),
+                feature: if is_upcoming || is_recent {
+                    self.image(&bg_url, Kind::Banner)
+                } else {
+                    self.ctx.cards.artwork.cached(&bg_url)
+                },
             };
 
             if date.year() == year && date.month() == month {
@@ -581,32 +609,28 @@ impl ScheduleController {
                 }
             }
 
-            if (now_ms..upcoming_end).contains(&item.entry.air_time.unix_millis())
-                && upcoming.len() < UPCOMING_LIMIT
-            {
+            if is_upcoming {
                 upcoming.push(cell_entry.clone());
             }
-
+            if is_recent {
+                recent.push((aired_at, cell_entry.clone()));
+            }
             by_date.entry(date).or_default().push(cell_entry);
-
-            let bg_url = self.artwork_key(
-                item,
-                item.entry
-                    .artwork
-                    .backdrop
-                    .as_deref()
-                    .or(item.entry.artwork.poster.as_deref()),
-                Kind::Banner,
-            );
 
             if !bg_url.is_empty() {
                 let list = stills_by_date.entry(date).or_default();
-
                 if !list.contains(&bg_url) {
                     list.push(bg_url);
                 }
             }
         }
+
+        recent.sort_by_key(|(air_time, _)| std::cmp::Reverse(*air_time));
+        let recent = recent
+            .into_iter()
+            .take(RECENT_LIMIT)
+            .map(|(_, entry)| entry)
+            .collect::<Vec<_>>();
 
         let tick = self.still_tick.get();
         let mut day_cells = Vec::with_capacity(CELL_COUNT);
@@ -661,7 +685,8 @@ impl ScheduleController {
         );
         data.set_weekday_labels(ModelRc::new(VecModel::from(weekdays.to_vec())));
         data.set_days(ModelRc::new(VecModel::from(day_cells)));
-        data.set_upcoming(ModelRc::new(VecModel::from(upcoming.clone())));
+        data.set_upcoming(ModelRc::new(VecModel::from(upcoming)));
+        data.set_recent(ModelRc::new(VecModel::from(recent)));
         data.set_anilist_signed_in(meta.anilist_signed_in);
         data.set_tracked_count(i32::try_from(meta.tracked_count).unwrap_or(0));
 
@@ -697,12 +722,7 @@ impl ScheduleController {
         };
 
         let data = ui.global::<ScheduleData>();
-        let mut rows = vec![Row::new(
-            focus::row(HEADER_ROW),
-            Flow::Horizontal,
-            focus::indexed(5),
-        )];
-
+        let mut rows = Vec::new();
         if !data.get_anilist_signed_in() && !data.get_loading() {
             rows.push(Row::new(
                 focus::row(CONNECT_ROW),
@@ -710,6 +730,25 @@ impl ScheduleController {
                 focus::indexed(1),
             ));
         }
+        let recent = data.get_recent();
+        if recent.row_count() > 0 {
+            rows.push(Row::new(
+                focus::row(RECENT_ROW),
+                Flow::Horizontal,
+                focus::keyed(
+                    recent
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, entry)| entry.resolvable)
+                        .map(|(index, _)| index as i32),
+                ),
+            ));
+        }
+        rows.push(Row::new(
+            focus::row(HEADER_ROW),
+            Flow::Horizontal,
+            focus::indexed(5),
+        ));
 
         if logical_width(&ui) < 1024.0 {
             let days = data.get_days();
@@ -851,8 +890,13 @@ impl Controller for ScheduleController {
 
                 self.open_day_modal(week * 7 + item);
             }
-            UPCOMING_ROW => {
-                if let Some(entry) = data.get_upcoming().row_data(item)
+            row @ (RECENT_ROW | UPCOMING_ROW) => {
+                let model = if row == RECENT_ROW {
+                    data.get_recent()
+                } else {
+                    data.get_upcoming()
+                };
+                if let Some(entry) = model.row_data(item)
                     && let Ok(id) = usize::try_from(entry.id)
                 {
                     self.open_entry(id);
@@ -967,6 +1011,10 @@ impl Controller for ScheduleController {
                     entry.artwork = image.clone();
                     entries_changed = true;
                 }
+                if entry.feature_url == url {
+                    entry.feature = image.clone();
+                    entries_changed = true;
+                }
                 entries.push(entry);
             }
 
@@ -982,20 +1030,27 @@ impl Controller for ScheduleController {
             data.set_days(ModelRc::new(VecModel::from(updated_days)));
         }
 
-        let upcoming = data.get_upcoming();
-        let mut updated_upcoming = Vec::with_capacity(upcoming.row_count());
-        let mut upcoming_changed = false;
-
-        for mut entry in slint::Model::iter(&upcoming) {
-            if entry.artwork_url == url {
-                entry.artwork = image.clone();
-                upcoming_changed = true;
+        let refresh = |model: ModelRc<CalendarCellEntry>| {
+            let mut rows = Vec::with_capacity(model.row_count());
+            let mut changed = false;
+            for mut entry in model.iter() {
+                if entry.artwork_url == url {
+                    entry.artwork = image.clone();
+                    changed = true;
+                }
+                if entry.feature_url == url {
+                    entry.feature = image.clone();
+                    changed = true;
+                }
+                rows.push(entry);
             }
-            updated_upcoming.push(entry);
+            changed.then(|| ModelRc::new(VecModel::from(rows)))
+        };
+        if let Some(rows) = refresh(data.get_upcoming()) {
+            data.set_upcoming(rows);
         }
-
-        if upcoming_changed {
-            data.set_upcoming(ModelRc::new(VecModel::from(updated_upcoming)));
+        if let Some(rows) = refresh(data.get_recent()) {
+            data.set_recent(rows);
         }
 
         if let Some(selected) = self.selected_day.get() {

@@ -1,13 +1,16 @@
 use std::{cell::RefCell, collections::HashMap, num::NonZeroUsize, rc::Rc};
 
-use akaru_app::{LibraryQuery, ServerLibrary, ServerLibraryKind, ServerLibraryQuery, TitleKind};
+use akaru_app::{
+    HistoryChartKind, HistoryPoint, HistoryProvider, LibraryInventory, LibraryQuery, ServerLibrary,
+    ServerLibraryKind, ServerLibraryQuery, TitleKind,
+};
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
 use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
-use super::{Context, Controller, logical_width};
+use super::{Context, Controller, backdrop::Backdrop, logical_width};
 use crate::{
-    AppWindow, Ids, LibrariesData, LibraryTile,
+    AppWindow, Ids, LibrariesData, LibraryTile, StatsSource,
     artwork::Kind,
     focus::{self, Exit, PageFocus},
     navigation::Page,
@@ -73,7 +76,8 @@ pub struct LibrariesController {
     focus: RefCell<PageFocus>,
     row: RowId,
     tiles: Rc<VecModel<LibraryTile>>,
-    banner_url: RefCell<String>,
+    backdrop: Rc<Backdrop>,
+    inventory: RefCell<Option<tokio::task::AbortHandle>>,
     previews: RefCell<Option<tokio::task::AbortHandle>>,
     destinations: Vec<Page>,
 }
@@ -84,6 +88,7 @@ impl LibrariesController {
         let mut banner_url = String::new();
 
         let mut heading = LOCAL_SOURCE.to_owned();
+        let inventory_targets = remote.clone();
 
         let (destinations, tiles): (Vec<_>, Vec<_>) = if let Some(libraries) = remote {
             let servers: HashMap<_, _> = ctx
@@ -167,7 +172,7 @@ impl LibrariesController {
                 .unzip()
         };
 
-        let controller = Rc::new(Self {
+        let controller = Rc::new_cyclic(|weak: &std::rc::Weak<Self>| Self {
             ctx: ctx.clone(),
             focus: RefCell::new(PageFocus::with_chrome(
                 ui,
@@ -176,14 +181,40 @@ impl LibrariesController {
             )),
             row: focus::row(ids.get_libraries_tiles_row()),
             tiles: Rc::new(VecModel::from(tiles)),
-            banner_url: RefCell::new(banner_url.clone()),
+            backdrop: Backdrop::new(
+                ui,
+                ctx.cards.artwork.clone(),
+                |ui, image| {
+                    ui.global::<LibrariesData>().set_banner(image);
+                },
+                {
+                    let weak = weak.clone();
+                    move || {
+                        weak.upgrade().map_or_else(Vec::new, |this| {
+                            this.tiles
+                                .iter()
+                                .map(|tile| tile.artwork_url.to_string())
+                                .collect()
+                        })
+                    }
+                },
+            ),
+            inventory: RefCell::default(),
             previews: RefCell::new(None),
             destinations,
         });
         let data = ui.global::<LibrariesData>();
 
         data.set_heading(heading.into());
-        data.set_banner(ctx.cards.artwork.image(&banner_url, Kind::Banner));
+        controller.backdrop.connect(ui, banner_url);
+        data.set_inventory_dashboard(StatsSource::default());
+        data.set_storage_status("Reading library inventory…".into());
+        let weak = Rc::downgrade(&controller.backdrop);
+        data.on_focus_backdrop(move |url| {
+            if let Some(backdrop) = weak.upgrade() {
+                backdrop.focus(url.as_str());
+            }
+        });
         data.set_tiles(ModelRc::from(controller.tiles.clone()));
         data.set_scroll(0.0);
 
@@ -211,6 +242,7 @@ impl LibrariesController {
         drop(focus);
 
         controller.load_previews();
+        controller.load_inventory(inventory_targets);
         controller
     }
 
@@ -270,23 +302,67 @@ impl LibrariesController {
 
                             tile.artwork = controller.ctx.cards.artwork.image(&url, Kind::Banner);
                             tile.artwork_url = url.as_str().into();
-
-                            if !url.is_empty()
-                                && controller.banner_url.borrow().is_empty()
-                                && let Some(ui) = controller.ctx.ui.upgrade()
-                            {
-                                ui.global::<LibrariesData>()
-                                    .set_banner(tile.artwork.clone());
-                                *controller.banner_url.borrow_mut() = url;
-                            }
                         }
 
                         controller.tiles.set_row_data(index, tile);
                     }
+                    controller.backdrop.refresh();
                 },
             );
 
         *self.previews.borrow_mut() = Some(task);
+    }
+
+    fn load_inventory(self: &Rc<Self>, targets: Option<Vec<ServerLibrary>>) {
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+        let task = self.ctx.spawn(
+            async move {
+                if let Some(targets) = targets {
+                    stream::iter(targets)
+                        .map(|target| {
+                            let app = app.clone();
+                            async move {
+                                let name = target.name;
+                                let result = tokio::time::timeout(
+                                    std::time::Duration::from_secs(30),
+                                    app.server_library_inventory(
+                                        target.server,
+                                        target.id,
+                                        target.kind,
+                                    ),
+                                )
+                                .await;
+                                (name, result.ok().and_then(Result::ok))
+                            }
+                        })
+                        .buffered(3)
+                        .collect::<Vec<_>>()
+                        .await
+                } else {
+                    let result =
+                        tokio::task::spawn_blocking(move || app.local_library_inventory()).await;
+                    vec![(
+                        "Indexed media on this device".into(),
+                        result.ok().and_then(Result::ok),
+                    )]
+                }
+            },
+            move |rows| {
+                let Some(this) = weak.upgrade() else { return };
+                let Some(ui) = this.ctx.ui.upgrade() else {
+                    return;
+                };
+                let data = ui.global::<LibrariesData>();
+                data.set_storage_status(if rows.is_empty() {
+                    "No libraries available.".into()
+                } else {
+                    "".into()
+                });
+                data.set_inventory_dashboard(storage_dashboard(rows));
+            },
+        );
+        *self.inventory.borrow_mut() = Some(task);
     }
 
     fn open_shelf(&self, key: i32) {
@@ -297,6 +373,279 @@ impl LibrariesController {
             self.ctx.open(page.clone());
         }
     }
+}
+
+pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -> StatsSource {
+    use super::stats::{accent, metric, plot};
+    use std::collections::BTreeMap;
+    let mut storage_resolution = BTreeMap::<String, u64>::new();
+    let mut storage_codec = BTreeMap::<String, u64>::new();
+    let mut storage_title = BTreeMap::<String, u64>::new();
+    let mut files = 0u64;
+    let mut runtime = 0u64;
+    let mut total = 0u64;
+    let mut bytes = 0u64;
+    let mut sized = 0u64;
+    let mut types = [0u64; 4];
+    let mut known = Vec::new();
+    let mut coverage = Vec::new();
+    let mut incomplete = 0;
+    for (name, data) in rows.iter() {
+        let Some(data) = data else {
+            coverage.push(metric(
+                name.as_str(),
+                "Unavailable",
+                "The server did not return this library.",
+            ));
+            incomplete += 1;
+            continue;
+        };
+        files = files.saturating_add(data.file_count);
+        runtime = runtime.saturating_add(data.video_runtime_ms);
+        for (total, breakdown) in [
+            (&mut storage_resolution, &data.bytes_by_resolution),
+            (&mut storage_codec, &data.bytes_by_codec),
+            (&mut storage_title, &data.bytes_by_title),
+        ] {
+            for (name, amount) in breakdown {
+                let bytes = total.entry(name.clone()).or_default();
+                *bytes = bytes.saturating_add(*amount);
+            }
+        }
+        total = total.saturating_add(data.items());
+        bytes = bytes.saturating_add(data.known_bytes);
+        sized = sized.saturating_add(data.sized_items);
+        for (sum, n) in types
+            .iter_mut()
+            .zip([data.movies, data.episodes, data.tracks, data.other])
+        {
+            *sum = sum.saturating_add(n);
+        }
+        if data.partial {
+            incomplete += 1;
+        }
+        if data.sized_items > 0 {
+            let mut point = HistoryPoint::new(name, data.known_bytes);
+            point.detail = format!(
+                "{} of {} items have file sizes{}",
+                data.sized_items,
+                data.items(),
+                if data.partial { " · Partial scan" } else { "" }
+            );
+            known.push(point);
+        } else {
+            coverage.push(metric(
+                name.as_str(),
+                "No file sizes",
+                format!("{} items listed", data.items()),
+            ));
+        }
+    }
+    let tone = accent(HistoryProvider::Akaru);
+    let mix = ["Movies", "Episodes", "Music tracks", "Other"]
+        .into_iter()
+        .zip(types)
+        .zip([0xffb5a2ff, 0xff8dbcf5, 0xff80dbc5, 0xfff3bd76])
+        .filter(|((_, count), _)| *count > 0)
+        .map(|((label, count), color)| (HistoryPoint::new(label, count), color))
+        .collect::<Vec<_>>();
+    let mut charts = Vec::new();
+    if let Some(chart) = storage_plot(
+        "Resolution footprint",
+        "Share of reported video bytes by resolution",
+        HistoryChartKind::Ring,
+        storage_resolution,
+        8,
+    ) {
+        charts.push(chart);
+    } else if mix.len() > 1 {
+        charts.push(plot(
+            "Content mix",
+            "Share of all listed items by type",
+            HistoryChartKind::Ring,
+            &mix,
+            false,
+        ));
+    }
+    if !known.is_empty() {
+        known.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.label.cmp(&b.label)));
+        let entries = known
+            .into_iter()
+            .map(|point| (point, tone))
+            .collect::<Vec<_>>();
+        charts.push(format_storage_plot(
+            plot(
+                "Storage by library",
+                "Known file sizes, largest first",
+                HistoryChartKind::Ranking,
+                &entries,
+                false,
+            ),
+            &entries,
+            false,
+        ));
+    }
+    if let Some(chart) = storage_plot(
+        "Space by video codec",
+        "Known video bytes by encoding format",
+        HistoryChartKind::Ranking,
+        storage_codec,
+        8,
+    ) {
+        charts.push(chart);
+    }
+    if let Some(chart) = storage_plot(
+        "Biggest films and series",
+        "All known file versions, with episodes grouped by series",
+        HistoryChartKind::Ranking,
+        storage_title,
+        10,
+    ) {
+        charts.push(chart);
+    }
+    if mix.len() > 1
+        && charts
+            .first()
+            .is_some_and(|chart| chart.title != "Content mix")
+    {
+        charts.push(plot(
+            "Content mix",
+            "Share of all listed items by type",
+            HistoryChartKind::Ring,
+            &mix,
+            false,
+        ));
+    }
+    let mut metrics = vec![
+        metric(
+            "Known media size",
+            if sized > 0 {
+                storage_size(bytes)
+            } else {
+                "Unavailable".into()
+            },
+            format!("File sizes for {sized} of {total} items"),
+        ),
+        metric(
+            "Listed items",
+            total.to_string(),
+            "Across all scanned libraries",
+        ),
+        metric(
+            "Libraries",
+            rows.len().to_string(),
+            if incomplete > 0 {
+                format!("{incomplete} unavailable or partial")
+            } else {
+                "Inventory available".into()
+            },
+        ),
+    ];
+    if files > 0 {
+        metrics.push(metric(
+            "Sized file parts",
+            files.to_string(),
+            "Distinct parts within the scanned libraries",
+        ));
+    }
+    if runtime > 0 {
+        metrics.push(metric(
+            "Video runtime",
+            akaru_app::stats_duration(runtime),
+            "Sum of listed films and episodes with runtimes",
+        ));
+    }
+    StatsSource {
+        name: "Library inventory".into(),
+        scope: "Known file sizes and content mix. Overlapping libraries may count the same file more than once.".into(),
+        color: slint::Color::from_argb_encoded(tone),
+        metrics: ModelRc::from(metrics.as_slice()),
+        insights: ModelRc::from(coverage.as_slice()),
+        charts: ModelRc::from(charts.as_slice()),
+        ..Default::default()
+    }
+}
+
+fn storage_plot(
+    title: &str,
+    subtitle: &str,
+    kind: HistoryChartKind,
+    breakdown: std::collections::BTreeMap<String, u64>,
+    limit: usize,
+) -> Option<crate::StatsPlot> {
+    const COLORS: [u32; 8] = [
+        0xffb7a5ff, 0xff70d5be, 0xff82b9ef, 0xffefb66c, 0xffef92b1, 0xffacd17d, 0xffc898df,
+        0xff9ca3af,
+    ];
+    let mut points = breakdown
+        .into_iter()
+        .filter(|(_, bytes)| *bytes > 0)
+        .collect::<Vec<_>>();
+    points.sort_by(|(a, bytes_a), (b, bytes_b)| bytes_b.cmp(bytes_a).then_with(|| a.cmp(b)));
+    if points.is_empty() {
+        return None;
+    }
+    if kind == HistoryChartKind::Ring && points.len() > limit {
+        let other = points
+            .drain(limit - 1..)
+            .fold(0u64, |sum, (_, bytes)| sum.saturating_add(bytes));
+        points.push(("Other".into(), other));
+    } else {
+        points.truncate(limit);
+    }
+    let sized = points
+        .into_iter()
+        .enumerate()
+        .map(|(index, (label, bytes))| {
+            (
+                HistoryPoint::new(label, bytes),
+                COLORS[index % COLORS.len()],
+            )
+        })
+        .collect::<Vec<_>>();
+    Some(format_storage_plot(
+        super::stats::plot(title, subtitle, kind, &sized, false),
+        &sized,
+        kind == HistoryChartKind::Ring,
+    ))
+}
+
+fn format_storage_plot(
+    mut chart: crate::StatsPlot,
+    entries: &[(HistoryPoint, u32)],
+    ring: bool,
+) -> crate::StatsPlot {
+    use slint::Model;
+    let points = chart
+        .points
+        .iter()
+        .zip(entries)
+        .map(|(mut point, (entry, _))| {
+            point.value = storage_size(entry.count).into();
+            point
+        })
+        .collect::<Vec<_>>();
+    chart.points = ModelRc::from(points.as_slice());
+    if ring {
+        let total = entries
+            .iter()
+            .fold(0u64, |sum, (entry, _)| sum.saturating_add(entry.count));
+        chart.center = storage_size(total).into();
+    }
+    chart
+}
+
+fn storage_size(bytes: u64) -> String {
+    let mut value = bytes as f64;
+    let mut unit = "B";
+    for next in ["KiB", "MiB", "GiB", "TiB", "PiB"] {
+        if value < 1024.0 {
+            break;
+        }
+        value /= 1024.0;
+        unit = next;
+    }
+    format!("{value:.1} {unit}")
 }
 
 fn count_text(count: usize) -> String {
@@ -328,14 +677,13 @@ impl Controller for LibrariesController {
             }
         }
 
-        if url == *self.banner_url.borrow()
-            && let Some(ui) = self.ctx.ui.upgrade()
-        {
-            ui.global::<LibrariesData>().set_banner(image.clone());
-        }
+        self.backdrop.artwork(url, image);
     }
 
     fn leave(&self) {
+        if let Some(task) = self.inventory.borrow_mut().take() {
+            task.abort();
+        }
         if let Some(task) = self.previews.borrow_mut().take() {
             task.abort();
         }

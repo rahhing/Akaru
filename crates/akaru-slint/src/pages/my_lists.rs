@@ -1,24 +1,28 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     rc::Rc,
     sync::Arc,
     time::Duration,
 };
 
 use akaru_app::{
-    AniListDate, AniListEntry, AniListEntryPatch, AniListKey, AniListKind, AniListScope,
-    AniListStatus, MyListsTab, TrackingError, TrackingProfile, ViewUpdate,
+    AniListCardMedia, AniListDate, AniListEntry, AniListEntryPatch, AniListFormat, AniListId,
+    AniListKey, AniListKind, AniListReleaseStatus, AniListScope, AniListSeason, AniListStatus,
+    MyListsTab, TitleKey, TrackingError, TrackingProfile, ViewUpdate,
 };
-use akaru_focus::{Flow, Focus, Row};
-use slint::{Color, ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
+use akaru_focus::{Flow, Focus, Row, Target};
+use slint::{
+    Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
+};
 
 use crate::{
-    AppWindow, ListEdit, ListRow, MyListsData,
+    AppWindow, ListEdit, ListFilter, ListRow, ListSection, MyListsData,
+    artwork::Kind,
     diff_model::{Binding, DiffModel, bind},
     focus::{self, Exit, PageFocus},
     navigation::Page,
-    pages::{Context, Controller},
+    pages::{Context, Controller, Saved},
 };
 
 const STATUS: [(AniListStatus, &str, u32); 6] = [
@@ -30,6 +34,41 @@ const STATUS: [(AniListStatus, &str, u32); 6] = [
     (AniListStatus::Dropped, "Dropped", 0xffd3858a),
 ];
 
+const FACET_LABELS: [&str; 6] = [
+    "All genres",
+    "All tags",
+    "All formats",
+    "All statuses",
+    "All seasons",
+    "Timeless",
+];
+const SORT_LABELS: [&str; 6] = [
+    "Highest score",
+    "Title",
+    "Progress",
+    "Recently updated",
+    "Recently added",
+    "Newest release",
+];
+
+type Cards = Rc<VecModel<ListRow>>;
+type CoverSlots = BTreeMap<String, Vec<(Cards, usize)>>;
+
+#[derive(Default)]
+struct Catalogue {
+    values: BTreeMap<i32, AniListCardMedia>,
+    attempted: BTreeSet<u32>,
+    task: Option<tokio::task::AbortHandle>,
+}
+
+impl Drop for Catalogue {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+    }
+}
+
 pub struct MyListsController {
     ctx: Rc<Context>,
     profile: Arc<TrackingProfile>,
@@ -39,6 +78,11 @@ pub struct MyListsController {
     scope: Cell<AniListScope>,
     selected: Cell<Option<AniListKey>>,
     search: Timer,
+    facets: RefCell<[Option<String>; 6]>,
+    facet_options: RefCell<[Vec<String>; 6]>,
+    catalogue: RefCell<Catalogue>,
+    catalogue_generation: Cell<u64>,
+    covers: RefCell<CoverSlots>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -71,26 +115,35 @@ impl MyListsController {
             scope: Cell::new(scope),
             selected: Cell::new(None),
             search: Timer::default(),
+            facets: RefCell::default(),
+            facet_options: RefCell::default(),
+            catalogue: RefCell::default(),
+            catalogue_generation: Cell::new(0),
+            covers: RefCell::default(),
         });
         let data = ui.global::<MyListsData>();
 
         data.set_account_linked(scope == AniListScope::Account);
         data.set_tab(match tab {
             MyListsTab::Manga => 1,
-            MyListsTab::Stats => 2,
             _ => 0,
         });
         data.set_group(0);
+        data.set_scroll(0.0);
         data.set_sort(0);
         data.set_search(SharedString::new());
         data.set_notice(SharedString::new());
+        data.set_include_adult(false);
+        data.set_catalogue_state(SharedString::new());
         data.set_editing(false);
+        data.set_editor_anchored(false);
 
         let weak = Rc::downgrade(&controller);
 
         controller.entries.observe(move |_| {
             if let Some(controller) = weak.upgrade() {
                 controller.render();
+                controller.request_catalogue();
             }
         });
         controller.connect(ui);
@@ -109,8 +162,16 @@ impl MyListsController {
             {
                 let data = ui.global::<MyListsData>();
 
+                if data.get_tab() == tab {
+                    return;
+                }
                 data.set_tab(tab);
                 data.set_group(0);
+                *controller.facets.borrow_mut() = Default::default();
+                controller
+                    .catalogue_generation
+                    .set(controller.catalogue_generation.get().wrapping_add(1));
+                *controller.catalogue.borrow_mut() = Catalogue::default();
                 controller.reload();
             }
         });
@@ -127,13 +188,52 @@ impl MyListsController {
         });
 
         let weak = Rc::downgrade(self);
+        data.on_filter_selected(move |filter, value| {
+            let Some(controller) = weak.upgrade() else {
+                return;
+            };
+            let Some(ui) = controller.ctx.ui.upgrade() else {
+                return;
+            };
+            let data = ui.global::<MyListsData>();
 
-        data.on_sort_selected(move |sort| {
+            if filter == 2 {
+                data.set_sort(value);
+            } else if let Some(facet) = facet_index(filter) {
+                controller.facets.borrow_mut()[facet] = usize::try_from(value)
+                    .ok()
+                    .and_then(|value| value.checked_sub(1))
+                    .and_then(|index| controller.facet_options.borrow()[facet].get(index).cloned());
+            }
+            controller.render();
+        });
+
+        let weak = Rc::downgrade(self);
+        data.on_adult_toggled(move |checked| {
             if let Some(controller) = weak.upgrade()
                 && let Some(ui) = controller.ctx.ui.upgrade()
             {
-                ui.global::<MyListsData>().set_sort(sort);
+                ui.global::<MyListsData>().set_include_adult(checked);
                 controller.render();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+        data.on_grid_resized(move |columns| {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                ui.global::<MyListsData>().set_columns(columns);
+                controller.sync_focus(&ui);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+        data.on_request_cover(move |url| {
+            if let Some(controller) = weak.upgrade()
+                && !controller.ctx.offline.get()
+            {
+                controller.ctx.cards.artwork.request(&url, Kind::Cover);
             }
         });
 
@@ -145,7 +245,7 @@ impl MyListsController {
 
                 controller.search.start(
                     TimerMode::SingleShot,
-                    Duration::from_millis(500),
+                    Duration::from_millis(150),
                     move || {
                         if let Some(controller) = weak.upgrade() {
                             controller.render();
@@ -163,9 +263,12 @@ impl MyListsController {
             {
                 let data = ui.global::<MyListsData>();
 
+                controller.search.stop();
                 data.set_group(0);
                 data.set_sort(0);
                 data.set_search(SharedString::new());
+                data.set_include_adult(false);
+                *controller.facets.borrow_mut() = Default::default();
                 controller.render();
             }
         });
@@ -201,17 +304,8 @@ impl MyListsController {
         let weak = Rc::downgrade(self);
 
         data.on_open_row(move |index| {
-            let Some(controller) = weak.upgrade() else {
-                return;
-            };
-            let Ok(index) = usize::try_from(index) else {
-                return;
-            };
-
-            if let Some(entry) = controller.entries.rows().get(index)
-                && entry.key.kind == AniListKind::Manga
-            {
-                controller.ctx.open(Page::MangaTitle(entry.key.id));
+            if let Some(controller) = weak.upgrade() {
+                controller.open_entry(index);
             }
         });
 
@@ -248,7 +342,7 @@ impl MyListsController {
         });
     }
 
-    fn reload(&self) {
+    fn reload(self: &Rc<Self>) {
         self.close_editor();
 
         if let Err(error) = self.load() {
@@ -256,7 +350,7 @@ impl MyListsController {
         }
     }
 
-    fn load(&self) -> Result<(), TrackingError> {
+    fn load(self: &Rc<Self>) -> Result<(), TrackingError> {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return Ok(());
         };
@@ -282,8 +376,83 @@ impl MyListsController {
         );
 
         self.render();
+        self.request_catalogue();
 
         Ok(())
+    }
+
+    fn request_catalogue(self: &Rc<Self>) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MyListsData>();
+        if self.ctx.offline.get() {
+            data.set_catalogue_state("Catalogue filters need an internet connection.".into());
+            return;
+        }
+
+        let kind = if data.get_tab() == 1 {
+            AniListKind::Manga
+        } else {
+            AniListKind::Anime
+        };
+        let mut catalogue = self.catalogue.borrow_mut();
+        if catalogue.task.is_some() {
+            return;
+        }
+
+        let ids = self
+            .entries
+            .rows()
+            .iter()
+            .map(|entry| entry.key.id.get())
+            .filter(|id| {
+                *id != 0 && i32::try_from(*id).is_ok() && !catalogue.attempted.contains(id)
+            })
+            .collect::<BTreeSet<_>>();
+        if ids.is_empty() {
+            return;
+        }
+        let batch = ids.into_iter().take(40).collect::<Vec<_>>();
+        catalogue.attempted.extend(&batch);
+        let ids = batch.into_iter().map(AniListId::new).collect::<Vec<_>>();
+        let weak = Rc::downgrade(self);
+        let profile = self.profile.clone();
+        let generation = self.catalogue_generation.get();
+        data.set_catalogue_state("Loading catalogue filters…".into());
+
+        catalogue.task = Some(self.ctx.spawn(
+            async move { profile.anilist_card_media(&ids, kind).await },
+            move |result| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+                if controller.catalogue_generation.get() != generation {
+                    return;
+                }
+                let Some(ui) = controller.ctx.ui.upgrade() else {
+                    return;
+                };
+                let data = ui.global::<MyListsData>();
+                let mut catalogue = controller.catalogue.borrow_mut();
+                catalogue.task.take();
+
+                match result {
+                    Ok(values) => {
+                        catalogue
+                            .values
+                            .extend(values.into_iter().map(|value| (value.id, value)));
+                        drop(catalogue);
+                        data.set_catalogue_state(SharedString::new());
+                        controller.render();
+                        controller.request_catalogue();
+                    }
+                    Err(_) => {
+                        data.set_catalogue_state("Some catalogue filters are unavailable.".into());
+                    }
+                }
+            },
+        ));
     }
 
     fn render(&self) {
@@ -293,12 +462,17 @@ impl MyListsController {
         let data = ui.global::<MyListsData>();
         let search = data.get_search().trim().to_lowercase();
         let entries = self.entries.rows();
+        let catalogue = self.catalogue.borrow();
+        let metadata = |entry: &AniListEntry| {
+            i32::try_from(entry.key.id.get())
+                .ok()
+                .and_then(|id| catalogue.values.get(&id))
+        };
         let custom = entries
             .iter()
-            .flat_map(|entry| entry.custom_lists.iter())
+            .flat_map(|entry| &entry.custom_lists)
             .collect::<BTreeSet<_>>();
         let mut groups = vec![SharedString::from("All lists")];
-
         groups.extend(
             STATUS
                 .iter()
@@ -309,81 +483,154 @@ impl MyListsController {
                 .iter()
                 .map(|label| SharedString::from(label.as_str())),
         );
-
         let group = usize::try_from(data.get_group())
             .unwrap_or_default()
             .min(groups.len() - 1);
-        let mut rows = Vec::new();
-        let stats = data.get_tab() == 2;
+
+        let selected = self.facets.borrow();
+        let adult = data.get_include_adult();
+        let mut facet_values: [BTreeSet<String>; 6] = Default::default();
+        for entry in entries.iter() {
+            if let Some(meta) = metadata(entry)
+                && (adult || meta.is_adult != Some(true))
+            {
+                each_facet(meta, |index, value| {
+                    facet_values[index].insert(value.to_owned());
+                });
+            }
+        }
+
+        let mut options = self.facet_options.borrow_mut();
+        for (index, values) in facet_values.into_iter().enumerate() {
+            options[index] = if index == 5 {
+                values.into_iter().rev().collect()
+            } else {
+                values.into_iter().collect()
+            };
+        }
+        let filters = (0..7)
+            .map(|filter| {
+                if let Some(index) = facet_index(filter) {
+                    let mut values = options[index].clone();
+                    if let Some(choice) = &selected[index]
+                        && !values.contains(choice)
+                    {
+                        values.push(choice.clone());
+                    }
+                    let selection = selected[index]
+                        .as_ref()
+                        .and_then(|choice| values.iter().position(|name| name == choice))
+                        .map_or(0, |index| index as i32 + 1);
+                    options[index] = values.clone();
+                    ListFilter {
+                        options: ModelRc::from(
+                            std::iter::once(FACET_LABELS[index].into())
+                                .chain(values.into_iter().map(SharedString::from))
+                                .collect::<Vec<_>>()
+                                .as_slice(),
+                        ),
+                        selection,
+                    }
+                } else {
+                    ListFilter {
+                        options: ModelRc::from(SORT_LABELS.map(SharedString::from).as_slice()),
+                        selection: data.get_sort(),
+                    }
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let matches = |entry: &AniListEntry| {
+            let media = metadata(entry);
+            matches_facets(media, &selected, adult)
+                && (search.is_empty()
+                    || title(entry).to_lowercase().contains(&search)
+                    || entry
+                        .media
+                        .as_ref()
+                        .and_then(|media| media.original_title.as_ref())
+                        .is_some_and(|title| title.to_lowercase().contains(&search)))
+        };
+        let sort = data.get_sort();
+        let candidates = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| matches(entry))
+            .collect::<Vec<_>>();
+        let mut sections = Vec::new();
+        let mut covers = CoverSlots::new();
+
+        let mut append = |label: &str, tone, mut entries: Vec<(usize, &AniListEntry)>| {
+            if entries.is_empty() {
+                return;
+            }
+            entries.sort_by_cached_key(|(_, entry)| sort_key(entry, metadata(entry), sort));
+            let rows = entries
+                .into_iter()
+                .map(|(index, entry)| {
+                    let meta = metadata(entry);
+                    let mut row = list_card(index, entry, meta, tone);
+                    row.cover = self.ctx.cards.artwork.cached(&row.cover_url);
+                    row
+                })
+                .collect::<Vec<_>>();
+            let model = Rc::new(VecModel::from(rows));
+            for (index, row) in model.iter().enumerate() {
+                if !row.cover_url.is_empty() {
+                    covers
+                        .entry(row.cover_url.to_string())
+                        .or_default()
+                        .push((model.clone(), index));
+                }
+            }
+            sections.push(ListSection {
+                name: label.into(),
+                entries: ModelRc::from(model),
+            });
+        };
 
         for (index, (status, label, tone)) in STATUS.iter().enumerate() {
-            if stats || group == 0 || group == index + 1 {
-                Self::append_group(
-                    &mut rows,
+            if group == 0 || group == index + 1 {
+                append(
                     label,
                     *tone,
-                    &search,
-                    entries.iter().enumerate().filter(|(_, entry)| {
-                        entry.status == *status && !entry.hidden_from_status_lists
-                    }),
-                    stats,
-                    data.get_sort(),
+                    candidates
+                        .iter()
+                        .copied()
+                        .filter(|(_, entry)| {
+                            entry.status == *status && !entry.hidden_from_status_lists
+                        })
+                        .collect(),
+                );
+            }
+        }
+        for (index, label) in custom.iter().enumerate() {
+            if group == 0 || group == 1 + STATUS.len() + index {
+                append(
+                    label,
+                    0xffaba0ff,
+                    candidates
+                        .iter()
+                        .copied()
+                        .filter(|(_, entry)| entry.custom_lists.contains(label))
+                        .collect(),
                 );
             }
         }
 
-        if !stats {
-            for (index, label) in custom.iter().enumerate() {
-                if group == 0 || group == 1 + STATUS.len() + index {
-                    Self::append_group(
-                        &mut rows,
-                        label,
-                        0xffaba0ff,
-                        &search,
-                        entries
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, entry)| entry.custom_lists.contains(label)),
-                        false,
-                        data.get_sort(),
-                    );
-                }
-            }
-        }
-
-        let focus_rows = rows.iter().filter(|row| !row.heading).map(|row| {
-            Row::new(
-                focus::row(row.index + 1),
-                Flow::Horizontal,
-                focus::indexed(1),
-            )
-        });
-
-        self.focus.borrow_mut().set_rows(focus_rows);
-        self.focus.borrow().sync(&ui);
+        let empty = sections.is_empty();
+        *self.covers.borrow_mut() = covers;
         data.set_groups(ModelRc::from(groups.as_slice()));
-        data.set_summary(
-            format!(
-                "{} {} · {}",
-                entries.len(),
-                if entries.len() == 1 {
-                    "title"
-                } else {
-                    "titles"
-                },
-                data.get_source()
-            )
-            .into(),
-        );
-        data.set_rows(ModelRc::from(rows.as_slice()));
-
+        data.set_filters(ModelRc::from(filters.as_slice()));
+        data.set_sections(ModelRc::from(sections.as_slice()));
+        self.sync_focus(&ui);
         if !data.get_editing() {
             data.set_notice(
-                if rows.is_empty() {
+                if empty {
                     if entries.is_empty() {
-                        "This list is empty."
+                        "There are no titles in this list yet."
                     } else {
-                        "No entries match your search."
+                        "No titles match these filters. Try resetting them."
                     }
                 } else {
                     ""
@@ -393,76 +640,45 @@ impl MyListsController {
         }
     }
 
-    fn append_group<'a>(
-        rows: &mut Vec<ListRow>,
-        label: &str,
-        tone: u32,
-        search: &str,
-        entries: impl Iterator<Item = (usize, &'a AniListEntry)>,
-        stats: bool,
-        sort: i32,
-    ) {
-        let mut entries: Vec<_> = entries
-            .filter_map(|(index, entry)| {
-                let title = title(entry);
+    fn sync_focus(&self, ui: &AppWindow) {
+        let data = ui.global::<MyListsData>();
+        let columns = usize::try_from(data.get_columns().max(1)).unwrap_or(1);
+        let sections = data.get_sections();
+        let rows = std::iter::once(Row::new(focus::row(0), Flow::Horizontal, focus::indexed(2)))
+            .chain(sections.iter().enumerate().flat_map(|(group, section)| {
+                let entries = section
+                    .entries
+                    .iter()
+                    .map(|item| item.index)
+                    .collect::<Vec<_>>();
+                entries
+                    .chunks(columns)
+                    .enumerate()
+                    .map(|(line, entries)| {
+                        Row::new(
+                            focus::row(1 + group as i32 * 100_000 + line as i32),
+                            Flow::Horizontal,
+                            focus::keyed(entries.iter().copied()),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            }));
+        self.focus.borrow_mut().set_rows(rows);
+        self.focus.borrow().sync(ui);
+    }
 
-                title
-                    .to_lowercase()
-                    .contains(search)
-                    .then_some((index, title, entry))
-            })
-            .collect();
-
-        if entries.is_empty() && !stats {
+    fn open_entry(&self, index: i32) {
+        let entries = self.entries.rows();
+        let Some(entry) = usize::try_from(index)
+            .ok()
+            .and_then(|index| entries.get(index))
+        else {
             return;
-        }
-
-        entries.sort_by(|(_, a_title, a), (_, b_title, b)| {
-            let order = match sort {
-                1 => std::cmp::Ordering::Equal,
-                2 => b.progress.cmp(&a.progress),
-                _ => b.score_raw.cmp(&a.score_raw),
-            };
-
-            order.then_with(|| a_title.cmp(b_title))
+        };
+        self.ctx.open(match entry.key.kind {
+            AniListKind::Anime => Page::Title(TitleKey::AniList(entry.key.id)),
+            AniListKind::Manga => Page::MangaTitle(entry.key.id),
         });
-        rows.push(ListRow {
-            heading: true,
-            name: label.into(),
-            detail: entries.len().to_string().into(),
-            ..ListRow::default()
-        });
-
-        if stats {
-            return;
-        }
-
-        rows.extend(entries.into_iter().map(|(index, title, entry)| {
-            let total = entry.media.as_ref().and_then(|media| match entry.key.kind {
-                AniListKind::Anime => media.episodes,
-                AniListKind::Manga => media.chapters,
-            });
-            let detail = total.map_or_else(
-                || entry.progress.to_string(),
-                |total| format!("{} / {total}", entry.progress),
-            );
-
-            ListRow {
-                heading: false,
-                index: i32::try_from(index).unwrap_or(i32::MAX),
-                name: title.into(),
-                detail: detail.into(),
-                score: if entry.score_raw == 0 {
-                    "—".into()
-                } else {
-                    entry.score_raw.to_string().into()
-                },
-                progress: total
-                    .filter(|total| *total > 0)
-                    .map_or(0.0, |total| entry.progress.min(total) as f32 / total as f32),
-                tone: Color::from_argb_encoded(tone),
-            }
-        }));
     }
 
     fn edit(&self, index: i32) {
@@ -536,14 +752,47 @@ impl Controller for MyListsController {
         &self.focus
     }
 
-    fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
+    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
         if focus.section != self.focus.borrow().content() {
             return false;
         }
 
-        self.edit(i32::try_from(focus.row.0).unwrap_or_default() - 1);
-
+        let index = focus::item_value(focus);
+        if focus.row == focus::row(0) {
+            ui.global::<MyListsData>().invoke_tab_selected(index);
+        } else {
+            self.open_entry(index);
+        }
         true
+    }
+
+    fn artwork(&self, url: &str, image: &Image) {
+        if let Some(rows) = self.covers.borrow().get(url) {
+            for (model, index) in rows {
+                if let Some(mut row) = model.row_data(*index) {
+                    row.cover = image.clone();
+                    model.set_row_data(*index, row);
+                }
+            }
+        }
+    }
+
+    fn scroll(&self) -> f32 {
+        self.ctx
+            .ui
+            .upgrade()
+            .map_or(0.0, |ui| ui.global::<MyListsData>().get_scroll())
+    }
+
+    fn restore(&self, saved: Saved) {
+        if let Some(focus) = saved.focus {
+            self.focus
+                .borrow_mut()
+                .prefer(Target::item(focus.section, focus.row, focus.item));
+        }
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<MyListsData>().set_scroll(saved.scroll);
+        }
     }
 
     fn back(&self) -> bool {
@@ -567,7 +816,211 @@ impl Controller for MyListsController {
             return Some(true);
         }
 
+        if matches!(pressed.character(), Some('e' | 'E'))
+            && self.selected.get().is_none()
+            && let Some(focus) = self.focus.borrow().focus()
+            && focus.section == self.focus.borrow().content()
+            && focus.row != focus::row(0)
+        {
+            self.edit(focus::item_value(focus));
+            return Some(true);
+        }
         None
+    }
+}
+
+fn facet_index(filter: i32) -> Option<usize> {
+    match filter {
+        0 | 1 => Some(filter as usize),
+        3..=6 => Some(filter as usize - 1),
+        _ => None,
+    }
+}
+
+fn season_label(season: AniListSeason) -> &'static str {
+    match season {
+        AniListSeason::Winter => "Winter",
+        AniListSeason::Spring => "Spring",
+        AniListSeason::Summer => "Summer",
+        AniListSeason::Fall => "Fall",
+    }
+}
+
+fn release_year(meta: &AniListCardMedia) -> Option<i32> {
+    meta.season_year
+        .or_else(|| meta.start_date.as_ref().and_then(|date| date.year))
+}
+
+fn each_facet(meta: &AniListCardMedia, mut value: impl FnMut(usize, &str)) {
+    for genre in &meta.genres {
+        value(0, genre);
+    }
+    for tag in &meta.tags {
+        if tag.is_general_spoiler != Some(true) && tag.is_media_spoiler != Some(true) {
+            value(1, &tag.name);
+        }
+    }
+    if let Some(format) = meta.format {
+        value(
+            2,
+            match format {
+                AniListFormat::Tv => "TV",
+                AniListFormat::TvShort => "TV short",
+                AniListFormat::Movie => "Movie",
+                AniListFormat::Special => "Special",
+                AniListFormat::Ova => "OVA",
+                AniListFormat::Ona => "ONA",
+                AniListFormat::Music => "Music",
+                AniListFormat::Manga => "Manga",
+                AniListFormat::Novel => "Novel",
+                AniListFormat::OneShot => "One-shot",
+            },
+        );
+    }
+    if let Some(status) = meta.status {
+        value(
+            3,
+            match status {
+                AniListReleaseStatus::Finished => "Finished",
+                AniListReleaseStatus::Releasing => "Releasing",
+                AniListReleaseStatus::NotYetReleased => "Not yet released",
+                AniListReleaseStatus::Cancelled => "Cancelled",
+                AniListReleaseStatus::Hiatus => "Hiatus",
+            },
+        );
+    }
+    if let Some(season) = meta.season {
+        value(4, season_label(season));
+    }
+    if let Some(year) = release_year(meta) {
+        value(5, &year.to_string());
+    }
+}
+
+fn matches_facets(
+    meta: Option<&AniListCardMedia>,
+    facets: &[Option<String>; 6],
+    adult: bool,
+) -> bool {
+    if !adult && meta.is_some_and(|meta| meta.is_adult == Some(true)) {
+        return false;
+    }
+    let mut matched = facets.each_ref().map(Option::is_none);
+    if let Some(meta) = meta {
+        each_facet(meta, |index, value| {
+            matched[index] |= facets[index].as_deref() == Some(value);
+        });
+    }
+    matched.into_iter().all(|matched| matched)
+}
+
+fn sort_key(
+    entry: &AniListEntry,
+    metadata: Option<&AniListCardMedia>,
+    sort: i32,
+) -> (std::cmp::Reverse<Option<i64>>, String, u32) {
+    let key = match sort {
+        1 => None,
+        2 => Some(i64::from(entry.progress)),
+        3 => entry.updated_at.map(|time| time.unix_millis()),
+        4 => entry.created_at.map(|time| time.unix_millis()),
+        5 => metadata.and_then(release_year).map(i64::from),
+        _ => Some(i64::from(entry.score_raw)),
+    };
+    (
+        std::cmp::Reverse(key),
+        title(entry).to_lowercase(),
+        entry.key.id.get(),
+    )
+}
+
+fn prefer_list_cover<'a>(
+    extra_large: Option<&'a str>,
+    large: Option<&'a str>,
+    cached: Option<&'a str>,
+    medium: Option<&'a str>,
+) -> &'a str {
+    [extra_large, large, cached, medium]
+        .into_iter()
+        .flatten()
+        .find(|url| !url.is_empty())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod cover_tests {
+    use super::prefer_list_cover;
+
+    #[test]
+    fn large_art_replaces_cached_thumbnails_without_dropping_fallbacks() {
+        assert_eq!(
+            prefer_list_cover(Some("extra"), Some("large"), Some("cached"), Some("medium")),
+            "extra"
+        );
+        assert_eq!(
+            prefer_list_cover(Some(""), Some("large"), Some("cached"), Some("medium")),
+            "large"
+        );
+        assert_eq!(
+            prefer_list_cover(None, None, Some("cached"), Some("medium")),
+            "cached"
+        );
+    }
+}
+
+fn list_card(
+    index: usize,
+    entry: &AniListEntry,
+    meta: Option<&AniListCardMedia>,
+    tone: u32,
+) -> ListRow {
+    let total = entry
+        .media
+        .as_ref()
+        .and_then(|media| match entry.key.kind {
+            AniListKind::Anime => media.episodes,
+            AniListKind::Manga => media.chapters,
+        })
+        .filter(|total| *total > 0);
+    let year = meta.and_then(release_year);
+    let caption = match (meta.and_then(|meta| meta.season), year) {
+        (Some(season), Some(year)) => format!("{} {year}", season_label(season)),
+        (None, Some(year)) => year.to_string(),
+        _ => String::new(),
+    };
+    let cached = entry
+        .media
+        .as_ref()
+        .and_then(|media| media.cover_url.as_deref());
+    let image = meta.and_then(|meta| meta.cover_image.as_ref());
+    let cover_url = prefer_list_cover(
+        image.and_then(|art| art.extra_large.as_deref()),
+        image.and_then(|art| art.large.as_deref()),
+        cached,
+        image.and_then(|art| art.medium.as_deref()),
+    );
+    let detail = total.map_or_else(
+        || entry.progress.to_string(),
+        |total| format!("{}/{total}", entry.progress),
+    );
+
+    ListRow {
+        index: i32::try_from(index).unwrap_or(i32::MAX),
+        name: title(entry).into(),
+        caption: caption.into(),
+        cover: Image::default(),
+        cover_url: cover_url.into(),
+        show_progress: entry.progress > 0,
+        detail: detail.into(),
+        score: if entry.score_raw == 0 {
+            SharedString::new()
+        } else {
+            format!("{:.1}", f32::from(entry.score_raw) / 10.0).into()
+        },
+        progress: total.map_or(0.0, |total| {
+            (entry.progress.min(total) as f32) / total as f32
+        }),
+        tone: Color::from_argb_encoded(tone),
     }
 }
 

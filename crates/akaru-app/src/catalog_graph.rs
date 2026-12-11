@@ -1318,7 +1318,9 @@ fn merge_metadata(
         }
 
         episode.duration = entry.duration.or(episode.duration);
-        if entry.image.is_some() {
+        if episode.thumbnail.is_none()
+            && entry.image_origin != Some(akaru_metadata::ArtworkOrigin::Banner)
+        {
             episode.thumbnail.clone_from(&entry.image);
         }
     }

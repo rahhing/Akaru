@@ -1,8 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Akaru
+GenericName=Media Client
+Comment=A client for Plex, Jellyfin, Emby and Seanime libraries
 Exec=akaru-slint %u
 Icon=akaru
 StartupWMClass=akaru
+StartupNotify=true
+Terminal=false
 MimeType=x-scheme-handler/akaru;
-Categories=AudioVideo;Player;
+Categories=AudioVideo;Video;Player;
+Keywords=plex;jellyfin;emby;anime;media;streaming;video;manga;

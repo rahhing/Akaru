@@ -17,7 +17,7 @@ use crate::{
     artwork::Kind,
     focus::{self, Chrome},
     keys::Pressed,
-    navigation::{History, Page, SYNTHETIC_SERVER},
+    navigation::{History, Page, PlayRequest, SYNTHETIC_SERVER},
     pages::{
         Command, Context, Controller, Saved,
         accounts::AccountsController,
@@ -39,6 +39,7 @@ use crate::{
         my_lists::MyListsController,
         onboarding::OnboardingController,
         player::{PlayerController, PlayerHost, Surface},
+        plex_discover::PlexDiscoverUi,
         profiles::ProfilePickerController,
         schedule::ScheduleController,
         search::SearchController,
@@ -46,6 +47,7 @@ use crate::{
         settings::{SettingsController, SettingsHub},
         sign_in::SignInController,
         spotlight::Spotlight,
+        stats::StatsController,
         title::{TitleController, capitalized},
     },
     playback::{self, PlayError, Prepared},
@@ -80,6 +82,7 @@ pub struct Router {
     settings: Rc<SettingsHub>,
     spotlight: Rc<Spotlight>,
     seerr: Rc<SeerrUi>,
+    plex_discover: Rc<PlexDiscoverUi>,
     metadata: Rc<MetadataUi>,
     _autodl_badge: slint::Timer,
     link: Rc<LinkUi>,
@@ -122,7 +125,7 @@ impl Router {
 
         let router = Rc::new_cyclic(|me| Self {
             ctx: ctx.clone(),
-            discover,
+            discover: discover.clone(),
             history: RefCell::new(History::new(Page::Home)),
             active: RefCell::new(None),
             host: RefCell::new(None),
@@ -138,6 +141,7 @@ impl Router {
             settings: SettingsHub::new(&ctx, ui),
             spotlight: Spotlight::new(&ctx, ui),
             seerr,
+            plex_discover: PlexDiscoverUi::new(&ctx, ui, Rc::downgrade(&discover)),
             metadata: MetadataUi::new(&ctx, ui),
             _autodl_badge: bind_auto_downloads(&ctx, ui),
             link: LinkUi::new(&ctx, ui, me.clone()),
@@ -273,10 +277,31 @@ impl Router {
         let weak = Rc::downgrade(self);
 
         ui.on_tab_selected(move |index| {
-            if index == 2
-                && let Some(router) = weak.upgrade()
+            if let Some(router) = weak.upgrade()
+                && let Some(ui) = router.ctx.ui.upgrade()
             {
-                router.open(Page::Manga);
+                match index {
+                    1 | 2 => {
+                        // These labels navigate out to their own pages. Back
+                        // should take the user to the Anime feed again.
+                        ui.set_tab(0);
+                        router.open(if index == 1 {
+                            Page::Schedule
+                        } else {
+                            Page::Manga
+                        });
+                    }
+                    0 => {
+                        ui.set_tab(0);
+                        router.discover.refresh_discover();
+                    }
+                    other if other >= 0 => {
+                        ui.set_tab(other);
+                        router.discover.refresh_discover();
+                        router.plex_discover.selected(other);
+                    }
+                    _ => {}
+                }
             }
         });
 
@@ -450,9 +475,17 @@ impl Router {
         }
     }
 
-    fn navigate(&self, history: History<Saved>, saved: Option<Saved>) {
+    fn navigate(&self, mut history: History<Saved>, mut saved: Option<Saved>) {
         self.cancel_navigation();
 
+        if matches!(
+            history.current(),
+            Page::LiveTv(_) | Page::Player(PlayRequest::Live(_))
+        ) && !self.ctx.app.live_tv_enabled()
+        {
+            history.replace(Page::Settings(akaru_app::SettingsTab::LiveTv));
+            saved = None;
+        }
         let page = history.current().clone();
         let requires_load = match &page {
             Page::Home | Page::Libraries => !self.ctx.offline.get(),
@@ -660,6 +693,7 @@ impl Router {
             (Page::MyLists(tab), _) => {
                 MyListsController::open(&self.ctx, ui, *tab).map_err(|error| error.to_string())?
             }
+            (Page::Stats, _) => StatsController::open(&self.ctx, ui),
             (Page::Schedule, _) => ScheduleController::open(&self.ctx, ui),
             (Page::LiveTv(tab), _) => LiveTvController::open(&self.ctx, ui, *tab),
             (Page::Downloads(tab), _) => DownloadsController::open(&self.ctx, ui, *tab),
@@ -738,6 +772,7 @@ impl Router {
         self.settings.sync(&ui);
         self.spotlight.close();
         self.seerr.sync();
+        self.plex_discover.sync();
         self.link.sync();
         self.metadata.sync();
         ui.global::<crate::TitleMenu>().set_open(false);
@@ -793,7 +828,10 @@ impl Router {
 
                 controller.focus().borrow().sync(&ui);
             }
-            None => self.discover.resume(),
+            None => {
+                self.discover.resume();
+                self.plex_discover.selected(ui.get_tab());
+            }
         }
 
         *self.active.borrow_mut() = controller;

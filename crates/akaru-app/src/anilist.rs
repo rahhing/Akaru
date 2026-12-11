@@ -5,10 +5,12 @@ pub use akaru_anilist::{
     AuthError as AniListAuthError, AuthState as AniListAuthState, EntryPatch as AniListEntryPatch,
     ImplicitGrant as AniListGrant, LOOPBACK_PATH as ANILIST_LOOPBACK_PATH,
     LOOPBACK_PORT as ANILIST_LOOPBACK_PORT, LOOPBACK_URL as ANILIST_LOOPBACK_URL,
-    ListDate as AniListDate, ListEntry as AniListEntry, ListKey as AniListKey,
-    ListMedia as AniListMedia, ListScope as AniListScope, ListStatus as AniListStatus,
-    MediaKind as AniListKind, OperationId as AniListOperationId,
-    PlaybackOutcome as AniListPlaybackOutcome, RewatchMode, WatchThreshold,
+    ListCardMedia as AniListCardMedia, ListDate as AniListDate, ListEntry as AniListEntry,
+    ListKey as AniListKey, ListMedia as AniListMedia, ListScope as AniListScope,
+    ListStatus as AniListStatus, MediaFormat as AniListFormat, MediaKind as AniListKind,
+    MediaSeason as AniListSeason, MediaStatus as AniListReleaseStatus,
+    OperationId as AniListOperationId, PlaybackOutcome as AniListPlaybackOutcome, RewatchMode,
+    WatchThreshold,
 };
 use tokio::time::{Instant, sleep_until};
 
@@ -87,6 +89,14 @@ impl TrackingProfile {
         self.anilist_wake.notify_one();
 
         Ok(view)
+    }
+
+    pub async fn anilist_card_media(
+        &self,
+        ids: &[crate::AniListId],
+        kind: AniListKind,
+    ) -> Result<Vec<AniListCardMedia>, TrackingError> {
+        Ok(self.anilist()?.list_card_media(ids, kind).await?)
     }
 
     pub fn anilist_edit(

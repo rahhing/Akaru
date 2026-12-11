@@ -17,9 +17,18 @@ use url::Url;
 
 pub use self::guide::{Guide, GuideCell, GuideViewport, GuideWindow, NowNext};
 use crate::{
-    App, LiveChannel, LiveLink, MediaError, ProfileError, ProfilePreferenceError, RequestHeader,
-    ServerId, ServerItemId, media::MediaProfile, server_catalog::capability,
+    App, LiveChannel, LiveLink, MediaError, ProfileError, ProfileId, ProfilePreferenceError,
+    RequestHeader, ServerId, ServerItemId, media::MediaProfile, server_catalog::capability,
 };
+
+const LIVE_TV_SETTINGS: TableSpec<&str, LiveTvSettings> = TableSpec::new("live_tv_settings");
+
+#[derive(Default, Deserialize, Serialize)]
+struct LiveTvSettings {
+    enabled: bool,
+}
+
+impl Record for LiveTvSettings {}
 
 const FAVOURITES: TableSpec<&str, ChannelFavourites> = TableSpec::new("live_tv_favourites");
 
@@ -121,6 +130,20 @@ pub fn live_timestamp() -> i64 {
 }
 
 impl App {
+    pub fn live_tv_enabled(&self) -> bool {
+        self.read_profile_preference(&LIVE_TV_SETTINGS)
+            .is_ok_and(|settings| settings.enabled)
+    }
+
+    pub async fn set_live_tv_enabled(
+        &self,
+        profile: ProfileId,
+        enabled: bool,
+    ) -> Result<(), ProfilePreferenceError> {
+        self.write_profile_preference(profile, LIVE_TV_SETTINGS, LiveTvSettings { enabled })
+            .await
+    }
+
     pub async fn live_channels(&self) -> Result<Vec<ChannelEntry>, LiveTvError> {
         let (channels, failures) = self.live_channel_snapshot().await?;
 

@@ -1,0 +1,110 @@
+import { Slide } from "data.slint";
+import { SectionHeader } from "components/basics.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { Modal } from "components/overlay.slint";
+import { FocusState, Ids } from "state.slint";
+
+export struct PlexDiscoverCard { id: int, name: string, detail: string, summary: string, poster: image }
+export struct PlexDiscoverRail { name: string, entries: [PlexDiscoverCard] }
+
+export global PlexDiscoverData {
+    in-out property <int> tab-index: -1;
+    in-out property <[PlexDiscoverRail]> rails;
+    in-out property <string> status;
+    in-out property <bool> loading;
+    in-out property <[Slide]> featured;
+    in-out property <int> featured-index;
+    in-out property <PlexDiscoverCard> selected;
+    in-out property <bool> details-open;
+    callback select(int);
+    callback request-art(int, int);
+    callback open-in-plex();
+    callback refresh();
+}
+
+export component PlexDiscoverPane inherits VerticalLayout {
+    callback reveal(length, length);
+    in property <bool> shown;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    spacing: 18px;
+    alignment: start;
+    HorizontalLayout {
+        spacing: 12px;
+        SectionHeader { text: "Plex Discover"; horizontal-stretch: 1; }
+        Button { text: PlexDiscoverData.loading ? "Loading…" : "Refresh"; enabled: !PlexDiscoverData.loading; clicked => { PlexDiscoverData.refresh(); } }
+    }
+    if PlexDiscoverData.status != "": Text { text: PlexDiscoverData.status; color: Theme.muted-highlight; wrap: word-wrap; }
+    for rail[row] in PlexDiscoverData.rails: rail-layout := VerticalLayout {
+        property <length> card-width: clamp(root.width / 7.6, 125px, 220px);
+        property <length> pitch: self.card-width + 16px;
+        property <int> focused-index: FocusState.index-in(Ids.content, 80 + row);
+        changed focused-index => {
+            if self.focused-index >= 0 {
+                root.reveal(self.y, self.height);
+                let x = self.focused-index * self.pitch;
+                if x < -strip.content-x { strip.content-x = -x; }
+                else if x + self.pitch > -strip.content-x + strip.width {
+                    strip.content-x = max(strip.width - strip.content-width, strip.width - x - self.pitch);
+                }
+            }
+        }
+        spacing: 8px;
+        alignment: start;
+        SectionHeader { text: rail.name; height: 34px; }
+        strip := Flickable {
+            height: rail-layout.card-width * 1.48 + 76px;
+            content-height: self.height;
+            content-width: max(self.width, rail.entries.length * rail-layout.pitch);
+            for item[index] in rail.entries: Rectangle {
+                property <length> top: self.absolute-position.y - root.viewport-top;
+                property <length> left: self.x + strip.content-x;
+                property <bool> nearby: root.shown
+                    && self.top < root.viewport-height + self.height * 0.6
+                    && self.top > -self.height * 1.65
+                    && self.left < strip.width + self.width
+                    && self.left + self.width > -self.width;
+                init => { if self.nearby { PlexDiscoverData.request-art(row, index); } }
+                changed nearby => { if self.nearby { PlexDiscoverData.request-art(row, index); } }
+                x: index * rail-layout.pitch; width: rail-layout.card-width; height: strip.height;
+                VerticalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        height: rail-layout.card-width * 1.48; border-radius: Tokens.radius; clip: true;
+                        background: Theme.paper-lighter;
+                        border-width: touch.has-hover || index == rail-layout.focused-index ? 2px : 0px;
+                        border-color: Theme.brand-text;
+                        Image { source: item.poster; width: parent.width; height: parent.height; image-fit: cover; }
+                        Rectangle { y: parent.height * 0.62; height: parent.height - self.y; background: @linear-gradient(0deg, #000000a0 0%, transparent 100%); }
+                        if item.poster.width == 0: Text {
+                            text: item.name;
+                            width: parent.width - 22px;
+                            x: 11px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            color: Theme.muted-highlight;
+                            font-size: Tokens.text-sm;
+                        }
+                    }
+                    Text { text: item.name; color: Theme.ink; font-size: Tokens.text-sm; wrap: word-wrap; overflow: elide; max-height: 34px; }
+                    Text { text: item.detail; color: Theme.muted-highlight; font-size: Tokens.text-xs; overflow: elide; }
+                }
+                touch := TouchArea { mouse-cursor: pointer; clicked => { PlexDiscoverData.select(item.id); } }
+            }
+        }
+    }
+}
+
+export component PlexDiscoverDetails inherits Modal {
+    title: PlexDiscoverData.selected.name;
+    close => { PlexDiscoverData.details-open = false; }
+    VerticalLayout {
+        spacing: 12px;
+        Text { text: PlexDiscoverData.selected.detail; color: Theme.muted-highlight; }
+        if PlexDiscoverData.selected.summary != "": Text { text: PlexDiscoverData.selected.summary; color: Theme.foreground; wrap: word-wrap; }
+        Button { text: "Open in Plex"; intent: ButtonIntent.white; clicked => { PlexDiscoverData.open-in-plex(); } }
+    }
+}

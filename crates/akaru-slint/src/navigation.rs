@@ -72,6 +72,7 @@ pub enum Page {
     SignIn,
     Accounts,
     MyLists(akaru_app::MyListsTab),
+    Stats,
     Downloads(akaru_app::DownloadsTab),
     AutoDownloader(akaru_app::AutoDownloaderTab),
     AutoDownloadRule(TitleKey, String, Option<String>),
@@ -140,8 +141,9 @@ pub const RAIL_SETTINGS: i32 = 22;
 pub const RAIL_MATCH_INBOX: i32 = 23;
 pub const RAIL_AUTO_DOWNLOADER: i32 = 31;
 pub const RAIL_LINK: i32 = 34;
+pub const RAIL_STATS: i32 = 35;
 
-const MENU_RAIL_KEYS: [i32; 8] = [
+const MENU_RAIL_KEYS: [i32; 9] = [
     RAIL_HOME,
     RAIL_LIBRARIES,
     RAIL_LIVE_TV,
@@ -149,6 +151,7 @@ const MENU_RAIL_KEYS: [i32; 8] = [
     RAIL_SCHEDULE,
     RAIL_MANGA,
     RAIL_LISTS,
+    RAIL_STATS,
     RAIL_DISCOVER,
 ];
 
@@ -171,6 +174,9 @@ impl Page {
             Route::Settings { tab } if crate::pages::settings::panel(tab).is_some() => {
                 Ok(Self::Settings(tab))
             }
+            Route::MyLists {
+                tab: akaru_app::MyListsTab::Stats,
+            } => Ok(Self::Stats),
             Route::MyLists { tab } => Ok(Self::MyLists(tab)),
             Route::Schedule => Ok(Self::Schedule),
             Route::Album { server, item } => Ok(Self::MusicDetail {
@@ -196,6 +202,9 @@ impl Page {
     }
 
     pub fn from_rail(key: i32) -> Result<Self, Unroutable> {
+        if key == RAIL_STATS {
+            return Ok(Self::Stats);
+        }
         if key == RAIL_MUSIC {
             return Ok(Self::Music);
         }
@@ -287,6 +296,7 @@ impl Page {
             Self::SignIn => PageKind::SignIn,
             Self::Accounts => PageKind::Accounts,
             Self::MyLists(_) => PageKind::MyLists,
+            Self::Stats => PageKind::Stats,
             Self::Downloads(_) => PageKind::Downloads,
             Self::AutoDownloader(_) | Self::AutoDownloadRule(..) => PageKind::AutoDownloader,
             Self::Profiles => PageKind::Profiles,
@@ -314,6 +324,7 @@ impl Page {
             Self::Discover => RAIL_DISCOVER,
             Self::SignIn | Self::Accounts | Self::Settings(_) => RAIL_SETTINGS,
             Self::MyLists(_) => RAIL_LISTS,
+            Self::Stats => RAIL_STATS,
             Self::Downloads(_) => RAIL_DOWNLOADS,
             Self::AutoDownloader(_) | Self::AutoDownloadRule(..) => RAIL_AUTO_DOWNLOADER,
             Self::MatchInbox(_) => RAIL_MATCH_INBOX,
@@ -504,8 +515,11 @@ mod tests {
         assert_eq!(Page::from_menu(0), Ok(Page::Home));
         assert_eq!(Page::from_menu(1), Ok(Page::Libraries));
         assert_eq!(Page::from_menu(5), Ok(Page::Manga));
-        assert_eq!(Page::from_menu(7), Ok(Page::Discover));
-        assert_eq!(Page::Discover.menu_index(), 7);
+        assert_eq!(Page::from_menu(7), Ok(Page::Stats));
+        assert_eq!(Page::from_menu(8), Ok(Page::Discover));
+        assert_eq!(Page::from_rail(RAIL_STATS), Ok(Page::Stats));
+        assert_eq!(Page::Stats.menu_index(), 7);
+        assert_eq!(Page::Discover.menu_index(), 8);
         assert_eq!(title("1").menu_index(), -1);
     }
 

@@ -103,9 +103,9 @@ pub enum RequestError {
     GraphQl { issues: Vec<GraphIssue> },
     #[error("AniList requires sign-in")]
     Unauthorized,
-    #[error("AniList is rate limited until {until:?}")]
+    #[error("AniList is receiving too many requests. Try again shortly.")]
     RateLimited { until: Instant },
-    #[error("AniList is unavailable until a probe at {probe_at:?}")]
+    #[error("AniList is temporarily unavailable. Try again shortly.")]
     Unavailable { probe_at: Instant },
     #[error("AniList did not return data for {operation}")]
     MissingData { operation: &'static str },

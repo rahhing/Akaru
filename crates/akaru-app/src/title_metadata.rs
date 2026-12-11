@@ -3,6 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 use akaru_anilist::{BrowseFilter, MediaKind as AniListKind, Page};
 use akaru_metadata::{LookupEndpoints, LookupMatch, LookupProvider, TitleLookup};
 use akaru_net::{ClientProfile, ScopedClient};
+pub use akaru_servers::MetadataImageKind;
 use akaru_servers::{EditableMetadata, MatchQuery, MediaKind, ServerMatch, ServerSession};
 use akaru_store::{Record, TableSpec};
 use parking_lot::Mutex;
@@ -137,6 +138,15 @@ pub struct MatchCandidate {
     pub score: Option<u32>,
     pub current: bool,
     server: Option<ServerMatch>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MetadataArtworkOption {
+    pub value: String,
+    pub thumbnail: String,
+    pub label: String,
+    pub detail: String,
+    pub selected: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -398,6 +408,94 @@ impl App {
                     .collect())
             }
         }
+    }
+
+    pub async fn search_metadata_artwork(
+        &self,
+        key: &TitleKey,
+        provider: MatchProvider,
+        query: String,
+        year: Option<u16>,
+        kind: MetadataImageKind,
+    ) -> Result<Vec<MetadataArtworkOption>, MetadataEditError> {
+        if provider == MatchProvider::Server {
+            let target = self
+                .edit_target(key)
+                .ok_or(MetadataEditError::Unsupported("Plex"))?;
+            let edit = target
+                .session
+                .source
+                .metadata_edit()
+                .ok_or(MetadataEditError::Unsupported("Plex"))?;
+            let images = edit
+                .artwork_options(&target.item, kind)
+                .await
+                .map_err(MediaError::from)?;
+            return Ok(images
+                .into_iter()
+                .enumerate()
+                .map(|(index, image)| MetadataArtworkOption {
+                    value: image.key,
+                    thumbnail: image.thumbnail,
+                    label: format!(
+                        "{} {}",
+                        if kind == MetadataImageKind::Poster {
+                            "Poster"
+                        } else {
+                            "Backdrop"
+                        },
+                        index + 1
+                    ),
+                    detail: "Plex".into(),
+                    selected: image.selected,
+                })
+                .collect());
+        }
+        let matches = self.search_metadata(key, provider, query, year).await?;
+        let mut results = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for (index, candidate) in matches.into_iter().enumerate() {
+            let mut urls = match kind {
+                MetadataImageKind::Poster => candidate.poster.into_iter().collect::<Vec<_>>(),
+                MetadataImageKind::Backdrop => candidate.backdrop.into_iter().collect(),
+            };
+            if provider == MatchProvider::Lookup(LookupProvider::TvMaze)
+                && index < 3
+                && let Ok(id) = candidate.id.parse()
+                && let Ok(images) = self
+                    .lookups
+                    .get()?
+                    .tvmaze_artwork(id, kind == MetadataImageKind::Backdrop)
+                    .await
+            {
+                urls.extend(images);
+            }
+            for url in urls {
+                if url::Url::parse(&url).is_ok_and(|parsed| {
+                    matches!(parsed.scheme(), "http" | "https")
+                        && parsed.host_str().is_some()
+                        && parsed.username().is_empty()
+                        && parsed.password().is_none()
+                }) && seen.insert(url.clone())
+                {
+                    results.push(MetadataArtworkOption {
+                        thumbnail: url.clone(),
+                        value: url,
+                        label: candidate.title.clone(),
+                        detail: format!(
+                            "{}{}",
+                            provider.name(),
+                            candidate
+                                .year
+                                .map_or_else(String::new, |year| format!(" · {year}"))
+                        ),
+                        selected: false,
+                    });
+                }
+            }
+        }
+        results.truncate(36);
+        Ok(results)
     }
 
     pub async fn apply_metadata_match(
@@ -808,6 +906,9 @@ mod tests {
                 MetadataOverride {
                     title: Some("Bebop".to_owned()),
                     genres: Some(vec!["Noir".to_owned()]),
+                    poster: Some("https://images.example/tvmaze-poster.jpg".to_owned()),
+                    backdrop: Some("https://images.example/tvmaze-background.jpg".to_owned()),
+                    source: Some("TVmaze 1121".to_owned()),
                     ..MetadataOverride::default()
                 },
             )],

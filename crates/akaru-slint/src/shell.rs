@@ -124,10 +124,6 @@ impl Shell {
 
         ui.on_scrolled(move |row, offset| handle.scrolled(row, offset));
 
-        let handle = shell.clone();
-
-        ui.on_tab_selected(move |_| handle.refresh_content());
-
         shell
     }
 
@@ -141,6 +137,7 @@ impl Shell {
 
     pub fn resume(&self) {
         if let Some(ui) = self.ui.upgrade() {
+            self.build_static_sections(&ui);
             self.sync_focus(&ui);
         }
     }
@@ -320,6 +317,14 @@ impl Shell {
         let key = i32::try_from(focus.item.0).unwrap_or_default();
 
         if focus.section == graph.content
+            && focus.row.0 >= 80
+            && ui.get_tab() == ui.global::<crate::PlexDiscoverData>().get_tab_index()
+        {
+            ui.global::<crate::PlexDiscoverData>().invoke_select(key);
+            return true;
+        }
+
+        if focus.section == graph.content
             && let Some(rail) = graph.seerr_rail(focus.row)
         {
             ui.global::<SeerrData>().invoke_open_card(rail, key);
@@ -329,7 +334,7 @@ impl Shell {
         match (focus.section, focus.row) {
             (section, row) if section == graph.content && row == graph.tabs_row => {
                 ui.set_tab(key);
-                self.refresh_content();
+                ui.invoke_tab_selected(key);
             }
             (section, row) if section == graph.content && row == graph.chips_row => {
                 ui.set_genre(key);
@@ -387,8 +392,12 @@ impl Shell {
             .filter(|item| !item.hidden)
             .map(|item| Item::new(item_key(item.key)))
             .collect();
-        let menu_keys =
-            (0..ui.get_menu().row_count()).map(|index| Item::new(ItemKey(index as u64)));
+        let menu = ui.get_menu();
+        let menu_keys = menu
+            .iter()
+            .enumerate()
+            .filter(|(_, label)| !label.is_empty())
+            .map(|(index, _)| Item::new(ItemKey(index as u64)));
         let mut navigator = self.navigator.borrow_mut();
 
         navigator.set_section(
@@ -418,6 +427,34 @@ impl Shell {
         let offset = |row: RowId| offsets.get(&row).copied().unwrap_or_default();
         let tabs = (0..ui.get_tabs().row_count()).map(|index| Item::new(ItemKey(index as u64)));
         let seerr = ui.global::<SeerrData>();
+        let plex = ui.global::<crate::PlexDiscoverData>();
+
+        if plex.get_tab_index() >= 0 && ui.get_tab() == plex.get_tab_index() {
+            drop(offsets);
+            let models = plex.get_rails();
+            let rails = models.iter().enumerate().map(|(index, rail)| {
+                let items = rail.entries.iter().enumerate().map(|(col, item)| {
+                    Item::at(
+                        item_key(item.id),
+                        Rect::new(col as f32 * 150.0, 0.0, 138.0, 249.0),
+                    )
+                });
+                Row::new(RowId(80 + index as u64), Flow::Horizontal, items)
+            });
+            let section = Section::new(graph.content)
+                .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
+                .with_rows(rails);
+            self.install_content(
+                &ui,
+                section,
+                if models.row_count() == 0 {
+                    graph.tabs_row
+                } else {
+                    RowId(80)
+                },
+            );
+            return;
+        }
 
         if seerr.get_discover_tab() >= 0 && ui.get_tab() == seerr.get_discover_tab() {
             drop(offsets);

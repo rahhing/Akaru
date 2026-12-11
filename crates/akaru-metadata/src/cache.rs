@@ -233,6 +233,13 @@ impl MetadataPipeline {
             .map(|row| cached(row, true)))
     }
 
+    /// Metadata used by an open page is cached even when the title does not
+    /// have a retained offline snapshot. Showing it must not require tracking.
+    pub fn latest(&self, id: AniListId) -> Result<Option<CachedMetadata>, MetadataError> {
+        let (record, tracked) = self.previous(id)?;
+        Ok(record.map(|record| cached(record, tracked)))
+    }
+
     pub async fn load(
         &self,
         query: &AnimeQuery,

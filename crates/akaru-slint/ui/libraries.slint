@@ -2,7 +2,8 @@ import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
 import { HomeRail, LibraryTile, Poster } from "data.slint";
 import { PageMetrics } from "home.slint";
-import { FocusState, HoverCard, Ids, Tip } from "state.slint";
+import { StatsSection, StatsSource } from "stats.slint";
+import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "state.slint";
 import { FocusRing, SectionHeader } from "components/basics.slint";
 import { HomeBanner } from "components/banner.slint";
 import { EpisodeRailSection } from "components/episode.slint";
@@ -92,6 +93,10 @@ component Tile inherits Rectangle {
         clicked => {
             root.open(root.tile.key);
         }
+        changed has-hover => {
+            if self.has-hover { PageBackdrop.hover(root.tile.artwork-url); }
+            else { PageBackdrop.leave(); }
+        }
     }
 }
 
@@ -103,6 +108,8 @@ export component LibrariesPage inherits Rectangle {
     in property <string> heading;
     in property <image> banner;
     in property <[LibraryTile]> tiles;
+    in property <StatsSource> inventory-dashboard;
+    in property <string> storage-status;
     in-out property <length> scroll;
     callback menu-navigate(int);
     callback drag();
@@ -110,12 +117,15 @@ export component LibrariesPage inherits Rectangle {
     callback toggle-maximize();
     callback close();
     callback open-library(int);
+    callback focus-backdrop(string);
 
     property <length> column-x: Tokens.page-padding-wide;
     property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
     property <int> columns: root.width >= 1536px ? 4 : root.width >= 1024px ? 3 : 2;
     property <length> tile-width: (root.column-width - (root.columns - 1) * 16px) / root.columns;
     property <int> focused-index: FocusState.index-in(Ids.libraries, Ids.libraries-tiles-row);
+    property <string> focused-art: root.focused-index >= 0 && root.focused-index < root.tiles.length ? root.tiles[root.focused-index].artwork-url : "";
+    changed focused-art => { root.focus-backdrop(self.focused-art); }
 
     overview-banner := HomeBanner {
         x: 0;
@@ -128,6 +138,7 @@ export component LibrariesPage inherits Rectangle {
 
     page := Flickable {
         content-y <=> root.scroll;
+        changed content-y => { PageBackdrop.leave(); Tip.open = false; }
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide;
 
         TopBar {
@@ -192,6 +203,15 @@ export component LibrariesPage inherits Rectangle {
                         root.open-library(key);
                     }
                 }
+            }
+
+            if root.storage-status != "": Text {
+                text: root.storage-status; color: Theme.muted-highlight; wrap: word-wrap;
+            }
+            if root.inventory-dashboard.name != "": StatsSection {
+                width: root.column-width;
+                source: root.inventory-dashboard;
+                compact: true;
             }
         }
     }
@@ -277,6 +297,7 @@ export component LibraryPage inherits Rectangle {
         width: root.width;
         base: Tokens.banner-custom;
         limit: root.height * 0.7;
+        pointer-preview: HoverCard.open && HoverCard.poster.banner-url != "";
         source: root.banner;
         scroll: -page.content-y;
     }
@@ -287,6 +308,7 @@ export component LibraryPage inherits Rectangle {
 
         changed content-y => {
             HoverCard.open = false;
+            PageBackdrop.leave();
             Tip.open = false;
         }
 

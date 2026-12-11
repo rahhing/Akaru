@@ -16,8 +16,8 @@ use akaru_app::{
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, artwork::Kind,
-    pages::Context, shell::Shell,
+    AppWindow, PlexDiscoverData, SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason,
+    artwork::Kind, pages::Context, shell::Shell,
 };
 
 const FEEDS: [(Feed, &str); 5] = [
@@ -197,6 +197,7 @@ impl SeerrUi {
         };
         let data = ui.global::<SeerrData>();
         let state = self.state.borrow();
+        let was_plex = ui.get_tab() == ui.global::<PlexDiscoverData>().get_tab_index();
         let mut tabs = DISCOVER_TABS.map(SharedString::from).to_vec();
 
         data.set_connected(state.account.is_some());
@@ -221,7 +222,13 @@ impl SeerrUi {
             }
         }
 
+        let plex_index = tabs.len() as i32;
+        ui.global::<PlexDiscoverData>().set_tab_index(plex_index);
+        tabs.push("Plex Discover".into());
         ui.set_tabs(ModelRc::new(VecModel::from(tabs)));
+        if was_plex {
+            ui.set_tab(plex_index);
+        }
         drop(state);
         self.refresh_discover_focus();
     }

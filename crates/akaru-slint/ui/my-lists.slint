@@ -1,17 +1,33 @@
-import { ComboBox, ScrollView } from "std-widgets.slint";
+import { CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
+import { FocusRing, Icon } from "components/basics.slint";
+import { Segmented } from "components/tabs.slint";
+import { FocusState } from "state.slint";
 
 export struct ListRow {
     index: int,
-    heading: bool,
     name: string,
+    caption: string,
+    cover: image,
+    cover-url: string,
+    show-progress: bool,
     detail: string,
     score: string,
     progress: float,
     tone: color,
+}
+
+export struct ListSection {
+    name: string,
+    entries: [ListRow],
+}
+
+export struct ListFilter {
+    options: [string],
+    selection: int,
 }
 
 export struct ListEdit {
@@ -25,7 +41,12 @@ export struct ListEdit {
 }
 
 export global MyListsData {
-    in-out property <[ListRow]> rows;
+    in-out property <[ListSection]> sections;
+    in-out property <[ListFilter]> filters;
+    in-out property <bool> include-adult;
+    in-out property <string> catalogue-state;
+    in-out property <int> columns: 4;
+    in-out property <length> scroll;
     in-out property <[string]> groups;
     in-out property <int> tab;
     in-out property <int> group;
@@ -36,8 +57,15 @@ export global MyListsData {
     in-out property <string> notice;
     in-out property <bool> account-linked;
     in-out property <bool> editing;
+    in-out property <bool> editor-anchored;
+    in-out property <length> editor-x;
+    in-out property <length> editor-y;
     in-out property <ListEdit> edit;
     callback tab-selected(int);
+    callback filter-selected(int, int);
+    callback adult-toggled(bool);
+    callback grid-resized(int);
+    callback request-cover(string);
     callback group-selected(int);
     callback sort-selected(int);
     callback search-edited(string);
@@ -134,49 +162,285 @@ component ListEditor inherits Rectangle {
     }
 }
 
+component ListPoster inherits Rectangle {
+    in property <ListRow> entry;
+    in property <bool> nearby;
+    in property <bool> focused;
+    out property <length> poster-height: self.width / 0.75;
+    callback reveal(length, length);
+
+    height: self.poster-height + 76px;
+    accessible-role: list-item;
+    accessible-label: entry.name;
+
+    function request-cover() {
+        if self.nearby && self.entry.cover-url != "" && self.entry.cover.width == 0 {
+            MyListsData.request-cover(self.entry.cover-url);
+        }
+    }
+
+    init => { self.request-cover(); }
+    changed nearby => { self.request-cover(); }
+    changed entry => { self.request-cover(); }
+    changed focused => {
+        if self.focused {
+            self.reveal(self.absolute-position.y, self.height);
+        }
+    }
+
+    art := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: root.poster-height;
+        clip: true;
+        border-radius: 8px;
+        background: Theme.subtle;
+
+        if root.entry.cover.width == 0: Rectangle {
+            background: @linear-gradient(145deg, Theme.gray-900 0%, Theme.paper 100%);
+
+            Icon {
+                source: MyListsData.tab == 1 ? @image-url("assets/icons/book-open.svg") : @image-url("assets/icons/film.svg");
+                size: min(42px, parent.width / 4);
+                tint: Theme.muted;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+
+        if root.entry.cover.width > 0: Image {
+            property <float> zoom: hit.has-hover ? 1.035 : 1;
+            source: root.entry.cover;
+            width: parent.width * self.zoom;
+            height: parent.height * self.zoom;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            image-fit: cover;
+            animate zoom { duration: Tokens.zoom; easing: ease-out; }
+        }
+
+        Rectangle {
+            y: parent.height * 0.58;
+            height: parent.height - self.y;
+            background: @linear-gradient(0deg, #000000d8 0%, #00000000 100%);
+        }
+
+        if root.entry.progress > 0: Rectangle {
+            width: parent.width * root.entry.progress;
+            height: 4px;
+            x: 0px;
+            y: 0px;
+            background: root.entry.tone;
+        }
+
+        if root.entry.show-progress: Text {
+            x: 8px;
+            y: parent.height - self.height - 7px;
+            text: root.entry.detail;
+            color: #ffffff;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        if root.entry.score != "": Rectangle {
+            width: badge.preferred-width + 16px;
+            height: 28px;
+            x: parent.width - self.width;
+            y: parent.height - self.height;
+            border-top-left-radius: 7px;
+            background: #4841a7;
+
+            badge := HorizontalLayout {
+                alignment: center;
+                spacing: 4px;
+                Icon { source: @image-url("assets/icons/star-solid.svg"); size: 12px; tint: #ffffff; }
+                Text {
+                    text: root.entry.score;
+                    color: #ffffff;
+                    vertical-alignment: center;
+                    font-size: Tokens.text-sm;
+                    font-weight: Tokens.weight-semibold;
+                }
+            }
+        }
+    }
+
+    FocusRing {
+        x: -self.spread;
+        y: -self.spread;
+        width: art.width + 2 * self.spread;
+        height: art.height + 2 * self.spread;
+        shown: root.focused;
+    }
+
+    VerticalLayout {
+        y: art.height;
+        height: 76px;
+        padding-top: 9px;
+        spacing: 3px;
+
+        Text {
+            height: 40px;
+            text: root.entry.name;
+            color: hit.has-hover ? Theme.ink : Theme.foreground;
+            font-size: Tokens.text-base;
+            font-weight: Tokens.weight-semibold;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+        Text {
+            height: 20px;
+            text: root.entry.caption;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            overflow: elide;
+        }
+    }
+
+    function edit-at(x: length, y: length) {
+        MyListsData.editor-anchored = true;
+        MyListsData.editor-x = x;
+        MyListsData.editor-y = y;
+        MyListsData.edit-row(root.entry.index);
+    }
+
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MyListsData.open-row(root.entry.index); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                root.edit-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    edit := Button {
+        visible: hit.has-hover || edit-hit.has-hover || root.focused;
+        x: parent.width - self.width - 8px;
+        y: 8px;
+        size: Tokens.button-sm;
+        text: "Edit";
+        intent: ButtonIntent.gray-subtle;
+        clicked => { root.edit-at(self.absolute-position.x, self.absolute-position.y + self.height); }
+    }
+
+    edit-hit := TouchArea {
+        x: edit.x;
+        y: edit.y;
+        width: edit.width;
+        height: edit.height;
+        mouse-cursor: pointer;
+        clicked => { root.edit-at(self.absolute-position.x, self.absolute-position.y + self.height); }
+    }
+}
+
+component VirtualListGrid inherits Rectangle {
+    in property <[ListRow]> entries;
+    in property <int> columns;
+    in property <length> card-width;
+    in property <length> gap;
+    in property <int> row-offset;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    callback reveal(length, length);
+
+    property <length> card-height: self.card-width / 0.75 + 76px;
+    property <length> pitch: self.card-height + self.gap;
+    property <int> rows: ceil(self.entries.length / self.columns);
+    property <int> first: clamp(floor(self.viewport-top / self.pitch) - 1, 0, self.rows) * self.columns;
+    property <int> last: min(self.entries.length, clamp(ceil((self.viewport-top + self.viewport-height) / self.pitch) + 1, 0, self.rows) * self.columns);
+    property <int> focused-line: FocusState.row-in(17) - self.row-offset;
+
+    height: max(0px, self.rows * self.pitch - self.gap);
+
+    changed focused-line => {
+        if self.focused-line >= 0 && self.focused-line < self.rows {
+            self.reveal(self.absolute-position.y + self.focused-line * self.pitch, self.card-height);
+        }
+    }
+
+    for slot in max(0, root.last - root.first): ListPoster {
+        property <int> index: root.first + slot;
+        property <int> line: floor(self.index / root.columns);
+        x: mod(self.index, root.columns) * (root.card-width + root.gap);
+        y: self.line * root.pitch;
+        width: root.card-width;
+        entry: root.entries[self.index];
+        nearby: true;
+        focused: FocusState.is(17, root.row-offset + self.line, self.entry.index);
+        reveal(y, height) => { root.reveal(y, height); }
+    }
+}
+
 export component MyListsPage inherits Rectangle {
     background: Theme.background;
 
-    ScrollView {
+    property <length> gutter: clamp(self.width * 0.026, 16px, 52px);
+    property <length> content-width: max(0px, self.width - 2 * self.gutter);
+    property <length> gap: 16px;
+    property <int> columns: clamp(floor((root.content-width + root.gap) / 222px), root.content-width >= 340px ? 2 : 1, 8);
+    property <int> filter-columns: clamp(floor((root.content-width + 12px) / 174px), 1, 7);
+    property <length> card-width: (root.content-width - (root.columns - 1) * root.gap) / root.columns;
+
+    init => {
+        MyListsData.columns = self.columns;
+        MyListsData.grid-resized(self.columns);
+    }
+    changed columns => {
+        MyListsData.columns = self.columns;
+        MyListsData.grid-resized(self.columns);
+    }
+
+    function reveal(y: length, height: length) {
+        let offset = y - scroll.absolute-position.y;
+        if offset < 0px {
+            scroll.content-y = min(0px, scroll.content-y - offset + 8px);
+        } else if offset + height > scroll.height {
+            scroll.content-y = max(scroll.height - scroll.content-height, scroll.content-y + scroll.height - offset - height - 8px);
+        }
+    }
+
+    scroll := ScrollView {
         x: 0px;
-        width: parent.width - self.x;
+        width: parent.width;
         y: Tokens.top-bar-height;
         height: parent.height - self.y;
         content-width: self.width;
+        content-y <=> MyListsData.scroll;
 
-        content := VerticalLayout {
-            width: parent.width;
-            padding-left: 46px;
-            padding-right: 46px;
-            padding-top: 40px;
+        VerticalLayout {
+            width: scroll.width;
+            padding-left: root.gutter;
+            padding-right: root.gutter;
+            padding-top: 33px;
             padding-bottom: 48px;
-            spacing: 20px;
+            spacing: 22px;
+            alignment: start;
 
-            HorizontalLayout {
-                spacing: 10px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 8px;
-
-                    Text {
-                        text: "My lists";
-                        color: Theme.ink;
-                        font-size: 40px;
-                        font-weight: Tokens.weight-bold;
-                    }
-
-                    Text {
-                        text: MyListsData.summary;
-                        color: Theme.muted-highlight;
-                        font-size: Tokens.text-sm;
+            Rectangle {
+                height: 42px;
+                Segmented {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    items: ["Anime", "Manga"];
+                    section-id: 17;
+                    row-id: 0;
+                    current: MyListsData.tab;
+                    selected(index) => {
+                        scroll.content-y = 0px;
+                        MyListsData.tab-selected(index);
                     }
                 }
 
                 Button {
+                    x: parent.width - self.width;
+                    y: (parent.height - self.height) / 2;
                     text: MyListsData.source;
                     intent: ButtonIntent.gray-outline;
                     clicked => {
                         if MyListsData.account-linked {
+                            scroll.content-y = 0px;
                             MyListsData.toggle-source();
                         } else {
                             MyListsData.open-accounts();
@@ -185,42 +449,17 @@ export component MyListsPage inherits Rectangle {
                 }
             }
 
-            Rectangle {
-                height: 1px;
-                background: Theme.border;
-            }
-
-            HorizontalLayout {
-                spacing: 7px;
-
-                for label[index] in ["Anime", "Manga", "Stats"]: Button {
-                    text: label;
-                    size: Tokens.button-lg;
-                    intent: MyListsData.tab == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
-                    clicked => { MyListsData.tab-selected(index); }
-                }
-
-                Rectangle { horizontal-stretch: 1; }
-            }
-
-            if MyListsData.tab != 2: Rectangle {
-                height: 66px;
-                border-radius: Tokens.radius-lg;
-                background: Theme.paper;
-                border-width: 1px;
-                border-color: Theme.border;
+            VerticalLayout {
+                spacing: 12px;
 
                 HorizontalLayout {
-                    padding: 12px;
-                    spacing: 10px;
-
+                    spacing: 12px;
                     ComboBox {
-                        width: 168px;
+                        width: clamp(root.content-width * 0.18, 110px, 185px);
                         model: MyListsData.groups;
                         current-index: MyListsData.group;
                         selected => { MyListsData.group-selected(self.current-index); }
                     }
-
                     TextField {
                         horizontal-stretch: 1;
                         placeholder: "Search this list";
@@ -229,123 +468,91 @@ export component MyListsPage inherits Rectangle {
                         text <=> MyListsData.search;
                         edited(value) => { MyListsData.search-edited(value); }
                     }
-
-                    ComboBox {
-                        width: 168px;
-                        model: ["Highest score", "Title", "Progress"];
-                        current-index: MyListsData.sort;
-                        selected => { MyListsData.sort-selected(self.current-index); }
-                    }
-
                     Button {
                         size: Tokens.button-lg;
                         text: "Reset";
+                        icon: @image-url("assets/icons/trash.svg");
+                        has-icon: root.content-width >= 500px;
+                        intent: ButtonIntent.gray-outline;
                         clicked => { MyListsData.reset(); }
                     }
+                }
+
+                for line in ceil(MyListsData.filters.length / root.filter-columns): HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    for column in min(root.filter-columns, MyListsData.filters.length - line * root.filter-columns): ComboBox {
+                        property <int> filter-index: line * root.filter-columns + column;
+                        property <ListFilter> filter: MyListsData.filters[self.filter-index];
+                        width: (root.content-width - (root.filter-columns - 1) * 12px) / root.filter-columns;
+                        model: self.filter.options;
+                        current-index: self.filter.selection;
+                        enabled: self.filter.options.length > 1;
+                        selected => { MyListsData.filter-selected(self.filter-index, self.current-index); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 14px;
+                    CheckBox {
+                        text: "Include adult titles";
+                        checked: MyListsData.include-adult;
+                        toggled => { MyListsData.adult-toggled(self.checked); }
+                    }
+                    if MyListsData.catalogue-state != "": Text {
+                        horizontal-stretch: 1;
+                        text: MyListsData.catalogue-state;
+                        color: Theme.muted;
+                        font-size: Tokens.text-sm;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
                 }
             }
 
             if !MyListsData.editing && MyListsData.notice != "": Text {
                 text: MyListsData.notice;
-                color: Theme.brand-text;
-                font-size: Tokens.text-sm;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-base;
                 wrap: word-wrap;
             }
 
             VerticalLayout {
-                spacing: 5px;
+                spacing: 32px;
+                padding-top: 14px;
 
-                for row in MyListsData.rows: Rectangle {
-                    height: row.heading ? 54px : 63px;
-                    background: row.heading ? transparent : hit.has-hover ? Theme.hover-from : Theme.paper;
-                    border-color: Theme.border;
-                    border-width: row.heading ? 0px : 1px;
-                    border-radius: Tokens.radius;
+                for group[group-index] in MyListsData.sections: VerticalLayout {
+                    spacing: 16px;
 
                     HorizontalLayout {
-                        padding-left: row.heading ? 0px : 14px;
-                        padding-right: 16px;
-                        spacing: 15px;
-
-                        if !row.heading: VerticalLayout {
-                            alignment: center;
-
-                            Rectangle {
-                                width: 4px;
-                                height: 27px;
-                                border-radius: 2px;
-                                background: row.tone;
-                            }
-                        }
-
+                        alignment: start;
+                        spacing: 16px;
                         Text {
-                            horizontal-stretch: 1;
-                            text: row.name;
-                            font-size: row.heading ? Tokens.text-xl : Tokens.text-base;
-                            font-weight: Tokens.weight-semibold;
+                            text: group.name;
+                            font-size: 30px;
+                            font-weight: Tokens.weight-bold;
                             color: Theme.ink;
                             vertical-alignment: center;
-                            overflow: elide;
                         }
-
-                        if !row.heading: VerticalLayout {
-                            alignment: center;
-
-                            Rectangle {
-                                width: 80px;
-                                height: 3px;
-                                background: Theme.subtle;
-                                border-radius: 2px;
-
-                                Rectangle {
-                                    width: parent.width * row.progress;
-                                    x: 0px;
-                                    background: row.tone;
-                                    border-radius: 2px;
-                                }
-                            }
-                        }
-
                         Text {
-                            width: row.heading ? 80px : 94px;
-                            text: row.detail;
-                            font-size: Tokens.text-sm;
+                            text: group.entries.length;
+                            font-size: 28px;
                             color: Theme.muted-highlight;
-                            horizontal-alignment: right;
                             vertical-alignment: center;
-                        }
-
-                        if !row.heading: Text {
-                            width: 52px;
-                            text: row.score;
-                            font-size: Tokens.text-sm;
-                            color: Theme.foreground;
-                            horizontal-alignment: right;
-                            vertical-alignment: center;
-                        }
-
-                        if !row.heading && MyListsData.tab == 1: Button {
-                            text: "Open";
-                            size: Tokens.button-sm;
-                            clicked => { MyListsData.open-row(row.index); }
-                        }
-
-                        if !row.heading: VerticalLayout {
-                            alignment: center;
-
-                            Button {
-                                text: "Edit";
-                                size: Tokens.button-sm;
-                                intent: ButtonIntent.gray-outline;
-                                clicked => { MyListsData.edit-row(row.index); }
-                            }
                         }
                     }
 
-                    hit := TouchArea {
-                        enabled: !row.heading;
-                        mouse-cursor: pointer;
-                        clicked => { if MyListsData.tab == 1 { MyListsData.open-row(row.index); } else { MyListsData.edit-row(row.index); } }
+                    VirtualListGrid {
+                        entries: group.entries;
+                        columns: root.columns;
+                        card-width: root.card-width;
+                        gap: root.gap;
+                        row-offset: 1 + group-index * 100000;
+                        viewport-top: scroll.absolute-position.y - self.absolute-position.y;
+                        viewport-height: scroll.height;
+                        reveal(y, height) => { root.reveal(y, height); }
                     }
                 }
             }
@@ -366,8 +573,10 @@ export component MyListsPage inherits Rectangle {
         ListEditor {
             width: min(500px, parent.width - 32px);
             height: self.preferred-height;
-            x: parent.width >= 1024px ? parent.width - self.width - 46px : (parent.width - self.width) / 2;
-            y: parent.width >= 1024px ? 120px : (parent.height - self.height) / 2;
+            x: !MyListsData.editor-anchored ? (parent.width - self.width) / 2
+                : clamp(MyListsData.editor-x - parent.absolute-position.x + 12px, 12px, max(12px, parent.width - self.width - 12px));
+            y: !MyListsData.editor-anchored ? max(12px, (parent.height - self.height) / 2)
+                : clamp(MyListsData.editor-y - parent.absolute-position.y + 10px, 12px, max(12px, parent.height - self.height - 12px));
         }
     }
 }

@@ -1,8 +1,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use akaru_app::{
-    ItemAction, MatchCandidate, MatchProvider, MediaAction, MetadataEditor, MetadataFields,
-    MetadataTarget, ProfileId, TitleKey,
+    ItemAction, MatchCandidate, MatchProvider, MediaAction, MetadataArtworkOption, MetadataEditor,
+    MetadataFields, MetadataImageKind, MetadataTarget, ProfileId, TitleKey,
 };
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
@@ -20,6 +20,19 @@ const RESET: i32 = 4;
 const WATCHED: i32 = 5;
 const UNWATCHED: i32 = 6;
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Picker {
+    #[default]
+    Match,
+    Details,
+    Artwork(MetadataImageKind),
+}
+
+enum Found {
+    Titles(Vec<MatchCandidate>),
+    Artwork(Vec<MetadataArtworkOption>),
+}
+
 #[derive(Default)]
 struct State {
     key: Option<TitleKey>,
@@ -28,6 +41,9 @@ struct State {
     server: Option<String>,
     editor: Option<MetadataEditor>,
     providers: Vec<MatchProvider>,
+    active_providers: Vec<MatchProvider>,
+    picker: Picker,
+    images: Vec<MetadataArtworkOption>,
     results: Vec<MatchCandidate>,
     search: u64,
 }
@@ -80,6 +96,15 @@ impl MetadataUi {
 
         on!(on_pick, |this, key| this.pick(key));
         on!(on_save, |this| this.save());
+        on!(on_find_details, |this| this.open_picker(Picker::Details));
+        on!(on_find_artwork, |this, landscape| this.open_picker(
+            Picker::Artwork(if landscape {
+                MetadataImageKind::Backdrop
+            } else {
+                MetadataImageKind::Poster
+            })
+        ));
+        on!(on_use_image_url, |this| this.use_image_url());
         on!(on_reset, |this| this.reset());
         on!(on_close_editor, |this| this.close_editor());
         on!(on_search, |this| this.search());
@@ -132,6 +157,16 @@ impl MetadataUi {
     }
 
     pub fn artwork(&self, url: &str, image: &Image) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<MetadataData>();
+            if data.get_poster_key() == url {
+                data.set_poster_preview(image.clone());
+            }
+            if data.get_backdrop_key() == url {
+                data.set_backdrop_preview(image.clone());
+            }
+        }
+
         for index in 0..self.rows.row_count() {
             if let Some(mut row) = self.rows.row_data(index)
                 && row.poster_url == url
@@ -249,7 +284,7 @@ impl MetadataUi {
         match choice {
             OPEN => self.ctx.open(Page::title(key)),
             EDIT => self.edit(key),
-            MATCH => self.open_match(),
+            MATCH => self.open_picker(Picker::Match),
             REFRESH => self.refresh(key),
             RESET => self.restore(key, false),
             WATCHED | UNWATCHED => self.mark(key, choice == WATCHED),
@@ -264,6 +299,10 @@ impl MetadataUi {
         let data = ui.global::<MetadataData>();
 
         fill(&data, &MetadataFields::default());
+        data.set_poster_key(SharedString::new());
+        data.set_backdrop_key(SharedString::new());
+        data.set_poster_preview(Image::default());
+        data.set_backdrop_preview(Image::default());
         data.set_editor_heading("Edit metadata".into());
         data.set_editor_note(self.state.borrow().title.as_str().into());
         data.set_editor_resettable(false);
@@ -282,12 +321,26 @@ impl MetadataUi {
                     return;
                 };
                 let data = ui.global::<MetadataData>();
-
+                if !data.get_editor_open() {
+                    return;
+                }
                 data.set_busy(false);
 
                 match result {
-                    Ok(editor) => {
+                    Ok(editor) if this.key().as_ref() == Some(&editor.key) => {
                         fill(&data, &editor.fields);
+                        this.preview(
+                            &data,
+                            &editor.key,
+                            MetadataImageKind::Poster,
+                            &editor.fields.poster,
+                        );
+                        this.preview(
+                            &data,
+                            &editor.key,
+                            MetadataImageKind::Backdrop,
+                            &editor.fields.backdrop,
+                        );
                         data.set_editor_note(editor_note(&editor).into());
                         data.set_editor_resettable(
                             editor.overridden && editor.target == MetadataTarget::Local,
@@ -295,6 +348,7 @@ impl MetadataUi {
                         data.set_status("".into());
                         this.state.borrow_mut().editor = Some(editor);
                     }
+                    Ok(_) => {}
                     Err(error) => data.set_status(capitalized(&error.to_string()).into()),
                 }
             },
@@ -336,13 +390,19 @@ impl MetadataUi {
             backdrop: data.get_backdrop().trim().to_owned(),
         };
 
-        if [&fields.poster, &fields.backdrop].into_iter().any(|url| {
-            !url.is_empty()
-                && !url.starts_with("https://")
-                && !url.starts_with("http://")
-                && !url.starts_with('/')
-        }) {
-            data.set_status("Artwork must be a web address starting with https://".into());
+        let allowed = |new: &str, before: &str| {
+            new.is_empty()
+                || new == before
+                || web_image_url(new)
+                || matches!(editor.target, MetadataTarget::Server { .. })
+                    && ["metadata://", "media://", "upload://", "/library/metadata/"]
+                        .iter()
+                        .any(|prefix| new.starts_with(prefix))
+        };
+        if !allowed(&fields.poster, &editor.fields.poster)
+            || !allowed(&fields.backdrop, &editor.fields.backdrop)
+        {
+            data.set_status("Choose an image or enter a valid web image URL.".into());
             return;
         }
 
@@ -440,19 +500,23 @@ impl MetadataUi {
         );
     }
 
-    fn open_match(self: &Rc<Self>) {
+    fn open_picker(self: &Rc<Self>, picker: Picker) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
         let data = ui.global::<MetadataData>();
-        let state = self.state.borrow();
-        let names: Vec<SharedString> = state
+        let mut state = self.state.borrow_mut();
+        if picker != Picker::Match && state.editor.is_none() {
+            return;
+        }
+        let providers = state
             .providers
             .iter()
-            .map(|provider| provider.name().into())
-            .collect();
-        let preferred = state
-            .providers
+            .copied()
+            .filter(|provider| picker != Picker::Details || *provider != MatchProvider::Server)
+            .collect::<Vec<_>>();
+        let artwork = matches!(picker, Picker::Artwork(_));
+        let preferred = providers
             .iter()
             .position(|provider| {
                 matches!(
@@ -462,7 +526,7 @@ impl MetadataUi {
                 )
             })
             .or_else(|| {
-                state.providers.iter().position(|provider| {
+                providers.iter().position(|provider| {
                     matches!(
                         provider,
                         MatchProvider::Lookup(akaru_app::LookupProvider::TvMaze)
@@ -470,33 +534,109 @@ impl MetadataUi {
                 })
             })
             .unwrap_or(0);
-
-        data.set_match_heading(
-            if state.server.is_some() {
-                "Fix match"
-            } else {
-                "Choose metadata provider"
-            }
-            .into(),
-        );
-        data.set_match_note(match_note(&state.title, state.server.as_deref()).into());
-        data.set_providers(ModelRc::new(VecModel::from(names)));
+        let names = providers
+            .iter()
+            .map(|provider| SharedString::from(provider.name()))
+            .collect::<Vec<_>>();
+        let heading = match picker {
+            Picker::Match if state.server.is_some() => "Fix match",
+            Picker::Match => "Choose metadata provider",
+            Picker::Details => "Find title details",
+            Picker::Artwork(MetadataImageKind::Poster) => "Choose a poster",
+            Picker::Artwork(MetadataImageKind::Backdrop) => "Choose a backdrop",
+        };
+        let note = match picker {
+            Picker::Match => match_note(&state.title, state.server.as_deref()),
+            Picker::Details => "Pick a match from a free source. It fills in this draft without changing your artwork.".into(),
+            Picker::Artwork(_) => "Pick an image from Plex when available, or search a free catalogue. Nothing is changed until you save.".into(),
+        };
+        state.active_providers = providers;
+        state.picker = picker;
+        data.set_match_heading(heading.into());
+        data.set_match_note(note.into());
+        data.set_providers(ModelRc::from(names.as_slice()));
         data.set_provider(i32::try_from(preferred).unwrap_or(0));
-        data.set_query(state.title.as_str().into());
-        data.set_query_year(
-            state
-                .year
-                .map(|year| year.to_string())
-                .unwrap_or_default()
-                .into(),
+        if picker == Picker::Match {
+            data.set_query(state.title.as_str().into());
+            data.set_query_year(
+                state
+                    .year
+                    .map(|year| year.to_string())
+                    .unwrap_or_default()
+                    .into(),
+            );
+        } else {
+            data.set_query(data.get_title());
+            data.set_query_year(data.get_year());
+        }
+        data.set_artwork_mode(artwork);
+        data.set_landscape(picker == Picker::Artwork(MetadataImageKind::Backdrop));
+        data.set_title_search(
+            !artwork || state.active_providers.get(preferred) != Some(&MatchProvider::Server),
         );
-        data.set_match_status("".into());
+        data.set_image_url(SharedString::new());
+        data.set_match_status(SharedString::new());
         data.set_busy(false);
         data.set_match_open(true);
         drop(state);
-
         self.rows.set_vec(Vec::new());
         self.search();
+    }
+
+    fn preview_url(&self, key: &TitleKey, kind: MetadataImageKind, url: &str) -> String {
+        if web_image_url(url) {
+            url.to_owned()
+        } else if url.starts_with("/library/metadata/") || url.starts_with("/Items/") {
+            self.ctx.cards.artwork.key(key, Some(url), art_kind(kind))
+        } else {
+            String::new()
+        }
+    }
+
+    fn preview(&self, data: &MetadataData<'_>, key: &TitleKey, kind: MetadataImageKind, url: &str) {
+        let source = self.preview_url(key, kind, url);
+        let image = self.ctx.cards.artwork.image(&source, art_kind(kind));
+        match kind {
+            MetadataImageKind::Poster => {
+                data.set_poster_key(source.into());
+                data.set_poster_preview(image);
+            }
+            MetadataImageKind::Backdrop => {
+                data.set_backdrop_key(source.into());
+                data.set_backdrop_preview(image);
+            }
+        }
+    }
+
+    fn use_image_url(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MetadataData>();
+        let url = data.get_image_url().trim().to_owned();
+        if !web_image_url(&url) {
+            data.set_match_status("Enter a complete HTTP or HTTPS image URL.".into());
+            return;
+        }
+        if let Picker::Artwork(kind) = self.state.borrow().picker {
+            self.choose_artwork(&data, kind, &url, &url);
+        }
+        self.close_match();
+    }
+
+    fn choose_artwork(
+        &self,
+        data: &MetadataData<'_>,
+        kind: MetadataImageKind,
+        value: &str,
+        thumbnail: &str,
+    ) {
+        let Some(key) = self.key() else { return };
+        self.preview(data, &key, kind, thumbnail);
+        match kind {
+            MetadataImageKind::Poster => data.set_poster(value.into()),
+            MetadataImageKind::Backdrop => data.set_backdrop(value.into()),
+        }
     }
 
     fn choose_provider(self: &Rc<Self>, index: i32) {
@@ -512,15 +652,16 @@ impl MetadataUi {
             return;
         };
         let data = ui.global::<MetadataData>();
-        let (key, provider, generation) = {
+        let (key, provider, generation, picker) = {
             let mut state = self.state.borrow_mut();
 
             state.search += 1;
             state.results.clear();
+            state.images.clear();
 
             let Some(provider) = usize::try_from(data.get_provider())
                 .ok()
-                .and_then(|index| state.providers.get(index).copied())
+                .and_then(|index| state.active_providers.get(index).copied())
             else {
                 return;
             };
@@ -528,18 +669,26 @@ impl MetadataUi {
                 return;
             };
 
-            (key, provider, state.search)
+            (key, provider, state.search, state.picker)
         };
         let query = data.get_query().trim().to_owned();
         let year = data.get_query_year().trim().parse::<u16>().ok();
 
         self.rows.set_vec(Vec::new());
 
-        if query.is_empty() {
+        let server_artwork =
+            matches!(picker, Picker::Artwork(_)) && provider == MatchProvider::Server;
+        data.set_title_search(!server_artwork);
+        if query.is_empty() && !server_artwork {
+            data.set_searching(false);
             data.set_match_status("Type a title to search.".into());
             return;
         }
-
+        if self.ctx.offline.get() {
+            data.set_searching(false);
+            data.set_match_status("Online sources can’t be searched in offline mode.".into());
+            return;
+        }
         data.set_searching(true);
         data.set_match_status(format!("Searching {}…", provider.name()).into());
 
@@ -547,7 +696,15 @@ impl MetadataUi {
         let weak = Rc::downgrade(self);
 
         self.ctx.spawn(
-            async move { app.search_metadata(&key, provider, query, year).await },
+            {
+                let key = key.clone();
+                async move {
+                    match picker {
+                        Picker::Artwork(kind) => app.search_metadata_artwork(&key, provider, query, year, kind).await.map(Found::Artwork),
+                        _ => app.search_metadata(&key, provider, query, year).await.map(Found::Titles),
+                    }
+                }
+            },
             move |result| {
                 let Some(this) = weak.upgrade() else { return };
 
@@ -563,7 +720,7 @@ impl MetadataUi {
                 data.set_searching(false);
 
                 match result {
-                    Ok(found) => {
+                    Ok(Found::Titles(found)) => {
                         let rows: Vec<MatchRow> =
                             found.iter().map(|found| this.row(found)).collect();
 
@@ -577,6 +734,29 @@ impl MetadataUi {
                         );
                         this.rows.set_vec(rows);
                         this.state.borrow_mut().results = found;
+                    }
+                    Ok(Found::Artwork(images)) => {
+                        let Picker::Artwork(kind) = picker else { return };
+                        let current = match kind {
+                            MetadataImageKind::Poster => data.get_poster(),
+                            MetadataImageKind::Backdrop => data.get_backdrop(),
+                        };
+                        let rows = images.iter().map(|image| {
+                            let url = this.preview_url(&key, kind, &image.thumbnail);
+                            MatchRow {
+                                title: image.label.as_str().into(),
+                                detail: image.detail.as_str().into(),
+                                poster: this.ctx.cards.artwork.image(&url, art_kind(kind)),
+                                poster_url: url.into(),
+                                current: current == image.value.as_str() || image.selected && current.as_str() == image.thumbnail,
+                                ..Default::default()
+                            }
+                        }).collect::<Vec<_>>();
+                        data.set_match_status(if rows.is_empty() {
+                            "No matching images from this source. Try another catalogue or search term."
+                        } else { "" }.into());
+                        this.rows.set_vec(rows);
+                        this.state.borrow_mut().images = images;
                     }
                     Err(error) => data.set_match_status(capitalized(&error.to_string()).into()),
                 }
@@ -601,6 +781,18 @@ impl MetadataUi {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+        let data = ui.global::<MetadataData>();
+        let picker = self.state.borrow().picker;
+        if let Picker::Artwork(kind) = picker {
+            let choice = usize::try_from(index)
+                .ok()
+                .and_then(|index| self.state.borrow().images.get(index).cloned());
+            if let Some(choice) = choice {
+                self.choose_artwork(&data, kind, &choice.value, &choice.thumbnail);
+                self.close_match();
+            }
+            return;
+        }
         let (key, candidate) = {
             let state = self.state.borrow();
             let Some(candidate) = usize::try_from(index)
@@ -615,7 +807,29 @@ impl MetadataUi {
 
             (key, candidate)
         };
-        let data = ui.global::<MetadataData>();
+        if picker == Picker::Details {
+            data.set_title(candidate.title.as_str().into());
+            if let Some(title) = candidate.original_title {
+                data.set_original_title(title.into());
+            }
+            if let Some(year) = candidate.year {
+                data.set_year(year.to_string().into());
+            }
+            if !candidate.overview.is_empty() {
+                data.set_summary(candidate.overview.into());
+            }
+            if !candidate.genres.is_empty() {
+                data.set_genres(candidate.genres.join(", ").into());
+            }
+            if let Some(studio) = candidate.studio {
+                data.set_studio(studio.into());
+            }
+            if let Some(rating) = candidate.content_rating {
+                data.set_rating(rating.into());
+            }
+            self.close_match();
+            return;
+        }
         let name = candidate.title.clone();
         let provider = candidate.provider;
 
@@ -701,9 +915,27 @@ impl MetadataUi {
 
         state.search += 1;
         state.results.clear();
+        state.images.clear();
+        state.picker = Picker::Match;
         drop(state);
         self.rows.set_vec(Vec::new());
     }
+}
+
+fn art_kind(kind: MetadataImageKind) -> Kind {
+    match kind {
+        MetadataImageKind::Poster => Kind::Cover,
+        MetadataImageKind::Backdrop => Kind::Banner,
+    }
+}
+
+fn web_image_url(value: &str) -> bool {
+    url::Url::parse(value).is_ok_and(|parsed| {
+        matches!(parsed.scheme(), "http" | "https")
+            && parsed.host_str().is_some()
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+    })
 }
 
 #[derive(Clone, Copy)]

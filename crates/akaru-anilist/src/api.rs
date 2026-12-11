@@ -8,14 +8,15 @@ use cynic::{Operation, OperationBuilder, QueryBuilder};
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
-    AiringEpisode, AiringPage, AniList, AuthError, BrowsePage, Error, FavouritePage, MediaComplete,
-    MediaDetails, MediaFormat, MediaKind, MediaSeason, MediaSort, MediaStatus, MediaSummary,
-    MediaTag, RequestError, StudioDetails, UserStats, Viewer,
+    AiringEpisode, AiringPage, AniList, AuthError, BrowsePage, Error, FavouritePage, ListCardMedia,
+    MediaComplete, MediaDetails, MediaFormat, MediaKind, MediaSeason, MediaSort, MediaStatus,
+    MediaSummary, MediaTag, MediaTitleInfo, RequestError, StudioDetails, UserStats, Viewer,
     auth::Token,
     graphql::{
         AiringQuery, AiringSort, AiringVariables, BaseById, BrowseQuery, BrowseVariables,
         CompleteAnimeById, DetailsById, Facets, FavouriteVariables, FavouritesQuery, GetViewer,
-        IdByMedia, PageForId, StudioDetailsQuery, ToggleFavourite, ToggleVariables, ViewerStats,
+        IdByMedia, ListCardsQuery, ListCardsVariables, PageForId, StudioDetailsQuery,
+        TitleInfoById, ToggleFavourite, ToggleVariables, TrendingMangaQuery, ViewerStats,
     },
 };
 
@@ -156,6 +157,32 @@ impl AniList {
         }
     }
 
+    pub async fn public_title_info(
+        &self,
+        id: AniListId,
+        kind: MediaKind,
+    ) -> Result<Option<MediaTitleInfo>, Error> {
+        let operation = TitleInfoById::build(IdByMedia {
+            id: media_id(id)?,
+            kind,
+        });
+        match self.query(operation, None).await {
+            Ok(data) => Ok(data.media),
+            Err(Error::Request(error)) if error.is_not_found() => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub async fn trending_manga(&self) -> Result<Vec<MediaSummary>, Error> {
+        // Sending generic browse operators with null arguments may be
+        // rejected by the upstream Manga feed. Nothing here needs a token.
+        self.query(TrendingMangaQuery::build(()), None)
+            .await?
+            .page
+            .map(|page| page.media)
+            .ok_or_else(|| missing("TrendingManga"))
+    }
+
     pub async fn details(
         &self,
         id: AniListId,
@@ -231,6 +258,33 @@ impl AniList {
         }
 
         Ok(results)
+    }
+
+    /// Fetch catalogue metadata for existing list entries without changing the saved list schema.
+    pub async fn list_card_media(
+        &self,
+        ids: &[AniListId],
+        kind: MediaKind,
+    ) -> Result<Vec<ListCardMedia>, Error> {
+        let ids = ids
+            .iter()
+            .copied()
+            .map(media_id)
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut media = Vec::new();
+
+        for batch in ids.chunks(40) {
+            let query = ListCardsQuery::build(ListCardsVariables {
+                ids: Some(batch.iter().copied().map(Some).collect()),
+                kind,
+                per_page: batch.len() as i32,
+            });
+            let data = self.query(query, None).await?;
+
+            media.extend(data.page.ok_or_else(|| missing("ListCardsQuery"))?.media);
+        }
+
+        Ok(media)
     }
 
     pub async fn browse(&self, filter: BrowseFilter, page: Page) -> Result<BrowsePage, Error> {

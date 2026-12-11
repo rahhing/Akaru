@@ -77,6 +77,16 @@ component EpisodeItem inherits Rectangle {
                 animate zoom { duration: Tokens.zoom; easing: ease-out; }
             }
 
+            if root.item.thumbnail.width == 0: Text {
+                text: root.item.thumbnail-url == "" ? "No episode still" : "Episode artwork";
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-xs;
+            }
+
             Rectangle {
                 background: Theme.gray-950.with-alpha(0.6);
                 opacity: touch.has-hover || root.focused ? 1 : 0;

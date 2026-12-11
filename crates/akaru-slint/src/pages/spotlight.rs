@@ -445,6 +445,7 @@ impl Spotlight {
                 ("Discover", "discover", Page::Discover),
                 ("Live TV", "live-tv", Page::LiveTv(LiveTvTab::Guide)),
                 ("My lists", "lists", Page::MyLists(MyListsTab::Anime)),
+                ("Stats", "stats", Page::Stats),
                 ("Schedule", "schedule", Page::Schedule),
                 ("Music", "music", Page::Music),
                 (
@@ -459,6 +460,9 @@ impl Spotlight {
                 ),
             ]
             .into_iter()
+            .filter(|(_, _, page)| {
+                !matches!(page, Page::LiveTv(_)) || self.ctx.app.live_tv_enabled()
+            })
             .map(|(label, icon, page)| (Entry::page(label, "", icon, page), None)),
         );
         choices.push((
@@ -477,6 +481,7 @@ impl Spotlight {
                 ("Appearance", SettingsTab::Appearance),
                 ("Profiles & accounts", SettingsTab::ProfilesAndAccounts),
                 ("Media servers", SettingsTab::MediaServers),
+                ("Live TV settings", SettingsTab::LiveTv),
                 ("Local library", SettingsTab::LocalLibrary),
                 ("Player", SettingsTab::Player),
                 ("Keyboard shortcuts", SettingsTab::KeyboardShortcuts),

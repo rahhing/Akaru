@@ -3,7 +3,9 @@ use std::{
     time::Duration,
 };
 
-use akaru_app::{App, MediaError, MusicItem, MusicQueue, PlayOptions, RepeatMode, TitleKey};
+use akaru_app::{
+    ActivityCategory, App, MediaError, MusicItem, MusicQueue, PlayOptions, RepeatMode, TitleKey,
+};
 use akaru_player::{
     LoadMode, MediaSource, PlaybackPhase, PlayerCommand, PlayerEvent, PlayerSession, SeekMode,
     SeekTarget, SessionConfig, StartupProfile, mpv::EndFileReason, profile::AudioOutput,
@@ -749,9 +751,15 @@ impl Transport {
             if self.current.is_some() {
                 self.view.token += 1;
             }
-            if let Some((timeline, reporter)) =
-                Timeline::start(&self.runtime, &entry.track.playback, self.reporter.take())
-            {
+            if let Some((timeline, reporter)) = Timeline::start(
+                &self.runtime,
+                &entry.track.playback,
+                self.reporter.take(),
+                self.app
+                    .tracking()
+                    .ok()
+                    .map(|profile| (profile, Some(ActivityCategory::Music))),
+            ) {
                 self.reporter = Some(reporter);
                 self.timeline = Some(timeline);
             }

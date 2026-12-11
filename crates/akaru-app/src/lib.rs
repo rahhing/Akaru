@@ -1,10 +1,15 @@
 mod actions;
+mod activity;
 mod anilist;
 pub mod autodl;
 mod binge;
 mod calendar;
 mod catalog;
 mod catalog_graph;
+mod connected_stats;
+mod inventory;
+pub use akaru_plex::DiscoverHub as PlexDiscoverHub;
+pub use akaru_servers::LibraryInventory;
 mod continuity;
 mod downloads;
 pub mod extensions;
@@ -37,6 +42,7 @@ mod views;
 use std::{path::PathBuf, sync::Arc};
 
 pub use actions::{ActionError, ActionOutcome, ActionUnavailable, ItemAction, MediaAction};
+pub use activity::{ActivityCategory, ActivityStats, PlaybackUsage};
 pub use akaru_calendar::{
     CalendarEntry, CalendarError, CalendarSourceKind, DEFAULT_FEED_TTL, DubEndpoints,
     ReleaseFilter, ReleaseFlags, ReleaseKind, TimeRange, merge_and_filter,
@@ -86,6 +92,10 @@ pub use catalog::{
     LibrarySort, Progress, RailKind, SeriesEpisode, SpotlightView, TitleView, Viewport,
 };
 pub use catalog_graph::{CatalogError, CatalogPlayback, CopyLocation, EpisodeCopy, SourcePin};
+pub use connected_stats::{
+    ConnectedHistory, HistoryChart, HistoryChartKind, HistoryMetric, HistoryPoint, HistoryProvider,
+    stats_duration,
+};
 pub use continuity::{Continuity, ContinuityError, EpisodeWatchState, ResumePoint};
 pub use downloads::{
     DebridDownloadRequest, DownloadError, FileSetDownloadFile, FileSetDownloadRequest,
@@ -123,8 +133,8 @@ pub use server_catalog::{
 pub use settings_transfer::SettingsTransferError;
 pub use startup::{StartupError, StartupOptions};
 pub use title_metadata::{
-    MatchCandidate, MatchProvider, MetadataEditError, MetadataEditor, MetadataFields, MetadataMenu,
-    MetadataOverride, MetadataTarget,
+    MatchCandidate, MatchProvider, MetadataArtworkOption, MetadataEditError, MetadataEditor,
+    MetadataFields, MetadataImageKind, MetadataMenu, MetadataOverride, MetadataTarget,
 };
 pub use today::{PlaybackPreferences, ProfilePreferenceError, TodayItem, TodayLayout, TodayRow};
 pub use tracking::{

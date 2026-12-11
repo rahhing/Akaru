@@ -106,6 +106,20 @@ impl Cards {
 
         match path {
             Some(path) if chosen => path.to_owned(),
+            Some(path)
+                if path.starts_with('/')
+                    && !path.starts_with("//")
+                    && !matches!(card.key, TitleKey::Server { .. }) =>
+            {
+                let server = card
+                    .playable_sources
+                    .iter()
+                    .find_map(|source| match source {
+                        Availability::ServerItem { server, .. } => Some(server),
+                        _ => None,
+                    });
+                self.artwork.server_key(path, kind, server)
+            }
             _ => self.artwork.key(&card.key, path, kind),
         }
     }
@@ -198,11 +212,24 @@ impl Cards {
     }
 
     pub fn aired(&self, episode: &EpisodeCard, series: &str) -> Episode {
-        let thumbnail_url = self.artwork.key(
-            &episode.title_key,
-            episode.thumbnail.as_deref(),
-            Kind::Banner,
-        );
+        let thumbnail_url = if let Some(path) = episode
+            .thumbnail
+            .as_deref()
+            .filter(|path| path.starts_with('/') && !path.starts_with("//"))
+            && !matches!(episode.title_key, TitleKey::Server { .. })
+        {
+            let server = episode.availability.iter().find_map(|source| match source {
+                Availability::ServerItem { server, .. } => Some(server),
+                _ => None,
+            });
+            self.artwork.server_key(path, Kind::Banner, server)
+        } else {
+            self.artwork.key(
+                &episode.title_key,
+                episode.thumbnail.as_deref(),
+                Kind::Banner,
+            )
+        };
         let id = self.id(&episode.title_key);
 
         Episode {
@@ -224,11 +251,24 @@ impl Cards {
     }
 
     pub fn episode_row(&self, episode: &EpisodeCard, watched: bool) -> EpisodeRow {
-        let thumbnail_url = self.artwork.key(
-            &episode.title_key,
-            episode.thumbnail.as_deref(),
-            Kind::Banner,
-        );
+        let thumbnail_url = if let Some(path) = episode
+            .thumbnail
+            .as_deref()
+            .filter(|path| path.starts_with('/') && !path.starts_with("//"))
+            && !matches!(episode.title_key, TitleKey::Server { .. })
+        {
+            let server = episode.availability.iter().find_map(|source| match source {
+                Availability::ServerItem { server, .. } => Some(server),
+                _ => None,
+            });
+            self.artwork.server_key(path, Kind::Banner, server)
+        } else {
+            self.artwork.key(
+                &episode.title_key,
+                episode.thumbnail.as_deref(),
+                Kind::Banner,
+            )
+        };
         let number = episode_number(&episode.reference);
         let sources: Vec<SharedString> = episode
             .availability
@@ -237,7 +277,15 @@ impl Cards {
             .collect();
         let title = match episode.reference {
             EpisodeRef::Movie => episode.title.clone(),
-            _ => format!("Episode {number} - {}", episode.title),
+            _ if episode
+                .title
+                .trim()
+                .eq_ignore_ascii_case(&format!("Episode {number}"))
+                || episode.title.trim().is_empty() =>
+            {
+                format!("Episode {number}")
+            }
+            _ => format!("Episode {number} · {}", episode.title),
         };
 
         EpisodeRow {

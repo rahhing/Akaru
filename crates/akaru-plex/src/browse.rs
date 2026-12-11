@@ -347,6 +347,14 @@ impl Browse for PlexClient {
             .transpose()
     }
 
+    async fn library_inventory(
+        &self,
+        id: &LibraryId,
+        kind: MediaKind,
+    ) -> ServerResult<akaru_servers::LibraryInventory> {
+        self.inventory_for(id, kind).await
+    }
+
     async fn library_items(&self, id: &LibraryId, query: &BrowseQuery) -> ServerResult<Page<Item>> {
         let path = if id.as_str() == "shared" {
             "/library/shared/all".to_owned()

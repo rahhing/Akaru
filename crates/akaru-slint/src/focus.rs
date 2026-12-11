@@ -107,7 +107,11 @@ impl PageFocus {
                 .with_row(Row::new(
                     chrome.menu_row,
                     akaru_focus::Flow::Horizontal,
-                    indexed(ui.get_menu().row_count()),
+                    ui.get_menu()
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, label)| !label.is_empty())
+                        .map(|(index, _)| Item::new(ItemKey(index as u64))),
                 ))
                 .on_boundary(Direction::Down, Boundary::Section(content))
                 .on_boundary(Direction::Left, Boundary::Section(chrome.rail))

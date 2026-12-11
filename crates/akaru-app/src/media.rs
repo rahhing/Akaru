@@ -370,7 +370,28 @@ pub(crate) struct Media {
     publish: EventSink,
 }
 
+fn plex_discover_secret(profile: &ProfileId) -> Result<SecretId, MediaError> {
+    Ok(SecretId::new(format!(
+        "plex-discover/{}",
+        profile.as_str()
+    ))?)
+}
+
 impl Media {
+    fn plex_discover_token(&self, profile: &ProfileId) -> Result<Option<Token>, MediaError> {
+        let fallback = self.plex_token(profile)?;
+        if fallback.is_none() {
+            return Ok(None);
+        }
+        Ok(self
+            .vault
+            .secrets
+            .get(&plex_discover_secret(profile)?)?
+            .and_then(|saved| std::str::from_utf8(saved.expose()).ok().map(str::to_owned))
+            .or(fallback)
+            .map(Token::new))
+    }
+
     pub(crate) fn store(&self) -> &Arc<Store> {
         &self.vault.store
     }
@@ -449,6 +470,7 @@ impl Media {
     }
 
     pub(crate) fn forget_profile(&self, profile: &ProfileId) -> Result<(), MediaError> {
+        self.vault.secrets.delete(&plex_discover_secret(profile)?)?;
         self.vault.forget(profile)
     }
 
@@ -485,7 +507,7 @@ impl Media {
 enum Flow {
     Plex(PlexPin),
     PlexClaimed(Token),
-    Resources(Vec<PlexResource>),
+    Resources(Vec<PlexResource>, Token),
     QuickConnect(Box<(DiscoveredServer, QuickConnect)>),
     QuickConnectApproved(Box<(DiscoveredServer, Credentials)>),
 }
@@ -850,11 +872,11 @@ impl MediaProfile {
         if let Flow::PlexClaimed(token) = &challenge.flow {
             let resources = services.plex.resources(token).await?;
 
-            challenge.flow = Flow::Resources(resources);
+            challenge.flow = Flow::Resources(resources, token.clone());
         }
 
         match &challenge.flow {
-            Flow::Resources(resources) => Ok(SignInState::ChoosePlexServer {
+            Flow::Resources(resources, _) => Ok(SignInState::ChoosePlexServer {
                 id,
                 resources: resource_summaries(resources),
             }),
@@ -890,7 +912,7 @@ impl MediaProfile {
             .0
             .get(&id)
             .ok_or_else(|| MediaError::SignInExpired(id.clone()))?;
-        let Flow::Resources(resources) = &challenge.flow else {
+        let Flow::Resources(resources, account_token) = &challenge.flow else {
             return Err(MediaError::AuthorizationRequired(id));
         };
         let resource = resources
@@ -911,6 +933,9 @@ impl MediaProfile {
         let summary = self
             .persist(media, row, Arc::new(client), resource.token.clone())
             .await?;
+        let reference = plex_discover_secret(&self.profile.profile().id)?;
+        let value = SecretValue::new(account_token.reveal().as_bytes().to_vec());
+        let _ = media.vault.secrets.set(&reference, &value);
 
         flows.0.remove(&id);
 
@@ -1079,5 +1104,27 @@ mod forget_tests {
         assert_eq!(vault.connections(&staying).unwrap().len(), 1);
         assert!(secret("den").is_none() && secret("loft").is_none());
         assert!(secret("attic").is_some());
+    }
+}
+
+impl crate::App {
+    pub async fn plex_discover_feed(
+        &self,
+    ) -> Result<Option<Vec<akaru_plex::DiscoverHub>>, MediaError> {
+        let (media, profile) = self.media_profile()?;
+        let Some(token) = media.plex_discover_token(&profile.profile.profile().id)? else {
+            return Ok(None);
+        };
+        let services = media.services(&profile.scope).await?;
+        Ok(Some(services.plex.discover_feed(&token).await?))
+    }
+
+    pub async fn plex_discover_artwork(&self, path: &str) -> Result<Option<Vec<u8>>, MediaError> {
+        let (media, profile) = self.media_profile()?;
+        let Some(token) = media.plex_discover_token(&profile.profile.profile().id)? else {
+            return Ok(None);
+        };
+        let services = media.services(&profile.scope).await?;
+        Ok(Some(services.plex.discover_artwork(&token, path).await?))
     }
 }

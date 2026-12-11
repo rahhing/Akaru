@@ -275,15 +275,13 @@ fn merge_title(metadata: &mut AnimeMetadata, title: ZipTitle) {
     }
 
     if metadata.banner.is_none() {
-        metadata.banner = ["Banner", "Fanart", "Poster"]
-            .into_iter()
-            .find_map(|cover_type| {
-                title
-                    .images
-                    .iter()
-                    .filter(|image| image.cover_type == cover_type)
-                    .find_map(|image| nonempty(image.url.clone()))
-            });
+        metadata.banner = ["Fanart", "Banner"].into_iter().find_map(|cover_type| {
+            title
+                .images
+                .iter()
+                .filter(|image| image.cover_type == cover_type)
+                .find_map(|image| nonempty(image.url.clone()))
+        });
     }
 
     metadata.episodes.extend(

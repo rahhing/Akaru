@@ -1,6 +1,7 @@
 use akaru_servers::{
-    EditableMetadata, MatchQuery, MediaRequest, MetadataEdit, RequestMode, ServerError,
-    ServerMatch, ServerResult, decode_json, number, scalar, segment,
+    EditableMetadata, MatchQuery, MediaRequest, MetadataEdit, MetadataImageKind, RequestMode,
+    ServerArtworkOption, ServerError, ServerMatch, ServerResult, decode_json, number, scalar,
+    segment,
 };
 use akaru_types::ServerItemId;
 use async_trait::async_trait;
@@ -25,6 +26,33 @@ const FIELDS: [&str; 6] = [
 impl MetadataEdit for PlexClient {
     async fn editable(&self, item: &ServerItemId) -> ServerResult<Option<EditableMetadata>> {
         Ok(self.metadata(item, false).await?.map(|row| editable(&row)))
+    }
+
+    async fn artwork_options(
+        &self,
+        item: &ServerItemId,
+        image: MetadataImageKind,
+    ) -> ServerResult<Vec<ServerArtworkOption>> {
+        let collection = match image {
+            MetadataImageKind::Poster => "posters",
+            MetadataImageKind::Backdrop => "arts",
+        };
+        let request = MediaRequest::get(format!(
+            "/library/metadata/{}/{collection}",
+            segment(item.as_str()),
+        ))
+        .mode(RequestMode::LiveRead);
+        let body = decode_json(
+            &self.connection.request(request).await?,
+            "Plex artwork options",
+        )?;
+        let root = container(&body);
+        Ok(rows(&root["Metadata"])
+            .iter()
+            .chain(rows(&root["Image"]).iter())
+            .filter_map(artwork_option)
+            .take(48)
+            .collect())
     }
 
     async fn save_metadata(
@@ -119,10 +147,10 @@ impl MetadataEdit for PlexClient {
             ("poster", &before.poster, &after.poster),
             ("art", &before.backdrop, &after.backdrop),
         ] {
-            if let Some(url) = new.as_deref().filter(|url| {
-                old.as_deref() != Some(*url)
-                    && (url.starts_with("https://") || url.starts_with("http://"))
-            }) {
+            if let Some(url) = new
+                .as_deref()
+                .filter(|url| old.as_deref() != Some(*url) && artwork_reference(url))
+            {
                 self.connection
                     .request(
                         MediaRequest::write(
@@ -253,4 +281,59 @@ fn server_match(row: &Value) -> Option<ServerMatch> {
             .or_else(|| number(&row["matched"]).map(|value| value == 1))
             .unwrap_or(false),
     })
+}
+
+fn artwork_reference(url: &str) -> bool {
+    [
+        "https://",
+        "http://",
+        "metadata://",
+        "media://",
+        "upload://",
+        "/library/metadata/",
+    ]
+    .into_iter()
+    .any(|prefix| url.starts_with(prefix))
+}
+
+fn artwork_option(row: &Value) -> Option<ServerArtworkOption> {
+    let key = scalar(&row["ratingKey"])
+        .filter(|key| artwork_reference(key))
+        .or_else(|| scalar(&row["key"]).filter(|key| artwork_reference(key)))?;
+    let thumbnail = scalar(&row["thumb"])
+        .filter(|value| {
+            value.starts_with("/library/metadata/")
+                || value.starts_with("https://")
+                || value.starts_with("http://")
+        })
+        .unwrap_or_else(|| key.clone());
+    let selected = row["selected"]
+        .as_bool()
+        .or_else(|| number(&row["selected"]).map(|value| value == 1))
+        .unwrap_or(false);
+    Some(ServerArtworkOption {
+        key,
+        thumbnail,
+        selected,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn artwork_uses_plex_reference_for_writes_and_preview_path_for_display() {
+        let option = artwork_option(&json!({
+            "ratingKey": "metadata://posters/abc",
+            "thumb": "/library/metadata/12/thumb/42",
+            "selected": 1
+        }))
+        .unwrap();
+        assert_eq!(option.key, "metadata://posters/abc");
+        assert_eq!(option.thumbnail, "/library/metadata/12/thumb/42");
+        assert!(option.selected);
+        assert!(artwork_option(&json!({"key": "//external.example/path"})).is_none());
+    }
 }

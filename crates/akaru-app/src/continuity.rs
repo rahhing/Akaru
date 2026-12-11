@@ -135,3 +135,34 @@ pub(crate) fn write(
 
     Ok(())
 }
+
+pub(crate) fn activity(
+    store: &Store,
+    profile: &ProfileId,
+    mut completed: impl FnMut(&TitleKey, &EpisodeRef, Timestamp),
+) -> Result<u32, StoreError> {
+    let read = store.read()?;
+    let profile = profile.as_str();
+
+    if let Some(table) = read.open_if_exists(&WATCH_OPS)? {
+        for row in table.range((profile, "")..)? {
+            let (key, operation) = row?;
+            if key.value().0 != profile {
+                break;
+            }
+            completed(&operation.title, &operation.episode, operation.watched_at);
+        }
+    }
+
+    let mut in_progress = 0u32;
+    if let Some(table) = read.open_if_exists(&RESUME)? {
+        for row in table.range((profile, &[][..])..)? {
+            let (key, _) = row?;
+            if key.value().0 != profile {
+                break;
+            }
+            in_progress = in_progress.saturating_add(1);
+        }
+    }
+    Ok(in_progress)
+}

@@ -1,3 +1,4 @@
+import { StatsSource } from "stats.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, TitleHeader } from "data.slint";
 import { VideoFrostRect, VideoMenuKind } from "player.slint";
 import { SignInStep } from "sign-in.slint";
@@ -25,7 +26,22 @@ export global HomeData {
     callback scrolled(int, length);
 }
 
+export struct LibraryStorageRow {
+    name: string,
+    size: string,
+    mix: string,
+    coverage: string,
+    movie-share: float,
+    episode-share: float,
+    track-share: float,
+    has-items: bool,
+}
+
 export global LibrariesData {
+    in-out property <[LibraryStorageRow]> storage;
+    in-out property <StatsSource> inventory-dashboard;
+    in-out property <string> storage-status;
+    callback focus-backdrop(string);
     in-out property <string> heading;
     in-out property <image> banner;
     in-out property <[LibraryTile]> tiles;

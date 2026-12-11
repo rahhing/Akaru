@@ -34,11 +34,12 @@ use crate::{
     AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData,
     Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
     ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, FocusState, HomeData,
-    HomeRail, HoverCard, Ids, LibraryData, LiveTvData, MatchRow, MenuRow, MetadataData,
-    MusicCardData, MusicData, MusicMode, OnboardingData, Options, PageKind, Poster, ProfileCard,
-    ProfilesData, SavedDownloadCard, ScheduleData, SearchData, SeekSegment, SeerrCard, SeerrData,
-    SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow, SettingsData, SettingsPanel, ShellLayout,
-    SignInData, SignInStep, SpotlightData, SyncRuleRow, Theme, TitleData, TitleHeader, TitleMenu,
+    HomeRail, HoverCard, Ids, LibraryData, ListFilter, ListRow, ListSection, LiveTvData, MatchRow,
+    MenuRow, MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, OnboardingData,
+    Options, PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData,
+    SearchData, SeekSegment, SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason,
+    SettingRow, SettingsData, SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData,
+    StatsData, StatsDay, StatsMetric, SyncRuleRow, Theme, TitleData, TitleHeader, TitleMenu,
     TrackerCard, TrackerMark, VideoData, VideoMenuKind,
     navigation::Page,
     pages::{
@@ -1764,7 +1765,7 @@ fn review_streaming_settings(shots: &Shots) {
     data.set_heading(heading.into());
     data.set_description(description.into());
     data.set_rows(ModelRc::new(VecModel::from(
-        crate::pages::settings::streaming_rows(&app, &settings),
+        crate::pages::settings::streaming_rows(&app, &settings, [true; 3]),
     )));
     shots.take("67-streaming-settings.png");
 
@@ -3040,7 +3041,24 @@ fn review_manga(shots: &Shots) {
     shots.ui.set_rail_current(9);
     shots.ui.set_menu_current(5);
     data.set_title("Manga".into());
-    data.set_rows(ModelRc::new(VecModel::from(vec![
+    let mut banner = SharedPixelBuffer::<Rgba8Pixel>::new(1200, 560);
+    for (index, pixel) in banner.make_mut_slice().iter_mut().enumerate() {
+        let x = index % 1200;
+        *pixel = Rgba8Pixel::new((x / 8) as u8, 41, 100 + (x / 10) as u8, 255);
+    }
+    data.set_spotlight(crate::MangaSpotlight {
+        index: 0,
+        name: title.into(),
+        detail: "Chapter 7 · Reading · 2024 · 12 chapters".into(),
+        description:
+            "An apprentice mapmaker charts a route through islands that only appear after dark."
+                .into(),
+        cover: cover.clone(),
+        banner: Image::from_rgba8(banner),
+        from_list: true,
+        cycle: true,
+    });
+    let rows = vec![
         section("Continue reading"),
         item(title, "Chapter 7 · Reading", 90),
         item("Letters from Meridian", "Chapter 14 · Reading", 170),
@@ -3048,7 +3066,16 @@ fn review_manga(shots: &Shots) {
         item("Cloudline Dispatch", "Local library", 50),
         section("Trending manga"),
         item("The Brass Observatory", "AniList", 120),
-    ])));
+    ];
+    data.set_banner(reading_art(90));
+    crate::pages::manga::publish_rows(
+        &data,
+        &rows
+            .into_iter()
+            .map(|row| (row, String::new()))
+            .collect::<Vec<_>>(),
+        false,
+    );
     shots.take("50-manga-home.png");
 
     shots.ui.set_page(PageKind::MangaTitle);
@@ -3414,4 +3441,613 @@ fn review_metadata(shots: &Shots) {
     ui.set_menu_current(0);
     ui.set_rail_current(0);
     runtime.block_on(app.shutdown());
+}
+
+#[test]
+#[ignore = "renders Native My Lists, Stats, Schedule, and Metadata picker for visual review"]
+fn review_native_redesign() {
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+    std::fs::create_dir_all(&output).unwrap();
+    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1920x1080".to_owned());
+    let options = Options::parse(["--size".to_owned(), dimensions].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size: PhysicalSize::new(options.width, options.height),
+    };
+    let ui = &shots.ui;
+    let data = ui.global::<MyListsData>();
+    data.set_source("AniList".into());
+    data.set_groups(strings(&["All lists", "Current", "Planning"]));
+    let filters = [
+        ["All genres", "Action"],
+        ["All tags", "Space"],
+        ["Highest score", "Title"],
+        ["All formats", "TV"],
+        ["All statuses", "Finished"],
+        ["All seasons", "Spring"],
+        ["Timeless", "1998"],
+    ]
+    .map(|choices| ListFilter {
+        options: strings(&choices),
+        selection: 0,
+    });
+    data.set_filters(ModelRc::from(filters.as_slice()));
+    let names = [
+        "Tokyo Ghoul √A",
+        "Isekai Quartet 2",
+        "86 EIGHTY-SIX",
+        "AJIN: Demi-Human",
+        "Agents of the Four Seasons: Dance of Spring",
+        "Akame ga Kill!",
+        "Attack on Titan",
+        "Aura",
+        "BOCCHI THE ROCK!",
+        "Beck: Mongolian Chop Squad",
+        "Bleach",
+        "Bungo Stray Dogs",
+    ];
+    let cards = (0..96)
+        .map(|index| ListRow {
+            index: index as i32,
+            name: names[index % names.len()].into(),
+            caption: "Spring 2021".into(),
+            cover: if index == 2 {
+                Image::default()
+            } else {
+                music_art(index % 6, false)
+            },
+            detail: "7/12".into(),
+            score: if index % 4 == 0 { "9.7" } else { "" }.into(),
+            show_progress: index % 3 == 0,
+            progress: if index % 3 == 0 { 0.58 } else { 0.0 },
+            tone: Color::from_argb_encoded(0xff9886f0),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
+    data.set_sections(ModelRc::from(
+        &[ListSection {
+            name: "Current".into(),
+            entries: ModelRc::from(cards.as_slice()),
+        }][..],
+    ));
+    ui.set_page(PageKind::MyLists);
+    ui.set_rail_current(crate::navigation::RAIL_LISTS);
+    ui.set_menu_current(Page::MyLists(Default::default()).menu_index());
+    shots.take("my-lists.png");
+    assert!(data.get_columns() >= 1);
+
+    let data = ui.global::<StatsData>();
+    data.set_metrics(ModelRc::from(
+        [
+            ("Shows", "172", "Episodes completed, including anime"),
+            ("Movies", "34", "Movie plays completed"),
+            ("Other video", "8", "Local and shared videos completed"),
+            ("In progress", "9", "Video resume points"),
+            ("Music", "92", "Tracks completed in Akaru"),
+            ("Live TV", "12", "Channel viewing sessions"),
+            ("Manga", "57", "Chapters marked complete"),
+            ("Books", "4", "Books finished in the reader"),
+        ]
+        .map(|(name, count, detail)| StatsMetric {
+            name: name.into(),
+            count: count.into(),
+            detail: detail.into(),
+        })
+        .as_slice(),
+    ));
+    data.set_days(ModelRc::from(
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+            .into_iter()
+            .zip([1, 5, 0, 3, 5, 8, 4])
+            .map(|(label, count)| StatsDay {
+                label: label.into(),
+                count: count.to_string().into(),
+                fraction: count as f32 / 8.0,
+            })
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ));
+    ui.set_page(PageKind::Stats);
+    ui.set_rail_current(crate::navigation::RAIL_STATS);
+    ui.set_menu_current(Page::Stats.menu_index());
+    shots.take("stats.png");
+
+    review_schedule(&shots);
+    let schedule = ui.global::<ScheduleData>();
+    let recent = schedule.get_upcoming().iter().take(3).collect::<Vec<_>>();
+    schedule.set_recent(ModelRc::from(recent.as_slice()));
+    schedule.set_scroll(0.0);
+    shots.take("schedule-recent.png");
+    review_metadata(&shots);
+
+    let data = ui.global::<MetadataData>();
+    data.set_match_heading("Choose a poster".into());
+    data.set_match_note("Pick an image from Plex when available, or search a free catalogue. Nothing is changed until you save.".into());
+    data.set_artwork_mode(true);
+    data.set_title_search(true);
+    data.set_landscape(false);
+    data.set_provider(2);
+    data.set_match_status("".into());
+    data.set_results(ModelRc::from(
+        (0..8)
+            .map(|index| match_row("Cowboy Bebop", "TVmaze · 1998", "", index, index == 0))
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ));
+    data.set_match_open(true);
+    shots.take("metadata-artwork.png");
+}
+
+#[test]
+fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
+    use slint::platform::PointerEventButton;
+
+    const CHILD: &str = "AKARU_DISCOVER_AND_HOVER_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "screenshot::review_shots::discovery_clicks_and_scrolled_library_hover_use_visible_surfaces", "--nocapture"])
+            .env(CHILD, "1")
+            .output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let session = crate::start_session(&ui, &options, crate::router::Video::Headless).unwrap();
+    let shots = Shots {
+        pump,
+        ui,
+        output: PathBuf::new(),
+        size: PhysicalSize::new(options.width, options.height),
+    };
+    let ui = &shots.ui;
+    let solid = |r: u8, g: u8, b: u8| {
+        let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(720, 340);
+        pixels.make_mut_slice().fill(Rgba8Pixel { r, g, b, a: 255 });
+        Image::from_rgba8(pixels)
+    };
+    let move_to = |x, y| {
+        ui.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        });
+        shots.pump.step();
+    };
+    let click = |x, y| {
+        let position = LogicalPosition::new(x, y);
+        move_to(x, y);
+        ui.window().dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+        ui.window().dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
+        shots.pump.step();
+    };
+
+    session.router.start(Page::Discover);
+    ui.set_slides(ModelRc::from(
+        &[crate::Slide {
+            id: 1,
+            title: "Test featured title".into(),
+            banner: solid(255, 255, 255),
+            has_banner: true,
+            ..Default::default()
+        }][..],
+    ));
+    shots.advance(Duration::from_secs(2));
+    let pixel = |x: usize, y: usize| shots.pump.pixels.borrow()[y * options.width as usize + x];
+    assert!(pixel(1270, 100).r > 140);
+    assert!(
+        pixel(1270, 443).r < 30,
+        "the Discover hero must fade before the visible bottom edge"
+    );
+
+    let trending = (0..12)
+        .map(|id| Poster {
+            id,
+            title: format!("Test title {id}").into(),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
+    ui.set_trending(ModelRc::from(trending.as_slice()));
+    shots.pump.step();
+    // Sample in the outer gutter; scrolling can legitimately move a
+    // bright card, label or control onto the old hero edge elsewhere.
+    let gutter = options.width as usize - 12;
+    let starting_brightness = pixel(gutter, 210).r;
+    let mut saw_scroll = false;
+    for delta_y in [-67.5, -81.25, 81.25, 500.0] {
+        ui.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(1230.0, 380.0),
+            delta_x: 0.0,
+            delta_y,
+        });
+        shots.pump.step();
+        saw_scroll |= pixel(gutter, 210).r < starting_brightness.saturating_sub(15);
+        for y in 440..451 {
+            let value = pixel(gutter, y).r;
+            let nearby = pixel(gutter, y - 2).r.max(pixel(gutter, y + 2).r);
+            assert!(
+                value <= nearby.saturating_add(12),
+                "a bright seam at y={y}: {value} vs nearby {nearby}"
+            );
+        }
+    }
+    assert!(saw_scroll, "wheel events must scroll the Discover page");
+    shots.advance(Duration::from_millis(300));
+
+    click(760.0, 445.0);
+    assert_eq!(session.router.current(), Page::Schedule);
+    assert!(session.router.back());
+    click(849.0, 445.0);
+    assert_eq!(session.router.current(), Page::Manga);
+    assert!(session.router.back());
+    click(1355.0, 445.0);
+    click(1290.0, 526.0);
+    assert_eq!(
+        ui.get_tab(),
+        ui.global::<crate::PlexDiscoverData>().get_tab_index()
+    );
+    click(1355.0, 92.0);
+    click(1290.0, 139.0);
+    assert_eq!(ui.get_tab(), 0);
+
+    session.router.open(Page::library("all"));
+    shots.pump.run_for(Duration::from_millis(220));
+    let data = ui.global::<LibraryData>();
+    data.set_continue_watching(HomeRail::default());
+    let red = solid(237, 24, 21);
+    let blue = solid(15, 75, 242);
+    let red_url = "fixture://backdrop/red";
+    let blue_url = "fixture://backdrop/blue";
+    session.artwork.seed(red_url, &red);
+    session.artwork.seed(blue_url, &blue);
+    let posters = (0..30)
+        .map(|id| Poster {
+            id,
+            title: format!("Library title {id}").into(),
+            cover: red.clone(),
+            has_banner: true,
+            banner_url: (if id == 1 { blue_url } else { red_url }).into(),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
+    data.set_posters(ModelRc::from(posters.as_slice()));
+    data.set_banner(red.clone());
+    data.set_scroll(-200.0);
+    shots.pump.step();
+    let hover = ui.global::<HoverCard>();
+    let y = (500..850)
+        .step_by(10)
+        .find(|y| {
+            move_to(460.0, *y as f32);
+            hover.get_open() && hover.get_poster().id == 1
+        })
+        .expect("second library poster must be visible below the banner");
+    move_to(461.0, y as f32 + 3.0);
+    shots.advance(Duration::from_millis(155));
+    shots.advance(Duration::from_millis(950));
+    assert!(
+        hover.get_open(),
+        "hover preview should stay open as the pointer enters it"
+    );
+    assert_eq!(
+        data.get_banner(),
+        blue,
+        "backdrop must follow the actual hovered preview"
+    );
+    assert!(
+        pixel(1250, 120).b > pixel(1250, 120).r + 50,
+        "the blue preview should remain visibly tinted while scrolled"
+    );
+    assert_eq!(data.get_scroll(), -200.0);
+    move_to(165.0, y as f32 + 13.0);
+    shots.advance(Duration::from_millis(200));
+    assert_eq!(
+        data.get_banner(),
+        red,
+        "the next poster should replace the previous preview's backdrop"
+    );
+}
+
+#[test]
+#[ignore = "renders the provider statistics dashboards for desktop review"]
+fn review_provider_dashboard() {
+    use akaru_app::{
+        ConnectedHistory, HistoryChart, HistoryChartKind, HistoryMetric, HistoryPoint,
+        HistoryProvider,
+    };
+
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+    std::fs::create_dir_all(&output).unwrap();
+    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1600x1080".into());
+    let options = Options::parse(["--size".to_owned(), dimensions].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size: PhysicalSize::new(options.width, options.height),
+    };
+    let ui = &shots.ui;
+    ui.set_page(PageKind::Stats);
+    ui.set_menu_current(Page::Stats.menu_index());
+    ui.set_rail_current(crate::navigation::RAIL_STATS);
+    let chart = |title, subtitle, kind, entries: &[(&str, u64)]| HistoryChart {
+        title,
+        subtitle,
+        kind,
+        points: entries
+            .iter()
+            .map(|(label, count)| HistoryPoint::new(*label, *count))
+            .collect(),
+    };
+    let metrics = |entries: &[(&'static str, &str)]| {
+        entries
+            .iter()
+            .map(|(label, value)| HistoryMetric {
+                label,
+                value: (*value).into(),
+            })
+            .collect()
+    };
+    let ani = ConnectedHistory {
+        provider: HistoryProvider::AniList,
+        name: "AniList · Anime".into(),
+        scope:
+            "Lifetime account statistics from AniList, including list progress from other players."
+                .into(),
+        values: metrics(&[
+            ("Anime started", "197"),
+            ("Episodes watched", "1875"),
+            ("Watch time", "32.3d"),
+            ("Mean score", "7.9"),
+            ("Started this year", "29"),
+            ("Started last year", "83"),
+        ]),
+        insights: metrics(&[
+            ("Most used score", "9.5 / 10 · 18 titles"),
+            ("Completion", "34% · 66 of 197 started"),
+            ("Top genre", "Action · 106 titles"),
+            ("Peak start year", "2025 · 83 titles"),
+        ]),
+        contribution:
+            "AniList-linked video watched in Akaru: 3h 52m. This does not confirm sync to AniList."
+                .into(),
+        charts: vec![
+            chart(
+                "Score distribution",
+                "Titles by score",
+                HistoryChartKind::Bars,
+                &[
+                    ("1", 1),
+                    ("2", 3),
+                    ("3.5", 1),
+                    ("4", 2),
+                    ("5", 1),
+                    ("6", 2),
+                    ("7", 6),
+                    ("8", 4),
+                    ("8.5", 9),
+                    ("9", 12),
+                    ("9.5", 18),
+                    ("10", 6),
+                ],
+            ),
+            chart(
+                "List status",
+                "Share of titles by current status",
+                HistoryChartKind::Ring,
+                &[
+                    ("Watching", 82),
+                    ("Completed", 66),
+                    ("Planning", 119),
+                    ("Paused", 9),
+                    ("Dropped", 37),
+                    ("Repeating", 3),
+                ],
+            ),
+            chart(
+                "Formats",
+                "Format mix by title count",
+                HistoryChartKind::Ranking,
+                &[
+                    ("TV", 156),
+                    ("Movie", 24),
+                    ("ONA", 10),
+                    ("TV Short", 3),
+                    ("OVA", 2),
+                    ("Special", 2),
+                ],
+            ),
+            chart(
+                "Top genres",
+                "Most watched genres",
+                HistoryChartKind::Ranking,
+                &[
+                    ("Action", 106),
+                    ("Drama", 95),
+                    ("Fantasy", 90),
+                    ("Romance", 83),
+                    ("Comedy", 72),
+                ],
+            ),
+            chart(
+                "Started by year",
+                "Titles with a documented start date",
+                HistoryChartKind::Line,
+                &[("2023", 24), ("2024", 61), ("2025", 83), ("2026", 29)],
+            ),
+            chart(
+                "Release years",
+                "Titles by original release year",
+                HistoryChartKind::Bars,
+                &[
+                    ("2014", 5),
+                    ("2015", 8),
+                    ("2016", 6),
+                    ("2017", 9),
+                    ("2018", 11),
+                    ("2019", 13),
+                    ("2020", 10),
+                    ("2021", 14),
+                    ("2022", 11),
+                    ("2023", 14),
+                    ("2024", 13),
+                    ("2025", 16),
+                    ("2026", 15),
+                ],
+            ),
+        ],
+        episodes: Some(1875),
+        measured_watch_ms: 0,
+    };
+    let plex = ConnectedHistory {
+        provider: HistoryProvider::Plex,
+        name: "Home · Plex".into(),
+        scope: "Played items still in this library.".into(),
+        values: metrics(&[
+            ("Movie plays", "140"),
+            ("Episode plays", "711"),
+            ("Track plays", "63"),
+            ("Distinct media items", "610"),
+        ]),
+        insights: vec![],
+        contribution: "Watched in Akaru from this server: 5h 04m".into(),
+        charts: vec![
+            chart(
+                "Media mix",
+                "Share of plays recorded by this server",
+                HistoryChartKind::Ring,
+                &[("Movies", 140), ("Episodes", 711), ("Tracks", 63)],
+            ),
+            chart(
+                "Plays by media type",
+                "Recorded play counts",
+                HistoryChartKind::Ranking,
+                &[("Episodes", 711), ("Movies", 140), ("Tracks", 63)],
+            ),
+        ],
+        episodes: Some(711),
+        measured_watch_ms: 18_240_000,
+    };
+    let data = ui.global::<StatsData>();
+    let local = akaru_app::ActivityStats {
+        episodes_finished: 12,
+        films_finished: 5,
+        usage: akaru_app::PlaybackUsage {
+            watched_ms: 35_200_000,
+            listened_ms: 4_660_000,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let views = [
+        crate::pages::stats::overview(Some(&local), &[ani.clone(), plex.clone()]),
+        crate::pages::stats::local_dashboard(Some(&local)),
+        crate::pages::stats::connected_dashboard(&ani),
+        crate::pages::stats::connected_dashboard(&plex),
+    ];
+    data.set_sections(ModelRc::from(views.as_slice()));
+    shots.take("stats-unified.png");
+    data.set_sections(ModelRc::from(&views[2..]));
+    shots.take("stats-provider-sections.png");
+
+    ui.set_page(PageKind::Libraries);
+    ui.global::<crate::LibrariesData>().set_inventory_dashboard(
+        crate::pages::libraries::storage_dashboard(vec![
+            (
+                "Movies".into(),
+                Some(akaru_app::LibraryInventory {
+                    movies: 61,
+                    known_bytes: 83 * 1024 * 1024 * 1024,
+                    sized_items: 61,
+                    file_count: 63,
+                    video_runtime_ms: 88 * 3_600_000,
+                    bytes_by_resolution: [
+                        ("4K+".into(), 60 * 1024 * 1024 * 1024),
+                        ("1080p".into(), 23 * 1024 * 1024 * 1024),
+                    ]
+                    .into(),
+                    bytes_by_codec: [
+                        ("H.265 / HEVC".into(), 60 * 1024 * 1024 * 1024),
+                        ("H.264 / AVC".into(), 23 * 1024 * 1024 * 1024),
+                    ]
+                    .into(),
+                    bytes_by_title: [("Orbit of Ash".into(), 27 * 1024 * 1024 * 1024)].into(),
+                    ..Default::default()
+                }),
+            ),
+            (
+                "Shows".into(),
+                Some(akaru_app::LibraryInventory {
+                    episodes: 497,
+                    known_bytes: 196 * 1024 * 1024 * 1024,
+                    sized_items: 470,
+                    file_count: 481,
+                    video_runtime_ms: 226 * 3_600_000,
+                    bytes_by_resolution: [
+                        ("1080p".into(), 135 * 1024 * 1024 * 1024),
+                        ("720p".into(), 61 * 1024 * 1024 * 1024),
+                    ]
+                    .into(),
+                    bytes_by_codec: [
+                        ("H.264 / AVC".into(), 146 * 1024 * 1024 * 1024),
+                        ("AV1".into(), 50 * 1024 * 1024 * 1024),
+                    ]
+                    .into(),
+                    bytes_by_title: [
+                        ("Northern Signal".into(), 71 * 1024 * 1024 * 1024),
+                        ("The Vesper League".into(), 42 * 1024 * 1024 * 1024),
+                    ]
+                    .into(),
+                    ..Default::default()
+                }),
+            ),
+        ]),
+    );
+    shots.take("library-inventory.png");
+
+    let plex = ui.global::<crate::PlexDiscoverData>();
+    ui.set_page(PageKind::Discover);
+    ui.set_tab(4);
+    plex.set_tab_index(4);
+    let artwork = reading_art(150);
+    let card = crate::PlexDiscoverCard {
+        name: "Futures on film".into(),
+        detail: "Film · 2025".into(),
+        poster: artwork.clone(),
+        ..Default::default()
+    };
+    plex.set_featured(ModelRc::from(
+        &[crate::Slide {
+            id: 1,
+            title: "Futures on film".into(),
+            synopsis: "A science fiction retrospective.".into(),
+            cover: artwork.clone(),
+            banner: artwork.clone(),
+            has_banner: true,
+            ..Default::default()
+        }][..],
+    ));
+    plex.set_rails(ModelRc::from(
+        &[crate::PlexDiscoverRail {
+            name: "Trending on Plex".into(),
+            entries: ModelRc::from(vec![card; 8].as_slice()),
+        }][..],
+    ));
+    shots.advance(Duration::from_secs(2));
+    shots.take("plex-featured.png");
+    review_manga(&shots);
 }
