@@ -8,16 +8,17 @@ import "assets/fonts/Inter-ExtraBold.ttf";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader } from "data.slint";
-import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, TitleMenu, Toast } from "state.slint";
+import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, TitleMenu } from "state.slint";
 import { HoverPopup } from "components/poster.slint";
 import { Glass } from "components/buttons.slint";
-import { ToastCard } from "components/overlay.slint";
+import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
+export { NoticeData, NoticeRow, NoticeTone, DiscoverControls }
 import { Rail } from "components/rail.slint";
 import { TopBar } from "components/top-bar.slint";
 import { AccountsData, AccountsPage, TrackerCard, TrackerMark } from "accounts.slint";
 import { ListEdit, ListFilter, ListRow, ListSection, MyListsData, MyListsPage } from "my-lists.slint";
 import { StatsData, StatsDay, StatsMetric, StatsPage, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource } from "stats.slint";
-import { DiscoverPage } from "discover.slint";
+import { DiscoverControls, DiscoverPage } from "discover.slint";
 import { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard, PlexDiscoverDetails } from "plex-discover.slint";
 export { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard }
 import { HomePage } from "home.slint";
@@ -45,7 +46,7 @@ export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, Dow
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { MangaData, MangaImage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight }
 export { BookParagraphData, BookReaderData, BookShelfRow, BooksData }
-export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
+export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, VideoData, VideoMenuKind }
 
 import { StreamRow, StreamingData } from "streaming.slint";
 
@@ -87,10 +88,14 @@ export component AppWindow inherits Window {
         { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
         { key: 8, label: "Refresh", icon: @image-url("assets/icons/refresh.svg") },
     ];
+    property <int> notice-profile: ProfilesData.current.key;
+    changed notice-profile => { NoticeData.scope-changed(); }
+
     out property <[NavItem]> rail-bottom: [
         { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: ExtensionsData.update-count > 0 ? "" + ExtensionsData.update-count : "" },
         { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg") },
         { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
+        { key: 36, label: "Notifications · Alt+N", icon: @image-url("assets/icons/bell.svg"), badge: NoticeData.unread > 0 ? "" + NoticeData.unread : "" },
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
         { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
         { key: 34, label: "Akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
@@ -143,7 +148,10 @@ export component AppWindow inherits Window {
 
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
-    property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding && root.page != PageKind.manga-reader && root.page != PageKind.book-reader;
+    out property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding && root.page != PageKind.manga-reader && root.page != PageKind.book-reader;
+    changed chrome => {
+        if !self.chrome { NoticeData.open = false; }
+    }
 
     public function reclaim-keys() {
         FieldFocus.editing = false;
@@ -563,6 +571,7 @@ export component AppWindow inherits Window {
             status: root.status;
             slide-index <=> root.slide-index;
             tab <=> root.tab;
+            reclaim => { root.reclaim-keys(); }
             genre <=> root.genre;
             menu-navigate(index) => {
                 root.menu-navigate(index);
@@ -719,7 +728,7 @@ export component AppWindow inherits Window {
             edge: ShellLayout.edge;
             top-items: root.rail-top;
             bottom-items: root.rail-bottom;
-            current: root.rail-current;
+            current: NoticeData.open ? 36 : root.rail-current;
             navigate(key) => {
                 root.navigate(key);
             }
@@ -858,12 +867,21 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if Toast.text != "": ToastCard {
+        if NoticeData.open && root.chrome: TouchArea {
+            clicked => { NoticeData.open = false; }
+        }
+
+        if NoticeData.open && root.chrome: NotificationPanel {
+            width: min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
+            available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
+            x: ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
+            y: root.height - ShellLayout.bottom - self.height - 16px;
+        }
+
+        if NoticeData.toasts.length > 0 && !NoticeData.open: NotificationStack {
+            width: min(360px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             x: root.width - self.width - 16px - (root.chrome ? ShellLayout.right : 0px);
-            y: 16px + (root.chrome ? ShellLayout.top : 0px);
-            text: Toast.text;
-            has-link: Toast.has-link;
-            open-link => { Toast.open-link(); }
+            y: 16px + (root.chrome ? ShellLayout.top + 44px : 0px);
         }
 
         if Tip.open: Rectangle {

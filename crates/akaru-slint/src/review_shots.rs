@@ -4051,3 +4051,127 @@ fn review_provider_dashboard() {
     shots.take("plex-featured.png");
     review_manga(&shots);
 }
+
+#[test]
+fn notification_history_coalesces_cooldowns_and_keeps_dismissed_notices() {
+    use crate::{NoticeData, NoticeTone, notifications::RAIL_NOTICES};
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui, _context) = review_window(options.width, options.height);
+    let session = crate::start_session(&ui, &options, crate::router::Video::Still).unwrap();
+    ui.set_page(PageKind::Home);
+    let ctx = session.router.context();
+    let data = ui.global::<NoticeData>();
+    let at = tokio::time::Instant::now();
+
+    ctx.toast_success("Downloads refreshed");
+    for duration in [63, 74] {
+        ctx.notices.update_rate(Some(akaru_app::AniListRateLimit {
+            started: at,
+            until: at + Duration::from_secs(duration),
+        }));
+    }
+    assert_eq!(data.get_history().row_count(), 2);
+    assert_eq!(data.get_toasts().row_count(), 2);
+    assert_eq!(data.get_unread(), 2);
+    assert!(data.get_cooldown().contains("1m"));
+    let warning = data.get_history().row_data(0).unwrap();
+    assert!(warning.tone == NoticeTone::Warning && warning.id == data.get_active_id());
+
+    if let Some(out) = std::env::var_os("AKARU_NOTICE_SHOTS") {
+        let out = PathBuf::from(out);
+        let size = PhysicalSize::new(options.width, options.height);
+        pump.step();
+        save(&out.join("notification-toasts.png"), &pump, size).unwrap();
+    }
+
+    data.invoke_dismiss(warning.id);
+    assert_eq!(data.get_unread(), 1);
+    assert_eq!(data.get_toasts().row_count(), 1);
+    assert_eq!(data.get_history().row_count(), 2);
+    ui.invoke_navigate(RAIL_NOTICES);
+    assert!(data.get_open());
+    assert_eq!(data.get_unread(), 0);
+
+    if let Some(out) = std::env::var_os("AKARU_NOTICE_SHOTS") {
+        let out = PathBuf::from(out);
+        let size = PhysicalSize::new(options.width, options.height);
+        pump.step();
+        save(&out.join("notification-history.png"), &pump, size).unwrap();
+    }
+
+    assert!(ui.invoke_key(
+        slint::platform::Key::Escape.into(),
+        false,
+        false,
+        false,
+        false,
+        false
+    ));
+    assert!(!data.get_open());
+    assert!(ui.invoke_key("n".into(), false, false, false, true, false));
+    assert!(data.get_open());
+
+    data.invoke_clear();
+    assert_eq!(data.get_history().row_count(), 0);
+    assert!(!data.get_cooldown().is_empty());
+    ctx.notices.update_rate(Some(akaru_app::AniListRateLimit {
+        started: at,
+        until: at + Duration::from_secs(90),
+    }));
+    assert_eq!(data.get_history().row_count(), 0);
+    ctx.notices.update_rate(None);
+    assert!(data.get_cooldown().is_empty());
+
+    ctx.toast("Playback saved");
+    ui.global::<ProfilesData>().set_current(ProfileCard {
+        key: 42,
+        ..ProfileCard::default()
+    });
+    pump.step();
+    assert_eq!(data.get_history().row_count(), 0);
+    assert!(!data.get_open());
+}
+
+#[test]
+fn discover_provider_menu_supports_arrow_keys_and_escape() {
+    use slint::platform::Key;
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui, _context) = review_window(options.width, options.height);
+    ui.set_page(PageKind::Discover);
+    ui.global::<crate::PlexDiscoverData>().set_tab_index(4);
+    ui.global::<crate::SeerrData>().set_discover_tab(3);
+    let controls = ui.global::<crate::DiscoverControls>();
+    let selected = Rc::new(std::cell::Cell::new(-1));
+    let target = selected.clone();
+    ui.on_tab_selected(move |index| target.set(index));
+    pump.step();
+
+    let press = |key: Key| {
+        let text: slint::SharedString = key.into();
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        pump.step();
+    };
+
+    controls.set_provider_open(true);
+    pump.step();
+    press(Key::DownArrow);
+    press(Key::Return);
+    assert_eq!(selected.get(), 4);
+    assert!(!controls.get_provider_open());
+
+    controls.set_provider_open(true);
+    pump.step();
+    press(Key::UpArrow);
+    press(Key::Return);
+    assert_eq!(selected.get(), 3);
+    assert!(!controls.get_provider_open());
+
+    controls.set_provider_open(true);
+    pump.step();
+    press(Key::Escape);
+    assert!(!controls.get_provider_open());
+    assert_eq!(selected.get(), 3);
+}

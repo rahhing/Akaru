@@ -797,15 +797,25 @@ pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) -> Timer {
 
             refresh(&ctx, &ui);
 
-            let message = match event.kind {
-                AutoDownloadEventKind::Queued => format!("Queued · {}", event.name),
-                AutoDownloadEventKind::Started => format!("Started · {}", event.name),
-                AutoDownloadEventKind::Finished => format!("Finished · {}", event.name),
-                AutoDownloadEventKind::Failed(error) => format!("{} · {error}", event.name),
+            let (message, tone) = match event.kind {
+                AutoDownloadEventKind::Queued => {
+                    (format!("Queued · {}", event.name), crate::NoticeTone::Info)
+                }
+                AutoDownloadEventKind::Started => {
+                    (format!("Started · {}", event.name), crate::NoticeTone::Info)
+                }
+                AutoDownloadEventKind::Finished => (
+                    format!("Finished · {}", event.name),
+                    crate::NoticeTone::Success,
+                ),
+                AutoDownloadEventKind::Failed(error) => (
+                    format!("{} · {error}", event.name),
+                    crate::NoticeTone::Error,
+                ),
                 AutoDownloadEventKind::Changed => continue,
             };
 
-            ctx.toast_title(&message, event.title);
+            ctx.notices.push(&message, event.title, tone);
         }
     });
     let timer = Timer::default();

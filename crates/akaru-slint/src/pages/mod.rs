@@ -40,15 +40,13 @@ use std::{
 use akaru_app::App;
 use akaru_focus::{Focus, Target};
 use akaru_player::StoryboardStore;
-use slint::{ComponentHandle, Image, Timer, TimerMode};
+use slint::{ComponentHandle, Image, Timer};
 use tokio::runtime::Handle;
 
 use crate::{
-    AppWindow, Episode, Toast, cards::Cards, diff_model::DiffModel, focus::PageFocus,
-    keys::Pressed, navigation::Page,
+    AppWindow, Episode, cards::Cards, diff_model::DiffModel, focus::PageFocus, keys::Pressed,
+    navigation::Page,
 };
-
-const TOAST_FOR: std::time::Duration = std::time::Duration::from_millis(2500);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Saved {
@@ -128,7 +126,7 @@ pub struct Context {
     #[cfg(all(test, target_os = "linux"))]
     pub test_mpris_bus: RefCell<Option<zbus::Address>>,
     navigate: RefCell<Option<Navigate>>,
-    toast_timer: Timer,
+    pub notices: crate::notifications::Notifications,
     reporters: RefCell<Vec<tokio::task::JoinHandle<()>>>,
 }
 
@@ -142,7 +140,7 @@ impl Context {
         clip: Option<PathBuf>,
         offline: bool,
     ) -> Rc<Self> {
-        Rc::new(Self {
+        let ctx = Rc::new(Self {
             ui: ui.as_weak(),
             app,
             cards,
@@ -155,9 +153,11 @@ impl Context {
             #[cfg(all(test, target_os = "linux"))]
             test_mpris_bus: RefCell::default(),
             navigate: RefCell::new(None),
-            toast_timer: Timer::default(),
+            notices: crate::notifications::Notifications::new(ui),
             reporters: RefCell::new(Vec::new()),
-        })
+        });
+        crate::notifications::Notifications::bind(&ctx, ui, !offline);
+        ctx
     }
 
     pub fn set_navigator(&self, navigate: impl Fn(Command) + 'static) {
@@ -215,38 +215,11 @@ impl Context {
     }
 
     pub fn toast(&self, text: &str) {
-        let Some(ui) = self.ui.upgrade() else {
-            return;
-        };
-
-        ui.global::<Toast>().set_text(text.into());
-        ui.global::<Toast>().set_has_link(false);
-
-        let weak = self.ui.clone();
-
-        self.toast_timer
-            .start(TimerMode::SingleShot, TOAST_FOR, move || {
-                if let Some(ui) = weak.upgrade() {
-                    ui.global::<Toast>().set_text("".into());
-                }
-            });
+        self.notices.push(text, None, crate::NoticeTone::Info);
     }
 
-    pub fn toast_title(self: &Rc<Self>, text: &str, title: Option<akaru_app::TitleKey>) {
-        self.toast(text);
-
-        if let (Some(ui), Some(title)) = (self.ui.upgrade(), title) {
-            let toast = ui.global::<Toast>();
-            let weak = Rc::downgrade(self);
-
-            toast.set_has_link(true);
-            toast.on_open_link(move || {
-                if let Some(ctx) = weak.upgrade() {
-                    ctx.open(Page::Title(title.clone()));
-                    ctx.toast("");
-                }
-            });
-        }
+    pub fn toast_success(&self, text: &str) {
+        self.notices.push(text, None, crate::NoticeTone::Success);
     }
 
     pub fn track_reporter(&self, task: tokio::task::JoinHandle<()>) {

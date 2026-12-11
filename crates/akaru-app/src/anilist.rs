@@ -1,3 +1,7 @@
+pub use akaru_anilist::{
+    RateLimit as AniListRateLimit, RequestError as AniListRequestError,
+    discover_document as anilist_discover_document, rate_limit_status as anilist_rate_limit_status,
+};
 use std::{sync::Arc, time::Duration};
 
 use akaru_anilist::{AniList, Availability, RefreshReason};

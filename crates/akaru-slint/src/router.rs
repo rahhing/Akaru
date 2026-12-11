@@ -314,6 +314,11 @@ impl Router {
         });
     }
 
+    #[cfg(test)]
+    pub(crate) fn context(&self) -> &Context {
+        &self.ctx
+    }
+
     pub fn current(&self) -> Page {
         self.history.borrow().current().clone()
     }
@@ -579,6 +584,10 @@ impl Router {
     }
 
     fn rail(&self, key: i32) {
+        if key == crate::notifications::RAIL_NOTICES {
+            self.ctx.notices.toggle();
+            return;
+        }
         if key == crate::navigation::RAIL_LINK {
             self.link.open();
             return;
@@ -842,6 +851,28 @@ impl Router {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;
         };
+
+        let notices = ui.global::<crate::NoticeData>();
+        let m = pressed.modifiers;
+        if ui.get_chrome()
+            && !pressed.repeat
+            && m.alt
+            && !m.control
+            && !m.shift
+            && !m.meta
+            && pressed.text.eq_ignore_ascii_case("n")
+        {
+            self.ctx.notices.toggle();
+            return true;
+        }
+        if notices.get_open()
+            && matches!(
+                pressed.routed().intent,
+                Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss),
+            )
+        {
+            return self.ctx.notices.close();
+        }
 
         if ui.global::<crate::LinkData>().get_open() {
             return matches!(

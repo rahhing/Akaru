@@ -1,0 +1,341 @@
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    rc::Rc,
+    time::Duration,
+};
+
+use akaru_app::{AniListRateLimit, TitleKey, anilist_rate_limit_status};
+use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
+use tokio::time::Instant;
+
+use crate::{AppWindow, NoticeData, NoticeRow, NoticeTone, navigation::Page, pages::Context};
+
+pub const RAIL_NOTICES: i32 = 36;
+const HISTORY_LIMIT: usize = 30;
+const VISIBLE_TOASTS: usize = 3;
+const TOAST_FOR: Duration = Duration::from_secs(5);
+const WARNING_FOR: Duration = Duration::from_secs(9);
+
+struct Entry {
+    row: NoticeRow,
+    title: Option<TitleKey>,
+    expires: Option<Instant>,
+    rate_started: Option<Instant>,
+}
+
+#[derive(Default)]
+struct History {
+    next_id: i32,
+    entries: VecDeque<Entry>,
+}
+
+impl History {
+    fn push(&mut self, mut entry: Entry) {
+        self.next_id += 1;
+        entry.row.id = self.next_id;
+        self.entries.push_front(entry);
+        self.entries.truncate(HISTORY_LIMIT);
+    }
+
+    fn expire(&mut self, now: Instant) -> bool {
+        let mut changed = false;
+        for entry in &mut self.entries {
+            if entry.expires.is_some_and(|at| at <= now) {
+                entry.expires = None;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    fn record_rate(&mut self, limit: AniListRateLimit, now: Instant, read: bool) {
+        if self
+            .entries
+            .iter()
+            .any(|e| e.rate_started == Some(limit.started))
+        {
+            return;
+        }
+
+        self.push(Entry {
+            row: NoticeRow {
+                heading: "AniList rate limit reached".into(),
+                detail:
+                    "AniList asked Akaru to pause requests. You can still browse saved content."
+                        .into(),
+                tone: NoticeTone::Warning,
+                unread: !read,
+                ..Default::default()
+            },
+            title: None,
+            expires: Some(now + WARNING_FOR),
+            rate_started: Some(limit.started),
+        });
+    }
+}
+
+pub struct Notifications {
+    ui: slint::Weak<AppWindow>,
+    history: RefCell<History>,
+    rate: Cell<Option<AniListRateLimit>>,
+    last_rate: Cell<Option<Instant>>,
+    timer: Timer,
+}
+
+impl Notifications {
+    pub fn new(ui: &AppWindow) -> Self {
+        Self {
+            ui: ui.as_weak(),
+            history: RefCell::default(),
+            rate: Cell::new(None),
+            last_rate: Cell::new(None),
+            timer: Timer::default(),
+        }
+    }
+
+    pub fn bind(ctx: &Rc<Context>, ui: &AppWindow, online: bool) {
+        let data = ui.global::<NoticeData>();
+        let weak = Rc::downgrade(ctx);
+        data.on_dismiss(move |id| {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.notices.dismiss(id);
+            }
+        });
+        let weak = Rc::downgrade(ctx);
+        data.on_open_title(move |id| {
+            if let Some(ctx) = weak.upgrade() {
+                let title = ctx
+                    .notices
+                    .history
+                    .borrow()
+                    .entries
+                    .iter()
+                    .find(|e| e.row.id == id)
+                    .and_then(|e| e.title.clone());
+                if let Some(title) = title {
+                    ctx.notices.dismiss(id);
+                    ctx.notices.close();
+                    ctx.open(Page::Title(title));
+                }
+            }
+        });
+        let weak = Rc::downgrade(ctx);
+        data.on_clear(move || {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.notices.clear();
+            }
+        });
+        let weak = Rc::downgrade(ctx);
+        data.on_scope_changed(move || {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.notices.clear();
+                ctx.notices.close();
+            }
+        });
+
+        let weak = Rc::downgrade(ctx);
+        data.on_tick(move || {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.notices.tick();
+            }
+        });
+
+        if online {
+            let weak = Rc::downgrade(ctx);
+            let mut receiver = anilist_rate_limit_status();
+            let _task = slint::spawn_local(async move {
+                loop {
+                    let rate = *receiver.borrow_and_update();
+                    let Some(ctx) = weak.upgrade() else { return };
+                    ctx.notices.update_rate(rate);
+                    drop(ctx);
+                    if receiver.changed().await.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    }
+
+    pub fn push(&self, heading: &str, title: Option<TitleKey>, tone: NoticeTone) {
+        if heading.trim().is_empty() || self.suppressed(heading) {
+            return;
+        }
+        let notices = self;
+        let open = notices
+            .ui
+            .upgrade()
+            .is_some_and(|ui| ui.global::<NoticeData>().get_open());
+        let mut history = notices.history.borrow_mut();
+        if history.entries.iter().any(|e| {
+            e.expires.is_some()
+                && e.row.heading.as_str() == heading
+                && e.title == title
+                && e.row.tone == tone
+        }) {
+            return;
+        }
+        history.push(Entry {
+            row: NoticeRow {
+                heading: heading.into(),
+                tone,
+                link: title.is_some(),
+                unread: !open,
+                ..Default::default()
+            },
+            title,
+            expires: Some(Instant::now() + TOAST_FOR),
+            rate_started: None,
+        });
+        drop(history);
+        notices.publish();
+    }
+
+    fn suppressed(&self, heading: &str) -> bool {
+        heading == "AniList is receiving too many requests. Try again shortly."
+            && (self
+                .rate
+                .get()
+                .is_some_and(|rate| rate.until > Instant::now())
+                || anilist_rate_limit_status()
+                    .borrow()
+                    .is_some_and(|rate| rate.until > Instant::now()))
+    }
+
+    pub(crate) fn update_rate(&self, rate: Option<AniListRateLimit>) {
+        let now = Instant::now();
+        let rate = rate.filter(|r| r.until > now);
+        self.rate.set(rate);
+        if let Some(rate) = rate
+            && self.last_rate.replace(Some(rate.started)) != Some(rate.started)
+        {
+            let read = self
+                .ui
+                .upgrade()
+                .is_some_and(|ui| ui.global::<NoticeData>().get_open());
+            self.history.borrow_mut().record_rate(rate, now, read);
+        }
+        self.publish();
+    }
+
+    fn publish(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let data = ui.global::<NoticeData>();
+        let history = self.history.borrow();
+        let unread = history.entries.iter().filter(|e| e.row.unread).count();
+        let toasts = history
+            .entries
+            .iter()
+            .filter(|e| e.expires.is_some())
+            .take(VISIBLE_TOASTS)
+            .map(|e| e.row.clone())
+            .collect::<Vec<_>>();
+        let rows = history
+            .entries
+            .iter()
+            .map(|e| e.row.clone())
+            .collect::<Vec<_>>();
+        data.set_unread(unread as i32);
+        data.set_toasts(ModelRc::new(VecModel::from(toasts)));
+        data.set_history(ModelRc::new(VecModel::from(rows)));
+        drop(history);
+        self.tick();
+
+        if !self.timer.running() && self.has_work() {
+            let weak = self.ui.clone();
+            self.timer
+                .start(TimerMode::Repeated, Duration::from_millis(250), move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.global::<NoticeData>().invoke_tick();
+                    }
+                });
+        }
+    }
+
+    fn has_work(&self) -> bool {
+        self.rate.get().is_some()
+            || self
+                .history
+                .borrow()
+                .entries
+                .iter()
+                .any(|e| e.expires.is_some())
+    }
+
+    pub fn tick(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let now = Instant::now();
+        let data = ui.global::<NoticeData>();
+        let expires = self.rate.get().filter(|rate| rate.until > now);
+        self.rate.set(expires);
+        if let Some(rate) = expires {
+            let duration = rate.until - now;
+            let seconds = duration.as_secs() + u64::from(duration.subsec_nanos() != 0);
+            let countdown = if seconds < 60 {
+                format!("Cooldown ends in {seconds}s")
+            } else {
+                format!("Cooldown ends in {}m {:02}s", seconds / 60, seconds % 60)
+            };
+            data.set_cooldown(countdown.into());
+            data.set_active_id(
+                self.history
+                    .borrow()
+                    .entries
+                    .iter()
+                    .find(|e| e.rate_started == Some(rate.started))
+                    .map_or(0, |e| e.row.id),
+            );
+        } else {
+            data.set_cooldown("".into());
+            data.set_active_id(0);
+        }
+        if self.history.borrow_mut().expire(now) {
+            self.publish();
+        }
+        if !self.has_work() {
+            self.timer.stop();
+        }
+    }
+
+    fn dismiss(&self, id: i32) {
+        for entry in &mut self.history.borrow_mut().entries {
+            if entry.row.id == id {
+                entry.expires = None;
+                entry.row.unread = false;
+            }
+        }
+        self.publish();
+    }
+
+    fn clear(&self) {
+        // Keep the live cooldown as a status in the panel, not as a resurrected toast.
+        self.history.borrow_mut().entries.clear();
+        self.publish();
+    }
+
+    pub fn toggle(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let data = ui.global::<NoticeData>();
+        if data.get_open() {
+            self.close();
+            return;
+        }
+        data.set_open(true);
+        for entry in &mut self.history.borrow_mut().entries {
+            entry.row.unread = false;
+            entry.expires = None;
+        }
+        self.publish();
+    }
+
+    pub fn close(&self) -> bool {
+        let Some(ui) = self.ui.upgrade() else {
+            return false;
+        };
+        let data = ui.global::<NoticeData>();
+        let open = data.get_open();
+        data.set_open(false);
+        open
+    }
+}

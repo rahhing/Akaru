@@ -1,5 +1,6 @@
 import { Theme } from "../generated/theme.slint";
-import { Hues, Overlay, Tokens } from "../generated/tokens.slint";
+import { Overlay, Tokens } from "../generated/tokens.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { MenuRow } from "../data.slint";
 import { Glass, IconButton } from "buttons.slint";
 
@@ -11,7 +12,7 @@ export component Modal inherits Rectangle {
 
     property <bool> shown;
 
-    background: Overlay.dark.with-alpha(0.8);
+    background: Overlay.dark.with-alpha(0.66);
 
     TouchArea { }
 
@@ -24,19 +25,19 @@ export component Modal inherits Rectangle {
         y: max(24px, (parent.height - self.height) / 2);
         width: min(root.panel-width, parent.width - 32px);
         height: body.preferred-height;
-        background: Glass.live ? Theme.paper.with-alpha(0.6) : Theme.paper;
+        background: Glass.live ? Theme.popup.with-alpha(0.94) : Theme.popup;
         backdrop-blur: Glass.blur;
         border-radius: Tokens.radius-xl;
         border-width: 1px;
-        border-color: Overlay.light.with-alpha(0.05);
+        border-color: Theme.border;
         drop-shadow-blur: 25px;
         drop-shadow-offset-y: 20px;
         drop-shadow-color: Overlay.dark.with-alpha(0.25);
-        opacity: root.shown ? 1 : 0;
-        transform-scale: root.shown ? 1 : 0.95;
+        opacity: root.shown || ShellLayout.reduced-motion ? 1 : 0;
+        transform-scale: root.shown || ShellLayout.reduced-motion ? 1 : 0.98;
         clip: true;
 
-        animate opacity, transform-scale { duration: Tokens.modal; }
+        animate opacity, transform-scale { duration: ShellLayout.reduced-motion ? 0ms : Tokens.modal; }
 
         body := VerticalLayout {
             padding: 24px;
@@ -58,6 +59,7 @@ export component Modal inherits Rectangle {
             y: 16px;
             size: Tokens.button-sm;
             icon: @image-url("../assets/icons/close.svg");
+            tip: "Close";
             clicked => {
                 root.close();
             }
@@ -74,7 +76,7 @@ export component Drawer inherits Rectangle {
     property <length> inset: root.width >= 1024px ? 10px : 0px;
     background: Overlay.dark.with-alpha(root.shown ? 0.8 : 0);
 
-    animate background { duration: Tokens.drawer; }
+    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.drawer; }
 
     init => {
         self.shown = true;
@@ -91,17 +93,17 @@ export component Drawer inherits Rectangle {
         height: root.height - 2 * root.inset;
         x: root.shown ? root.width - self.width - root.inset : root.width;
         y: root.inset;
-        background: Glass.live ? Theme.paper.with-alpha(0.6) : Theme.paper;
+        background: Glass.live ? Theme.popup.with-alpha(0.94) : Theme.popup;
         backdrop-blur: Glass.blur;
         border-radius: root.inset > 0 ? Tokens.radius-lg : 0;
         border-width: 1px;
-        border-color: Overlay.light.with-alpha(0.05);
+        border-color: Theme.border;
         drop-shadow-blur: 25px;
         drop-shadow-offset-y: 20px;
         drop-shadow-color: Overlay.dark.with-alpha(0.25);
         clip: true;
 
-        animate x { duration: Tokens.drawer; easing: ease-out-quint; }
+        animate x { duration: ShellLayout.reduced-motion ? 0ms : Tokens.drawer; easing: ease-out-quint; }
 
         TouchArea { }
 
@@ -126,6 +128,7 @@ export component Drawer inherits Rectangle {
             y: 16px;
             size: Tokens.button-sm;
             icon: @image-url("../assets/icons/close.svg");
+            tip: "Close";
             clicked => {
                 root.close();
             }
@@ -192,34 +195,5 @@ export component VideoMenu inherits Rectangle {
                 }
             }
         }
-    }
-}
-
-export component ToastCard inherits Rectangle {
-    in property <string> text;
-    in property <bool> has-link;
-    callback open-link();
-
-    width: label.preferred-width + 32px;
-    height: label.preferred-height + 24px;
-    border-radius: Tokens.radius-lg;
-    background: Hues.blue-800;
-    border-width: 1px;
-    border-color: Hues.blue-700.with-alpha(0.5);
-    drop-shadow-blur: 16px;
-    drop-shadow-color: Overlay.dark.with-alpha(0.4);
-
-    if root.has-link: TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.open-link(); }
-    }
-
-    label := Text {
-        text: root.text + (root.has-link ? "   ↗" : "");
-        color: Hues.blue-100;
-        font-size: Tokens.text-sm;
-        font-weight: Tokens.weight-medium;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
 }

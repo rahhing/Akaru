@@ -20,7 +20,10 @@ pub use auth::{
 pub use cache::{CollectionSnapshot, ListScope, OperationId, RefreshReason};
 pub use graphql::*;
 pub use model::{AdvancedScore, EntryPatch, ListDate, ListEntry, ListKey, ListMedia};
-pub use net::{Availability, GraphIssue, NetworkEvent, RequestError};
+pub use net::{
+    Availability, GraphIssue, NetworkEvent, RateLimit, RequestError, discover_document,
+    rate_limit_status,
+};
 pub use progress::{
     PlaybackSample, PlaybackSession, ProgressDecision, ProgressTarget, ReadingProgress,
     ReadingUnit, RewatchMode, WatchThreshold, unwatched,

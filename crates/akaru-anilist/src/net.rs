@@ -21,7 +21,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use tokio::{
-    sync::broadcast,
+    sync::{broadcast, watch},
     time::{Instant, sleep, sleep_until},
 };
 
@@ -38,6 +38,12 @@ pub enum NetworkEvent {
     RateLimited { until: Instant },
     Unavailable { probe_at: Instant },
     Available,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RateLimit {
+    pub started: Instant,
+    pub until: Instant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,12 +162,10 @@ pub(crate) struct Transport {
 
 impl Transport {
     pub fn production() -> Result<Self, RequestError> {
-        static GATE: OnceLock<Arc<Gate>> = OnceLock::new();
-
         Ok(Self {
             http: ScopedClient::new(ClientProfile::default())?,
             endpoint: ENDPOINT.into(),
-            gate: GATE.get_or_init(|| Arc::new(Gate::new())).clone(),
+            gate: production_gate().clone(),
         })
     }
 
@@ -239,6 +243,21 @@ impl Transport {
         Ok(true)
     }
 
+    pub(crate) async fn discover(&self, body: Vec<u8>) -> Result<Vec<u8>, RequestError> {
+        self.gate.acquire(false).await?;
+        let response = self
+            .post(
+                vec![
+                    ("content-type".into(), "application/json".into()),
+                    ("accept".into(), "application/json".into()),
+                ],
+                body,
+            )
+            .await?;
+        self.decode::<Value>(&response, false)?;
+        Ok(response.body.to_vec())
+    }
+
     async fn execute<T: DeserializeOwned>(
         &self,
         operation: impl Serialize,
@@ -280,7 +299,16 @@ impl Transport {
         body: Vec<u8>,
         allow_missing_aliases: bool,
     ) -> Result<Option<T>, RequestError> {
-        let response = self
+        let response = self.post(headers, body).await?;
+        self.decode(&response, allow_missing_aliases)
+    }
+
+    async fn post(
+        &self,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    ) -> Result<FetchResponse, RequestError> {
+        Ok(self
             .http
             .fetch(FetchRequest {
                 url: self.endpoint.to_string(),
@@ -290,14 +318,20 @@ impl Transport {
                 timeout: None,
                 redirect: RedirectMode::Error,
             })
-            .await?;
+            .await?)
+    }
 
+    fn decode<T: DeserializeOwned>(
+        &self,
+        response: &FetchResponse,
+        allow_missing_aliases: bool,
+    ) -> Result<Option<T>, RequestError> {
         let no_remaining = response
             .header("X-RateLimit-Remaining")
             .and_then(|value| value.trim().parse::<u64>().ok())
             == Some(0);
         let mut block = (response.status == 429 || no_remaining)
-            .then(|| self.gate.block(retry_delay(&response)));
+            .then(|| self.gate.block(retry_delay(response)));
 
         if response.status == 429 {
             return Err(RequestError::RateLimited {
@@ -332,7 +366,7 @@ impl Transport {
             }
 
             if issues.iter().any(|issue| issue.status() == Some(429)) {
-                let until = *block.get_or_insert_with(|| self.gate.block(retry_delay(&response)));
+                let until = *block.get_or_insert_with(|| self.gate.block(retry_delay(response)));
 
                 return Err(RequestError::RateLimited { until });
             }
@@ -357,6 +391,29 @@ impl Transport {
     }
 }
 
+fn production_gate() -> &'static Arc<Gate> {
+    static GATE: OnceLock<Arc<Gate>> = OnceLock::new();
+    GATE.get_or_init(|| Arc::new(Gate::new()))
+}
+
+/// A process-wide snapshot shared by signed-in and public AniList requests.
+pub fn rate_limit_status() -> watch::Receiver<Option<RateLimit>> {
+    production_gate().limits.subscribe()
+}
+
+/// Fetch the public Discover document through the same gate as profile requests.
+pub async fn discover_document(
+    client: &ScopedClient,
+    body: Vec<u8>,
+) -> Result<Vec<u8>, RequestError> {
+    let transport = Transport {
+        http: client.clone(),
+        endpoint: ENDPOINT.into(),
+        gate: production_gate().clone(),
+    };
+    transport.discover(body).await
+}
+
 #[derive(Clone, Copy)]
 struct TokioClock(Instant);
 
@@ -372,6 +429,7 @@ struct Gate {
     bucket: RateLimiter<NotKeyed, InMemoryState, TokioClock, NoOpMiddleware<Nanos>>,
     status: Mutex<Status>,
     events: broadcast::Sender<NetworkEvent>,
+    limits: watch::Sender<Option<RateLimit>>,
 }
 
 #[derive(Default)]
@@ -399,6 +457,7 @@ impl Gate {
             bucket: RateLimiter::direct_with_clock(bucket, TokioClock(Instant::now())),
             status: Mutex::default(),
             events: broadcast::channel(16).0,
+            limits: watch::channel(None).0,
         }
     }
 
@@ -444,6 +503,15 @@ impl Gate {
         let until = active.map_or(until, |previous| previous.max(until));
 
         status.blocked_until = Some(until);
+
+        if active != Some(until) {
+            self.limits.send_modify(|current| {
+                let started = active
+                    .and(current.map(|limit| limit.started))
+                    .unwrap_or(now);
+                *current = Some(RateLimit { started, until });
+            });
+        }
 
         if active.is_none() {
             let _ = self.events.send(NetworkEvent::RateLimited { until });
@@ -568,6 +636,9 @@ mod tests {
         let mut events = gate.events.subscribe();
 
         let initial = gate.block(Duration::from_secs(3));
+        let mut snapshot = gate.limits.subscribe();
+        let initial_window = snapshot.borrow_and_update().unwrap();
+        assert_eq!(initial_window.until, initial);
 
         assert_eq!(
             events.try_recv().unwrap(),
@@ -578,10 +649,17 @@ mod tests {
 
         assert!(extended > initial);
         assert!(events.try_recv().is_err());
+        assert!(snapshot.has_changed().unwrap());
+        let extended_window = snapshot.borrow_and_update().unwrap();
+        assert_eq!(extended_window.started, initial_window.started);
+        assert_eq!(extended_window.until, extended);
 
         advance(extended - Instant::now()).await;
 
         let next = gate.block(Duration::from_secs(2));
+        let next_window = snapshot.borrow_and_update().unwrap();
+        assert!(next_window.started > initial_window.started);
+        assert_eq!(next_window.until, next);
 
         assert_eq!(
             events.try_recv().unwrap(),

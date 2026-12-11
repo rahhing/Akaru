@@ -607,6 +607,68 @@ async fn too_many_requests_prefers_retry_after_http_date() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn discover_rate_limits_are_shared_with_profile_requests() {
+    let server = Server::start([
+        Reply::new(429, "{}").with_header("Retry-After", "3"),
+        Reply::ok(PROBE),
+    ])
+    .await;
+    let transport = Transport::loopback(server.endpoint.clone());
+    let reader = server.open(
+        Arc::new(Store::in_memory().unwrap()),
+        Arc::new(MemorySecretStore::default()),
+        transport.clone(),
+        "reader",
+    );
+    let mut events = reader.network_events();
+    let result = transport
+        .discover(br#"{"query":"{ Viewer { id } }"}"#.to_vec())
+        .await;
+    let Err(RequestError::RateLimited { until }) = result else {
+        panic!("Discover should return the shared cooldown");
+    };
+    assert_eq!(
+        events.try_recv().unwrap(),
+        NetworkEvent::RateLimited { until }
+    );
+    let second = tokio::spawn(async move { reader.facets().await });
+    advance(Duration::from_secs(2)).await;
+    assert!(!second.is_finished());
+    assert_eq!(server.requests.lock().len(), 1);
+    second.await.unwrap().unwrap();
+    assert!(Instant::now() >= until);
+    assert_eq!(server.requests.lock().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn graphql_429_without_retry_headers_uses_a_one_minute_cooldown() {
+    let server = Server::start([
+        Reply::ok(r#"{"data":null,"errors":[{"message":"Too Many Requests.","extensions":{"status":429}}]}"#),
+        Reply::ok(PROBE),
+    ]).await;
+    let client = server.client();
+    let mut events = client.network_events();
+    let now = Instant::now();
+    let Error::Request(RequestError::RateLimited { until }) = client.facets().await.unwrap_err()
+    else {
+        panic!("expected rate limit from the GraphQL envelope");
+    };
+    assert_eq!(
+        events.try_recv().unwrap(),
+        NetworkEvent::RateLimited { until }
+    );
+    assert!(until - now >= Duration::from_secs(60));
+
+    let fetch = tokio::spawn(async move { client.facets().await });
+    advance(Duration::from_secs(59)).await;
+    assert!(!fetch.is_finished());
+    assert_eq!(server.requests.lock().len(), 1);
+    fetch.await.unwrap().unwrap();
+    assert!(Instant::now() >= until);
+    assert_eq!(server.requests.lock().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
 async fn four_failures_enter_outage_and_failed_probes_keep_ten_second_cadence() {
     let retries = (0..5)
         .map(|_| Reply::new(503, "{}"))

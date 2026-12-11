@@ -76,12 +76,6 @@ export global FieldFocus {
     in-out property <bool> editing;
 }
 
-export global Toast {
-    in-out property <string> text;
-    in-out property <bool> has-link;
-    callback open-link();
-}
-
 export global PageBackdrop {
     callback hover(string);
     callback leave();

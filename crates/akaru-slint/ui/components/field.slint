@@ -1,5 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { FieldFocus } from "../state.slint";
 import { Icon } from "basics.slint";
 
@@ -32,12 +33,12 @@ export component TextField inherits VerticalLayout {
 
     box := Rectangle {
         height: Tokens.button-lg;
-        border-radius: Tokens.radius;
-        background: Theme.gray-900;
+        border-radius: 9px;
+        background: Theme.ink.with-alpha(input.has-focus ? 0.06 : 0.035);
         border-width: 1px;
-        border-color: input.has-focus || root.focused ? Theme.brand-text : Theme.border;
+        border-color: input.has-focus || root.focused ? Theme.brand-text.with-alpha(0.65) : Theme.ink.with-alpha(0.12);
 
-        animate border-color { duration: Tokens.fade-fast; }
+        animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
 
         HorizontalLayout {
             padding-left: 12px;
@@ -58,7 +59,7 @@ export component TextField inherits VerticalLayout {
                     width: parent.width;
                     height: parent.height;
                     text: root.placeholder;
-                    color: Theme.muted;
+                    color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     vertical-alignment: center;
                 }

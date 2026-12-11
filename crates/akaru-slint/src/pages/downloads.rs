@@ -177,7 +177,7 @@ impl DownloadsController {
                 match controller.ctx.app.set_download_settings(settings) {
                     Ok(()) => {
                         controller.notice("");
-                        controller.ctx.toast("Download settings saved");
+                        controller.ctx.toast_success("Download settings saved");
                     }
                     Err(error) => controller.notice(&error.to_string()),
                 }
@@ -337,7 +337,7 @@ impl DownloadsController {
 
                     ui.global::<DownloadsData>().set_editing_rule(false);
                     controller.refresh();
-                    controller.ctx.toast("Sync rule updated");
+                    controller.ctx.toast_success("Sync rule updated");
                 }
             }
         });
@@ -357,7 +357,7 @@ impl DownloadsController {
 
                 ui.global::<DownloadsData>().set_editing_rule(false);
                 controller.refresh();
-                controller.ctx.toast("Sync rule deleted");
+                controller.ctx.toast_success("Sync rule deleted");
             }
         });
     }

@@ -19,21 +19,23 @@ component RailItem inherits Rectangle {
     property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
     property <bool> lit: root.current || root.focused || touch.has-hover;
 
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-description: root.item.badge == "" ? "" : root.item.badge;
+    accessible-action-default => { root.activated(root.item.key); }
+
     width: Tokens.rail-item-width;
     height: Tokens.rail-item-height;
     border-radius: Tokens.rail-item-radius;
-    background: root.current || root.focused ? Theme.subtle : transparent;
+    background: root.current || root.focused ? Theme.subtle-highlight : touch.has-hover ? Theme.subtle : transparent;
 
     animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
 
     Icon {
         x: (min(root.width, Tokens.rail-item-width) - self.width) / 2;
         source: root.item.icon;
-        tint: root.lit ? Theme.foreground : Theme.muted;
-        transform-rotation: touch.has-hover && !ShellLayout.reduced-motion ? Tokens.icon-tilt-degrees * 1deg : 0deg;
-        transform-scale: touch.has-hover && !ShellLayout.reduced-motion ? Tokens.icon-tilt-scale : 1;
-
-        animate tint, transform-rotation, transform-scale { duration: Tokens.fade-fast; }
+        tint: root.current ? Theme.ink : root.lit ? Theme.foreground : Theme.muted-highlight;
+        animate tint { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
     }
 
     if root.reveal > 0: Text {
@@ -54,11 +56,11 @@ component RailItem inherits Rectangle {
         height: Tokens.badge-sm;
         width: max(self.height, badge-text.preferred-width + 10px);
         border-radius: self.height / 2;
-        background: root.item.key == Ids.link ? Theme.brand-600 : Hues.red-500;
+        background: root.item.key == Ids.link ? Theme.brand-600 : root.item.key == 36 ? Hues.amber-300 : Hues.red-500;
 
         badge-text := Text {
             text: root.item.badge;
-            color: white;
+            color: root.item.key == 36 ? #291b08 : white;
             font-size: Tokens.text-xs;
             font-weight: Tokens.weight-semibold;
             horizontal-alignment: center;

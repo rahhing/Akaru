@@ -1,7 +1,7 @@
 import { ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent } from "components/buttons.slint";
+import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
 import { Icon } from "components/basics.slint";
@@ -495,9 +495,7 @@ component PreferenceRow inherits Rectangle {
 
     min-height: 60px;
     border-radius: 10px;
-    background: Theme.paper;
-    border-width: 1px;
-    border-color: Theme.border;
+    background: Theme.subtle.with-alpha(0.025);
 
     HorizontalLayout {
         padding: 13px;
@@ -524,10 +522,11 @@ component PreferenceRow inherits Rectangle {
         VerticalLayout {
             alignment: center;
 
-            if root.setting.kind == 0: Button {
-                text: root.setting.checked ? "On" : "Off";
-                intent: root.setting.checked ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-                clicked => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
+            if root.setting.kind == 0: ToggleSwitch {
+                label: root.setting.label;
+                checked: root.setting.checked;
+                enabled: !SettingsData.working;
+                toggled => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
             }
 
             if root.setting.kind == 1: ComboBox {

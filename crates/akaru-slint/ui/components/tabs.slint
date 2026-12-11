@@ -2,6 +2,7 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { FocusState, Ids } from "../state.slint";
 import { FocusRing } from "basics.slint";
+import { ShellLayout } from "../settings-data.slint";
 import { Glass } from "buttons.slint";
 
 export component Segmented inherits Rectangle {
@@ -20,23 +21,25 @@ export component Segmented inherits Rectangle {
     width: triggers.preferred-width;
     border-radius: self.height / 2;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.ink.with-alpha(root.glass ? 0.13 : 0.08);
     background: root.glass ? Glass.tint : transparent;
     backdrop-blur: root.glass && root.blur-enabled ? Glass.blur : 0px;
 
     Rectangle {
         x: root.pill-x;
-        y: 1px;
+        y: 2px;
         width: root.pill-width;
-        height: root.height - 2px;
+        height: root.height - 4px;
         border-radius: self.height / 2;
-        background: Theme.subtle;
+        background: Theme.ink.with-alpha(root.glass ? 0.16 : 0.09);
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.09);
 
-        animate x, width { duration: Tokens.spring-pill-duration; easing: Tokens.spring-pill; }
+        animate x, width { duration: ShellLayout.reduced-motion ? 0ms : Tokens.spring-pill-duration; easing: Tokens.spring-pill; }
     }
 
     triggers := HorizontalLayout {
-        padding: 1px;
+        padding: 2px;
         spacing: 0;
 
         for label[index] in root.items: trigger := Rectangle {
@@ -56,6 +59,7 @@ export component Segmented inherits Rectangle {
             changed is-current => {
                 self.sync();
             }
+            changed x => { self.sync(); }
             changed width => {
                 self.sync();
             }
@@ -63,7 +67,10 @@ export component Segmented inherits Rectangle {
             width: text.preferred-width + 2 * Tokens.segment-padding-x;
             height: Tokens.chip-height;
             border-radius: self.height / 2;
-            background: self.focused && !self.is-current ? Theme.subtle-highlight : transparent;
+            background: self.focused || (touch.has-hover && !self.is-current) ? Theme.subtle-highlight : transparent;
+            accessible-role: button;
+            accessible-label: label;
+            accessible-action-default => { root.current = index; root.selected(index); }
 
             text := Text {
                 text: label;
@@ -73,7 +80,7 @@ export component Segmented inherits Rectangle {
                 horizontal-alignment: center;
                 vertical-alignment: center;
 
-                animate color { duration: Tokens.fade-fast; }
+                animate color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
             }
 
             touch := TouchArea {
@@ -98,9 +105,9 @@ component Chip inherits Rectangle {
     border-radius: Tokens.radius-lg;
     border-width: 1px;
     border-color: root.current ? Theme.gray-700 : transparent;
-    background: root.current || root.focused ? Theme.subtle : transparent;
+    background: root.current || root.focused || touch.has-hover ? Theme.subtle : transparent;
 
-    animate background, border-color { duration: Tokens.fade-fast; }
+    animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
 
     label := Text {
         text: root.text;

@@ -3,10 +3,10 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use akaru_net::{FetchError, FetchRequest, ScopedClient};
+use akaru_app::{AniListRequestError, anilist_discover_document};
+use akaru_net::ScopedClient;
 use serde::Deserialize;
 
-const ANILIST_URL: &str = "https://graphql.anilist.co";
 const CACHE_FILE: &str = "anilist-discover.json";
 const CACHE_LIFETIME: Duration = Duration::from_secs(6 * 60 * 60);
 const AIRED_WINDOW_SECONDS: i64 = 7 * 24 * 60 * 60;
@@ -31,10 +31,8 @@ fragment media on Media {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogError {
-    #[error("the AniList request failed")]
-    Fetch(#[from] FetchError),
-    #[error("AniList answered with HTTP status {0}")]
-    Status(u16),
+    #[error(transparent)]
+    Request(#[from] AniListRequestError),
     #[error("the AniList response could not be read")]
     Decode(#[from] serde_json::Error),
     #[error("AniList rejected the query: {}", messages.join("; "))]
@@ -178,29 +176,31 @@ pub async fn load(client: &ScopedClient, cache: &Path) -> Result<Catalog, Catalo
         "query": QUERY,
         "variables": { "since": now - AIRED_WINDOW_SECONDS, "until": now },
     }))?;
-    let request = FetchRequest {
-        url: ANILIST_URL.to_owned(),
-        method: "POST".to_owned(),
-        headers: vec![
-            ("content-type".to_owned(), "application/json".to_owned()),
-            ("accept".to_owned(), "application/json".to_owned()),
-        ],
-        body: Some(body),
-        ..FetchRequest::default()
+    let body = match anilist_discover_document(client, body.clone()).await {
+        Ok(body) => body,
+        Err(error) => {
+            if let Some(catalog) = read_cache(&path) {
+                return Ok(catalog);
+            }
+            if matches!(error, AniListRequestError::RateLimited { .. }) {
+                // The shared gate waits for the server's deadline. Retry the initial load once.
+                anilist_discover_document(client, body).await?
+            } else {
+                return Err(error.into());
+            }
+        }
     };
-    let response = client.fetch(request).await?;
-
-    if !response.is_success() {
-        return Err(CatalogError::Status(response.status));
-    }
-
-    let catalog = parse(&response.body)?;
+    let catalog = parse(&body)?;
 
     std::fs::create_dir_all(cache)
-        .and_then(|()| std::fs::write(&path, &response.body))
+        .and_then(|()| std::fs::write(&path, &body))
         .map_err(|source| CatalogError::CacheWrite { path, source })?;
 
     Ok(catalog)
+}
+
+fn read_cache(path: &Path) -> Option<Catalog> {
+    parse(&std::fs::read(path).ok()?).ok()
 }
 
 pub fn parse(body: &[u8]) -> Result<Catalog, CatalogError> {
@@ -317,7 +317,7 @@ fn cached(path: &Path) -> Option<Catalog> {
         return None;
     }
 
-    parse(&std::fs::read(path).ok()?).ok()
+    read_cache(path)
 }
 
 impl From<Media> for Title {

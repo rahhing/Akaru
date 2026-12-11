@@ -2,7 +2,7 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Episode, Poster, Slide } from "data.slint";
 import { FocusState, HoverCard, Ids, Tip } from "state.slint";
-import { SectionHeader } from "components/basics.slint";
+import { Icon, SectionHeader } from "components/basics.slint";
 import { Button, ButtonIntent, Glass } from "components/buttons.slint";
 import { DiscoverBackdrop, DiscoverHero } from "components/hero.slint";
 import { EpisodeRail } from "components/episode.slint";
@@ -12,24 +12,42 @@ import { TopBar } from "components/top-bar.slint";
 import { SeerrData, SeerrRails } from "seerr.slint";
 import { PlexDiscoverData, PlexDiscoverPane } from "plex-discover.slint";
 
+export global DiscoverControls {
+    in-out property <bool> provider-open;
+}
+
 component SourceChoice inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
+    in property <bool> focused;
     callback picked();
 
     height: 38px;
     border-radius: 9px;
-    background: touch.has-hover ? Theme.subtle-highlight : root.selected ? Theme.subtle : transparent;
+    background: touch.has-hover || root.focused ? Theme.subtle-highlight : root.selected ? Theme.subtle : transparent;
+    border-width: root.focused ? 1px : 0px;
+    border-color: Theme.ink.with-alpha(0.18);
     Text {
         x: 12px;
-        width: parent.width - 24px;
+        width: parent.width - (root.selected ? 44px : 24px);
         height: parent.height;
         text: root.label;
         color: root.selected ? Theme.brand-text : Theme.foreground;
         font-size: Tokens.text-sm;
+        font-weight: root.selected ? Tokens.weight-semibold : Tokens.weight-medium;
         vertical-alignment: center;
         overflow: elide;
     }
+    if root.selected: Icon {
+        x: parent.width - self.width - 10px;
+        size: 15px;
+        source: @image-url("assets/icons/check.svg");
+        tint: Theme.brand-text;
+    }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.selected ? "Current source" : "";
+    accessible-action-default => { root.picked(); }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
 }
 
@@ -57,6 +75,7 @@ export component DiscoverPage inherits Rectangle {
     callback open-title(int);
     callback preview(int);
     callback scrolled(int, length);
+    callback reclaim();
 
     property <length> content-x: 0px;
     property <length> column-x: root.content-x + Tokens.page-padding-wide;
@@ -66,7 +85,20 @@ export component DiscoverPage inherits Rectangle {
     property <bool> movies: root.tab == SeerrData.discover-tab;
     property <bool> plex: root.tab == PlexDiscoverData.tab-index;
 
-    property <bool> source-menu;
+    property <bool> source-menu <=> DiscoverControls.provider-open;
+    property <int> source-index;
+    property <bool> has-plex: PlexDiscoverData.tab-index >= 0;
+    property <bool> has-seerr: SeerrData.discover-tab >= 0;
+    property <int> source-count: 1 + (root.has-plex ? 1 : 0) + (root.has-seerr ? 1 : 0);
+    property <int> movies-source-index: root.has-plex ? 2 : 1;
+    changed source-menu => {
+        if self.source-menu {
+            self.source-index = root.plex ? 1 : root.movies ? root.movies-source-index : 0;
+            source-keys.focus();
+        } else {
+            root.reclaim();
+        }
+    }
     property <bool> scrolling;
     background: Theme.background;
 
@@ -92,6 +124,7 @@ export component DiscoverPage inherits Rectangle {
     changed plex => { page.content-y = 0px; }
     changed movies => { page.content-y = 0px; }
     changed tab => { root.source-menu = false; }
+    init => { root.source-menu = false; }
 
     function choose-source(index: int) {
         root.source-menu = false;
@@ -300,14 +333,37 @@ export component DiscoverPage inherits Rectangle {
         source-button := Button {
             x: root.compact-controls ? (root.width - self.width) / 2 : root.width - Tokens.page-padding-wide - self.width;
             y: root.controls-y + root.controls-extra;
-            text: (root.plex ? "Plex Discover" : root.movies ? "Movies & TV" : "AniList") + "  ▾";
+            text: root.plex ? "Plex Discover" : root.movies ? "Movies & TV" : "AniList";
+            icon: @image-url("assets/icons/chevron-down.svg");
+            has-icon: true;
+            icon-after: true;
+            accessible-description: "Choose a Discover source";
             size: Tokens.chip-height;
             rounded: true;
             glass: true;
             blur-enabled: !root.scrolling;
             intent: ButtonIntent.gray-outline;
-            focused: FocusState.row-in(Ids.content) == Ids.tabs-row && FocusState.item >= 3;
+            focused: root.source-menu || (FocusState.row-in(Ids.content) == Ids.tabs-row && FocusState.item == 3);
             clicked => { root.source-menu = !root.source-menu; }
+        }
+    }
+
+    source-keys := FocusScope {
+        enabled: root.source-menu;
+        key-pressed(event) => {
+            if event.text == Key.Escape || event.text == Key.Back || event.text == Key.Tab {
+                root.source-menu = false;
+                return EventResult.accept;
+            }
+            if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                root.source-index = Math.mod(root.source-index + (event.text == Key.UpArrow ? -1 : 1) + root.source-count, root.source-count);
+                return EventResult.accept;
+            }
+            if event.text == Key.Return || event.text == Key.Space {
+                root.choose-source(root.source-index == 0 ? 0 : root.has-plex && root.source-index == 1 ? PlexDiscoverData.tab-index : SeerrData.discover-tab);
+                return EventResult.accept;
+            }
+            return EventResult.reject;
         }
     }
 
@@ -318,7 +374,9 @@ export component DiscoverPage inherits Rectangle {
     if root.source-menu: Rectangle {
         width: 214px;
         x: root.compact-controls ? (root.width - self.width) / 2 : root.width - Tokens.page-padding-wide - self.width;
-        y: root.controls-y + root.controls-extra + page.content-y + Tokens.chip-height + 6px;
+        y: root.controls-y + root.controls-extra + page.content-y
+            + (root.controls-y + root.controls-extra + page.content-y + Tokens.chip-height + self.height + 8px <= root.height
+                ? Tokens.chip-height + 6px : -self.height - 6px);
         height: options.preferred-height;
         background: Theme.popup;
         backdrop-blur: Glass.blur;
@@ -326,6 +384,7 @@ export component DiscoverPage inherits Rectangle {
         border-color: Theme.border;
         border-radius: 12px;
         drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 8px;
         drop-shadow-color: #00000066;
 
         options := VerticalLayout {
@@ -334,16 +393,19 @@ export component DiscoverPage inherits Rectangle {
             SourceChoice {
                 label: "AniList";
                 selected: !root.plex && !root.movies;
+                focused: root.source-index == 0;
                 picked => { root.choose-source(0); }
             }
-            if PlexDiscoverData.tab-index >= 0: SourceChoice {
+            if root.has-plex: SourceChoice {
                 label: "Plex Discover";
                 selected: root.plex;
+                focused: root.source-index == 1;
                 picked => { root.choose-source(PlexDiscoverData.tab-index); }
             }
-            if SeerrData.discover-tab >= 0: SourceChoice {
+            if root.has-seerr: SourceChoice {
                 label: "Movies & TV";
                 selected: root.movies;
+                focused: root.source-index == root.movies-source-index;
                 picked => { root.choose-source(SeerrData.discover-tab); }
             }
         }

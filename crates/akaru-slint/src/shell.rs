@@ -333,8 +333,12 @@ impl Shell {
 
         match (focus.section, focus.row) {
             (section, row) if section == graph.content && row == graph.tabs_row => {
-                ui.set_tab(key);
-                ui.invoke_tab_selected(key);
+                if key == 3 {
+                    ui.global::<crate::DiscoverControls>()
+                        .set_provider_open(true);
+                } else {
+                    ui.invoke_tab_selected(key);
+                }
             }
             (section, row) if section == graph.content && row == graph.chips_row => {
                 ui.set_genre(key);
@@ -425,9 +429,17 @@ impl Shell {
         };
         let offsets = self.offsets.borrow();
         let offset = |row: RowId| offsets.get(&row).copied().unwrap_or_default();
-        let tabs = (0..ui.get_tabs().row_count()).map(|index| Item::new(ItemKey(index as u64)));
         let seerr = ui.global::<SeerrData>();
         let plex = ui.global::<crate::PlexDiscoverData>();
+        let visible_tabs = if plex.get_tab_index() >= 0 && ui.get_tab() == plex.get_tab_index() {
+            &[3][..]
+        } else {
+            &[0, 1, 2, 3][..]
+        };
+        let tabs = visible_tabs
+            .iter()
+            .copied()
+            .map(|index| Item::new(ItemKey(index)));
 
         if plex.get_tab_index() >= 0 && ui.get_tab() == plex.get_tab_index() {
             drop(offsets);

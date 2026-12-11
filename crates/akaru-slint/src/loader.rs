@@ -32,9 +32,9 @@ pub async fn run(source: Source, deliver: impl Fn(Update)) {
         Ok(client) => client,
         Err(error) => {
             deliver(Update::Status(format!(
-                "Showing placeholder titles: {error}"
+                "AniList Discover isn’t available right now: {error}"
             )));
-            deliver(Update::Catalog(catalog::synthetic()));
+            deliver(Update::Catalog(Catalog::default()));
             return;
         }
     };
@@ -43,9 +43,9 @@ pub async fn run(source: Source, deliver: impl Fn(Update)) {
     let catalog = match catalog::load(&client, &cache).await {
         Ok(catalog) => catalog,
         Err(error) => {
-            deliver(Update::Catalog(catalog::synthetic()));
+            deliver(Update::Catalog(Catalog::default()));
             deliver(Update::Status(format!(
-                "Showing placeholder titles: {error}"
+                "AniList Discover isn’t available right now: {error}"
             )));
             return;
         }

@@ -20,6 +20,7 @@ mod mpris;
 #[cfg(not(target_os = "linux"))]
 mod native_media;
 mod navigation;
+mod notifications;
 mod pages;
 mod picker;
 mod playback;
