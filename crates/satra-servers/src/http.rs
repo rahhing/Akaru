@@ -389,7 +389,7 @@ fn join_endpoint(base: &Url, path: &str, query: &[(String, String)]) -> ServerRe
     directory.set_path(&prefix);
 
     let mut url = directory
-        .join(&path[1..])
+        .join(&format!(".{path}"))
         .map_err(|_| EndpointError::InvalidUrl)?;
 
     if url.origin() != base.origin() || !url.path().starts_with(&prefix) {
@@ -790,4 +790,27 @@ impl ServerConnection {
 pub struct IdentityProtocol {
     pub path: &'static str,
     pub decode: fn(&Value) -> ServerResult<ServerIdentity>,
+}
+
+#[cfg(test)]
+mod tests {
+    use url::Url;
+
+    use super::MediaRequest;
+
+    #[test]
+    fn a_colon_in_the_first_segment_stays_a_path_on_the_server() {
+        let base = Url::parse("http://127.0.0.1:32400/plex/").unwrap();
+
+        let grid = MediaRequest::get("/tv.plex.providers.epg.cloud:5/grid")
+            .url(&base)
+            .unwrap();
+        let timeline = MediaRequest::get("/:/timeline").url(&base).unwrap();
+
+        assert_eq!(
+            grid.as_str(),
+            "http://127.0.0.1:32400/plex/tv.plex.providers.epg.cloud:5/grid"
+        );
+        assert_eq!(timeline.as_str(), "http://127.0.0.1:32400/plex/:/timeline");
+    }
 }
