@@ -1,6 +1,9 @@
 use satra_ext_seanime::{MarketplaceEntry, MarketplaceError, SeanimeManifest, parse_marketplace};
 
-use crate::index::{IndexError, MarketIndex};
+use crate::{
+    index::{IndexError, MarketIndex},
+    manifest::SatraManifest,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DocumentError {
@@ -12,6 +15,10 @@ pub enum DocumentError {
     Marketplace(#[from] MarketplaceError),
     #[error("Seanime manifest is invalid")]
     Manifest(#[source] serde_json::Error),
+    #[error("Satra JSON manifest is invalid")]
+    SatraJson(#[source] serde_json::Error),
+    #[error("Satra TOML manifest is invalid")]
+    SatraToml(#[source] toml::de::Error),
     #[error("document is neither a Satra index, a Seanime marketplace nor a Seanime manifest")]
     Unrecognized,
 }
@@ -24,18 +31,31 @@ pub enum RepositoryDocument {
         skipped: usize,
     },
     SeanimeManifest(Box<SeanimeManifest>),
+    SatraManifest(Box<SatraManifest>),
 }
 
 impl RepositoryDocument {
     pub fn detect(bytes: &[u8]) -> Result<Self, DocumentError> {
-        let value: serde_json::Value =
-            serde_json::from_slice(bytes).map_err(DocumentError::NotJson)?;
+        let value: serde_json::Value = match serde_json::from_slice(bytes) {
+            Ok(value) => value,
+            Err(error) => {
+                let text = std::str::from_utf8(bytes).map_err(|_| DocumentError::NotJson(error))?;
+                let manifest = SatraManifest::from_toml(text).map_err(DocumentError::SatraToml)?;
+
+                return Ok(Self::SatraManifest(Box::new(manifest)));
+            }
+        };
 
         match &value {
             serde_json::Value::Array(_) => {
                 let text = std::str::from_utf8(bytes).map_err(|_| DocumentError::Unrecognized)?;
                 let (entries, skipped) = parse_marketplace(text)?;
                 Ok(Self::SeanimeMarketplace { entries, skipped })
+            }
+            serde_json::Value::Object(map) if map.contains_key("id") && map.contains_key("api") => {
+                let manifest = serde_json::from_value(value).map_err(DocumentError::SatraJson)?;
+
+                Ok(Self::SatraManifest(Box::new(manifest)))
             }
             serde_json::Value::Object(map)
                 if map.contains_key("format") && map.contains_key("entries") =>

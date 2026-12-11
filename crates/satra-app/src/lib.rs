@@ -6,6 +6,7 @@ mod catalog;
 mod catalog_graph;
 mod continuity;
 mod downloads;
+pub mod extensions;
 mod local_library;
 mod media;
 mod media_api;
@@ -140,6 +141,7 @@ pub struct App {
     profile_switch: tokio::sync::Mutex<()>,
     tracking: Arc<tracking::TrackingHub>,
     play_queues: binge::PlayQueues,
+    extensions: extensions::ExtensionStore,
 }
 
 impl App {
@@ -247,6 +249,7 @@ impl App {
 
         downloads::spawn_event_bridge(&downloads, &scope);
 
+        let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
         let media = Media::new(
             scope.store(),
             secrets,
@@ -284,6 +287,7 @@ impl App {
             synthetic_catalog: config.synthetic_catalog,
             profile_switch: tokio::sync::Mutex::new(()),
             play_queues: binge::PlayQueues::default(),
+            extensions,
         })
     }
 
@@ -304,6 +308,7 @@ impl App {
 
         downloads::spawn_event_bridge(&downloads, &scope);
 
+        let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
         let tracking = Arc::new(tracking::TrackingHub::new(scope.store(), secrets, true));
         let local = LocalLibrary::new(
             scope.store(),
@@ -325,6 +330,7 @@ impl App {
             synthetic_catalog: true,
             profile_switch: tokio::sync::Mutex::new(()),
             play_queues: binge::PlayQueues::default(),
+            extensions,
         })
     }
 

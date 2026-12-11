@@ -1,0 +1,999 @@
+mod repository;
+#[cfg(test)]
+mod tests;
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+
+use satra_core::ProfileSession;
+use satra_ext_seanime::{
+    ExtensionKind, LoadError, ProviderError, SeanimeManifest, SeanimeProvider, SeanimeProviderSpec,
+    types::ProviderSettings,
+};
+pub use satra_market::{
+    ConfigEntry, ConfigKind, ConfigOption, ExtensionTrust, PermissionDiff, Permissions, TrustedKey,
+};
+use satra_net::{ClientProfile, FetchError};
+use satra_secrets::{SecretError, SecretId, SecretStore, SecretValue};
+use satra_store::{Record, Store, StoreError, TableSpec};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    App, ProfileId,
+    extensions::repository::{Catalogs, Offer},
+};
+
+const PROFILES: TableSpec<&str, ExtensionRecord> = TableSpec::new("marketplace-profiles");
+const PAYLOADS: TableSpec<&str, ExtensionPayload> = TableSpec::new("marketplace-payloads");
+const BUNDLED: &str = "bundled";
+
+#[derive(Debug, thiserror::Error)]
+pub enum ExtensionError {
+    #[error("select a profile to manage extensions")]
+    NoProfile,
+    #[error("the extension profile has changed")]
+    ProfileClosed,
+    #[error("the extension database is unavailable")]
+    Store(#[from] StoreError),
+    #[error("the extension profile could not be decoded")]
+    DecodeProfile(#[source] serde_json::Error),
+    #[error("the extension profile could not be encoded")]
+    EncodeProfile(#[source] serde_json::Error),
+    #[error("the installed provider metadata is invalid")]
+    ProviderMetadata(#[source] serde_json::Error),
+    #[error("enter an HTTP or HTTPS repository URL without embedded credentials or a fragment")]
+    RepositoryUrl,
+    #[error("the saved query for this repository is missing")]
+    RepositoryQueryMissing,
+    #[error("the saved query for this repository is invalid")]
+    RepositoryQueryEncoding(#[source] std::str::Utf8Error),
+    #[error("a source URL is invalid")]
+    SourceUrl,
+    #[error("the marketplace client could not be created")]
+    Client(#[source] FetchError),
+    #[error("the marketplace request failed")]
+    Fetch(#[source] FetchError),
+    #[error("the marketplace server returned HTTP {0}")]
+    Http(u16),
+    #[error("the bundled marketplace could not be read")]
+    Bundled(#[from] satra_market::IndexError),
+    #[error("the repository does not contain a valid marketplace document")]
+    Document(#[from] satra_market::DocumentError),
+    #[error("this signed repository needs its minisign public key")]
+    MissingKey,
+    #[error("the repository is signed with an unsupported or invalid signature")]
+    Signature(#[from] satra_market::SignatureError),
+    #[error("the repository signature is not UTF-8")]
+    SignatureEncoding(#[source] std::str::Utf8Error),
+    #[error("this repository URL is already configured")]
+    RepositoryExists,
+    #[error("the repository is no longer configured")]
+    RepositoryMissing,
+    #[error("the repository did not provide an installable payload")]
+    MissingPayload,
+    #[error("the extension payload is no longer available on this device")]
+    InstalledPayloadMissing,
+    #[error("the extension payload is not UTF-8")]
+    PayloadEncoding(#[source] std::string::FromUtf8Error),
+    #[error(transparent)]
+    Integrity(#[from] satra_market::PayloadIntegrityError),
+    #[error("the manifest identifier is missing or does not match the marketplace entry")]
+    ManifestIdentity,
+    #[error("extension API {0} is unavailable in this build")]
+    ManifestApi(u32),
+    #[error("the extension version is not supported")]
+    Version(#[from] satra_market::VersionError),
+    #[error("this extension is already installed. Use Update to change its version")]
+    AlreadyInstalled,
+    #[error("this extension is not installed")]
+    NotInstalled,
+    #[error("this extension is already enabled")]
+    AlreadyEnabled,
+    #[error("there is no newer version from the installed extension’s repository")]
+    NoUpdate,
+    #[error("this marketplace entry is no longer available")]
+    EntryMissing,
+    #[error("this build cannot run the extension from this marketplace entry")]
+    Unsupported,
+    #[error("the extension or its repository changed. Review permissions again")]
+    ConsentExpired,
+    #[error("the provider could not start")]
+    ProviderLoad(#[from] LoadError),
+    #[error("the provider did not return valid settings")]
+    ProviderSettings(#[from] ProviderError),
+    #[error("the provider has no setting with that key")]
+    UnknownSetting,
+    #[error("that value does not match the setting’s type")]
+    InvalidSetting,
+    #[error("the setting could not be accessed in the secret store")]
+    Secret(#[from] SecretError),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ExtensionRepository {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub trust: ExtensionTrust,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MarketplaceExtension {
+    pub id: String,
+    pub repository: String,
+    pub name: String,
+    pub version: String,
+    pub kind: String,
+    pub authors: Vec<String>,
+    pub description: String,
+    pub icon: String,
+    pub homepage: String,
+    #[serde(default)]
+    pub source_link: String,
+    pub languages: Vec<String>,
+    pub compatibility: String,
+    pub trust: ExtensionTrust,
+    pub permissions: Permissions,
+    pub network_reason: String,
+    pub public_network: bool,
+    pub config: Vec<ConfigEntry>,
+    pub broken: bool,
+    pub deprecated: bool,
+    pub available: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct InstalledExtension {
+    pub entry: MarketplaceExtension,
+    pub enabled: bool,
+    pub update: Option<MarketplaceExtension>,
+    pub broken: bool,
+    pub repository_removed: bool,
+}
+
+pub struct RepositoryFailure {
+    pub name: String,
+    pub error: ExtensionError,
+}
+
+#[derive(Default)]
+pub struct ExtensionSnapshot {
+    pub installed: Vec<InstalledExtension>,
+    pub marketplace: Vec<MarketplaceExtension>,
+    pub repositories: Vec<ExtensionRepository>,
+    pub failures: Vec<RepositoryFailure>,
+}
+
+impl ExtensionSnapshot {
+    pub fn update_count(&self) -> usize {
+        self.installed
+            .iter()
+            .filter(|item| item.update.is_some())
+            .count()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExtensionChange {
+    Install,
+    Update,
+    Enable,
+}
+
+pub struct ExtensionConsent {
+    profile: ProfileId,
+    operation: ExtensionChange,
+    entry: MarketplaceExtension,
+    previous: Option<Uuid>,
+    previous_version: Option<String>,
+    diff: PermissionDiff,
+    payload: Option<ExtensionPayload>,
+}
+
+impl ExtensionConsent {
+    pub fn operation(&self) -> ExtensionChange {
+        self.operation
+    }
+
+    pub fn entry(&self) -> &MarketplaceExtension {
+        &self.entry
+    }
+
+    pub fn previous_version(&self) -> Option<&str> {
+        self.previous_version.as_deref()
+    }
+
+    pub fn permission_diff(&self) -> &PermissionDiff {
+        &self.diff
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtensionPreference {
+    pub field: ConfigEntry,
+    pub value: Option<String>,
+    pub has_secret: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExtensionSettings {
+    pub preferences: Vec<ExtensionPreference>,
+    pub provider: Option<ProviderSettings>,
+}
+
+pub type ExtensionProviderSettings = ProviderSettings;
+
+#[derive(Clone)]
+pub struct ExtensionsProfile {
+    profile: Arc<ProfileSession>,
+    store: ExtensionStore,
+}
+
+#[derive(Clone)]
+pub(crate) struct ExtensionStore {
+    database: Arc<Store>,
+    secrets: Arc<dyn SecretStore>,
+    catalogs: Arc<Catalogs>,
+}
+
+impl ExtensionStore {
+    pub(crate) fn new(database: Arc<Store>, secrets: Arc<dyn SecretStore>) -> Self {
+        Self {
+            database,
+            secrets,
+            catalogs: Arc::new(Catalogs::new(ClientProfile::default())),
+        }
+    }
+}
+
+impl App {
+    pub fn extensions(&self) -> Result<ExtensionsProfile, ExtensionError> {
+        let profile = self
+            .scope
+            .current_profile()
+            .ok_or(ExtensionError::NoProfile)?;
+
+        Ok(ExtensionsProfile {
+            profile,
+            store: self.extensions.clone(),
+        })
+    }
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct ProfileExtensions {
+    repositories: BTreeMap<String, SavedRepository>,
+    installed: BTreeMap<String, Installation>,
+}
+
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
+struct SavedRepository {
+    details: ExtensionRepository,
+    key: Option<TrustedKey>,
+    url_hash: String,
+    has_query: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Installation {
+    entry: MarketplaceExtension,
+    enabled: bool,
+    broken: bool,
+    revision: Uuid,
+    preferences: BTreeMap<String, String>,
+    #[serde(default)]
+    secret_keys: BTreeSet<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct ExtensionRecord(Vec<u8>);
+
+impl Record for ExtensionRecord {}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct ExtensionPayload {
+    source: String,
+    sha256: String,
+    kind: String,
+    language: String,
+}
+
+impl Record for ExtensionPayload {}
+
+impl ExtensionsProfile {
+    fn id(&self) -> &ProfileId {
+        &self.profile.profile().id
+    }
+
+    pub fn is_active(&self) -> bool {
+        !self.profile.cancellation().is_cancelled()
+    }
+
+    fn ensure_active(&self) -> Result<(), ExtensionError> {
+        if self.is_active() {
+            Ok(())
+        } else {
+            Err(ExtensionError::ProfileClosed)
+        }
+    }
+
+    fn read(&self) -> Result<ProfileExtensions, ExtensionError> {
+        self.ensure_active()?;
+
+        let read = self.store.database.read()?;
+        let record = read
+            .open_if_exists(&PROFILES)?
+            .map(|table| table.get(self.id().as_str()))
+            .transpose()?
+            .flatten();
+
+        decode_profile(record)
+    }
+
+    fn write<T>(
+        &self,
+        change: impl FnOnce(
+            &mut ProfileExtensions,
+            &mut satra_store::WriteTable<'_, &str, ExtensionPayload>,
+        ) -> Result<T, ExtensionError>,
+    ) -> Result<T, ExtensionError> {
+        self.ensure_active()?;
+
+        let write = self.store.database.write()?;
+        let mut table = write.open(&PROFILES)?;
+        let mut payloads = write.open(&PAYLOADS)?;
+        let mut state = decode_profile(table.get(self.id().as_str())?)?;
+
+        let result = change(&mut state, &mut payloads)?;
+        let bytes = serde_json::to_vec(&state).map_err(ExtensionError::EncodeProfile)?;
+
+        table.insert(self.id().as_str(), &ExtensionRecord(bytes))?;
+        drop(payloads);
+        drop(table);
+        self.ensure_active()?;
+        write.commit()?;
+
+        Ok(result)
+    }
+
+    pub fn snapshot(&self) -> Result<ExtensionSnapshot, ExtensionError> {
+        let state = self.read()?;
+        let offers = self.store.catalogs.offers(&state)?;
+
+        let installed = state
+            .installed
+            .into_values()
+            .map(|item| {
+                let newest = latest_offer(&offers, &item.entry).map(|offer| &offer.entry);
+                let broken = item.broken
+                    || item.entry.broken
+                    || newest.is_some_and(|entry| entry.broken || entry.deprecated);
+                let update = newest
+                    .filter(|entry| can_update(&item.entry, entry))
+                    .cloned();
+                let repository_removed = item.entry.repository != BUNDLED
+                    && !state.repositories.contains_key(&item.entry.repository);
+
+                InstalledExtension {
+                    entry: item.entry,
+                    enabled: item.enabled,
+                    update,
+                    broken,
+                    repository_removed,
+                }
+            })
+            .collect();
+
+        Ok(ExtensionSnapshot {
+            installed,
+            marketplace: offers.into_iter().map(|offer| offer.entry).collect(),
+            repositories: std::iter::once(self.store.catalogs.bundled_details()?)
+                .chain(state.repositories.into_values().map(|repo| repo.details))
+                .collect(),
+            failures: Vec::new(),
+        })
+    }
+
+    pub async fn refresh(&self) -> Result<ExtensionSnapshot, ExtensionError> {
+        let repositories = self.read()?.repositories;
+        let results =
+            futures_util::future::join_all(repositories.values().map(|repository| async {
+                self.refresh_repository(repository)
+                    .await
+                    .err()
+                    .map(|error| RepositoryFailure {
+                        name: repository.details.name.clone(),
+                        error,
+                    })
+            }))
+            .await;
+        let mut snapshot = self.snapshot()?;
+
+        snapshot.failures = results.into_iter().flatten().collect();
+
+        Ok(snapshot)
+    }
+
+    async fn refresh_repository(&self, repository: &SavedRepository) -> Result<(), ExtensionError> {
+        let mut url = repository::repository_url(&repository.details.url)?;
+
+        if repository.has_query {
+            let query = self
+                .store
+                .secrets
+                .get(&self.repository_secret(&repository.details.id)?)?
+                .ok_or(ExtensionError::RepositoryQueryMissing)?;
+            let value = std::str::from_utf8(query.expose())
+                .map_err(ExtensionError::RepositoryQueryEncoding)?;
+
+            url.set_query(Some(value));
+        }
+
+        self.store.catalogs.refresh(repository, &url).await
+    }
+
+    pub async fn add_repository(
+        &self,
+        url: &str,
+        key: Option<TrustedKey>,
+    ) -> Result<ExtensionRepository, ExtensionError> {
+        let url = repository::repository_url(url)?;
+        let url_hash = satra_market::sha256_hex(url.as_str().as_bytes());
+        let current = self.read()?;
+
+        ensure_unique_repository(&current, &url_hash)?;
+
+        let public_key = key.as_ref().map_or("", |key| key.public_key.as_str());
+        let id = satra_market::sha256_hex(
+            format!("{:?}\n{url_hash}\n{public_key}", self.id()).as_bytes(),
+        );
+        let mut displayed_url = url.clone();
+
+        displayed_url.set_query(None);
+
+        let mut config = SavedRepository {
+            details: ExtensionRepository {
+                id: id.clone(),
+                name: url.host_str().unwrap_or_default().to_owned(),
+                url: displayed_url.to_string(),
+                trust: ExtensionTrust::Unverified,
+            },
+            key,
+            url_hash,
+            has_query: url.query().is_some(),
+        };
+
+        let downloaded = self.store.catalogs.download(&config, &url, None).await?;
+
+        config.details.name = downloaded.name.clone();
+        config.details.trust = downloaded.trust;
+
+        self.write(|state, _| {
+            ensure_unique_repository(state, &config.url_hash)?;
+
+            if let Some(query) = url.query() {
+                self.store.secrets.set(
+                    &self.repository_secret(&id)?,
+                    &SecretValue::new(query.as_bytes().to_vec()),
+                )?;
+            }
+
+            state.repositories.insert(id.clone(), config.clone());
+
+            Ok(())
+        })?;
+        self.store.catalogs.remember(id, downloaded);
+
+        Ok(config.details)
+    }
+
+    pub fn remove_repository(&self, repository: &str) -> Result<(), ExtensionError> {
+        self.write(|state, _| {
+            let removed = state
+                .repositories
+                .remove(repository)
+                .ok_or(ExtensionError::RepositoryMissing)?;
+
+            if removed.has_query {
+                self.store
+                    .secrets
+                    .delete(&self.repository_secret(repository)?)?;
+            }
+
+            Ok(())
+        })?;
+        self.store.catalogs.forget(repository);
+
+        Ok(())
+    }
+
+    pub async fn prepare_install(
+        &self,
+        repository: &str,
+        id: &str,
+    ) -> Result<ExtensionConsent, ExtensionError> {
+        let state = self.read()?;
+
+        if state.installed.contains_key(id) {
+            return Err(ExtensionError::AlreadyInstalled);
+        }
+
+        let offer = self
+            .store
+            .catalogs
+            .offers(&state)?
+            .into_iter()
+            .find(|offer| offer.entry.repository == repository && offer.entry.id == id)
+            .ok_or(ExtensionError::EntryMissing)?;
+
+        self.prepare(offer, None).await
+    }
+
+    pub async fn prepare_update(&self, id: &str) -> Result<ExtensionConsent, ExtensionError> {
+        let state = self.read()?;
+        let installed = state
+            .installed
+            .get(id)
+            .ok_or(ExtensionError::NotInstalled)?;
+
+        let offers = self.store.catalogs.offers(&state)?;
+        let offer = latest_offer(&offers, &installed.entry)
+            .filter(|offer| can_update(&installed.entry, &offer.entry))
+            .cloned()
+            .ok_or(ExtensionError::NoUpdate)?;
+
+        self.prepare(offer, Some(installed)).await
+    }
+
+    async fn prepare(
+        &self,
+        offer: Offer,
+        installed: Option<&Installation>,
+    ) -> Result<ExtensionConsent, ExtensionError> {
+        let (entry, payload) = self.store.catalogs.payload(offer).await?;
+        let empty = Permissions::default();
+        let previous = installed
+            .map(|item| &item.entry.permissions)
+            .unwrap_or(&empty);
+
+        let diff = PermissionDiff::between(previous, &entry.permissions);
+
+        self.ensure_active()?;
+
+        Ok(ExtensionConsent {
+            profile: self.id().clone(),
+            operation: if installed.is_some() {
+                ExtensionChange::Update
+            } else {
+                ExtensionChange::Install
+            },
+            entry,
+            previous: installed.map(|item| item.revision),
+            previous_version: installed.map(|item| item.entry.version.clone()),
+            diff,
+            payload: Some(payload),
+        })
+    }
+
+    pub fn prepare_enable(&self, id: &str) -> Result<ExtensionConsent, ExtensionError> {
+        let state = self.read()?;
+        let installed = state
+            .installed
+            .get(id)
+            .ok_or(ExtensionError::NotInstalled)?;
+
+        if installed.enabled {
+            return Err(ExtensionError::AlreadyEnabled);
+        }
+
+        let payload = self.read_payload(id)?;
+
+        satra_market::verify_payload(payload.source.as_bytes(), &payload.sha256)?;
+
+        Ok(ExtensionConsent {
+            profile: self.id().clone(),
+            operation: ExtensionChange::Enable,
+            entry: installed.entry.clone(),
+            previous: Some(installed.revision),
+            previous_version: None,
+            diff: PermissionDiff::default(),
+            payload: None,
+        })
+    }
+
+    pub fn approve(&self, consent: ExtensionConsent) -> Result<(), ExtensionError> {
+        let ExtensionConsent {
+            profile,
+            entry,
+            previous,
+            payload,
+            ..
+        } = consent;
+
+        if profile != *self.id() {
+            return Err(ExtensionError::ConsentExpired);
+        }
+
+        let key = self.payload_key(&entry.id);
+
+        self.write(move |state, payloads| {
+            let current = state.installed.get(&entry.id);
+
+            if previous != current.map(|item| item.revision) {
+                return Err(ExtensionError::ConsentExpired);
+            }
+
+            if let Some(payload) = payload {
+                if entry.repository != BUNDLED
+                    && !state.repositories.contains_key(&entry.repository)
+                {
+                    return Err(ExtensionError::ConsentExpired);
+                }
+
+                let enabled = current.is_none_or(|item| item.enabled);
+
+                if entry.repository != BUNDLED && !self.store.catalogs.contains(&entry) {
+                    return Err(ExtensionError::ConsentExpired);
+                }
+
+                let (mut preferences, mut secret_keys) = state
+                    .installed
+                    .remove(&entry.id)
+                    .map(|item| (item.preferences, item.secret_keys))
+                    .unwrap_or_default();
+
+                preferences.retain(|name, value| {
+                    entry.config.iter().any(|field| {
+                        field.key == *name
+                            && field.kind != ConfigKind::Secret
+                            && valid_setting(field, value)
+                    })
+                });
+                secret_keys.extend(
+                    entry
+                        .config
+                        .iter()
+                        .filter(|field| field.kind == ConfigKind::Secret)
+                        .map(|field| field.key.clone()),
+                );
+                payloads.insert(key.as_str(), &payload)?;
+                state.installed.insert(
+                    entry.id.clone(),
+                    Installation {
+                        entry,
+                        enabled,
+                        broken: false,
+                        revision: Uuid::new_v4(),
+                        preferences,
+                        secret_keys,
+                    },
+                );
+            } else {
+                let item = state
+                    .installed
+                    .get_mut(&entry.id)
+                    .ok_or(ExtensionError::ConsentExpired)?;
+
+                item.enabled = true;
+                item.revision = Uuid::new_v4();
+            }
+
+            Ok(())
+        })
+    }
+
+    pub fn disable(&self, id: &str) -> Result<(), ExtensionError> {
+        self.write(|state, _| {
+            let installed = state
+                .installed
+                .get_mut(id)
+                .ok_or(ExtensionError::NotInstalled)?;
+
+            installed.enabled = false;
+            installed.revision = Uuid::new_v4();
+
+            Ok(())
+        })
+    }
+
+    pub fn uninstall(&self, id: &str) -> Result<(), ExtensionError> {
+        let key = self.payload_key(id);
+
+        self.write(|state, payloads| {
+            let installed = state
+                .installed
+                .remove(id)
+                .ok_or(ExtensionError::NotInstalled)?;
+
+            for key in &installed.secret_keys {
+                self.store.secrets.delete(&self.secret_id(id, key)?)?;
+            }
+
+            payloads.remove(key.as_str())?;
+
+            Ok(())
+        })
+    }
+
+    pub fn preferences(&self, id: &str) -> Result<Vec<ExtensionPreference>, ExtensionError> {
+        let state = self.read()?;
+        let installed = state
+            .installed
+            .get(id)
+            .ok_or(ExtensionError::NotInstalled)?;
+
+        installed
+            .entry
+            .config
+            .iter()
+            .map(|field| {
+                if field.kind == ConfigKind::Secret {
+                    return Ok(ExtensionPreference {
+                        field: field.clone(),
+                        value: None,
+                        has_secret: self
+                            .store
+                            .secrets
+                            .get(&self.secret_id(id, &field.key)?)?
+                            .is_some(),
+                    });
+                }
+
+                let value = installed
+                    .preferences
+                    .get(&field.key)
+                    .cloned()
+                    .unwrap_or_else(|| field.default.clone());
+
+                Ok(ExtensionPreference {
+                    field: field.clone(),
+                    value: Some(value),
+                    has_secret: false,
+                })
+            })
+            .collect()
+    }
+
+    pub fn set_preference(
+        &self,
+        id: &str,
+        key: &str,
+        value: Option<&str>,
+    ) -> Result<(), ExtensionError> {
+        self.write(|state, _| {
+            let installed = state
+                .installed
+                .get_mut(id)
+                .ok_or(ExtensionError::NotInstalled)?;
+            let field = installed
+                .entry
+                .config
+                .iter()
+                .find(|field| field.key == key)
+                .ok_or(ExtensionError::UnknownSetting)?;
+
+            if let Some(value) = value
+                && !valid_setting(field, value)
+            {
+                return Err(ExtensionError::InvalidSetting);
+            }
+
+            if field.kind == ConfigKind::Secret {
+                let secret = self.secret_id(id, key)?;
+
+                match value {
+                    Some(value) => self
+                        .store
+                        .secrets
+                        .set(&secret, &SecretValue::new(value.as_bytes().to_vec()))?,
+                    None => self.store.secrets.delete(&secret)?,
+                }
+            } else if let Some(value) = value {
+                installed
+                    .preferences
+                    .insert(key.to_owned(), value.to_owned());
+            } else {
+                installed.preferences.remove(key);
+            }
+
+            Ok(())
+        })
+    }
+
+    pub async fn settings(&self, id: &str) -> Result<ExtensionSettings, ExtensionError> {
+        let state = self.read()?;
+        let installed = state
+            .installed
+            .get(id)
+            .ok_or(ExtensionError::NotInstalled)?;
+        let preferences = self.preferences(id)?;
+        let provider = if installed.enabled && installed.entry.public_network {
+            let cancellation = self.profile.cancellation();
+            let result = tokio::select! {
+                _ = cancellation.cancelled() => Err(ExtensionError::ProfileClosed),
+                result = self.provider_settings(installed, id) => result,
+            };
+            let broken = matches!(
+                &result,
+                Err(ExtensionError::ProviderLoad(_)
+                    | ExtensionError::ProviderSettings(_)
+                    | ExtensionError::Integrity(_)
+                    | ExtensionError::InstalledPayloadMissing)
+            );
+
+            if broken != installed.broken && (broken || result.is_ok()) {
+                self.write(|state, _| {
+                    if let Some(item) = state.installed.get_mut(id)
+                        && item.revision == installed.revision
+                    {
+                        item.broken = broken;
+                    }
+
+                    Ok(())
+                })?;
+            }
+
+            Some(result?)
+        } else {
+            None
+        };
+
+        Ok(ExtensionSettings {
+            preferences,
+            provider,
+        })
+    }
+
+    async fn provider_settings(
+        &self,
+        installation: &Installation,
+        id: &str,
+    ) -> Result<ProviderSettings, ExtensionError> {
+        let payload = self.read_payload(id)?;
+        let fields: Vec<_> = installation
+            .entry
+            .config
+            .iter()
+            .map(|field| serde_json::json!({ "name": field.key, "type": "text" }))
+            .collect();
+
+        let payload_manifest = serde_json::json!({
+            "id": id, "type": payload.kind, "language": payload.language,
+            "userConfig": { "fields": fields },
+        });
+        let manifest: SeanimeManifest =
+            serde_json::from_value(payload_manifest).map_err(ExtensionError::ProviderMetadata)?;
+        let mut spec = SeanimeProviderSpec::new(manifest, payload.source);
+
+        satra_market::verify_payload(spec.payload.as_bytes(), &payload.sha256)?;
+
+        spec.network = ClientProfile::default();
+        spec.saved_preferences = installation
+            .entry
+            .config
+            .iter()
+            .map(|field| {
+                let value = if field.kind == ConfigKind::Secret {
+                    self.store
+                        .secrets
+                        .get(&self.secret_id(id, &field.key)?)?
+                        .map(|value| String::from_utf8_lossy(value.expose()).into_owned())
+                        .unwrap_or_default()
+                } else {
+                    installation
+                        .preferences
+                        .get(&field.key)
+                        .cloned()
+                        .unwrap_or_else(|| field.default.clone())
+                };
+
+                Ok((field.key.clone(), value))
+            })
+            .collect::<Result<_, ExtensionError>>()?;
+
+        let provider = SeanimeProvider::load(spec, tokio::runtime::Handle::current()).await?;
+        let settings = provider.settings().await?;
+
+        self.ensure_active()?;
+
+        Ok(settings)
+    }
+
+    fn read_payload(&self, id: &str) -> Result<ExtensionPayload, ExtensionError> {
+        let key = self.payload_key(id);
+        let read = self.store.database.read()?;
+
+        read.open_if_exists(&PAYLOADS)?
+            .map(|table| table.get(key.as_str()))
+            .transpose()?
+            .flatten()
+            .ok_or(ExtensionError::InstalledPayloadMissing)
+    }
+
+    fn payload_key(&self, id: &str) -> String {
+        format!("{}/{id}", self.id().as_str())
+    }
+
+    fn secret_id(&self, id: &str, key: &str) -> Result<SecretId, SecretError> {
+        let hash = satra_market::sha256_hex(format!("{id:?}/{key:?}").as_bytes());
+
+        SecretId::new(format!("extensions/{}/{hash}", self.id().as_str()))
+    }
+
+    fn repository_secret(&self, id: &str) -> Result<SecretId, SecretError> {
+        SecretId::new(format!(
+            "extension-repositories/{}/{id}",
+            self.id().as_str()
+        ))
+    }
+
+    pub async fn icon(&self, url: &str) -> Result<Vec<u8>, ExtensionError> {
+        self.ensure_active()?;
+        self.store.catalogs.icon(url).await
+    }
+}
+
+fn decode_profile(record: Option<ExtensionRecord>) -> Result<ProfileExtensions, ExtensionError> {
+    record
+        .map(|ExtensionRecord(bytes)| {
+            serde_json::from_slice(&bytes).map_err(ExtensionError::DecodeProfile)
+        })
+        .transpose()
+        .map(Option::unwrap_or_default)
+}
+
+fn ensure_unique_repository(
+    state: &ProfileExtensions,
+    url_hash: &str,
+) -> Result<(), ExtensionError> {
+    if state
+        .repositories
+        .values()
+        .any(|repository| repository.url_hash == url_hash)
+    {
+        Err(ExtensionError::RepositoryExists)
+    } else {
+        Ok(())
+    }
+}
+
+fn latest_offer<'a>(offers: &'a [Offer], installed: &MarketplaceExtension) -> Option<&'a Offer> {
+    offers
+        .iter()
+        .filter(|offer| {
+            offer.entry.id == installed.id && offer.entry.repository == installed.repository
+        })
+        .filter_map(|offer| {
+            Some((
+                satra_market::ExtensionVersion::parse(&offer.entry.version).ok()?,
+                offer,
+            ))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, offer)| offer)
+}
+
+fn can_update(installed: &MarketplaceExtension, offered: &MarketplaceExtension) -> bool {
+    offered.available
+        && satra_market::is_upgrade(&installed.version, &offered.version).unwrap_or(false)
+}
+
+fn valid_setting(field: &ConfigEntry, value: &str) -> bool {
+    match field.kind {
+        ConfigKind::Text | ConfigKind::Secret => true,
+        ConfigKind::Switch => matches!(value, "true" | "false"),
+        ConfigKind::Select => field.options.iter().any(|option| option.value == value),
+        ConfigKind::Number => value.parse::<f64>().is_ok_and(f64::is_finite),
+        ConfigKind::Url => repository::repository_url(value).is_ok_and(|url| url.query().is_none()),
+    }
+}
+
+fn provider_kind(kind: &str) -> ExtensionKind {
+    match kind {
+        "catalog-source" => ExtensionKind::CustomSource,
+        kind => ExtensionKind::parse(kind),
+    }
+}

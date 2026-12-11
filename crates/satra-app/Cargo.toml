@@ -10,9 +10,11 @@ satra-anilist.path = "../satra-anilist"
 satra-calendar.workspace = true
 satra-core.workspace = true
 satra-downloads.workspace = true
+satra-ext-seanime.workspace = true
 satra-ids.workspace = true
 satra-images.workspace = true
 satra-library.workspace = true
+satra-market.workspace = true
 satra-mediabrowser.path = "../satra-mediabrowser"
 satra-metadata.workspace = true
 satra-net.workspace = true
@@ -42,5 +44,6 @@ zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+minisign = { version = "0.11.0", default-features = false }
 tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

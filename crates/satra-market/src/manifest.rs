@@ -12,6 +12,10 @@ pub fn satra_id_for_seanime(seanime_id: &str) -> String {
 pub struct SatraManifest {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
     pub version: String,
     pub kind: String,
     pub api: u32,
@@ -32,11 +36,15 @@ pub struct SatraManifest {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PermissionSet {
+    #[serde(default)]
     pub network: NetworkPermission,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct NetworkPermission {
+    #[serde(default)]
     pub domains: Vec<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
@@ -75,6 +83,8 @@ impl SatraManifest {
         Self {
             id: entry.id.clone(),
             name: entry.name.clone(),
+            description: entry.description.clone(),
+            icon: entry.icon.clone(),
             version: entry.version.clone(),
             kind: entry.kind.clone(),
             api: SATRA_EXTENSION_API,
@@ -84,6 +94,7 @@ impl SatraManifest {
             authors: entry.authors.clone(),
             homepage: entry.homepage.clone(),
             permissions: PermissionSet {
+                scopes: entry.permissions.declared.clone(),
                 network: NetworkPermission {
                     domains: entry.permissions.network_domains.clone(),
                     reason: "Domains named in the upstream source".to_owned(),
@@ -124,6 +135,8 @@ mod tests {
         let manifest = SatraManifest {
             id: satra_id_for_seanime("example"),
             name: "Example".to_owned(),
+            description: String::new(),
+            icon: String::new(),
             version: "1.0.0".to_owned(),
             kind: "anime-torrent-provider".to_owned(),
             api: 1,

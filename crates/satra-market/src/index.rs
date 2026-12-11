@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::manifest::SatraManifest;
 
@@ -112,6 +112,9 @@ pub enum ConfigKind {
     Text,
     Switch,
     Select,
+    Secret,
+    Number,
+    Url,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -127,10 +130,32 @@ pub struct ConfigEntry {
     pub label: String,
     #[serde(rename = "type")]
     pub kind: ConfigKind,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "config_default",
+        skip_serializing_if = "String::is_empty"
+    )]
     pub default: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<ConfigOption>,
+}
+
+fn config_default<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Text(String),
+        Boolean(bool),
+        Integer(i64),
+        Number(f64),
+    }
+
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Text(value) => value,
+        Value::Boolean(value) => value.to_string(),
+        Value::Integer(value) => value.to_string(),
+        Value::Number(value) => value.to_string(),
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

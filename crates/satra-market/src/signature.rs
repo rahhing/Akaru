@@ -14,7 +14,7 @@ pub enum SignatureError {
     Untrusted,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct TrustedKey {
     pub name: String,
     pub public_key: String,

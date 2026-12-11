@@ -10,7 +10,7 @@ pub enum VersionError {
     NotSemantic { raw: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct ExtensionVersion {
     raw: String,
     parsed: Version,
@@ -52,9 +52,17 @@ impl PartialOrd for ExtensionVersion {
     }
 }
 
+impl PartialEq for ExtensionVersion {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for ExtensionVersion {}
+
 impl Ord for ExtensionVersion {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.parsed.cmp(&other.parsed)
+        self.parsed.cmp_precedence(&other.parsed)
     }
 }
 
@@ -103,6 +111,7 @@ mod tests {
         assert!(is_upgrade("1.0.0", "1.0.1").unwrap());
         assert!(!is_upgrade("1.10.0", "1.9.9").unwrap());
         assert!(!is_upgrade("1.0", "1.0.0").unwrap());
+        assert!(!is_upgrade("1.0.0+build.1", "1.0.0+build.2").unwrap());
         assert_eq!(
             is_upgrade("1.0.0", ""),
             Err(VersionError::Empty { raw: String::new() })
