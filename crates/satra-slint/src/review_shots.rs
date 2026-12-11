@@ -1751,10 +1751,10 @@ fn review_search(shots: &Shots) {
         SearchEntry::heading("Continue watching"),
         result("The Last Orbit", "", "title"),
         SearchEntry::heading("Go to"),
-        result("Search", "", "page"),
-        result("Home", "", "page"),
-        result("Libraries", "", "page"),
-        result("Discover", "", "page"),
+        result("Search", "", "search"),
+        result("Home", "", "home"),
+        result("Libraries", "", "libraries"),
+        result("Discover", "", "discover"),
     ]));
     palette.set_selected(1);
     shots.take("74-spotlight-navigation.png");
@@ -1784,7 +1784,7 @@ fn review_search(shots: &Shots) {
     palette.set_rows(search_rows(&[
         results[7].clone(),
         results[8].clone(),
-        result("Open in Search", "orbit", "page"),
+        result("Open in Search", "orbit", "search"),
     ]));
     palette.set_selected(1);
     palette.set_scroll(0.0);

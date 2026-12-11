@@ -437,18 +437,26 @@ impl Spotlight {
         choices.push((Entry::heading("Go to"), None));
         choices.extend(
             [
-                ("Search", query_page("", SearchScope::All)),
-                ("Home", Page::Home),
-                ("Libraries", Page::Libraries),
-                ("Discover", Page::Discover),
-                ("My lists", Page::MyLists(MyListsTab::Anime)),
-                ("Schedule", Page::Schedule),
-                ("Music", Page::Music),
-                ("Downloads", Page::Downloads(DownloadsTab::Queue)),
-                ("Extensions", Page::Extensions(ExtensionsTab::Installed)),
+                ("Search", "search", query_page("", SearchScope::All)),
+                ("Home", "home", Page::Home),
+                ("Libraries", "libraries", Page::Libraries),
+                ("Discover", "discover", Page::Discover),
+                ("My lists", "lists", Page::MyLists(MyListsTab::Anime)),
+                ("Schedule", "schedule", Page::Schedule),
+                ("Music", "music", Page::Music),
+                (
+                    "Downloads",
+                    "downloads",
+                    Page::Downloads(DownloadsTab::Queue),
+                ),
+                (
+                    "Extensions",
+                    "extension",
+                    Page::Extensions(ExtensionsTab::Installed),
+                ),
             ]
             .into_iter()
-            .map(|(label, page)| (Entry::page(label, "", "page", page), None)),
+            .map(|(label, icon, page)| (Entry::page(label, "", icon, page), None)),
         );
         choices.push((Entry::heading("Settings"), None));
         choices.extend(
@@ -460,6 +468,7 @@ impl Spotlight {
                 ("Local library", SettingsTab::LocalLibrary),
                 ("Player", SettingsTab::Player),
                 ("Keyboard shortcuts", SettingsTab::KeyboardShortcuts),
+                ("Requests", SettingsTab::Requests),
             ]
             .into_iter()
             .map(|(label, tab)| {
@@ -482,7 +491,7 @@ impl Spotlight {
         let target = Entry::page(
             "Open in Search",
             query,
-            "page",
+            "search",
             query_page(query, scope.clone()),
         );
         let filters = SearchFilters {
