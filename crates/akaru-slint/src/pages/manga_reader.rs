@@ -1,0 +1,648 @@
+use std::{
+    cell::{Cell, RefCell},
+    collections::{HashMap, HashSet},
+    rc::Rc,
+    sync::Arc,
+};
+
+use futures_util::{StreamExt, stream};
+use akaru_app::{
+    AniListId, MangaChapter, MangaFit, MangaMode, MangaPage, MangaReaderSettings, ReadingError,
+    ReadingProfile,
+};
+use akaru_focus::Focus;
+use slint::{
+    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel, platform::Key,
+};
+use tokio::sync::mpsc;
+
+use crate::{
+    AppWindow, Ids, MangaImage, MangaReaderData,
+    focus::{self, PageFocus},
+    keys::Pressed,
+    navigation::Page,
+    pages::{Context, Controller, manga::chapter_label},
+};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReaderRequest {
+    pub title: String,
+    pub target: Option<(AniListId, Option<u32>)>,
+    pub chapters: Arc<[MangaChapter]>,
+    pub index: usize,
+    pub resume: bool,
+}
+
+enum Write {
+    Position {
+        index: usize,
+        page: u32,
+        complete: bool,
+    },
+    Settings(MangaReaderSettings),
+}
+
+pub struct MangaReader {
+    ctx: Rc<Context>,
+    profile: ReadingProfile,
+    request: ReaderRequest,
+    focus: RefCell<PageFocus>,
+    load: RefCell<Option<tokio::task::AbortHandle>>,
+    next: RefCell<Option<tokio::task::AbortHandle>>,
+    index: Cell<usize>,
+    page: Cell<usize>,
+    chapter_pages: RefCell<Vec<MangaPage>>,
+    page_images: RefCell<HashMap<usize, MangaImage>>,
+    pending: RefCell<HashSet<usize>>,
+    complete: Cell<bool>,
+    settings: Cell<MangaReaderSettings>,
+    generation: Cell<u64>,
+    writes: RefCell<Option<mpsc::UnboundedSender<Write>>>,
+    me: std::rc::Weak<Self>,
+}
+
+impl MangaReader {
+    pub fn open(
+        ctx: &Rc<Context>,
+        ui: &AppWindow,
+        request: ReaderRequest,
+    ) -> Result<Rc<Self>, ReadingError> {
+        let profile = ctx.app.reading_profile()?;
+        let settings = ctx.app.manga_reader_settings()?;
+        let (writes, mut events) = mpsc::unbounded_channel();
+        let writer = profile.clone();
+        let app = ctx.app.clone();
+        let chapter_list = request.chapters.clone();
+        let target = request.target;
+        let weak_ui = ctx.ui.clone();
+
+        ctx.track_reporter(ctx.runtime.spawn(async move {
+            while let Some(event) = events.recv().await {
+                let profile = writer.clone();
+                let chapters = chapter_list.clone();
+
+                let result = match event {
+                    Write::Position {
+                        index,
+                        page,
+                        complete,
+                    } => tokio::task::spawn_blocking(move || {
+                        profile.save_manga_position(&chapters[index], page, complete, target)
+                    })
+                    .await
+                    .map_err(ReadingError::from)
+                    .and_then(|result| result),
+                    Write::Settings(settings) => {
+                        app.set_manga_reader_settings(profile.profile_id().clone(), settings)
+                            .await
+                    }
+                };
+
+                if let Err(error) = result {
+                    let text = error.to_string();
+
+                    let _notice = weak_ui.upgrade_in_event_loop(move |ui| {
+                        if ui.get_page() == crate::PageKind::MangaReader {
+                            ui.global::<MangaReaderData>().set_status(text.into());
+                        }
+                    });
+                }
+            }
+        }));
+
+        let reader = Rc::new_cyclic(|me| Self {
+            ctx: ctx.clone(),
+            profile,
+            focus: RefCell::new(PageFocus::bare(focus::section(
+                ui.global::<Ids>().get_reader(),
+            ))),
+            index: Cell::new(request.index),
+            request,
+            page: Cell::default(),
+            load: RefCell::default(),
+            next: RefCell::default(),
+            chapter_pages: RefCell::default(),
+            page_images: RefCell::default(),
+            pending: RefCell::default(),
+            complete: Cell::default(),
+            settings: Cell::new(settings),
+            generation: Cell::default(),
+            writes: RefCell::new(Some(writes)),
+            me: me.clone(),
+        });
+        let data = ui.global::<MangaReaderData>();
+
+        data.set_title(reader.request.title.as_str().into());
+        data.set_chrome(true);
+        data.set_controls(false);
+        reader.show_settings(&data);
+        reader.connect(&data);
+        reader.load_chapter(reader.request.index, reader.request.resume);
+
+        Ok(reader)
+    }
+
+    fn connect(&self, data: &MangaReaderData<'_>) {
+        let weak = self.me.clone();
+
+        data.on_close(move || {
+            if let Some(reader) = weak.upgrade() {
+                reader.ctx.back_or(Page::Manga);
+            }
+        });
+
+        let weak = self.me.clone();
+
+        data.on_turn(move |delta| {
+            if let Some(reader) = weak.upgrade() {
+                reader.turn(delta);
+            }
+        });
+
+        let weak = self.me.clone();
+
+        data.on_change_chapter(move |delta| {
+            if let Some(reader) = weak.upgrade() {
+                reader.change_chapter(delta);
+            }
+        });
+
+        let weak = self.me.clone();
+
+        data.on_seek(move |page| {
+            if let Some(reader) = weak.upgrade() {
+                reader.seek(page.max(0) as usize, true);
+            }
+        });
+
+        let weak = self.me.clone();
+
+        data.on_scrolled(move |page| {
+            if let Some(reader) = weak.upgrade() {
+                reader.seek(page.max(0) as usize, false);
+            }
+        });
+
+        let weak = self.me.clone();
+
+        data.on_command(move |command| {
+            if let Some(reader) = weak.upgrade() {
+                reader.command(command.as_str());
+            }
+        });
+    }
+
+    fn load_chapter(&self, index: usize, resume: bool) {
+        let Some(chapter) = self.request.chapters.get(index).cloned() else {
+            return;
+        };
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaReaderData>();
+        let generation = self.generation.get().wrapping_add(1);
+
+        if let Some(task) = self.load.borrow_mut().take() {
+            task.abort();
+        }
+
+        if let Some(task) = self.next.borrow_mut().take() {
+            task.abort();
+        }
+
+        self.generation.set(generation);
+        self.index.set(index);
+        self.page.set(0);
+        self.complete.set(false);
+        self.chapter_pages.borrow_mut().clear();
+        self.page_images.borrow_mut().clear();
+        self.pending.borrow_mut().clear();
+        data.set_chapter(chapter_label(&chapter).into());
+        data.set_status("Loading chapter…".into());
+        data.set_has_previous(index > 0);
+        data.set_has_next(index + 1 < self.request.chapters.len());
+        self.render(&data);
+
+        let app = self.ctx.app.clone();
+        let profile = self.profile.clone();
+        let weak = self.me.clone();
+
+        let task = self.ctx.spawn(
+            async move {
+                let pages = app.manga_pages(chapter.source.clone()).await;
+                let position = resume
+                    .then(|| profile.manga_position(&chapter).ok().flatten())
+                    .flatten();
+
+                (pages, position)
+            },
+            move |(pages, position)| {
+                let Some(reader) = weak
+                    .upgrade()
+                    .filter(|reader| reader.generation.get() == generation)
+                else {
+                    return;
+                };
+                let Some(ui) = reader.ctx.ui.upgrade() else {
+                    return;
+                };
+                let data = ui.global::<MangaReaderData>();
+
+                match pages {
+                    Ok(pages) => {
+                        let last = pages.len().saturating_sub(1);
+                        let page = position
+                            .filter(|position| !position.complete)
+                            .map_or(0, |position| (position.page as usize).min(last));
+
+                        reader.page.set(page);
+                        *reader.chapter_pages.borrow_mut() = pages;
+                        data.set_status("".into());
+                        reader.render(&data);
+                        data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
+                        reader.prefetch();
+                        reader.prefetch_next();
+                    }
+                    Err(error) => data.set_status(error.to_string().into()),
+                }
+            },
+        );
+
+        *self.load.borrow_mut() = Some(task);
+    }
+
+    fn prefetch_next(&self) {
+        let Some(next) = self.request.chapters.get(self.index.get() + 1) else {
+            return;
+        };
+        let app = self.ctx.app.clone();
+        let source = next.source.clone();
+
+        let task = self.ctx.runtime.spawn(async move {
+            if let Ok(pages) = app.manga_pages(source).await {
+                stream::iter(pages.into_iter().take(2))
+                    .for_each_concurrent(2, |page| async {
+                        let _image = app.manga_image(page).await;
+                    })
+                    .await;
+            }
+        });
+
+        *self.next.borrow_mut() = Some(task.abort_handle());
+    }
+
+    fn prefetch(&self) {
+        let page = self.page.get();
+        let generation = self.generation.get();
+        let total = self.chapter_pages.borrow().len();
+        let first = page.saturating_sub(3);
+
+        let last = total.min(page + 7);
+        let mut order: Vec<_> = (first..last).collect();
+
+        order.sort_by_key(|index| (index.abs_diff(page), *index));
+
+        for index in order {
+            if self.page_images.borrow().contains_key(&index)
+                || !self.pending.borrow_mut().insert(index)
+            {
+                continue;
+            }
+
+            let app = self.ctx.app.clone();
+            let source = self.chapter_pages.borrow()[index].clone();
+            let weak = self.me.clone();
+
+            self.ctx.spawn(
+                async move {
+                    let image = app.manga_image(source).await?;
+                    let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                        image.rgba(),
+                        image.width(),
+                        image.height(),
+                    );
+                    let ratio = image.width() as f32 / image.height().max(1) as f32;
+
+                    Ok::<_, ReadingError>((buffer, ratio))
+                },
+                move |image| {
+                    let Some(reader) = weak
+                        .upgrade()
+                        .filter(|reader| reader.generation.get() == generation)
+                    else {
+                        return;
+                    };
+                    let Some(ui) = reader.ctx.ui.upgrade() else {
+                        return;
+                    };
+                    let data = ui.global::<MangaReaderData>();
+
+                    reader.pending.borrow_mut().remove(&index);
+
+                    if index.abs_diff(reader.page.get()) > 10 {
+                        return;
+                    }
+
+                    match image {
+                        Ok((buffer, width_ratio)) => {
+                            reader.page_images.borrow_mut().insert(
+                                index,
+                                MangaImage {
+                                    artwork: Image::from_rgba8(buffer),
+                                    width_ratio,
+                                    loaded: true,
+                                },
+                            );
+                            reader.render(&data);
+                        }
+                        Err(error) if index == reader.page.get() => {
+                            data.set_status(error.to_string().into())
+                        }
+                        Err(_) => {}
+                    }
+                },
+            );
+        }
+    }
+
+    fn render(&self, data: &MangaReaderData<'_>) {
+        let total = self.chapter_pages.borrow().len();
+        let page = self.page.get();
+        let settings = self.settings.get();
+
+        let start = spread_start(page, settings);
+        let mut images = self.page_images.borrow_mut();
+
+        images.retain(|index, _| index.abs_diff(page) <= 10);
+
+        let page_at = |index| images.get(&index).cloned().unwrap_or_default();
+        let mut spread: Vec<_> = (start..spread_end(page, total, settings))
+            .map(page_at)
+            .collect();
+
+        if settings.rtl {
+            spread.reverse();
+        }
+
+        data.set_page(page as i32);
+        data.set_page_count(total as i32);
+        data.set_spread(ModelRc::new(VecModel::from(spread)));
+        data.set_pages(ModelRc::new(VecModel::from(
+            (0..total).map(page_at).collect::<Vec<_>>(),
+        )));
+    }
+
+    fn seek(&self, page: usize, jump: bool) {
+        let total = self.chapter_pages.borrow().len();
+
+        if total == 0 {
+            return;
+        }
+
+        let page = page.min(total - 1);
+
+        if self.page.replace(page) == page {
+            return;
+        }
+
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaReaderData>();
+
+        data.set_status("".into());
+        self.render(&data);
+
+        if jump {
+            data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
+        }
+
+        self.prefetch();
+        self.record(spread_end(page, total, self.settings.get()) == total);
+    }
+
+    fn record(&self, complete: bool) {
+        if self.chapter_pages.borrow().is_empty() {
+            return;
+        }
+
+        let advance = complete && !self.complete.replace(true);
+
+        self.write(Write::Position {
+            index: self.index.get(),
+            page: self.page.get() as u32,
+            complete: advance,
+        });
+    }
+
+    fn write(&self, write: Write) {
+        if let Some(writes) = self.writes.borrow().as_ref() {
+            let _sent = writes.send(write);
+        }
+    }
+
+    fn turn(&self, delta: i32) {
+        let settings = self.settings.get();
+        let page = self.page.get();
+        let total = self.chapter_pages.borrow().len();
+        let delta = if settings.rtl { -delta } else { delta };
+
+        if total == 0 {
+            return;
+        }
+
+        if delta > 0 {
+            let following = spread_end(page, total, settings);
+
+            if following < total {
+                self.seek(following, true);
+            } else {
+                self.record(true);
+                self.change_chapter(1);
+            }
+        } else {
+            self.seek(
+                spread_start(spread_start(page, settings).saturating_sub(1), settings),
+                true,
+            );
+        }
+    }
+
+    fn change_chapter(&self, delta: i32) {
+        if let Some(index) = self.index.get().checked_add_signed(delta as isize)
+            && index < self.request.chapters.len()
+        {
+            self.load_chapter(index, true);
+        }
+    }
+
+    fn scroll(&self, delta: i32) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<MangaReaderData>();
+
+            data.set_scroll_delta(delta);
+            data.set_scroll_serial(data.get_scroll_serial().wrapping_add(1));
+        }
+    }
+
+    fn command(&self, command: &str) -> bool {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return false;
+        };
+        let data = ui.global::<MangaReaderData>();
+        let mut settings = self.settings.get();
+
+        match command {
+            "[" => self.change_chapter(-1),
+            "]" => self.change_chapter(1),
+            "u" => {
+                self.record(true);
+                self.change_chapter(1);
+            }
+            "b" => data.set_chrome(!data.get_chrome()),
+            "controls" => data.set_controls(!data.get_controls()),
+            "m" => {
+                settings.mode = match settings.mode {
+                    MangaMode::Strip => MangaMode::Single,
+                    MangaMode::Single => MangaMode::Double,
+                    MangaMode::Double => MangaMode::Strip,
+                }
+            }
+            "d" => settings.rtl = !settings.rtl,
+            "f" => {
+                settings.fit = match settings.fit {
+                    MangaFit::Contain => MangaFit::Larger,
+                    MangaFit::Larger => MangaFit::Cover,
+                    MangaFit::Cover => MangaFit::TrueSize,
+                    MangaFit::TrueSize => MangaFit::Contain,
+                }
+            }
+            "s" => settings.stretch = !settings.stretch,
+            "gap" => settings.gap = !settings.gap,
+            "offset" => settings.offset = !settings.offset,
+            "+" => settings.zoom = (settings.zoom + 10).min(300),
+            "-" => settings.zoom = settings.zoom.saturating_sub(10).max(50),
+            "0" => settings.zoom = 100,
+            _ => return false,
+        }
+
+        if self.settings.replace(settings) != settings {
+            self.show_settings(&data);
+            self.render(&data);
+            data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
+            self.write(Write::Settings(settings));
+        }
+
+        true
+    }
+
+    fn show_settings(&self, data: &MangaReaderData<'_>) {
+        let settings = self.settings.get();
+
+        data.set_mode(settings.mode as i32);
+        data.set_fit(settings.fit as i32);
+        data.set_stretch(settings.stretch);
+        data.set_gap(settings.gap);
+        data.set_rtl(settings.rtl);
+        data.set_zoom(f32::from(settings.zoom) / 100.0);
+    }
+}
+
+impl Controller for MangaReader {
+    fn focus(&self) -> &RefCell<PageFocus> {
+        &self.focus
+    }
+
+    fn activate(&self, _ui: &AppWindow, _focus: Focus) -> bool {
+        false
+    }
+
+    fn key(&self, _ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let character = pressed.character()?;
+        let modifiers = pressed.modifiers;
+
+        if modifiers.control || modifiers.meta {
+            return matches!(character, '+' | '=' | '-' | '0').then(|| {
+                let command = if character == '=' { '+' } else { character };
+
+                self.command(&command.to_string())
+            });
+        }
+
+        let key = |key| char::from(key) == character;
+
+        if key(Key::Escape) {
+            self.ctx.back_or(Page::Manga);
+        } else if key(Key::LeftArrow) || key(Key::RightArrow) {
+            if modifiers.shift && self.settings.get().mode == MangaMode::Double {
+                self.command("offset");
+            } else {
+                self.turn(if key(Key::LeftArrow) { -1 } else { 1 });
+            }
+        } else if key(Key::UpArrow) || key(Key::DownArrow) {
+            self.scroll(if key(Key::UpArrow) { -100 } else { 100 });
+        } else {
+            return self
+                .command(&pressed.text.to_ascii_lowercase())
+                .then_some(true);
+        }
+
+        Some(true)
+    }
+
+    fn leave(&self) {
+        self.record(false);
+        self.writes.borrow_mut().take();
+
+        if let Some(task) = self.load.borrow_mut().take() {
+            task.abort();
+        }
+
+        if let Some(task) = self.next.borrow_mut().take() {
+            task.abort();
+        }
+    }
+}
+
+fn spread_start(page: usize, settings: MangaReaderSettings) -> usize {
+    if settings.mode != MangaMode::Double {
+        return page;
+    }
+
+    let offset = usize::from(settings.offset);
+
+    page.checked_sub(offset)
+        .map_or(0, |page| page / 2 * 2 + offset)
+}
+
+fn spread_end(page: usize, total: usize, settings: MangaReaderSettings) -> usize {
+    let start = spread_start(page, settings);
+    let count = if settings.mode == MangaMode::Double && !(settings.offset && start == 0) {
+        2
+    } else {
+        1
+    };
+
+    total.min(start + count)
+}
+
+#[cfg(test)]
+mod tests {
+    use akaru_app::{MangaMode, MangaReaderSettings};
+
+    use super::{spread_end, spread_start};
+
+    #[test]
+    fn double_page_offset_keeps_the_first_page_and_last_partial_spread() {
+        let settings = MangaReaderSettings {
+            mode: MangaMode::Double,
+            offset: true,
+            ..MangaReaderSettings::default()
+        };
+
+        assert_eq!(spread_end(0, 6, settings), 1);
+        assert_eq!(spread_start(2, settings), 1);
+        assert_eq!(spread_end(2, 6, settings), 3);
+        assert_eq!(spread_end(5, 6, settings), 6);
+    }
+}

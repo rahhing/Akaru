@@ -1980,6 +1980,17 @@ else is Seanime's.
 | Shift+← / Shift+→ | Double-page offset |
 | Ctrl or ⌘ with + / − / 0 | Zoom |
 
+Manga home shows Continue reading, local manga, AniList lists grouped by status and trending
+manga. Manga title pages show AniList details, remembered provider matches, manual searching,
+and sort and filter controls for chapter lists. Select Download on a provider chapter to save
+its ordered page files. Saved chapters open in the reader from Downloads.
+
+The full-window reader opens in long strip, left to right, with contain fit, stretch off, page gap
+on and 100% zoom. It also offers single and double pages. The bottom bar shows the current page,
+a page slider and chapter navigation. The reader saves the current page and settings to the active
+profile and advances chapter progress on the last page or when you press U. Escape returns to
+the page that opened the reader.
+
 **Rebinding**
 - Every binding can be changed in Settings → App → Keyboard shortcuts.
 - The key router scopes bindings by surface: player, reader, page and global.

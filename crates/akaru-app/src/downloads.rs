@@ -66,6 +66,7 @@ pub enum DownloadError {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileSetDownloadFile {
+    pub auth: SourceAuth,
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub filename: String,
@@ -74,6 +75,7 @@ pub struct FileSetDownloadFile {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileSetDownloadRequest {
+    pub chapter: Option<String>,
     pub global_key: String,
     pub title_key: Option<TitleKey>,
     pub category: String,
@@ -328,7 +330,7 @@ impl App {
             .map(|(idx, entry)| FileSetEntry {
                 index: u32::try_from(idx).unwrap_or(u32::MAX),
                 source: HttpSource {
-                    auth: SourceAuth::Anonymous,
+                    auth: entry.auth,
                     url: entry.url,
                     headers: entry.headers,
                     expected_bytes: entry.expected_bytes,
@@ -382,7 +384,7 @@ impl App {
                 media_kind,
                 season: None,
                 episode: None,
-                chapter: None,
+                chapter: input.chapter,
                 year: None,
                 duration_ms: None,
                 server_id: None,

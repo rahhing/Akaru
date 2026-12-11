@@ -223,9 +223,23 @@ impl DownloadsController {
         let weak = Rc::downgrade(self);
 
         data.on_open_saved(move |key| {
-            if let Some(controller) = weak.upgrade()
-                && let Some(title) = controller.saved_keys.borrow().get(key.as_str()).cloned()
+            let Some(controller) = weak.upgrade() else {
+                return;
+            };
+
+            if let Some((chapter, title, target)) =
+                controller.ctx.app.saved_manga_chapter(key.as_str())
             {
+                controller.ctx.open(Page::MangaReader(
+                    crate::pages::manga_reader::ReaderRequest {
+                        title,
+                        target: target.map(|id| (id, None)),
+                        chapters: vec![chapter].into(),
+                        index: 0,
+                        resume: true,
+                    },
+                ));
+            } else if let Some(title) = controller.saved_keys.borrow().get(key.as_str()).cloned() {
                 controller.ctx.open(Page::title(title));
             }
         });
@@ -416,7 +430,12 @@ impl DownloadsController {
                         .unwrap_or(j.progress.downloaded_bytes)
                 })
                 .sum();
-            let detail = if items.len() == 1 {
+            let detail = if matches!(
+                first.metadata.media_kind,
+                akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
+            ) {
+                first.metadata.title.clone()
+            } else if items.len() == 1 {
                 first
                     .metadata
                     .quality_label
@@ -589,6 +608,13 @@ fn queue_row(job: &DownloadJob) -> DownloadQueueRow {
 }
 
 fn saved_group_key(job: &DownloadJob) -> String {
+    if matches!(
+        job.metadata.media_kind,
+        akaru_app::DownloadMediaKind::MangaChapter | akaru_app::DownloadMediaKind::Book
+    ) {
+        return job.global_key.clone();
+    }
+
     job.metadata
         .series_title
         .clone()

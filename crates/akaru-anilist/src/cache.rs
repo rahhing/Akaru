@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     EntryPatch, Error, ListDate, ListEntry, ListKey, MediaKind, ProgressDecision, ProgressTarget,
-    RewatchMode, unwatched,
+    ReadingProgress, RewatchMode, unwatched,
 };
 
 const ENTRIES: TableSpec<(&str, u64), Row> = TableSpec::new("anilist_entries");
@@ -80,6 +80,10 @@ pub(crate) enum Mutation {
     Unwatch {
         remaining: u32,
     },
+    Read {
+        progress: ReadingProgress,
+        date: Option<ListDate>,
+    },
 }
 
 impl Mutation {
@@ -88,12 +92,14 @@ impl Mutation {
             Self::Edit(patch) => Some(patch.apply(entry.unwrap_or_else(|| ListEntry::new(key)))),
             Self::Push(patch) => entry.or_else(|| Some(patch.apply(ListEntry::new(key)))),
             Self::Delete => None,
-            Self::Watch { .. } | Self::Unwatch { .. } => match self.progress(entry.as_ref()) {
-                ProgressDecision::Write(patch) => {
-                    Some(patch.apply(entry.unwrap_or_else(|| ListEntry::new(key))))
+            Self::Watch { .. } | Self::Unwatch { .. } | Self::Read { .. } => {
+                match self.progress(entry.as_ref()) {
+                    ProgressDecision::Write(patch) => {
+                        Some(patch.apply(entry.unwrap_or_else(|| ListEntry::new(key))))
+                    }
+                    _ => entry,
                 }
-                _ => entry,
-            },
+            }
         }
     }
     pub fn progress(&self, entry: Option<&ListEntry>) -> ProgressDecision {
@@ -104,6 +110,7 @@ impl Mutation {
                 rewatch,
             } => target.watched(entry, *date, *rewatch),
             Self::Unwatch { remaining } => unwatched(entry, *remaining),
+            Self::Read { progress, date } => progress.advance(entry, *date),
             _ => ProgressDecision::Unchanged,
         }
     }
@@ -262,7 +269,7 @@ impl Lists {
 
         match &mutation {
             Mutation::Edit(patch) | Mutation::Push(patch) => patch.validate()?,
-            Mutation::Watch { .. } | Mutation::Unwatch { .. } => {
+            Mutation::Watch { .. } | Mutation::Unwatch { .. } | Mutation::Read { .. } => {
                 if let ProgressDecision::Write(patch) = mutation.progress(current.as_ref()) {
                     patch.validate()?;
                 }

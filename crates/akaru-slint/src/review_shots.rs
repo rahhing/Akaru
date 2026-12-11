@@ -622,6 +622,7 @@ fn review_screens() {
     review_extensions(&shots);
     review_music(&shots);
     review_settings(&shots);
+    review_manga(&shots);
     review_streaming_settings(&shots);
     review_search(&shots);
     review_seerr(&shots);
@@ -2920,4 +2921,136 @@ fn review_link(shots: &Shots) {
 
     data.set_open(false);
     data.set_enabled(false);
+}
+
+fn reading_art(tone: u8) -> Image {
+    let (width, height) = (400, 600);
+
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+
+    for (index, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let x = index as u32 % width;
+        let y = index as u32 / width;
+
+        let inset = (x > 14 && x < 385) && (y > 16 && y < 585);
+        let panel = (y / 196) % 3;
+        let line = (y % 196 < 7) || (panel == 1 && x.abs_diff(206) < 4);
+        let sun = x.abs_diff(250).pow(2) + (y % 196).abs_diff(75).pow(2) < 1_700;
+        let hills = y % 196 > 90 + (x.abs_diff(120) / 5 + panel * 20) % 65;
+
+        *pixel = if !inset {
+            Rgba8Pixel::new(239, 230, 211, 255)
+        } else if line {
+            Rgba8Pixel::new(25, 28, 35, 255)
+        } else if hills {
+            Rgba8Pixel::new(40 + tone / 3, 70, 105, 255)
+        } else if sun {
+            Rgba8Pixel::new(246, 191, 101, 255)
+        } else {
+            Rgba8Pixel::new(101 + tone / 2, 158, 177, 255)
+        };
+    }
+
+    Image::from_rgba8(buffer)
+}
+
+fn review_manga(shots: &Shots) {
+    use crate::{MangaData, MangaImage, MangaReaderData, MangaRow};
+
+    let data = shots.ui.global::<MangaData>();
+    let title = "The Star Cartographer";
+    let cover = reading_art(90);
+    let section = |label: &str| MangaRow {
+        label: label.into(),
+        heading: true,
+        ..Default::default()
+    };
+    let item = |label: &str, detail: &str, tone| MangaRow {
+        label: label.into(),
+        detail: detail.into(),
+        cover: reading_art(tone),
+        ..Default::default()
+    };
+
+    shots.ui.set_page(PageKind::Manga);
+    data.set_title("Manga".into());
+    data.set_rows(ModelRc::new(VecModel::from(vec![
+        section("Continue reading"),
+        item(title, "Chapter 7 · Reading", 90),
+        item("Letters from Meridian", "Chapter 14 · Reading", 170),
+        section("Local manga"),
+        item("Cloudline Dispatch", "Local library", 50),
+        section("Trending manga"),
+        item("The Brass Observatory", "AniList", 120),
+    ])));
+    shots.take("50-manga-home.png");
+
+    shots.ui.set_page(PageKind::MangaTitle);
+    data.set_title_page(true);
+    data.set_title(title.into());
+    data.set_cover(cover);
+    data.set_detail("2024 · 12 chapters · 2 volumes".into());
+    data.set_description(
+        "An apprentice mapmaker charts a route through islands that only appear after dark.".into(),
+    );
+    data.set_can_read(true);
+    data.set_providers(ModelRc::new(VecModel::from(vec!["Example Manga".into()])));
+    data.set_languages(ModelRc::new(VecModel::from(vec![
+        "All languages".into(),
+        "English".into(),
+    ])));
+    data.set_scanlators(ModelRc::new(VecModel::from(vec![
+        "All scanlators".into(),
+        "Harbor Press".into(),
+    ])));
+    data.set_rows(ModelRc::new(VecModel::from(
+        (5..=9)
+            .rev()
+            .map(|number| MangaRow {
+                label: format!("Chapter {number}").into(),
+                detail: "English · Harbor Press".into(),
+                downloadable: true,
+                completed: number <= 7,
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    shots.take("51-manga-title.png");
+
+    shots.ui.set_page(PageKind::MangaReader);
+
+    let data = shots.ui.global::<MangaReaderData>();
+    let pages: Vec<_> = (0..5)
+        .map(|page| MangaImage {
+            artwork: reading_art(page * 40),
+            loaded: true,
+            width_ratio: 2.0 / 3.0,
+        })
+        .collect();
+
+    data.set_chrome(true);
+    data.set_gap(true);
+    data.set_zoom(1.0);
+    data.set_title(title.into());
+    data.set_chapter("Chapter 8 · Uncharted waters".into());
+    data.set_page_count(pages.len() as i32);
+    data.set_has_previous(true);
+    data.set_has_next(true);
+    data.set_pages(ModelRc::new(VecModel::from(pages.clone())));
+
+    for (mode, file) in [
+        (0, "52-manga-strip.png"),
+        (1, "53-manga-single.png"),
+        (2, "54-manga-double.png"),
+    ] {
+        data.set_mode(mode);
+        data.set_spread(ModelRc::new(VecModel::from(
+            pages
+                .iter()
+                .take(mode.max(1) as usize)
+                .cloned()
+                .collect::<Vec<_>>(),
+        )));
+        shots.take(file);
+    }
 }

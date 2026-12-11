@@ -22,8 +22,8 @@ pub use graphql::*;
 pub use model::{AdvancedScore, EntryPatch, ListDate, ListEntry, ListKey, ListMedia};
 pub use net::{Availability, GraphIssue, NetworkEvent, RequestError};
 pub use progress::{
-    PlaybackSample, PlaybackSession, ProgressDecision, ProgressTarget, RewatchMode, WatchThreshold,
-    unwatched,
+    PlaybackSample, PlaybackSession, ProgressDecision, ProgressTarget, ReadingProgress,
+    ReadingUnit, RewatchMode, WatchThreshold, unwatched,
 };
 pub use sync::{
     Conflict, EntryRelations, Maintenance, OperationOutcome, PlaybackOutcome, ReplayReport,

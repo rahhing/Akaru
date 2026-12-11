@@ -99,6 +99,64 @@ impl ProgressTarget {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ReadingUnit {
+    Chapter,
+    Volume,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ReadingProgress {
+    pub unit: ReadingUnit,
+    pub number: u32,
+    pub total: Option<u32>,
+}
+
+impl ReadingProgress {
+    pub(crate) fn advance(
+        self,
+        entry: Option<&ListEntry>,
+        date: Option<ListDate>,
+    ) -> ProgressDecision {
+        let media = entry.and_then(|entry| entry.media.as_ref());
+        let (previous, known_total) = match self.unit {
+            ReadingUnit::Chapter => (
+                entry.map(|entry| entry.progress),
+                media.and_then(|media| media.chapters),
+            ),
+            ReadingUnit::Volume => (
+                entry.map(|entry| entry.progress_volumes),
+                media.and_then(|media| media.volumes),
+            ),
+        };
+        let total = self.total.or(known_total).filter(|total| *total > 0);
+        let number = self.number.min(total.unwrap_or(i32::MAX as u32));
+        let status = entry.map(|entry| entry.status).unwrap_or_default();
+
+        if number <= previous.unwrap_or_default() {
+            return ProgressDecision::Unchanged;
+        }
+
+        let complete = total == Some(number);
+        let status = match status {
+            ListStatus::Completed => ListStatus::Completed,
+            _ if complete => ListStatus::Completed,
+            ListStatus::Repeating => ListStatus::Repeating,
+            _ => ListStatus::Current,
+        };
+
+        ProgressDecision::Write(Box::new(EntryPatch {
+            status: Some(status),
+            progress: (self.unit == ReadingUnit::Chapter).then_some(number),
+            progress_volumes: (self.unit == ReadingUnit::Volume).then_some(number),
+            started_at: date.filter(|_| entry.and_then(|entry| entry.started_at).is_none()),
+            completed_at: date
+                .filter(|_| complete && entry.and_then(|entry| entry.completed_at).is_none()),
+            ..EntryPatch::default()
+        }))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProgressDecision {
     Unchanged,

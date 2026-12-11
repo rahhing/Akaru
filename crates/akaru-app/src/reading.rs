@@ -1,0 +1,933 @@
+mod local;
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use akaru_anilist::{
+    BrowseFilter, ListMedia, MediaFormat, MediaKind, MediaSort, MediaSummary, Page,
+    ReadingProgress, ReadingUnit,
+};
+use akaru_downloads::{EnqueueOutcome, SourceAuth, extension_from_url};
+pub use akaru_ext_seanime::types::{ChapterDetails, MangaSearchResult};
+use akaru_ext_seanime::{ExtensionKind, SeanimeProvider, types::MangaSearchOptions};
+use akaru_images::LoadError;
+use akaru_net::{ClientProfile, FetchRequest, FetchResponse, ScopedClient};
+use akaru_store::{Record, Store, StoreError, TableSpec};
+use akaru_types::AniListId;
+use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
+use url::Url;
+
+pub use self::local::{LocalReadingItem, local_pages};
+use crate::{
+    AniListEntry, AniListKind, AniListStatus, App, CachedImage, DownloadError, ExtensionId,
+    FileSetDownloadFile, FileSetDownloadRequest, ImageError, ImageFit, ImageSize, ProfileId,
+    ProfilePreferenceError, Timestamp, TitleKey, TrackingError, TrackingProfile,
+    anilist::active_scope, extensions::ExtensionError,
+};
+
+const MANGA_SETTINGS: TableSpec<&str, MangaReaderSettings> =
+    TableSpec::new("manga_reader_settings");
+const MANGA_POSITIONS: TableSpec<&str, MangaPosition> = TableSpec::new("manga_reader_positions");
+const MANGA_MATCHES: TableSpec<&str, MangaMatch> = TableSpec::new("manga_reader_matches");
+
+#[derive(Debug, thiserror::Error)]
+pub enum ReadingError {
+    #[error(transparent)]
+    Tracking(#[from] TrackingError),
+    #[error(transparent)]
+    Media(#[from] crate::MediaError),
+    #[error("AniList reading data could not be loaded or updated")]
+    AniList(#[from] akaru_anilist::Error),
+    #[error("No AniList manga matches this ID")]
+    UnknownManga,
+    #[error("Could not access the reading library roots")]
+    Roots(#[from] crate::LocalLibraryError),
+    #[error("Could not access reading data")]
+    Store(#[from] StoreError),
+    #[error("Could not read {path}")]
+    File {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("Could not open the comic archive")]
+    Archive(#[from] zip::result::ZipError),
+    #[error("The saved chapter files are unavailable")]
+    MissingSavedChapter,
+    #[error("This chapter has no readable pages")]
+    NoPages,
+    #[error("The page exceeds the reader's byte limit")]
+    PageTooLarge,
+    #[error("Expected a local page")]
+    ExpectedLocalPage,
+    #[error("The reading worker failed")]
+    Worker(#[from] tokio::task::JoinError),
+    #[error("Provider {id} is not installed for this reading source")]
+    ProviderUnavailable { id: String },
+    #[error(transparent)]
+    Extension(#[from] ExtensionError),
+    #[error(transparent)]
+    Preference(#[from] ProfilePreferenceError),
+    #[error("The provider could not load reading content")]
+    Provider(#[from] akaru_ext_seanime::ProviderError),
+    #[error("Provider {id} is missing required methods {missing:?}")]
+    ProviderMethods {
+        id: String,
+        missing: Vec<&'static str>,
+    },
+    #[error("Provider did not return a usable HTTP page URL")]
+    PageUrl,
+    #[error("Could not fetch reading artwork")]
+    Network(#[from] akaru_net::FetchError),
+    #[error(transparent)]
+    Image(#[from] ImageError),
+    #[error("This reading item has no downloadable source")]
+    LocalDownload,
+    #[error(transparent)]
+    Download(#[from] DownloadError),
+    #[error("This chapter requires a request header that cannot be saved for downloading: {name}")]
+    PrivateDownloadHeader { name: String },
+    #[error("The active profile changed while resolving the download")]
+    ProfileChanged,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadingProvider {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct ReadingFile {
+    pub url: Url,
+    pub headers: BTreeMap<String, String>,
+    pub auth: SourceAuth,
+}
+
+impl std::fmt::Debug for ReadingFile {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ReadingFile")
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone)]
+pub struct ReadingDownloadRequest {
+    profile: ProfileId,
+    request: FileSetDownloadRequest,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MangaPage {
+    File(PathBuf),
+    Archive { path: PathBuf, index: usize },
+    Remote(ReadingFile),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MangaSource {
+    Local(PathBuf),
+    Saved(String),
+    Provider { provider: String, chapter: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MangaChapter {
+    pub number: String,
+    pub title: String,
+    pub language: String,
+    pub scanlator: String,
+    pub source: MangaSource,
+}
+
+impl MangaChapter {
+    pub fn tracking_number(&self) -> Option<u32> {
+        self.number
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|number| number.is_finite() && *number >= 1.0 && *number <= f64::from(i32::MAX))
+            .map(|number| number.floor() as u32)
+    }
+
+    fn key(&self) -> String {
+        match &self.source {
+            MangaSource::Local(path) => format!("local:{}", path.display()),
+            MangaSource::Saved(key) => key.clone(),
+            MangaSource::Provider { provider, chapter } => manga_download_key(provider, chapter),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct MangaTitle {
+    pub id: AniListId,
+    pub title: String,
+    pub aliases: Vec<String>,
+    pub description: String,
+    pub cover: String,
+    pub banner: String,
+    pub year: i64,
+    pub total: Option<u32>,
+    pub volumes: Option<u32>,
+    pub novel: bool,
+}
+
+impl MangaTitle {
+    fn from_summary(summary: &MediaSummary) -> Self {
+        let media = ListMedia::from_summary(summary);
+        let aliases = summary
+            .title
+            .iter()
+            .flat_map(|title| [&title.romaji, &title.english, &title.native])
+            .flatten()
+            .cloned()
+            .collect();
+
+        Self {
+            id: summary.id(),
+            title: media
+                .title
+                .unwrap_or_else(|| format!("AniList #{}", summary.id())),
+            aliases,
+            description: String::new(),
+            cover: media.cover_url.unwrap_or_default(),
+            banner: summary.banner_image.clone().unwrap_or_default(),
+            year: summary
+                .start_date
+                .as_ref()
+                .and_then(|date| date.year)
+                .map_or(0, i64::from),
+            total: media.chapters,
+            volumes: media.volumes,
+            novel: summary.format == Some(MediaFormat::Novel),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MangaMode {
+    #[default]
+    Strip,
+    Single,
+    Double,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MangaFit {
+    #[default]
+    Contain,
+    Larger,
+    Cover,
+    TrueSize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MangaReaderSettings {
+    pub mode: MangaMode,
+    pub rtl: bool,
+    pub fit: MangaFit,
+    pub stretch: bool,
+    pub gap: bool,
+    pub zoom: u16,
+    pub offset: bool,
+}
+
+impl Default for MangaReaderSettings {
+    fn default() -> Self {
+        Self {
+            mode: MangaMode::Strip,
+            rtl: false,
+            fit: MangaFit::Contain,
+            stretch: false,
+            gap: true,
+            zoom: 100,
+            offset: false,
+        }
+    }
+}
+
+impl Record for MangaReaderSettings {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MangaPosition {
+    pub page: u32,
+    pub complete: bool,
+    pub updated: Timestamp,
+}
+
+impl Record for MangaPosition {}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MangaMatch {
+    pub provider: String,
+    pub title: String,
+}
+
+impl Record for MangaMatch {}
+
+pub(crate) struct Reading {
+    client: Mutex<Option<ScopedClient>>,
+}
+
+#[derive(Clone)]
+pub struct ReadingProfile {
+    profile: Arc<TrackingProfile>,
+    store: Arc<Store>,
+}
+
+impl Reading {
+    pub(crate) fn new() -> Self {
+        Self {
+            client: Mutex::default(),
+        }
+    }
+
+    async fn client(&self) -> Result<ScopedClient, ReadingError> {
+        let mut client = self.client.lock().await;
+
+        if let Some(client) = client.as_ref() {
+            return Ok(client.clone());
+        }
+
+        let created = ScopedClient::new(ClientProfile::default())?;
+
+        *client = Some(created.clone());
+        Ok(created)
+    }
+}
+
+impl App {
+    async fn reading_provider(
+        &self,
+        id: &str,
+        kind: ExtensionKind,
+    ) -> Result<SeanimeProvider, ReadingError> {
+        let extensions = self.extensions()?;
+        let revision = extensions
+            .streaming_providers(kind)?
+            .into_iter()
+            .find_map(|(installed, _, revision)| (installed == id).then_some(revision))
+            .ok_or_else(|| ReadingError::ProviderUnavailable { id: id.to_owned() })?;
+
+        let provider = extensions.streaming_provider(id, kind, revision).await?;
+        let missing = provider.probe().await?.missing_essential_methods(kind);
+
+        if !missing.is_empty() {
+            return Err(ReadingError::ProviderMethods {
+                id: id.to_owned(),
+                missing,
+            });
+        }
+
+        Ok(provider)
+    }
+
+    pub fn manga_reader_settings(&self) -> Result<MangaReaderSettings, ReadingError> {
+        Ok(self.read_profile_preference(&MANGA_SETTINGS)?)
+    }
+
+    pub async fn set_manga_reader_settings(
+        &self,
+        profile: ProfileId,
+        mut settings: MangaReaderSettings,
+    ) -> Result<(), ReadingError> {
+        settings.zoom = settings.zoom.clamp(50, 300);
+
+        Ok(self
+            .write_profile_preference(profile, MANGA_SETTINGS, settings)
+            .await?)
+    }
+
+    pub fn reading_profile(&self) -> Result<ReadingProfile, ReadingError> {
+        Ok(ReadingProfile {
+            profile: self.tracking()?,
+            store: self.scope.store(),
+        })
+    }
+
+    pub async fn local_manga(&self) -> Result<Vec<LocalReadingItem>, ReadingError> {
+        let roots = self
+            .library_roots()?
+            .into_iter()
+            .map(|root| root.directory)
+            .collect();
+
+        Ok(tokio::task::spawn_blocking(move || local::scan_manga(roots)).await?)
+    }
+
+    pub fn manga_providers(&self) -> Result<Vec<ReadingProvider>, ReadingError> {
+        Ok(self
+            .extensions()?
+            .streaming_providers(ExtensionKind::MangaProvider)?
+            .into_iter()
+            .map(|(id, name, _)| ReadingProvider { id, name })
+            .collect())
+    }
+
+    pub async fn manga_provider_search(
+        &self,
+        provider: &str,
+        query: String,
+        year: i64,
+    ) -> Result<Vec<MangaSearchResult>, ReadingError> {
+        Ok(self
+            .reading_provider(provider, ExtensionKind::MangaProvider)
+            .await?
+            .search_manga(&MangaSearchOptions { query, year })
+            .await?)
+    }
+
+    pub async fn manga_chapters(
+        &self,
+        matched: &MangaMatch,
+    ) -> Result<Vec<MangaChapter>, ReadingError> {
+        let chapters = self
+            .reading_provider(&matched.provider, ExtensionKind::MangaProvider)
+            .await?
+            .find_chapters(&matched.title)
+            .await?;
+
+        Ok(chapters
+            .into_iter()
+            .filter(|chapter| !chapter.id.is_empty())
+            .map(|chapter| MangaChapter {
+                number: chapter.chapter,
+                title: chapter.title,
+                language: chapter.language,
+                scanlator: chapter.scanlator,
+                source: MangaSource::Provider {
+                    provider: matched.provider.clone(),
+                    chapter: chapter.id,
+                },
+            })
+            .collect())
+    }
+
+    pub async fn manga_pages(&self, source: MangaSource) -> Result<Vec<MangaPage>, ReadingError> {
+        match source {
+            MangaSource::Local(path) => self.manga_pages_local(path).await,
+            MangaSource::Saved(key) => {
+                let directory = self
+                    .saved_manga_directory(&key)
+                    .ok_or(ReadingError::MissingSavedChapter)?;
+
+                self.manga_pages_local(directory).await
+            }
+            MangaSource::Provider { provider, chapter } => {
+                if let Some(directory) =
+                    self.saved_manga_directory(&manga_download_key(&provider, &chapter))
+                {
+                    return self.manga_pages_local(directory).await;
+                }
+
+                let mut pages = self
+                    .reading_provider(&provider, ExtensionKind::MangaProvider)
+                    .await?
+                    .find_chapter_pages(&chapter)
+                    .await?;
+
+                pages.sort_by_key(|page| page.index);
+
+                if pages.is_empty() {
+                    return Err(ReadingError::NoPages);
+                }
+
+                pages
+                    .into_iter()
+                    .map(|page| {
+                        let url = Url::parse(&page.url)
+                            .ok()
+                            .filter(|url| {
+                                matches!(url.scheme(), "http" | "https")
+                                    && url.host().is_some()
+                                    && url.username().is_empty()
+                                    && url.password().is_none()
+                            })
+                            .ok_or(ReadingError::PageUrl)?;
+
+                        Ok(MangaPage::Remote(ReadingFile {
+                            url,
+                            headers: page.headers,
+                            auth: SourceAuth::Anonymous,
+                        }))
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    async fn manga_pages_local(&self, path: PathBuf) -> Result<Vec<MangaPage>, ReadingError> {
+        tokio::task::spawn_blocking(move || local_pages(&path)).await?
+    }
+
+    fn saved_manga_directory(&self, key: &str) -> Option<PathBuf> {
+        let copy = self.local_copy_by_key(key)?;
+
+        if copy.metadata.media_kind != akaru_downloads::DownloadMediaKind::MangaChapter {
+            return None;
+        }
+
+        if copy.primary_path.is_dir() {
+            Some(copy.primary_path)
+        } else {
+            copy.primary_path.parent().map(Path::to_owned)
+        }
+    }
+
+    pub fn saved_manga_chapter(
+        &self,
+        key: &str,
+    ) -> Option<(MangaChapter, String, Option<AniListId>)> {
+        let copy = self.local_copy_by_key(key)?;
+
+        if copy.metadata.media_kind != akaru_downloads::DownloadMediaKind::MangaChapter {
+            return None;
+        }
+
+        let number = copy.metadata.chapter.unwrap_or_default();
+        let title = copy
+            .metadata
+            .series_title
+            .unwrap_or_else(|| copy.metadata.title.clone());
+        let target = match copy.canonical_title {
+            Some(TitleKey::AniList(id)) => Some(id),
+            _ => None,
+        };
+        let chapter = MangaChapter {
+            title: if number.is_empty() {
+                copy.metadata.title
+            } else {
+                String::new()
+            },
+            number,
+            language: String::new(),
+            scanlator: String::new(),
+            source: MangaSource::Saved(key.to_owned()),
+        };
+
+        Some((chapter, title, target))
+    }
+
+    pub async fn manga_image(&self, page: MangaPage) -> Result<CachedImage, ReadingError> {
+        let size = ImageSize {
+            width: 1440,
+            height: 3500,
+            fit: ImageFit::Contain,
+            blurred: false,
+        };
+        let key = match &page {
+            MangaPage::Remote(file) => format!("{}:{:?}", file.url, file.headers),
+            MangaPage::File(path) => format!("file:{}", path.display()),
+            MangaPage::Archive { path, index } => format!("archive:{}:{index}", path.display()),
+        };
+
+        self.media
+            .as_ref()
+            .ok_or(crate::MediaError::Synthetic)?
+            .images
+            .load(&["manga"], &key, size, || async {
+                match page {
+                    MangaPage::Remote(file) => {
+                        let mut request = FetchRequest::get(file.url.as_str());
+
+                        request.headers = file.headers.into_iter().collect();
+                        Ok(self.reading.client().await?.fetch(request).await?)
+                    }
+                    page => {
+                        let body =
+                            tokio::task::spawn_blocking(move || local::page_bytes(&page)).await??;
+
+                        Ok(FetchResponse {
+                            status: 200,
+                            status_text: String::new(),
+                            url: String::new(),
+                            redirected: false,
+                            headers: Vec::new(),
+                            body: body.into(),
+                        })
+                    }
+                }
+            })
+            .await
+            .map_err(|error| match error {
+                LoadError::Fetch(error) => error,
+                LoadError::Image(error) => ReadingError::Image(error),
+            })
+    }
+
+    pub async fn reading_download_request(
+        &self,
+        chapter: MangaChapter,
+        title: String,
+        media: Option<AniListId>,
+    ) -> Result<ReadingDownloadRequest, ReadingError> {
+        let profile = self.reading_profile()?.profile_id().clone();
+        let MangaSource::Provider {
+            provider,
+            chapter: chapter_id,
+        } = &chapter.source
+        else {
+            return Err(ReadingError::LocalDownload);
+        };
+
+        let global_key = manga_download_key(provider, chapter_id);
+        let unit_title = if chapter.number.is_empty() {
+            chapter.title.clone()
+        } else {
+            format!("Chapter {}", chapter.number)
+        };
+        let files = self
+            .manga_pages(chapter.source.clone())
+            .await?
+            .into_iter()
+            .enumerate()
+            .map(|(index, page)| {
+                let MangaPage::Remote(file) = page else {
+                    return Err(ReadingError::LocalDownload);
+                };
+                let extension = extension_from_url(file.url.as_str(), "jpg");
+
+                file.download_file(format!("{:06}.{extension}", index + 1))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let request = FileSetDownloadRequest {
+            global_key,
+            title_key: media.map(TitleKey::AniList),
+            category: "Manga".into(),
+            series_title: title,
+            unit_title,
+            provider_id: ExtensionId::new(provider),
+            is_book: false,
+            files,
+            cover_url: None,
+            cover_headers: Vec::new(),
+            chapter: (!chapter.number.is_empty()).then_some(chapter.number),
+        };
+
+        Ok(ReadingDownloadRequest { profile, request })
+    }
+
+    pub async fn request_reading_download(
+        &self,
+        input: ReadingDownloadRequest,
+    ) -> Result<EnqueueOutcome, ReadingError> {
+        let _switch = self.profile_switch.lock().await;
+
+        if !self
+            .active_profile()
+            .is_some_and(|profile| profile.id == input.profile)
+        {
+            return Err(ReadingError::ProfileChanged);
+        }
+
+        Ok(self.enqueue_file_set(input.request)?)
+    }
+}
+
+impl ReadingFile {
+    fn download_file(self, filename: String) -> Result<FileSetDownloadFile, ReadingError> {
+        for name in self.headers.keys() {
+            if ![
+                "referer",
+                "origin",
+                "user-agent",
+                "accept",
+                "accept-language",
+            ]
+            .iter()
+            .any(|allowed| name.eq_ignore_ascii_case(allowed))
+            {
+                return Err(ReadingError::PrivateDownloadHeader { name: name.clone() });
+            }
+        }
+
+        Ok(FileSetDownloadFile {
+            url: self.url.into(),
+            headers: self.headers.into_iter().collect(),
+            filename,
+            expected_bytes: None,
+            auth: self.auth,
+        })
+    }
+}
+
+fn manga_download_key(provider: &str, chapter: &str) -> String {
+    format!(
+        "manga:{}",
+        akaru_market::sha256_hex(format!("{provider:?}/{chapter:?}").as_bytes())
+    )
+}
+
+impl ReadingProfile {
+    pub fn profile_id(&self) -> &ProfileId {
+        self.profile.profile_id()
+    }
+
+    pub fn manga_list(&self) -> Result<Vec<AniListEntry>, ReadingError> {
+        let scope = self.profile.anilist_active_scope()?;
+        let view = self.profile.anilist_list(scope, AniListKind::Manga)?;
+
+        Ok(view.snapshot().iter().cloned().collect())
+    }
+
+    pub async fn trending_manga(&self) -> Result<Vec<MangaTitle>, ReadingError> {
+        let anilist = self.profile.anilist()?;
+        let page = anilist
+            .browse(
+                BrowseFilter {
+                    kind: MediaKind::Manga,
+                    formats: vec![MediaFormat::Manga, MediaFormat::OneShot],
+                    sort: vec![MediaSort::TrendingDesc],
+                    ..BrowseFilter::default()
+                },
+                Page::default(),
+            )
+            .await?;
+
+        Ok(page.media.iter().map(MangaTitle::from_summary).collect())
+    }
+
+    pub async fn manga_title(&self, id: AniListId) -> Result<MangaTitle, ReadingError> {
+        let anilist = self.profile.anilist()?;
+        let cancellation = self.profile.scope.cancellation();
+        let page = Page {
+            size: 1,
+            ..Page::default()
+        };
+
+        let details = tokio::select! {
+            biased;
+            () = cancellation.cancelled() => return Err(TrackingError::from(crate::ScopeClosed).into()),
+            result = anilist.details(id, MediaKind::Manga, page) => result?,
+        };
+        let details = details.ok_or(ReadingError::UnknownManga)?;
+
+        if details.complete.summary.is_adult == Some(true) && !self.profile.allows_adult_content() {
+            return Err(ReadingError::UnknownManga);
+        }
+
+        let mut title = MangaTitle::from_summary(&details.complete.summary);
+
+        title.aliases.extend(details.complete.synonyms);
+        title.description = details.complete.description.unwrap_or_default();
+
+        Ok(title)
+    }
+
+    pub fn manga_match(&self, id: AniListId) -> Result<Option<MangaMatch>, ReadingError> {
+        self.read(&MANGA_MATCHES, &format!("{}:{id}", self.profile_id()))
+    }
+
+    pub fn save_manga_match(
+        &self,
+        id: AniListId,
+        matched: &MangaMatch,
+    ) -> Result<(), ReadingError> {
+        self.write(
+            &MANGA_MATCHES,
+            &format!("{}:{id}", self.profile_id()),
+            matched,
+        )
+    }
+
+    pub fn manga_position(
+        &self,
+        chapter: &MangaChapter,
+    ) -> Result<Option<MangaPosition>, ReadingError> {
+        self.read(&MANGA_POSITIONS, &self.chapter_key(chapter))
+    }
+
+    pub fn save_manga_position(
+        &self,
+        chapter: &MangaChapter,
+        page: u32,
+        complete: bool,
+        target: Option<(AniListId, Option<u32>)>,
+    ) -> Result<(), ReadingError> {
+        let updated = Timestamp::now();
+        let write = self.store.write()?;
+        let key = self.chapter_key(chapter);
+
+        {
+            let mut table = write.open(&MANGA_POSITIONS)?;
+
+            let previous = table.get(key.as_str())?;
+
+            table.insert(
+                key.as_str(),
+                &MangaPosition {
+                    page,
+                    complete: complete || previous.is_some_and(|position| position.complete),
+                    updated,
+                },
+            )?;
+        }
+
+        write.commit()?;
+
+        if complete && let Some(((id, total), number)) = target.zip(chapter.tracking_number()) {
+            self.complete_reading(id, ReadingUnit::Chapter, number, total)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn complete_reading(
+        &self,
+        id: AniListId,
+        unit: ReadingUnit,
+        number: u32,
+        total: Option<u32>,
+    ) -> Result<(), ReadingError> {
+        let anilist = self.profile.anilist()?;
+
+        anilist.record_reading(
+            active_scope(&anilist),
+            id,
+            ReadingProgress {
+                unit,
+                number,
+                total,
+            },
+            Timestamp::now(),
+        )?;
+        self.profile.anilist_changed(&anilist);
+
+        Ok(())
+    }
+
+    fn chapter_key(&self, chapter: &MangaChapter) -> String {
+        format!("{}:{}", self.profile_id(), chapter.key())
+    }
+
+    fn read<T: Record>(
+        &self,
+        table: &TableSpec<&'static str, T>,
+        key: &str,
+    ) -> Result<Option<T>, ReadingError> {
+        let read = self.store.read()?;
+
+        Ok(read
+            .open_if_exists(table)?
+            .map(|table| table.get(key))
+            .transpose()?
+            .flatten())
+    }
+
+    fn write<T: Record>(
+        &self,
+        table: &TableSpec<&'static str, T>,
+        key: &str,
+        value: &T,
+    ) -> Result<(), ReadingError> {
+        let write = self.store.write()?;
+
+        write.open(table)?.insert(key, value)?;
+        write.commit()?;
+
+        Ok(())
+    }
+}
+
+pub fn best_manga_match<'a>(
+    title: &MangaTitle,
+    results: &'a [MangaSearchResult],
+) -> Option<&'a MangaSearchResult> {
+    let titles: Vec<_> = std::iter::once(&title.title)
+        .chain(&title.aliases)
+        .map(|name| reading_title_key(name))
+        .collect();
+
+    results
+        .iter()
+        .filter(|result| !result.id.is_empty())
+        .filter_map(|result| {
+            let exact = std::iter::once(&result.title)
+                .chain(&result.synonyms)
+                .map(|name| reading_title_key(name))
+                .any(|name| !name.is_empty() && titles.contains(&name));
+
+            exact.then_some((result, title.year > 0 && result.year == title.year))
+        })
+        .max_by(|(left, left_year), (right, right_year)| {
+            left_year
+                .cmp(right_year)
+                .then_with(|| left.search_rating.total_cmp(&right.search_rating))
+        })
+        .map(|(result, _)| result)
+}
+
+pub fn reading_title_key(title: &str) -> String {
+    title
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+pub fn reading_status(status: AniListStatus) -> &'static str {
+    match status {
+        AniListStatus::Current => "Reading",
+        AniListStatus::Completed => "Completed",
+        AniListStatus::Paused => "Paused",
+        AniListStatus::Dropped => "Dropped",
+        AniListStatus::Planning => "Planning",
+        AniListStatus::Repeating => "Rereading",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use akaru_types::AniListId;
+
+    use super::{MangaSearchResult, MangaTitle, best_manga_match};
+
+    #[test]
+    fn provider_matching_uses_aliases_and_prefers_the_release_year() {
+        let title = MangaTitle {
+            id: AniListId::new(1),
+            title: "Star Cartographer".into(),
+            aliases: vec!["Carte des étoiles".into()],
+            description: String::new(),
+            cover: String::new(),
+            banner: String::new(),
+            year: 2019,
+            total: None,
+            volumes: None,
+            novel: false,
+        };
+        let results = [
+            MangaSearchResult {
+                id: "unrelated".into(),
+                title: "Star Cartographer: Sequel".into(),
+                year: 2019,
+                search_rating: 100.0,
+                ..Default::default()
+            },
+            MangaSearchResult {
+                id: "remake".into(),
+                title: "Star Cartographer".into(),
+                year: 2024,
+                search_rating: 99.0,
+                ..Default::default()
+            },
+            MangaSearchResult {
+                id: "original".into(),
+                title: "Carte des étoiles!".into(),
+                year: 2019,
+                search_rating: 3.0,
+                ..Default::default()
+            },
+        ];
+
+        assert_eq!(best_manga_match(&title, &results).unwrap().id, "original");
+        assert!(best_manga_match(&title, &results[..1]).is_none());
+    }
+}

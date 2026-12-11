@@ -350,6 +350,7 @@ async fn reader_file_set_entry_point_saves_chapter_pages() {
 
     let outcome = app
         .enqueue_file_set(FileSetDownloadRequest {
+            chapter: Some("5".into()),
             global_key: "manga:reader:ch5".to_owned(),
             title_key: None,
             category: "Manga".to_owned(),
@@ -359,12 +360,14 @@ async fn reader_file_set_entry_point_saves_chapter_pages() {
             is_book: false,
             files: vec![
                 FileSetDownloadFile {
+                    auth: akaru_downloads::SourceAuth::Anonymous,
                     url: format!("http://{addr}/p1.jpg"),
                     headers: Vec::new(),
                     filename: "001.jpg".to_owned(),
                     expected_bytes: Some(4),
                 },
                 FileSetDownloadFile {
+                    auth: akaru_downloads::SourceAuth::Anonymous,
                     url: format!("http://{addr}/p2.jpg"),
                     headers: Vec::new(),
                     filename: "002.jpg".to_owned(),
@@ -387,6 +390,18 @@ async fn reader_file_set_entry_point_saves_chapter_pages() {
         .find(|j| j.global_key == "manga:reader:ch5")
         .unwrap();
     let dir_rel = job.resolved_primary_path.unwrap();
+    let (chapter, title, _) = app.saved_manga_chapter("manga:reader:ch5").unwrap();
+    let pages = app.manga_pages(chapter.source).await.unwrap();
+
+    assert_eq!(chapter.number, "5");
+    assert_eq!(title, "Witch Hat Atelier");
+    assert_eq!(
+        pages,
+        [
+            akaru_app::MangaPage::File(dl_root.join(&dir_rel).join("001.jpg")),
+            akaru_app::MangaPage::File(dl_root.join(&dir_rel).join("002.jpg")),
+        ]
+    );
 
     assert_eq!(
         fs::read(dl_root.join(&dir_rel).join("001.jpg")).unwrap(),

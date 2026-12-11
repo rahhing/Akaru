@@ -1,0 +1,1019 @@
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeSet,
+    path::Path,
+    rc::Rc,
+};
+
+use akaru_app::{
+    AniListEntry, AniListId, AniListStatus, LocalReadingItem, MangaChapter, MangaMatch,
+    MangaSearchResult, MangaSource, MangaTitle, ReadingError, ReadingProfile, ReadingProvider,
+    best_manga_match, reading_status, reading_title_key,
+};
+use akaru_focus::{Flow, Focus, Row};
+use slint::{ComponentHandle, Image, ModelRc, VecModel};
+
+use crate::{
+    AppWindow, Ids, MangaData, MangaRow,
+    artwork::Kind,
+    focus::{self, Exit, PageFocus},
+    navigation::Page,
+    pages::{Context, Controller, manga_reader::ReaderRequest},
+};
+
+const STATUSES: [AniListStatus; 6] = [
+    AniListStatus::Current,
+    AniListStatus::Repeating,
+    AniListStatus::Planning,
+    AniListStatus::Paused,
+    AniListStatus::Completed,
+    AniListStatus::Dropped,
+];
+
+enum Item {
+    Title(AniListId),
+    Local(LocalReadingItem),
+}
+
+type VisibleRows = Vec<(MangaRow, String)>;
+
+pub struct MangaController {
+    ctx: Rc<Context>,
+    profile: ReadingProfile,
+    focus: RefCell<PageFocus>,
+    id: Option<AniListId>,
+    title: RefCell<Option<MangaTitle>>,
+    entries: Vec<AniListEntry>,
+    trending: RefCell<Vec<MangaTitle>>,
+    local: RefCell<Vec<LocalReadingItem>>,
+    items: RefCell<Vec<Item>>,
+    providers: RefCell<Vec<ReadingProvider>>,
+    chapters: RefCell<Vec<MangaChapter>>,
+    matches: RefCell<Vec<MangaSearchResult>>,
+    request: Cell<u64>,
+    covers: RefCell<VisibleRows>,
+}
+
+impl MangaController {
+    pub fn open(
+        ctx: &Rc<Context>,
+        ui: &AppWindow,
+        id: Option<AniListId>,
+    ) -> Result<Rc<Self>, ReadingError> {
+        let profile = ctx.app.reading_profile()?;
+        let entries = profile.manga_list()?;
+
+        let controller = Rc::new(Self {
+            profile,
+            ctx: ctx.clone(),
+            focus: RefCell::new(PageFocus::with_chrome(
+                ui,
+                focus::section(ui.global::<Ids>().get_manga()),
+                Exit::ToRail,
+            )),
+            id,
+            entries,
+            title: RefCell::default(),
+            trending: RefCell::default(),
+            local: RefCell::default(),
+            items: RefCell::default(),
+            providers: RefCell::default(),
+            chapters: RefCell::default(),
+            matches: RefCell::default(),
+            request: Cell::default(),
+            covers: RefCell::default(),
+        });
+        let data = ui.global::<MangaData>();
+
+        data.set_title_page(id.is_some());
+        data.set_title(if id.is_some() { "Manga title" } else { "Manga" }.into());
+        data.set_detail("".into());
+        data.set_description("".into());
+        data.set_cover(Image::default());
+        data.set_query("".into());
+        data.set_status("".into());
+        data.set_rows(ModelRc::default());
+        data.set_matches(ModelRc::default());
+        data.set_providers(ModelRc::default());
+        data.set_languages(ModelRc::default());
+        data.set_scanlators(ModelRc::default());
+        data.set_can_read(false);
+        data.set_descending(true);
+
+        controller.connect(ui);
+        controller.load();
+
+        Ok(controller)
+    }
+
+    fn connect(self: &Rc<Self>, ui: &AppWindow) {
+        let data = ui.global::<MangaData>();
+        let weak = Rc::downgrade(self);
+
+        data.on_select(move |index| {
+            if let Some(this) = weak.upgrade() {
+                this.select(index);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_download(move |index| {
+            if let Some(this) = weak.upgrade() {
+                this.download(index);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_provider(move |index| {
+            if let Some(this) = weak.upgrade() {
+                this.choose_provider(index);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_match_selected(move |index| {
+            if let Some(this) = weak.upgrade() {
+                this.choose_match(index);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_search(move |query| {
+            if let Some(this) = weak.upgrade() {
+                this.search(query.to_string(), false);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_filter(move |language, scanlator| {
+            let Some(this) = weak.upgrade() else { return };
+            let Some(ui) = this.ctx.ui.upgrade() else {
+                return;
+            };
+            let data = ui.global::<MangaData>();
+
+            data.set_language_index(language);
+            data.set_scanlator_index(scanlator);
+            this.render_chapters();
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_sort(move || {
+            let Some(this) = weak.upgrade() else { return };
+            let Some(ui) = this.ctx.ui.upgrade() else {
+                return;
+            };
+            let data = ui.global::<MangaData>();
+
+            data.set_descending(!data.get_descending());
+            this.render_chapters();
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_start(move |resume| {
+            if let Some(this) = weak.upgrade() {
+                this.start(resume);
+            }
+        });
+    }
+
+    fn load(self: &Rc<Self>) {
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.ctx
+            .spawn(async move { app.local_manga().await }, move |local| {
+                let Some(this) = weak.upgrade() else { return };
+
+                if let Ok(local) = local {
+                    *this.local.borrow_mut() = local;
+
+                    if this.id.is_some() {
+                        this.render_chapters();
+                    } else {
+                        this.render_home();
+                    }
+                }
+            });
+
+        if let Some(id) = self.id {
+            if let Some(entry) = self.entries.iter().find(|entry| entry.key.id == id) {
+                let media = entry.media.as_ref();
+
+                self.set_title(MangaTitle {
+                    id,
+                    title: entry_name(entry),
+                    aliases: media
+                        .and_then(|media| media.original_title.clone())
+                        .into_iter()
+                        .collect(),
+                    description: String::new(),
+                    cover: media
+                        .and_then(|media| media.cover_url.clone())
+                        .unwrap_or_default(),
+                    banner: String::new(),
+                    year: 0,
+                    total: media.and_then(|media| media.chapters),
+                    volumes: media.and_then(|media| media.volumes),
+                    novel: false,
+                });
+            }
+
+            let app = self.ctx.app.clone();
+            let profile = self.profile.clone();
+            let offline = self.ctx.offline.get();
+            let weak = Rc::downgrade(self);
+
+            self.ctx.spawn(
+                async move {
+                    let (title, providers) = tokio::join!(
+                        async {
+                            if offline {
+                                None
+                            } else {
+                                Some(profile.manga_title(id).await)
+                            }
+                        },
+                        async { app.manga_providers() },
+                    );
+
+                    (title, providers)
+                },
+                move |(title, providers)| {
+                    let Some(this) = weak.upgrade() else { return };
+
+                    if let Some(title) = title {
+                        match title {
+                            Ok(title) => this.set_title(title),
+                            Err(error) if this.title.borrow().is_none() => {
+                                this.status(&error.to_string())
+                            }
+                            Err(_) => {}
+                        }
+                    }
+
+                    this.set_providers(providers.unwrap_or_default());
+                    this.render_chapters();
+                },
+            );
+        } else {
+            self.render_home();
+
+            if !self.ctx.offline.get() {
+                let profile = self.profile.clone();
+                let weak = Rc::downgrade(self);
+
+                self.ctx.spawn(
+                    async move { profile.trending_manga().await },
+                    move |trending| {
+                        let Some(this) = weak.upgrade() else { return };
+
+                        match trending {
+                            Ok(trending) => {
+                                *this.trending.borrow_mut() = trending;
+                                this.render_home();
+                            }
+                            Err(_) => this.status("Trending manga is unavailable."),
+                        }
+                    },
+                );
+            }
+        }
+    }
+
+    fn set_title(&self, title: MangaTitle) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+        let chapters = title
+            .total
+            .map_or_else(|| "Manga".to_owned(), |total| format!("{total} chapters"));
+        let detail = if title.year > 0 {
+            format!("{chapters}  ·  {}", title.year)
+        } else {
+            chapters
+        };
+
+        data.set_title(title.title.as_str().into());
+        data.set_detail(detail.into());
+        data.set_description(crate::text::strip_markup(&title.description).into());
+        data.set_query(title.title.as_str().into());
+        data.set_cover(self.ctx.cards.artwork.image(&title.cover, Kind::Cover));
+        *self.title.borrow_mut() = Some(title);
+    }
+
+    fn set_providers(self: &Rc<Self>, providers: Vec<ReadingProvider>) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+        let saved = self
+            .id
+            .and_then(|id| self.profile.manga_match(id).ok().flatten());
+        let index = saved
+            .as_ref()
+            .and_then(|saved| {
+                providers
+                    .iter()
+                    .position(|provider| provider.id == saved.provider)
+            })
+            .unwrap_or_default();
+
+        data.set_providers(ModelRc::new(VecModel::from(
+            providers
+                .iter()
+                .map(|provider| provider.name.as_str().into())
+                .collect::<Vec<_>>(),
+        )));
+        data.set_provider_index(index as i32);
+        *self.providers.borrow_mut() = providers;
+
+        if let Some(saved) = saved.filter(|saved| {
+            self.providers
+                .borrow()
+                .get(index)
+                .is_some_and(|provider| provider.id == saved.provider)
+        }) {
+            self.load_chapters(saved);
+        } else if self.providers.borrow().is_empty() {
+            if self.title.borrow().is_some() {
+                self.status("Install a manga provider to find more chapters.");
+            }
+        } else {
+            self.search(data.get_query().to_string(), true);
+        }
+    }
+
+    fn choose_provider(self: &Rc<Self>, index: i32) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+
+        data.set_provider_index(index);
+        self.chapters.borrow_mut().clear();
+        self.render_chapters();
+        self.search(data.get_query().to_string(), true);
+    }
+
+    fn search(self: &Rc<Self>, query: String, automatic: bool) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+        let Some(provider) = usize::try_from(data.get_provider_index())
+            .ok()
+            .and_then(|index| self.providers.borrow().get(index).cloned())
+        else {
+            return;
+        };
+        let query = query.trim().to_owned();
+
+        if query.is_empty() {
+            return;
+        }
+
+        let request = self.next_request();
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+        let title = self.title.borrow().clone();
+        let year = title.as_ref().map_or(0, |title| title.year);
+
+        self.status("Searching provider…");
+        data.set_matches(ModelRc::default());
+        self.ctx.spawn(
+            async move { app.manga_provider_search(&provider.id, query, year).await },
+            move |results| {
+                let Some(this) = weak.upgrade().filter(|this| this.request.get() == request) else {
+                    return;
+                };
+                let Some(ui) = this.ctx.ui.upgrade() else {
+                    return;
+                };
+                let data = ui.global::<MangaData>();
+
+                match results {
+                    Ok(results) => {
+                        let best = title
+                            .as_ref()
+                            .and_then(|title| best_manga_match(title, &results));
+                        let best = best.map(|result| MangaMatch {
+                            provider: result.provider.clone(),
+                            title: result.id.clone(),
+                        });
+
+                        if automatic && let Some(best) = best {
+                            this.store_match(best);
+                            return;
+                        }
+
+                        this.status(if results.is_empty() {
+                            "No provider matches found."
+                        } else {
+                            "Choose the matching title."
+                        });
+                        data.set_matches(ModelRc::new(VecModel::from(
+                            results
+                                .iter()
+                                .enumerate()
+                                .map(|(index, result)| MangaRow {
+                                    index: index as i32,
+                                    label: result.title.as_str().into(),
+                                    detail: if result.year > 0 {
+                                        result.year.to_string().into()
+                                    } else {
+                                        "".into()
+                                    },
+                                    ..MangaRow::default()
+                                })
+                                .collect::<Vec<_>>(),
+                        )));
+                        *this.matches.borrow_mut() = results;
+                    }
+                    Err(error) => this.status(&error.to_string()),
+                }
+            },
+        );
+    }
+
+    fn choose_match(self: &Rc<Self>, index: i32) {
+        let matched = usize::try_from(index).ok().and_then(|index| {
+            self.matches.borrow().get(index).map(|result| MangaMatch {
+                provider: result.provider.clone(),
+                title: result.id.clone(),
+            })
+        });
+
+        if let Some(matched) = matched {
+            self.store_match(matched);
+        }
+    }
+
+    fn store_match(self: &Rc<Self>, matched: MangaMatch) {
+        if let Some(id) = self.id
+            && let Err(error) = self.profile.save_manga_match(id, &matched)
+        {
+            self.ctx.toast(&error.to_string());
+        }
+
+        self.load_chapters(matched);
+    }
+
+    fn load_chapters(self: &Rc<Self>, matched: MangaMatch) {
+        let request = self.next_request();
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<MangaData>().set_matches(ModelRc::default());
+        }
+
+        self.status("Loading chapters…");
+        self.ctx.spawn(
+            async move { app.manga_chapters(&matched).await },
+            move |chapters| {
+                let Some(this) = weak.upgrade().filter(|this| this.request.get() == request) else {
+                    return;
+                };
+
+                match chapters {
+                    Ok(chapters) => {
+                        this.status(if chapters.is_empty() {
+                            "This provider has no chapters for this title."
+                        } else {
+                            ""
+                        });
+                        *this.chapters.borrow_mut() = chapters;
+                        this.render_chapters();
+                    }
+                    Err(error) => this.status(&error.to_string()),
+                }
+            },
+        );
+    }
+
+    fn render_home(&self) {
+        let mut rows = Vec::new();
+        let mut items = Vec::new();
+        let reading: Vec<_> = self
+            .entries
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    entry.status,
+                    AniListStatus::Current | AniListStatus::Repeating
+                )
+            })
+            .collect();
+
+        if !reading.is_empty() {
+            heading(&mut rows, "Continue reading");
+
+            for entry in reading {
+                list_row(&mut rows, &mut items, entry);
+            }
+        }
+
+        if !self.local.borrow().is_empty() {
+            heading(&mut rows, "Local manga");
+
+            for local in self.local.borrow().iter() {
+                let row = MangaRow {
+                    index: items.len() as i32,
+                    label: local.title.as_str().into(),
+                    detail: "Local library".into(),
+                    ..MangaRow::default()
+                };
+
+                rows.push((row, String::new()));
+                items.push(Item::Local(local.clone()));
+            }
+        }
+
+        for status in STATUSES {
+            let mut list: Vec<_> = self
+                .entries
+                .iter()
+                .filter(|entry| entry.status == status)
+                .collect();
+
+            if !list.is_empty() {
+                heading(&mut rows, reading_status(status));
+                list.sort_by_key(|entry| entry_name(entry).to_lowercase());
+
+                for entry in list {
+                    list_row(&mut rows, &mut items, entry);
+                }
+            }
+        }
+
+        if !self.trending.borrow().is_empty() {
+            heading(&mut rows, "Trending manga");
+
+            for title in self.trending.borrow().iter() {
+                let row = MangaRow {
+                    index: items.len() as i32,
+                    label: title.title.as_str().into(),
+                    detail: "AniList".into(),
+                    ..MangaRow::default()
+                };
+
+                rows.push((row, title.cover.clone()));
+                items.push(Item::Title(title.id));
+            }
+        }
+
+        if rows.is_empty() {
+            self.status("Add a library folder or manga to your AniList list to get started.");
+        } else {
+            self.status("");
+        }
+
+        *self.items.borrow_mut() = items;
+        self.set_rows(rows);
+    }
+
+    fn chapters(&self) -> Vec<MangaChapter> {
+        let mut chapters = self.chapters.borrow().clone();
+
+        if let Some(title) = self.title.borrow().as_ref() {
+            for item in self.local.borrow().iter() {
+                if let Some(number) = local_match(title, item) {
+                    let chapter = MangaChapter {
+                        number,
+                        ..local_chapter(item)
+                    };
+
+                    chapters.push(chapter);
+                }
+            }
+        }
+
+        chapters.sort_by(|left, right| {
+            let lhs = left.number.parse::<f64>();
+            let rhs = right.number.parse::<f64>();
+
+            match (lhs, rhs) {
+                (Ok(lhs), Ok(rhs)) => lhs.total_cmp(&rhs),
+                _ => left.number.cmp(&right.number),
+            }
+            .then_with(|| left.title.cmp(&right.title))
+        });
+
+        chapters
+    }
+
+    fn render_chapters(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+        let chapters = self.chapters();
+        let languages = choices(&chapters, |chapter| &chapter.language);
+        let scanlators = choices(&chapters, |chapter| &chapter.scanlator);
+
+        let language = index_choice(&languages, data.get_language_index());
+        let scanlator = index_choice(&scanlators, data.get_scanlator_index());
+        let progress = self
+            .entries
+            .iter()
+            .find(|entry| Some(entry.key.id) == self.id)
+            .map_or(0, |entry| entry.progress);
+        let mut rows = Vec::new();
+
+        for (index, chapter) in chapters.iter().enumerate() {
+            if language.is_some_and(|value| &chapter.language != value)
+                || scanlator.is_some_and(|value| &chapter.scanlator != value)
+            {
+                continue;
+            }
+
+            let completed = chapter
+                .tracking_number()
+                .is_some_and(|number| number <= progress)
+                || self
+                    .profile
+                    .manga_position(chapter)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|position| position.complete);
+            let mut detail = vec![chapter.language.as_str(), chapter.scanlator.as_str()];
+
+            if matches!(
+                chapter.source,
+                MangaSource::Local(_) | MangaSource::Saved(_)
+            ) {
+                detail.push("Local");
+            }
+
+            rows.push((
+                MangaRow {
+                    index: index as i32,
+                    label: chapter_label(chapter).into(),
+                    detail: detail
+                        .into_iter()
+                        .filter(|part| !part.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("  ·  ")
+                        .into(),
+                    completed,
+                    downloadable: matches!(chapter.source, MangaSource::Provider { .. }),
+                    ..MangaRow::default()
+                },
+                String::new(),
+            ));
+        }
+
+        if data.get_descending() {
+            rows.reverse();
+        }
+
+        data.set_languages(choice_model("All languages", &languages));
+        data.set_scanlators(choice_model("All scanlators", &scanlators));
+        data.set_can_read(!rows.is_empty());
+        self.set_rows(rows);
+    }
+
+    fn set_rows(&self, mut rows: VisibleRows) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let focus_rows = rows
+            .iter()
+            .filter(|(row, _)| !row.heading)
+            .map(|(row, _)| Row::new(focus::row(row.index + 1), Flow::Vertical, focus::indexed(1)));
+
+        self.focus.borrow_mut().set_rows(focus_rows);
+        self.focus.borrow().sync(&ui);
+
+        for (row, cover) in &mut rows {
+            row.cover = self.ctx.cards.artwork.image(cover, Kind::Cover);
+        }
+
+        ui.global::<MangaData>()
+            .set_rows(ModelRc::new(VecModel::from(
+                rows.iter().map(|(row, _)| row.clone()).collect::<Vec<_>>(),
+            )));
+        *self.covers.borrow_mut() = rows;
+    }
+
+    fn select(&self, index: i32) {
+        let Ok(index) = usize::try_from(index) else {
+            return;
+        };
+
+        if self.id.is_some() {
+            self.open_chapter(self.chapters(), index, true);
+            return;
+        }
+
+        match self.items.borrow().get(index) {
+            Some(Item::Title(id)) => self.ctx.open(Page::MangaTitle(*id)),
+            Some(Item::Local(item)) => self.ctx.open(Page::MangaReader(ReaderRequest {
+                title: item.title.clone(),
+                target: None,
+                chapters: vec![local_chapter(item)].into(),
+                index: 0,
+                resume: true,
+            })),
+            None => {}
+        }
+    }
+
+    fn start(&self, resume: bool) {
+        let chapters = self.chapters();
+        let tracked = self
+            .entries
+            .iter()
+            .find(|entry| Some(entry.key.id) == self.id)
+            .map_or(0, |entry| entry.progress);
+
+        let index = if resume {
+            chapters
+                .iter()
+                .enumerate()
+                .filter_map(|(index, chapter)| {
+                    let position = self.profile.manga_position(chapter).ok().flatten()?;
+
+                    (!position.complete).then_some((index, position.updated))
+                })
+                .max_by_key(|(_, updated)| *updated)
+                .map(|(index, _)| index)
+                .or_else(|| {
+                    chapters.iter().position(|chapter| {
+                        chapter
+                            .tracking_number()
+                            .is_none_or(|number| number > tracked)
+                    })
+                })
+                .unwrap_or_default()
+        } else {
+            0
+        };
+
+        self.open_chapter(chapters, index, resume);
+    }
+
+    fn open_chapter(&self, chapters: Vec<MangaChapter>, index: usize, resume: bool) {
+        let Some(chapter) = chapters.get(index) else {
+            return;
+        };
+        let title = self.title.borrow();
+        let target = self
+            .id
+            .map(|id| (id, title.as_ref().and_then(|title| title.total)));
+        let name = title
+            .as_ref()
+            .map_or_else(|| chapter_label(chapter), |title| title.title.clone());
+
+        self.ctx.open(Page::MangaReader(ReaderRequest {
+            title: name,
+            target,
+            chapters: chapters.into(),
+            index,
+            resume,
+        }));
+    }
+
+    fn download(&self, index: i32) {
+        let Some(chapter) = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.chapters().get(index).cloned())
+        else {
+            return;
+        };
+        let app = self.ctx.app.clone();
+        let ctx = self.ctx.clone();
+
+        let title = self
+            .title
+            .borrow()
+            .as_ref()
+            .map_or_else(|| "Manga".to_owned(), |title| title.title.clone());
+        let media = self.id;
+
+        self.ctx.spawn(
+            async move {
+                let request = app.reading_download_request(chapter, title, media).await?;
+
+                app.request_reading_download(request).await
+            },
+            move |result| match result {
+                Ok(_) => ctx.toast("Chapter added to Downloads"),
+                Err(error) => ctx.toast(&error.to_string()),
+            },
+        );
+    }
+
+    fn next_request(&self) -> u64 {
+        let next = self.request.get().wrapping_add(1);
+
+        self.request.set(next);
+        next
+    }
+
+    fn status(&self, status: &str) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<MangaData>().set_status(status.into());
+        }
+    }
+}
+
+impl Controller for MangaController {
+    fn focus(&self) -> &RefCell<PageFocus> {
+        &self.focus
+    }
+
+    fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
+        if focus.section != self.focus.borrow().content() {
+            return false;
+        }
+
+        self.select(focus.row.0 as i32 - 1);
+        true
+    }
+
+    fn artwork(&self, url: &str, image: &Image) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+
+        if self
+            .title
+            .borrow()
+            .as_ref()
+            .is_some_and(|title| title.cover == url)
+        {
+            data.set_cover(image.clone());
+        }
+
+        let mut rows = self.covers.borrow_mut();
+
+        if rows.iter().any(|(_, cover)| cover == url) {
+            for (row, cover) in rows.iter_mut().filter(|(_, cover)| cover == url) {
+                row.cover = image.clone();
+
+                let _ = cover;
+            }
+
+            data.set_rows(ModelRc::new(VecModel::from(
+                rows.iter().map(|(row, _)| row.clone()).collect::<Vec<_>>(),
+            )));
+        }
+    }
+}
+
+pub(super) fn chapter_label(chapter: &MangaChapter) -> String {
+    match (chapter.number.is_empty(), chapter.title.is_empty()) {
+        (false, false) => format!("Chapter {}  ·  {}", chapter.number, chapter.title),
+        (false, true) => format!("Chapter {}", chapter.number),
+        (true, false) => chapter.title.clone(),
+        (true, true) => "Chapter".into(),
+    }
+}
+
+fn local_chapter(item: &LocalReadingItem) -> MangaChapter {
+    MangaChapter {
+        number: String::new(),
+        title: item.title.clone(),
+        language: String::new(),
+        scanlator: String::new(),
+        source: MangaSource::Local(item.path.clone()),
+    }
+}
+
+fn local_match(title: &MangaTitle, item: &LocalReadingItem) -> Option<String> {
+    let (base, number) = local_name(&item.title);
+    let parent = item
+        .path
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let base_key = reading_title_key(base);
+    let parent_key = reading_title_key(parent);
+
+    let matched = std::iter::once(&title.title)
+        .chain(&title.aliases)
+        .map(|name| reading_title_key(name))
+        .any(|name| {
+            !name.is_empty()
+                && (name == base_key
+                    || (number.is_some() && base_key.is_empty() && name == parent_key))
+        });
+
+    matched.then(|| number.unwrap_or("1").to_owned())
+}
+
+fn local_name(name: &str) -> (&str, Option<&str>) {
+    let name = name.trim();
+    let number_start = name
+        .rfind(|character: char| !character.is_ascii_digit() && character != '.')
+        .map_or(0, |index| {
+            index + name[index..].chars().next().map_or(0, char::len_utf8)
+        });
+
+    let number = &name[number_start..];
+
+    if number.is_empty() || number.parse::<f64>().is_err() {
+        return (name, None);
+    }
+
+    let base = name[..number_start].trim_end_matches([' ', '-', '_']);
+    let lower = base.to_ascii_lowercase();
+
+    for marker in ["chapter", "ch", "c"] {
+        if let Some(prefix) = lower.strip_suffix(marker)
+            && prefix.ends_with([' ', '-', '_'])
+        {
+            return (
+                base[..prefix.len()].trim_end_matches([' ', '-', '_']),
+                Some(number),
+            );
+        }
+        if lower == marker {
+            return ("", Some(number));
+        }
+    }
+
+    (base, Some(number))
+}
+
+fn choices(chapters: &[MangaChapter], value: impl Fn(&MangaChapter) -> &str) -> Vec<String> {
+    chapters
+        .iter()
+        .map(value)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+fn choice_model(all: &str, choices: &[String]) -> ModelRc<slint::SharedString> {
+    ModelRc::new(VecModel::from(
+        std::iter::once(all)
+            .chain(choices.iter().map(String::as_str))
+            .map(Into::into)
+            .collect::<Vec<_>>(),
+    ))
+}
+
+fn index_choice(choices: &[String], index: i32) -> Option<&String> {
+    usize::try_from(index.checked_sub(1)?)
+        .ok()
+        .and_then(|index| choices.get(index))
+}
+
+fn heading(rows: &mut VisibleRows, text: &str) {
+    rows.push((
+        MangaRow {
+            label: text.into(),
+            heading: true,
+            ..MangaRow::default()
+        },
+        String::new(),
+    ));
+}
+
+fn entry_name(entry: &AniListEntry) -> String {
+    entry
+        .media
+        .as_ref()
+        .and_then(|media| media.title.clone())
+        .unwrap_or_else(|| format!("AniList #{}", entry.key.id))
+}
+
+fn list_row(rows: &mut VisibleRows, items: &mut Vec<Item>, entry: &AniListEntry) {
+    let cover = entry
+        .media
+        .as_ref()
+        .and_then(|media| media.cover_url.clone())
+        .unwrap_or_default();
+    let label = entry_name(entry);
+    let detail = format!(
+        "Chapter {}  ·  {}",
+        entry.progress,
+        reading_status(entry.status)
+    );
+
+    rows.push((
+        MangaRow {
+            index: items.len() as i32,
+            label: label.into(),
+            detail: detail.into(),
+            ..MangaRow::default()
+        },
+        cover,
+    ));
+    items.push(Item::Title(entry.key.id));
+}

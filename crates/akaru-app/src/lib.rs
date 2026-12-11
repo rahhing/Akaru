@@ -20,6 +20,7 @@ mod playback;
 mod playback_tracking;
 mod playlists;
 mod presence;
+mod reading;
 mod routes;
 mod search;
 pub mod seerr;
@@ -108,6 +109,7 @@ pub use playback::{
 pub use playback_tracking::{PlaybackIdentity, TrackingPlayback};
 pub use playlists::ServerPlaylist;
 pub use presence::PresencePreferences;
+pub use reading::*;
 pub use routes::*;
 pub use search::{
     SearchError, SearchFailure, SearchGroup, SearchHit, SearchResponse, SearchScope, SearchSource,
@@ -165,6 +167,7 @@ pub struct App {
     seerr: Arc<seerr::SeerrHub>,
     autodl: autodl::AutoDownloader,
     link: link::LinkHub,
+    reading: reading::Reading,
 }
 
 impl App {
@@ -276,6 +279,7 @@ impl App {
         let streaming = streaming::StreamingState::new(secrets.clone());
         let seerr = Arc::new(seerr::SeerrHub::new(scope.store(), secrets.clone()));
         let link = link::LinkHub::new(secrets.clone());
+        let reading = reading::Reading::new();
         let media = Media::new(
             scope.store(),
             secrets,
@@ -318,6 +322,7 @@ impl App {
             seerr,
             autodl: autodl::AutoDownloader::default(),
             link,
+            reading,
         })
     }
 
@@ -368,6 +373,7 @@ impl App {
             seerr,
             autodl: autodl::AutoDownloader::default(),
             link,
+            reading: reading::Reading::new(),
         })
     }
 

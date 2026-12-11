@@ -29,6 +29,8 @@ use crate::{
         library::{LibraryController, Source as LibrarySource},
         link::LinkUi,
         live_tv::LiveTvController,
+        manga::MangaController,
+        manga_reader::MangaReader,
         match_inbox::MatchInboxController,
         music::{MusicController, MusicPlayback},
         my_lists::MyListsController,
@@ -265,6 +267,16 @@ impl Router {
 
         let weak = Rc::downgrade(self);
 
+        ui.on_tab_selected(move |index| {
+            if index == 2
+                && let Some(router) = weak.upgrade()
+            {
+                router.open(Page::Manga);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
         ui.on_open_title(move |id| {
             if let Some(router) = weak.upgrade() {
                 router.open_title(id);
@@ -442,7 +454,6 @@ impl Router {
             Page::Library { server, .. } => server.as_str() != SYNTHETIC_SERVER,
             Page::Title(_) => !self.ctx.offline.get(),
             Page::FirstLibrary(_) | Page::ServerTitle(_) | Page::Player(_) => true,
-            Page::MangaSearchTitle(_) => true,
             _ => false,
         };
 
@@ -629,6 +640,13 @@ impl Router {
             (Page::Accounts, _) => {
                 AccountsController::open(&self.ctx, ui).map_err(|error| error.to_string())?
             }
+            (Page::Manga, _) => {
+                MangaController::open(&self.ctx, ui, None).map_err(|error| error.to_string())?
+            }
+            (Page::MangaTitle(id), _) => MangaController::open(&self.ctx, ui, Some(*id))
+                .map_err(|error| error.to_string())?,
+            (Page::MangaReader(request), _) => MangaReader::open(&self.ctx, ui, request.clone())
+                .map_err(|error| error.to_string())?,
             (Page::MyLists(tab), _) => {
                 MyListsController::open(&self.ctx, ui, *tab).map_err(|error| error.to_string())?
             }
@@ -1020,13 +1038,6 @@ async fn load(
                 Page::Title(TitleKey::AniList(id)),
                 Content::Title(Box::new(view)),
             )
-        }
-        Page::MangaSearchTitle(id) => {
-            let mut view = app.anilist_search_title(id, AniListKind::Manga).await?;
-
-            view.title.overview = crate::text::strip_markup(&view.title.overview);
-
-            (Page::MangaSearchTitle(id), Content::Title(Box::new(view)))
         }
         Page::Title(key) => {
             let view = app.catalog_title(key.clone()).await?;

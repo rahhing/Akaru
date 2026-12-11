@@ -6,7 +6,7 @@ use akaru_app::{
     streaming::StreamSelection,
 };
 
-use crate::PageKind;
+use crate::{PageKind, pages::manga_reader::ReaderRequest};
 
 pub const SYNTHETIC_SERVER: &str = "synthetic";
 
@@ -86,9 +86,11 @@ pub enum Page {
         filters: SearchFilters,
         scope: SearchScope,
     },
-    MangaSearchTitle(AniListId),
     InstalledExtension(String),
     LiveTv(akaru_app::LiveTvTab),
+    Manga,
+    MangaTitle(AniListId),
+    MangaReader(ReaderRequest),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +128,7 @@ pub const RAIL_LISTS: i32 = 5;
 pub const RAIL_DISCOVER: i32 = 6;
 pub const RAIL_SEARCH: i32 = 7;
 pub const RAIL_REFRESH: i32 = 8;
+pub const RAIL_MANGA: i32 = 9;
 pub const RAIL_EXTENSIONS: i32 = 20;
 pub const RAIL_DOWNLOADS: i32 = 21;
 pub const RAIL_SETTINGS: i32 = 22;
@@ -133,12 +136,13 @@ pub const RAIL_MATCH_INBOX: i32 = 23;
 pub const RAIL_AUTO_DOWNLOADER: i32 = 31;
 pub const RAIL_LINK: i32 = 34;
 
-const MENU_RAIL_KEYS: [i32; 7] = [
+const MENU_RAIL_KEYS: [i32; 8] = [
     RAIL_HOME,
     RAIL_LIBRARIES,
     RAIL_LIVE_TV,
     RAIL_MUSIC,
     RAIL_SCHEDULE,
+    RAIL_MANGA,
     RAIL_LISTS,
     RAIL_DISCOVER,
 ];
@@ -151,7 +155,12 @@ impl Page {
             Route::Library {
                 server, library, ..
             } => Ok(Self::Library { server, library }),
+            Route::Discover {
+                tab: akaru_app::DiscoverTab::Manga,
+            } => Ok(Self::Manga),
             Route::Discover { .. } => Ok(Self::Discover),
+            Route::Manga => Ok(Self::Manga),
+            Route::MangaTitle { id } => Ok(Self::MangaTitle(id)),
             Route::Title { key, .. } => Ok(Self::Title(key)),
             Route::MatchInbox { tab } => Ok(Self::MatchInbox(tab)),
             Route::Settings { tab } if crate::pages::settings::panel(tab).is_some() => {
@@ -177,7 +186,6 @@ impl Page {
                 filters,
                 scope: SearchScope::All,
             }),
-            Route::MangaTitle { id } => Ok(Self::MangaSearchTitle(id)),
             other => Err(Unroutable::NotBuilt(Destination::of(&other))),
         }
     }
@@ -200,6 +208,7 @@ impl Page {
                 tab: Default::default(),
             },
             RAIL_SCHEDULE => Route::Schedule,
+            RAIL_MANGA => Route::Manga,
             RAIL_LISTS => Route::MyLists {
                 tab: Default::default(),
             },
@@ -284,8 +293,10 @@ impl Page {
             Self::Settings(SettingsTab::MediaServers) => PageKind::SettingsServerSignIn,
             Self::Settings(_) => PageKind::Settings,
             Self::Search { .. } => PageKind::Search,
-            Self::MangaSearchTitle(_) => PageKind::Title,
             Self::InstalledExtension(_) => PageKind::Extensions,
+            Self::Manga => PageKind::Manga,
+            Self::MangaTitle(_) => PageKind::MangaTitle,
+            Self::MangaReader(_) => PageKind::MangaReader,
         }
     }
 
@@ -305,7 +316,8 @@ impl Page {
             Self::Music | Self::MusicDetail { .. } => RAIL_MUSIC,
             Self::Search { .. } => RAIL_SEARCH,
             Self::InstalledExtension(_) => RAIL_EXTENSIONS,
-            Self::MangaSearchTitle(_) => -1,
+            Self::Manga | Self::MangaTitle(_) => RAIL_MANGA,
+            Self::MangaReader(_) => -1,
             Self::Title(_)
             | Self::ServerTitle(_)
             | Self::Player(_)
@@ -484,9 +496,20 @@ mod tests {
     fn the_top_menu_follows_rail_order() {
         assert_eq!(Page::from_menu(0), Ok(Page::Home));
         assert_eq!(Page::from_menu(1), Ok(Page::Libraries));
-        assert_eq!(Page::from_menu(6), Ok(Page::Discover));
-        assert_eq!(Page::Discover.menu_index(), 6);
+        assert_eq!(Page::from_menu(5), Ok(Page::Manga));
+        assert_eq!(Page::from_menu(7), Ok(Page::Discover));
+        assert_eq!(Page::Discover.menu_index(), 7);
         assert_eq!(title("1").menu_index(), -1);
+    }
+
+    #[test]
+    fn manga_search_results_open_the_reading_title_page() {
+        let id = AniListId::new(71);
+        let page = Page::from_route(Route::MangaTitle { id }).unwrap();
+
+        assert_eq!(page, Page::MangaTitle(id));
+        assert_eq!(page.kind(), PageKind::MangaTitle);
+        assert_eq!(page.rail_key(), RAIL_MANGA);
     }
 
     #[test]

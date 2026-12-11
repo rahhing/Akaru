@@ -128,6 +128,8 @@ pub enum RouteName {
     AutoDownloader(akaru_app::AutoDownloaderTab),
     Extensions(akaru_app::ExtensionsTab),
     Settings(akaru_app::SettingsTab),
+    Manga,
+    MangaTitle(akaru_app::AniListId),
 }
 
 pub struct Options {
@@ -213,6 +215,13 @@ impl RouteName {
                 .map(Self::Settings)
                 .ok_or_else(|| LaunchError::UnknownRoute(text.to_owned())),
             ("schedule", None) => Ok(Self::Schedule),
+            ("manga", None) => Ok(Self::Manga),
+            ("manga-title", Some(id)) => id
+                .parse::<u32>()
+                .ok()
+                .filter(|id| *id > 0)
+                .map(|id| Self::MangaTitle(akaru_app::AniListId::new(id)))
+                .ok_or_else(|| LaunchError::UnknownRoute(text.to_owned())),
             ("my-lists", None) => Ok(Self::MyLists(Default::default())),
             ("my-lists", Some(tab)) => match tab.as_str() {
                 "manga" => Ok(Self::MyLists(akaru_app::MyListsTab::Manga)),
@@ -258,6 +267,8 @@ impl RouteName {
             Self::AutoDownloader(tab) => Page::AutoDownloader(*tab),
             Self::Extensions(tab) => Page::Extensions(*tab),
             Self::Settings(tab) => Page::Settings(*tab),
+            Self::Manga => Page::Manga,
+            Self::MangaTitle(id) => Page::MangaTitle(*id),
             Self::Player => Page::Player(PlayRequest::Local(
                 options.clip.clone().ok_or(LaunchError::MissingClip)?,
             )),

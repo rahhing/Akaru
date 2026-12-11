@@ -830,9 +830,11 @@ the same authenticated keys.
   first. Artwork
   is sent only when it is an `https` URL on AniList, TMDB or Kitsu without credentials or a query
   string; private server artwork is never sent, and nothing passes through a relay.
-- **Manga** (decision D10, 3.1): provider extensions, chapter lists, a native reader (vertical and
-  paged, zoom, prefetch), downloads, local CBZ and image folders (PDF via PDFKit on Apple), and
-  AniList manga progress.
+- **Manga** (decision D10, 3.1) uses installed providers, local CBZ archives and image folders.
+  The native reader supports long strip, single pages and two-page spreads with prefetch. A
+  profile keeps its provider matches, reader settings and page positions. Chapter completion stages
+  a monotonic progress update in AniList's offline queue. The facade submits ordered page URLs and
+  public request headers to the download engine. Saved chapters use the local image-folder reader.
 
 ## 2.12 MPV integration
 

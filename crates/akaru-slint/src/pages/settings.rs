@@ -6,8 +6,8 @@ use std::{
 };
 
 use akaru_app::{
-    DebridProvider, EngineSettings, LibraryRoot, PlaybackPreferences, PresencePreferences,
-    ProfileId, ProfileSettings, SettingsTab,
+    DebridProvider, EngineSettings, LibraryRoot, MangaFit, MangaMode, MangaReaderSettings,
+    PlaybackPreferences, PresencePreferences, ProfileId, ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
     link::LinkPreferences,
     settings::{BingeSettings, MotionPreference},
@@ -94,6 +94,7 @@ pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
         SettingsTab::LocalLibrary => SettingsPanel::Library,
         SettingsTab::Playback | SettingsTab::Player => SettingsPanel::Player,
         SettingsTab::DownloadsAndOffline => SettingsPanel::Downloads,
+        SettingsTab::Manga => SettingsPanel::Reading,
         SettingsTab::OnlineStreaming
         | SettingsTab::TorrentStreaming
         | SettingsTab::TorrentClient
@@ -117,6 +118,7 @@ pub fn tab(panel: SettingsPanel) -> SettingsTab {
         SettingsPanel::Library => SettingsTab::LocalLibrary,
         SettingsPanel::Player => SettingsTab::Player,
         SettingsPanel::Downloads => SettingsTab::DownloadsAndOffline,
+        SettingsPanel::Reading => SettingsTab::Manga,
         SettingsPanel::Streaming => SettingsTab::OnlineStreaming,
         SettingsPanel::Shortcuts => SettingsTab::KeyboardShortcuts,
         SettingsPanel::Transfer => SettingsTab::ExportAndImport,
@@ -136,6 +138,7 @@ pub fn parse_tab(text: &str) -> Option<SettingsTab> {
         "library" => SettingsTab::LocalLibrary,
         "player" => SettingsTab::Player,
         "downloads" => SettingsTab::DownloadsAndOffline,
+        "manga" | "reading" => SettingsTab::Manga,
         "streaming" => SettingsTab::OnlineStreaming,
         "auto-downloader" => SettingsTab::AutoDownloader,
         "shortcuts" => SettingsTab::KeyboardShortcuts,
@@ -773,6 +776,9 @@ impl SettingsHub {
             SettingsPanel::Player => player_rows(&binge(&state), force_opengl(&state)),
             SettingsPanel::Library => library_rows(&state.roots),
             SettingsPanel::Downloads => download_rows(&self.ctx.app.download_settings()),
+            SettingsPanel::Reading => {
+                manga_rows(self.ctx.app.manga_reader_settings().unwrap_or_default())
+            }
             SettingsPanel::Streaming => streaming_rows(&self.ctx.app, &state.settings.streaming),
             SettingsPanel::AutoDownloader => auto_download_rows(
                 &self
@@ -854,6 +860,7 @@ impl SettingsHub {
                 };
             }),
             "discord" => self.set_discord(ui, on),
+            id if id.starts_with("manga.") => self.change_manga(id, value),
             "player.opengl" => self.update(ui, move |settings| {
                 settings.player.force_opengl = Some(on);
             }),
@@ -1247,6 +1254,49 @@ impl SettingsHub {
         );
     }
 
+    fn change_manga(&self, id: &str, value: &str) {
+        let app = self.ctx.app.clone();
+        let Some(profile) = app.active_profile() else {
+            return;
+        };
+        let mut settings = app.manga_reader_settings().unwrap_or_default();
+
+        match id {
+            "manga.mode" => {
+                settings.mode = match value {
+                    "Single page" => MangaMode::Single,
+                    "Double page" => MangaMode::Double,
+                    _ => MangaMode::Strip,
+                }
+            }
+            "manga.fit" => {
+                settings.fit = match value {
+                    "Fit larger edge" => MangaFit::Larger,
+                    "Cover" => MangaFit::Cover,
+                    "True size" => MangaFit::TrueSize,
+                    _ => MangaFit::Contain,
+                }
+            }
+            "manga.rtl" => settings.rtl = value == "true",
+            "manga.stretch" => settings.stretch = value == "true",
+            "manga.gap" => settings.gap = value == "true",
+            "manga.offset" => settings.offset = value == "true",
+            "manga.zoom" => settings.zoom = value.trim_end_matches('%').parse().unwrap_or(100),
+            _ => return,
+        }
+
+        let ctx = self.ctx.clone();
+
+        self.ctx.spawn(
+            async move { app.set_manga_reader_settings(profile.id, settings).await },
+            move |result| {
+                if let Err(error) = result {
+                    ctx.toast(&error.to_string());
+                }
+            },
+        );
+    }
+
     fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
         let mut settings = self.ctx.app.download_settings();
         let number = value
@@ -1600,6 +1650,7 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
         SettingsPanel::Servers => ("Media servers", ""),
         SettingsPanel::Library => ("Library", "Folders Akaru scans for your own media."),
         SettingsPanel::Player => ("Player", "Skipping, autoplay and video output."),
+        SettingsPanel::Reading => ("Reading", "Defaults for this profile’s readers."),
         SettingsPanel::Streaming => (
             "Streaming",
             "Choose providers and connect a debrid account for anime streaming.",
@@ -1941,6 +1992,51 @@ pub(crate) fn app_rows(
             "Themes, accent colour and navigation position",
             "Choose them with live previews in Appearance.",
             "Open Appearance",
+        ),
+    ]
+}
+
+fn manga_rows(settings: MangaReaderSettings) -> Vec<SettingRow> {
+    let modes = ["Long strip", "Single page", "Double page"];
+    let fits = ["Contain", "Fit larger edge", "Cover", "True size"];
+
+    vec![
+        choice(
+            "manga.mode",
+            "Manga",
+            "Reading mode",
+            "",
+            modes[settings.mode as usize].into(),
+            modes.map(String::from).to_vec(),
+        ),
+        choice(
+            "manga.fit",
+            "",
+            "Page fit",
+            "",
+            fits[settings.fit as usize].into(),
+            fits.map(String::from).to_vec(),
+        ),
+        toggle("manga.rtl", "", "Read right to left", "", settings.rtl),
+        toggle("manga.stretch", "", "Stretch pages", "", settings.stretch),
+        toggle("manga.gap", "", "Show page gaps", "", settings.gap),
+        toggle(
+            "manga.offset",
+            "",
+            "Start with a single cover in double page mode",
+            "",
+            settings.offset,
+        ),
+        choice(
+            "manga.zoom",
+            "",
+            "Zoom",
+            "",
+            format!("{}%", settings.zoom),
+            (50..=300)
+                .step_by(10)
+                .map(|zoom| format!("{zoom}%"))
+                .collect(),
         ),
     ]
 }

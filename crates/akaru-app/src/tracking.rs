@@ -276,6 +276,10 @@ impl TrackingProfile {
         &self.profile.profile().id
     }
 
+    pub(crate) fn allows_adult_content(&self) -> bool {
+        self.profile.settings().interface.content.adult_content
+    }
+
     pub(crate) fn check_open(&self) -> Result<(), ScopeClosed> {
         if self.scope.cancellation().is_cancelled() {
             return Err(ScopeClosed);

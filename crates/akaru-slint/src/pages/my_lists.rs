@@ -200,6 +200,23 @@ impl MyListsController {
 
         let weak = Rc::downgrade(self);
 
+        data.on_open_row(move |index| {
+            let Some(controller) = weak.upgrade() else {
+                return;
+            };
+            let Ok(index) = usize::try_from(index) else {
+                return;
+            };
+
+            if let Some(entry) = controller.entries.rows().get(index)
+                && entry.key.kind == AniListKind::Manga
+            {
+                controller.ctx.open(Page::MangaTitle(entry.key.id));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
         data.on_close_editor(move || {
             if let Some(controller) = weak.upgrade() {
                 controller.close_editor();

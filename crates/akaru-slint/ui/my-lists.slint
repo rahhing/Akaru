@@ -45,6 +45,7 @@ export global MyListsData {
     callback toggle-source();
     callback open-accounts();
     callback edit-row(int);
+    callback open-row(int);
     callback save(ListEdit);
     callback delete-entry();
     callback close-editor();
@@ -323,6 +324,12 @@ export component MyListsPage inherits Rectangle {
                             vertical-alignment: center;
                         }
 
+                        if !row.heading && MyListsData.tab == 1: Button {
+                            text: "Open";
+                            size: Tokens.button-sm;
+                            clicked => { MyListsData.open-row(row.index); }
+                        }
+
                         if !row.heading: VerticalLayout {
                             alignment: center;
 
@@ -338,7 +345,7 @@ export component MyListsPage inherits Rectangle {
                     hit := TouchArea {
                         enabled: !row.heading;
                         mouse-cursor: pointer;
-                        clicked => { MyListsData.edit-row(row.index); }
+                        clicked => { if MyListsData.tab == 1 { MyListsData.open-row(row.index); } else { MyListsData.edit-row(row.index); } }
                     }
                 }
             }

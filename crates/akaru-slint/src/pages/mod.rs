@@ -8,6 +8,8 @@ pub mod libraries;
 pub mod library;
 pub mod link;
 pub mod live_tv;
+pub mod manga;
+pub mod manga_reader;
 pub mod match_inbox;
 pub mod music;
 pub mod my_lists;

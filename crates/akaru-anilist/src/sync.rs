@@ -1,13 +1,14 @@
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
-use akaru_types::Timestamp;
+use akaru_types::{AniListId, Timestamp};
 use cynic::{MutationBuilder, OperationBuilder, QueryBuilder};
 use tokio::time::Instant;
 
 use crate::{
     Account, AniList, Availability, CollectionSnapshot, EntryPatch, Error, ListDate, ListEntry,
     ListKey, ListScope, MediaKind, OperationId, PlaybackSample, PlaybackSession, ProgressDecision,
-    ProgressTarget, RefreshReason, RelatedMedia, RequestError, RewatchMode, Viewer,
+    ProgressTarget, ReadingProgress, RefreshReason, RelatedMedia, RequestError, RewatchMode,
+    Viewer,
     api::{media_id, missing},
     auth::Token,
     cache::{Mutation, Queued, Receipt, ReceiptValue},
@@ -208,6 +209,24 @@ impl AniList {
                 target,
                 date,
                 rewatch,
+            },
+        )
+    }
+
+    pub fn record_reading(
+        &self,
+        scope: ListScope,
+        id: AniListId,
+        progress: ReadingProgress,
+        occurred_at: Timestamp,
+    ) -> Result<PlaybackOutcome, Error> {
+        self.change_progress(
+            scope,
+            ListKey::manga(id),
+            occurred_at,
+            Mutation::Read {
+                progress,
+                date: ListDate::from_utc(occurred_at),
             },
         )
     }
@@ -524,7 +543,7 @@ impl AniList {
                 self.apply_patch(account, token, op.key, existing, patch.as_ref().clone())
                     .await
             }
-            Mutation::Watch { .. } | Mutation::Unwatch { .. } => {
+            Mutation::Watch { .. } | Mutation::Unwatch { .. } | Mutation::Read { .. } => {
                 if let ProgressDecision::Write(patch) = op.mutation.progress(existing) {
                     self.apply_patch(account, token, op.key, existing, *patch)
                         .await

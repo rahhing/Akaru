@@ -1,3 +1,4 @@
+import { MangaData, MangaImage, MangaPage, MangaReaderData, MangaReaderPage, MangaRow } from "reading.slint";
 import "assets/fonts/Inter-Regular.ttf";
 import "assets/fonts/Inter-Medium.ttf";
 import "assets/fonts/Inter-SemiBold.ttf";
@@ -38,6 +39,7 @@ import { SettingsContent, SettingsLicense, SettingsSidebar } from "settings.slin
 export { AccentOption, AppearancePreview, NavigationEdge, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListRow, MyListsData, OnboardingData, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
+export { MangaData, MangaImage, MangaReaderData, MangaRow }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
 
 import { StreamRow, StreamingData } from "streaming.slint";
@@ -68,6 +70,7 @@ export component AppWindow inherits Window {
         { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg") },
         { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
         { key: 4, label: "Schedule", icon: @image-url("assets/icons/schedule.svg") },
+        { key: 9, label: "Manga", icon: @image-url("assets/icons/lists.svg") },
         { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
         { key: 6, label: "Discover", icon: @image-url("assets/icons/discover.svg") },
         { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
@@ -81,7 +84,7 @@ export component AppWindow inherits Window {
         { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
         { key: 34, label: "Akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
     ];
-    out property <[string]> menu: ["Home", "Libraries", "Live TV", "Music", "Schedule", "My lists", "Discover"];
+    out property <[string]> menu: ["Home", "Libraries", "Live TV", "Music", "Schedule", "Manga", "My lists", "Discover"];
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
     in property <[Slide]> slides;
     in property <[string]> genres;
@@ -129,7 +132,7 @@ export component AppWindow inherits Window {
 
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
-    property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding;
+    property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding && root.page != PageKind.manga-reader;
 
     public function reclaim-keys() {
         FieldFocus.editing = false;
@@ -642,12 +645,22 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
+        if root.page == PageKind.manga || root.page == PageKind.manga-title: MangaPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
         if root.page == PageKind.auto-downloader: AutoDownloaderPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
+        if root.page == PageKind.manga-reader: MangaReaderPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == PageKind.manga || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
             x: 0;
             y: 0;
             width: parent.width;

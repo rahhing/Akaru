@@ -1318,3 +1318,78 @@ async fn optimistic_patch_survives_refresh_and_reconciles_to_server_fields() {
     assert_eq!(final_snapshot.entries[0].updated_at, Some(secs(40)));
     assert_eq!(final_snapshot.pending_operations, 0);
 }
+
+#[tokio::test(start_paused = true)]
+async fn offline_reading_reconciles_with_newer_chapter_progress() {
+    let server = Server::start([Reply::ok(VIEWER), remote(8, 10)]).await;
+    let client = server.client();
+    let chapter = |number| crate::ReadingProgress {
+        unit: crate::ReadingUnit::Chapter,
+        number,
+        total: Some(12),
+    };
+
+    signed_in(&client).await;
+
+    let first = client
+        .record_reading(ListScope::Account, id(1), chapter(5), secs(25))
+        .unwrap();
+    let older = client
+        .record_reading(ListScope::Account, id(1), chapter(2), secs(26))
+        .unwrap();
+    let optimistic = client
+        .snapshot(ListScope::Account, MediaKind::Manga)
+        .unwrap();
+
+    assert!(matches!(
+        first,
+        PlaybackOutcome::Recorded { operation: Some(_) }
+    ));
+    assert_eq!(older, PlaybackOutcome::Unchanged);
+    assert_eq!(optimistic.entries[0].progress, 5);
+    assert_eq!(server.operations(), ["GetViewer"]);
+
+    let report = client.maintain().await.unwrap().replay;
+    let updated = client
+        .snapshot(ListScope::Account, MediaKind::Manga)
+        .unwrap();
+
+    assert!(matches!(
+        report.operations.as_slice(),
+        [OperationOutcome::Applied { .. }]
+    ));
+    assert_eq!(updated.entries[0].progress, 8);
+    assert_eq!(server.operations(), ["GetViewer", "EntryByMedia"]);
+}
+
+#[test]
+fn finishing_known_chapters_and_volumes_updates_only_the_selected_counter() {
+    let key = ListKey::manga(id(1));
+    let entry = crate::ListEntry {
+        progress: 5,
+        progress_volumes: 1,
+        ..crate::ListEntry::new(key)
+    };
+    let volume = crate::ReadingProgress {
+        unit: crate::ReadingUnit::Volume,
+        number: 2,
+        total: Some(2),
+    };
+    let chapter = crate::ReadingProgress {
+        unit: crate::ReadingUnit::Chapter,
+        number: 4,
+        total: Some(10),
+    };
+
+    let ProgressDecision::Write(patch) = volume.advance(Some(&entry), None) else {
+        panic!("volume should advance")
+    };
+
+    assert_eq!(patch.progress_volumes, Some(2));
+    assert_eq!(patch.progress, None);
+    assert_eq!(patch.status, Some(ListStatus::Completed));
+    assert_eq!(
+        chapter.advance(Some(&entry), None),
+        ProgressDecision::Unchanged
+    );
+}

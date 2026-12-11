@@ -48,6 +48,8 @@ export global Ids {
     out property <int> settings: 23;
     out property <int> search: 29;
     out property <int> live-tv: 30;
+    out property <int> manga: 24;
+    out property <int> reader: 25;
     out property <int> home-continue-row: 1;
     out property <int> home-rail-row: 2;
     out property <int> home-aired-row: 40;
@@ -67,7 +69,7 @@ export global Ids {
     out property <int> link: 34;
 }
 
-export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists, profiles, onboarding, schedule, downloads, extensions, music, settings, settings-server-sign-in, search, live-tv, auto-downloader }
+export enum PageKind { home, libraries, library, discover, title, player, sign-in, match-inbox, accounts, my-lists, profiles, onboarding, schedule, downloads, extensions, music, settings, settings-server-sign-in, search, live-tv, auto-downloader, manga, manga-title, manga-reader }
 
 export global FieldFocus {
     in-out property <bool> editing;

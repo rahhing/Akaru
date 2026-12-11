@@ -32,6 +32,7 @@ akaru-trackers.workspace = true
 akaru-types.workspace = true
 eyeball-im = { version = "0.9.1", default-features = false }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+natord = { version = "1.0.9", default-features = false }
 parking_lot = { version = "0.13.0", default-features = false }
 percent-encoding = { version = "2.3.2", default-features = false, features = ["alloc"] }
 postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
@@ -46,6 +47,7 @@ tokio = {
 }
 url = { version = "2.5.9", default-features = false }
 uuid = { version = "1.29.3", default-features = false, features = ["serde", "v4"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
