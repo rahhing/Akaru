@@ -870,6 +870,8 @@ impl ExtensionsProfile {
                 installed.preferences.remove(key);
             }
 
+            installed.revision = Uuid::new_v4();
+
             Ok(())
         })
     }
@@ -923,6 +925,62 @@ impl ExtensionsProfile {
         installation: &Installation,
         id: &str,
     ) -> Result<ProviderSettings, ExtensionError> {
+        let provider = self.load_provider(installation, id).await?;
+        let settings = provider.settings().await?;
+
+        self.ensure_active()?;
+
+        Ok(settings)
+    }
+
+    pub(crate) fn streaming_providers(
+        &self,
+        kind: ExtensionKind,
+    ) -> Result<Vec<(String, String, Uuid)>, ExtensionError> {
+        Ok(self
+            .read()?
+            .installed
+            .into_iter()
+            .filter(|(_, item)| {
+                item.enabled && item.entry.public_network && item.entry.kind == kind.as_str()
+            })
+            .map(|(id, item)| (id, item.entry.name, item.revision))
+            .collect())
+    }
+
+    pub(crate) async fn streaming_provider(
+        &self,
+        id: &str,
+        kind: ExtensionKind,
+        revision: Uuid,
+    ) -> Result<SeanimeProvider, ExtensionError> {
+        let state = self.read()?;
+        let installation = state
+            .installed
+            .get(id)
+            .ok_or(ExtensionError::NotInstalled)?;
+
+        if !installation.enabled
+            || !installation.entry.public_network
+            || installation.entry.kind != kind.as_str()
+            || installation.revision != revision
+        {
+            return Err(ExtensionError::ConsentExpired);
+        }
+
+        let cancellation = self.profile.cancellation();
+
+        tokio::select! {
+            _ = cancellation.cancelled() => Err(ExtensionError::ProfileClosed),
+            result = self.load_provider(installation, id) => result,
+        }
+    }
+
+    async fn load_provider(
+        &self,
+        installation: &Installation,
+        id: &str,
+    ) -> Result<SeanimeProvider, ExtensionError> {
         let payload = self.read_payload(id)?;
         let fields: Vec<_> = installation
             .entry
@@ -965,12 +1023,7 @@ impl ExtensionsProfile {
             })
             .collect::<Result<_, ExtensionError>>()?;
 
-        let provider = SeanimeProvider::load(spec, tokio::runtime::Handle::current()).await?;
-        let settings = provider.settings().await?;
-
-        self.ensure_active()?;
-
-        Ok(settings)
+        Ok(SeanimeProvider::load(spec, tokio::runtime::Handle::current()).await?)
     }
 
     fn read_payload(&self, id: &str) -> Result<ExtensionPayload, ExtensionError> {

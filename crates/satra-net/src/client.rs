@@ -344,6 +344,25 @@ impl ScopedClient {
     }
 }
 
+pub fn public_media_client(timeout: Duration) -> Result<Client, FetchError> {
+    ensure_crypto_provider();
+
+    Client::builder()
+        .user_agent(satra_user_agent())
+        .no_proxy()
+        .redirect(Policy::none())
+        .dns_resolver(GuardedResolver::new(AddressPolicy::PublicOnly))
+        .connect_timeout(timeout)
+        .read_timeout(timeout)
+        .tls_backend_rustls()
+        .build()
+        .map_err(FetchError::ClientBuild)
+}
+
+pub fn validate_public_url(url: &Url) -> Result<(), FetchError> {
+    ensure_reachable(url, AddressPolicy::PublicOnly)
+}
+
 fn build_client(
     profile: &ClientProfile,
     jar: Option<&Arc<Jar>>,

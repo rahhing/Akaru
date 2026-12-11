@@ -17,7 +17,7 @@ pub use model::{
     HlsVariantPolicy, HlsVodPayload, HttpFilePayload, HttpPartPayload, HttpSource, LocalAttachment,
     LocalCopy, NewOfflineOp, OfflineOpAction, OfflineOpScope, OfflineProgressOp, Payload,
     QueueHaltReason, SourceAuth, SourceKind, SourcePreferenceTier, SyncRuleLink, SyncRuleRecord,
-    WaitReason,
+    TorrentFilePayload, WaitReason,
 };
 pub use storage::{
     DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag, episode_relative_path,

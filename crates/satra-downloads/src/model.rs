@@ -29,6 +29,7 @@ pub enum SourceKind {
         source: String,
     },
     Direct,
+    Torrent,
 }
 
 impl SourceKind {
@@ -40,6 +41,7 @@ impl SourceKind {
             Self::Manga { provider } => format!("manga:{provider}"),
             Self::Book { source } => format!("book:{source}"),
             Self::Direct => "direct".to_owned(),
+            Self::Torrent => "torrent".to_owned(),
         }
     }
 
@@ -63,6 +65,7 @@ impl SourceKind {
             Self::Debrid { provider } => format!("{provider:?}"),
             Self::OnlineStream { provider } | Self::Manga { provider } => provider.to_string(),
             Self::Book { source } => source.clone(),
+            Self::Torrent => "Torrent".to_owned(),
             Self::Direct => "Direct".to_owned(),
         }
     }
@@ -90,6 +93,12 @@ pub enum SourceAuth {
     #[default]
     Anonymous,
     Server(ServerId),
+    Debrid {
+        profile: ProfileId,
+        provider: DebridProvider,
+        torrent: String,
+        file: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -163,10 +172,19 @@ pub struct FileSetPayload {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TorrentFilePayload {
+    pub secret: String,
+    pub index: usize,
+    pub relative_path: String,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Payload {
     HttpFile(HttpFilePayload),
     HlsVod(HlsVodPayload),
     FileSet(FileSetPayload),
+    TorrentFile(TorrentFilePayload),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -419,7 +437,7 @@ impl SourcePreferenceTier {
             SourceKind::OnlineStream { .. } => Self::OnlineStream,
             SourceKind::Manga { .. } => Self::Manga,
             SourceKind::Book { .. } => Self::Book,
-            SourceKind::Direct => Self::Direct,
+            SourceKind::Direct | SourceKind::Torrent => Self::Direct,
         }
     }
 }

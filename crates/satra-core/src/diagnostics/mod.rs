@@ -182,8 +182,16 @@ impl Capture {
     }
 }
 
+fn private_torrent_target(target: &str) -> bool {
+    target.starts_with("librqbit") || target.starts_with("tracker_comms")
+}
+
 impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Capture {
     fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
+        if private_torrent_target(attributes.metadata().target()) {
+            return;
+        }
+
         if let Some(span) = ctx.span(id) {
             let mut fields = self.visitor();
 
@@ -208,6 +216,10 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Capture {
     }
 
     fn on_event(&self, event: &Event<'_>, ctx: Context<'_, S>) {
+        if private_torrent_target(event.metadata().target()) {
+            return;
+        }
+
         let mut fields = self.visitor();
 
         event.record(&mut fields);

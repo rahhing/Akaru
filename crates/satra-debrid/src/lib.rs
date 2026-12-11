@@ -66,7 +66,7 @@ pub fn connect(
     )
 }
 
-fn connect_at(
+pub fn connect_at(
     provider: ProviderKind,
     client: ScopedClient,
     secrets: Arc<dyn SecretStore>,

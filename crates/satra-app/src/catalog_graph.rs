@@ -326,9 +326,9 @@ impl App {
         }
 
         if let TitleKey::AniList(id) = key
-            && (!files.is_empty() || !roots.is_empty())
             && !self.synthetic_catalog
             && self.metadata_online
+            && !self.is_offline_mode()
         {
             let mut query = AnimeQuery::new(id);
 
@@ -413,13 +413,20 @@ impl App {
         let first = base
             .as_ref()
             .or_else(|| roots.first().map(|root| &root.title));
+        let metadata_only = files.is_empty() && first.is_none();
+        let metadata = self.cached_anime(key);
+
         let mut card = match first {
             Some(view) => view.card.clone(),
             None => {
-                let file = files.first()?;
                 let candidates = self.local.candidates.read();
+                let candidate = candidates.get(key);
 
-                local_card(key, file, candidates.get(key))
+                if let Some(file) = files.first() {
+                    local_card(key, file, candidate)
+                } else {
+                    anime_card(key, candidate, metadata.as_ref()?)?
+                }
             }
         };
         let overview = first.map_or_else(String::new, |view| view.overview.clone());
@@ -519,8 +526,27 @@ impl App {
             }
         }
 
-        if let Some(metadata) = self.cached_anime(key) {
-            merge_metadata(&mut card, &mut episodes, &metadata);
+        if let Some(metadata) = &metadata {
+            merge_metadata(&mut card, &mut episodes, metadata);
+            if episodes.is_empty() && metadata.movie {
+                let mut episode = empty_episode(key, EpisodeRef::Movie);
+
+                episode.title.clone_from(&card.title);
+                merge_episode(&mut episodes, episode);
+            }
+            if metadata_only && !metadata.movie {
+                let count = metadata
+                    .aired_episode_count
+                    .unwrap_or(metadata.episode_count);
+
+                for number in 1..=count {
+                    let reference = EpisodeRef::Main { number };
+
+                    episodes
+                        .entry(reference.clone())
+                        .or_insert_with(|| empty_episode(key, reference));
+                }
+            }
         }
 
         let mut episodes: Vec<_> = episodes.into_values().collect();
@@ -1217,6 +1243,41 @@ fn local_card(key: &TitleKey, file: &LocalFile, candidate: Option<&Candidate>) -
         playable_sources: Vec::new(),
         episode: None,
     }
+}
+
+fn anime_card(
+    key: &TitleKey,
+    candidate: Option<&Candidate>,
+    metadata: &AnimeMetadata,
+) -> Option<Card> {
+    let title = metadata
+        .titles
+        .get("en")
+        .or_else(|| metadata.titles.get("romaji"))
+        .or_else(|| candidate.map(|candidate| &candidate.name))
+        .or_else(|| metadata.titles.values().find(|title| !title.is_empty()))?;
+
+    Some(Card {
+        key: key.clone(),
+        title: title.clone(),
+        kind: if metadata.movie {
+            TitleKind::Movie
+        } else {
+            TitleKind::Anime
+        },
+        year: candidate
+            .and_then(|candidate| candidate.year)
+            .and_then(|year| year.try_into().ok())
+            .unwrap_or_default(),
+        score: None,
+        artwork: Default::default(),
+        genres: Vec::new(),
+        episode_count: metadata.episode_count,
+        watched: false,
+        progress: None,
+        playable_sources: Vec::new(),
+        episode: None,
+    })
 }
 
 fn merge_metadata(

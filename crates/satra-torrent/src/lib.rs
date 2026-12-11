@@ -2,10 +2,10 @@ mod index;
 mod priority;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io::{self, Read, Seek, SeekFrom},
     net::SocketAddr,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Weak,
         atomic::{AtomicU64, Ordering},
@@ -13,9 +13,9 @@ use std::{
     time::Duration,
 };
 
-pub use librqbit::{AddTorrent, AddTorrentOptions, SessionOptions};
-use librqbit::{Api, ManagedTorrent, Session, api::TorrentIdOrHash};
-pub use librqbit_core::Id20;
+pub use librqbit::{AddTorrent, AddTorrentOptions, DhtSessionConfig, SessionOptions};
+use librqbit::{AddTorrentResponse, Api, ManagedTorrent, Session, api::TorrentIdOrHash};
+pub use librqbit_core::{Id20, magnet::Magnet};
 use parking_lot::Mutex;
 pub use reqwest::Url;
 use satra_player::{MediaSource, PlayerError, PlayerSession, ProtocolStream};
@@ -23,7 +23,7 @@ use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt},
     runtime::{Handle, RuntimeFlavor, TryCurrentError},
     sync::{OwnedSemaphorePermit, Semaphore},
-    time::{self, error::Elapsed},
+    time::{self, MissedTickBehavior, error::Elapsed},
 };
 use tokio_util::sync::CancellationToken;
 
@@ -48,6 +48,8 @@ pub enum TorrentError {
     Session(#[source] anyhow::Error),
     #[error("could not add torrent")]
     Add(#[source] anyhow::Error),
+    #[error("could not read metadata for torrent {0:?}")]
+    Metadata(Id20, #[source] librqbit::ApiError),
     #[error("torrent was listed without being added")]
     ListOnly,
     #[error("torrent {0:?} is absent from the session")]
@@ -61,6 +63,14 @@ pub enum TorrentError {
     },
     #[error("torrent file {file} does not exist in {hash:?}")]
     FileMissing { hash: Id20, file: usize },
+    #[error("could not update the torrent file selection")]
+    Selection(#[source] anyhow::Error),
+    #[error("could not create the torrent staging directory")]
+    Staging(#[source] io::Error),
+    #[error("could not move the completed torrent file")]
+    Move(#[source] io::Error),
+    #[error("the completed torrent file does not exist")]
+    Unavailable(#[source] io::Error),
     #[error("could not wait for torrent completion")]
     Completion(#[source] anyhow::Error),
     #[error("torrent file length {0} is outside the supported range")]
@@ -79,11 +89,89 @@ pub enum TorrentError {
 
 type ReadyFiles = Arc<Mutex<HashMap<(Id20, usize), Weak<ReadyFile>>>>;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TorrentFile {
+    pub index: usize,
+    pub path: PathBuf,
+    pub bytes: u64,
+}
+
 pub struct TorrentSession {
     session: Arc<Session>,
     runtime: Handle,
     ready: ReadyFiles,
     cursors: Arc<Semaphore>,
+}
+
+pub async fn download_file(
+    magnet: &str,
+    file: usize,
+    staging: &Path,
+    target: &Path,
+    mut progress: impl FnMut(u64),
+) -> Result<u64, TorrentError> {
+    let cancellation = CancellationToken::new();
+    let _stop = cancellation.clone().drop_guard();
+    let options = SessionOptions {
+        dht: Some(DhtSessionConfig {
+            persistence: None,
+            ..Default::default()
+        }),
+        cancellation_token: Some(cancellation),
+        ..Default::default()
+    };
+
+    tokio::fs::create_dir_all(staging)
+        .await
+        .map_err(TorrentError::Staging)?;
+
+    let session = TorrentSession::start(staging.to_owned(), options).await?;
+    let hash = time::timeout(
+        Duration::from_secs(60),
+        session.add_file(AddTorrent::from_url(magnet), file),
+    )
+    .await
+    .map_err(TorrentError::StartupTimeout)??;
+
+    let handle = session.torrent(hash)?;
+    let mut tick = time::interval(Duration::from_millis(500));
+    let complete = handle.wait_until_completed();
+
+    tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    tokio::pin!(complete);
+
+    loop {
+        tokio::select! {
+            result = &mut complete => {
+                result.map_err(TorrentError::Completion)?;
+                break;
+            }
+            _ = tick.tick() => progress(handle.stats().progress_bytes),
+        }
+    }
+
+    let path = handle
+        .with_metadata(|metadata| {
+            metadata
+                .file_infos
+                .get(file)
+                .map(|info| handle.output_folder().join(&info.relative_filename))
+        })
+        .map_err(TorrentError::Completion)?
+        .ok_or(TorrentError::FileMissing { hash, file })?;
+    let bytes = tokio::fs::metadata(&path)
+        .await
+        .map_err(TorrentError::Unavailable)?
+        .len();
+
+    session.stop().await;
+    tokio::fs::rename(path, target)
+        .await
+        .map_err(TorrentError::Move)?;
+
+    let _ = tokio::fs::remove_dir_all(staging).await;
+
+    Ok(bytes)
 }
 
 struct ReadyFile {
@@ -134,7 +222,7 @@ impl TorrentSession {
 
         let _ = rustls_rustcrypto::provider().install_default();
 
-        options.client_name_and_version = Some(format!("Satra {}", env!("CARGO_PKG_VERSION")));
+        options.client_name_and_version = Some(format!("Satra/{}", env!("CARGO_PKG_VERSION")));
 
         let blocking_threads = options.runtime_worker_threads.unwrap_or(8).max(2);
 
@@ -170,6 +258,94 @@ impl TorrentSession {
             .ok_or(TorrentError::ListOnly)?;
 
         Ok(handle.info_hash())
+    }
+
+    pub async fn add_file(
+        &self,
+        source: AddTorrent<'_>,
+        file: usize,
+    ) -> Result<Id20, TorrentError> {
+        let sub_folder = match &source {
+            AddTorrent::Url(url) => Magnet::parse(url)
+                .ok()
+                .and_then(|magnet| magnet.as_id20())
+                .map(|hash| hash.as_string()),
+            AddTorrent::TorrentFileBytes(_) => None,
+        };
+        let options = AddTorrentOptions {
+            only_files: Some(vec![file]),
+            overwrite: true,
+            sub_folder,
+            ..Default::default()
+        };
+        let response = self
+            .session
+            .add_torrent(source, Some(options))
+            .await
+            .map_err(TorrentError::Add)?;
+
+        if let AddTorrentResponse::AlreadyManaged(_, handle) = &response
+            && let Some(files) = handle.only_files()
+            && !files.contains(&file)
+        {
+            let include = files.into_iter().chain([file]).collect::<HashSet<_>>();
+
+            self.session
+                .update_only_files(handle, &include)
+                .await
+                .map_err(TorrentError::Selection)?;
+        }
+
+        response
+            .into_handle()
+            .map(|handle| handle.info_hash())
+            .ok_or(TorrentError::ListOnly)
+    }
+
+    pub async fn files(&self, source: AddTorrent<'_>) -> Result<Vec<TorrentFile>, TorrentError> {
+        let options = AddTorrentOptions {
+            list_only: true,
+            ..Default::default()
+        };
+        let response = self
+            .session
+            .add_torrent(source, Some(options))
+            .await
+            .map_err(TorrentError::Add)?;
+
+        match response {
+            AddTorrentResponse::ListOnly(details) => Ok(details
+                .info
+                .iter_file_details()
+                .enumerate()
+                .filter(|(_, file)| !file.attrs().padding)
+                .map(|(index, file)| TorrentFile {
+                    index,
+                    path: file.filename.to_pathbuf(),
+                    bytes: file.len,
+                })
+                .collect()),
+            AddTorrentResponse::AlreadyManaged(_, handle)
+            | AddTorrentResponse::Added(_, handle) => {
+                let api = Api::new(Arc::clone(&self.session), None);
+                let details = api
+                    .api_torrent_details(TorrentIdOrHash::Hash(handle.info_hash()))
+                    .map_err(|error| TorrentError::Metadata(handle.info_hash(), error))?;
+
+                Ok(details
+                    .files
+                    .unwrap_or_default()
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, file)| !file.attributes.padding)
+                    .map(|(index, file)| TorrentFile {
+                        index,
+                        path: file.components.iter().collect(),
+                        bytes: file.length,
+                    })
+                    .collect())
+            }
+        }
     }
 
     pub async fn wait_until_complete(&self, hash: Id20) -> Result<(), TorrentError> {

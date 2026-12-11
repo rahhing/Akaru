@@ -4,7 +4,7 @@ mod tls;
 
 pub use client::{
     ClientProfile, FetchError, FetchRequest, FetchResponse, FetchStreamResponse, RedirectMode,
-    ScopedClient, satra_user_agent,
+    ScopedClient, public_media_client, satra_user_agent, validate_public_url,
 };
 pub use guard::{AddressPolicy, is_public_address};
 

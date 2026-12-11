@@ -22,6 +22,7 @@ mod server_catalog;
 mod settings_transfer;
 mod shader_preferences;
 mod startup;
+pub mod streaming;
 mod today;
 mod tracking;
 mod views;
@@ -150,6 +151,7 @@ pub struct App {
     profile_switch: tokio::sync::Mutex<()>,
     tracking: Arc<tracking::TrackingHub>,
     play_queues: binge::PlayQueues,
+    streaming: streaming::StreamingState,
     extensions: extensions::ExtensionStore,
 }
 
@@ -259,6 +261,7 @@ impl App {
         downloads::spawn_event_bridge(&downloads, &scope);
 
         let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
+        let streaming = streaming::StreamingState::new(secrets.clone());
         let media = Media::new(
             scope.store(),
             secrets,
@@ -296,6 +299,7 @@ impl App {
             synthetic_catalog: config.synthetic_catalog,
             profile_switch: tokio::sync::Mutex::new(()),
             play_queues: binge::PlayQueues::default(),
+            streaming,
             extensions,
         })
     }
@@ -318,6 +322,7 @@ impl App {
         downloads::spawn_event_bridge(&downloads, &scope);
 
         let extensions = extensions::ExtensionStore::new(scope.store(), secrets.clone());
+        let streaming = streaming::StreamingState::new(secrets.clone());
         let tracking = Arc::new(tracking::TrackingHub::new(scope.store(), secrets, true));
         let local = LocalLibrary::new(
             scope.store(),
@@ -339,6 +344,7 @@ impl App {
             synthetic_catalog: true,
             profile_switch: tokio::sync::Mutex::new(()),
             play_queues: binge::PlayQueues::default(),
+            streaming,
             extensions,
         })
     }
@@ -759,6 +765,7 @@ impl App {
 
     pub async fn shutdown(&self) {
         self.downloads.shutdown().await;
+        self.streaming.stop().await;
         self.tracking.shutdown().await;
         self.scope.shutdown().await;
         self.local.stop();

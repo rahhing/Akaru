@@ -1,6 +1,8 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    future::Future,
     path::{Path, PathBuf},
+    pin::Pin,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -13,7 +15,9 @@ use parking_lot::{Mutex, RwLock};
 use satra_core::records::CoreRecords;
 use satra_net::{AddressPolicy, ClientProfile, FetchRequest, ScopedClient};
 use satra_store::{Record, Store, TableSpec};
-use satra_types::{EpisodeRef, ProfileId, ServerBackend, ServerId, Timestamp, TitleKey};
+use satra_types::{
+    DebridProvider, EpisodeRef, ProfileId, ServerBackend, ServerId, Timestamp, TitleKey,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::{
@@ -36,7 +40,7 @@ use crate::{
         DownloadProgress, DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest,
         FileSetPayload, HlsVodPayload, HttpFilePayload, HttpSource, LocalAttachment, LocalCopy,
         NewOfflineOp, OfflineProgressOp, Payload, QueueHaltReason, SourceAuth, SourceKind,
-        SyncRuleLink, SyncRuleRecord, WaitReason,
+        SyncRuleLink, SyncRuleRecord, TorrentFilePayload, WaitReason,
     },
     storage::{
         DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag, hls_state_path,
@@ -113,6 +117,20 @@ struct EngineInner {
 
 pub trait CredentialHeaders: Send + Sync {
     fn headers(&self, server: &ServerId, url: &Url) -> Option<Vec<(String, String)>>;
+
+    fn torrent_magnet(&self, _secret: &str) -> Option<String> {
+        None
+    }
+
+    fn debrid_link<'a>(
+        &'a self,
+        _profile: &'a ProfileId,
+        _provider: DebridProvider,
+        _torrent: &'a str,
+        _file: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Url, DownloadErrorClass>> + Send + 'a>> {
+        Box::pin(async { Err(DownloadErrorClass::MissingSource) })
+    }
 }
 
 pub struct DownloadEngine {
@@ -328,7 +346,7 @@ impl DownloadEngine {
             Payload::HttpFile(http) => {
                 Some(1 + u32::try_from(http.additional_parts.len()).unwrap_or(0))
             }
-            Payload::HlsVod(_) => None,
+            Payload::HlsVod(_) | Payload::TorrentFile(_) => None,
         };
         let state = if offline {
             DownloadState::Waiting {
@@ -1644,11 +1662,106 @@ async fn execute_payload(
             )
             .await?;
         }
+        Payload::TorrentFile(torrent) => {
+            execute_torrent(
+                inner,
+                job,
+                &torrent,
+                root,
+                settings,
+                &mut speed_meter,
+                &mut last_emit,
+            )
+            .await?;
+        }
     }
 
     let attachment_paths = download_attachments(inner, &job.attachments, root).await;
 
     job.resolved_attachment_paths = attachment_paths;
+
+    Ok(())
+}
+
+async fn execute_torrent(
+    inner: &EngineInner,
+    job: &mut DownloadJob,
+    torrent: &TorrentFilePayload,
+    root: &Path,
+    settings: &EngineSettings,
+    speed: &mut SpeedMeter,
+    last_emit: &mut Instant,
+) -> Result<(), DownloadErrorClass> {
+    let target = resolve_relative(root, &torrent.relative_path)
+        .map_err(|_| DownloadErrorClass::InvalidPath)?;
+    let mut staging = target.as_os_str().to_owned();
+
+    staging.push(".torrent");
+
+    let staging = PathBuf::from(staging);
+    let bytes = match fs::metadata(&target).await {
+        Ok(metadata) if metadata.len() == torrent.bytes => metadata.len(),
+        _ => {
+            let magnet = inner
+                .credentials
+                .read()
+                .as_ref()
+                .and_then(|provider| provider.torrent_magnet(&torrent.secret))
+                .ok_or(DownloadErrorClass::MissingSource)?;
+
+            if !staging.exists()
+                && inner
+                    .disk_probe
+                    .available_bytes(root)
+                    .is_ok_and(|available| {
+                        available < torrent.bytes.saturating_add(settings.min_free_bytes)
+                    })
+            {
+                return Err(DownloadErrorClass::DiskFull);
+            }
+
+            let mut last = 0;
+
+            let bytes = satra_torrent::download_file(
+                &magnet,
+                torrent.index,
+                &staging,
+                &target,
+                |current| {
+                    let current = current.min(torrent.bytes);
+                    let rate = speed.record(current.saturating_sub(last));
+
+                    last = current;
+                    job.progress.downloaded_bytes = current;
+                    job.progress.speed_bytes_per_sec = rate;
+
+                    maybe_emit_progress(inner, job, last_emit);
+                },
+            )
+            .await
+            .map_err(|error| match error {
+                satra_torrent::TorrentError::StartupTimeout(_) => DownloadErrorClass::Timeout,
+                satra_torrent::TorrentError::FileMissing { .. } => {
+                    DownloadErrorClass::MissingSource
+                }
+                satra_torrent::TorrentError::Staging(error)
+                | satra_torrent::TorrentError::Move(error)
+                | satra_torrent::TorrentError::Unavailable(error) => map_io_error(&error),
+                _ => DownloadErrorClass::Transport,
+            })?;
+
+            if bytes != torrent.bytes {
+                return Err(DownloadErrorClass::ChecksumMismatch);
+            }
+
+            bytes
+        }
+    };
+
+    job.progress.downloaded_bytes = bytes;
+    job.progress.total_bytes = Some(bytes);
+    job.resolved_primary_path = Some(torrent.relative_path.clone());
+    job.resolved_part_paths.clear();
 
     Ok(())
 }
@@ -1854,7 +1967,25 @@ where
             .map_err(|err| map_io_error(&err))?;
     }
 
-    let url = Url::parse(&source.url).map_err(|_| DownloadErrorClass::InvalidUrl)?;
+    let url = match &source.auth {
+        SourceAuth::Debrid {
+            profile,
+            provider,
+            torrent,
+            file,
+        } => {
+            let credentials = inner
+                .credentials
+                .read()
+                .clone()
+                .ok_or(DownloadErrorClass::MissingSource)?;
+
+            credentials
+                .debrid_link(profile, *provider, torrent, file)
+                .await?
+        }
+        _ => Url::parse(&source.url).map_err(|_| DownloadErrorClass::InvalidUrl)?,
+    };
     let host = url.host_str().unwrap_or_default().to_owned();
     let part_path = part_temp_path(target);
 
@@ -1869,7 +2000,7 @@ where
         let mut response = inner
             .client
             .fetch_stream(FetchRequest {
-                url: source.url.clone(),
+                url: url.to_string(),
                 method: "GET".to_owned(),
                 headers,
                 ..FetchRequest::default()
@@ -2434,6 +2565,14 @@ fn delete_job_files(root: &Path, job: &DownloadJob) {
         Payload::HlsVod(hls) => {
             paths_to_delete.insert(hls.relative_path.clone());
         }
+        Payload::TorrentFile(torrent) => {
+            paths_to_delete.insert(torrent.relative_path.clone());
+
+            if let Ok(path) = resolve_relative(root, &format!("{}.torrent", torrent.relative_path))
+            {
+                let _ = std::fs::remove_dir_all(path);
+            }
+        }
         Payload::FileSet(set) => {
             let dir_rel = set.directory.trim_end_matches('/');
 
@@ -2477,6 +2616,7 @@ fn primary_host(payload: &Payload) -> String {
         Payload::HttpFile(http) => Some(http.primary.source.url.as_str()),
         Payload::HlsVod(hls) => Some(hls.playlist_url.as_str()),
         Payload::FileSet(set) => set.files.first().map(|entry| entry.source.url.as_str()),
+        Payload::TorrentFile(_) => None,
     };
 
     url.and_then(|value| Url::parse(value).ok())
@@ -2496,6 +2636,7 @@ fn expected_payload_bytes(payload: &Payload) -> Option<u64> {
             Some(sum)
         }
         Payload::HlsVod(_) => None,
+        Payload::TorrentFile(torrent) => Some(torrent.bytes),
         Payload::FileSet(set) => {
             let mut sum = 0_u64;
 

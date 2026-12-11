@@ -1,19 +1,26 @@
-use std::sync::{Arc, Weak};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{Arc, Weak},
+};
 
 use satra_core::{
     DomainEvent, ProfileError, ScopeClosed,
     records::{CoreRecords, DownloadFilter, SyncTarget},
 };
+use satra_debrid::{DebridError, FileId, TorrentId};
 use satra_downloads::{
     Attachment, AttachmentKind, AttachmentSource, CredentialHeaders, DownloadEngine,
-    DownloadEngineError, DownloadEvent, DownloadItemMetadata, DownloadJob, DownloadMediaKind,
-    DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest, FileSetEntry, FileSetPayload,
-    HlsVariantPolicy, HlsVodPayload, HttpFilePayload, HttpPartPayload, HttpSource, LocalCopy,
-    NewOfflineOp, OfflineOpAction, OfflineOpScope, Payload, QueueHaltReason, SourceAuth,
+    DownloadEngineError, DownloadErrorClass, DownloadEvent, DownloadItemMetadata, DownloadJob,
+    DownloadMediaKind, DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest, FileSetEntry,
+    FileSetPayload, HlsVariantPolicy, HlsVodPayload, HttpFilePayload, HttpPartPayload, HttpSource,
+    LocalCopy, NewOfflineOp, OfflineOpAction, OfflineOpScope, Payload, QueueHaltReason, SourceAuth,
     SourceKind, SyncRuleRecord, download_tag, episode_relative_path, extension_from_url,
     file_set_relative_dir, media_folder_attachment_path, movie_relative_path, normalize_extension,
     part_relative_path, sidecar_relative_path,
 };
+use satra_net::{ClientProfile, ScopedClient};
+use satra_secrets::SecretId;
 use satra_servers::{
     Item, MediaKind, PageRequest, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate,
     ServerSession,
@@ -30,6 +37,7 @@ use url::Url;
 use crate::{
     App, Availability, EpisodeCard, MediaError, ServerError, ServerSeason,
     media::{Media, MediaProfile},
+    streaming::{debrid_kind, debrid_secret},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -156,6 +164,63 @@ impl CredentialHeaders for ServerCredentials {
         let session = profile.session(server).ok()?;
 
         session.source.stream_headers(url).ok()
+    }
+    fn torrent_magnet(&self, secret: &str) -> Option<String> {
+        let id = SecretId::new(secret).ok()?;
+        let value = self.media.upgrade()?.secrets().get(&id).ok()??;
+
+        String::from_utf8(value.expose().to_vec()).ok()
+    }
+
+    fn debrid_link<'a>(
+        &'a self,
+        profile: &'a ProfileId,
+        provider: DebridProvider,
+        torrent: &'a str,
+        file: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Url, DownloadErrorClass>> + Send + 'a>> {
+        Box::pin(async move {
+            let client = ScopedClient::new(ClientProfile::default())
+                .map_err(|_| DownloadErrorClass::Transport)?;
+            let secret =
+                debrid_secret(profile, provider).map_err(|_| DownloadErrorClass::MissingSource)?;
+            let kind = debrid_kind(provider);
+
+            let media = self
+                .media
+                .upgrade()
+                .ok_or(DownloadErrorClass::MissingSource)?;
+            let backend = satra_debrid::connect(kind, client, media.secrets().clone(), secret);
+            let torrent = TorrentId::new(kind, torrent).map_err(debrid_download_error)?;
+            let file = FileId::new(file);
+
+            let link = backend
+                .file_link(&torrent, &file)
+                .await
+                .map_err(debrid_download_error)?;
+
+            Ok(link.url().clone())
+        })
+    }
+}
+
+fn debrid_download_error(error: DebridError) -> DownloadErrorClass {
+    match error {
+        DebridError::MissingCredential { .. }
+        | DebridError::InvalidCredential { .. }
+        | DebridError::Authentication { .. } => DownloadErrorClass::Unauthorized,
+        DebridError::PermissionDenied { .. } | DebridError::Quota { .. } => {
+            DownloadErrorClass::Forbidden
+        }
+        DebridError::NotFound { .. } | DebridError::FileNotFound { .. } => {
+            DownloadErrorClass::NotFound
+        }
+        DebridError::RateLimited { retry_after, .. } => DownloadErrorClass::RateLimited {
+            retry_after_ms: retry_after.and_then(|delay| delay.as_millis().try_into().ok()),
+        },
+        DebridError::RequestTimeout { .. } => DownloadErrorClass::Timeout,
+        DebridError::Rejected { status, .. } => DownloadErrorClass::from_status(status, None),
+        _ => DownloadErrorClass::Transport,
     }
 }
 
@@ -445,8 +510,18 @@ impl App {
         let profile = self
             .active_profile()
             .ok_or(DownloadError::ProfileRequired)?;
+        self.enqueue_debrid_link(profile.id, input, SourceAuth::Anonymous, None)
+    }
+
+    pub(crate) fn enqueue_debrid_link(
+        &self,
+        profile: ProfileId,
+        input: DebridDownloadRequest,
+        auth: SourceAuth,
+        filename: Option<&str>,
+    ) -> Result<EnqueueOutcome, DownloadError> {
         let tag = download_tag(&input.global_key);
-        let ext = extension_from_url(&input.url, "mkv");
+        let ext = extension_from_url(filename.unwrap_or(&input.url), "mkv");
 
         let rel = if let Some(series) = &input.series_title {
             episode_relative_path(
@@ -467,7 +542,7 @@ impl App {
         };
 
         Ok(self.downloads.enqueue(EnqueueRequest {
-            profile_id: profile.id,
+            profile_id: profile,
             global_key: input.global_key,
             canonical_title: input.title_key,
             canonical_episode: input.episode,
@@ -492,7 +567,7 @@ impl App {
             },
             payload: Payload::HttpFile(HttpFilePayload::single(
                 HttpSource {
-                    auth: SourceAuth::Anonymous,
+                    auth,
                     url: input.url,
                     headers: Vec::new(),
                     expected_bytes: input.expected_bytes,

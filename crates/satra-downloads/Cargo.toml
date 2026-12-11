@@ -12,6 +12,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 md-5 = { version = "0.11.0", default-features = false }
 parking_lot.workspace = true
 satra-core.workspace = true
+satra-torrent.path = "../satra-torrent"
 satra-net.workspace = true
 satra-store.workspace = true
 satra-types.workspace = true

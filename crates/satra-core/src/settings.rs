@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 pub use satra_export::SettingsTransferError;
 use satra_store::{Record, RecordError};
@@ -15,6 +15,8 @@ pub struct ProfileSettings {
     pub player: PlayerSettings,
     #[serde(default)]
     pub shortcuts: Vec<ShortcutOverride>,
+    #[serde(default)]
+    pub streaming: StreamingSettings,
 }
 
 #[derive(Deserialize)]
@@ -24,10 +26,33 @@ struct ProfileSettingsV1 {
     home: HomeLayout,
 }
 
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct ProfileSettingsV2 {
+    interface: InterfaceSettings,
+    home: HomeLayout,
+    appearance: AppearanceSettings,
+    player: PlayerSettings,
+    shortcuts: Vec<ShortcutOverride>,
+}
+
 impl Record for ProfileSettings {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 
     fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
+        if version == 2 {
+            let old = RecordError::decode::<ProfileSettingsV2>(payload)?;
+
+            return Ok(Self {
+                interface: old.interface,
+                home: old.home,
+                appearance: old.appearance,
+                player: old.player,
+                shortcuts: old.shortcuts,
+                ..Self::default()
+            });
+        }
+
         if version != 1 {
             return Err(RecordError::UnsupportedVersion {
                 found: version,
@@ -43,6 +68,59 @@ impl Record for ProfileSettings {
             ..Self::default()
         })
     }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct StreamingSettings {
+    pub online_provider: String,
+    pub torrent_provider: String,
+    pub torrent_resolution: String,
+    pub dub: bool,
+    pub manual_torrent_selection: bool,
+    pub torrent_client: TorrentClient,
+    pub qbittorrent: Option<TorrentClientEndpoint>,
+    pub transmission: Option<TorrentClientEndpoint>,
+    pub debrid: Option<satra_types::DebridProvider>,
+    pub titles: BTreeMap<u32, TitleStreamingSettings>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TorrentClient {
+    #[default]
+    BuiltIn,
+    QBittorrent,
+    Transmission,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TorrentClientEndpoint {
+    pub url: String,
+    pub username: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TitleStreamingSettings {
+    pub online_provider: String,
+    pub online_server: String,
+    pub online_quality: String,
+    pub dub: Option<bool>,
+    pub source: Option<StreamingSource>,
+    pub mappings: Vec<StreamingEpisodeMapping>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub enum StreamingSource {
+    Online,
+    Torrent,
+    Debrid,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct StreamingEpisodeMapping {
+    pub provider: String,
+    pub dub: bool,
+    pub series_id: String,
+    pub episode_offset: i32,
 }
 
 stable_enum! {
@@ -638,8 +716,8 @@ mod tests {
     use satra_store::Record;
 
     use super::{
-        NavigationPosition, ProfileSettings, ProfileSettingsV1, Rgb, SettingsError,
-        SettingsTransferError,
+        NavigationPosition, ProfileSettings, ProfileSettingsV1, ProfileSettingsV2, Rgb,
+        SettingsError, SettingsTransferError,
     };
 
     #[test]
@@ -663,6 +741,30 @@ mod tests {
         );
         assert!(upgraded.shortcuts.is_empty());
         assert!(ProfileSettings::upgrade(7, &payload).is_err());
+    }
+
+    #[test]
+    fn version_two_records_keep_player_and_appearance_settings() {
+        let appearance = super::AppearanceSettings {
+            navigation_position: NavigationPosition::Right,
+            ..Default::default()
+        };
+        let old = ProfileSettingsV2 {
+            interface: Default::default(),
+            home: Default::default(),
+            appearance,
+            player: super::PlayerSettings {
+                volume: 39,
+                ..Default::default()
+            },
+            shortcuts: Vec::new(),
+        };
+        let payload = postcard::to_allocvec(&old).unwrap();
+        let upgraded = ProfileSettings::upgrade(2, &payload).unwrap();
+
+        assert_eq!(upgraded.appearance, old.appearance);
+        assert_eq!(upgraded.player, old.player);
+        assert_eq!(upgraded.streaming, Default::default());
     }
 
     #[test]
