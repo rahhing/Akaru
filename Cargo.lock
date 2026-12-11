@@ -9001,6 +9001,7 @@ name = "satra-player"
 version = "3.0.0-dev.1"
 dependencies = [
  "arc-swap",
+ "image",
  "khronos-egl",
  "libmpv2-sys",
  "parking_lot 0.13.0",

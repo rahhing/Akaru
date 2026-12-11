@@ -8,6 +8,7 @@ pub struct MpvErrorCode(pub i32);
 impl MpvErrorCode {
     pub const UNINITIALIZED: Self = Self(sys::mpv_error_MPV_ERROR_UNINITIALIZED);
     pub const PROPERTY_UNAVAILABLE: Self = Self(sys::mpv_error_MPV_ERROR_PROPERTY_UNAVAILABLE);
+    pub const NOTHING_TO_PLAY: Self = Self(sys::mpv_error_MPV_ERROR_NOTHING_TO_PLAY);
 
     pub fn description(self) -> String {
         let raw = unsafe { sys::mpv_error_string(self.0) };
@@ -80,6 +81,8 @@ pub enum PlayerError {
     ThumbnailCancelled,
     #[error("the thumbnail at {seconds} s produced no frame")]
     ThumbnailNoFrame { seconds: f64 },
+    #[error("the media has no video to preview")]
+    ThumbnailNoVideo,
     #[error("thumbnail size {width}x{height} is not supported")]
     ThumbnailSize { width: u32, height: u32 },
     #[error("screenshot target {0} is not valid UTF-8")]

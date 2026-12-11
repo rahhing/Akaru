@@ -59,6 +59,11 @@ impl CacheProfile {
         demuxer_back_bytes: 0,
         readahead_seconds: 2,
     };
+    pub const PREVIEW: Self = Self {
+        demuxer_max_bytes: 2 * 1024 * 1024,
+        demuxer_back_bytes: 0,
+        readahead_seconds: 0,
+    };
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -146,12 +151,13 @@ impl StartupProfile {
             video_output: VideoOutput::RenderApi,
             audio_output: AudioOutput::Disabled,
             hardware_decoding: HardwareDecoding::Off,
-            cache: CacheProfile::MINIMAL,
+            cache: CacheProfile::PREVIEW,
             log_level: LogLevel::Warn,
             precise_seeks: false,
             start_paused: true,
             extra: vec![
                 ("sid".into(), "no".into()),
+                ("cache".into(), "no".into()),
                 ("sub-auto".into(), "no".into()),
                 ("audio-file-auto".into(), "no".into()),
                 ("vd-lavc-skiploopfilter".into(), "all".into()),

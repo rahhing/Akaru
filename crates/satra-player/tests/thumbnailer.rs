@@ -1,8 +1,15 @@
-use std::{path::PathBuf, sync::OnceLock, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::OnceLock,
+    thread,
+    time::{Duration, Instant},
+};
 
 use satra_player::{
-    ContentKey, MediaSource, ThumbnailRequest, Thumbnailer,
+    ContentKey, MediaSource, Storyboard, StoryboardStatus, StoryboardStore, ThumbnailRequest,
+    Thumbnailer,
     contract::{Clips, generate_clips},
+    storyboard::DEFAULT_BUDGET,
     thumbnail::ThumbnailerOptions,
 };
 
@@ -41,15 +48,33 @@ fn request(seconds: u64) -> ThumbnailRequest {
     }
 }
 
+fn media(path: &std::path::Path) -> MediaSource {
+    MediaSource::new(path.display().to_string())
+}
+
+fn wait_for_status(storyboard: &Storyboard, status: StoryboardStatus) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+
+    while storyboard.status() != status {
+        assert!(
+            Instant::now() < deadline,
+            "the storyboard stayed {:?} with {} frames",
+            storyboard.status(),
+            storyboard.len()
+        );
+
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn renders_keyframes_in_memory_and_caches_them() {
     let path = clips().colors.clone();
     let content = ContentKey::from_file(&path).unwrap();
 
     let thumbnailer = Thumbnailer::open(
-        MediaSource::new(path.display().to_string()),
-        content,
-        None,
+        media(&path),
+        Storyboard::in_memory(content),
         ThumbnailerOptions::default(),
     )
     .unwrap();
@@ -83,34 +108,93 @@ fn renders_keyframes_in_memory_and_caches_them() {
 }
 
 #[test]
-fn scrubbing_cancels_superseded_requests() {
+fn fills_the_whole_storyboard_in_the_background() {
     let path = clips().colors.clone();
-    let thumbnailer = Thumbnailer::open(
-        MediaSource::new(path.display().to_string()),
-        ContentKey::from_identity("scrub"),
-        None,
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("colors-storyboard"));
+
+    let _thumbnailer = Thumbnailer::open(
+        media(&path),
+        storyboard.clone(),
         ThumbnailerOptions::default(),
     )
     .unwrap();
 
-    let tickets: Vec<_> = (0..6)
-        .map(|second| thumbnailer.scrub(request(second)))
-        .collect();
-    let outcomes: Vec<_> = tickets
-        .into_iter()
-        .map(|ticket| ticket.completion.wait(Duration::from_secs(10)))
-        .collect();
+    wait_for_status(&storyboard, StoryboardStatus::Complete);
 
-    assert!(outcomes.last().unwrap().is_ok());
-    assert!(outcomes.iter().filter(|outcome| outcome.is_err()).count() >= 1);
+    let red = storyboard.frame_near(Duration::from_millis(900)).unwrap();
+    let green = storyboard.frame_near(Duration::from_millis(3100)).unwrap();
+    let blue = storyboard.frame_near(Duration::from_millis(5200)).unwrap();
+
+    assert_eq!(storyboard.plan().unwrap().slots(), 3);
+    assert_eq!((red.image.width, red.image.height), (320, 180));
+    assert_eq!(dominant_channel(&red.image.pixels), 0);
+    assert_eq!(dominant_channel(&green.image.pixels), 1);
+    assert_eq!(dominant_channel(&blue.image.pixels), 2);
+}
+
+#[test]
+fn a_saved_storyboard_is_ready_before_any_frame_is_decoded() {
+    let path = clips().colors.clone();
+    let directory = tempfile::tempdir().unwrap();
+    let store = StoryboardStore::new(directory.path().to_owned(), DEFAULT_BUDGET);
+    let content = ContentKey::from_file(&path).unwrap();
+
+    {
+        let storyboard = store.open(content);
+        let _thumbnailer = Thumbnailer::open(
+            media(&path),
+            storyboard.clone(),
+            ThumbnailerOptions::default(),
+        )
+        .unwrap();
+
+        wait_for_status(&storyboard, StoryboardStatus::Complete);
+    }
+
+    let reopened = store.open(content);
+    let deadline = Instant::now() + Duration::from_secs(5);
+
+    while !reopened.is_restored() {
+        assert!(Instant::now() < deadline);
+
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    let blue = reopened.frame_near(Duration::from_secs(5)).unwrap();
+
+    assert_eq!(reopened.len(), 3);
+    assert_eq!(dominant_channel(&blue.image.pixels), 2);
+}
+
+#[test]
+fn media_without_video_gets_no_storyboard() {
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("tone"));
+
+    let thumbnailer = Thumbnailer::open(
+        media(&clips().tone),
+        storyboard.clone(),
+        ThumbnailerOptions::default(),
+    )
+    .unwrap();
+
+    wait_for_status(&storyboard, StoryboardStatus::NoVideo);
+
+    let outcome = thumbnailer
+        .request(request(1))
+        .completion
+        .wait(Duration::from_secs(10));
+
+    assert!(storyboard.is_empty());
+    assert!(outcome.is_err());
 }
 
 #[test]
 fn missing_media_fails_without_hanging() {
+    let storyboard = Storyboard::in_memory(ContentKey::from_identity("missing"));
+
     let thumbnailer = Thumbnailer::open(
-        MediaSource::new(clips().missing.display().to_string()),
-        ContentKey::from_identity("missing"),
-        None,
+        media(&clips().missing),
+        storyboard.clone(),
         ThumbnailerOptions {
             frame_timeout: Duration::from_secs(3),
             ..ThumbnailerOptions::default()
@@ -124,4 +208,6 @@ fn missing_media_fails_without_hanging() {
         .wait(Duration::from_secs(10));
 
     assert!(outcome.is_err());
+    assert!(storyboard.is_empty());
+    assert_eq!(storyboard.status(), StoryboardStatus::Filling);
 }

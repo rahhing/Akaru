@@ -15,6 +15,7 @@ pub mod render;
 pub mod session;
 pub mod shaders;
 pub mod snapshot;
+pub mod storyboard;
 pub mod thumbnail;
 pub mod tracks;
 
@@ -29,5 +30,9 @@ pub use crate::{
     render::{GlRenderContext, GlRenderOptions, GlTarget, RgbaFrame, SwRenderContext},
     session::{PlayerSession, RenderSource, SessionConfig},
     snapshot::{PlaybackPhase, PlayerSnapshot, SessionId, SnapshotChanges},
-    thumbnail::{ContentKey, ThumbnailRequest, Thumbnailer},
+    storyboard::{
+        IndexError, PreviewFrame, ServerIndex, Storyboard, StoryboardStatus, StoryboardStore,
+        TileLayout, bif_index, tile_index,
+    },
+    thumbnail::{ContentKey, StreamProtocol, ThumbnailRequest, Thumbnailer},
 };

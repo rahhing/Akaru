@@ -3,6 +3,10 @@ use std::{
     io::{self, Read, Seek, SeekFrom},
     panic::{AssertUnwindSafe, catch_unwind},
     slice,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use libmpv2_sys as sys;
@@ -16,6 +20,7 @@ pub struct ProtocolStream {
     reader: Mutex<Box<dyn ReadSeek>>,
     size: i64,
     cancel: Option<Box<dyn Fn() + Send + Sync>>,
+    failures: Option<Arc<AtomicU64>>,
 }
 
 impl ProtocolStream {
@@ -24,12 +29,24 @@ impl ProtocolStream {
             reader: Mutex::new(Box::new(reader)),
             size,
             cancel: None,
+            failures: None,
         }
     }
 
     pub fn with_cancel(mut self, cancel: impl Fn() + Send + Sync + 'static) -> Self {
         self.cancel = Some(Box::new(cancel));
         self
+    }
+
+    pub(crate) fn counting_failures(mut self, failures: Arc<AtomicU64>) -> Self {
+        self.failures = Some(failures);
+        self
+    }
+
+    fn note_failure(&self) {
+        if let Some(failures) = &self.failures {
+            failures.fetch_add(1, Ordering::AcqRel);
+        }
     }
 }
 
@@ -110,7 +127,11 @@ unsafe extern "C" fn read(cookie: *mut c_void, buf: *mut c_char, nbytes: u64) ->
         unsafe { buf.write_bytes(0, len) };
 
         let buffer = unsafe { slice::from_raw_parts_mut(buf, len) };
-        let bytes = stream.reader.lock().read(buffer)?;
+        let bytes = stream
+            .reader
+            .lock()
+            .read(buffer)
+            .inspect_err(|_| stream.note_failure())?;
 
         if bytes > len {
             return Err(io::ErrorKind::InvalidData.into());

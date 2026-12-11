@@ -47,6 +47,7 @@ pub enum ClipError {
 pub struct Clips {
     pub chaptered: PathBuf,
     pub colors: PathBuf,
+    pub tone: PathBuf,
     pub missing: PathBuf,
 }
 
@@ -206,9 +207,26 @@ pub fn generate_clips(directory: &Path) -> Result<Clips, ClipError> {
         ],
     )?;
 
+    let tone = directory.join("tone.mkv");
+
+    encode(
+        &tone,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=330:duration=3",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "32k",
+        ],
+    )?;
+
     Ok(Clips {
         chaptered,
         colors,
+        tone,
         missing: directory.join("does-not-exist.mkv"),
     })
 }
