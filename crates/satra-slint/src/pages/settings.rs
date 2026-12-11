@@ -6,10 +6,11 @@ use std::{
 };
 
 use satra_app::{
-    EngineSettings, LibraryRoot, PlaybackPreferences, PresencePreferences, ProfileId,
-    ProfileSettings, SettingsTab,
+    DebridProvider, EngineSettings, LibraryRoot, PlaybackPreferences, PresencePreferences,
+    ProfileId, ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
     settings::{BingeSettings, MotionPreference},
+    streaming::{StreamingSettings, StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
 use satra_focus::Focus;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -92,6 +93,10 @@ pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
         SettingsTab::LocalLibrary => SettingsPanel::Library,
         SettingsTab::Playback | SettingsTab::Player => SettingsPanel::Player,
         SettingsTab::DownloadsAndOffline => SettingsPanel::Downloads,
+        SettingsTab::OnlineStreaming
+        | SettingsTab::TorrentStreaming
+        | SettingsTab::TorrentClient
+        | SettingsTab::TorrentProvider => SettingsPanel::Streaming,
         SettingsTab::KeyboardShortcuts => SettingsPanel::Shortcuts,
         SettingsTab::ExportAndImport => SettingsPanel::Transfer,
         SettingsTab::About => SettingsPanel::About,
@@ -108,6 +113,7 @@ pub fn tab(panel: SettingsPanel) -> SettingsTab {
         SettingsPanel::Library => SettingsTab::LocalLibrary,
         SettingsPanel::Player => SettingsTab::Player,
         SettingsPanel::Downloads => SettingsTab::DownloadsAndOffline,
+        SettingsPanel::Streaming => SettingsTab::OnlineStreaming,
         SettingsPanel::Shortcuts => SettingsTab::KeyboardShortcuts,
         SettingsPanel::Transfer => SettingsTab::ExportAndImport,
         SettingsPanel::About => SettingsTab::About,
@@ -123,6 +129,7 @@ pub fn parse_tab(text: &str) -> Option<SettingsTab> {
         "library" => SettingsTab::LocalLibrary,
         "player" => SettingsTab::Player,
         "downloads" => SettingsTab::DownloadsAndOffline,
+        "streaming" => SettingsTab::OnlineStreaming,
         "shortcuts" => SettingsTab::KeyboardShortcuts,
         "transfer" => SettingsTab::ExportAndImport,
         "about" => SettingsTab::About,
@@ -142,6 +149,7 @@ struct State {
     palettes: Arc<Vec<InstalledPalette>>,
     roots: Vec<LibraryRoot>,
     panel: Option<SettingsPanel>,
+    streaming_account: Option<DebridProvider>,
     recording: Option<String>,
 }
 
@@ -218,11 +226,20 @@ impl SettingsHub {
         self.state.borrow_mut().panel = Some(panel);
         self.stop_recording(ui);
         data.set_panel(panel);
+        data.set_streaming_login(false);
+        data.set_streaming_api_key("".into());
+        data.set_torrent_client_edit(false);
+        data.set_torrent_client_password("".into());
         data.set_message(SharedString::new());
 
         match panel {
             SettingsPanel::Appearance => self.refresh_palettes(ui),
             SettingsPanel::Library => self.refresh_roots(),
+            SettingsPanel::Streaming => {
+                if let Ok(settings) = self.ctx.app.settings() {
+                    self.state.borrow_mut().settings.streaming = settings.streaming;
+                }
+            }
             _ => {}
         }
 
@@ -361,6 +378,36 @@ impl SettingsHub {
                 hub.action(&ui, &id);
             }
         });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_save_streaming_key(move |key| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                hub.connect_streaming_account(
+                    &ui,
+                    satra_app::SecretValue::new(key.trim().as_bytes().to_vec()),
+                );
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_save_torrent_client(move |url, user, password| {
+            if let Some(hub) = weak.upgrade()
+                && let Some(ui) = hub.ctx.ui.upgrade()
+            {
+                let password = (!password.is_empty())
+                    .then(|| satra_app::SecretValue::new(password.as_bytes().to_vec()));
+                let endpoint = TorrentClientEndpoint {
+                    url: url.trim().to_owned(),
+                    username: user.trim().to_owned(),
+                };
+
+                hub.save_torrent_client(&ui, endpoint, password);
+            }
+        });
     }
 
     fn select_accent(&self, ui: &AppWindow, text: &str) {
@@ -474,6 +521,7 @@ impl SettingsHub {
             SettingsPanel::Player => player_rows(&binge(&state), force_opengl(&state)),
             SettingsPanel::Library => library_rows(&state.roots),
             SettingsPanel::Downloads => download_rows(&self.ctx.app.download_settings()),
+            SettingsPanel::Streaming => streaming_rows(&self.ctx.app, &state.settings.streaming),
             SettingsPanel::Shortcuts => shortcut_rows(&self.bindings, &state.settings),
             SettingsPanel::Transfer => transfer_rows(),
             SettingsPanel::About => about_rows(),
@@ -522,6 +570,64 @@ impl SettingsHub {
 
                 self.update(ui, move |settings| settings.player.binge = Some(next));
             }
+            "streaming.active-debrid" => {
+                if let Some((account, _)) = DEBRID_ACCOUNTS.into_iter().find(|(account, label)| {
+                    *label == value && self.ctx.app.has_debrid_key(*account)
+                }) {
+                    self.update(ui, move |settings| {
+                        settings.streaming.debrid = Some(account)
+                    });
+                }
+            }
+            "streaming.client" => {
+                let client = match value {
+                    "qBittorrent" => TorrentClient::QBittorrent,
+                    "Transmission" => TorrentClient::Transmission,
+                    _ => TorrentClient::BuiltIn,
+                };
+
+                self.update(ui, move |settings| {
+                    settings.streaming.torrent_client = client
+                });
+            }
+            "streaming.dub" => self.update(ui, move |settings| settings.streaming.dub = on),
+            "streaming.auto" => self.update(ui, move |settings| {
+                settings.streaming.manual_torrent_selection = !on
+            }),
+            "streaming.resolution" => {
+                let value = if value == "Any" {
+                    String::new()
+                } else {
+                    value.to_owned()
+                };
+
+                self.update(ui, move |settings| {
+                    settings.streaming.torrent_resolution.clone_from(&value)
+                });
+            }
+            "streaming.online-provider" | "streaming.torrent-provider" => {
+                let source = if id == "streaming.online-provider" {
+                    StreamingSource::Online
+                } else {
+                    StreamingSource::Torrent
+                };
+                let provider = self
+                    .ctx
+                    .app
+                    .streaming_providers(source)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find(|provider| provider_label(&provider.name, &provider.id) == value)
+                    .map(|provider| provider.id)
+                    .unwrap_or_default();
+
+                self.update(ui, move |settings| match source {
+                    StreamingSource::Online => {
+                        settings.streaming.online_provider.clone_from(&provider)
+                    }
+                    _ => settings.streaming.torrent_provider.clone_from(&provider),
+                });
+            }
             "downloads.concurrency" | "downloads.per-server" | "downloads.free" => {
                 self.change_downloads(ui, id, value);
             }
@@ -557,6 +663,115 @@ impl SettingsHub {
         });
     }
 
+    fn edit_torrent_client(&self, ui: &AppWindow) {
+        let data = ui.global::<SettingsData>();
+        let state = self.state.borrow();
+        let settings = &state.settings.streaming;
+        let endpoint = match settings.torrent_client {
+            TorrentClient::QBittorrent => settings.qbittorrent.as_ref(),
+            TorrentClient::Transmission => settings.transmission.as_ref(),
+            TorrentClient::BuiltIn => return,
+        };
+
+        data.set_torrent_client_label(client_label(settings.torrent_client).into());
+        data.set_torrent_client_url(endpoint.map_or("", |endpoint| endpoint.url.as_str()).into());
+        data.set_torrent_client_user(
+            endpoint
+                .map_or("", |endpoint| endpoint.username.as_str())
+                .into(),
+        );
+        data.set_torrent_client_password("".into());
+        data.set_torrent_client_edit(true);
+    }
+
+    fn save_torrent_client(
+        self: &Rc<Self>,
+        ui: &AppWindow,
+        endpoint: TorrentClientEndpoint,
+        password: Option<satra_app::SecretValue>,
+    ) {
+        let client = self.state.borrow().settings.streaming.torrent_client;
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+        let previous = self.write.borrow_mut().take();
+        let data = ui.global::<SettingsData>();
+
+        data.set_torrent_client_edit(false);
+        data.set_torrent_client_password("".into());
+
+        self.ctx.spawn(
+            async move {
+                if let Some(previous) = previous {
+                    let _ = previous.await;
+                }
+
+                app.configure_torrent_client(client, endpoint, password)
+                    .await
+            },
+            move |result| {
+                if let Some(hub) = weak.upgrade() {
+                    hub.streaming_account_result(result, "Torrent client saved.");
+                }
+            },
+        );
+    }
+
+    fn connect_streaming_account(self: &Rc<Self>, ui: &AppWindow, key: satra_app::SecretValue) {
+        let Some(provider) = self.state.borrow_mut().streaming_account.take() else {
+            return;
+        };
+        let data = ui.global::<SettingsData>();
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        data.set_streaming_login(false);
+        self.working(ui, true, "Checking the debrid account…");
+
+        self.ctx.spawn(
+            async move { app.connect_debrid(provider, key).await.map(|_| ()) },
+            move |result| {
+                if let Some(hub) = weak.upgrade() {
+                    hub.streaming_account_result(result, "Account connected.");
+                }
+            },
+        );
+    }
+
+    fn disconnect_streaming_account(self: &Rc<Self>, ui: &AppWindow, provider: DebridProvider) {
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+
+        self.working(ui, true, "Disconnecting the debrid account…");
+        self.ctx.spawn(
+            async move { app.disconnect_debrid(provider).await },
+            move |result| {
+                if let Some(hub) = weak.upgrade() {
+                    hub.streaming_account_result(result, "Account disconnected.");
+                }
+            },
+        );
+    }
+
+    fn streaming_account_result(
+        &self,
+        result: Result<(), satra_app::streaming::StreamingError>,
+        message: &str,
+    ) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let detail = result
+            .err()
+            .map_or_else(|| message.to_owned(), |error| error.to_string());
+
+        if let Ok(settings) = self.ctx.app.settings() {
+            self.state.borrow_mut().settings.streaming = settings.streaming;
+        }
+
+        self.working(&ui, false, &detail);
+        self.render(&ui);
+    }
+
     fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
         let mut settings = self.ctx.app.download_settings();
         let number = value
@@ -588,6 +803,25 @@ impl SettingsHub {
     }
 
     fn action(self: &Rc<Self>, ui: &AppWindow, id: &str) {
+        if let Some(index) = id
+            .strip_prefix("streaming.account:")
+            .and_then(|index| index.parse::<usize>().ok())
+            && let Some((provider, label)) = DEBRID_ACCOUNTS.get(index).copied()
+        {
+            if self.ctx.app.has_debrid_key(provider) {
+                self.disconnect_streaming_account(ui, provider);
+            } else {
+                let data = ui.global::<SettingsData>();
+
+                self.state.borrow_mut().streaming_account = Some(provider);
+                data.set_streaming_api_key("".into());
+                data.set_streaming_account_label(label.into());
+                data.set_streaming_login(true);
+            }
+
+            return;
+        }
+
         if let Some(binding) = id.strip_prefix("shortcut:") {
             let recording = self.state.borrow().recording.as_deref() == Some(binding);
 
@@ -623,6 +857,10 @@ impl SettingsHub {
                 self.stop_recording(ui);
                 self.update(ui, |settings| settings.shortcuts.clear());
             }
+            "streaming.edit-client" => self.edit_torrent_client(ui),
+            "streaming.extensions" => self
+                .ctx
+                .open(Page::Extensions(satra_app::ExtensionsTab::Marketplace)),
             "open.appearance" => self.ctx.open(Page::Settings(SettingsTab::Appearance)),
             "open.inbox" => self.ctx.open(Page::MatchInbox(Default::default())),
             "library.add" => self.add_root(ui),
@@ -878,6 +1116,10 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
         SettingsPanel::Servers => ("Media servers", ""),
         SettingsPanel::Library => ("Library", "Folders Satra scans for your own media."),
         SettingsPanel::Player => ("Player", "Skipping, autoplay and video output."),
+        SettingsPanel::Streaming => (
+            "Streaming",
+            "Choose providers and connect a debrid account for anime streaming.",
+        ),
         SettingsPanel::Downloads => (
             "Downloads",
             "Where downloads are saved and how many run at once. These apply to every profile.",
@@ -943,6 +1185,185 @@ fn button(id: &str, section: &str, label: &str, detail: &str, action: &str) -> S
         kind: BUTTON,
         ..row(id, section, label, detail)
     }
+}
+
+const DEBRID_ACCOUNTS: [(DebridProvider, &str); 4] = [
+    (DebridProvider::TorBox, "TorBox"),
+    (DebridProvider::RealDebrid, "Real-Debrid"),
+    (DebridProvider::AllDebrid, "AllDebrid"),
+    (DebridProvider::Premiumize, "Premiumize"),
+];
+
+fn client_label(client: TorrentClient) -> &'static str {
+    match client {
+        TorrentClient::BuiltIn => "Built-in",
+        TorrentClient::QBittorrent => "qBittorrent",
+        TorrentClient::Transmission => "Transmission",
+    }
+}
+
+fn provider_label(name: &str, id: &str) -> String {
+    format!("{name} · {id}")
+}
+
+pub(crate) fn streaming_rows(
+    app: &satra_app::App,
+    settings: &StreamingSettings,
+) -> Vec<SettingRow> {
+    let provider = |source, selected: &str, id, label, section| {
+        let mut options = vec!["Any provider".to_owned()];
+
+        let mut value = options[0].clone();
+
+        for provider in app.streaming_providers(source).unwrap_or_default() {
+            let option = provider_label(&provider.name, &provider.id);
+
+            if provider.id == selected {
+                value.clone_from(&option);
+            }
+
+            options.push(option);
+        }
+
+        choice(id, section, label, "", value, options)
+    };
+    let mut rows = vec![
+        provider(
+            StreamingSource::Online,
+            &settings.online_provider,
+            "streaming.online-provider",
+            "Preferred online provider",
+            "Online streaming",
+        ),
+        toggle(
+            "streaming.dub",
+            "",
+            "Prefer dubbed episodes",
+            "Choose dubbed streams when starting a title.",
+            settings.dub,
+        ),
+        provider(
+            StreamingSource::Torrent,
+            &settings.torrent_provider,
+            "streaming.torrent-provider",
+            "Preferred torrent provider",
+            "Torrents",
+        ),
+        choice(
+            "streaming.resolution",
+            "",
+            "Preferred resolution",
+            "Give matching releases priority during auto-selection.",
+            if settings.torrent_resolution.is_empty() {
+                "Any".to_owned()
+            } else {
+                settings.torrent_resolution.clone()
+            },
+            ["Any", "720p", "1080p", "2160p"]
+                .map(str::to_owned)
+                .to_vec(),
+        ),
+        toggle(
+            "streaming.auto",
+            "",
+            "Auto-select torrent releases",
+            "Play the highest-ranked release for an episode.",
+            !settings.manual_torrent_selection,
+        ),
+        choice(
+            "streaming.client",
+            "",
+            "Torrent download client",
+            "",
+            client_label(settings.torrent_client).to_owned(),
+            [
+                TorrentClient::BuiltIn,
+                TorrentClient::QBittorrent,
+                TorrentClient::Transmission,
+            ]
+            .map(|client| client_label(client).to_owned())
+            .to_vec(),
+        ),
+        button(
+            "streaming.extensions",
+            "",
+            "Provider extensions",
+            "Install torrent or online streaming providers.",
+            "Open Extensions",
+        ),
+    ];
+
+    if settings.torrent_client != TorrentClient::BuiltIn {
+        let position = rows.len().saturating_sub(1);
+
+        rows.insert(
+            position,
+            button(
+                "streaming.edit-client",
+                "",
+                client_label(settings.torrent_client),
+                "Connection and credentials",
+                "Configure",
+            ),
+        );
+    }
+
+    let accounts = DEBRID_ACCOUNTS
+        .into_iter()
+        .filter(|(account, _)| app.has_debrid_key(*account))
+        .collect::<Vec<_>>();
+    let choose_account = accounts.len() > 1;
+
+    if choose_account {
+        let active = accounts
+            .iter()
+            .find(|(account, _)| settings.debrid == Some(*account))
+            .map_or("", |(_, label)| *label);
+        let options = accounts
+            .into_iter()
+            .map(|(_, label)| label.to_owned())
+            .collect();
+
+        rows.push(choice(
+            "streaming.active-debrid",
+            "Debrid accounts",
+            "Active account",
+            "",
+            active.to_owned(),
+            options,
+        ));
+    }
+
+    rows.extend(
+        DEBRID_ACCOUNTS
+            .into_iter()
+            .enumerate()
+            .map(|(index, (account, label))| {
+                let connected = app.has_debrid_key(account);
+                let section = if index == 0 && !choose_account {
+                    "Debrid accounts"
+                } else {
+                    ""
+                };
+                let detail = if settings.debrid == Some(account) && connected {
+                    "Active account"
+                } else if connected {
+                    "Connected"
+                } else {
+                    ""
+                };
+
+                button(
+                    &format!("streaming.account:{index}"),
+                    section,
+                    label,
+                    detail,
+                    if connected { "Disconnect" } else { "Connect" },
+                )
+            }),
+    );
+
+    rows
 }
 
 pub(crate) fn app_rows(

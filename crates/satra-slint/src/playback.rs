@@ -5,9 +5,14 @@ use std::{
 };
 
 use satra_app::{
-    App, CatalogError, CatalogPlayback, CustomItemId, EpisodeRef, ExtensionId, MediaDuration,
-    PlayLink, PlayLinkError, PlayMethod, PlayOptions, PlayTarget, PlaybackEvent, PlaybackIdentity,
-    PlaybackProgress, PlaybackSession, TitleKey, TitleShaderPreferences, TrackingPlayback,
+    App, CatalogError, CatalogPlayback, CustomItemId, EpisodeCard, EpisodeRef, ExtensionId,
+    MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions, PlayTarget, PlaybackEvent,
+    PlaybackIdentity, PlaybackProgress, PlaybackSession, TitleKey, TitleShaderPreferences,
+    TrackingPlayback,
+    streaming::{
+        PreparedTorrent, ResolvedStream, StreamSelection, StreamingError, StreamingSource,
+        TorrentSession,
+    },
 };
 use satra_player::{
     ExternalSubtitle, MediaSource, PlaybackPhase, PlayerCommand, PlayerSession, PlayerSnapshot,
@@ -40,6 +45,14 @@ pub enum PlayError {
     Catalog(#[from] CatalogError),
     #[error(transparent)]
     Stream(#[from] StreamError),
+    #[error(transparent)]
+    Streaming(Box<StreamingError>),
+}
+
+impl From<StreamingError> for PlayError {
+    fn from(error: StreamingError) -> Self {
+        Self::Streaming(Box::new(error))
+    }
 }
 
 pub struct Prepared {
@@ -51,6 +64,14 @@ pub struct Prepared {
     pub remote: Option<Remote>,
     pub tracking: Option<Arc<TrackingPlayback>>,
     pub shader_preferences: Option<TitleShaderPreferences>,
+    pub streaming: Option<Box<StreamingPlayback>>,
+}
+
+pub struct StreamingPlayback {
+    pub episode: EpisodeCard,
+    pub source: StreamingSource,
+    pub torrent: Option<(Arc<TorrentSession>, PreparedTorrent)>,
+    _relay: Option<StreamRelay>,
 }
 
 pub struct Part {
@@ -106,6 +127,7 @@ pub async fn prepare(
                         remote: None,
                         tracking,
                         shader_preferences,
+                        streaming: None,
                     })
                 }
                 CatalogPlayback::Server(playback) => {
@@ -120,6 +142,11 @@ pub async fn prepare(
                 }
             }
         }
+        PlayRequest::Streaming {
+            episode,
+            series,
+            selection,
+        } => streaming(app, *episode, series, selection.0.as_ref().clone()).await,
         PlayRequest::Local(path) => local(app, path, None, None, None).await,
         PlayRequest::Title {
             key: TitleKey::Server { server, item },
@@ -155,6 +182,92 @@ pub async fn prepare(
             remote(playback, None, None).await
         }
     }
+}
+
+pub async fn streaming(
+    app: &App,
+    episode: EpisodeCard,
+    series: String,
+    selection: StreamSelection,
+) -> Result<Prepared, PlayError> {
+    let anime = app.streaming_episode(&series, &episode)?;
+    let resolved = app.resolve_stream(&anime, selection).await?;
+    let (mut media, source, torrent, relay) = match resolved {
+        ResolvedStream::Online(stream) => {
+            let relay = StreamRelay::public(&stream.url, stream.headers).await?;
+            let uri = if stream.hls {
+                relay.playlist(&stream.url)?
+            } else {
+                relay.resource(stream.url.as_str())?
+            };
+            let mut media = MediaSource::new(uri);
+            let mut subtitles = stream.subtitles;
+
+            subtitles.sort_by_key(|subtitle| !subtitle.preferred);
+
+            for subtitle in subtitles {
+                let uri = relay.resource(subtitle.url.as_str())?;
+                let language = (!subtitle.language.is_empty()).then_some(subtitle.language);
+
+                media.external_subtitles.push(ExternalSubtitle {
+                    uri,
+                    title: None,
+                    language,
+                });
+            }
+
+            (media, StreamingSource::Online, None, Some(relay))
+        }
+        ResolvedStream::Debrid(stream) => {
+            let url = stream.link.url();
+            let relay = StreamRelay::public(url, Vec::new()).await?;
+
+            let media = MediaSource::new(relay.resource(url.as_str())?);
+
+            (media, StreamingSource::Debrid, None, Some(relay))
+        }
+        ResolvedStream::Torrent { session, prepared } => (
+            prepared.media_source(),
+            StreamingSource::Torrent,
+            Some((session, prepared)),
+            None,
+        ),
+    };
+    let identity = PlaybackIdentity::new(episode.title_key.clone(), episode.reference.clone());
+    let tracking = app.track_playback(identity).ok().map(Arc::new);
+    let shader_preferences =
+        app.title_shader_preferences(&episode.title_key, Some(&episode.reference));
+    let resume = tracking
+        .as_ref()
+        .and_then(|tracking| tracking.resume().ok())
+        .and_then(|state| state.resume);
+    let duration = episode.duration.map(Duration::from);
+
+    media = media.with_title(&episode.title);
+    if let Some(resume) = resume {
+        media = media.starting_at(resume.position.into());
+    }
+
+    Ok(Prepared {
+        series,
+        episode: episode.title.clone(),
+        parts: vec![Part {
+            source: media,
+            offset: Duration::ZERO,
+            duration,
+        }],
+        initial_part: 0,
+        local: None,
+        remote: None,
+        tracking,
+        shader_preferences,
+        streaming: Some(Box::new(StreamingPlayback {
+            episode,
+            source,
+            torrent,
+            _relay: relay,
+        })),
+    })
 }
 
 async fn local(
@@ -213,6 +326,7 @@ async fn local(
         remote: None,
         tracking,
         shader_preferences,
+        streaming: None,
     })
 }
 
@@ -327,6 +441,7 @@ pub(crate) async fn remote(
         local: None,
         tracking: playback.tracking().cloned(),
         shader_preferences: None,
+        streaming: None,
         remote: Some(Remote {
             playback,
             _relay: relay,

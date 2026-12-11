@@ -1,3 +1,4 @@
+import { StreamingData, StreamingOptions, StreamingTabs, TorrentSearch } from "streaming.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, TitleHeader } from "data.slint";
@@ -35,6 +36,7 @@ export global TitleMetrics {
 component EpisodeItem inherits Rectangle {
     in property <EpisodeRow> item;
     in property <bool> focused;
+    in property <bool> streaming;
     in property <length> thumbnail-width: 176px;
     in property <length> thumbnail-height: 128px;
     callback play(int);
@@ -182,6 +184,12 @@ component EpisodeItem inherits Rectangle {
 
     touch := TouchArea {
         mouse-cursor: pointer;
+        changed has-hover => {
+            if self.has-hover && root.streaming {
+                StreamingData.hover-episode(root.item.key);
+            }
+        }
+
         clicked => {
             root.play(root.item.key);
         }
@@ -201,7 +209,7 @@ component EpisodeItem inherits Rectangle {
             }
         }
 
-        if root.item.sources.length > 0: IconButton {
+        if root.item.sources.length > 0 || root.streaming: IconButton {
             size: Tokens.button-sm;
             icon: @image-url("assets/icons/ellipsis.svg");
             tip: "Play from…";
@@ -381,6 +389,7 @@ export component TitlePage inherits Rectangle {
     }
 
     changed episode-focus => {
+        StreamingData.focus-episode(self.episode-focus);
         if self.episode-focus >= 0 {
             self.reveal(body.y + grid.y + floor(self.episode-focus / root.columns) * root.episode-pitch, root.episode-pitch);
         }
@@ -607,7 +616,7 @@ export component TitlePage inherits Rectangle {
                 IconButton {
                     icon: @image-url("assets/icons/server.svg");
                     tip: "Play from…";
-                    enabled: root.header.playable;
+                    enabled: root.header.playable || StreamingData.available;
                     intent: ButtonIntent.gray-subtle;
                     clicked => {
                         root.play-from(-1);
@@ -709,6 +718,7 @@ export component TitlePage inherits Rectangle {
                     thumbnail-width: TitleMetrics.thumbnail-width(root.width);
                     thumbnail-height: TitleMetrics.thumbnail-height(root.width);
                     focused: index == root.episode-focus;
+                    streaming: StreamingData.available;
                     play(key) => {
                         root.play-episode(key);
                     }
@@ -738,7 +748,11 @@ export component TitlePage inherits Rectangle {
             wrap: word-wrap;
         }
 
-        for source[index] in root.source-rows: SourceRow {
+        if StreamingData.available: StreamingTabs { }
+
+        if StreamingData.available && StreamingData.tab > 0: StreamingOptions { drawer-height: root.height; }
+
+        for source[index] in (StreamingData.tab == 0 ? root.source-rows : []): SourceRow {
             copy: source;
             selected: index == root.source-index;
             play => {
@@ -749,10 +763,15 @@ export component TitlePage inherits Rectangle {
             }
         }
 
-        if root.source-rows.length == 0: Text {
-            text: "Looking for copies…";
+        if StreamingData.tab == 0 && root.source-rows.length == 0: Text {
+            text: "No library or server copies are available.";
             color: Theme.muted;
             font-size: Tokens.text-sm;
         }
+    }
+
+    if root.source-drawer && StreamingData.search-open: TorrentSearch {
+        width: root.width;
+        height: root.height;
     }
 }

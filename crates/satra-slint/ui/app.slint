@@ -39,6 +39,10 @@ export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, Dow
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Frost, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, Theme, TitleData, TitleHeader, Tip, Toast, VideoData, VideoMenuKind }
 
+import { StreamRow, StreamingData } from "streaming.slint";
+
+export { StreamRow, StreamingData }
+
 export component AppWindow inherits Window {
     out property <[NavItem]> rail-top: [
         { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },

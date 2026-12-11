@@ -15,7 +15,7 @@ export global ShellLayout {
     out property <length> bottom: self.edge == NavigationEdge.bottom ? self.bar-height : 0px;
 }
 
-export enum SettingsPanel { app, appearance, accounts, servers, library, player, downloads, shortcuts, transfer, about }
+export enum SettingsPanel { app, appearance, accounts, servers, library, player, downloads, shortcuts, transfer, about, streaming }
 
 export struct AppearancePreview {
     background: color,
@@ -96,4 +96,14 @@ export global SettingsData {
     callback select-background(string);
     callback change(string, string);
     callback action(string);
+    in-out property <bool> streaming-login;
+    in-out property <string> streaming-api-key;
+    in-out property <string> streaming-account-label;
+    callback save-streaming-key(string);
+    in-out property <bool> torrent-client-edit;
+    in-out property <string> torrent-client-label;
+    in-out property <string> torrent-client-url;
+    in-out property <string> torrent-client-user;
+    in-out property <string> torrent-client-password;
+    callback save-torrent-client(string, string, string);
 }

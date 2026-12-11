@@ -1,13 +1,24 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use satra_app::{
     Availability, EpisodeCard, LibraryId, LibraryTab, MatchInboxTab, MusicKind, PlayLink, Route,
-    ServerId, SettingsTab, TitleKey, TitleTab,
+    ServerId, SettingsTab, TitleKey, TitleTab, streaming::StreamSelection,
 };
 
 use crate::PageKind;
 
 pub const SYNTHETIC_SERVER: &str = "synthetic";
+
+#[derive(Clone, Debug)]
+pub struct StreamingPlay(pub Arc<StreamSelection>);
+
+impl PartialEq for StreamingPlay {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for StreamingPlay {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlayRequest {
@@ -23,6 +34,11 @@ pub enum PlayRequest {
         episode: Option<String>,
     },
     Link(PlayLink),
+    Streaming {
+        episode: Box<EpisodeCard>,
+        series: String,
+        selection: StreamingPlay,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

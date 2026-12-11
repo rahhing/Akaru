@@ -454,15 +454,16 @@ shares a prefix; they land in review, not in a wrong match.
 
 ### 2.6.1 Source resolution
 
-`satra-stream` gathers `PlaybackCandidate`s for an episode from every source in parallel, each
-with a quality profile (resolution, codec, HDR, audio channels, subtitle and audio languages,
-release group), a cost (expected startup time, bandwidth, privacy exposure) and a reliability
-score. A per-profile policy picks the default (for example local, then server direct play, then
-cached debrid, then torrent, then online). Hardware decode capabilities from the player feed the
-policy, so HEVC or AV1 is preferred only where it decodes in hardware.
+The streaming facade lives in `satra-app::streaming`. It accepts an AniList title and episode,
+with the catalogue's aliases, release year, external IDs and episode numbering when available.
+Online and torrent searches fan out across enabled providers of the matching extension kind.
+Local and server copies remain the default when present. A title can remember a specific
+streaming source. For titles without library copies, automatic playback tries cached debrid,
+a seeded torrent, then an online stream. Disabling torrent auto-selection leaves release
+selection to the viewer.
 
-Resolution starts when focus settles on a card or when an episode reaches 80 %, so Play is
-usually instant.
+After 160 ms of episode focus, the title warms that episode's provider results. The player
+prepares the next episode at 80% using the current source and the regular binge countdown.
 
 ### 2.6.2 Torrent streaming
 
@@ -497,49 +498,47 @@ usually instant.
   software context and the test checks exact seek positions and bytes read through the
   callback.
 
+- The torrent search sheet filters results by provider, episode or whole title, resolution,
+  release group and batch. Auto-selection ranks seeded releases first, then applies preferred
+  provider and resolution, exact episode matches, release quality and seeder count. The file
+  picker handles batches whose file cannot be determined from the episode number.
+- Built-in downloads run as torrent jobs in Downloads and move the verified file into the
+  configured download library. Paused jobs keep staged pieces for resume. The torrent magnet
+  lives in the secret store. qBittorrent and Transmission use their configured RPC endpoints
+  and manage transfers in the selected client.
+
 ### 2.6.3 Debrid
 
-One `DebridProvider` trait with TorBox, Real-Debrid, AllDebrid and Premiumize: authenticate, add
-magnet, instant availability (where the provider supports it), poll until ready with backoff,
-stream URL, download URL, delete. API keys live in `SecretStore`. Stream URLs go straight to mpv.
-Debrid downloads to disk reuse the download engine and carry library hints.
+TorBox, Real-Debrid, AllDebrid and Premiumize accounts are connected in Streaming settings.
+API keys live in `SecretStore`. TorBox and Premiumize expose cache checks for automatic
+playback. Real-Debrid and AllDebrid accept manually selected releases and prepare them as
+transfers. The file selector uses the episode number in batch filenames and skips samples.
+The resulting direct link is served to mpv through the loopback relay. Debrid download jobs
+store the provider, transfer and file IDs and obtain a fresh link when they run or retry.
 
-As built (`crates/satra-debrid`): `connect(kind, client, secrets, secret_id)` returns a
-`Box<dyn DebridProvider>` with `account_status`, `check_cache`, `add` (magnet or .torrent file,
-`AddMode::CachedOnly` or `AllowUncached`), `poll`, `select_files`, `file_link` and `delete`.
-`wait_for_torrent` polls with exponential backoff from one to ten seconds, honours `Retry-After`
-on rate limits and outages, and stops at a timeout. Every provider sends its key as a bearer
-header except TorBox's link request, whose API only accepts a `token` query parameter; the
-logging layer's redaction ([part 1](1-architecture-and-ffi.md)) strips it like every other
-`*token` parameter. A per-provider limiter follows each provider's published request
-windows and defers after a rate-limit response. Provider error codes map to typed variants
-(authentication, permission, quota, not cached, unsupported file, not found, duplicate, rate
-limit, outage). `EpisodeFileSelector` picks the episode file from a multi-file torrent with
-`satra-parse`, skipping samples and non-video files; the `FileSelector` trait lets the library
-matcher replace it. Loopback tests replay each provider's documented responses, including
-polling transitions, cache misses, rejected keys, quota, rate limits with `Retry-After` and
-outages. Not yet built: the resolver that chooses between debrid, torrent and online sources
-(`satra-stream`), and wiring into `satra-app`.
+`satra-debrid` implements `DebridProvider` with `account_status`, `check_cache`, `add`,
+`poll`, `select_files`, `file_link` and `delete`. Polling backs off from one to ten seconds
+and honours `Retry-After`. The app uses the provider's cache-only mode wherever available and
+passes catalogue title and episode references to Downloads.
 
 ### 2.6.4 Online streaming
 
-Online providers are extensions ([part 3](3-extensions-and-marketplace.md)). The flow follows
-Seanime: a saved mapping or a search by romaji then English title with best-match selection,
-episode list, then servers and sources. Source lists are cached for 15 minutes, episode lists for
-24 hours, and mappings can be corrected by the user.
-
-A native player removes most of Seanime's proxy. Seanime rewrites HLS playlists through a local
-proxy because a browser cannot set `Referer` or custom headers. mpv can: headers, referrer and
-user agent are passed as per-file options, and FFmpeg's HLS demuxer reuses them for playlists,
-segments and keys. A loopback HLS rewrite proxy remains only as a fallback for sources needing
-different headers per URI or playlist repair. Subtitles from providers are added as external
-tracks with the same headers.
+An enabled online-streaming extension supplies the series match, episodes and server sources.
+The resolver searches the title's romaji and English names and then its aliases, preferring
+an exact normalized match for the requested sub or dub. The drawer remembers provider,
+server, quality and language for the title. A provider and language can also have a saved
+series ID and episode offset. Episode lists stay in memory for 24 hours and stream locations
+for 15 minutes. A provider update or settings change invalidates its cached results.
 
 ### 2.6.5 Loopback gateway
 
-`satra-stream` also runs an optional loopback HTTP server (bound to `127.0.0.1`, random port,
-capability tokens in the path, correct `Content-Type` from container sniffing rather than Seanime's
-fixed `video/mp4`) for external players and casting. Satra Link uses QUIC streams instead (2.10).
+The desktop playback relay binds to loopback on a random port and exposes media through
+unguessable paths. It fetches provider and debrid media on the public network, preserves
+upstream range and content-type headers, and rewrites HLS playlists, segments and key URLs.
+Provider headers are attached by the relay. Cross-origin requests carry the referrer and
+origin when provided, with the remaining provider headers scoped to the original origin.
+External subtitles use the same relay. Signed URLs stay out of player paths. External player
+sharing and casting are outside the desktop playback relay's scope.
 
 ## 2.7 Auto-downloader
 

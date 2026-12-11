@@ -1339,35 +1339,22 @@ Each row carries its source badges.
 - A short biography.
 - A poster grid of their titles, those in the user's libraries first.
 
-**As built.** Episode rows display source badges and quality from the matched copies.
-Play from opens a drawer for the selected episode, initially listing each source with its
-location and quality. Available server versions replace their source's initial row as version
-details load. Selecting a copy plays it once. Always use saves that source as the profile's
-preference for the title.
+**Play from.** AniList titles include Library, Online, Torrent and Debrid in the episode drawer.
+Library lists local and server copies and loads alternate server versions. Online lists the
+servers and qualities for the selected provider and language. The title remembers the last
+online choice. `Always use` makes the chosen source the title default. A provider and language
+can have a custom series ID and episode offset. Torrent and Debrid offer automatic selection
+when available and open Torrent search for manual selection. An empty provider list links
+to Extensions, and an unconfigured Debrid tab links to Streaming settings.
 
 ### 6.6.5 Torrent search
 
-A bottom sheet in gray-950 at 90 %: 90 % of the window's height, or 80 % from 1024 px
-(`app/(main)/entry/_containers/torrent-search/`).
-
-**Controls**
-- Provider.
-- Smart search: episode, batches, resolution, best releases, title refinement.
-- Search across providers.
-- Filters and sort toggles.
-- Typing is debounced 500 ms.
-
-**Result cards**
-- The release group's box, with a resolution badge.
-- "Episode N" or "Batch".
-- The torrent's name.
-- "Highest quality", for the best releases.
-- Seeders, with a battery icon in indigo, green, orange or red.
-- Size, date and provider.
-- Language and codec badges.
-
-**Confirming.** A floating white "Download (N)" or "Stream" pill with the halo glow opens the
-destination sheet.
+Torrent search opens as a bottom sheet from the Torrent or Debrid tab. Search can target a title
+or episode across all enabled torrent providers or a selected provider. Release group, resolution
+and episode or batch filters apply to the results. Typing is debounced by 500 ms. Rows show the
+release, provider, batch or episode, size, date, seeders and quality when supplied. Viewers can
+play a release, pick a file from a batch, send the torrent to their download client or download
+it through debrid.
 
 ### 6.6.6 Schedule
 
@@ -1548,16 +1535,21 @@ watcher updates refresh the page.
 
 ### 6.6.13 Torrents, debrid and auto-downloader
 
-These pages are as in Seanime:
+Streaming settings holds the preferred streaming and torrent extensions, preferred resolution,
+sub or dub, torrent auto-selection, torrent download client and connected debrid accounts.
+Built-in torrent and debrid jobs appear in Downloads. External torrent clients display the
+transfers they own.
+
+The transfer status and auto-downloader designs follow Seanime:
 
 | Page | Anatomy | Refresh in Seanime |
 |---|---|---|
 | Torrent list | rows tinted by state, 4 px progress bars | every 1.5 s |
 | Built-in client | a 192 px filter column, a toolbar, and a wide table with an inspector | — |
 | Debrid | the same rows | every 30 s, or 5 s while active |
-| Auto Downloader | <ul><li>Tabs: Rules, Profiles, Queue, Settings.</li><li>Rule rows on gray-900, with a 40 px round cover and an RSS icon that is green when the rule is on.</li><li>An 896 px rule editor in fieldsets.</li><li>"Run simulation".</li></ul> | — |
+| Auto Downloader | Tabs for Rules, Profiles, Queue and Settings. Rule rows carry a round cover and an RSS status icon. The rule editor uses fieldsets and includes Run simulation. | — |
 
-Where the client supports it, Satra replaces the periodic refresh with events from the core.
+Where the client supports it, Satra replaces periodic refresh with events from the core.
 
 ### 6.6.14 Extensions and plugins
 
@@ -1988,8 +1980,9 @@ else is Seanime's.
   ([part 1, section 1.10](1-architecture-and-ffi.md#110-performance-budgets)). Warming fetches only
   what the store lacks, under Seanime's budget, to respect AniList's rate limit.
 
-**Instant play** (a separate rule): 160 ms of hover or focus on a playable card pre-resolves its
-default source ([6.9](#69-satras-own-concepts-inside-the-seanime-frame)).
+**Instant play.** Holding focus on an anime episode for 160 ms warms provider results for its
+default streaming source. When playback reaches 80%, the player prepares the next episode for
+the binge countdown.
 
 **Images**
 1. A gradient placeholder.

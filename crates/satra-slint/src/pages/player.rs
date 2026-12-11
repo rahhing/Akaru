@@ -10,7 +10,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use satra_app::{BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, automatic_skip};
+use satra_app::{
+    BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, automatic_skip,
+    streaming::{StreamSelection, TorrentSession},
+};
 use satra_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
 use satra_player::{
     ContentKey, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
@@ -74,6 +77,8 @@ pub enum PlayerSetupError {
     Player(#[from] PlayerError),
     #[error("the video presenter could not attach")]
     Presenter(#[from] DesktopPresenterError),
+    #[error("the torrent protocol could not be registered")]
+    TorrentProtocol(#[source] satra_app::streaming::TorrentError),
 }
 
 pub struct PlayerHost {
@@ -84,6 +89,7 @@ pub struct PlayerHost {
     current: Rc<RefCell<Weak<PlayerController>>>,
     report: RefCell<Report>,
     seeks: Arc<AtomicU8>,
+    torrent: OnceCell<Arc<TorrentSession>>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -142,7 +148,20 @@ impl PlayerHost {
             current: Rc::new(RefCell::new(Weak::new())),
             report: RefCell::new(Report::default()),
             seeks,
+            torrent: OnceCell::new(),
         }))
+    }
+
+    fn register_torrent(&self, torrent: &Arc<TorrentSession>) -> Result<(), PlayerSetupError> {
+        if self.torrent.get().is_none() {
+            torrent
+                .register_protocol(&self.session)
+                .map_err(PlayerSetupError::TorrentProtocol)?;
+
+            let _ = self.torrent.set(torrent.clone());
+        }
+
+        Ok(())
     }
 
     fn attach(self: &Rc<Self>, ui: &AppWindow, preference: PresenterPreference) {
@@ -500,7 +519,7 @@ pub struct PlayerController {
 #[derive(Default)]
 struct Binge {
     countdown: BingeCountdown,
-    ready: Option<(ResolvedNext, Prepared)>,
+    ready: Option<(Option<ResolvedNext>, Prepared)>,
     task: Option<tokio::task::AbortHandle>,
     queried: bool,
     play_when_ready: bool,
@@ -621,6 +640,21 @@ impl PlayerController {
                 )
             }
         };
+
+        if let Some((torrent, _)) = playback
+            .streaming
+            .as_ref()
+            .and_then(|streaming| streaming.torrent.as_ref())
+        {
+            if let Some(host) = &host {
+                host.register_torrent(torrent)?;
+            } else {
+                torrent
+                    .register_protocol(&session)
+                    .map_err(PlayerSetupError::TorrentProtocol)?;
+            }
+        }
+
         let timeline = reporting.then(|| Timeline::new(ctx, &playback)).flatten();
         let part = playback.initial_part;
         let series = playback.series.as_str().into();
@@ -679,7 +713,11 @@ impl PlayerController {
         data.set_diagnostics("".into());
         data.set_up_next("".into());
         data.set_countdown(0);
-        data.set_can_advance(controller.playback.borrow().remote.is_some());
+
+        let prepared = controller.playback.borrow();
+
+        data.set_can_advance(prepared.remote.is_some() || prepared.streaming.is_some());
+        drop(prepared);
         controller.sync_preferences(&data);
         data.set_toast(SharedString::new());
         data.set_progress(0.0);
@@ -863,10 +901,15 @@ impl PlayerController {
             .as_ref()
             .map(|remote| remote.session().clone());
         let series = playback.series.clone();
+        let streaming = playback
+            .streaming
+            .as_ref()
+            .map(|streaming| (streaming.episode.clone(), streaming.source));
 
         drop(playback);
 
-        if session.is_none() && (!manual || !self.ctx.app.has_queued_items()) {
+        if session.is_none() && streaming.is_none() && (!manual || !self.ctx.app.has_queued_items())
+        {
             return;
         }
 
@@ -886,6 +929,38 @@ impl PlayerController {
                 let Some(app) = app.upgrade() else {
                     return Ok(None);
                 };
+
+                if let Some((episode, source)) = streaming
+                    && let satra_app::EpisodeRef::Main { number } = episode.reference
+                {
+                    let Some(number) = number.checked_add(1) else {
+                        return Ok(None);
+                    };
+                    let title = app.catalog_title(episode.title_key).await?;
+
+                    let next = title
+                        .title
+                        .episodes
+                        .snapshot()
+                        .iter()
+                        .find(|episode| episode.reference == satra_app::EpisodeRef::Main { number })
+                        .cloned();
+
+                    if let Some(next) = next {
+                        let prepared = playback::streaming(
+                            &app,
+                            next,
+                            series,
+                            StreamSelection::Automatic(source),
+                        )
+                        .await?;
+
+                        return Ok(Some((None, prepared)));
+                    }
+
+                    return Ok(None);
+                }
+
                 let next = match &session {
                     Some(session) => app.resolve_up_next(session).await,
                     None => app.resolve_queued_next().await,
@@ -901,7 +976,7 @@ impl PlayerController {
                     .then_some(series);
                 let prepared = playback::remote(next.playback.clone(), series, None).await?;
 
-                Ok::<_, playback::PlayError>(Some((next, prepared)))
+                Ok::<_, playback::PlayError>(Some((Some(next), prepared)))
             },
             move |result| {
                 let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) else {
@@ -938,15 +1013,17 @@ impl PlayerController {
             return;
         };
 
-        match self.ctx.app.claim_up_next(&next) {
-            Ok(true) => {}
-            Ok(false) => {
-                self.resolve_next(true);
-                return;
-            }
-            Err(error) => {
-                self.ctx.toast(&error.to_string());
-                return;
+        if let Some(next) = next {
+            match self.ctx.app.claim_up_next(&next) {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.resolve_next(true);
+                    return;
+                }
+                Err(error) => {
+                    self.ctx.toast(&error.to_string());
+                    return;
+                }
             }
         }
 
@@ -957,6 +1034,17 @@ impl PlayerController {
     }
 
     fn replace_playback(&self, prepared: Prepared) {
+        if let Some((torrent, _)) = prepared
+            .streaming
+            .as_ref()
+            .and_then(|streaming| streaming.torrent.as_ref())
+            && let Some(host) = &self.host
+            && let Err(error) = host.register_torrent(torrent)
+        {
+            self.ctx.toast(&error.to_string());
+            return;
+        }
+
         if let Some(timeline) = self.timeline.borrow_mut().as_mut() {
             timeline.finish(false);
         }
@@ -969,6 +1057,7 @@ impl PlayerController {
 
             data.set_series_title(prepared.series.as_str().into());
             data.set_episode_title(prepared.episode.as_str().into());
+            data.set_can_advance(prepared.remote.is_some() || prepared.streaming.is_some());
             data.set_skip_label("".into());
             data.set_up_next("".into());
             data.set_countdown(0);
@@ -1008,9 +1097,11 @@ impl PlayerController {
 
     fn update_binge(&self, snapshot: &PlayerSnapshot) {
         let playback = self.playback.borrow();
-        let Some(remote) = &playback.remote else {
+
+        if playback.remote.is_none() && playback.streaming.is_none() {
             return;
-        };
+        }
+
         let part = &playback.parts[self.part.get()];
 
         if snapshot.path.as_deref() != Some(&part.source.uri)
@@ -1019,10 +1110,11 @@ impl PlayerController {
             return;
         }
 
-        let session = remote.session();
+        let session = playback.remote.as_ref().map(Remote::session);
         let duration = session
-            .duration()
+            .and_then(|session| session.duration())
             .map(Duration::from)
+            .or(part.duration)
             .or_else(|| {
                 (playback.parts.len() == 1)
                     .then_some(snapshot.duration)
@@ -1038,9 +1130,8 @@ impl PlayerController {
             part.offset.saturating_add(snapshot.position)
         };
         let credits = session
-            .source
-            .cues
-            .iter()
+            .into_iter()
+            .flat_map(|session| &session.source.cues)
             .filter(|cue| cue.kind == "credits")
             .map(|cue| Duration::from(cue.start))
             .find(|start| BingeCountdown::prefetch_at(*start, duration));
@@ -1056,8 +1147,11 @@ impl PlayerController {
         let mut action = NextAction::Hidden;
         let mut title = String::new();
 
-        if let Some((next, _)) = &binge.ready {
-            title.clone_from(&next.item.title);
+        if let Some((next, prepared)) = &binge.ready {
+            title.clone_from(
+                next.as_ref()
+                    .map_or(&prepared.episode, |next| &next.item.title),
+            );
             action = binge.countdown.update(
                 Instant::now(),
                 position,

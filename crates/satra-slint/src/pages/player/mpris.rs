@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use satra_app::{ImageFit, ImageSize, QueueItem, TitleKey};
+use satra_app::{EpisodeRef, ImageFit, ImageSize, QueueItem, TitleKey, streaming::StreamSelection};
 use satra_player::{PlaybackPhase, PlayerCommand, PlayerSnapshot, SeekMode, SeekTarget};
 use slint::{
     ComponentHandle,
@@ -12,7 +12,7 @@ use zbus::OwnedObjectPath;
 use super::labels::{audio, track_labels};
 use crate::{
     mpris::{Command, Metadata, Properties, Service, Status, micros},
-    navigation::PlayRequest,
+    navigation::{PlayRequest, StreamingPlay},
     pages::player::{PlayerController, Prepared, Remote, playback},
 };
 
@@ -289,6 +289,24 @@ impl PlayerController {
         playback: &Prepared,
         id: &OwnedObjectPath,
     ) {
+        if let Some(stream) = &playback.streaming
+            && let EpisodeRef::Main { number } = stream.episode.reference
+            && let Some(number) = number.checked_add(1)
+        {
+            playing.has_next_episode =
+                self.ctx
+                    .app
+                    .title(&stream.episode.title_key)
+                    .is_some_and(|view| {
+                        view.episodes
+                            .snapshot()
+                            .iter()
+                            .any(|episode| episode.reference == EpisodeRef::Main { number })
+                    });
+
+            return;
+        }
+
         let Some(remote) = &playback.remote else {
             return;
         };
@@ -524,6 +542,14 @@ fn previous_request(playback: &Prepared) -> Option<PlayRequest> {
             key: remote.key().clone(),
             series: Some(playback.series.clone()),
             episode: (!playback.episode.is_empty()).then(|| playback.episode.clone()),
+        });
+    }
+
+    if let Some(streaming) = &playback.streaming {
+        return Some(PlayRequest::Streaming {
+            episode: Box::new(streaming.episode.clone()),
+            series: playback.series.clone(),
+            selection: StreamingPlay(Arc::new(StreamSelection::Automatic(streaming.source))),
         });
     }
 

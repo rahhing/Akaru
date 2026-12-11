@@ -14,9 +14,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
+use futures_util::StreamExt;
 use parking_lot::Mutex;
 use reqwest::{Client, Url, redirect::Policy};
-use satra_app::{MediaError, PlaybackSession};
+use satra_app::{MediaError, PlaybackSession, RequestHeader};
+use satra_net::{FetchError, public_media_client, satra_user_agent, validate_public_url};
 use tokio::{net::TcpListener, sync::oneshot};
 use uuid::Uuid;
 
@@ -32,9 +34,17 @@ pub struct StreamRelay {
 
 struct Relay {
     origin: SocketAddr,
-    playback: Arc<PlaybackSession>,
+    source: RelaySource,
     client: Client,
     resources: Mutex<Resources>,
+}
+
+enum RelaySource {
+    Server(Arc<PlaybackSession>),
+    Public {
+        origin: url::Origin,
+        headers: Vec<(String, String)>,
+    },
 }
 
 #[derive(Default)]
@@ -49,6 +59,10 @@ pub enum StreamError {
     Listen(#[source] std::io::Error),
     #[error("the streaming client could not start")]
     Client(#[source] reqwest::Error),
+    #[error("the public streaming connection is unavailable")]
+    Public(#[source] FetchError),
+    #[error("the media request contains embedded credentials")]
+    Credentials,
     #[error("the server returned an invalid media URL")]
     Url(#[source] url::ParseError),
     #[error("the media request is outside the verified server")]
@@ -77,7 +91,7 @@ impl IntoResponse for StreamError {
     fn into_response(self) -> Response {
         let status = match self {
             Self::Missing => StatusCode::NOT_FOUND,
-            Self::Scope(_) => StatusCode::FORBIDDEN,
+            Self::Scope(_) | Self::Public(_) | Self::Credentials => StatusCode::FORBIDDEN,
             _ => StatusCode::BAD_GATEWAY,
         };
 
@@ -87,10 +101,6 @@ impl IntoResponse for StreamError {
 
 impl StreamRelay {
     pub async fn start(playback: Arc<PlaybackSession>) -> Result<Self, StreamError> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-            .await
-            .map_err(StreamError::Listen)?;
-        let origin = listener.local_addr().map_err(StreamError::Listen)?;
         let client = Client::builder()
             .redirect(Policy::none())
             .no_proxy()
@@ -99,9 +109,27 @@ impl StreamRelay {
             .build()
             .map_err(StreamError::Client)?;
 
+        Self::listen(RelaySource::Server(playback), client).await
+    }
+
+    pub async fn public(url: &Url, headers: Vec<(String, String)>) -> Result<Self, StreamError> {
+        let client = public_media_client(MEDIA_TIMEOUT).map_err(StreamError::Public)?;
+        let source = RelaySource::Public {
+            origin: url.origin(),
+            headers,
+        };
+
+        Self::listen(source, client).await
+    }
+
+    async fn listen(source: RelaySource, client: Client) -> Result<Self, StreamError> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .await
+            .map_err(StreamError::Listen)?;
+        let origin = listener.local_addr().map_err(StreamError::Listen)?;
         let relay = Arc::new(Relay {
             origin,
-            playback,
+            source,
             client,
             resources: Mutex::default(),
         });
@@ -126,16 +154,18 @@ impl StreamRelay {
 
     pub fn resource(&self, url: &str) -> Result<String, StreamError> {
         self.relay
-            .resource(Url::parse(url).map_err(StreamError::Url)?)
+            .resource(Url::parse(url).map_err(StreamError::Url)?, false)
+    }
+
+    pub fn playlist(&self, url: &Url) -> Result<String, StreamError> {
+        self.relay.resource(url.clone(), true)
     }
 }
 
 impl Relay {
-    fn resource(&self, mut target: Url) -> Result<String, StreamError> {
-        self.playback
-            .stream_headers(&target)
-            .map_err(StreamError::Scope)?;
-        strip_credentials(&mut target);
+    fn resource(&self, mut target: Url, playlist: bool) -> Result<String, StreamError> {
+        self.headers_for(&target)?;
+        self.clean_url(&mut target);
 
         let mut resources = self.resources.lock();
 
@@ -148,7 +178,9 @@ impl Relay {
 
         let mut path = Uuid::new_v4().simple().to_string();
 
-        if let Some(extension) = Path::new(target.path())
+        if playlist {
+            path.push_str(".m3u8");
+        } else if let Some(extension) = Path::new(target.path())
             .extension()
             .and_then(|ext| ext.to_str())
             && extension.len() <= 8
@@ -166,6 +198,50 @@ impl Relay {
         Ok(url)
     }
 
+    fn headers_for(&self, url: &Url) -> Result<Vec<RequestHeader>, StreamError> {
+        match &self.source {
+            RelaySource::Server(playback) => {
+                playback.stream_headers(url).map_err(StreamError::Scope)
+            }
+            RelaySource::Public { origin, headers } => {
+                if !url.username().is_empty() || url.password().is_some() {
+                    return Err(StreamError::Credentials);
+                }
+
+                validate_public_url(url).map_err(StreamError::Public)?;
+
+                let same_origin = *origin == url.origin();
+                let fields = headers
+                    .iter()
+                    .filter(|(name, _)| {
+                        !name.eq_ignore_ascii_case("user-agent")
+                            && (same_origin
+                                || name.eq_ignore_ascii_case("referer")
+                                || name.eq_ignore_ascii_case("origin"))
+                    })
+                    .map(|(name, value)| RequestHeader {
+                        name: name.clone(),
+                        value: value.clone(),
+                    })
+                    .chain(std::iter::once(RequestHeader {
+                        name: "User-Agent".to_owned(),
+                        value: satra_user_agent(),
+                    }))
+                    .collect();
+
+                Ok(fields)
+            }
+        }
+    }
+
+    fn clean_url(&self, url: &mut Url) {
+        if matches!(self.source, RelaySource::Server(_)) {
+            strip_credentials(url);
+        } else {
+            url.set_fragment(None);
+        }
+    }
+
     async fn fetch(
         &self,
         mut url: Url,
@@ -173,12 +249,9 @@ impl Relay {
         headers: &HeaderMap,
     ) -> Result<reqwest::Response, StreamError> {
         for _ in 0..=REDIRECTS {
-            let authorized = self
-                .playback
-                .stream_headers(&url)
-                .map_err(StreamError::Scope)?;
+            let authorized = self.headers_for(&url)?;
 
-            strip_credentials(&mut url);
+            self.clean_url(&mut url);
 
             let mut request = self
                 .client
@@ -201,7 +274,10 @@ impl Relay {
                 request = request.header(name, value);
             }
 
-            let response = request.send().await.map_err(StreamError::Fetch)?;
+            let response = request
+                .send()
+                .await
+                .map_err(|error| StreamError::Fetch(error.without_url()))?;
 
             if !response.status().is_redirection() {
                 return Ok(response);
@@ -257,7 +333,7 @@ impl Relay {
     }
 
     fn manifest_uri(&self, base: &Url, uri: &str) -> Result<String, StreamError> {
-        self.resource(base.join(uri).map_err(StreamError::Url)?)
+        self.resource(base.join(uri).map_err(StreamError::Url)?, false)
     }
 }
 
@@ -301,6 +377,9 @@ async fn stream(
         .get(&resource)
         .cloned()
         .ok_or(StreamError::Missing)?;
+    let playlist = resource.ends_with(".m3u8");
+    let headers = if playlist { HeaderMap::new() } else { headers };
+
     let mut upstream = relay.fetch(target, method.clone(), &headers).await?;
 
     let status = upstream.status();
@@ -309,7 +388,8 @@ async fn stream(
         return Ok(status.into_response());
     }
 
-    let is_manifest = upstream.url().path().ends_with(".m3u8")
+    let is_manifest = playlist
+        || upstream.url().path().ends_with(".m3u8")
         || upstream
             .headers()
             .get(header::CONTENT_TYPE)
@@ -360,12 +440,20 @@ async fn stream(
 
         Body::empty()
     } else {
-        Body::from_stream(upstream.bytes_stream())
+        Body::from_stream(
+            upstream
+                .bytes_stream()
+                .map(|chunk| chunk.map_err(|error| error.without_url())),
+        )
     };
 
     let mut response = Response::new(body);
 
-    *response.status_mut() = status;
+    *response.status_mut() = if is_manifest && method != Method::HEAD && status.is_success() {
+        StatusCode::OK
+    } else {
+        status
+    };
     *response.headers_mut() = forwarded;
 
     Ok(response)

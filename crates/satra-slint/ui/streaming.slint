@@ -1,0 +1,402 @@
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { TextField } from "components/field.slint";
+
+export struct StreamRow {
+    title: string,
+    detail: string,
+    action: string,
+    secondary: string,
+    download: string,
+}
+
+export global StreamingData {
+    in-out property <bool> available;
+    in-out property <int> tab;
+    in-out property <bool> search-open;
+    in-out property <bool> file-picker;
+    in-out property <bool> mapping-open;
+    in-out property <bool> busy;
+    in-out property <int> focused-result: -1;
+    in-out property <bool> needs-provider;
+    in-out property <bool> needs-account;
+    in-out property <bool> cached-debrid;
+    in-out property <bool> dub;
+    in-out property <bool> title-wide;
+    in-out property <bool> auto-select;
+    in-out property <int> batch-filter;
+    in-out property <int> provider-index;
+    in-out property <[string]> providers;
+    in-out property <[StreamRow]> rows;
+    in-out property <string> message;
+    in-out property <string> query;
+    in-out property <string> resolution;
+    in-out property <string> release-group;
+    in-out property <string> mapped-series;
+    in-out property <string> episode-offset;
+    callback select(int);
+    callback provider(int);
+    callback language(bool);
+    callback auto-select-play();
+    callback search();
+    callback choose(int, bool);
+    callback download(int);
+    callback prefer-source();
+    callback extensions();
+    callback settings();
+    callback save-mapping();
+    callback focus-episode(int);
+    callback hover-episode(int);
+}
+
+export component StreamingTabs inherits HorizontalLayout {
+    spacing: 6px;
+    alignment: start;
+
+    for label[index] in ["Library", "Online", "Torrent", "Debrid"]: Button {
+        text: label;
+        size: Tokens.button-sm;
+        intent: index == StreamingData.tab ? ButtonIntent.white : ButtonIntent.gray-subtle;
+        clicked => {
+            StreamingData.select(index);
+        }
+    }
+}
+
+component ProviderChoice inherits HorizontalLayout {
+    spacing: 8px;
+    alignment: start;
+
+    ComboBox {
+        width: 176px;
+        model: StreamingData.providers;
+        current-index: StreamingData.provider-index;
+        enabled: StreamingData.providers.length > 1;
+        selected => {
+            StreamingData.provider(self.current-index);
+        }
+    }
+
+}
+
+component StreamResults inherits ScrollView {
+    VerticalLayout {
+        width: parent.width;
+        padding-right: 12px;
+        spacing: 8px;
+
+        for row[index] in StreamingData.rows: Rectangle {
+            height: result.preferred-height;
+            background: Theme.subtle;
+            border-width: 1px;
+            border-color: StreamingData.focused-result == index ? Theme.brand-text : Theme.border;
+            border-radius: Tokens.radius;
+
+            result := VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                Text {
+                    text: row.title;
+                    color: Theme.ink;
+                    font-size: Tokens.text-sm;
+                    font-weight: Tokens.weight-semibold;
+                    wrap: word-wrap;
+                }
+
+                if row.detail != "": Text {
+                    text: row.detail;
+                    color: Theme.muted;
+                    font-size: Tokens.text-xs;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+
+                    Button {
+                        text: row.action;
+                        enabled: !StreamingData.busy;
+                        size: Tokens.button-sm;
+                        intent: ButtonIntent.white;
+                        clicked => {
+                            StreamingData.choose(index, false);
+                        }
+                    }
+
+                    if row.secondary != "": Button {
+                        text: row.secondary;
+                        enabled: !StreamingData.busy;
+                        size: Tokens.button-sm;
+                        intent: ButtonIntent.gray-outline;
+                        clicked => {
+                            StreamingData.choose(index, true);
+                        }
+                    }
+
+                    if row.download != "": Button {
+                        text: row.download;
+                        enabled: !StreamingData.busy;
+                        size: Tokens.button-sm;
+                        intent: ButtonIntent.gray-outline;
+                        clicked => {
+                            StreamingData.download(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component StreamMessage inherits VerticalLayout {
+    spacing: 10px;
+
+    if StreamingData.message != "": Text {
+        text: StreamingData.message;
+        color: Theme.muted;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+
+    if StreamingData.needs-provider || StreamingData.needs-account: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        if StreamingData.needs-provider: Button {
+            text: "Open Extensions";
+            intent: ButtonIntent.white;
+            clicked => {
+                StreamingData.extensions();
+            }
+        }
+
+        if StreamingData.needs-account: Button {
+            text: "Streaming settings";
+            intent: ButtonIntent.gray-outline;
+            clicked => {
+                StreamingData.settings();
+            }
+        }
+    }
+}
+
+export component StreamingOptions inherits VerticalLayout {
+    in property <length> drawer-height;
+
+    spacing: 12px;
+    vertical-stretch: 1;
+
+    if !StreamingData.needs-provider && StreamingData.tab == 1: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        if StreamingData.providers.length > 0: ProviderChoice { }
+
+        Button {
+            text: StreamingData.dub ? "Dub" : "Sub";
+            intent: ButtonIntent.gray-outline;
+            size: Tokens.button-sm;
+            clicked => {
+                StreamingData.language(!StreamingData.dub);
+            }
+        }
+
+        if StreamingData.provider-index > 0: Button {
+            text: "Mapping";
+            intent: ButtonIntent.gray-outline;
+            size: Tokens.button-sm;
+            clicked => {
+                StreamingData.mapping-open = !StreamingData.mapping-open;
+            }
+        }
+    }
+
+    if StreamingData.mapping-open && StreamingData.tab == 1: VerticalLayout {
+        spacing: 8px;
+
+        TextField {
+            label: "Provider series ID";
+            placeholder: "Use the provider’s title match";
+            text <=> StreamingData.mapped-series;
+        }
+
+        TextField {
+            label: "Episode offset";
+            placeholder: "0";
+            text <=> StreamingData.episode-offset;
+        }
+
+        HorizontalLayout {
+            alignment: start;
+
+            Button {
+                text: "Save mapping";
+                size: Tokens.button-sm;
+                intent: ButtonIntent.white;
+                clicked => {
+                    StreamingData.save-mapping();
+                }
+            }
+        }
+    }
+
+    StreamMessage { }
+
+    if StreamingData.tab > 1 && !StreamingData.needs-provider && !StreamingData.needs-account: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        if (StreamingData.tab == 2 && StreamingData.auto-select) || (StreamingData.tab == 3 && StreamingData.cached-debrid): Button {
+            text: StreamingData.tab == 3 ? "Play cached release" : "Auto-select & play";
+            intent: ButtonIntent.white;
+            clicked => {
+                StreamingData.auto-select-play();
+            }
+        }
+
+        Button {
+            text: "Search torrents";
+            intent: ButtonIntent.gray-outline;
+            clicked => {
+                StreamingData.search-open = true;
+                StreamingData.search();
+            }
+        }
+    }
+
+    if StreamingData.tab > 1 && !StreamingData.needs-provider && !StreamingData.needs-account: HorizontalLayout {
+        alignment: start;
+
+        Button {
+            text: "Always use this source";
+            size: Tokens.button-sm;
+            intent: ButtonIntent.gray-subtle;
+            clicked => {
+                StreamingData.prefer-source();
+            }
+        }
+    }
+
+    if StreamingData.tab == 1 && StreamingData.rows.length > 0: StreamResults {
+        height: min(max(130px, root.drawer-height - (StreamingData.mapping-open ? 450px : 265px)), StreamingData.rows.length * 116px + 12px);
+    }
+}
+
+export component TorrentSearch inherits Rectangle {
+    background: Theme.background.with-alpha(0.7);
+
+    TouchArea {
+        clicked => {
+            StreamingData.search-open = false;
+        }
+    }
+
+    sheet := Rectangle {
+        width: min(parent.width - 24px, 960px);
+        height: parent.height * (parent.width >= 1024px ? 0.8 : 0.9);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height;
+        background: Theme.paper;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: Tokens.radius-xl;
+        clip: true;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 12px;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: StreamingData.file-picker ? "Choose a torrent file" : "Torrent search";
+                    color: Theme.ink;
+                    font-size: Tokens.text-xl;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                }
+
+                if StreamingData.file-picker: Button {
+                    text: "Results";
+                    intent: ButtonIntent.gray-outline;
+                    clicked => {
+                        StreamingData.search();
+                    }
+                }
+
+                Button {
+                    text: "Close";
+                    intent: ButtonIntent.gray-subtle;
+                    clicked => {
+                        StreamingData.search-open = false;
+                    }
+                }
+            }
+
+            if !StreamingData.file-picker: VerticalLayout {
+                spacing: 8px;
+
+                TextField {
+                    placeholder: "Search title or release";
+                    text <=> StreamingData.query;
+                    edited => { StreamingData.search(); }
+                    accepted => { StreamingData.search(); }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    TextField {
+                        placeholder: "Resolution";
+                        text <=> StreamingData.resolution;
+                        edited => { StreamingData.search(); }
+                    }
+
+                    TextField {
+                        placeholder: "Release group";
+                        text <=> StreamingData.release-group;
+                        edited => { StreamingData.search(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    if StreamingData.providers.length > 0: ProviderChoice { }
+
+                    Button {
+                        text: ["All releases", "Episodes", "Batches"][StreamingData.batch-filter];
+                        size: Tokens.button-sm;
+                        intent: ButtonIntent.gray-outline;
+                        clicked => {
+                            StreamingData.batch-filter = mod(StreamingData.batch-filter + 1, 3);
+                            StreamingData.search();
+                        }
+                    }
+
+                    Button {
+                        text: StreamingData.title-wide ? "Whole title" : "This episode";
+                        size: Tokens.button-sm;
+                        intent: ButtonIntent.gray-outline;
+                        clicked => {
+                            StreamingData.title-wide = !StreamingData.title-wide;
+                            StreamingData.search();
+                        }
+                    }
+                }
+            }
+
+            StreamMessage { }
+            StreamResults { vertical-stretch: 1; }
+        }
+    }
+}

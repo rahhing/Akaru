@@ -314,6 +314,7 @@ fn review_screens() {
     ])));
     title.set_source_drawer(true);
     shots.take("15-title-sources.png");
+    review_streaming_title(&shots);
 
     title.set_source_drawer(false);
 
@@ -396,6 +397,7 @@ fn review_screens() {
     review_extensions(&shots);
     review_music(&shots);
     review_settings(&shots);
+    review_streaming_settings(&shots);
 }
 
 fn review_extensions(shots: &Shots) {
@@ -1224,6 +1226,164 @@ fn review_settings(shots: &Shots) {
     shots.take("49-schedule-bar-bottom-paper.png");
 
     restyle(&satra_app::ProfileSettings::default());
+}
+
+fn review_streaming_title(shots: &Shots) {
+    let title = shots.ui.global::<TitleData>();
+    let data = shots.ui.global::<crate::StreamingData>();
+
+    let original = title.get_header();
+    let mut fixture = original.clone();
+
+    fixture.title = "Skyline Festival".into();
+    fixture.format_line = "2024 · Music · Anime".into();
+
+    title.set_header(fixture);
+    title.set_source_episode("Episode 7".into());
+    title.set_source_drawer(true);
+    data.set_available(true);
+    data.set_needs_provider(true);
+
+    for (tab, message, name) in [
+        (
+            1,
+            "Install an online streaming provider to find episodes.",
+            "60-streaming-online-empty.png",
+        ),
+        (
+            2,
+            "Install a torrent provider to search for releases.",
+            "61-streaming-torrent-empty.png",
+        ),
+        (
+            3,
+            "Install a torrent provider to find releases for your debrid account.",
+            "62-streaming-debrid-empty.png",
+        ),
+    ] {
+        data.set_tab(tab);
+        data.set_message(message.into());
+        data.set_needs_account(tab == 3);
+        shots.take(name);
+    }
+
+    data.set_needs_provider(false);
+    data.set_needs_account(false);
+    data.set_message("".into());
+    data.set_providers(ModelRc::new(VecModel::from(vec![
+        "Across providers".into(),
+        "Sample Library".into(),
+    ])));
+    data.set_provider_index(1);
+    data.set_tab(1);
+    data.set_mapping_open(true);
+    data.set_mapped_series("sample-series".into());
+    data.set_episode_offset("12".into());
+    data.set_rows(ModelRc::new(VecModel::from(vec![
+        crate::StreamRow {
+            title: "Sample Library · Main server".into(),
+            detail: "1080p".into(),
+            action: "Play".into(),
+            secondary: "Always use".into(),
+            download: "".into(),
+        },
+        crate::StreamRow {
+            title: "Sample Library · Backup".into(),
+            detail: "720p".into(),
+            action: "Play".into(),
+            secondary: "Always use".into(),
+            download: "".into(),
+        },
+    ])));
+    shots.take("63-streaming-online.png");
+
+    data.set_mapping_open(false);
+    data.set_tab(2);
+    data.set_auto_select(true);
+    data.set_search_open(true);
+    data.set_provider_index(0);
+    data.set_query("Skyline Festival".into());
+    data.set_resolution("1080p".into());
+    data.set_rows(ModelRc::new(VecModel::from(vec![
+        crate::StreamRow {
+            title: "[North Star] Skyline Festival – 07 (1080p)".into(),
+            detail: "Sample Library · Episode 7 · North Star · 1080p · 240 seeders · 1.2 GiB"
+                .into(),
+            action: "Play".into(),
+            secondary: "Download via debrid".into(),
+            download: "Download torrent".into(),
+        },
+        crate::StreamRow {
+            title: "[North Star] Skyline Festival – 01–12 (1080p)".into(),
+            detail: "Sample Library · Batch · 1080p · 154 seeders · 12.6 GiB".into(),
+            action: "Play".into(),
+            secondary: "Download via debrid".into(),
+            download: "Download torrent".into(),
+        },
+    ])));
+    shots.take("64-streaming-torrent-search.png");
+
+    data.set_file_picker(true);
+    data.set_rows(ModelRc::new(VecModel::from(vec![
+        crate::StreamRow {
+            title: "Skyline Festival – 06.mkv".into(),
+            detail: "1100.0 MiB".into(),
+            action: "Play".into(),
+            secondary: "".into(),
+            download: "Download torrent".into(),
+        },
+        crate::StreamRow {
+            title: "Skyline Festival – 07.mkv".into(),
+            detail: "1240.0 MiB".into(),
+            action: "Play".into(),
+            secondary: "".into(),
+            download: "Download torrent".into(),
+        },
+    ])));
+    shots.take("65-streaming-batch-picker.png");
+
+    data.set_file_picker(false);
+    data.set_search_open(false);
+    data.set_tab(3);
+    data.set_cached_debrid(true);
+    shots.take("66-streaming-debrid.png");
+
+    data.set_tab(0);
+    data.set_available(false);
+    data.set_rows(ModelRc::default());
+    title.set_header(original);
+}
+
+fn review_streaming_settings(shots: &Shots) {
+    let ui = &shots.ui;
+    let data = ui.global::<SettingsData>();
+    let app = satra_app::App::synthetic().unwrap();
+    let settings = satra_app::streaming::StreamingSettings {
+        torrent_client: satra_app::streaming::TorrentClient::QBittorrent,
+        ..Default::default()
+    };
+    let (heading, description) = crate::pages::settings::heading(SettingsPanel::Streaming);
+
+    ui.set_page(PageKind::Settings);
+    ui.set_rail_current(crate::navigation::RAIL_SETTINGS);
+    data.set_panel(SettingsPanel::Streaming);
+    data.set_heading(heading.into());
+    data.set_description(description.into());
+    data.set_rows(ModelRc::new(VecModel::from(
+        crate::pages::settings::streaming_rows(&app, &settings),
+    )));
+    shots.take("67-streaming-settings.png");
+
+    data.set_streaming_account_label("TorBox".into());
+    data.set_streaming_login(true);
+    shots.take("68-streaming-account.png");
+
+    data.set_streaming_login(false);
+    data.set_torrent_client_label("qBittorrent".into());
+    data.set_torrent_client_url("http://127.0.0.1:8080".into());
+    data.set_torrent_client_edit(true);
+    shots.take("69-streaming-client.png");
+    data.set_torrent_client_edit(false);
 }
 
 fn offscreen_window() -> (Pump, AppWindow, SlintContext) {
