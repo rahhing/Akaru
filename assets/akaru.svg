@@ -1,4 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <title>Akaru</title>
-  <path fill="white" transform="translate(13 -26)" d="M370 88H226C146 88 96 130 96 196C96 237 119 269 161 291L283 355C301 365 310 375 310 388C310 408 292 420 262 420H148L112 476H260C340 476 390 434 390 370C390 329 368 298 326 276L204 212C185 202 176 192 176 179C176 159 194 146 224 146H334L370 88Z"/>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9f92ff"/>
+      <stop offset=".5" stop-color="#3f2eb2"/>
+      <stop offset="1" stop-color="#1a144f"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#d4d0ff" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#d4d0ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="58" fill="url(#tile)"/>
+  <circle cx="128" cy="128" r="40" fill="url(#glow)"/>
+  <circle cx="128" cy="128" r="52" fill="none" stroke="#fff" stroke-width="26"/>
+  <rect x="167" y="70" width="26" height="110" rx="13" fill="#fff"/>
+  <path fill="#d4d0ff" d="M128 102C137 114 144 121 144 131A16 16 0 0 1 112 131C112 121 119 114 128 102Z"/>
 </svg>

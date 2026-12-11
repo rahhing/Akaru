@@ -5,6 +5,7 @@ import { NavigationEdge, ShellLayout } from "../settings-data.slint";
 import { FocusState, Ids, Tip } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Avatar, ProfilesData } from "../profiles.slint";
+import { AkaruLogo } from "logo.slint";
 
 component RailItem inherits Rectangle {
     in property <NavItem> item;
@@ -130,7 +131,6 @@ export component Rail inherits Rectangle {
     in property <[NavItem]> top-items;
     in property <[NavItem]> bottom-items;
     in property <int> current;
-    in property <image> logo;
     in property <NavigationEdge> edge;
     out property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
     out property <bool> expanded: !root.horizontal && ShellLayout.expand-navigation && pointer.has-hover;
@@ -157,13 +157,10 @@ export component Rail inherits Rectangle {
 
     pointer := TouchArea { }
 
-    Image {
+    AkaruLogo {
         x: root.horizontal ? root.margin : (parent.width - self.width) / 2;
         y: root.horizontal ? (parent.height - self.height) / 2 : root.margin;
-        source: root.logo;
         width: Tokens.rail-logo-size;
-        height: Tokens.rail-logo-size;
-        image-fit: contain;
     }
 
     for item[index] in root.top-items: RailItem {

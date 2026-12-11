@@ -5,6 +5,7 @@ import { FocusRing, Waiting } from "components/basics.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
+import { AkaruLogo } from "components/logo.slint";
 
 export enum SignInStep { choose, plex, server, quick-connect, connected }
 
@@ -141,13 +142,10 @@ export component SignInPage inherits Rectangle {
 
     background: @radial-gradient(circle, Theme.brand-900.with-alpha(0.45) 0%, Theme.background 70%);
 
-    Image {
+    AkaruLogo {
         x: (parent.width - self.width) / 2;
         y: max(24px, (parent.height - 520px) / 2 - 140px);
         width: 100px;
-        height: 100px;
-        source: @image-url("../../../assets/akaru.svg");
-        image-fit: contain;
         opacity: 0.6;
     }
 

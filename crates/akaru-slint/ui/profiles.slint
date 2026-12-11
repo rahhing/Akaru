@@ -5,6 +5,7 @@ import { Button, ButtonIntent } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
+import { AkaruLogo } from "components/logo.slint";
 
 export struct ProfileCard {
     key: int,
@@ -620,11 +621,8 @@ export component ProfilePickerPage inherits Rectangle {
         HorizontalLayout {
             alignment: center;
 
-            Image {
+            AkaruLogo {
                 width: 56px;
-                height: 56px;
-                source: @image-url("../../../assets/akaru.svg");
-                image-fit: contain;
             }
         }
 

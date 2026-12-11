@@ -4,6 +4,7 @@ import { Button, ButtonIntent } from "components/buttons.slint";
 import { Icon, Waiting } from "components/basics.slint";
 import { TextField } from "components/field.slint";
 import { Avatar, ProfileCard } from "profiles.slint";
+import { AkaruLogo } from "components/logo.slint";
 
 export global OnboardingData {
     in-out property <int> step;
@@ -207,11 +208,8 @@ export component OnboardingPage inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
 
-                    Image {
+                    AkaruLogo {
                         width: 72px;
-                        height: 72px;
-                        source: @image-url("../../../assets/akaru.svg");
-                        image-fit: contain;
                     }
                 }
 

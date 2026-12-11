@@ -112,6 +112,7 @@ export component AppWindow inherits Window {
     callback close-window();
 
     title: "Akaru";
+    icon: @image-url("../../../assets/akaru.svg");
     preferred-width: 1440px;
     preferred-height: 900px;
     min-width: 1024px;
@@ -658,7 +659,6 @@ export component AppWindow inherits Window {
             top-items: root.rail-top;
             bottom-items: root.rail-bottom;
             current: root.rail-current;
-            logo: @image-url("../../../assets/akaru.svg");
             navigate(key) => {
                 root.navigate(key);
             }
