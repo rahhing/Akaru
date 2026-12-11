@@ -39,8 +39,10 @@ use crate::{
     playback::{self, Prepared, Remote, Timeline},
 };
 
+mod labels;
 #[cfg(target_os = "linux")]
 mod mpris;
+mod presence;
 
 const HIDE_AFTER: Duration = Duration::from_secs(1);
 const REVEAL_DISTANCE: f32 = 15.0;
@@ -492,6 +494,7 @@ pub struct PlayerController {
     tick_timer: Timer,
     #[cfg(target_os = "linux")]
     now_playing: RefCell<mpris::NowPlaying>,
+    presence_artwork: RefCell<Option<(satra_app::TitleKey, Option<String>)>>,
 }
 
 #[derive(Default)]
@@ -659,6 +662,7 @@ impl PlayerController {
             tick_timer: Timer::default(),
             #[cfg(target_os = "linux")]
             now_playing: RefCell::default(),
+            presence_artwork: RefCell::default(),
         });
         let data = ui.global::<VideoData>();
 
@@ -1878,6 +1882,8 @@ impl PlayerController {
             #[cfg(target_os = "linux")]
             self.sync_now_playing(&playback, &snapshot, seeked);
 
+            self.show_presence(&playback, &snapshot);
+
             let mut timeline = self.timeline.borrow_mut();
 
             if let Some(timeline) = timeline.as_mut() {
@@ -1899,7 +1905,6 @@ impl PlayerController {
             }
         }
 
-        #[cfg(target_os = "linux")]
         if matches!(
             snapshot.phase,
             PlaybackPhase::Idle
@@ -1907,7 +1912,10 @@ impl PlayerController {
                 | PlaybackPhase::Condemned
                 | PlaybackPhase::Closed
         ) {
+            #[cfg(target_os = "linux")]
             self.now_playing.borrow_mut().unpublish();
+
+            self.ctx.presence.clear();
         }
 
         drop(playback);
@@ -1999,6 +2007,7 @@ impl Controller for PlayerController {
 
     fn leave(&self) {
         self.left.set(true);
+        self.ctx.presence.clear();
 
         #[cfg(target_os = "linux")]
         self.now_playing.borrow_mut().change_track();

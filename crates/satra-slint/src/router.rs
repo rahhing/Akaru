@@ -690,8 +690,9 @@ impl Router {
         }
     }
 
-    pub fn shutdown_music(&self) {
+    pub fn shutdown_services(&self) {
         self.music.shutdown();
+        self.ctx.presence.shutdown();
     }
 
     pub async fn flush_reports(&self) {

@@ -748,9 +748,17 @@ detects dead peers.
 - **Seerr** ports as a capability module: sign-in with server credentials, discovery, requests
   with seasons, 4K, server, profile, folder and tags, and request status. Its session cookie moves
   into `SecretStore`.
-- **Discord Rich Presence** uses a pure-Rust IPC client. Artwork comes from public AniList or TMDB
-  image URLs; private server artwork is shown only through a user-enabled relay. No artwork
-  passes through upstream Plezy's server.
+- **Discord Rich Presence** lives in `satra-discord`, a pure-Rust client for Discord's local IPC
+  (the `discord-ipc-0`…`9` socket under the runtime and temp folders on Linux and macOS, the
+  `\\.\pipe\discord-ipc-N` pipe on Windows). It is off by default and switched on per profile
+  in Settings → App. A single actor task owns the connection: it hands Discord the wanted
+  activity, retries every 20 s while Discord is closed, bounds every read and write by 5 s, and
+  clears the activity when Satra exits. Video shows as *Watching* and music as *Listening*, with
+  the title, the episode or artist, and start and end timestamps; while paused the timestamps are
+  dropped and the line reads *Paused*. The poster comes from the tracked AniList or TMDB title
+  first. Artwork
+  is sent only when it is an `https` URL on AniList, TMDB or Kitsu without credentials or a query
+  string; private server artwork is never sent, and nothing passes through a relay.
 - **Manga** (decision D10, 3.1): provider extensions, chapter lists, a native reader (vertical and
   paged, zoom, prefetch), downloads, local CBZ and image folders (PDF via PDFKit on Apple), and
   AniList manga progress.

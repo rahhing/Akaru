@@ -7886,6 +7886,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "satra-discord"
+version = "3.0.0-dev.1"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "satra-downloads"
 version = "3.0.0-dev.1"
 dependencies = [
@@ -8267,6 +8277,7 @@ dependencies = [
  "reqwest",
  "rfd",
  "satra-app",
+ "satra-discord",
  "satra-focus",
  "satra-net",
  "satra-player",

@@ -8,6 +8,7 @@ use std::{
 use satra_app::{
     CachedImage, ImageFit, ImageSize, Lyrics, MusicItem, MusicTab, ProfileId, RepeatMode, TitleKey,
 };
+use satra_discord::ActivityKind;
 use slint::{
     ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel,
 };
@@ -24,6 +25,7 @@ use crate::{
     AppWindow, MusicCardData, MusicControl, MusicData,
     keys::Pressed,
     pages::{Context, player::format_time},
+    presence::NowPlaying,
 };
 
 #[cfg(target_os = "linux")]
@@ -37,6 +39,7 @@ pub struct MusicPlayback {
     task: RefCell<Option<JoinHandle<()>>>,
     state: RefCell<Display>,
     pub tab: Cell<MusicTab>,
+    presenting: Cell<bool>,
     #[cfg(target_os = "linux")]
     mpris: RefCell<mpris::NowPlaying>,
 }
@@ -74,6 +77,7 @@ impl MusicPlayback {
                 ..Display::default()
             }),
             tab: Cell::new(MusicTab::default()),
+            presenting: Cell::new(false),
             #[cfg(target_os = "linux")]
             mpris: RefCell::default(),
         });
@@ -293,8 +297,32 @@ impl MusicPlayback {
 
         drop(state);
 
+        self.show_presence(&view);
+
         #[cfg(target_os = "linux")]
         self.publish(&view);
+    }
+
+    fn show_presence(&self, view: &View) {
+        let listening = view.track.as_ref().filter(|_| !view.video && !view.stopped);
+
+        match listening {
+            Some(track) => self.ctx.presence.show(Some(NowPlaying {
+                kind: ActivityKind::Listening,
+                title: &track.title,
+                subtitle: track.artist.as_deref(),
+                position: view.position,
+                duration: view.duration,
+                paused: view.paused,
+                artwork: track.artwork.poster.as_deref(),
+            })),
+            None if self.presenting.replace(false) => self.ctx.presence.clear(),
+            None => {}
+        }
+
+        if listening.is_some() {
+            self.presenting.set(true);
+        }
     }
 
     fn load_details(self: &Rc<Self>, track: &MusicItem, token: u64) -> Vec<AbortHandle> {

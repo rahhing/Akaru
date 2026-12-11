@@ -1093,7 +1093,7 @@ fn music_advances_reports_and_stays_paused_after_video() {
 
     music.invoke_control(MusicControl::Stop);
     wait_for(&pump, "music stopped", || !music.get_visible());
-    session.router.shutdown_music();
+    session.router.shutdown_services();
     session.runtime.block_on(session.router.flush_reports());
 
     let reports = fixture.reports.lock();

@@ -1177,7 +1177,7 @@ fn review_settings(shots: &Shots) {
 
     show(
         SettingsPanel::App,
-        crate::pages::settings::app_rows(&settings),
+        crate::pages::settings::app_rows(&settings, Default::default()),
     );
     shots.take("45-settings-app.png");
 

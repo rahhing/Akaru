@@ -18,6 +18,7 @@ mod navigation;
 mod pages;
 mod picker;
 mod playback;
+mod presence;
 mod profiles;
 mod router;
 mod screenshot;
@@ -484,7 +485,7 @@ fn open_window(options: &Options) -> Result<(), LaunchError> {
 
     ui.run()?;
     drop(quit_timer);
-    session.router.shutdown_music();
+    session.router.shutdown_services();
     session.router.leave();
     session.runtime.block_on(async {
         if tokio::time::timeout(Duration::from_secs(8), session.router.flush_reports())

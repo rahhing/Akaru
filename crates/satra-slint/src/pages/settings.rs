@@ -6,7 +6,8 @@ use std::{
 };
 
 use satra_app::{
-    EngineSettings, LibraryRoot, PlaybackPreferences, ProfileId, ProfileSettings, SettingsTab,
+    EngineSettings, LibraryRoot, PlaybackPreferences, PresencePreferences, ProfileId,
+    ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
     settings::{BingeSettings, MotionPreference},
 };
@@ -137,6 +138,7 @@ struct State {
     profile: Option<ProfileId>,
     settings: ProfileSettings,
     playback: PlaybackPreferences,
+    presence: PresencePreferences,
     palettes: Arc<Vec<InstalledPalette>>,
     roots: Vec<LibraryRoot>,
     panel: Option<SettingsPanel>,
@@ -181,6 +183,7 @@ impl SettingsHub {
     fn load(&self, ui: &AppWindow, profile: Option<ProfileId>) {
         let settings = self.ctx.app.settings().unwrap_or_default();
         let playback = self.ctx.app.playback_preferences().unwrap_or_default();
+        let presence = self.ctx.app.presence_preferences().unwrap_or_default();
         let palettes = Arc::new(appearance::extensions(&self.ctx.app));
 
         {
@@ -190,10 +193,12 @@ impl SettingsHub {
             state.profile = profile;
             state.settings = settings;
             state.playback = playback;
+            state.presence = presence;
             state.palettes = palettes;
             state.recording = None;
         }
 
+        self.ctx.presence.enable(presence.discord);
         self.apply(ui);
     }
 
@@ -465,7 +470,7 @@ impl SettingsHub {
         };
 
         let rows = match panel {
-            SettingsPanel::App => app_rows(&state.settings),
+            SettingsPanel::App => app_rows(&state.settings, state.presence),
             SettingsPanel::Player => player_rows(&binge(&state), force_opengl(&state)),
             SettingsPanel::Library => library_rows(&state.roots),
             SettingsPanel::Downloads => download_rows(&self.ctx.app.download_settings()),
@@ -501,6 +506,7 @@ impl SettingsHub {
                     MotionPreference::System
                 };
             }),
+            "discord" => self.set_discord(ui, on),
             "player.opengl" => self.update(ui, move |settings| {
                 settings.player.force_opengl = Some(on);
             }),
@@ -521,6 +527,34 @@ impl SettingsHub {
             }
             _ => {}
         }
+    }
+
+    fn set_discord(&self, ui: &AppWindow, enabled: bool) {
+        let preferences = PresencePreferences { discord: enabled };
+        let profile = {
+            let mut state = self.state.borrow_mut();
+
+            state.presence = preferences;
+            state.profile.clone()
+        };
+
+        self.ctx.presence.enable(enabled);
+        self.render(ui);
+
+        let Some(profile) = profile else {
+            return;
+        };
+        let app = self.ctx.app.clone();
+        let window = self.ctx.ui.clone();
+
+        self.ctx.runtime.spawn(async move {
+            if let Err(error) = app.set_presence_preferences(profile, preferences).await {
+                let text = format!("Could not save the Discord setting: {error}");
+                let _ = window.upgrade_in_event_loop(move |ui| {
+                    ui.global::<SettingsData>().set_message(text.into());
+                });
+            }
+        });
     }
 
     fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
@@ -835,7 +869,7 @@ fn force_opengl(state: &State) -> bool {
 
 pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
     match panel {
-        SettingsPanel::App => ("App", "How Satra's navigation and motion behave."),
+        SettingsPanel::App => ("App", "How Satra moves, and what it shares with Discord."),
         SettingsPanel::Appearance => (
             "Appearance",
             "Theme Satra and choose where the navigation bar sits. Changes apply right away and are saved to this profile.",
@@ -911,7 +945,10 @@ fn button(id: &str, section: &str, label: &str, detail: &str, action: &str) -> S
     }
 }
 
-pub(crate) fn app_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
+pub(crate) fn app_rows(
+    settings: &ProfileSettings,
+    presence: PresencePreferences,
+) -> Vec<SettingRow> {
     let navigation = &settings.interface.navigation;
     let reduced = settings.interface.accessibility.motion == MotionPreference::Reduce;
 
@@ -943,6 +980,13 @@ pub(crate) fn app_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
             "Reduce motion",
             "Turns off hover tilts and fades.",
             reduced,
+        ),
+        toggle(
+            "discord",
+            "Discord",
+            "Show what's playing on Discord",
+            "Shares the title, episode and time with the Discord app on this computer. Artwork is only shown when it comes from AniList or TMDB.",
+            presence.discord,
         ),
         button(
             "open.appearance",

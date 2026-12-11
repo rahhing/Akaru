@@ -16,6 +16,7 @@ mod music;
 mod playback;
 mod playback_tracking;
 mod playlists;
+mod presence;
 mod routes;
 mod server_catalog;
 mod settings_transfer;
@@ -59,6 +60,7 @@ pub use playback::{
 };
 pub use playback_tracking::{PlaybackIdentity, TrackingPlayback};
 pub use playlists::ServerPlaylist;
+pub use presence::PresencePreferences;
 pub use routes::*;
 pub use satra_calendar::{
     CalendarEntry, CalendarError, CalendarSourceKind, DEFAULT_FEED_TTL, DubEndpoints,

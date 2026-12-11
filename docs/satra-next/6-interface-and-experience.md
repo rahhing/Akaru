@@ -1599,7 +1599,8 @@ Seanime's webview slots are not available, because Satra has no web view.
 
 **Sections shipped**
 - **App**: expanding the navigation on hover, a solid navigation background, hiding the top menu,
-  and reduced motion.
+  reduced motion, and showing what's playing on Discord (off by default, stored per profile in
+  its own `presence_preferences` record).
 - **Appearance** ([6.6.15.1](#66151-appearance)).
 - **Profiles & accounts** and **Media servers**: the accounts and sign-in pages, embedded.
 - **Library**: the folders Satra scans (add and remove) and a link to the match inbox.

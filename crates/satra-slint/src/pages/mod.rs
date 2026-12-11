@@ -98,6 +98,7 @@ pub struct Context {
     pub cards: Rc<Cards>,
     pub clip: Option<PathBuf>,
     pub offline: Cell<bool>,
+    pub presence: crate::presence::DiscordPresence,
     #[cfg(all(test, target_os = "linux"))]
     pub test_mpris_bus: RefCell<Option<zbus::Address>>,
     navigate: RefCell<Option<Navigate>>,
@@ -117,10 +118,11 @@ impl Context {
         Rc::new(Self {
             ui: ui.as_weak(),
             app,
-            runtime,
             cards,
             clip,
             offline: Cell::new(offline),
+            presence: crate::presence::DiscordPresence::new(runtime.clone()),
+            runtime,
             #[cfg(all(test, target_os = "linux"))]
             test_mpris_bus: RefCell::default(),
             navigate: RefCell::new(None),
