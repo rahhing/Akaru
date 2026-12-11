@@ -48,6 +48,17 @@ fn capture(ui: &AppWindow) {
     frost.set_generation(frost.get_generation().wrapping_add(1));
 }
 
+pub fn frosted_image(image: &Image) -> Option<Image> {
+    let pixels = image.to_rgba8()?;
+
+    frosted(
+        pixels.as_slice(),
+        pixels.width() as usize,
+        pixels.height() as usize,
+    )
+    .map(Image::from_rgba8)
+}
+
 fn frosted(
     pixels: &[Rgba8Pixel],
     width: usize,
@@ -79,25 +90,22 @@ fn shrink(
         return None;
     }
 
-    let taps = [factor / 4, factor * 3 / 4];
+    let block = (factor * factor) as u32;
     let mut small = Vec::with_capacity(small_width * small_height);
 
     for y in 0..small_height {
         for x in 0..small_width {
             let mut sum = [0u32; 4];
 
-            for dy in taps {
-                for dx in taps {
-                    let pixel = pixels[(y * factor + dy) * width + x * factor + dx];
+            for dy in 0..factor {
+                let start = (y * factor + dy) * width + x * factor;
 
-                    sum[0] += u32::from(pixel.r);
-                    sum[1] += u32::from(pixel.g);
-                    sum[2] += u32::from(pixel.b);
-                    sum[3] += u32::from(pixel.a);
+                for pixel in &pixels[start..start + factor] {
+                    add(&mut sum, *pixel);
                 }
             }
 
-            small.push(average(sum, 4));
+            small.push(average(sum, block));
         }
     }
 

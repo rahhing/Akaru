@@ -2,7 +2,14 @@ use std::rc::Rc;
 
 use glow::HasContext;
 
-const DOWNSAMPLE: i32 = 4;
+const FINE_DOWNSAMPLE: i32 = 4;
+const COARSE_DOWNSAMPLE: i32 = 8;
+const COARSE_FROM_SCALE: f32 = 1.5;
+const BLUR_SIGMA: f32 = 18.0;
+const PASS_SIGMA: f32 = 1.9;
+const FEWEST_PASSES: u32 = 2;
+const MOST_PASSES: u32 = 8;
+const REACH_IN_SIGMAS: f32 = 3.0;
 const TARGET_STEP: i32 = 64;
 
 const VERTEX: &str = r#"
@@ -37,9 +44,14 @@ vec4 tap(vec2 pixel) {
 void main() {
     vec2 pixel = (gl_FragCoord.xy - origin) * pixel_scale;
     if (stage == 0) {
-        vec2 d = pixel_scale * 0.25;
-        color = (tap(pixel + d) + tap(pixel - d)
-               + tap(pixel + vec2(d.x, -d.y)) + tap(pixel + vec2(-d.x, d.y))) * 0.25;
+        vec4 sum = vec4(0.0);
+        for (int row = 0; row < 4; row++) {
+            for (int column = 0; column < 4; column++) {
+                vec2 offset = (vec2(float(column), float(row)) - 1.5) * 0.25;
+                sum += tap(pixel + offset * pixel_scale);
+            }
+        }
+        color = sum * 0.0625;
     } else if (stage == 1) {
         vec2 near_tap = axis * 1.384615;
         vec2 far_tap = axis * 3.230769;
@@ -56,6 +68,9 @@ void main() {
             discard;
         }
         color = tap(pixel);
+        float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        color.rgb = clamp(mix(vec3(luma), color.rgb, 1.25) + grain / 255.0, 0.0, 1.0);
         if (coverage < 1.0) {
             vec4 unblurred = sample_at(original, gl_FragCoord.xy - origin, original_extent);
             color = mix(unblurred, color, coverage);
@@ -99,9 +114,25 @@ impl Rect {
 struct Sample {
     panel: [f32; 4],
     radius: f32,
-    scale: f32,
+    downsample: i32,
+    passes: u32,
     bounds: Rect,
     crop: Rect,
+}
+
+fn blur_shape(scale: f32) -> (i32, u32, i32) {
+    let downsample = if scale >= COARSE_FROM_SCALE {
+        COARSE_DOWNSAMPLE
+    } else {
+        FINE_DOWNSAMPLE
+    };
+    let sigma = BLUR_SIGMA * scale.max(1.0);
+    let per_pass = PASS_SIGMA * downsample as f32;
+
+    let passes = ((sigma / per_pass).powi(2).ceil() as u32).clamp(FEWEST_PASSES, MOST_PASSES);
+    let reach = (sigma * REACH_IN_SIGMAS).ceil() as i32;
+
+    (downsample, passes, reach)
 }
 
 impl Sample {
@@ -111,7 +142,7 @@ impl Sample {
         let top = height as f32 - (region.y - frame.origin[1]);
         let right = left + region.width;
         let bottom = top - region.height;
-        let padding = (32.0 * region.scale).ceil() as i32;
+        let (downsample, passes, padding) = blur_shape(region.scale);
 
         let bounds = Rect {
             left: (left.floor() as i32).clamp(0, width),
@@ -127,7 +158,8 @@ impl Sample {
         Some(Self {
             panel: [left, bottom, right, top],
             radius: region.radius.min(region.width.min(region.height) * 0.5),
-            scale: region.scale,
+            downsample,
+            passes,
             bounds,
             crop: Rect {
                 left: (bounds.left - padding).max(0),
@@ -141,7 +173,7 @@ impl Sample {
     fn reduced_size(&self) -> [i32; 2] {
         self.crop
             .size()
-            .map(|edge| (edge + DOWNSAMPLE - 1) / DOWNSAMPLE)
+            .map(|edge| (edge + self.downsample - 1) / self.downsample)
     }
 }
 
@@ -393,17 +425,20 @@ impl Pipeline {
 
             gl.uniform_1_i32(self.stage.as_ref(), 1);
             gl.uniform_2_f32(self.pixel_scale.as_ref(), 1.0, 1.0);
-            gl.uniform_4_f32_slice(self.extent.as_ref(), &reduced.extent([width, height]));
-            gl.uniform_2_f32(self.axis.as_ref(), 1.5 * sample.scale, 0.0);
-            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(scratch.framebuffer));
-            gl.bind_texture(glow::TEXTURE_2D, Some(reduced.texture));
-            gl.draw_arrays(glow::TRIANGLES, 0, 3);
 
-            gl.uniform_4_f32_slice(self.extent.as_ref(), &scratch.extent([width, height]));
-            gl.uniform_2_f32(self.axis.as_ref(), 0.0, 1.5 * sample.scale);
-            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(reduced.framebuffer));
-            gl.bind_texture(glow::TEXTURE_2D, Some(scratch.texture));
-            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            for _ in 0..sample.passes {
+                gl.uniform_4_f32_slice(self.extent.as_ref(), &reduced.extent([width, height]));
+                gl.uniform_2_f32(self.axis.as_ref(), 1.0, 0.0);
+                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(scratch.framebuffer));
+                gl.bind_texture(glow::TEXTURE_2D, Some(reduced.texture));
+                gl.draw_arrays(glow::TRIANGLES, 0, 3);
+
+                gl.uniform_4_f32_slice(self.extent.as_ref(), &scratch.extent([width, height]));
+                gl.uniform_2_f32(self.axis.as_ref(), 0.0, 1.0);
+                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(reduced.framebuffer));
+                gl.bind_texture(glow::TEXTURE_2D, Some(scratch.texture));
+                gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            }
         }
     }
 
