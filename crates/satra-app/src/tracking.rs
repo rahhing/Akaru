@@ -30,6 +30,9 @@ use crate::{
     playback_tracking::{PlaybackIdentity, TrackingPlayback},
 };
 
+#[cfg(test)]
+mod tests;
+
 const TRACKING_SETTINGS: TableSpec<&str, TrackingSettings> = TableSpec::new("tracking_settings");
 const MAL_LIST: TableSpec<(&str, u32), SavedMalEntry> = TableSpec::new("mal_list");
 pub(crate) const SERVICES: [TrackerService; 4] = [
@@ -190,22 +193,7 @@ impl TrackingHub {
             return Some(active.clone());
         }
 
-        let tracking = Arc::new(TrackingProfile {
-            scope: profile.view_scope(),
-            profile,
-            store: self.store.clone(),
-            secrets: self.secrets.clone(),
-            synthetic: self.synthetic,
-            anilist: Mutex::default(),
-            anilist_lists: Mutex::default(),
-            anilist_wake: Notify::new(),
-            tracker_wake: array::from_fn(|_| Notify::new()),
-            tracker_clients: Mutex::default(),
-            tracker_http: Mutex::default(),
-            queue: TrackerQueue::new(self.store.clone()),
-            mal_view: Mutex::default(),
-            mal_sync: tokio::sync::Mutex::default(),
-        });
+        let tracking = Arc::new(self.profile_tracking(profile));
 
         let _anilist = tracking
             .scope
@@ -222,6 +210,25 @@ impl TrackingHub {
         *active = Some(tracking.clone());
 
         Some(tracking)
+    }
+
+    fn profile_tracking(&self, profile: Arc<ProfileSession>) -> TrackingProfile {
+        TrackingProfile {
+            scope: profile.view_scope(),
+            profile,
+            store: self.store.clone(),
+            secrets: self.secrets.clone(),
+            synthetic: self.synthetic,
+            anilist: Mutex::default(),
+            anilist_lists: Mutex::default(),
+            anilist_wake: Notify::new(),
+            tracker_wake: array::from_fn(|_| Notify::new()),
+            tracker_clients: Mutex::default(),
+            tracker_http: Mutex::default(),
+            queue: TrackerQueue::new(self.store.clone()),
+            mal_view: Mutex::default(),
+            mal_sync: tokio::sync::Mutex::default(),
+        }
     }
 
     pub(crate) async fn shutdown(&self) {

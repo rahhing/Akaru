@@ -191,6 +191,18 @@ model and progress rules for anime and manga. `stage_local_push` queues local en
 creation after sign-in. An existing account entry wins a conflict. Local entries remain
 available under the profile's local scope.
 
+**As built in the app facade.** `App::tracking` returns the active profile's `TrackingProfile`.
+It exposes both sign-in flows and provides cached, diff-backed list views through
+`anilist_list` for each scope and media kind. The stored client-ID overrides are empty by
+default. The browser and token-page links require the corresponding registration. Builds with
+empty registration constants use the profile overrides for those links. List edits, deletes,
+local uploads and tracked playback stage changes durably
+and publish the optimistic list view immediately. A profile-scoped worker wakes on sign-in,
+list access or a staged change, then calls `maintain` and refreshes the anime and manga
+snapshots when due. It uses a ten-minute idle interval and schedules earlier runs for replay
+or outage probes. Both server playback and scanned local copies use the same progress rules
+and the same profile setting for rewatch confirmation.
+
 ### Release calendar
 
 `satra-calendar` defines a common release entry and time-range source interface. Each
@@ -253,6 +265,15 @@ preferences, including Trakt's independent switches.
   slashes on its routes. The facade may call `reconcile_watched_after_stop` when playback
   crossed the local watched threshold and needs a history write. Stop reports carry the
   measured progress.
+
+**As built in the app facade.** `TrackingProfile` caches a shared client for each configured
+tracker registration. When playback reaches the profile's threshold, it queues mapped MAL
+progress or Trakt, Simkl and MDBList history for connected trackers with playback sync enabled.
+History replay uses the timestamp captured when playback reached the threshold. Per-service
+workers drain the persistent queue after playback and reconnect, and follow its retry time.
+`mal_list` exposes the cached account list as a view. `mal_refresh` pulls the remote list and
+`mal_edit` and `mal_delete` write to MAL and refresh the view. Queued playback progress also
+refreshes the cache after replay. Tracker credentials stay in `SecretStore`.
 
 ## 2.4 Metadata pipeline
 

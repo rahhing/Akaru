@@ -1388,6 +1388,13 @@ with a count in `muted`.
 - Edits status, score, progress, dates and rewatches.
 - Saves to AniList or to whichever tracker owns the list.
 
+**As built in Slint.** My Lists has Anime, Manga and Stats tabs. Anime and Manga group entries
+by status and custom list, with title search and sorting by score, title or progress. Stats
+shows counts by anime status. The source switch opens the profile's local list or cached
+AniList list when an account scope is available. The editor saves status, score, progress,
+dates and repeat count to the selected scope and supports removing entries. Account changes
+appear immediately and sync through the queue.
+
 ### 6.6.8 Search
 
 Search opens from the navigation bar with the title field focused. One query searches the
@@ -1634,6 +1641,11 @@ it may make advanced requests, preset to the server's defaults (its anime defaul
 The submit button counts the chosen seasons. After a request the sheet shows whether it was
 approved or waits for approval, and the Discover rails and My requests refresh.
 - **About**: the version and the third-party licenses from `assets/licenses/`.
+
+**As built in Slint.** Profiles & accounts shows the AniList account state and opens browser
+sign-in with a loopback callback or a pasted-token form. It offers sign-out, upload of local
+anime and manga lists, and the automatic rewatch setting. The page links to My Lists and
+Media servers and displays connection status for MyAnimeList, Trakt, Simkl and MDBList.
 
 #### 6.6.15.1 Appearance
 

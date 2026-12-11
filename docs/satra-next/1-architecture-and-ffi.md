@@ -352,6 +352,16 @@ Run with `CARGO_TARGET_DIR="$PWD/target/agents/core" TMPDIR="$PWD/target/agents/
 | Extensions | `ext_installed`, `ext_grants`, `ext_config`, `ext_kv` (namespaced, with quotas), `market_repos` |
 | App | `settings` (one typed record per settings group), `playlists`, `history`, `ui_state` |
 
+**As built for continuity.** Playback keys resume points by profile, canonical title and
+episode. A mapped server episode and a scanned local copy share the same key. Playback saves
+the position on start, during playback at ten-second intervals, and on pause, seek or stop.
+When a source opens, an explicit start time takes precedence over the shared resume point. A
+server bookmark is the fallback for a server source. At the watch threshold, one transaction
+records the run in `watch_ops`, updates `episode_watch_state` and clears any older resume
+point. `watch_state` holds the core watched flags. The run ID keeps repeated completion
+reports from counting the same play twice. The first terminal event governs the run, so a
+completion report arriving after a stop preserves the stop's recorded state.
+
 **Secrets never touch the store.** Tokens, API keys, cookies and extension config fields of type
 `secret` go through `SecretStore`: Keychain on Apple (implemented in Swift), Windows Credential
 Manager, the Secret Service over D-Bus via a pure-Rust client on Linux, and Android Keystore via the

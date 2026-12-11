@@ -208,7 +208,7 @@ struct WatchRun {
     completed_at: Option<Timestamp>,
     continuity_saved: bool,
     queued: [bool; 4],
-    ended: bool,
+    ended: Option<PlaybackEvent>,
 }
 
 pub struct TrackingPlayback {
@@ -244,7 +244,7 @@ impl TrackingPlayback {
                 completed_at: None,
                 continuity_saved: false,
                 queued: [false; 4],
-                ended: false,
+                ended: None,
             }),
         }
     }
@@ -330,7 +330,7 @@ impl TrackingPlayback {
         let mut run = self.run.lock();
         let terminal = matches!(event, PlaybackEvent::Stopped | PlaybackEvent::Completed);
 
-        if run.ended && !terminal {
+        if run.ended.is_some_and(|end| end != event) {
             return Ok(None);
         }
 
@@ -353,7 +353,9 @@ impl TrackingPlayback {
         let anilist = self.report_anilist(&mut run, terminal, position, duration, at);
         let trackers = self.report_trackers(&mut run);
 
-        run.ended |= terminal;
+        if terminal {
+            run.ended = Some(event);
+        }
 
         continuity?;
         trackers?;
