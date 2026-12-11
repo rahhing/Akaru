@@ -40,6 +40,8 @@ pub enum StartError {
     Profiles(#[from] ProfileError),
     #[error("startup task failed")]
     StartupTask(#[from] tokio::task::JoinError),
+    #[error("could not open the download engine")]
+    Downloads(#[source] std::io::Error),
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -15,6 +15,8 @@ pub enum StartError {
     Profiles { reason: ProfileError },
     #[error("startup task failed")]
     StartupTask,
+    #[error("could not open the download engine")]
+    Downloads,
 }
 
 impl From<AppStartError> for StartError {
@@ -26,6 +28,7 @@ impl From<AppStartError> for StartError {
                 reason: reason.into(),
             },
             AppStartError::StartupTask(_) => Self::StartupTask,
+            AppStartError::Downloads(_) => Self::Downloads,
         }
     }
 }

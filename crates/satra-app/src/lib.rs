@@ -188,7 +188,7 @@ impl App {
             Vec::new(),
         );
 
-        Ok(Self::from_scope(scope, config, secrets, options, local))
+        Self::from_scope(scope, config, secrets, options, local)
     }
 
     fn from_scope(
@@ -197,7 +197,7 @@ impl App {
         secrets: Arc<dyn SecretStore>,
         options: MediaOptions,
         local: LocalLibrary,
-    ) -> Self {
+    ) -> Result<Self, StartError> {
         let fallback_root = config
             .database_path
             .parent()
@@ -216,7 +216,6 @@ impl App {
             root,
             satra_net::AddressPolicy::AllowPrivate,
         )
-        .expect("download engine initialization failed")
     }
 
     fn from_scope_with_downloads(
@@ -243,7 +242,7 @@ impl App {
                 downloads_root,
                 address_policy,
             )
-            .map_err(|err| StartError::Runtime(std::io::Error::other(err)))?,
+            .map_err(download_start_error)?,
         );
 
         downloads::spawn_event_bridge(&downloads, &scope);
@@ -300,7 +299,7 @@ impl App {
                 Some(downloads_root),
                 satra_net::AddressPolicy::AllowPrivate,
             )
-            .map_err(|err| StartError::Runtime(std::io::Error::other(err)))?,
+            .map_err(download_start_error)?,
         );
 
         downloads::spawn_event_bridge(&downloads, &scope);
@@ -748,5 +747,12 @@ impl App {
         self.tracking.shutdown().await;
         self.scope.shutdown().await;
         self.local.stop();
+    }
+}
+
+fn download_start_error(error: DownloadEngineError) -> StartError {
+    match error {
+        DownloadEngineError::Store(error) => StartError::Store(error),
+        other => StartError::Downloads(std::io::Error::other(other)),
     }
 }

@@ -117,7 +117,7 @@ impl App {
             options.id_mappings,
             options.candidates,
         );
-        let mut app = Self::from_scope(scope, config, secrets, MediaOptions::default(), local);
+        let mut app = Self::from_scope(scope, config, secrets, MediaOptions::default(), local)?;
 
         app.metadata_online = metadata_online;
 
