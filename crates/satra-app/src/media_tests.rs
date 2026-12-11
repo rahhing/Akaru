@@ -321,9 +321,12 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
         matches!(events.try_recv(), Ok(DomainEvent::WatchStateChanged { title, watched: true, .. }) if title == movie)
     );
 
+    let first_profile = app.active_profile().unwrap();
     let secondary = app.create_profile("Secondary".into(), None).await.unwrap();
 
-    app.switch_profile(secondary.id, None).await.unwrap();
+    app.switch_profile(secondary.id.clone(), None)
+        .await
+        .unwrap();
 
     assert!(app.restore_servers().await.unwrap().is_empty());
     assert!(matches!(
@@ -347,6 +350,13 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
     );
 
     let reopened = start(sign_in_dir.path(), secrets, MediaOptions::default()).await;
+
+    assert_eq!(reopened.active_profile().unwrap().id, secondary.id);
+
+    reopened
+        .switch_profile(first_profile.id, None)
+        .await
+        .unwrap();
 
     assert_eq!(reopened.restore_servers().await.unwrap(), [selected]);
 

@@ -13,7 +13,8 @@ pub use data_directory::{DataDirectoryError, linux_data_directory};
 pub use events::DomainEvent;
 use parking_lot::RwLock;
 pub use profiles::{
-    Profile, ProfileDetails, ProfileError, ProfileKind, ProfilePin, ProfileSession,
+    MAX_AVATAR_BYTES, Profile, ProfileDetails, ProfileError, ProfileKind, ProfilePin,
+    ProfileSession,
 };
 use satra_secrets::SecretStore;
 use satra_store::{Store, StoreError};
@@ -164,7 +165,8 @@ impl AppScope {
         let active = profiles
             .list()?
             .iter()
-            .find(|profile| !profile.pin_required)
+            .filter(|profile| !profile.pin_required)
+            .max_by_key(|profile| profile.last_used_at)
             .map(|profile| {
                 profiles
                     .open_session(tasks.child(), &profile.id, None)
@@ -274,9 +276,15 @@ impl AppScope {
 
             let next = state
                 .tasks
-                .spawn_blocking(move || profiles.open_session(child, &id, pin))?
+                .spawn_blocking(move || {
+                    let session = profiles.open_session(child, &id, pin)?;
+
+                    session.refresh(profiles.touch(&id)?);
+
+                    Ok::<_, ProfileError>(session)
+                })?
                 .await??;
-            let profile = next.profile().clone();
+            let profile = next.summary();
             let previous = state.active.read().clone();
 
             if let Some(previous) = &previous {
@@ -288,6 +296,105 @@ impl AppScope {
             state.events.emit(DomainEvent::ProfileSwitched {
                 previous: previous.map(|session| session.profile().id.clone()),
                 current: profile.id.clone(),
+            });
+
+            Ok(profile)
+        })
+        .await
+    }
+
+    pub async fn rename_profile(&self, name: String) -> Result<Profile, ProfileError> {
+        self.edit_current(move |profiles, id| profiles.rename(id, &name))
+            .await
+    }
+
+    pub async fn set_profile_pin(&self, pin: Option<ProfilePin>) -> Result<Profile, ProfileError> {
+        self.edit_current(move |profiles, id| profiles.set_pin(id, pin))
+            .await
+    }
+
+    pub async fn set_profile_avatar(
+        &self,
+        image: Option<Vec<u8>>,
+    ) -> Result<Profile, ProfileError> {
+        self.edit_current(move |profiles, id| profiles.set_avatar(id, image))
+            .await
+    }
+
+    pub async fn finish_profile_setup(&self) -> Result<Profile, ProfileError> {
+        self.edit_current(|profiles, id| profiles.finish_setup(id))
+            .await
+    }
+
+    pub async fn profile_avatar(&self, id: ProfileId) -> Result<Option<Vec<u8>>, ProfileError> {
+        let profiles = Arc::clone(&self.state.profiles);
+
+        self.state
+            .tasks
+            .spawn_blocking(move || profiles.avatar(&id))?
+            .await?
+    }
+
+    pub async fn delete_profile(&self) -> Result<ProfileId, ProfileError> {
+        let session = self
+            .current_profile()
+            .ok_or(ProfileError::NoActiveProfile)?;
+        let state = Arc::clone(&self.state);
+
+        self.run(async move {
+            let _operation = state.operations.lock().await;
+            let profiles = Arc::clone(&state.profiles);
+            let id = session.profile().id.clone();
+            let deleting = id.clone();
+
+            state
+                .tasks
+                .spawn_blocking(move || profiles.delete(&deleting))?
+                .await??;
+            session.tasks.shutdown().await;
+
+            {
+                let mut active = state.active.write();
+
+                if active
+                    .as_ref()
+                    .is_some_and(|current| Arc::ptr_eq(current, &session))
+                {
+                    *active = None;
+                }
+            }
+
+            state.events.emit(DomainEvent::ProfileDeleted {
+                profile: id.clone(),
+            });
+
+            Ok(id)
+        })
+        .await
+    }
+
+    async fn edit_current(
+        &self,
+        edit: impl FnOnce(&Profiles, &ProfileId) -> Result<Profile, ProfileError> + Send + 'static,
+    ) -> Result<Profile, ProfileError> {
+        let session = self
+            .current_profile()
+            .ok_or(ProfileError::NoActiveProfile)?;
+        let state = Arc::clone(&self.state);
+
+        self.run(async move {
+            let _operation = state.operations.lock().await;
+            let profiles = Arc::clone(&state.profiles);
+            let id = session.profile().id.clone();
+
+            let profile = state
+                .tasks
+                .spawn_blocking(move || edit(&profiles, &id))?
+                .await??;
+
+            session.refresh(profile.clone());
+            state.events.emit(DomainEvent::ProfileUpdated {
+                profile: profile.id.clone(),
             });
 
             Ok(profile)

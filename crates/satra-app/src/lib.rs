@@ -48,8 +48,8 @@ use satra_core::{
     AppScope, ProfileSession, ViewScope, bridge::FirstLaunchImport, diagnostics::Diagnostics,
 };
 pub use satra_core::{
-    DomainEvent, Profile, ProfileError, ProfilePin, ProfileSettings, ScopeClosed, StartError,
-    settings,
+    DomainEvent, MAX_AVATAR_BYTES, Profile, ProfileError, ProfilePin, ProfileSettings, ScopeClosed,
+    StartError, settings,
 };
 pub use satra_images::{CachedImage, ImageError, ImageFit, ImageSize};
 pub use satra_library::{
@@ -93,6 +93,14 @@ use crate::{
 pub struct StartConfig {
     pub database_path: PathBuf,
     pub synthetic_catalog: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum DeleteProfileError {
+    #[error(transparent)]
+    Profile(#[from] ProfileError),
+    #[error("the media servers of the profile could not be forgotten")]
+    Media(#[from] MediaError),
 }
 
 pub struct App {
@@ -471,7 +479,65 @@ impl App {
     pub fn active_profile(&self) -> Option<Profile> {
         self.scope
             .current_profile()
-            .map(|session| session.profile().clone())
+            .map(|session| session.summary())
+    }
+
+    pub async fn rename_profile(&self, name: String) -> Result<Profile, ProfileError> {
+        self.scope.rename_profile(name).await
+    }
+
+    pub async fn set_profile_pin(&self, pin: Option<ProfilePin>) -> Result<Profile, ProfileError> {
+        self.scope.set_profile_pin(pin).await
+    }
+
+    pub async fn set_profile_avatar(
+        &self,
+        image: Option<Vec<u8>>,
+    ) -> Result<Profile, ProfileError> {
+        self.scope.set_profile_avatar(image).await
+    }
+
+    pub async fn profile_avatar(&self, id: ProfileId) -> Result<Option<Vec<u8>>, ProfileError> {
+        self.scope.profile_avatar(id).await
+    }
+
+    pub async fn finish_profile_setup(&self) -> Result<Profile, ProfileError> {
+        self.scope.finish_profile_setup().await
+    }
+
+    pub async fn delete_profile(&self) -> Result<ProfileId, DeleteProfileError> {
+        let _switch = self.profile_switch.lock().await;
+        let session = self
+            .scope
+            .current_profile()
+            .ok_or(ProfileError::NoActiveProfile)?;
+        let id = session.profile().id.clone();
+
+        if self.scope.list_profiles().await?.len() < 2 {
+            return Err(ProfileError::LastProfile.into());
+        }
+
+        if let Ok(tracking) = self.tracking() {
+            let _ = tracking.anilist_sign_out().await;
+
+            for service in tracking::SERVICES {
+                let _ = tracking.tracker_disconnect(service).await;
+            }
+        }
+
+        if let Some(media) = &self.media {
+            media.forget_profile(&id)?;
+        }
+
+        let deleted = self.scope.delete_profile().await?;
+
+        if let Some(media) = &self.media {
+            let _profile = media.activate(None);
+        }
+
+        self.tracking.activate(None);
+
+        Ok(deleted)
     }
 
     pub async fn create_profile(

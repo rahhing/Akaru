@@ -244,6 +244,43 @@ impl Vault {
         Ok(records)
     }
 
+    fn forget(&self, profile: &ProfileId) -> Result<(), MediaError> {
+        let prefix = format!("{profile}/");
+        let write = self.store.write()?;
+
+        let secrets = {
+            let mut table = write.open(&CONNECTIONS)?;
+            let mut rows = Vec::new();
+
+            for row in table.range(prefix.as_str()..)? {
+                let (key, saved) = row?;
+                let key = key.value();
+
+                if !key.starts_with(&prefix) {
+                    break;
+                }
+
+                rows.push((key.to_owned(), saved.secret));
+            }
+
+            for (key, _) in &rows {
+                table.remove(key.as_str())?;
+            }
+
+            rows.into_iter()
+                .map(|(_, secret)| secret)
+                .collect::<Vec<_>>()
+        };
+
+        write.commit()?;
+
+        for secret in secrets {
+            self.secrets.delete(&SecretId::new(secret)?)?;
+        }
+
+        Ok(())
+    }
+
     fn token(&self, row: &SavedServer) -> Result<Token, MediaError> {
         let id = SecretId::new(row.secret.clone())?;
         let value = self
@@ -384,6 +421,10 @@ impl Media {
         });
 
         Some(connected)
+    }
+
+    pub(crate) fn forget_profile(&self, profile: &ProfileId) -> Result<(), MediaError> {
+        self.vault.forget(profile)
     }
 
     async fn services(&self, scope: &ViewScope) -> Result<&Services, MediaError> {
@@ -956,4 +997,62 @@ fn resource_summaries(resources: &[PlexResource]) -> Vec<ServerResource> {
             owned: resource.owned,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod forget_tests {
+    use std::sync::Arc;
+
+    use satra_secrets::MemorySecretStore;
+    use satra_servers::Token;
+    use satra_store::Store;
+
+    use super::{SavedServer, Vault};
+    use crate::{ProfileId, SecretId, SecretStore, ServerBackend, ServerId};
+
+    fn saved(id: &str) -> SavedServer {
+        SavedServer {
+            id: ServerId::new(id),
+            backend: ServerBackend::Jellyfin,
+            name: id.to_owned(),
+            version: None,
+            user: None,
+            endpoints: Vec::new(),
+            secret: format!("media-server/{id}"),
+        }
+    }
+
+    #[test]
+    fn forgetting_a_profile_drops_only_its_servers_and_tokens() {
+        let secrets = Arc::new(MemorySecretStore::default());
+        let vault = Vault {
+            store: Arc::new(Store::in_memory().unwrap()),
+            secrets: secrets.clone(),
+        };
+        let leaving = ProfileId::new("leaving");
+        let staying = ProfileId::new("staying");
+
+        vault
+            .save(&leaving, &saved("den"), Token::new("a"))
+            .unwrap();
+        vault
+            .save(&leaving, &saved("loft"), Token::new("b"))
+            .unwrap();
+        vault
+            .save(&staying, &saved("attic"), Token::new("c"))
+            .unwrap();
+
+        vault.forget(&leaving).unwrap();
+
+        let secret = |id: &str| {
+            secrets
+                .get(&SecretId::new(format!("media-server/{id}")).unwrap())
+                .unwrap()
+        };
+
+        assert!(vault.connections(&leaving).unwrap().is_empty());
+        assert_eq!(vault.connections(&staying).unwrap().len(), 1);
+        assert!(secret("den").is_none() && secret("loft").is_none());
+        assert!(secret("attic").is_some());
+    }
 }

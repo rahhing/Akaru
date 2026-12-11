@@ -10,6 +10,12 @@ pub enum DomainEvent {
         previous: Option<ProfileId>,
         current: ProfileId,
     },
+    ProfileUpdated {
+        profile: ProfileId,
+    },
+    ProfileDeleted {
+        profile: ProfileId,
+    },
     SettingsChanged {
         profile: ProfileId,
     },

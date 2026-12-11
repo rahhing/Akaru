@@ -244,6 +244,9 @@ fn matches_profile_id_then_home_uuid_then_display_name() {
         plex_home_user_uuid: uuid.map(str::to_owned),
         created_at: Timestamp::default(),
         pin_required: false,
+        avatar: None,
+        last_used_at: None,
+        set_up: false,
     };
     let profiles = [
         profile("plex-home-1", "Main", Some("AAAA1111")),

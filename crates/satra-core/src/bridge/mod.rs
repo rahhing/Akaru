@@ -226,6 +226,8 @@ fn profile_record(row: satra_export::Profile) -> Result<ProfileRecord, BridgeErr
             sort_order: row.sort_order,
             last_used_at: row.last_used_at.map(Timestamp::from_unix_millis),
             kind,
+            avatar: None,
+            set_up_at: None,
         },
     })
 }
