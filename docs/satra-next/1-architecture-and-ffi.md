@@ -645,16 +645,16 @@ frontend in Kotlin with Compose binds to the same facade with no core changes.
 
 | Platform | Core artifact | Notes |
 |---|---|---|
-| macOS | `aarch64-apple-darwin` (plus `x86_64` while Intel is supported) static library | Bundled in an XCFramework inside `SatraKit` |
+| macOS | `aarch64-apple-darwin` (plus `x86_64` while Intel is supported) | SwiftUI uses the `SatraKit` XCFramework. Slint ships an app bundle with libmpv. |
 | iOS / iPadOS | `aarch64-apple-ios`, `aarch64-apple-ios-sim` | Same XCFramework |
 | tvOS | `aarch64-apple-tvos` and simulator | Tier 3 Rust target (not in `rustup target list`): pinned nightly with `-Zbuild-std` for this slice only (decision D11) |
 | Android | `cdylib` for `arm64-v8a`, `armeabi-v7a`, `x86_64` via `cargo-ndk` | `GameActivity` shell; libmpv from the pinned mpv-android artifact, called through the NDK instead of its Kotlin wrapper |
-| Windows | MSVC `x86_64` and `aarch64` | `libmpv-2.dll` from `mpv-build.lock.json`; MSIX and winget |
-| Linux | `x86_64` and `aarch64` GNU | libmpv archive from the lock file; Flatpak first, tarball second |
+| Windows | `x86_64` GNU or MSVC desktop executable | Portable zip with `libmpv-2.dll` and the URL registration script |
+| Linux | Native GNU desktop executable | AppImage and Flatpak with libmpv |
 
-libmpv keeps coming from the pinned mpv-build artifacts described in `mpv-build.lock.json`, with
-the same checksums. On Apple, the app links MPVKit and the Rust static library resolves mpv symbols
-at final link.
+The SwiftUI app links MPVKit and resolves mpv symbols from the Rust static library at final link.
+The Slint desktop packages link the system or supplied libmpv and bundle compatible runtime
+files as described below.
 
 ### Slint desktop on Linux, Windows and macOS
 
@@ -741,7 +741,7 @@ downloads, `satra://` URL handling.
 requested slot size. A Swift `ImageLoader` actor opens the PNG with ImageIO off the main
 thread and keeps it in an `NSCache` with byte costs.
 
-### 1.9.2 Slint: Linux, Windows, Android, Android TV
+### 1.9.2 Slint: Linux, Windows, macOS, Android, Android TV
 
 **Shells.** One binary with four shells sharing one component library: Desktop, Phone, Tablet and
 TV, each the layout of [part 6, section 6.3](6-interface-and-experience.md#63-shell-per-form-factor)
