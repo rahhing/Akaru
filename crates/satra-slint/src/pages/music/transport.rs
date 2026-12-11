@@ -6,7 +6,7 @@ use std::{
 use satra_app::{App, MediaError, MusicItem, MusicQueue, PlayOptions, RepeatMode, TitleKey};
 use satra_player::{
     LoadMode, MediaSource, PlaybackPhase, PlayerCommand, PlayerEvent, PlayerSession, SeekMode,
-    SeekTarget, SessionConfig, StartupProfile, mpv::EndFileReason,
+    SeekTarget, SessionConfig, StartupProfile, mpv::EndFileReason, profile::AudioOutput,
 };
 use tokio::{
     runtime::Handle,
@@ -16,6 +16,11 @@ use tokio::{
 };
 
 use crate::playback::{self, PlayError, Prepared, Timeline};
+
+#[cfg(not(test))]
+const MUSIC_AUDIO_OUTPUT: AudioOutput = AudioOutput::Auto;
+#[cfg(test)]
+const MUSIC_AUDIO_OUTPUT: AudioOutput = AudioOutput::Null;
 
 #[derive(Clone, Debug)]
 #[cfg_attr(
@@ -562,9 +567,11 @@ impl Transport {
 
             let events = self.player_events.clone();
             let number = self.session_number;
-            let profile = StartupProfile::audio_only()
+            let mut profile = StartupProfile::audio_only()
                 .with_option("keep-open", "no")
                 .with_option("user-agent", format!("Satra/{}", env!("CARGO_PKG_VERSION")));
+
+            profile.audio_output = MUSIC_AUDIO_OUTPUT;
 
             let listener = Arc::new(move |event: &PlayerEvent| {
                 if !event.is_log() {
