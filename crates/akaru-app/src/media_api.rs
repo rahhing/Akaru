@@ -171,6 +171,19 @@ impl App {
             .await
     }
 
+    pub async fn server_library_continue(
+        &self,
+        server: ServerId,
+        library: LibraryId,
+    ) -> Result<CollectionView, MediaError> {
+        let (media, profile) = self.media_profile()?;
+        let owner = profile.clone();
+
+        profile
+            .run(async move { owner.library_continue(&media, server, library).await })
+            .await
+    }
+
     pub async fn server_title(&self, key: TitleKey) -> Result<ServerTitleView, MediaError> {
         let (media, profile) = self.media_profile()?;
         let owner = profile.clone();

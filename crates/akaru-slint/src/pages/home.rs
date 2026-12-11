@@ -3,19 +3,17 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     rc::{Rc, Weak},
-    time::Duration,
 };
 
 use akaru_app::{
     HomeView, LocalLibraryError, QueueItem, RailKind, TitleKey, TodayLayout, TodayRow,
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
-use super::{Context, Controller, Saved};
+use super::{Context, Controller, Saved, backdrop::Backdrop};
 use crate::{
-    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, PageBackdrop, Poster,
-    artwork::Kind,
+    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, Poster,
     cards::{Fetch, install_episode_art, install_poster_art},
     diff_model::{DiffModel, bind},
     focus::{self, Exit, PageFocus},
@@ -65,19 +63,6 @@ enum FolderError {
     Library(#[from] LocalLibraryError),
 }
 
-const BACKDROP_ROTATION: Duration = Duration::from_secs(9);
-const BACKDROP_HOVER_SETTLE: Duration = Duration::from_millis(140);
-const BACKDROP_LEAVE_SETTLE: Duration = Duration::from_millis(700);
-
-#[derive(Default)]
-struct Backdrop {
-    shown: RefCell<String>,
-    hovered: RefCell<Option<String>>,
-    rotation: Cell<usize>,
-    rotate: Timer,
-    settle: Timer,
-}
-
 pub struct HomeController {
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
@@ -90,7 +75,7 @@ pub struct HomeController {
     playlist: RefCell<Option<TitleKey>>,
     rails: Vec<Rail>,
     aired: Rc<DiffModel<Episode>>,
-    backdrop: Backdrop,
+    backdrop: Rc<Backdrop>,
     pending_scroll: Cell<Option<f32>>,
     bindings: RefCell<Vec<Box<dyn Any>>>,
     no_sources: bool,
@@ -159,10 +144,19 @@ impl HomeController {
                 })
                 .collect(),
             aired: observed(me),
-            backdrop: Backdrop {
-                shown: RefCell::new(banner_url.clone()),
-                ..Backdrop::default()
-            },
+            backdrop: Backdrop::new(
+                ui,
+                ctx.cards.artwork.clone(),
+                |ui, image| show_banner(&ui.global::<HomeData>(), image),
+                {
+                    let me = me.clone();
+
+                    move || {
+                        me.upgrade()
+                            .map_or_else(Vec::new, |home| home.backdrop_candidates())
+                    }
+                },
+            ),
             pending_scroll: Cell::new(None),
             bindings: RefCell::new(Vec::new()),
             no_sources,
@@ -170,7 +164,7 @@ impl HomeController {
 
         let data = ui.global::<HomeData>();
 
-        show_banner(&data, ctx.cards.artwork.image(&banner_url, Kind::Banner));
+        controller.backdrop.connect(ui, banner_url);
         data.set_continue_watching(ModelRc::from(controller.resume.clone()));
         data.set_no_sources(no_sources);
         data.set_panel(0);
@@ -282,99 +276,9 @@ impl HomeController {
         });
 
         data.on_scrolled(|_, _| {});
-
-        let backdrop = ui.global::<PageBackdrop>();
-        let weak = Rc::downgrade(self);
-
-        backdrop.on_hover(move |url| {
-            if let Some(controller) = weak.upgrade() {
-                controller.hover_backdrop(url.as_str());
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        backdrop.on_leave(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.leave_backdrop();
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        self.backdrop
-            .rotate
-            .start(TimerMode::Repeated, BACKDROP_ROTATION, move || {
-                if let Some(controller) = weak.upgrade() {
-                    controller.rotate_backdrop();
-                }
-            });
-    }
-
-    fn hover_backdrop(self: &Rc<Self>, url: &str) {
-        if url.is_empty() {
-            return;
-        }
-
-        self.backdrop.hovered.replace(Some(url.to_owned()));
-        self.ctx.cards.artwork.request(url, Kind::Banner);
-
-        let weak = Rc::downgrade(self);
-
-        self.backdrop
-            .settle
-            .start(TimerMode::SingleShot, BACKDROP_HOVER_SETTLE, move || {
-                if let Some(controller) = weak.upgrade()
-                    && let Some(url) = controller.backdrop.hovered.borrow().clone()
-                {
-                    controller.show_backdrop(&url);
-                }
-            });
-    }
-
-    fn leave_backdrop(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-
-        self.backdrop
-            .settle
-            .start(TimerMode::SingleShot, BACKDROP_LEAVE_SETTLE, move || {
-                if let Some(controller) = weak.upgrade() {
-                    controller.backdrop.hovered.replace(None);
-                    controller.backdrop.rotate.restart();
-                    controller.show_rotation();
-                }
-            });
-    }
-
-    fn rotate_backdrop(&self) {
-        if self.backdrop.hovered.borrow().is_some() {
-            return;
-        }
-
-        self.backdrop
-            .rotation
-            .set(self.backdrop.rotation.get().wrapping_add(1));
-        self.show_rotation();
-    }
-
-    fn show_rotation(&self) {
-        let candidates = self.backdrop_candidates();
-
-        if candidates.is_empty() {
-            return;
-        }
-
-        let index = self.backdrop.rotation.get() % candidates.len();
-
-        self.ctx
-            .cards
-            .artwork
-            .request(&candidates[(index + 1) % candidates.len()], Kind::Banner);
-        self.show_backdrop(&candidates[index]);
     }
 
     fn backdrop_candidates(&self) -> Vec<String> {
-        let mut candidates: Vec<String> = Vec::new();
         let wide = std::iter::once(&self.resume)
             .chain(self.rails.iter().map(|rail| &rail.wide))
             .flat_map(|model| {
@@ -392,30 +296,7 @@ impl HomeController {
                 .collect::<Vec<_>>()
         });
 
-        for url in wide.chain(posters) {
-            if !url.is_empty() && !candidates.contains(&url) {
-                candidates.push(url);
-            }
-        }
-
-        candidates
-    }
-
-    fn show_backdrop(&self, url: &str) {
-        if *self.backdrop.shown.borrow() == url {
-            return;
-        }
-
-        self.backdrop.shown.replace(url.to_owned());
-
-        match self.ctx.cards.artwork.get(url) {
-            Some(image) => {
-                if let Some(ui) = self.ctx.ui.upgrade() {
-                    show_banner(&ui.global::<HomeData>(), image);
-                }
-            }
-            None => self.ctx.cards.artwork.request(url, Kind::Banner),
-        }
+        wide.chain(posters).collect()
     }
 
     fn add_source(self: &Rc<Self>, kind: i32) {
@@ -834,28 +715,16 @@ impl HomeController {
     }
 
     fn resume(&self, id: i32) {
-        let Some(key) = self.ctx.cards.key(id) else {
-            return;
-        };
-
-        let row = std::iter::once(&self.resume)
+        let resumed = std::iter::once(&self.resume)
             .chain(
                 self.rails
                     .iter()
                     .filter(|rail| rail.is_wide())
                     .map(|rail| &rail.wide),
             )
-            .find_map(|model| {
-                model
-                    .rows()
-                    .iter()
-                    .find(|episode| episode.id == id)
-                    .map(|episode| episode.series.to_string())
-            });
+            .any(|model| self.ctx.resume(id, model));
 
-        if let Some(series) = row {
-            self.ctx.open(Page::resume(key, Some(series)));
-        } else {
+        if !resumed && self.ctx.cards.key(id).is_some() {
             self.open_title(id);
         }
     }
@@ -1010,11 +879,7 @@ impl Controller for HomeController {
             install_episode_art(&rail.wide, url, image);
         }
 
-        if *self.backdrop.shown.borrow() == url
-            && let Some(ui) = self.ctx.ui.upgrade()
-        {
-            show_banner(&ui.global::<HomeData>(), image.clone());
-        }
+        self.backdrop.artwork(url, image);
     }
 
     fn scroll(&self) -> f32 {

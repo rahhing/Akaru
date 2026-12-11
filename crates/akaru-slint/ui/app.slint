@@ -265,6 +265,7 @@ export component AppWindow inherits Window {
             banner: LibraryData.banner;
             banner-glass: LibraryData.banner-glass;
             posters: LibraryData.posters;
+            continue-watching: LibraryData.continue-watching;
             sort <=> LibraryData.sort;
             search <=> LibraryData.search;
             scroll <=> LibraryData.scroll;
@@ -291,6 +292,12 @@ export component AppWindow inherits Window {
             }
             open-title(id) => {
                 LibraryData.open-title(id);
+            }
+            open-episode(id) => {
+                LibraryData.open-episode(id);
+            }
+            focus-backdrop(url) => {
+                LibraryData.focus-backdrop(url);
             }
             window-changed(first, last) => {
                 LibraryData.window-changed(first, last);

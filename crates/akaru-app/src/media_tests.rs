@@ -3,6 +3,7 @@ pub(super) mod replay;
 
 use std::{path::Path, sync::Arc, time::Duration};
 
+use akaru_ids::{CatalogId, Dataset, Entry};
 use akaru_secrets::MemorySecretStore;
 use akaru_servers::Endpoint;
 use serde_json::{Value, json};
@@ -12,7 +13,7 @@ use crate::{
     App, CollectionStatus, ConnectionStatus, DomainEvent, ImageFit, ImageSize, LibraryId,
     MediaAction, MediaBrowserKind, MediaDuration, MediaError, PlayMethod, PlayOptions,
     PlaybackEvent, PlaybackProgress, RailKind, ServerError, ServerId, ServerLibraryQuery,
-    SignInState, StartConfig, TitleKey, VectorDiff, ViewUpdate, media::MediaOptions,
+    SignInState, StartConfig, TitleKey, TitleKind, VectorDiff, ViewUpdate, media::MediaOptions,
     media_tests::replay::Replay,
 };
 
@@ -68,6 +69,7 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
     let playback = recording(PLEX_PLAYBACK);
     let timeline = recording(PLEX_TIMELINE);
     let mut hub = browse[8].clone();
+    let mut section = browse[8].clone();
     let mut first = browse[3].clone();
     let mut second = browse[4].clone();
     let mut pause = timeline[1].clone();
@@ -78,6 +80,16 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
     hub["response"]["MediaContainer"]["Hub"].as_array_mut().unwrap().extend([
         json!({"hubIdentifier":"home.continueWatching","title":"Continue Watching","Metadata":[{"ratingKey":"42","title":"Fixture Movie","type":"movie","viewOffset":30000,"duration":60000}]}),
         json!({"hubIdentifier":"home.onDeck","title":"On Deck","Metadata":[{"ratingKey":"43","title":"Fixture Sequel","type":"movie"}]}),
+    ]);
+    section["query"]["count"] = json!("24");
+
+    let mut global = hub.clone();
+
+    global["response"]["MediaContainer"]["Hub"][1]["Metadata"] = json!([
+        {"ratingKey":"44","title":"Other Library","type":"movie","librarySectionID":2,"viewOffset":30000,"duration":60000,"lastViewedAt":200,"Guid":[{"id":"imdb://tt12345"}]},
+        {"ratingKey":"42","title":"Fixture Movie","type":"movie","librarySectionID":1,"viewOffset":30000,"duration":60000,"lastViewedAt":100,"Guid":[{"id":"imdb://tt12345"}]},
+        {"ratingKey":"45","title":"Unknown Library","type":"movie","viewOffset":30000,"duration":60000},
+        {"ratingKey":"46","title":"Unstarted Movie","type":"movie","librarySectionID":1,"duration":60000}
     ]);
     first["query"]["X-Plex-Container-Size"] = json!("1");
     first["response"]["MediaContainer"]["totalSize"] = json!(2);
@@ -107,6 +119,8 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
         playback[0].clone(),
         root.clone(),
         hub,
+        section,
+        global,
         browse[1].clone(),
         first,
         denied,
@@ -182,6 +196,15 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
         home.rails[2].cards.view().snapshot()[0].title,
         "Fixture Movie"
     );
+
+    let continuing = app
+        .server_library_continue(server_id.clone(), LibraryId::new("1"))
+        .await
+        .unwrap();
+    let cards = continuing.view().snapshot();
+
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].key, key(&server_id, "42"));
 
     let libraries = app.server_libraries(server_id.clone()).await.unwrap();
     let collection = app
@@ -451,12 +474,179 @@ async fn jellyfin_quick_connect_seasons_and_watch_actions_replay() {
 }
 
 #[tokio::test]
+async fn jellyfin_continue_watching_filters_libraries_and_resolves_shelf_titles() {
+    let directory = tempfile::tempdir().unwrap();
+    let auth = recording(JELLYFIN_SIGN_IN);
+    let anime_episode = json!({
+        "Id":"anime-episode","Name":"Anime Episode","Type":"Episode","SeriesId":"anime-series",
+        "CollectionFolderId":"anime","RunTimeTicks":1000000000,
+        "UserData":{"PlaybackPositionTicks":200000000}
+    });
+    let show_episode = json!({
+        "Id":"show-episode","Name":"Live Action Episode","Type":"Episode","SeriesId":"show-series",
+        "CollectionFolderId":"shows","RunTimeTicks":1000000000,
+        "UserData":{"PlaybackPositionTicks":200000000}
+    });
+    let movie = json!({
+        "Id":"movie","Name":"Movie","Type":"Movie","CollectionFolderId":"movies",
+        "RunTimeTicks":1000000000,"UserData":{"PlaybackPositionTicks":400000000}
+    });
+    let resume = |library: Option<&str>, items: &[Value]| {
+        let mut step = json!({
+            "method":"GET","path":"/UserItems/Resume","query":{"Recursive":"true","MediaTypes":"Video"},
+            "response":{"Items":items}
+        });
+
+        if let Some(library) = library {
+            step["query"]["ParentId"] = json!(library);
+        } else {
+            step["query_absent"] = json!(["ParentId"]);
+        }
+
+        step
+    };
+    let next = |library: Option<&str>| {
+        let mut step = json!({"method":"GET","path":"/Shows/NextUp","response":{"Items":[]}});
+
+        if let Some(library) = library {
+            step["query"] = json!({"ParentId":library});
+        }
+
+        step
+    };
+    let latest = |library: Option<&str>| {
+        let mut step = json!({"method":"GET","path":"/Users/viewer/Items/Latest","response":[]});
+
+        if let Some(library) = library {
+            step["query"] = json!({"ParentId":library});
+        }
+
+        step
+    };
+
+    let all = [anime_episode.clone(), show_episode.clone(), movie.clone()];
+    let steps = [
+        auth[0].clone(),
+        auth[1].clone(),
+        resume(Some("movies"), &[movie, show_episode]),
+        next(Some("movies")),
+        latest(Some("movies")),
+        resume(Some("empty"), &[]),
+        next(Some("empty")),
+        latest(Some("empty")),
+        json!({"method":"GET","path":"/Items","query":{"ParentId":"series"},"response":{"Items":[
+            {"Id":"anime-series","Name":"Anime","Type":"Series"},
+            {"Id":"show-series","Name":"Live Action","Type":"Series","ProviderIds":{"Tvdb":"654322"}}
+        ]}}),
+        resume(None, &all),
+        next(None),
+        latest(None),
+        json!({"method":"GET","path":"/Users/viewer/Items/anime-series","response":{
+            "Id":"anime-series","Name":"Anime","Type":"Series","ProviderIds":{"Tvdb":"654321"}
+        }}),
+        resume(None, &all),
+        next(None),
+        latest(None),
+        resume(None, &all),
+        next(None),
+        latest(None),
+    ];
+    let server = Replay::start(&serde_json::to_string(&steps).unwrap());
+    let mut app = start(
+        directory.path(),
+        Arc::new(MemorySecretStore::default()),
+        MediaOptions::default(),
+    )
+    .await;
+    let mappings = Dataset::new(
+        vec![Entry {
+            ids: vec![CatalogId::TvdbSeries(654321), CatalogId::AniList(789)],
+            ..Default::default()
+        }],
+        Vec::new(),
+    );
+
+    app.local.mappings = Some(Arc::new(mappings.index()));
+
+    let connected = app
+        .sign_in_with_password(
+            MediaBrowserKind::Jellyfin,
+            vec![server.base.to_string()],
+            "test-user".into(),
+            "test-password".into(),
+            true,
+        )
+        .await
+        .unwrap();
+    let movies = app
+        .server_library_continue(connected.id.clone(), LibraryId::new("movies"))
+        .await
+        .unwrap();
+    let empty = app
+        .server_library_continue(connected.id.clone(), LibraryId::new("empty"))
+        .await
+        .unwrap();
+
+    assert_eq!(movies.view().snapshot().len(), 1);
+    assert_eq!(movies.view().snapshot()[0].key, key(&connected.id, "movie"));
+    assert!(empty.view().snapshot().is_empty());
+
+    app.server_library(
+        connected.id.clone(),
+        LibraryId::new("series"),
+        ServerLibraryQuery::default(),
+    )
+    .await
+    .unwrap();
+
+    for (kind, expected) in [
+        (TitleKind::Anime, "anime-episode"),
+        (TitleKind::Show, "show-episode"),
+        (TitleKind::Movie, "movie"),
+    ] {
+        let shelf = app.continue_watching(Some(kind));
+        let mut updates = shelf.subscribe().unwrap();
+
+        let cards = timeout(Duration::from_secs(2), async {
+            loop {
+                let cards = shelf.view().snapshot();
+
+                if !cards.is_empty() {
+                    break cards;
+                }
+
+                updates.recv().await.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].key, key(&connected.id, expected));
+        assert_eq!(cards[0].kind, kind);
+    }
+
+    app.shutdown().await;
+    server.finish();
+}
+
+#[tokio::test]
 async fn emby_password_home_transcode_and_progress_replay() {
     let directory = tempfile::tempdir().unwrap();
     let auth = recording(EMBY_SIGN_IN);
     let resume = recording(EMBY_RESUME);
     let playback = recording(EMBY_PLAYBACK);
     let mut opening = playback[4].clone();
+    let mut scoped_resume = with_prefix(resume[1].clone());
+    let mut scoped_history = with_prefix(resume[2].clone());
+    let mut scoped_latest = with_prefix(resume[3].clone());
+
+    scoped_resume["query"] = json!({"ParentId":"library","Recursive":"true"});
+    scoped_history["query"]["ParentId"] = json!("library");
+    scoped_latest["query"] = json!({"ParentId":"library"});
+    scoped_resume["response"]["Items"].as_array_mut().unwrap().push(
+        json!({"Id":"elsewhere","Name":"Different Library","Type":"Movie","CollectionFolderId":"other","UserData":{"PlaybackPositionTicks":200000000}}),
+    );
 
     opening["body"]["StartTimeTicks"] = json!(0);
     opening["response"]["MediaSources"][0]["LiveStreamId"] = Value::Null;
@@ -468,6 +658,9 @@ async fn emby_password_home_transcode_and_progress_replay() {
         with_prefix(resume[1].clone()),
         with_prefix(resume[2].clone()),
         with_prefix(resume[3].clone()),
+        scoped_resume,
+        scoped_history,
+        scoped_latest,
         json!({"method":"GET","path":"/emby/Items","query":{"ParentId":"library","Limit":"48","StartIndex":"0"},"response":{"TotalRecordCount":1,"Items":[{"Id":"movie","Name":"Sample Movie","Type":"Movie"}]}}),
         json!({"method":"GET","path":"/emby/Users/viewer/Items/movie","response":{"Id":"movie","Name":"Sample Movie","Type":"Movie","ImageTags":{"Primary":"revision-1"}}}),
         json!({"method":"GET","path":"/emby/Items/movie/Images/Primary","query":{"tag":"revision-1","maxWidth":"16","maxHeight":"16"},
@@ -528,6 +721,15 @@ async fn emby_password_home_transcode_and_progress_replay() {
         home.rails[1].cards.view().snapshot()[0].title,
         "Next episode"
     );
+
+    let scoped = app
+        .server_library_continue(connected.id.clone(), LibraryId::new("library"))
+        .await
+        .unwrap();
+    let cards = scoped.view().snapshot();
+
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].key, key(&connected.id, "resume"));
 
     let library = app
         .server_library(

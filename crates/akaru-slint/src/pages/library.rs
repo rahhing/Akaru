@@ -13,11 +13,11 @@ use akaru_app::{
 use akaru_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
-use super::{Context, Controller, Saved, libraries::Shelf};
+use super::{Context, Controller, Saved, backdrop::Backdrop, libraries::Shelf};
 use crate::{
-    AppWindow, Ids, LibraryData, Poster,
+    AppWindow, Episode, HomeRail, Ids, LibraryData, Poster,
     artwork::Kind,
-    cards::Fetch,
+    cards::{Fetch, install_episode_art},
     diff_model::{Binding, DiffModel, RowChange, bind},
     focus::{self, Exit, PageFocus},
     navigation::Page,
@@ -92,20 +92,24 @@ pub struct LibraryController {
     me: Weak<Self>,
     focus: RefCell<PageFocus>,
     source: Source,
+    continue_row: RowId,
     tabs_row: RowId,
     sorts_row: RowId,
     grid_row: RowId,
     model: Rc<DiffModel<Poster>>,
+    resume: Rc<DiffModel<Episode>>,
     collection: RefCell<Option<CollectionView>>,
     binding: RefCell<Option<Binding<Card>>>,
+    resume_binding: RefCell<Option<Binding<Card>>>,
     paging: RefCell<Option<Binding<CollectionStatus>>>,
     paging_model: Rc<DiffModel<CollectionStatus>>,
     query_task: RefCell<Option<tokio::task::AbortHandle>>,
+    resume_task: RefCell<Option<tokio::task::AbortHandle>>,
     generation: Cell<u64>,
     window: Cell<Window>,
     columns: Cell<usize>,
     pictured: RefCell<BTreeSet<usize>>,
-    banner_url: RefCell<String>,
+    backdrop: Rc<Backdrop>,
     pending_scroll: Cell<Option<f32>>,
 }
 
@@ -138,6 +142,27 @@ impl LibraryController {
                 }
             });
 
+            let resume = DiffModel::new();
+            let weak = me.clone();
+
+            resume.observe(move |_| {
+                if let Some(controller) = weak.upgrade() {
+                    controller.rebuild();
+                    controller.backdrop.refresh();
+                }
+            });
+
+            let weak = me.clone();
+            let backdrop = Backdrop::new(
+                ui,
+                ctx.cards.artwork.clone(),
+                |ui, image| show_banner(&ui.global::<LibraryData>(), image),
+                move || {
+                    weak.upgrade()
+                        .map_or_else(Vec::new, |library| library.backdrop_candidates())
+                },
+            );
+
             Self {
                 ctx: ctx.clone(),
                 me: me.clone(),
@@ -147,20 +172,24 @@ impl LibraryController {
                     Exit::ToHistory,
                 )),
                 source,
+                continue_row: focus::row(ids.get_library_continue_row()),
                 tabs_row: focus::row(ids.get_library_tabs_row()),
                 sorts_row: focus::row(ids.get_library_sorts_row()),
                 grid_row: focus::row(ids.get_library_grid_row()),
                 model,
+                resume,
                 collection: RefCell::new(None),
                 binding: RefCell::new(None),
+                resume_binding: RefCell::new(None),
                 paging: RefCell::new(None),
                 paging_model,
                 query_task: RefCell::new(None),
+                resume_task: RefCell::new(None),
                 generation: Cell::new(0),
                 window: Cell::new(Window::default()),
                 columns: Cell::new(usize::try_from(data.get_columns()).unwrap_or(1).max(1)),
                 pictured: RefCell::new(BTreeSet::new()),
-                banner_url: RefCell::new(String::new()),
+                backdrop,
                 pending_scroll: Cell::new(None),
             }
         });
@@ -185,12 +214,21 @@ impl LibraryController {
                 .collect::<Vec<_>>(),
         )));
         data.set_status(SharedString::new());
-        show_banner(&data, Image::default());
+        controller.backdrop.connect(ui, String::new());
         data.set_sort(0);
         data.set_search(SharedString::new());
         data.set_scroll(0.0);
         data.set_posters(ModelRc::from(controller.model.clone()));
+        data.set_continue_watching(HomeRail {
+            kind: 1,
+            row: ids.get_library_continue_row(),
+            title: "Continue Watching".into(),
+            episodes: ModelRc::from(controller.resume.clone()),
+            ..Default::default()
+        });
         controller.connect(ui);
+        controller.load_continue_watching();
+
         if let Some(collection) = initial {
             controller.bind_collection(collection);
         } else {
@@ -213,6 +251,22 @@ impl LibraryController {
         data.on_open_title(move |id| {
             if let Some(controller) = weak.upgrade() {
                 controller.open_title(id);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_open_episode(move |id| {
+            if let Some(controller) = weak.upgrade() {
+                controller.ctx.resume(id, &controller.resume);
+            }
+        });
+
+        let weak = Rc::downgrade(&self.backdrop);
+
+        data.on_focus_backdrop(move |url| {
+            if let Some(backdrop) = weak.upgrade() {
+                backdrop.focus(url.as_str());
             }
         });
 
@@ -247,6 +301,44 @@ impl LibraryController {
                 controller.claim_field(key);
             }
         });
+    }
+
+    fn load_continue_watching(&self) {
+        match &self.source {
+            Source::Offline(shelf) => {
+                self.bind_continue_watching(self.ctx.app.continue_watching(shelf.kind));
+            }
+            Source::Server(library) => {
+                let app = self.ctx.app.clone();
+                let library = library.clone();
+                let weak = self.me.clone();
+
+                let task = self.ctx.spawn(
+                    async move {
+                        app.server_library_continue(library.server, library.id)
+                            .await
+                    },
+                    move |result| {
+                        if let Some(controller) = weak.upgrade()
+                            && let Ok(collection) = result
+                        {
+                            controller.bind_continue_watching(collection);
+                        }
+                    },
+                );
+
+                *self.resume_task.borrow_mut() = Some(task);
+            }
+        }
+    }
+
+    fn bind_continue_watching(&self, collection: CollectionView) {
+        let cards = self.ctx.cards.clone();
+
+        *self.resume_binding.borrow_mut() = bind(&self.resume, collection.view(), move |card| {
+            cards.wide(&card)
+        })
+        .ok();
     }
 
     fn requery(&self) {
@@ -319,12 +411,6 @@ impl LibraryController {
     }
 
     fn bind_collection(&self, collection: CollectionView) {
-        let banner_url = collection
-            .view()
-            .snapshot()
-            .front()
-            .map(|card| self.ctx.cards.banner(card))
-            .unwrap_or_default();
         let cards = self.ctx.cards.clone();
 
         self.binding.borrow_mut().take();
@@ -340,16 +426,24 @@ impl LibraryController {
             .and_then(|status| bind(&self.paging_model, status, std::convert::identity).ok());
         *self.collection.borrow_mut() = Some(collection);
         self.update_paging_status();
+    }
 
-        if let Some(ui) = self.ctx.ui.upgrade() {
-            let data = ui.global::<LibraryData>();
+    fn backdrop_candidates(&self) -> Vec<String> {
+        let window = self.window.get();
+        let posters = self.model.rows();
+        let resume = self.resume.rows();
 
-            show_banner(
-                &data,
-                self.ctx.cards.artwork.image(&banner_url, Kind::Banner),
-            );
-            *self.banner_url.borrow_mut() = banner_url;
-        }
+        posters
+            .iter()
+            .skip(window.first)
+            .take(window.last.saturating_sub(window.first).saturating_add(1))
+            .map(|poster| poster.banner_url.to_string())
+            .chain(
+                resume
+                    .iter()
+                    .map(|episode| episode.backdrop_url.to_string()),
+            )
+            .collect()
     }
 
     fn update_paging_status(&self) {
@@ -420,6 +514,7 @@ impl LibraryController {
         }
 
         self.picture();
+        self.backdrop.refresh();
     }
 
     fn refresh_columns(&self) {
@@ -511,6 +606,7 @@ impl LibraryController {
 
         self.update_paging_status();
         self.rebuild();
+        self.backdrop.refresh();
 
         if let Some(controller) = self.me.upgrade() {
             slint::Timer::single_shot(std::time::Duration::ZERO, move || {
@@ -525,6 +621,11 @@ impl LibraryController {
         };
         let columns = NonZeroUsize::new(self.columns.get()).unwrap_or(NonZeroUsize::MIN);
         let rows = [
+            Row::new(
+                self.continue_row,
+                Flow::Horizontal,
+                focus::indexed(self.resume.len()),
+            ),
             Row::new(
                 self.tabs_row,
                 Flow::Horizontal,
@@ -567,6 +668,12 @@ impl Controller for LibraryController {
 
     fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
         let index = focus::item_index(focus);
+
+        if focus.row == self.continue_row {
+            let id = self.resume.rows().get(index).map(|episode| episode.id);
+
+            return id.is_some_and(|id| self.ctx.resume(id, &self.resume));
+        }
 
         if focus.row == self.tabs_row {
             if index > 0 {
@@ -624,15 +731,15 @@ impl Controller for LibraryController {
             true
         });
 
-        if *self.banner_url.borrow() == url
-            && let Some(ui) = self.ctx.ui.upgrade()
-        {
-            show_banner(&ui.global::<LibraryData>(), image.clone());
-        }
+        install_episode_art(&self.resume, url, image);
+        self.backdrop.artwork(url, image);
     }
 
     fn leave(&self) {
         if let Some(task) = self.query_task.borrow_mut().take() {
+            task.abort();
+        }
+        if let Some(task) = self.resume_task.borrow_mut().take() {
             task.abort();
         }
     }
@@ -656,7 +763,7 @@ impl Controller for LibraryController {
     }
 }
 
-fn show_banner(data: &LibraryData<'_>, image: Image) {
+pub(super) fn show_banner(data: &LibraryData<'_>, image: Image) {
     data.set_banner_glass(crate::frost::frosted_image(&image).unwrap_or_default());
     data.set_banner(image);
 }

@@ -115,6 +115,11 @@ impl ArtworkStore {
         self.pending.borrow().len()
     }
 
+    #[cfg(test)]
+    pub(crate) fn seed(&self, url: &str, image: &Image) {
+        self.arrived(url.to_owned(), image.to_rgba8());
+    }
+
     pub fn get(&self, url: &str) -> Option<Image> {
         let mut images = self.images.borrow_mut();
 

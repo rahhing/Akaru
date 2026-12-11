@@ -5,7 +5,7 @@ import { FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { SectionHeader } from "components/basics.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { HomeBanner } from "components/banner.slint";
-import { EpisodeRail } from "components/episode.slint";
+import { EpisodeRail, EpisodeRailSection } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
 import { TopBar } from "components/top-bar.slint";
 
@@ -168,7 +168,7 @@ export component HomePage inherits Rectangle {
                     backdrop-origin: banner.absolute-position;
                     backdrop-width: banner.width;
                     backdrop-height: banner.height;
-                    backdrop-opacity: -page.content-y > 100px ? 0.05 : 1;
+                    backdrop-opacity: banner.shown-opacity;
                     clicked => { root.open-panel(2); }
                 }
 
@@ -178,7 +178,7 @@ export component HomePage inherits Rectangle {
                     backdrop-origin: banner.absolute-position;
                     backdrop-width: banner.width;
                     backdrop-height: banner.height;
-                    backdrop-opacity: -page.content-y > 100px ? 0.05 : 1;
+                    backdrop-opacity: banner.shown-opacity;
                     clicked => { root.open-panel(3); }
                 }
 
@@ -188,7 +188,7 @@ export component HomePage inherits Rectangle {
                     backdrop-origin: banner.absolute-position;
                     backdrop-width: banner.width;
                     backdrop-height: banner.height;
-                    backdrop-opacity: -page.content-y > 100px ? 0.05 : 1;
+                    backdrop-opacity: banner.shown-opacity;
                     clicked => { root.open-panel(1); }
                 }
             }
@@ -248,38 +248,38 @@ export component HomePage inherits Rectangle {
 
             for rail in root.rails: RevealedRow {
                 current: root.content-row == rail.row && rail.kind != 2;
+                height: content.preferred-height;
                 reveal(top, height) => {
                     root.reveal(top, height);
                 }
 
-                VerticalLayout {
-                    spacing: rail.kind == 1 ? 8px : 0;
-
-                    SectionHeader {
-                        text: rail.title;
-                    }
-
-                    if rail.kind == 1 && rail.episodes.length > 0: EpisodeRail {
-                        episodes: rail.episodes;
+                content := VerticalLayout {
+                    if rail.kind == 1: EpisodeRailSection {
+                        rail: rail;
                         section-id: Ids.home;
-                        row-id: rail.row;
                         per-view: PageMetrics.episodes-per-view(root.width);
                         open(id) => { root.open-episode(id); }
                         scrolled(row, offset) => { root.scrolled(row, offset); }
                     }
 
-                    if rail.kind == 0 && rail.posters.length > 0: PosterRail {
-                        posters: rail.posters;
-                        section-id: Ids.home;
-                        row-id: rail.row;
-                        open(id) => { root.open-title(id); }
-                        scrolled(row, offset) => { root.scrolled(row, offset); }
-                    }
+                    if rail.kind != 1: VerticalLayout {
+                        SectionHeader {
+                            text: rail.title;
+                        }
 
-                    if rail.kind == 2 || (rail.kind == 1 && rail.episodes.length == 0) || (rail.kind == 0 && rail.posters.length == 0): Text {
-                        text: rail.empty;
-                        color: Theme.muted;
-                        font-size: Tokens.text-sm;
+                        if rail.kind == 0 && rail.posters.length > 0: PosterRail {
+                            posters: rail.posters;
+                            section-id: Ids.home;
+                            row-id: rail.row;
+                            open(id) => { root.open-title(id); }
+                            scrolled(row, offset) => { root.scrolled(row, offset); }
+                        }
+
+                        if rail.kind == 2 || rail.posters.length == 0: Text {
+                            text: rail.empty;
+                            color: Theme.muted;
+                            font-size: Tokens.text-sm;
+                        }
                     }
                 }
             }

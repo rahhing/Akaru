@@ -6,7 +6,7 @@ export component HomeBanner inherits Rectangle {
     in property <length> scroll;
 
     property <bool> dimmed: root.scroll > 100px;
-    property <float> shown-opacity: root.dimmed ? 0.05 : 1;
+    out property <float> shown-opacity: root.dimmed ? 0.05 : 1;
     property <float> zoom: min(1.03, 1.01 + root.scroll / 1px * 0.0002);
     property <image> front;
     property <image> back;
@@ -67,42 +67,6 @@ export component HomeBanner inherits Rectangle {
     Rectangle {
         y: parent.height - self.height;
         height: 240px;
-        background: @linear-gradient(0deg, Theme.background 0%, transparent 100%);
-    }
-}
-
-export component CustomBanner inherits Rectangle {
-    in property <image> source;
-    in property <length> scroll;
-
-    height: Tokens.banner-custom;
-    clip: true;
-
-    Image {
-        width: parent.width;
-        height: parent.height;
-        source: root.source;
-        image-fit: cover;
-        opacity: root.scroll > 100px ? 0.2 : 1;
-
-        animate opacity { duration: Tokens.home-banner-dim; }
-    }
-
-    Rectangle {
-        y: 0;
-        height: 80px;
-        background: @linear-gradient(180deg, Theme.background.with-alpha(0.4) 0%, transparent 100%);
-    }
-
-    Rectangle {
-        x: 0;
-        width: 320px;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(0.7) 0%, transparent 100%);
-    }
-
-    Rectangle {
-        y: parent.height - self.height;
-        height: 320px;
         background: @linear-gradient(0deg, Theme.background 0%, transparent 100%);
     }
 }

@@ -1,17 +1,20 @@
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
+use akaru_ids::Index;
 use akaru_servers::{
     BrowseQuery, Hub, HubKind, Item, MediaKind, Page, PageRequest, ServerSession, SortBy,
     duration_millis,
 };
+use akaru_types::IdLinks;
 use futures_util::{StreamExt, stream};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     ArtworkSet, Availability, Card, CatalogRail, CollectionView, EpisodeCard, EpisodeRef, HomeView,
-    LibraryId, MediaDuration, MediaError, Progress, RailKind, SeriesEpisode, ServerId,
-    ServerItemId, TitleKey, TitleKind, TitleView, View,
+    LibraryId, MediaDuration, MediaError, Progress, RailKind, SeriesEpisode, ServerBackend,
+    ServerId, ServerItemId, TitleKey, TitleKind, TitleView, View,
     catalog::{RemotePage, apply_server_watch},
+    catalog_graph::{identity, shelf_title_kind},
     media::{Media, MediaProfile},
 };
 
@@ -108,6 +111,40 @@ impl MediaProfile {
         hero: CollectionView,
         rails: Vec<CatalogRail>,
     ) -> Result<(), MediaError> {
+        let hubs = self.home_hubs(media, server).await?;
+        let mut hero_cards = Vec::new();
+        let continuing = continue_items(&hubs);
+
+        for rail in rails {
+            let items = match rail.kind {
+                RailKind::ContinueWatching => continuing.clone(),
+                RailKind::OnDeck => next_items(&hubs, &continuing),
+                RailKind::RecentlyAdded => hub_items(&hubs, HubKind::Latest),
+                _ => continue,
+            };
+
+            let cards = items
+                .into_iter()
+                .map(|item| self.remember(item.clone()))
+                .collect::<Vec<_>>();
+
+            if rail.kind == RailKind::RecentlyAdded {
+                hero_cards.extend(cards.iter().take(6).cloned());
+            }
+
+            rail.cards.replace(cards);
+        }
+
+        hero.replace(hero_cards);
+
+        Ok(())
+    }
+
+    async fn home_hubs(
+        &self,
+        media: &Media,
+        server: Option<ServerId>,
+    ) -> Result<Vec<Hub>, MediaError> {
         self.restore(media).await?;
 
         let sessions = match server {
@@ -143,33 +180,151 @@ impl MediaProfile {
             return Err(error);
         }
 
-        let mut hero_cards = Vec::new();
+        Ok(hubs)
+    }
 
-        let continuing = continue_items(&hubs);
+    pub(crate) async fn shelf_continue(
+        &self,
+        media: &Media,
+        kind: Option<TitleKind>,
+        mappings: Option<&Index>,
+    ) -> Result<Vec<Card>, MediaError> {
+        let mut hubs = self.home_hubs(media, None).await?;
 
-        for rail in rails {
-            let items = match rail.kind {
-                RailKind::ContinueWatching => continuing.clone(),
-                RailKind::OnDeck => next_items(&hubs, &continuing),
-                RailKind::RecentlyAdded => hub_items(&hubs, HubKind::Latest),
-                _ => continue,
-            };
-
-            let cards = items
-                .into_iter()
-                .map(|item| self.remember(item.clone()))
-                .collect::<Vec<_>>();
-
-            if rail.kind == RailKind::RecentlyAdded {
-                hero_cards.extend(cards.iter().take(6).cloned());
-            }
-
-            rail.cards.replace(cards);
+        for hub in &mut hubs {
+            hub.items.retain(|item| self.in_progress(item));
         }
 
-        hero.replace(hero_cards);
+        let items = continue_items(&hubs)
+            .into_iter()
+            .cloned()
+            .collect::<Vec<_>>();
+        let mut candidates = stream::iter(items.into_iter().map(|item| async move {
+            let matches = match kind {
+                None => true,
+                Some(TitleKind::Movie) => item.kind == MediaKind::Movie,
+                Some(kind) => self.continue_title_kind(&item, mappings).await == Some(kind),
+            };
 
-        Ok(())
+            matches.then_some(item)
+        }))
+        .buffered(4);
+        let mut cards = Vec::new();
+
+        while let Some(item) = candidates.next().await {
+            if let Some(item) = item {
+                let mut card = self.remember(item);
+
+                if let Some(kind) = kind {
+                    card.kind = kind;
+                }
+
+                cards.push(card);
+            }
+        }
+
+        Ok(cards)
+    }
+
+    async fn continue_title_kind(
+        &self,
+        item: &Item,
+        mappings: Option<&Index>,
+    ) -> Option<TitleKind> {
+        let title = match (&item.key, &item.series) {
+            (TitleKey::Server { server, .. }, Some(series)) if item.kind == MediaKind::Episode => {
+                let key = TitleKey::Server {
+                    server: server.clone(),
+                    item: series.clone(),
+                };
+                let cached = self.items.read().get(&key).cloned();
+
+                if cached
+                    .as_ref()
+                    .is_some_and(|title| title.ids != IdLinks::default())
+                {
+                    cached?
+                } else {
+                    let fetched = self.continue_series(server, series).await;
+
+                    if let Some(title) = &fetched {
+                        self.remember(title.clone());
+                    }
+
+                    fetched.or(cached)?
+                }
+            }
+            _ => item.clone(),
+        };
+        let key = identity(&title, &title.ids, mappings);
+
+        Some(shelf_title_kind(item_title_kind(&title), &key))
+    }
+
+    async fn continue_series(&self, server: &ServerId, id: &ServerItemId) -> Option<Item> {
+        let session = self.session(server).ok()?;
+        let title = session.source.browse()?.item(id).await.ok()??;
+
+        self.ensure_current(&session).ok()?;
+
+        Some(title)
+    }
+
+    pub(crate) async fn library_continue(
+        &self,
+        media: &Media,
+        server: ServerId,
+        library: LibraryId,
+    ) -> Result<CollectionView, MediaError> {
+        self.restore(media).await?;
+
+        let session = self.session(&server)?;
+        let source = session
+            .source
+            .hubs()
+            .ok_or_else(|| capability(&session, "library hubs"))?;
+        let mut hubs = source.hubs(Some(&library), HUB_LIMIT).await?;
+
+        let use_global = session.source.profile().backend == ServerBackend::Plex
+            && !hubs.iter().any(|hub| hub.kind == HubKind::ContinueWatching);
+
+        if use_global {
+            let mut global = source.hubs(None, HUB_LIMIT).await?;
+
+            for hub in &mut global {
+                hub.items
+                    .retain(|item| item.library.as_ref() == Some(&library));
+            }
+
+            hubs.extend(global);
+        }
+
+        self.ensure_current(&session)?;
+
+        for hub in &mut hubs {
+            hub.items.retain(|item| {
+                item.library.as_ref().is_none_or(|id| id == &library) && self.in_progress(item)
+            });
+        }
+
+        let cards = continue_items(&hubs)
+            .into_iter()
+            .map(|item| self.remember(item.clone()))
+            .collect();
+
+        Ok(CollectionView::server(
+            self.scope.child(),
+            cards,
+            self.profile.clone(),
+        ))
+    }
+
+    fn in_progress(&self, item: &Item) -> bool {
+        !item.progress.is_zero()
+            && item
+                .duration
+                .is_none_or(|duration| duration.is_zero() || item.progress < duration)
+            && self.profile.watched_state(&item.key) != Some(true)
     }
 
     pub(crate) async fn libraries(
@@ -604,6 +759,14 @@ fn episode_ref(item: &Item) -> EpisodeRef {
     )
 }
 
+fn item_title_kind(item: &Item) -> TitleKind {
+    if item.kind == MediaKind::Movie {
+        TitleKind::Movie
+    } else {
+        TitleKind::Show
+    }
+}
+
 fn item_card(item: &Item) -> Card {
     let progress = item
         .duration
@@ -622,11 +785,7 @@ fn item_card(item: &Item) -> Card {
     Card {
         key: item.key.clone(),
         title: item.title.clone(),
-        kind: if item.kind == MediaKind::Movie {
-            TitleKind::Movie
-        } else {
-            TitleKind::Show
-        },
+        kind: item_title_kind(item),
         year: item
             .year
             .and_then(|year| year.try_into().ok())

@@ -1209,6 +1209,19 @@ Seanime has no counterpart.
 
 The sorts and filters come from the server's `Browse` capability.
 
+**As built**
+
+Server libraries and device shelves use the Home banner at the library's shorter height.
+The backdrop rotates through artwork from the grid's current window and Continue Watching.
+Hovering or focusing a card cross-fades to its artwork, and rotation resumes when the card
+is left. The banner zooms and dims as the page scrolls, and the frosted tabs dim with it.
+
+Continue Watching appears above the tabs and sort controls when the selected library or
+device shelf has in-progress media. It uses Home's episode cards and resumes from the saved
+position. Server libraries scope the rail to their own items. Device shelves use the catalog's
+title kinds, so an episode from an anime series appears under Anime and All titles.
+Keyboard and gamepad navigation reach the rail before the tabs, sort controls and poster grid.
+
 **Server titles** open the title page ([6.6.4](#664-title-page)). There is no server-specific
 page.
 

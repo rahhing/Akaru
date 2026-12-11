@@ -1,8 +1,8 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { Episode } from "../data.slint";
+import { Episode, HomeRail } from "../data.slint";
 import { FocusState, PageBackdrop } from "../state.slint";
-import { FocusRing, Icon } from "basics.slint";
+import { FocusRing, Icon, SectionHeader } from "basics.slint";
 
 export global EpisodeMetrics {
     out property <length> caption-height: 8px + 28px + 4px + 28px;
@@ -235,5 +235,34 @@ export component EpisodeRail inherits Rectangle {
                 root.open(id);
             }
         }
+    }
+}
+
+export component EpisodeRailSection inherits VerticalLayout {
+    in property <HomeRail> rail;
+    in property <int> section-id;
+    in property <int> per-view;
+    callback open(int);
+    callback scrolled(int, length);
+
+    spacing: 8px;
+
+    SectionHeader {
+        text: root.rail.title;
+    }
+
+    if root.rail.episodes.length > 0: EpisodeRail {
+        episodes: root.rail.episodes;
+        section-id: root.section-id;
+        row-id: root.rail.row;
+        per-view: root.per-view;
+        open(id) => { root.open(id); }
+        scrolled(row, offset) => { root.scrolled(row, offset); }
+    }
+
+    if root.rail.episodes.length == 0: Text {
+        text: root.rail.empty;
+        color: Theme.muted;
+        font-size: Tokens.text-sm;
     }
 }

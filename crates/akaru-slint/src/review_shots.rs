@@ -14,9 +14,10 @@ use akaru_app::{
     },
     settings::{NavigationPosition, Rgb},
 };
+use akaru_focus::Target;
 use akaru_player::{
-    ContentKey, MediaSource, Storyboard, StoryboardStatus, Thumbnailer, contract::generate_clips,
-    thumbnail::ThumbnailerOptions,
+    ContentKey, MediaSource, Storyboard, StoryboardStatus, StoryboardStore, Thumbnailer,
+    contract::generate_clips, thumbnail::ThumbnailerOptions,
 };
 use slint::{
     Color, ComponentHandle, Image, LogicalPosition, Model, ModelRc, PhysicalSize, Rgba8Pixel,
@@ -32,14 +33,18 @@ use super::{Pump, save, setup};
 use crate::{
     AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData,
     Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
-    ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, HomeData, HomeRail,
-    HoverCard, LiveTvData, MenuRow, MusicCardData, MusicData, MusicMode, OnboardingData, Options,
-    PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SearchData,
-    SeekSegment, SeerrCard, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow,
-    SettingsData, SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData, SyncRuleRow,
-    Theme, TitleData, TitleHeader, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
+    ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, FocusState, HomeData,
+    HomeRail, HoverCard, Ids, LibraryData, LiveTvData, MenuRow, MusicCardData, MusicData,
+    MusicMode, OnboardingData, Options, PageKind, Poster, ProfileCard, ProfilesData,
+    SavedDownloadCard, ScheduleData, SearchData, SeekSegment, SeerrCard, SeerrData, SeerrRail,
+    SeerrRequestRow, SeerrSeason, SettingRow, SettingsData, SettingsPanel, ShellLayout, SignInData,
+    SignInStep, SpotlightData, SyncRuleRow, Theme, TitleData, TitleHeader, TrackerCard,
+    TrackerMark, VideoData, VideoMenuKind,
     navigation::Page,
     pages::{
+        Context, Controller,
+        libraries::Shelf,
+        library::{LibraryController, Source},
         live_tv,
         search::{Entry as SearchEntry, rows as search_rows},
     },
@@ -59,6 +64,11 @@ impl Shots {
     fn take(&self, name: &str) {
         self.pump.run_for(Duration::from_millis(700));
         save(&self.output.join(name), &self.pump, self.size).unwrap();
+    }
+
+    fn advance(&self, duration: Duration) {
+        self.pump.clock.set(self.pump.clock.get() + duration);
+        self.pump.step();
     }
 }
 
@@ -172,6 +182,119 @@ fn rail(kind: i32, row: i32, title: &str, episodes: Vec<Episode>) -> HomeRail {
         episodes: ModelRc::new(VecModel::from(episodes)),
         ..Default::default()
     }
+}
+
+fn library_shots(shots: &Shots) {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let app = std::sync::Arc::new(akaru_app::App::synthetic().unwrap());
+
+    let artwork =
+        crate::artwork_store::ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+    let cards = crate::cards::Cards::new(
+        artwork.clone(),
+        crate::frames::Frames::open(directory.path().join("frames")),
+    );
+    let ctx = Context::new(
+        &shots.ui,
+        app.clone(),
+        runtime.handle().clone(),
+        cards,
+        StoryboardStore::new(directory.path().join("storyboards"), 0),
+        None,
+        true,
+    );
+    let shelf = Shelf::find("all").unwrap();
+    let collection = app.library(shelf.query());
+    let snapshot = collection.view().snapshot();
+    let covers = (0..6)
+        .map(|index| music_art(index, false))
+        .collect::<Vec<_>>();
+    let initial = &covers[0];
+
+    for (index, card) in snapshot.iter().enumerate() {
+        let art = &covers[index % covers.len()];
+
+        artwork.seed(card.artwork.poster.as_deref().unwrap(), art);
+        artwork.seed(card.artwork.backdrop.as_deref().unwrap(), art);
+    }
+
+    let library =
+        LibraryController::open(&ctx, &shots.ui, Source::Offline(shelf), Some(collection));
+    let weak = Rc::downgrade(&library);
+
+    artwork.set_sink(move |url, image| {
+        if let Some(library) = weak.upgrade() {
+            library.artwork(url, image);
+        }
+    });
+
+    shots.ui.set_page(PageKind::Library);
+    shots.ui.set_menu_current(1);
+    shots.ui.set_rail_current(1);
+    shots.pump.run_for(Duration::from_millis(300));
+    shots.advance(Duration::from_millis(750));
+    shots.take("13-library-continue-watching.png");
+
+    let data = shots.ui.global::<LibraryData>();
+
+    assert!(data.get_continue_watching().episodes.row_count() > 0);
+    assert_eq!(&data.get_banner(), initial);
+
+    shots.ui.window().dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(
+            shots.size.width as f32 * 0.33,
+            640.0_f32.min(shots.size.height as f32 - 24.0),
+        ),
+    });
+    shots.pump.step();
+    shots.advance(Duration::from_millis(160));
+
+    assert_ne!(&data.get_banner(), initial);
+
+    shots.advance(Duration::from_millis(750));
+    shots.take("13-library-hover-backdrop.png");
+
+    shots.ui.window().dispatch_event(WindowEvent::PointerExited);
+    shots.pump.step();
+    shots.advance(Duration::from_millis(720));
+
+    assert_eq!(&data.get_banner(), initial);
+
+    shots.advance(Duration::from_secs(9));
+
+    assert_eq!(data.get_banner(), covers[1]);
+
+    let ids = shots.ui.global::<Ids>();
+    let state = shots.ui.global::<FocusState>();
+    let mut focus = library.focus().borrow_mut();
+
+    let section = focus.content();
+    let tabs = crate::focus::row(ids.get_library_tabs_row());
+
+    focus.focus_on(Target::row(section, tabs)).unwrap();
+    state.set_visible(true);
+    focus.sync(&shots.ui);
+    focus.handle(
+        &shots.ui,
+        &crate::keys::Pressed::plain(crate::keys::named("up").unwrap()),
+    );
+
+    assert_eq!(state.get_row(), ids.get_library_continue_row());
+
+    drop(focus);
+
+    shots.pump.step();
+    shots.advance(Duration::from_millis(160));
+
+    assert_eq!(&data.get_banner(), initial);
+
+    state.set_visible(false);
+    shots.ui.set_page(PageKind::Home);
+    shots.ui.set_menu_current(0);
+    shots.ui.set_rail_current(0);
+
+    runtime.block_on(app.shutdown());
 }
 
 #[test]
@@ -329,6 +452,8 @@ fn review_screens() {
     shots.pump.run_for(Duration::from_secs(3));
     shots.take("12-home-banner.png");
     crate::pages::home::show_banner(&home, Image::default());
+
+    library_shots(&shots);
 
     shots.ui.set_native_frame(true);
     shots.ui.set_window_buttons(false);

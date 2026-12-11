@@ -118,9 +118,7 @@ impl App {
                 };
 
                 card.key = key.clone();
-                if matches!(key, TitleKey::AniList(_)) && card.kind == TitleKind::Show {
-                    card.kind = TitleKind::Anime;
-                }
+                card.kind = shelf_title_kind(card.kind, &key);
 
                 if let Some(view) = local
                     .as_ref()
@@ -443,9 +441,7 @@ impl App {
         let server = self.media_profile().ok().map(|(_, profile)| profile);
 
         card.key = key.clone();
-        if matches!(key, TitleKey::AniList(_)) && card.kind == TitleKind::Show {
-            card.kind = TitleKind::Anime;
-        }
+        card.kind = shelf_title_kind(card.kind, key);
         if !matches!(key, TitleKey::Server { .. })
             && let Some(profile) = profile
         {
@@ -1061,6 +1057,14 @@ fn anime_ids(links: &IdLinks, movie: bool, index: &Index) -> BTreeSet<AniListId>
             _ => None,
         })
         .collect()
+}
+
+pub(crate) fn shelf_title_kind(kind: TitleKind, key: &TitleKey) -> TitleKind {
+    if kind == TitleKind::Show && matches!(key, TitleKey::AniList(_)) {
+        TitleKind::Anime
+    } else {
+        kind
+    }
 }
 
 pub(crate) fn identity(item: &Item, links: &IdLinks, index: Option<&Index>) -> TitleKey {

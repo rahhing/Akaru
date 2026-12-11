@@ -44,11 +44,14 @@ export global LibraryData {
     in-out property <image> banner;
     in-out property <image> banner-glass;
     in-out property <[Poster]> posters;
+    in-out property <HomeRail> continue-watching;
     in-out property <int> sort;
     in-out property <string> search;
     in-out property <length> scroll;
     in-out property <int> columns: 5;
     callback open-title(int);
+    callback open-episode(int);
+    callback focus-backdrop(string);
     callback window-changed(int, int);
     callback sort-selected(int);
     callback search-edited(string);

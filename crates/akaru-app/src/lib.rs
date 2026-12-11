@@ -442,6 +442,39 @@ impl App {
         }
     }
 
+    pub fn continue_watching(&self, kind: Option<TitleKind>) -> CollectionView {
+        if !self.synthetic_catalog
+            && let Ok((media, profile)) = self.media_profile()
+        {
+            let view =
+                CollectionView::server(profile.scope.child(), Vec::new(), profile.profile.clone());
+            let collection = view.clone();
+            let owner = profile.clone();
+            let mappings = self.local.mappings.clone();
+
+            let _task = profile.scope.spawn(async move {
+                if let Ok(cards) = owner
+                    .shelf_continue(&media, kind, mappings.as_deref())
+                    .await
+                {
+                    collection.replace(cards);
+                }
+            });
+
+            return view;
+        }
+
+        let profile = self.scope.current_profile();
+        let cards = self
+            .catalog
+            .rail(RailKind::ContinueWatching)
+            .into_iter()
+            .filter(|card| kind.is_none_or(|kind| card.kind == kind))
+            .collect();
+
+        self.collection(cards, 24, &profile)
+    }
+
     pub fn library(&self, query: LibraryQuery) -> CollectionView {
         let profile = self.scope.current_profile();
         let page_size = query.page_size.unwrap_or(48);

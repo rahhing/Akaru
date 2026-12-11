@@ -1,9 +1,11 @@
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
-import { LibraryTile, Poster } from "data.slint";
+import { HomeRail, LibraryTile, Poster } from "data.slint";
+import { PageMetrics } from "home.slint";
 import { FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { FocusRing, SectionHeader } from "components/basics.slint";
-import { CustomBanner, HomeBanner } from "components/banner.slint";
+import { HomeBanner } from "components/banner.slint";
+import { EpisodeRailSection } from "components/episode.slint";
 import { TextField } from "components/field.slint";
 import { GridMetrics, VirtualGrid } from "components/grid.slint";
 import { GenreChips, Segmented } from "components/tabs.slint";
@@ -204,6 +206,7 @@ export component LibraryPage inherits Rectangle {
     in property <image> banner;
     in property <image> banner-glass;
     in property <[Poster]> posters;
+    in property <HomeRail> continue-watching;
     in property <string> status;
     in property <bool> searchable;
     in property <[string]> tabs;
@@ -218,6 +221,8 @@ export component LibraryPage inherits Rectangle {
     callback toggle-maximize();
     callback close();
     callback open-title(int);
+    callback open-episode(int);
+    callback focus-backdrop(string);
     callback window-changed(int, int);
     callback sort-selected(int);
     callback search-edited(string);
@@ -227,6 +232,13 @@ export component LibraryPage inherits Rectangle {
     property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
     property <int> content-row: FocusState.row-in(Ids.library);
     property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
+    property <int> focused-episode: FocusState.index-in(Ids.library, Ids.library-continue-row);
+    property <int> focused-poster: FocusState.index-in(Ids.library, Ids.library-grid-row);
+    property <string> focused-backdrop: root.focused-episode >= 0 && root.focused-episode < root.continue-watching.episodes.length
+        ? root.continue-watching.episodes[root.focused-episode].backdrop-url
+        : root.focused-poster >= 0 && root.focused-poster < root.posters.length
+            ? root.posters[root.focused-poster].banner-url
+            : "";
     property <int> tab;
 
     function reveal(target-top: length, target-height: length) {
@@ -240,9 +252,17 @@ export component LibraryPage inherits Rectangle {
     }
 
     changed content-row => {
-        if self.content-row == Ids.library-tabs-row || self.content-row == Ids.library-sorts-row {
+        if self.content-row == Ids.library-continue-row && resume.visible {
+            self.reveal(resume.y, resume.height);
+        } else if self.content-row == Ids.library-tabs-row {
+            self.reveal(tabs.y, tabs.height);
+        } else if self.content-row == Ids.library-sorts-row {
             self.reveal(controls.y, controls.height);
         }
+    }
+
+    changed focused-backdrop => {
+        self.focus-backdrop(self.focused-backdrop);
     }
 
     changed top-focused => {
@@ -251,10 +271,11 @@ export component LibraryPage inherits Rectangle {
         }
     }
 
-    banner := CustomBanner {
+    banner := HomeBanner {
         x: 0;
         y: 0;
         width: root.width;
+        height: Tokens.banner-custom;
         source: root.banner;
         scroll: -page.content-y;
     }
@@ -293,23 +314,37 @@ export component LibraryPage inherits Rectangle {
             }
         }
 
-        Segmented {
+        resume := EpisodeRailSection {
+            x: root.column-x;
+            y: Tokens.top-bar-height + 16px;
+            width: root.column-width;
+            height: self.visible ? self.preferred-height : 0px;
+            visible: root.continue-watching.episodes.length > 0;
+            rail: root.continue-watching;
+            section-id: Ids.library;
+            per-view: max(PageMetrics.episodes-per-view(root.width), ceil(self.width / 400px));
+            open(id) => {
+                root.open-episode(id);
+            }
+        }
+
+        tabs := Segmented {
             x: (root.width - self.width) / 2;
-            y: Tokens.banner-custom - Tokens.segment-overlap - 16px;
+            y: max(Tokens.banner-custom - Tokens.segment-overlap - 16px, resume.y + resume.height + 12px);
             items: root.tabs;
             current <=> root.tab;
             backdrop: root.banner-glass;
             backdrop-origin: banner.absolute-position;
             backdrop-width: banner.width;
             backdrop-height: banner.height;
-            backdrop-opacity: -page.content-y > 100px ? 0.2 : 1;
+            backdrop-opacity: banner.shown-opacity;
             section-id: Ids.library;
             row-id: Ids.library-tabs-row;
         }
 
         controls := VerticalLayout {
             x: root.column-x;
-            y: Tokens.banner-custom + 16px;
+            y: max(Tokens.banner-custom, tabs.y + tabs.height) + 16px;
             width: root.column-width;
             height: self.preferred-height;
             spacing: 8px;

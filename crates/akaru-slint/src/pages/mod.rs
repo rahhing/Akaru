@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod autodl;
+mod backdrop;
 pub mod downloads;
 pub mod extensions;
 pub mod home;
@@ -35,7 +36,10 @@ use akaru_player::StoryboardStore;
 use slint::{ComponentHandle, Image, Timer, TimerMode};
 use tokio::runtime::Handle;
 
-use crate::{AppWindow, Toast, cards::Cards, focus::PageFocus, keys::Pressed, navigation::Page};
+use crate::{
+    AppWindow, Episode, Toast, cards::Cards, diff_model::DiffModel, focus::PageFocus,
+    keys::Pressed, navigation::Page,
+};
 
 const TOAST_FOR: std::time::Duration = std::time::Duration::from_millis(2500);
 
@@ -163,6 +167,19 @@ impl Context {
 
     pub fn open(&self, page: Page) {
         self.command(Command::Open(page));
+    }
+
+    pub fn resume(&self, id: i32, episodes: &DiffModel<Episode>) -> bool {
+        let Some(key) = self.cards.key(id) else {
+            return false;
+        };
+        let rows = episodes.rows();
+        let Some(episode) = rows.iter().find(|episode| episode.id == id) else {
+            return false;
+        };
+
+        self.open(Page::resume(key, Some(episode.series.to_string())));
+        true
     }
 
     pub fn back(&self) {
