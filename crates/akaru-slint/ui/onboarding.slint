@@ -6,7 +6,10 @@ import { TextField } from "components/field.slint";
 import { Avatar, ProfileCard } from "profiles.slint";
 import { AkaruLogo } from "components/logo.slint";
 
+export enum SetupDestination { home, discover, extensions, streaming }
+
 export global OnboardingData {
+    in-out property <int> guide;
     in-out property <int> step;
     in-out property <int> first-step;
     in-out property <string> name;
@@ -27,7 +30,22 @@ export global OnboardingData {
     callback add-server();
     callback browse-folder();
     callback add-folder(string);
-    callback finish();
+    callback finish(SetupDestination);
+}
+
+component SetupButton inherits Button {
+    focused: keys.has-focus;
+
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                if !event.repeat { root.clicked(); }
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
 }
 
 component StepDots inherits HorizontalLayout {
@@ -58,7 +76,21 @@ component Choice inherits Rectangle {
     border-radius: Tokens.radius-lg;
     background: touch.has-hover ? Theme.subtle-highlight : Theme.subtle;
     border-width: 1px;
-    border-color: touch.has-hover ? Theme.ink.with-alpha(0.25) : Theme.border;
+    border-color: keys.has-focus ? Theme.ring : touch.has-hover ? Theme.ink.with-alpha(0.25) : Theme.border;
+
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-action-default => { root.clicked(); }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                if !event.repeat { root.clicked(); }
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
 
     animate background, border-color { duration: Tokens.fade-fast; }
 
@@ -199,8 +231,8 @@ export component OnboardingPage inherits Rectangle {
         drop-shadow-color: Overlay.dark.with-alpha(0.5);
 
         body := VerticalLayout {
-            padding: 40px;
-            spacing: 28px;
+            padding: OnboardingData.step == 4 ? 32px : 40px;
+            spacing: OnboardingData.step == 4 ? 16px : 28px;
 
             if OnboardingData.step == 0: VerticalLayout {
                 spacing: 28px;
@@ -237,7 +269,7 @@ export component OnboardingPage inherits Rectangle {
                 HorizontalLayout {
                     alignment: end;
 
-                    Button {
+                    SetupButton {
                         text: "Get started";
                         size: Tokens.button-lg;
                         intent: ButtonIntent.white;
@@ -316,7 +348,7 @@ export component OnboardingPage inherits Rectangle {
                             spacing: 8px;
                             alignment: start;
 
-                            Button {
+                            SetupButton {
                                 text: "Choose picture";
                                 size: Tokens.button-sm;
                                 enabled: !OnboardingData.busy;
@@ -325,7 +357,7 @@ export component OnboardingPage inherits Rectangle {
                                 }
                             }
 
-                            if OnboardingData.profile.has-avatar: Button {
+                            if OnboardingData.profile.has-avatar: SetupButton {
                                 text: "Remove";
                                 size: Tokens.button-sm;
                                 intent: ButtonIntent.gray-outline;
@@ -394,7 +426,7 @@ export component OnboardingPage inherits Rectangle {
                     HorizontalLayout {
                         alignment: start;
 
-                        Button {
+                        SetupButton {
                             text: "Cancel";
                             size: Tokens.button-sm;
                             intent: ButtonIntent.gray-outline;
@@ -408,7 +440,7 @@ export component OnboardingPage inherits Rectangle {
                 if OnboardingData.anilist == 0: HorizontalLayout {
                     alignment: start;
 
-                    Button {
+                    SetupButton {
                         text: "Log in with AniList";
                         size: Tokens.button-lg;
                         has-icon: true;
@@ -466,7 +498,7 @@ export component OnboardingPage inherits Rectangle {
                             }
                         }
 
-                        Button {
+                        SetupButton {
                             text: "Browse…";
                             size: Tokens.button-lg;
                             clicked => {
@@ -474,7 +506,7 @@ export component OnboardingPage inherits Rectangle {
                             }
                         }
 
-                        Button {
+                        SetupButton {
                             text: "Add";
                             size: Tokens.button-lg;
                             intent: ButtonIntent.white;
@@ -492,20 +524,91 @@ export component OnboardingPage inherits Rectangle {
             }
 
             if OnboardingData.step == 4: VerticalLayout {
-                spacing: 24px;
+                spacing: 16px;
+
+                Heading {
+                    title: "Where to start";
+                    detail: OnboardingData.servers.length > 0 || OnboardingData.folders.length > 0
+                        ? "Find your media in Libraries. Home keeps your next episodes and unfinished movies together."
+                        : "Explore titles in Discover. To add your own media later, open Settings and choose Media servers or Library.";
+                }
 
                 HorizontalLayout {
                     alignment: start;
+                    spacing: 6px;
 
-                    Avatar {
-                        profile: OnboardingData.profile;
-                        size: 88px;
+                    for label[index] in ["Navigation", "Online", "Torrent", "Debrid"]: SetupButton {
+                        text: label;
+                        rounded: true;
+                        size: Tokens.button-sm;
+                        enabled: !OnboardingData.busy;
+                        intent: index == OnboardingData.guide ? ButtonIntent.white : ButtonIntent.gray-subtle;
+                        clicked => { OnboardingData.guide = index; }
                     }
                 }
 
-                Heading {
-                    title: "You're all set, " + OnboardingData.name + ".";
-                    detail: OnboardingData.servers.length > 0 || OnboardingData.folders.length > 0 ? "Akaru is loading your library. New episodes, your lists and everything you were watching will be on Home." : "Start with Discover and your AniList lists. Add a server or a folder later from Settings or Libraries.";
+                Rectangle {
+                    background: Theme.subtle;
+                    border-radius: Tokens.radius-lg;
+                    height: 184px;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+
+                        Text {
+                            text: OnboardingData.guide == 0 ? "Find your next watch"
+                                : OnboardingData.guide == 1 ? "Stream from an online provider"
+                                : OnboardingData.guide == 2 ? "Choose a torrent release"
+                                : "Use a debrid account";
+                            font-size: Tokens.text-base;
+                            font-weight: Tokens.weight-semibold;
+                            color: Theme.ink;
+                        }
+
+                        Text {
+                            vertical-stretch: 1;
+                            wrap: word-wrap;
+                            color: Theme.muted-highlight;
+                            font-size: Tokens.text-sm;
+                            text: OnboardingData.guide == 0
+                                ? "Use Search for a specific title or Discover to browse. Open a title and select an episode. Check Schedule for upcoming releases and My Lists for your AniList progress."
+                                : OnboardingData.guide == 1
+                                ? "Install a trusted online provider in Extensions. On an AniList anime, open Playback sources → Online. Choose a provider and stream. Set a default in Settings → Streaming."
+                                : OnboardingData.guide == 2
+                                ? "Install a torrent provider in Extensions. On an AniList anime, open Playback sources → Torrent and choose a release. Peers may see your IP address and receive data from you."
+                                : "Install a torrent provider in Extensions. In Settings → Streaming → Debrid, select Show settings and connect your account. On an AniList anime, open Playback sources → Debrid to stream through that service.";
+                        }
+
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+
+                            SetupButton {
+                                text: OnboardingData.guide == 0 ? "Open Discover" : "Open Extensions";
+                                intent: ButtonIntent.primary-subtle;
+                                enabled: !OnboardingData.busy;
+                                clicked => {
+                                    OnboardingData.finish(OnboardingData.guide == 0 ? SetupDestination.discover : SetupDestination.extensions);
+                                }
+                            }
+
+                            if OnboardingData.guide != 0: SetupButton {
+                                text: "Streaming settings";
+                                enabled: !OnboardingData.busy;
+                                clicked => { OnboardingData.finish(SetupDestination.streaming); }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: OnboardingData.guide == 0
+                        ? "The other tabs explain optional playback sources."
+                        : "Only stream or share media you have permission to use.";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
                 }
             }
 
@@ -519,8 +622,9 @@ export component OnboardingPage inherits Rectangle {
             if OnboardingData.step > 0: HorizontalLayout {
                 spacing: 8px;
 
-                if OnboardingData.step > OnboardingData.first-step && OnboardingData.step < 4: Button {
+                if OnboardingData.step > OnboardingData.first-step: SetupButton {
                     text: "Back";
+                    enabled: !OnboardingData.busy;
                     size: Tokens.button-lg;
                     intent: ButtonIntent.gray-outline;
                     clicked => {
@@ -532,7 +636,7 @@ export component OnboardingPage inherits Rectangle {
                     horizontal-stretch: 1;
                 }
 
-                if root.skippable: Button {
+                if root.skippable: SetupButton {
                     text: "Skip for now";
                     size: Tokens.button-lg;
                     intent: ButtonIntent.gray-subtle;
@@ -541,14 +645,14 @@ export component OnboardingPage inherits Rectangle {
                     }
                 }
 
-                if !root.skippable: Button {
-                    text: OnboardingData.step == 4 ? "Start watching" : "Continue";
+                if !root.skippable: SetupButton {
+                    text: OnboardingData.step == 4 ? "Go to Home" : "Continue";
                     size: Tokens.button-lg;
                     intent: ButtonIntent.white;
                     enabled: !OnboardingData.busy && (OnboardingData.step != 1 || OnboardingData.name != "");
                     clicked => {
                         if OnboardingData.step == 4 {
-                            OnboardingData.finish();
+                            OnboardingData.finish(SetupDestination.home);
                         } else {
                             OnboardingData.next();
                         }

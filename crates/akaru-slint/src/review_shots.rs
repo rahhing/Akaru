@@ -642,6 +642,11 @@ fn review_screens() {
         shots.take(&format!("21-onboarding-{step}.png"));
     }
 
+    for (index, topic) in ["online", "torrent", "debrid"].iter().enumerate() {
+        onboarding.set_guide(index as i32 + 1);
+        shots.take(&format!("21-onboarding-{topic}.png"));
+    }
+
     review_player(&shots);
     review_seek_previews(&shots);
     review_schedule(&shots);
@@ -4146,6 +4151,59 @@ fn notification_history_coalesces_cooldowns_and_keeps_dismissed_notices() {
     pump.step();
     assert_eq!(data.get_history().row_count(), 0);
     assert!(!data.get_open());
+}
+
+#[test]
+fn onboarding_guide_tabs_and_shortcuts_work_from_the_keyboard() {
+    use crate::SetupDestination;
+    use slint::platform::Key;
+
+    let size = PhysicalSize::new(1024, 640);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    ui.set_page(PageKind::Onboarding);
+    let data = ui.global::<OnboardingData>();
+    data.set_step(4);
+    let routes = Rc::new(RefCell::new(Vec::new()));
+    let recorded = routes.clone();
+    data.on_finish(move |destination| recorded.borrow_mut().push(destination));
+    pump.step();
+
+    let press = |key: Key| {
+        let text: slint::SharedString = key.into();
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        pump.step();
+    };
+
+    for topic in 0..4 {
+        press(Key::Tab);
+        press(Key::Return);
+        assert_eq!(data.get_guide(), topic);
+        assert!(routes.borrow().is_empty());
+        if let Some(output) = std::env::var_os("AKARU_REVIEW_SHOTS") {
+            pump.run_for(Duration::from_millis(350));
+            let path = PathBuf::from(output).join(format!("onboarding-guide-{topic}.png"));
+            save(&path, &pump, size).unwrap();
+        }
+    }
+
+    press(Key::Tab);
+    press(Key::Return);
+    press(Key::Tab);
+    press(Key::Space);
+    press(Key::Tab); // Back
+    press(Key::Tab);
+    press(Key::Return);
+    assert_eq!(
+        *routes.borrow(),
+        [
+            SetupDestination::Extensions,
+            SetupDestination::Streaming,
+            SetupDestination::Home,
+        ]
+    );
 }
 
 #[test]

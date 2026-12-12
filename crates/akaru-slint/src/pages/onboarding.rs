@@ -1,13 +1,13 @@
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
-use akaru_app::{AniListAuthState, ProfileId, TrackingProfile};
+use akaru_app::{AniListAuthState, ExtensionsTab, ProfileId, SettingsTab, TrackingProfile};
 use akaru_focus::Focus;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::task::AbortHandle;
 
 use super::{Context, Controller};
 use crate::{
-    AppWindow, Ids, OnboardingData,
+    AppWindow, Ids, OnboardingData, SetupDestination,
     anilist_login::{self, LoginError},
     browser::Opened,
     focus::{self, PageFocus},
@@ -70,6 +70,7 @@ impl OnboardingController {
             .to_owned();
 
         data.set_first_step(first_step);
+        data.set_guide(0);
         data.set_step(resumed.unwrap_or(first_step));
         data.set_name(name.into());
         data.set_notice(SharedString::new());
@@ -160,9 +161,9 @@ impl OnboardingController {
 
         let weak = Rc::downgrade(self);
 
-        data.on_finish(move || {
+        data.on_finish(move |destination| {
             if let Some(controller) = weak.upgrade() {
-                controller.finish();
+                controller.finish(destination);
             }
         });
     }
@@ -385,7 +386,16 @@ impl OnboardingController {
         ));
     }
 
-    fn finish(self: &Rc<Self>) {
+    fn finish(self: &Rc<Self>, destination: SetupDestination) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<OnboardingData>();
+        if data.get_busy() || data.get_step() != DONE {
+            return;
+        }
+
+        data.set_notice(SharedString::new());
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
 
@@ -403,8 +413,7 @@ impl OnboardingController {
                     Ok(_) => {
                         RESUME.with_borrow_mut(|resume| *resume = None);
                         controller.profiles.refresh();
-                        controller.ctx.offline.set(false);
-                        controller.ctx.reset(Page::Home);
+                        controller.ctx.reset(completion_page(destination));
                     }
                     Err(error) => {
                         controller.with_data(|data| data.set_notice(error.to_string().into()))
@@ -412,6 +421,15 @@ impl OnboardingController {
                 }
             },
         ));
+    }
+}
+
+fn completion_page(destination: SetupDestination) -> Page {
+    match destination {
+        SetupDestination::Home => Page::Home,
+        SetupDestination::Discover => Page::Discover,
+        SetupDestination::Extensions => Page::Extensions(ExtensionsTab::Marketplace),
+        SetupDestination::Streaming => Page::Settings(SettingsTab::OnlineStreaming),
     }
 }
 
@@ -425,21 +443,36 @@ impl Controller for OnboardingController {
     }
 
     fn back(&self) -> bool {
-        let step = self.step();
-        let first = self
-            .ctx
-            .ui
-            .upgrade()
-            .map_or(WELCOME, |ui| ui.global::<OnboardingData>().get_first_step());
-
-        if step > first && step < DONE {
-            self.back();
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<OnboardingData>();
+            if !data.get_busy() && data.get_step() > data.get_first_step() {
+                self.back();
+            }
         }
-
         true
     }
 
     fn leave(&self) {
         self.stop_login();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{SettingsPanel, pages::settings};
+
+    #[test]
+    fn onboarding_shortcuts_land_on_setup_pages_not_playback() {
+        assert_eq!(completion_page(SetupDestination::Home), Page::Home);
+        assert_eq!(completion_page(SetupDestination::Discover), Page::Discover);
+        assert_eq!(
+            completion_page(SetupDestination::Extensions),
+            Page::Extensions(ExtensionsTab::Marketplace)
+        );
+        let Page::Settings(tab) = completion_page(SetupDestination::Streaming) else {
+            panic!("expected Streaming settings");
+        };
+        assert_eq!(settings::panel(tab), Some(SettingsPanel::Streaming));
     }
 }
