@@ -5788,3 +5788,42 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
         controls.set_provider_open(false);
     }
 }
+
+#[test]
+fn onboarding_first_pointer_click_activates_each_unfocused_button() {
+    use crate::SetupDestination;
+    use slint::platform::PointerEventButton;
+
+    let (pump, ui, _context) = review_window(1024, 640);
+    ui.set_page(PageKind::Onboarding);
+    let data = ui.global::<OnboardingData>();
+    data.set_step(4);
+    let routes = Rc::new(RefCell::new(Vec::new()));
+    let recorded = routes.clone();
+    data.on_finish(move |destination| recorded.borrow_mut().push(destination));
+    pump.step();
+
+    let click = |x, y| {
+        let position = LogicalPosition::new(x, y);
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            ui.window().dispatch_event(event);
+            pump.step();
+        }
+    };
+
+    click(380., 239.); // Online
+    assert_eq!(data.get_guide(), 1);
+    assert!(routes.borrow().is_empty());
+    click(490., 420.); // Streaming settings
+    assert_eq!(*routes.borrow(), [SetupDestination::Streaming]);
+}

@@ -37,6 +37,8 @@ component SetupButton inherits Button {
     focused: keys.has-focus;
 
     keys := FocusScope {
+        // Leave the first press to Button’s TouchArea while retaining Tab focus.
+        focus-on-click: false;
         enabled: root.enabled;
         key-pressed(event) => {
             if event.text == Key.Space || event.text == Key.Return {
