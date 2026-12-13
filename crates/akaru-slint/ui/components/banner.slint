@@ -4,10 +4,13 @@ import { ShellLayout } from "../settings-data.slint";
 
 // Coordinates are fractions of the visible surface, excluding the navigation
 // bleed. An empty frame retains the original cover behavior.
-export struct BackdropFrame { x: float, y: float, width: float, height: float }
+export struct BackdropFrame {
+    x: float, y: float, width: float, height: float,
+}
 
 export global BackdropFraming {
     pure callback frame(image, length, length) -> BackdropFrame;
+    pure callback ambient(image) -> image;
 }
 
 // Keep layout and framing consistent whether the artwork is in a hero or
@@ -45,10 +48,10 @@ component BackdropArt inherits Rectangle {
         : (self.surface-height - self.art-height) * BackdropLayout.focal-y);
     property <bool> inset-left: self.art-x > self.bleed-left + 0.5px;
     property <bool> inset-right: self.art-x + self.art-width < self.bleed-left + self.surface-width - 0.5px;
-    property <bool> inset-top: self.framed && self.art-y > self.bleed-top + 0.5px;
-    property <bool> inset-bottom: self.framed && self.art-y + self.art-height < self.height - 0.5px;
-    property <length> vertical-feather: min(self.art-height * 0.10, 72px);
-    property <length> feather: min(self.art-width * 0.09, 128px);
+    // Bound to the source alone: scrolling and resizing only change geometry.
+    property <image> ambient: BackdropFraming.ambient(root.source);
+    property <bool> has-ambient: self.ambient.width > 0 && self.ambient.height > 0;
+    property <length> soft-width: root.surface-width * clamp(root.framing.x * 1.8, 0.39, 0.50);
 
     width: self.surface-width + self.bleed-left + self.bleed-right;
     height: self.surface-height + self.bleed-top;
@@ -56,7 +59,7 @@ component BackdropArt inherits Rectangle {
     // Keep the normal artwork exactly where it always was. Any pixels already
     // overhanging its crop can show behind the rail; when an edge would run out,
     // extend its final pixel rather than scaling or reframing the whole image.
-    if !root.inset-left && root.bleed-left > 0 && root.art-x > 0: Image {
+    if !root.has-ambient && !root.inset-left && root.bleed-left > 0 && root.art-x > 0: Image {
         source: root.source;
         x: 0px;
         y: root.art-y;
@@ -77,7 +80,7 @@ component BackdropArt inherits Rectangle {
         image-fit: fill;
     }
 
-    if !root.inset-top && root.bleed-top > 0 && root.art-y > 0: Image {
+    if root.bleed-top > 0 && root.art-y > 0: Image {
         source: root.source;
         x: root.art-x;
         y: 0px;
@@ -96,36 +99,60 @@ component BackdropArt inherits Rectangle {
         image-fit: fill;
     }
 
-    if root.inset-top: Rectangle {
-        x: root.art-x;
-        y: root.art-y - 1px;
-        width: root.art-width;
-        height: root.vertical-feather + 1px;
-        background: @linear-gradient(180deg, Theme.background 0%, Theme.background.with-alpha(0) 100%);
+    // The tiny blurred thumbnail has feathered alpha baked in. Only its
+    // left half and (when needed) right quarter are drawn. No blur pass
+    // runs on scroll, and the original subject stays sharp in the middle.
+    if root.has-ambient: Image {
+        source: root.ambient;
+        x: root.bleed-left;
+        y: root.bleed-top;
+        width: root.soft-width;
+        height: root.surface-height;
+        source-clip-width: round(root.ambient.width * 0.5);
+        image-fit: fill;
     }
 
-    if root.inset-bottom: Rectangle {
-        x: root.art-x;
-        y: root.art-y + root.art-height - root.vertical-feather;
-        width: root.art-width;
-        height: root.vertical-feather + 1px;
-        background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0) 100%);
+    if root.has-ambient && root.inset-right: Image {
+        source: root.ambient;
+        x: root.bleed-left + root.surface-width * 0.75;
+        y: root.bleed-top;
+        width: root.surface-width * 0.25;
+        height: root.surface-height;
+        source-clip-x: round(root.ambient.width * 0.75);
+        source-clip-width: root.ambient.width - self.source-clip-x;
+        image-fit: fill;
     }
 
-    // A fitted group composition may stop short of either edge. Feather just
-    // those edges into the page color; no second image or live blur pass.
-    if root.inset-left: Rectangle {
-        x: root.art-x - 1px;
-        width: root.feather + 1px;
-        height: root.height;
-        background: @linear-gradient(90deg, Theme.background 0%, Theme.background.with-alpha(0) 100%);
+    // Navigation bleed must not shift the blur or change the page crop.
+    if root.has-ambient && root.bleed-left > 0: Image {
+        source: root.ambient;
+        x: 0px;
+        y: root.bleed-top;
+        width: root.bleed-left;
+        height: root.surface-height;
+        source-clip-width: 1;
+        image-fit: fill;
     }
 
-    if root.inset-right: Rectangle {
-        x: root.art-x + root.art-width - root.feather;
-        width: root.feather + 1px;
-        height: root.height;
-        background: @linear-gradient(270deg, Theme.background 0%, Theme.background.with-alpha(0) 100%);
+    if root.has-ambient && root.inset-right && root.bleed-right > 0: Image {
+        source: root.ambient;
+        x: root.bleed-left + root.surface-width;
+        y: root.bleed-top;
+        width: root.bleed-right;
+        height: root.surface-height;
+        source-clip-x: max(0, root.ambient.width - 1);
+        source-clip-width: 1;
+        image-fit: fill;
+    }
+
+    if root.has-ambient && root.bleed-top > 0: Image {
+        source: root.ambient;
+        x: root.bleed-left;
+        y: 0px;
+        width: root.surface-width;
+        height: root.bleed-top;
+        source-clip-height: 1;
+        image-fit: fill;
     }
 }
 
@@ -145,7 +172,7 @@ export component MediaBackdrop inherits Rectangle {
     property <bool> front-active: true;
     property <float> image-strength: root.scroll > 100px ? root.pointer-preview ? 0.55 : 0.05 : 1;
     property <float> zoom: ShellLayout.reduced-motion ? 1 : min(1.03, 1.01 + root.scroll / 1px * 0.0002);
-    property <length> text-shade-width: min(root.width, max(620px, root.width * 0.75));
+    property <length> text-shade-width: min(root.width, max(620px, root.width * 0.70));
     property <length> opaque-tail: 10px;
     property <bool> reveal-navigation: root.extends-under-navigation
         && (ShellLayout.floating-navigation || ShellLayout.navigation-blend > 0);
@@ -226,7 +253,7 @@ export component MediaBackdrop inherits Rectangle {
         y: 0px;
         width: root.bleed-left;
         height: root.height;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(0.58), Theme.background.with-alpha(0.93));
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.58), Theme.background.with-alpha(0.68));
     }
 
     Rectangle {
@@ -240,7 +267,7 @@ export component MediaBackdrop inherits Rectangle {
     Rectangle {
         x: 0px;
         width: root.text-shade-width;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(0.93) 0%, Theme.background.with-alpha(0.83) 22%, Theme.background.with-alpha(0.57) 62%, transparent 100%);
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.68) 0%, Theme.background.with-alpha(0.61) 38%, Theme.background.with-alpha(0.48) 56%, transparent 100%);
     }
 
     Rectangle {

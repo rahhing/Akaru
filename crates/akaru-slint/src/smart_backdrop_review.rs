@@ -116,6 +116,19 @@ fn check(scene: Scene, width: u32, height: u32) {
             "{scene:?}: subject {index} lost above shelves: {visible:?}"
         );
     }
+    if matches!(scene, Scene::Group) {
+        let row = &pixels[90 * width as usize..91 * width as usize];
+        // The fitted image must read as one full-width surface: there is
+        // visible artwork color on both sides, not bare black canvas.
+        assert!(
+            row[width as usize * 13 / 100].r >= 6,
+            "left gutter is black"
+        );
+        assert!(
+            row[width as usize * 98 / 100].r >= 30,
+            "right gutter is black"
+        );
+    }
     // A flat gray source ends in a feather, not an abrupt vertical seam.
     // Sample a blank scanline above the lettering, clear of navigation.
     if matches!(scene, Scene::Lettering) {
@@ -145,4 +158,137 @@ fn smart_backdrop_solo_portrait_in_compact_window() {
 #[test]
 fn smart_backdrop_title_in_ultrawide_window() {
     check(Scene::Lettering, 1920, 760);
+}
+
+#[test]
+#[ignore = "requires AKARU_BACKDROP_QA_ART and AKARU_REVIEW_SHOTS"]
+fn smart_backdrop_review_local_artwork_wide() {
+    review_local_artwork(PhysicalSize::new(2048, 1152));
+}
+
+#[test]
+#[ignore = "requires AKARU_BACKDROP_QA_ART and AKARU_REVIEW_SHOTS"]
+fn smart_backdrop_review_local_artwork_compact() {
+    review_local_artwork(PhysicalSize::new(1024, 640));
+}
+
+fn review_local_artwork(size: PhysicalSize) {
+    let source = std::env::var_os("AKARU_BACKDROP_QA_ART").unwrap();
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").unwrap());
+    let title =
+        std::env::var("AKARU_BACKDROP_QA_TITLE").unwrap_or_else(|_| "Featured title".into());
+    let rgba = image::open(source).unwrap().into_rgba8();
+    let image = Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
+        rgba.as_raw(),
+        rgba.width(),
+        rgba.height(),
+    ));
+    let (pump, ui, _platform) = review_window(size.width, size.height);
+    crate::smart_backdrop::bind(&ui);
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    ui.set_page(PageKind::Home);
+    let spotlight = ui.global::<crate::BackdropSpotlightData>();
+    spotlight.set_count(1);
+    spotlight.set_index(0);
+    spotlight.set_item(crate::Slide {
+        id: 1,
+        title: title.clone().into(),
+        synopsis: "Spotlight text should stay readable against the artwork.".into(),
+        cover: image.clone(),
+        banner: image.clone(),
+        has_banner: true,
+        ..Default::default()
+    });
+    let home = ui.global::<HomeData>();
+    home.set_banner(image.clone());
+    home.set_rails(ModelRc::from(
+        &[rail(
+            1,
+            ui.global::<Ids>().get_home_continue_row(),
+            "Continue Watching",
+            vec![wide(1, &title, 1, 1, "Example episode", 0.4)],
+        )][..],
+    ));
+    pump.run_for(Duration::from_millis(650));
+    assert!(
+        pump.pixels
+            .borrow()
+            .chunks_exact(size.width as usize)
+            .skip(65)
+            .take(100)
+            .any(|row| row[size.width as usize / 2..size.width as usize - 30]
+                .iter()
+                .any(|p| p.r.max(p.g).max(p.b) > 24)),
+        "no backdrop pixels were rendered"
+    );
+    save(
+        &output.join(format!("local-backdrop-{}x{}.png", size.width, size.height)),
+        &pump,
+        size,
+    )
+    .unwrap();
+}
+
+#[test]
+fn smart_backdrop_softens_only_the_ambient_extension() {
+    let (pump, ui, _platform) = review_window(1920, 1080);
+    crate::smart_backdrop::bind(&ui);
+    // Hold the composition fixed so that neither a change to the saliency
+    // heuristic nor a full-cover crop can mask a missing ambient layer.
+    ui.global::<crate::BackdropFraming>().on_frame(|_, w, h| {
+        if w <= 0.0 || h <= 0.0 {
+            return crate::BackdropFrame::default();
+        }
+        let width = h * 16.0 / (w * 9.0);
+        crate::BackdropFrame {
+            x: (1.0 - width) / 2.0,
+            width,
+            height: 1.0,
+            ..Default::default()
+        }
+    });
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    ui.set_page(PageKind::Home);
+    // Broad red/blue bands must survive the blur. Thin green stripes should
+    // only survive in the foreground, not in a second full-bleed sharp copy.
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(960, 540);
+    for (i, p) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let green = if i % 16 < 8 { 240 } else { 12 };
+        *p = if i / 960 < 205 {
+            Rgba8Pixel::new(246, green, 28, 255)
+        } else {
+            Rgba8Pixel::new(28, green, 246, 255)
+        };
+    }
+    ui.global::<HomeData>()
+        .set_banner(Image::from_rgba8(buffer));
+    pump.run_for(Duration::from_millis(650));
+    let pixels = pump.pixels.borrow();
+    let row = |y: usize| &pixels[y * 1920..(y + 1) * 1920];
+    // x=1740..1880 is outside the foreground and clear of window controls.
+    // Two different hues rule out both black gutters and a flat edge tint.
+    for (y, sign) in [(132, 1), (420, -1)] {
+        let tint: i32 = row(y)[1740..1880]
+            .iter()
+            .map(|p| i32::from(p.r) - i32::from(p.b))
+            .sum();
+        assert!(
+            sign * tint > 140 * 12,
+            "ambient band at y={y} lost its hue: {}",
+            tint / 140
+        );
+    }
+    let variation = |patch: &[slint::Rgb8Pixel]| {
+        patch
+            .windows(2)
+            .map(|p| u32::from(p[0].g.abs_diff(p[1].g)))
+            .sum::<u32>()
+    };
+    let sharp = variation(&row(180)[1250..1390]);
+    let soft = variation(&row(180)[1740..1880]);
+    assert!(sharp > 900, "foreground stripes blurred: {sharp}");
+    assert!(
+        soft < sharp / 4,
+        "ambient still contains sharp stripes: {soft} vs {sharp}"
+    );
 }
