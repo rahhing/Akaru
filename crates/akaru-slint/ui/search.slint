@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Icon } from "components/basics.slint";
 import { Theme } from "generated/theme.slint";
@@ -286,7 +287,7 @@ component SearchList inherits ScrollView {
 export component SearchPage inherits Rectangle {
     property <int> focus-request: SearchData.refocus;
     property <bool> input-active: field.editing;
-    property <length> page-inset: root.width < 720px ? 16px : 30px;
+    property <length> page-inset: PageLayout.gutter(root.width);
     property <length> rail-width: clamp(root.width * 0.165, 154px, 260px);
     property <length> column-gap: root.width < 720px ? 12px : 22px;
     property <length> top: ShellLayout.hide-top-menu ? 22px : Tokens.top-bar-height + 22px;

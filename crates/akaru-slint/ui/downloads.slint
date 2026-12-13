@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -282,8 +283,8 @@ export component DownloadsPage inherits Rectangle {
         VerticalLayout {
             width: parent.width;
             alignment: start;
-            padding-left: 46px;
-            padding-right: 46px;
+            padding-left: PageLayout.gutter(root.width);
+            padding-right: PageLayout.gutter(root.width);
             padding-top: 40px;
             padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 20px;

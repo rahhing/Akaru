@@ -1,3 +1,4 @@
+import { PageLayout } from "page-layout.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Slide } from "../data.slint";
@@ -109,9 +110,11 @@ export component BackdropSpotlight inherits Rectangle {
     in property <Slide> item;
     in property <int> marks;
     in property <int> active-mark;
-    in property <length> content-x: 0px;
+    in property <length> content-x: PageLayout.gutter(root.width);
     in property <length> top-inset: Tokens.hero-text-top;
     in property <string> eyebrow;
+    in property <bool> editorial;
+    out property <length> content-bottom: inner.y + panel.y + body.preferred-height + (root.editorial && root.dash-count > 1 ? 24px : 0px);
     in-out property <int> index;
     in property <string> preview-label: "Preview";
     in property <bool> fade-in: true;
@@ -128,9 +131,9 @@ export component BackdropSpotlight inherits Rectangle {
     out property <bool> swapping: root.next-index >= 0;
     out property <bool> hovered: meta-touch.has-hover || markers-touch.has-hover;
     property <int> next-index: -1;
-    property <length> cover-width: min(Tokens.hero-cover-width, max(110px, (root.height - root.top-inset - 35px) * 0.64));
+    property <length> cover-width: root.editorial ? clamp(root.width * 0.084, 92px, 156px) : min(Tokens.hero-cover-width, max(110px, (root.height - root.top-inset - 35px) * 0.64));
     property <length> cover-height: root.cover-width * 14 / 9;
-    property <length> copy-width: min(Tokens.hero-synopsis-max, max(160px, root.width - root.content-x - root.cover-width - 112px));
+    property <length> copy-width: min(root.editorial ? clamp(root.width * 0.44, 260px, 530px) : Tokens.hero-synopsis-max, max(120px, root.width - 2 * root.content-x - root.cover-width - Tokens.hero-gap));
 
     height: Tokens.hero-container-height;
     visible: root.slide.title != "";
@@ -164,20 +167,20 @@ export component BackdropSpotlight inherits Rectangle {
         }
     }
 
-    Rectangle {
-        x: root.content-x + Tokens.page-padding-wide;
-        y: root.top-inset;
+    inner := Rectangle {
+        x: root.content-x;
+        y: root.editorial ? max(root.top-inset, root.height - body.preferred-height - (root.dash-count > 1 ? 36px : 22px)) : root.top-inset;
         width: root.width - self.x;
 
         markers-touch := TouchArea {
             x: 0;
-            y: 0;
+            y: markers.y;
             width: markers.preferred-width;
             height: root.dash-count > 1 ? 18px : 0px;
         }
 
         markers := HorizontalLayout {
-            y: 0;
+            y: root.editorial ? panel.height + 16px : 0px;
             height: Tokens.hero-dash-height;
             spacing: Tokens.hero-dash-gap;
             alignment: start;
@@ -190,7 +193,7 @@ export component BackdropSpotlight inherits Rectangle {
 
         panel := SpotlightMotion {
             x: 0px;
-            y: root.dash-count > 1 ? Tokens.hero-dash-height + 20px : 0px;
+            y: !root.editorial && root.dash-count > 1 ? Tokens.hero-dash-height + 20px : 0px;
             width: root.cover-width + Tokens.hero-gap + root.copy-width;
             height: body.preferred-height;
             identity: root.slide.title + "|" + root.slide.id;
@@ -247,8 +250,9 @@ export component BackdropSpotlight inherits Rectangle {
                     SpotlightCopy {
                         text: root.slide.title;
                         ink-color: Theme.ink;
-                        font-size: Tokens.text-3xl;
-                        max-text-height: 74px;
+                        font-size: root.editorial && root.width >= 920px ? 34px : Tokens.text-3xl;
+                        font-weight: root.editorial ? Tokens.weight-semibold : Tokens.weight-regular;
+                        max-text-height: root.editorial ? 82px : 74px;
                     }
 
                     if root.slide.genres.length > 0: Rectangle {
@@ -304,14 +308,16 @@ export component BackdropSpotlight inherits Rectangle {
 
                     if root.slide.synopsis != "": SpotlightCopy {
                         text: root.slide.synopsis;
-                        max-text-height: clamp(root.cover-height - 146px, 42px, 85px);
+                        ink-color: root.editorial ? Theme.ink.with-alpha(0.82) : Theme.foreground;
+                        max-text-height: root.editorial ? (root.width < 900px ? 42px : 62px) : clamp(root.cover-height - 146px, 42px, 85px);
                     }
 
                     if root.preview-label != "": HorizontalLayout {
                         alignment: start;
                         PillButton {
                             text: root.preview-label;
-                            outline: true;
+                            outline: !root.editorial;
+                            size: root.editorial ? Tokens.button-md : Tokens.button-sm;
                             focused: root.preview-focused;
                             clicked => { root.preview(root.slide.id); }
                         }

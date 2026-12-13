@@ -14,7 +14,7 @@ use akaru_focus::{Flow, Focus, Row, RowId, Target};
 use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
-use super::{Context, Controller, backdrop::Backdrop, logical_width};
+use super::{Context, Controller, backdrop::Backdrop};
 use crate::{
     AppWindow, Ids, LibrariesData, LibraryTile, StatsSource,
     artwork::Kind,
@@ -196,16 +196,6 @@ impl Shelf {
     }
 }
 
-pub fn tile_columns(width: f32) -> usize {
-    if width >= 1536.0 {
-        4
-    } else if width >= 1024.0 {
-        3
-    } else {
-        2
-    }
-}
-
 pub struct LibrariesController {
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
@@ -381,15 +371,14 @@ impl LibrariesController {
             }
         });
 
-        let columns =
-            NonZeroUsize::new(tile_columns(logical_width(ui))).unwrap_or(NonZeroUsize::MIN);
+        let weak = Rc::downgrade(&controller);
+        data.on_grid_resized(move |columns| {
+            if let Some(controller) = weak.upgrade() {
+                controller.set_columns(columns);
+            }
+        });
+        controller.set_columns(ui.get_library_tile_columns());
         let mut focus = controller.focus.borrow_mut();
-
-        focus.set_rows([Row::new(
-            controller.row,
-            Flow::Grid { columns },
-            focus::indexed(controller.destinations.len()),
-        )]);
 
         let content = focus.content();
 
@@ -399,6 +388,15 @@ impl LibrariesController {
         controller.load_previews();
         controller.load_inventory(inventory_targets);
         controller
+    }
+
+    fn set_columns(&self, columns: i32) {
+        let columns = NonZeroUsize::new(columns.max(1) as usize).unwrap_or(NonZeroUsize::MIN);
+        self.focus.borrow_mut().set_rows([Row::new(
+            self.row,
+            Flow::Grid { columns },
+            focus::indexed(self.destinations.len()),
+        )]);
     }
 
     fn load_previews(self: &Rc<Self>) {
@@ -890,13 +888,6 @@ mod tests {
         );
         assert_eq!(Shelf::find("all").map(|shelf| shelf.kind), Some(None));
         assert_eq!(Shelf::find("music"), None);
-    }
-
-    #[test]
-    fn tile_columns_follow_breakpoints() {
-        assert_eq!(tile_columns(900.0), 2);
-        assert_eq!(tile_columns(1440.0), 3);
-        assert_eq!(tile_columns(1920.0), 4);
     }
 
     #[test]

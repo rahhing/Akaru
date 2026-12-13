@@ -1,8 +1,9 @@
+import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { BackdropSpotlight } from "components/hero.slint";
 import { BackdropSpotlightData } from "pages.slint";
 import { Theme } from "generated/theme.slint";
-import { Hues, Tokens } from "generated/tokens.slint";
+import { Tokens } from "generated/tokens.slint";
 import { HomeRail, LibraryTile, Poster } from "data.slint";
 import { StatsSection, StatsSource } from "stats.slint";
 import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "state.slint";
@@ -19,7 +20,7 @@ component Tile inherits Rectangle {
     in property <bool> focused;
     callback open(int);
 
-    height: self.width / Tokens.episode-aspect + 64px;
+    height: self.width / Tokens.episode-aspect + 48px;
 
     art := Rectangle {
         y: 0;
@@ -70,7 +71,7 @@ component Tile inherits Rectangle {
 
     VerticalLayout {
         y: art.height;
-        height: 64px;
+        height: 48px;
         padding-top: 8px;
         spacing: 2px;
 
@@ -121,9 +122,11 @@ export component LibrariesPage inherits Rectangle {
     callback open-library(int);
     callback focus-backdrop(string);
 
-    property <length> column-x: Tokens.page-padding-wide;
-    property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
-    property <int> columns: root.width >= 1536px ? 4 : root.width >= 1024px ? 3 : 2;
+    property <bool> has-spotlight: BackdropSpotlightData.item.title != "";
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : Tokens.top-bar-height + 24px;
+    property <length> column-x: PageLayout.gutter(root.width);
+    property <length> column-width: max(0px, root.width - 2 * root.column-x);
+    out property <int> columns: PageLayout.columns(root.column-width, 230px, 16px, 5);
     property <length> tile-width: (root.column-width - (root.columns - 1) * 16px) / root.columns;
     property <int> focused-index: FocusState.index-in(Ids.libraries, Ids.libraries-tiles-row);
     property <string> focused-art: root.focused-index >= 0 && root.focused-index < root.tiles.length ? root.tiles[root.focused-index].artwork-url : "";
@@ -168,12 +171,13 @@ export component LibrariesPage inherits Rectangle {
             }
         }
 
-        BackdropSpotlight {
+        spotlight := BackdropSpotlight {
+            editorial: true;
             x: 0px;
             y: 0px;
             width: parent.width;
-            height: max(285px, overview-banner.content-start);
-            top-inset: Tokens.top-bar-height + 22px;
+            height: PageLayout.feature-end(root.height);
+            top-inset: Tokens.top-bar-height + 14px;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;
@@ -186,8 +190,7 @@ export component LibrariesPage inherits Rectangle {
 
         column := VerticalLayout {
             x: root.column-x;
-            // Position the overview tiles on the dark portion of the shared fade.
-            y: root.tiles.length > 0 ? overview-banner.content-start : Tokens.top-bar-height + 72px;
+            y: root.feature-end;
             width: root.column-width;
             spacing: 16px;
             alignment: start;
@@ -198,23 +201,16 @@ export component LibrariesPage inherits Rectangle {
 
                 SectionHeader {
                     text: root.heading;
-                }
-
-                Rectangle {
-                    width: 10px;
-                    height: 10px;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: 5px;
-                    background: Hues.green-400;
+                    count: root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
                 }
             }
 
             Rectangle {
-                height: ceil(root.tiles.length / root.columns) * (root.tile-width / Tokens.episode-aspect + 64px + 16px);
+                height: ceil(root.tiles.length / root.columns) * (root.tile-width / Tokens.episode-aspect + 48px + 16px);
 
                 for tile[index] in root.tiles: Tile {
                     x: mod(index, root.columns) * (root.tile-width + 16px);
-                    y: floor(index / root.columns) * (root.tile-width / Tokens.episode-aspect + 64px + 16px);
+                    y: floor(index / root.columns) * (root.tile-width / Tokens.episode-aspect + 48px + 16px);
                     width: root.tile-width;
                     tile: tile;
                     focused: index == root.focused-index;
@@ -253,7 +249,7 @@ export component LibraryPage inherits Rectangle {
     in-out property <int> sort;
     in-out property <string> search;
     in-out property <length> scroll;
-    out property <int> columns: GridMetrics.columns(root.width);
+    out property <int> columns: GridMetrics.columns(root.column-width);
     callback menu-navigate(int);
     callback drag();
     callback minimize();
@@ -267,8 +263,10 @@ export component LibraryPage inherits Rectangle {
     callback search-edited(string);
     callback field-claimed(int);
 
-    property <length> column-x: Tokens.page-padding-wide;
-    property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
+    property <bool> has-spotlight: BackdropSpotlightData.item.title != "";
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : Tokens.top-bar-height + 24px;
+    property <length> column-x: PageLayout.gutter(root.width);
+    property <length> column-width: max(0px, root.width - 2 * root.column-x);
     property <int> content-row: FocusState.row-in(Ids.library);
     property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
     property <int> focused-episode: FocusState.index-in(Ids.library, Ids.library-continue-row);
@@ -355,12 +353,13 @@ export component LibraryPage inherits Rectangle {
             }
         }
 
-        BackdropSpotlight {
+        spotlight := BackdropSpotlight {
+            editorial: true;
             x: 0px;
             y: 0px;
             width: parent.width;
-            height: max(285px, banner.content-start);
-            top-inset: Tokens.top-bar-height + 22px;
+            height: PageLayout.feature-end(root.height);
+            top-inset: Tokens.top-bar-height + 14px;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;
@@ -371,23 +370,18 @@ export component LibraryPage inherits Rectangle {
             hovering(hovered) => { BackdropSpotlightData.hovering(hovered); }
         }
 
-        resume := EpisodeRailSection {
+        heading := SectionHeader {
             x: root.column-x;
-            y: banner.content-start;
+            y: root.feature-end;
             width: root.column-width;
-            height: self.visible ? self.preferred-height : 0px;
-            visible: root.continue-watching.episodes.length > 0;
-            rail: root.continue-watching;
-            section-id: Ids.library;
-            viewport-width: root.width;
-            open(id) => {
-                root.open-episode(id);
-            }
+            height: self.preferred-height;
+            text: root.name;
+            count: root.count;
         }
 
         tabs := Segmented {
-            x: (root.width - self.width) / 2;
-            y: max(banner.content-start, resume.y + resume.height + 12px);
+            x: root.column-x;
+            y: heading.y + heading.height + 12px;
             items: root.tabs;
             current <=> root.tab;
             glass: true;
@@ -397,15 +391,10 @@ export component LibraryPage inherits Rectangle {
 
         controls := VerticalLayout {
             x: root.column-x;
-            y: max(banner.height, tabs.y + tabs.height) + 16px;
+            y: tabs.y + tabs.height + 12px;
             width: root.column-width;
             height: self.preferred-height;
             spacing: 8px;
-
-            SectionHeader {
-                text: root.name;
-                count: root.count;
-            }
 
             if root.status != "": Text {
                 text: root.status;
@@ -418,7 +407,7 @@ export component LibraryPage inherits Rectangle {
 
                 if root.searchable: VerticalLayout {
                     alignment: center;
-                    width: 280px;
+                    width: clamp(root.column-width * 0.33, 144px, 300px);
 
                     TextField {
                         placeholder: "Search";
@@ -450,9 +439,23 @@ export component LibraryPage inherits Rectangle {
             }
         }
 
+        resume := EpisodeRailSection {
+            x: root.column-x;
+            y: controls.y + controls.preferred-height + 22px;
+            width: root.column-width;
+            height: self.visible ? self.preferred-height : 0px;
+            visible: root.continue-watching.episodes.length > 0;
+            rail: root.continue-watching;
+            section-id: Ids.library;
+            viewport-width: root.column-width;
+            open(id) => {
+                root.open-episode(id);
+            }
+        }
+
         grid := VirtualGrid {
             x: root.column-x;
-            y: controls.y + controls.preferred-height + 8px;
+            y: resume.y + resume.height + (resume.visible ? 18px : 0px);
             width: root.column-width;
             posters: root.posters;
             columns: root.columns;

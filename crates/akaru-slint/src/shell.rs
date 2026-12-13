@@ -31,12 +31,9 @@ const ART_RETRY: Duration = Duration::from_secs(60);
 const MAX_SEQUEL_SOURCES: usize = 24;
 const SEQUEL_CACHE_AGE: Duration = Duration::from_secs(4 * 60 * 60);
 const GENRE_LIMIT: usize = 14;
-const RAIL_WIDTH: f32 = 80.0;
-const PAGE_PADDING: f32 = 32.0;
 const POSTER_WIDTH: f32 = 250.0;
 const POSTER_PITCH: f32 = 266.0;
 const POSTER_BODY: f32 = POSTER_WIDTH * 4.0 / 3.0;
-const EPISODE_GAP: f32 = 16.0;
 
 #[derive(Clone, Copy)]
 struct Graph {
@@ -1324,7 +1321,8 @@ impl Shell {
                 Rect::new(x, 0.0, POSTER_WIDTH, POSTER_BODY),
             )
         });
-        let (episode_width, episode_pitch) = episode_metrics(&ui);
+        let episode_width = ui.get_browse_episode_size();
+        let episode_pitch = ui.get_browse_episode_pitch();
         let aired_offset = offset(graph.aired_row);
 
         let aired = self.aired.iter().enumerate().map(|(index, episode)| {
@@ -1531,23 +1529,6 @@ fn grouped_airings<'a>(
         day.sort_by_key(|(_, entry, _)| entry.aired_at);
     }
     groups
-}
-
-fn episode_metrics(ui: &AppWindow) -> (f32, f32) {
-    let window = ui.window();
-    let width = window.size().width as f32 / window.scale_factor();
-    let per_view = if width >= 2000.0 {
-        4.0
-    } else if width >= 1536.0 {
-        3.0
-    } else {
-        2.0
-    };
-    let column = (width - RAIL_WIDTH - 2.0 * PAGE_PADDING).max(0.0);
-
-    let card = (column - (per_view - 1.0) * EPISODE_GAP) / per_view;
-
-    (card, card + EPISODE_GAP)
 }
 
 fn manga_genres(titles: &[Title]) -> Vec<SharedString> {

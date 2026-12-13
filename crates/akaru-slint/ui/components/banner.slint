@@ -93,7 +93,7 @@ export component MediaBackdrop inherits Rectangle {
     property <bool> front-active: true;
     property <float> image-strength: root.scroll > 100px ? root.pointer-preview ? 0.55 : 0.05 : 1;
     property <float> zoom: ShellLayout.reduced-motion ? 1 : min(1.03, 1.01 + root.scroll / 1px * 0.0002);
-    property <length> text-shade-width: min(root.width, max(580px, root.width * 0.70));
+    property <length> text-shade-width: min(root.width, max(620px, root.width * 0.75));
     property <length> opaque-tail: 10px;
     property <bool> reveal-navigation: root.extends-under-navigation
         && (ShellLayout.floating-navigation || ShellLayout.navigation-blend > 0);
@@ -186,7 +186,7 @@ export component MediaBackdrop inherits Rectangle {
     Rectangle {
         x: 0px;
         width: root.text-shade-width;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(0.93) 0%, Theme.background.with-alpha(0.83) 22%, Theme.background.with-alpha(0.48) 56%, transparent 100%);
+        background: @linear-gradient(90deg, Theme.background.with-alpha(0.93) 0%, Theme.background.with-alpha(0.83) 22%, Theme.background.with-alpha(0.57) 62%, transparent 100%);
     }
 
     Rectangle {

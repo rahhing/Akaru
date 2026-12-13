@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { SpotlightMotion } from "components/hero.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -350,7 +351,8 @@ export component MusicPage inherits Rectangle {
     property <bool> library: MusicData.mode == MusicMode.library;
     property <bool> artist: MusicData.mode == MusicMode.artist;
     property <bool> show-recent: root.library && MusicData.tab == 0;
-    property <length> page-padding: 38px;
+    property <length> page-padding: PageLayout.gutter(root.width);
+    property <length> header-art: clamp(root.width * 0.145, 132px, 210px);
 
     background: Theme.background;
 
@@ -400,12 +402,12 @@ export component MusicPage inherits Rectangle {
             }
 
             if !root.library: HorizontalLayout {
-                min-height: 210px;
-                spacing: 26px;
+                min-height: root.header-art;
+                spacing: 24px;
 
                 AlbumArt {
-                    width: 210px;
-                    height: 210px;
+                    width: root.header-art;
+                    height: root.header-art;
                     radius: 10px;
                     entry: MusicData.header;
                 }

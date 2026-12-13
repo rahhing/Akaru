@@ -3700,16 +3700,16 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     assert!(saw_scroll, "wheel events must scroll the Discover page");
     shots.advance(Duration::from_millis(300));
 
-    click(760.0, 485.0);
+    click(248.0, 406.0);
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 1);
-    click(849.0, 92.0);
+    click(329.0, 92.0);
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 2);
-    click(682.0, 92.0);
+    click(163.0, 92.0);
     assert_eq!(ui.get_tab(), 0);
-    click(1355.0, 485.0);
-    click(1290.0, 566.0);
+    click(1348.0, 406.0);
+    click(1290.0, 486.0);
     assert_eq!(
         ui.get_tab(),
         ui.global::<crate::PlexDiscoverData>().get_tab_index()
@@ -3743,7 +3743,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     data.set_scroll(-200.0);
     shots.pump.step();
     let hover = ui.global::<HoverCard>();
-    let y = (500..850)
+    let y = (345..850)
         .step_by(10)
         .find(|y| {
             move_to(460.0, *y as f32);
@@ -4707,7 +4707,10 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
     data.set_scroll(-90.0);
     pump.run_for(Duration::from_millis(650));
     let layout = ui.global::<ShellLayout>();
-    let x = layout.get_left() + 32.0 + (size.width as f32 - layout.get_left() - layout.get_right() - 112.0) / 4.0 - 29.0;
+    let surface = size.width as f32 - layout.get_left() - layout.get_right();
+    let content = ui.get_browsing_content_width();
+    let inset = (surface - content) / 2.0;
+    let x = layout.get_left() + inset + (content - 48.0) / 4.0 - 29.0;
     let tip = ui.global::<crate::Tip>();
     let hover = |x, y| {
         let position = LogicalPosition::new(x, y);
@@ -5164,25 +5167,29 @@ fn library_continue_watching_matches_home_card_sizing_and_click() {
     let handler = clicked.clone();
     library.on_open_episode(move |id| handler.set(id));
 
-    // The old Library width-dependent override fit three cards at this width.
-    // These clicks straddle the two-card boundary and must select the same
-    // exact episodes in both views.
+    // Find the actual shelf vertically, then prove the same x coordinates
+    // target the same episodes despite each page's different toolbar.
+    let click = |x, y| {
+        clicked.set(0);
+        let position = LogicalPosition::new(x, y);
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button: PointerEventButton::Left },
+            WindowEvent::PointerReleased { position, button: PointerEventButton::Left },
+        ] {
+            ui.window().dispatch_event(event);
+            pump.step();
+        }
+        clicked.get()
+    };
     for page in [PageKind::Home, PageKind::Library] {
         ui.set_page(page);
         pump.run_for(Duration::from_millis(150));
-        for (x, expected) in [(530., 1), (870., 2)] {
-            clicked.set(0);
-            let position = LogicalPosition::new(x, 550.);
-            ui.window().dispatch_event(WindowEvent::PointerPressed {
-                position,
-                button: PointerEventButton::Left,
-            });
-            ui.window().dispatch_event(WindowEvent::PointerReleased {
-                position,
-                button: PointerEventButton::Left,
-            });
-            pump.step();
-            assert_eq!(clicked.get(), expected, "{page:?} click at {x}");
+        let y = (145..610).step_by(8)
+            .find(|&y| click(200., y as f32) == 1)
+            .unwrap_or_else(|| panic!("{page:?}: first episode must be clickable"));
+        for (x, expected) in [(200., 1), (480., 2), (760., 3)] {
+            assert_eq!(click(x, (y + 12) as f32), expected, "{page:?} click at {x}");
         }
     }
 }
@@ -5360,8 +5367,8 @@ fn libraries_tiles_start_in_the_lower_backdrop_fade() {
         }).unwrap()
     };
     let before_art = pump.pixels.borrow()[(first_tile - 50) * size.width as usize + 1700];
-    assert!((605..675).contains(&first_tile), "expected tiles down in the fade, got {first_tile}");
-    assert!(before_art.r < 160, "the backdrop above the tile is already fading");
+    assert!((495..560).contains(&first_tile), "expected tiles directly below the compact overview, got {first_tile}");
+    assert!(before_art.r < 195, "the backdrop above the tile is already fading");
     if let Some(output) = std::env::var_os("AKARU_REVIEW_SHOTS") {
         save(&PathBuf::from(output).join("libraries-lower-tiles.png"), &pump, size).unwrap();
     }
@@ -5405,8 +5412,16 @@ fn shared_backdrop_spotlight_uses_the_right_cover_action_on_each_page() {
     for page in [PageKind::Home, PageKind::Libraries, PageKind::Library] {
         ui.set_page(page);
         pump.run_for(Duration::from_millis(120));
-        let position = LogicalPosition::new(155.0, 240.0);
-        let sample = pump.pixels.borrow()[240 * size.width as usize + 155];
+        let x = 155;
+        let y = {
+            let pixels = pump.pixels.borrow();
+            (110..420).find(|&y| {
+                let px = pixels[y * size.width as usize + x];
+                px.b > px.r.saturating_add(100)
+            }).unwrap_or(0) + 10
+        };
+        let position = LogicalPosition::new(x as f32, y as f32);
+        let sample = pump.pixels.borrow()[y * size.width as usize + x];
         assert!(sample.b > sample.r.saturating_add(100), "cover in {page:?}");
         for event in [
             WindowEvent::PointerMoved { position },
@@ -5753,7 +5768,7 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
         // Look inside the identical right-hand curve, beyond text and
         // chevron. Outside this edge, the renderer samples the page behind it.
         (86..100)
-            .flat_map(|y| (1403..1408).map(move |x| (x, y)))
+            .flat_map(|y| (1391..1396).map(move |x| (x, y)))
             .map(|(x, y)| pixels[y * 1440 + x].r)
             .collect::<Vec<_>>()
     };
@@ -5826,4 +5841,91 @@ fn onboarding_first_pointer_click_activates_each_unfocused_button() {
     assert!(routes.borrow().is_empty());
     click(490., 420.); // Streaming settings
     assert_eq!(*routes.borrow(), [SetupDestination::Streaming]);
+}
+
+#[test]
+#[ignore = "renders the uncommitted browsing layout at the requested window size"]
+fn review_browsing_layout() {
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1440x900".into());
+    let options = Options::parse(["--size".into(), dimensions.clone()].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+    let shots = Shots { pump, ui, output, size: PhysicalSize::new(options.width, options.height) };
+    let ui = &shots.ui;
+    let art = (0..6).map(|i| music_art(i, false)).collect::<Vec<_>>();
+    let mut scene = SharedPixelBuffer::<Rgba8Pixel>::new(1200, 560);
+    for (i, px) in scene.make_mut_slice().iter_mut().enumerate() {
+        let x = (i % 1200) as f32;
+        let y = (i / 1200) as f32;
+        let sky = 1.0 - y / 560.0;
+        let sun = (1.0 - ((x - 930.0).hypot(y - 155.0) / 340.0)).max(0.0);
+        let ridge = 315.0 + 46.0 * (x / 230.0).sin() + 16.0 * (x / 48.0).cos();
+        *px = if y > ridge {
+            let light = (y - ridge) / 270.0;
+            Rgba8Pixel::new((32.0 + 24.0 * light) as u8, (33.0 + 22.0 * light) as u8, (77.0 + 36.0 * light) as u8, 255)
+        } else {
+            Rgba8Pixel::new((24.0 + 149.0 * sun + 45.0 * sky) as u8, (36.0 + 112.0 * sun + 34.0 * sky) as u8, (91.0 + 65.0 * sun + 31.0 * sky) as u8, 255)
+        };
+    }
+    let scene = Image::from_rgba8(scene);
+    let home = ui.global::<HomeData>();
+    let libraries = ui.global::<crate::LibrariesData>();
+    let library = ui.global::<LibraryData>();
+    let spotlight = ui.global::<crate::BackdropSpotlightData>();
+    let feature = crate::Slide {
+        id: 1,
+        title: "The Last Light of the Valley".into(),
+        cover: art[0].clone(),
+        banner: scene.clone(),
+        episodes: "2026 · Adventure".into(),
+        synopsis: "A young cartographer follows an unexpected signal across the mountains and discovers a valley that never appears on any map.".into(),
+        ..Default::default()
+    };
+    spotlight.set_count(6);
+    spotlight.set_item(feature.clone());
+    home.set_banner(scene.clone());
+    let names = ["The Last Light of the Valley", "Blue Hour", "Northern Line", "Paper Planets", "A Distant Signal", "The Lantern Keeper"];
+    let episodes = names.iter().enumerate().map(|(i, name)| {
+        let mut item = wide(i as i32 + 1, name, 1, i as i32 + 2, "Part One", 0.42);
+        item.thumbnail = art[i].clone();
+        item
+    }).collect::<Vec<_>>();
+    let resume = rail(1, ui.global::<Ids>().get_home_continue_row(), "Continue Watching", episodes.clone());
+    home.set_rails(ModelRc::from(&[resume.clone(), rail(1, 21, "Next Up", episodes.clone())][..]));
+    libraries.set_banner(scene.clone());
+    libraries.set_heading("Your libraries".into());
+    libraries.set_tiles(ModelRc::from(names.iter().enumerate().map(|(i, _)| crate::LibraryTile {
+        key: i as i32,
+        name: ["Movies", "TV Shows", "Anime", "Documentaries", "Concerts", "Family"][i].into(),
+        detail: format!("{} titles", (i + 1) * 24).into(),
+        source: "Local library".into(),
+        artwork: art[i].clone(),
+        ..Default::default()
+    }).collect::<Vec<_>>().as_slice()));
+    library.set_banner(scene);
+    library.set_name("Movies".into());
+    library.set_count("24 titles".into());
+    library.set_searchable(true);
+    library.set_sorts(strings(&["Title", "Recently added", "Year"]));
+    library.set_tabs(strings(&["All titles", "Films", "Shows"]));
+    let posters = names.iter().enumerate().map(|(i, name)| Poster {
+        id: i as i32,
+        title: (*name).into(),
+        cover: art[i].clone(),
+        format_line: "2026 · Movie".into(),
+        ..Default::default()
+    }).collect::<Vec<_>>();
+    library.set_posters(ModelRc::from(posters.as_slice()));
+    ui.set_slides(ModelRc::from(&[feature][..]));
+    ui.set_trending(ModelRc::from(posters.as_slice()));
+    for (page, name, item) in [
+        (PageKind::Home, "home", 0),
+        (PageKind::Libraries, "libraries", 1),
+        (PageKind::Library, "library", 1),
+        (PageKind::Discover, "discover", 8),
+    ] {
+        ui.set_page(page);
+        ui.set_menu_current(item);
+        shots.take(&format!("akaru-{name}-{dimensions}.png"));
+    }
 }

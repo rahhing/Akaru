@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -381,7 +382,7 @@ export component StatsSection inherits VerticalLayout {
 }
 
 export component StatsPage inherits Rectangle {
-    property <length> inset: clamp(self.width * 0.033, 17px, 52px);
+    property <length> inset: PageLayout.gutter(root.width);
     property <length> inner-width: max(0px, self.width - 2 * self.inset);
     background: Theme.background;
 

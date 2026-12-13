@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { SpotlightCopy, SpotlightMotion } from "components/hero.slint";
 import { StreamingData, StreamingOptions, StreamingTabs, TorrentSearch } from "streaming.slint";
 import { Theme } from "generated/theme.slint";
@@ -15,7 +16,7 @@ import { TopBar } from "components/top-bar.slint";
 
 export global TitleMetrics {
     public pure function cover-width(width: length) -> length {
-        return width >= 1536px ? 234px : width >= 1024px ? 200px : 150px;
+        return clamp(width * 0.12, 144px, 208px);
     }
 
     public pure function title-size(width: length) -> length {
@@ -531,7 +532,7 @@ export component TitlePage inherits Rectangle {
     callback choose-copy(int, bool);
     callback close-sources();
 
-    property <length> page-padding: Tokens.page-padding-wide;
+    property <length> page-padding: PageLayout.gutter(root.width);
     property <length> column-x: root.page-padding;
     property <length> column-width: root.width - root.column-x - root.page-padding;
     property <length> cover-width: TitleMetrics.cover-width(root.width);
@@ -655,7 +656,7 @@ export component TitlePage inherits Rectangle {
 
             info-row := HorizontalLayout {
                 padding: 8px;
-                spacing: root.width >= 1024px ? 30px : 16px;
+                spacing: root.width >= 1024px ? 24px : 16px;
 
                 poster := Rectangle {
                     property <bool> can-play: root.header.kind == "Movie" && root.header.playable;

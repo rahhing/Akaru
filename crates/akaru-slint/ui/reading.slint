@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { BackdropSpotlight, SpotlightCopy } from "components/hero.slint";
 import { ComboBox, LineEdit, ScrollView, Slider } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -157,7 +158,6 @@ component ReadingRow inherits Rectangle {
 export component MangaPage inherits Rectangle {
     background: Theme.background;
     property <bool> featured: !MangaData.title-page && MangaData.spotlight.name != "";
-    property <length> feature-height: hero.content-start + 30px;
     property <image> shown-banner: root.featured ? MangaData.spotlight.banner : MangaData.banner;
     property <bool> landscape: root.shown-banner.width > root.shown-banner.height * 1.15 && root.shown-banner.width > 0;
 
@@ -183,12 +183,13 @@ export component MangaPage inherits Rectangle {
             alignment: start;
             padding-top: MangaData.title-page && root.landscape ? max(26px, hero.content-start - 95px) : root.featured ? 26px + BackdropLayout.showcase-inset(hero.height) : 26px;
             padding-bottom: 32px + ShellLayout.bottom-overlay;
-            padding-left: Tokens.page-padding-wide;
-            padding-right: Tokens.page-padding-wide;
+            padding-left: PageLayout.gutter(root.width);
+            padding-right: PageLayout.gutter(root.width);
             spacing: 14px;
             if root.featured: BackdropSpotlight {
-                height: root.feature-height - Tokens.top-bar-height - 38px - BackdropLayout.showcase-inset(hero.height);
-                content-x: -Tokens.page-padding-wide;
+                height: max(234px, PageLayout.feature-end(root.height) - Tokens.top-bar-height - 30px);
+                editorial: true;
+                content-x: 0px;
                 top-inset: 0px;
                 item: {
                     id: MangaData.spotlight.index,

@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -268,7 +269,7 @@ component VirtualListGrid inherits Rectangle {
 export component MyListsPage inherits Rectangle {
     background: Theme.background;
 
-    property <length> gutter: clamp(self.width * 0.026, 16px, 52px);
+    property <length> gutter: PageLayout.gutter(root.width);
     property <length> content-width: max(0px, self.width - 2 * self.gutter);
     property <length> gap: 16px;
     property <int> columns: clamp(floor((root.content-width + root.gap) / PosterMetrics.scaled-width(222px)), root.content-width >= 340px ? 2 : 1, PosterMetrics.column-limit(8));
@@ -306,15 +307,15 @@ export component MyListsPage inherits Rectangle {
             width: scroll.width;
             padding-left: root.gutter;
             padding-right: root.gutter;
-            padding-top: 33px;
+            padding-top: 24px;
             padding-bottom: 48px + ShellLayout.bottom-overlay;
-            spacing: 22px;
+            spacing: PageLayout.shelf-gap(root.width);
             alignment: start;
 
             Rectangle {
                 height: 42px;
                 Segmented {
-                    x: (parent.width - self.width) / 2;
+                    x: 0px;
                     y: (parent.height - self.height) / 2;
                     items: ["Anime", "Manga"];
                     section-id: 17;

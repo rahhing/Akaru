@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -6,7 +7,7 @@ import { FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { Icon, SectionHeader } from "components/basics.slint";
 import { Button, ButtonIntent, Glass } from "components/buttons.slint";
 import { BackdropSpotlight } from "components/hero.slint";
-import { BackdropLayout, MediaBackdrop } from "components/banner.slint";
+import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeRail } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
 import { GenreChips, Segmented } from "components/tabs.slint";
@@ -182,8 +183,8 @@ export component DiscoverPage inherits Rectangle {
     callback reclaim();
 
     property <length> content-x: 0px;
-    property <length> column-x: root.content-x + Tokens.page-padding-wide;
-    property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
+    property <length> column-x: root.content-x + PageLayout.gutter(root.width - root.content-x);
+    property <length> column-width: max(0px, root.width - root.column-x - PageLayout.gutter(root.width - root.content-x));
     property <int> content-row: FocusState.row-in(Ids.content);
     property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
     property <bool> schedule: root.tab == 1;
@@ -215,8 +216,10 @@ export component DiscoverPage inherits Rectangle {
         }
     }
     property <bool> scrolling;
-    property <length> hero-inset: BackdropLayout.showcase-inset(Tokens.hero-container-height);
-    property <length> featured-controls-y: max(Tokens.hero-container-height + root.hero-inset - Tokens.segment-overlap + 16px, backdrop.content-start - 28px);
+    property <bool> has-feature: root.plex ? root.plex-featured : root.movies ? root.seerr-featured : root.active-slides.length > 0;
+    property <length> feature-end: PageLayout.feature-end(root.height);
+    property <length> featured-controls-y: !root.has-feature ? 88px : max(root.feature-end,
+        (root.plex ? plex-hero.content-bottom : root.movies ? seerr-hero.content-bottom : hero.content-bottom) + 20px);
     background: Theme.background;
 
     settle := Timer {
@@ -306,11 +309,14 @@ export component DiscoverPage inherits Rectangle {
         }
 
         hero := BackdropSpotlight {
-            visible: !root.plex && !root.movies && !root.schedule && (!root.manga || root.manga-featured);
+            visible: !root.plex && !root.movies && !root.schedule && root.has-feature;
             x: 0;
-            y: root.hero-inset;
+            y: 0px;
             width: root.width;
-            content-x: root.content-x;
+            height: root.feature-end;
+            editorial: true;
+            top-inset: Tokens.top-bar-height + 14px;
+            content-x: root.column-x;
             preview-focused: FocusState.is(Ids.content, Ids.tabs-row, -2);
             slides: root.active-slides;
             index <=> root.slide-index;
@@ -325,9 +331,12 @@ export component DiscoverPage inherits Rectangle {
         plex-hero := BackdropSpotlight {
             visible: root.plex && root.plex-featured;
             x: 0px;
-            y: root.hero-inset;
+            y: 0px;
             width: root.width;
-            content-x: root.content-x;
+            height: root.feature-end;
+            editorial: true;
+            top-inset: Tokens.top-bar-height + 14px;
+            content-x: root.column-x;
             slides: root.plex ? PlexDiscoverData.featured : [];
             index <=> PlexDiscoverData.featured-index;
             preview-label: "Details";
@@ -339,9 +348,12 @@ export component DiscoverPage inherits Rectangle {
         seerr-hero := BackdropSpotlight {
             visible: root.movies && root.seerr-featured;
             x: 0px;
-            y: root.hero-inset;
+            y: 0px;
             width: root.width;
-            content-x: root.content-x;
+            height: root.feature-end;
+            editorial: true;
+            top-inset: Tokens.top-bar-height + 14px;
+            content-x: root.column-x;
             slides: root.movies ? SeerrData.featured : [];
             index <=> SeerrData.featured-index;
             preview-label: "Details";
@@ -377,10 +389,10 @@ export component DiscoverPage inherits Rectangle {
 
         column := VerticalLayout {
             x: root.column-x;
-            y: (root.manga && !root.manga-featured ? 145px : root.featured-controls-y + 72px) + root.controls-extra;
+            y: (root.has-feature ? root.featured-controls-y + 72px : 160px) + root.controls-extra;
             width: root.column-width;
             visible: !root.movies && !root.plex && !root.schedule;
-            spacing: Tokens.section-gap;
+            spacing: PageLayout.shelf-gap(root.width);
             alignment: start;
 
             if !root.manga: VerticalLayout {
@@ -439,7 +451,7 @@ export component DiscoverPage inherits Rectangle {
                     episodes: root.aired;
                     section-id: Ids.content;
                     row-id: Ids.aired-row;
-                    per-view: root.width >= 2000px ? 4 : root.width >= 1536px ? 3 : 2;
+                    viewport-width: root.column-width;
                     open(id) => {
                         root.open-title(id);
                     }
@@ -622,7 +634,7 @@ export component DiscoverPage inherits Rectangle {
 
         Segmented {
             visible: !root.plex && !root.movies;
-            x: root.content-x + (root.width - root.content-x - self.width) / 2;
+            x: root.column-x;
             y: root.controls-y;
             items: ["Anime", "Schedule", "Manga"];
             outlined: !root.flat-controls;
@@ -637,7 +649,7 @@ export component DiscoverPage inherits Rectangle {
         }
 
         source-button := Button {
-            x: root.compact-controls ? (root.width - self.width) / 2 : root.width - Tokens.page-padding-wide - self.width;
+            x: root.compact-controls ? (root.width - self.width) / 2 : root.column-x + root.column-width - self.width;
             y: root.controls-y + root.controls-extra;
             text: root.plex ? "Plex Discover" : root.movies ? "Movies & TV" : "AniList";
             icon: @image-url("assets/icons/chevron-down.svg");
@@ -754,7 +766,7 @@ export component DiscoverPage inherits Rectangle {
 
     if root.source-menu: Rectangle {
         width: 214px;
-        x: root.compact-controls ? (root.width - self.width) / 2 : root.width - Tokens.page-padding-wide - self.width;
+        x: root.compact-controls ? (root.width - self.width) / 2 : root.column-x + root.column-width - self.width;
         y: root.controls-y + root.controls-extra + page.content-y
             + (root.controls-y + root.controls-extra + page.content-y + Tokens.chip-height + self.height + 8px <= root.height
                 ? Tokens.chip-height + 6px : -self.height - 6px);

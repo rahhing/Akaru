@@ -648,11 +648,6 @@ impl LibraryController {
         let columns = NonZeroUsize::new(self.columns.get()).unwrap_or(NonZeroUsize::MIN);
         let rows = [
             Row::new(
-                self.continue_row,
-                Flow::Horizontal,
-                focus::indexed(self.resume.len()),
-            ),
-            Row::new(
                 self.tabs_row,
                 Flow::Horizontal,
                 focus::indexed(if self.source.searchable() { 4 } else { 1 }),
@@ -664,6 +659,11 @@ impl LibraryController {
                     (0..self.source.sorts() + usize::from(self.source.searchable()))
                         .map(|i| (i + usize::from(!self.source.searchable())) as i32),
                 ),
+            ),
+            Row::new(
+                self.continue_row,
+                Flow::Horizontal,
+                focus::indexed(self.resume.len()),
             ),
             Row::new(
                 self.grid_row,

@@ -9,7 +9,12 @@ export global EpisodeMetrics {
     out property <length> caption-height: 8px + 28px + 4px + 28px;
 
     public pure function per-view(viewport-width: length) -> int {
-        return viewport-width >= 2000px ? 4 : viewport-width >= 1536px ? 3 : 2;
+        return clamp(floor((viewport-width + Tokens.episode-gap) / (250px + Tokens.episode-gap)), 1, 6);
+    }
+
+    public pure function width-for-rail(width: length) -> length {
+        let count = self.per-view(width);
+        return max(0px, (width - (count - 1) * Tokens.episode-gap) / count);
     }
 
     public pure function card-height(width: length) -> length {

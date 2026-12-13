@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -84,7 +85,10 @@ export component BooksPage inherits Rectangle {
 
         VerticalLayout {
             alignment: start;
-            padding: 32px;
+            padding-top: 24px;
+            padding-bottom: 32px;
+            padding-left: PageLayout.gutter(root.width);
+            padding-right: PageLayout.gutter(root.width);
             spacing: 10px;
 
             HorizontalLayout {

@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { BackdropSpotlight } from "components/hero.slint";
 import { BackdropSpotlightData } from "pages.slint";
@@ -80,8 +81,10 @@ export component HomePage inherits Rectangle {
     callback open-episode(int);
     callback scrolled(int, length);
 
-    property <length> column-x: Tokens.page-padding-wide;
-    property <length> column-width: root.width - root.column-x - Tokens.page-padding-wide;
+    property <bool> has-spotlight: root.backdrop-enabled && BackdropSpotlightData.item.title != "";
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.backdrop-enabled && root.banner.width > 0 ? PageLayout.feature-end(root.height) : Tokens.top-bar-height + 24px;
+    property <length> column-x: PageLayout.gutter(root.width);
+    property <length> column-width: max(0px, root.width - 2 * root.column-x);
     property <int> content-row: FocusState.row-in(Ids.home);
     property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
 
@@ -147,12 +150,13 @@ export component HomePage inherits Rectangle {
             }
         }
 
-        BackdropSpotlight {
+        spotlight := BackdropSpotlight {
+            editorial: true;
             x: 0px;
             y: 0px;
             width: parent.width;
-            height: max(285px, banner.content-start);
-            top-inset: Tokens.top-bar-height + 22px;
+            height: PageLayout.feature-end(root.height);
+            top-inset: Tokens.top-bar-height + 14px;
             item: root.backdrop-enabled ? BackdropSpotlightData.item : { };
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;
@@ -165,16 +169,16 @@ export component HomePage inherits Rectangle {
 
         column := VerticalLayout {
             x: root.column-x;
-            y: root.backdrop-enabled ? banner.content-start : Tokens.top-bar-height + 32px;
+            y: root.feature-end;
             width: root.column-width;
-            spacing: Tokens.section-gap;
+            spacing: PageLayout.shelf-gap(root.width);
             alignment: start;
 
             HorizontalLayout {
                 spacing: 6px;
 
                 SectionHeader {
-                    text: "Today";
+                    text: "Home";
                     horizontal-stretch: 1;
                 }
 
@@ -261,7 +265,7 @@ export component HomePage inherits Rectangle {
                     if rail.kind == 1: EpisodeRailSection {
                         rail: rail;
                         section-id: Ids.home;
-                        viewport-width: root.width;
+                        viewport-width: root.column-width;
                         open(id) => { root.open-episode(id); }
                         scrolled(row, offset) => { root.scrolled(row, offset); }
                     }
@@ -315,7 +319,7 @@ export component HomePage inherits Rectangle {
                         episodes: root.aired;
                         section-id: Ids.home;
                         row-id: Ids.home-aired-row;
-                        viewport-width: root.width;
+                        viewport-width: root.column-width;
                         open(id) => {
                             root.open-episode(id);
                         }

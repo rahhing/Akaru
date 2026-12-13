@@ -1,3 +1,4 @@
+import { PageLayout } from "components/page-layout.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
@@ -707,7 +708,7 @@ export component SchedulePage inherits Rectangle {
     property <int> recent-row: 10;
     property <int> header-focus: FocusState.index-in(Ids.schedule, root.header-row);
     property <bool> compact: root.width < 1024px;
-    property <length> page-padding: clamp(root.width * 0.028, 16px, 52px);
+    property <length> page-padding: PageLayout.gutter(root.width);
     property <length> inner-width: max(0px, root.width - 2 * root.page-padding);
     property <length> grid-height: clamp((page.height - 270px) / clamp(ScheduleData.week-count, 4, 6), 108px, 180px);
     property <length> release-height: root.compact ? 80px : clamp(((root.inner-width - (root.upcoming-columns - 1) * 12px) / root.upcoming-columns) * 0.49, 142px, 235px);
