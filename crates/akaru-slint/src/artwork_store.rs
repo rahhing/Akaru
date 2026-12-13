@@ -200,6 +200,7 @@ impl ArtworkStore {
                 return;
             };
             let url = job.url.clone();
+            let server_banner = job.kind == Kind::Banner && server_artwork.is_some();
             let pixels = match server_artwork {
                 Some(artwork) => {
                     let (width, height) = match artwork.kind {
@@ -211,7 +212,12 @@ impl ArtworkStore {
                     let size = ImageSize {
                         width,
                         height,
-                        fit: ImageFit::Cover,
+                        // Keep the original framing available to the backdrop compositor.
+                        fit: if job.kind == Kind::Banner {
+                            ImageFit::Contain
+                        } else {
+                            ImageFit::Cover
+                        },
                         blurred: false,
                     };
 
@@ -228,6 +234,10 @@ impl ArtworkStore {
                 }
                 None => cache.load(job).await.map(|artwork| artwork.pixels).ok(),
             };
+
+            if server_banner && let Some(pixels) = &pixels {
+                crate::smart_backdrop::prewarm(pixels);
+            }
 
             let _queued = slint::invoke_from_event_loop(move || {
                 if let Some(store) = STORE.with(|slot| slot.borrow().upgrade()) {

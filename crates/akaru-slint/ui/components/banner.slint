@@ -2,6 +2,14 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { ShellLayout } from "../settings-data.slint";
 
+// Coordinates are fractions of the visible surface, excluding the navigation
+// bleed. An empty frame retains the original cover behavior.
+export struct BackdropFrame { x: float, y: float, width: float, height: float }
+
+export global BackdropFraming {
+    pure callback frame(image, length, length) -> BackdropFrame;
+}
+
 // Keep layout and framing consistent whether the artwork is in a hero or
 // behind a scrolling page. This vertical anchor keeps faces near the top.
 export global BackdropLayout {
@@ -24,11 +32,23 @@ component BackdropArt inherits Rectangle {
     in property <length> bleed-right;
     in property <length> bleed-top;
     in property <float> zoom: 1;
+    in property <BackdropFrame> framing;
+    property <bool> framed: self.framing.width > 0 && self.framing.height > 0;
     property <float> aspect: max(1, self.source.width) / max(1, self.source.height);
-    property <length> art-width: max(self.surface-width, self.surface-height * self.aspect) * self.zoom;
-    property <length> art-height: self.art-width / self.aspect;
-    property <length> art-x: self.bleed-left + (self.surface-width - self.art-width) / 2;
-    property <length> art-y: self.bleed-top + (self.surface-height - self.art-height) * BackdropLayout.focal-y;
+    property <length> art-width: self.framed ? self.surface-width * self.framing.width
+        : max(self.surface-width, self.surface-height * self.aspect) * self.zoom;
+    property <length> art-height: self.framed ? self.surface-height * self.framing.height
+        : self.art-width / self.aspect;
+    property <length> art-x: self.bleed-left + (self.framed ? self.surface-width * self.framing.x
+        : (self.surface-width - self.art-width) / 2);
+    property <length> art-y: self.bleed-top + (self.framed ? self.surface-height * self.framing.y
+        : (self.surface-height - self.art-height) * BackdropLayout.focal-y);
+    property <bool> inset-left: self.art-x > self.bleed-left + 0.5px;
+    property <bool> inset-right: self.art-x + self.art-width < self.bleed-left + self.surface-width - 0.5px;
+    property <bool> inset-top: self.framed && self.art-y > self.bleed-top + 0.5px;
+    property <bool> inset-bottom: self.framed && self.art-y + self.art-height < self.height - 0.5px;
+    property <length> vertical-feather: min(self.art-height * 0.10, 72px);
+    property <length> feather: min(self.art-width * 0.09, 128px);
 
     width: self.surface-width + self.bleed-left + self.bleed-right;
     height: self.surface-height + self.bleed-top;
@@ -36,7 +56,7 @@ component BackdropArt inherits Rectangle {
     // Keep the normal artwork exactly where it always was. Any pixels already
     // overhanging its crop can show behind the rail; when an edge would run out,
     // extend its final pixel rather than scaling or reframing the whole image.
-    if root.bleed-left > 0 && root.art-x > 0: Image {
+    if !root.inset-left && root.bleed-left > 0 && root.art-x > 0: Image {
         source: root.source;
         x: 0px;
         y: root.art-y;
@@ -46,7 +66,7 @@ component BackdropArt inherits Rectangle {
         image-fit: fill;
     }
 
-    if root.bleed-right > 0 && root.art-x + root.art-width < root.width: Image {
+    if !root.inset-right && root.bleed-right > 0 && root.art-x + root.art-width < root.width: Image {
         source: root.source;
         x: root.art-x + root.art-width - 1px;
         y: root.art-y;
@@ -57,7 +77,7 @@ component BackdropArt inherits Rectangle {
         image-fit: fill;
     }
 
-    if root.bleed-top > 0 && root.art-y > 0: Image {
+    if !root.inset-top && root.bleed-top > 0 && root.art-y > 0: Image {
         source: root.source;
         x: root.art-x;
         y: 0px;
@@ -74,6 +94,38 @@ component BackdropArt inherits Rectangle {
         width: root.art-width;
         height: root.art-height;
         image-fit: fill;
+    }
+
+    if root.inset-top: Rectangle {
+        x: root.art-x;
+        y: root.art-y - 1px;
+        width: root.art-width;
+        height: root.vertical-feather + 1px;
+        background: @linear-gradient(180deg, Theme.background 0%, Theme.background.with-alpha(0) 100%);
+    }
+
+    if root.inset-bottom: Rectangle {
+        x: root.art-x;
+        y: root.art-y + root.art-height - root.vertical-feather;
+        width: root.art-width;
+        height: root.vertical-feather + 1px;
+        background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0) 100%);
+    }
+
+    // A fitted group composition may stop short of either edge. Feather just
+    // those edges into the page color; no second image or live blur pass.
+    if root.inset-left: Rectangle {
+        x: root.art-x - 1px;
+        width: root.feather + 1px;
+        height: root.height;
+        background: @linear-gradient(90deg, Theme.background 0%, Theme.background.with-alpha(0) 100%);
+    }
+
+    if root.inset-right: Rectangle {
+        x: root.art-x + root.art-width - root.feather;
+        width: root.feather + 1px;
+        height: root.height;
+        background: @linear-gradient(270deg, Theme.background 0%, Theme.background.with-alpha(0) 100%);
     }
 }
 
@@ -128,6 +180,7 @@ export component MediaBackdrop inherits Rectangle {
 
         BackdropArt {
             source: root.back;
+            framing: BackdropFraming.frame(root.back, root.width, root.height);
             surface-width: root.width;
             surface-height: root.height;
             bleed-left: root.bleed-left;
@@ -140,6 +193,7 @@ export component MediaBackdrop inherits Rectangle {
 
         BackdropArt {
             source: root.front;
+            framing: BackdropFraming.frame(root.front, root.width, root.height);
             surface-width: root.width;
             surface-height: root.height;
             bleed-left: root.bleed-left;

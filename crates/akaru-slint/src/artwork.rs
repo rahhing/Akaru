@@ -101,6 +101,10 @@ impl ArtworkCache {
                 source,
             })?;
 
+        if job.kind == Kind::Banner {
+            crate::smart_backdrop::prewarm(&pixels);
+        }
+
         Ok(Artwork {
             id: job.id,
             kind: job.kind,

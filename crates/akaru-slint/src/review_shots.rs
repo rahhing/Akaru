@@ -51,6 +51,9 @@ use crate::{
     },
 };
 
+#[path = "smart_backdrop_review.rs"]
+mod smart_backdrop_review;
+
 const PLEX_CODE: &str = "p1j0uo92u61jte5j91z8xxzet";
 const PLEX_LINK: &str = "https://app.plex.tv/auth#?clientID=00000000-0000-0000-0000-000000000000&code=p1j0uo92u61jte5j91z8xxzet&context%5Bdevice%5D%5Bproduct%5D=Akaru";
 

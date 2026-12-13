@@ -4,6 +4,9 @@ mod anilist_login;
 mod appearance;
 mod artwork;
 mod artwork_store;
+mod backdrop_analysis;
+mod backdrop_geometry;
+mod smart_backdrop;
 mod bench;
 mod browser;
 mod cards;
@@ -426,6 +429,7 @@ fn bind_session(
     app: Arc<App>,
     offline_data: Option<tempfile::TempDir>,
 ) -> Result<Session, LaunchError> {
+    smart_backdrop::bind(ui);
     let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone())?;
     let frames = match &offline_data {
         Some(directory) => Frames::open(directory.path().join("frames")),
