@@ -48,6 +48,7 @@ mod mpris;
 mod pip;
 mod presence;
 mod previews;
+mod up_next;
 
 const HIDE_AFTER: Duration = Duration::from_secs(1);
 const REVEAL_DISTANCE: f32 = 15.0;
@@ -655,6 +656,9 @@ pub struct PlayerController {
 
 #[derive(Default)]
 struct Binge {
+    ticket: Rc<()>,
+    card: Option<up_next::Card>,
+    art_task: Option<tokio::task::AbortHandle>,
     countdown: BingeCountdown,
     ready: Option<(Option<ResolvedNext>, Prepared)>,
     task: Option<tokio::task::AbortHandle>,
@@ -915,8 +919,7 @@ impl PlayerController {
         data.set_status("Loading".into());
         data.set_subsurface(false);
         data.set_diagnostics("".into());
-        data.set_up_next("".into());
-        data.set_countdown(0);
+        up_next::clear(&data);
         data.set_pip_active(false);
         data.set_compact(false);
 
@@ -1136,6 +1139,8 @@ impl PlayerController {
         let app = Arc::downgrade(&self.ctx.app);
         let weak = self.me.clone();
 
+        binge.invalidate();
+        let ticket = binge.ticket.clone();
         binge.queried = true;
         binge.task = Some(self.ctx.spawn(
             async move {
@@ -1197,9 +1202,17 @@ impl PlayerController {
                 };
                 let mut binge = controller.binge.borrow_mut();
 
+                if !binge.current(&ticket) {
+                    return;
+                }
                 binge.task.take();
                 match result {
-                    Ok(Some(ready)) => binge.ready = Some(ready),
+                    Ok(Some(ready)) => {
+                        if !binge.play_when_ready {
+                            controller.prepare_card(&mut binge, &ready.1);
+                        }
+                        binge.ready = Some(ready);
+                    }
                     Ok(None) if binge.play_when_ready => {
                         controller.ctx.toast("No next episode is available");
                     }
@@ -1234,7 +1247,14 @@ impl PlayerController {
             match self.ctx.app.claim_up_next(&next) {
                 Ok(true) => {}
                 Ok(false) => {
-                    self.resolve_next(true);
+                    // The offered item was replaced in the queue. A new item
+                    // needs its own offer, not the previous item's approval.
+                    self.binge.replace(Binge::default()).invalidate();
+                    if let Some(ui) = self.ctx.ui.upgrade() {
+                        up_next::clear(&ui.global::<VideoData>());
+                    }
+                    self.rebuild(self.menu_open());
+                    self.resolve_next(false);
                     return;
                 }
                 Err(error) => {
@@ -1275,8 +1295,7 @@ impl PlayerController {
             data.set_episode_title(prepared.episode.as_str().into());
             publish_kind(&data, &prepared);
             data.set_skip_label("".into());
-            data.set_up_next("".into());
-            data.set_countdown(0);
+            up_next::clear(&data);
         }
 
         self.timeline.replace(timeline);
@@ -1285,9 +1304,7 @@ impl PlayerController {
         if self.menu_open() {
             self.close_menu();
         }
-        if let Some(task) = self.binge.replace(Binge::default()).task {
-            task.abort();
-        }
+        self.binge.replace(Binge::default()).invalidate();
         self.now_playing.borrow_mut().change_track();
 
         self.load_part(part);
@@ -1367,12 +1384,13 @@ impl PlayerController {
 
         binge.countdown.cancel();
         binge.play_when_ready = false;
+        binge.invalidate();
+        drop(binge);
 
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<VideoData>();
 
-            data.set_up_next("".into());
-            data.set_countdown(0);
+            up_next::clear(&data);
         }
 
         self.rebuild(self.menu_open());
@@ -1412,12 +1430,14 @@ impl PlayerController {
         } else {
             part.offset.saturating_add(snapshot.position)
         };
-        let credits = session
-            .into_iter()
-            .flat_map(|session| &session.source.cues)
-            .filter(|cue| cue.kind == "credits")
-            .map(|cue| Duration::from(cue.start))
-            .find(|start| BingeCountdown::prefetch_at(*start, duration));
+        let credits = up_next::credit_gate(
+            session
+                .into_iter()
+                .flat_map(|session| &session.source.cues)
+                .filter(|cue| cue.kind == "credits")
+                .map(|cue| (Duration::from(cue.start), Duration::from(cue.end))),
+            duration,
+        );
 
         drop(playback);
 
@@ -1428,13 +1448,8 @@ impl PlayerController {
         let preferences = self.preferences.get();
         let mut binge = self.binge.borrow_mut();
         let mut action = NextAction::Hidden;
-        let mut title = String::new();
 
-        if let Some((next, prepared)) = &binge.ready {
-            title.clone_from(
-                next.as_ref()
-                    .map_or(&prepared.episode, |next| &next.item.title),
-            );
+        if binge.ready.is_some() && binge.card.is_some() {
             action = binge.countdown.update(
                 Instant::now(),
                 position,
@@ -1458,7 +1473,20 @@ impl PlayerController {
 
             let changed = shown == data.get_up_next().is_empty();
 
-            data.set_up_next(if shown { title.into() } else { "".into() });
+            if shown {
+                if let Some(card) = &self.binge.borrow().card {
+                    if changed {
+                        data.set_up_next(card.episode.clone());
+                        data.set_next_title(card.title.clone());
+                        data.set_next_detail(card.detail.clone());
+                    }
+                    if data.get_next_art() != card.art {
+                        data.set_next_art(card.art.clone());
+                    }
+                }
+            } else if changed {
+                up_next::clear(&data);
+            }
             data.set_countdown(match action {
                 NextAction::Countdown(seconds) => i32::try_from(seconds).unwrap_or_default(),
                 _ => 0,
@@ -1502,6 +1530,9 @@ impl PlayerController {
         let mut rows = values
             .into_iter()
             .enumerate()
+            // Enabling this renderer override belongs to Settings. Preserve the
+            // stable action keys, including the shader row.
+            .filter(|(index, _)| *index != 4 || preferences.force_opengl)
             .map(|(index, (label, selected))| MenuRow {
                 key: i32::try_from(index).unwrap_or_default(),
                 label: label.into(),
@@ -1663,7 +1694,7 @@ impl PlayerController {
             1 => &mut preferences.auto_skip_recap,
             2 => &mut preferences.auto_skip_credits,
             3 => &mut preferences.auto_play_next,
-            4 => &mut preferences.force_opengl,
+            4 if preferences.force_opengl => &mut preferences.force_opengl,
             _ => {
                 self.settings_busy.set(false);
                 return;
@@ -1691,6 +1722,9 @@ impl PlayerController {
                             && let Some(ui) = controller.ctx.ui.upgrade()
                         {
                             controller.sync_preferences(&ui.global::<VideoData>());
+                            if index == 4 {
+                                controller.rebuild(true);
+                            }
                         }
                     }
                     Err(error) => controller.ctx.toast(&error.to_string()),
@@ -1727,11 +1761,7 @@ impl PlayerController {
             rows.push(Row::new(
                 self.menu_row,
                 Flow::Vertical,
-                focus::indexed(match self.menu.get() {
-                    VideoMenuKind::Settings => SHADERS_ROW as usize + 1,
-                    VideoMenuKind::Shaders => SHADER_PRESETS.len(),
-                    _ => self.menu_targets.borrow().len(),
-                }),
+                focus::keyed(data.get_menu_rows().iter().map(|row| row.key)),
             ));
         }
 
@@ -2648,8 +2678,9 @@ impl Controller for PlayerController {
 
         self.now_playing.borrow_mut().change_track();
 
-        if let Some(task) = self.binge.borrow_mut().task.take() {
-            task.abort();
+        self.binge.borrow_mut().invalidate();
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            up_next::clear(&ui.global::<VideoData>());
         }
         if let Some(task) = self.tuning.borrow_mut().take() {
             task.abort();

@@ -688,6 +688,17 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     });
 
     assert_eq!(video.get_series_title(), TITLE);
+    video.invoke_open_menu(crate::VideoMenuKind::Settings);
+    let settings_keys = || {
+        video
+            .get_menu_rows()
+            .iter()
+            .map(|row| row.key)
+            .collect::<Vec<_>>()
+    };
+    assert!(!settings_keys().contains(&4));
+    assert!(settings_keys().contains(&3));
+    video.invoke_open_menu(crate::VideoMenuKind::None);
 
     video.invoke_back();
     wait_for(&pump, "the stop from Continue Watching", || {
@@ -900,6 +911,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
             app.active_profile().unwrap().id,
             akaru_app::PlaybackPreferences {
                 auto_play_next: true,
+                force_opengl: true,
                 ..Default::default()
             },
         ))
@@ -937,6 +949,47 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     });
     video.invoke_toggle_pause();
     wait_for(&pump, "paused episode", || video.get_paused());
+    use slint::platform::{Key, WindowEvent};
+    let press = |key: Key| {
+        let text: slint::SharedString = key.into();
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    let focus = ui.global::<crate::FocusState>();
+    let ids = ui.global::<crate::Ids>();
+    video.invoke_open_menu(crate::VideoMenuKind::Settings);
+    assert!(
+        video.get_menu_rows().iter().any(|row| {
+            row.key == 4 && row.label == "Force OpenGL after restart" && row.selected
+        })
+    );
+    let mut remaining = settings_keys();
+    remaining.retain(|key| *key != 4);
+    focus.set_visible(true);
+    for _ in 0..10 {
+        if focus.get_row() == ids.get_player_menu_row() && focus.get_item() == 4 {
+            break;
+        }
+        press(
+            if focus.get_row() == ids.get_player_menu_row() && focus.get_index() > 4 {
+                Key::UpArrow
+            } else {
+                Key::DownArrow
+            },
+        );
+    }
+    assert_eq!(focus.get_row(), ids.get_player_menu_row());
+    assert_eq!(focus.get_item(), 4);
+    press(Key::Return);
+    wait_for(&pump, "OpenGL disabled in player and profile", || {
+        settings_keys() == remaining && app.settings().unwrap().player.force_opengl == Some(false)
+    });
+    assert_eq!(focus.get_row(), ids.get_player_menu_row());
+    assert!(remaining.contains(&focus.get_item()));
+    video.invoke_open_menu(crate::VideoMenuKind::None);
+    focus.set_visible(false);
     capture_page(&pump, &session, output.as_deref(), "skip-intro.png");
     video.invoke_skip_marker();
     wait_for(&pump, "the exact intro end", || {
@@ -954,14 +1007,31 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
 
     video.invoke_toggle_pause();
     wait_for(&pump, "the next episode countdown", || {
-        video.get_up_next() == "Second Signal" && video.get_countdown() > 0
+        video.get_up_next() == "Episode 2"
+            && video.get_next_title() == "Second Signal"
+            && video.get_next_art().size().width > 0
+            && video.get_countdown() > 0
     });
     capture_page(&pump, &session, output.as_deref(), "up-next.png");
+    focus.set_visible(true);
+    for _ in 0..15 {
+        if focus.get_item() == 10 {
+            break;
+        }
+        press(Key::RightArrow);
+    }
+    assert_eq!(focus.get_row(), ids.get_player_controls_row());
+    assert_eq!(focus.get_item(), 10);
+    press(Key::RightArrow);
+    assert_eq!(focus.get_item(), 11);
+    focus.set_visible(false);
     wait_for(&pump, "automatic playback of the second episode", || {
         video.get_episode_title() == "Second Signal" && video.get_progress() > 0.01
     });
 
     assert!(video.get_up_next().is_empty());
+    assert!(video.get_next_title().is_empty());
+    assert_eq!(video.get_next_art().size().width, 0);
 
     wait_for(&pump, "the second episode's start report", || {
         fixture

@@ -1069,7 +1069,7 @@ impl TitleController {
         let width = logical_width(&ui) - shell.get_left() - shell.get_right();
         let columns = NonZeroUsize::new(episode_columns(width)).unwrap_or(NonZeroUsize::MIN);
         let header = ui.global::<TitleData>().get_header();
-        let seasons = header.seasons.row_count();
+        let seasons = selectable_seasons(header.seasons.row_count());
         let is_manga = self.card.borrow().kind == TitleKind::Manga;
         let movie_poster = self.card.borrow().kind == TitleKind::Movie && header.playable;
         let sources =
@@ -1427,11 +1427,24 @@ fn episode_download_state(
     }
 }
 
+// A single season is descriptive text in the section header, not a keyboard target.
+fn selectable_seasons(count: usize) -> usize {
+    if count > 1 { count } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use akaru_app::{ArtworkSet, CustomItemId, ExtensionId, MediaDuration, Progress};
 
     use super::*;
+
+    #[test]
+    fn only_alternate_seasons_add_keyboard_stops() {
+        assert_eq!(selectable_seasons(0), 0);
+        assert_eq!(selectable_seasons(1), 0);
+        assert_eq!(selectable_seasons(2), 2);
+        assert_eq!(selectable_seasons(12), 12);
+    }
 
     fn card(progress: Option<u32>, watched: bool) -> Card {
         Card {

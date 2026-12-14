@@ -175,6 +175,49 @@ impl ArtworkStore {
         self.get(url).unwrap_or_default()
     }
 
+    // A next-episode card is not a hero backdrop. Reuse its authenticated
+    // handle, but request a small still without polluting the banner cache.
+    pub fn preview_pixels(
+        &self,
+        key: &str,
+    ) -> impl Future<Output = Option<SharedPixelBuffer<Rgba8Pixel>>> + Send + 'static + use<> {
+        let server = self.server_artwork.borrow().get(key).cloned();
+        let app = self.app.clone();
+        let cache = self.cache.clone();
+        let permits = self.permits.clone();
+        let url = key.to_owned();
+        async move {
+            let _permit = permits.acquire_owned().await.ok()?;
+            if let Some(server) = server {
+                let size = ImageSize {
+                    width: 480,
+                    height: 270,
+                    fit: ImageFit::Contain,
+                    blurred: false,
+                };
+                let image = app.artwork(server.server, server.path, size).await.ok()?;
+                return Some(SharedPixelBuffer::clone_from_slice(
+                    image.rgba(),
+                    image.width(),
+                    image.height(),
+                ));
+            }
+            // Never interpret an untrusted provider string as a local path.
+            if !url.starts_with("https://") {
+                return None;
+            }
+            cache
+                .load(Job {
+                    id: 0,
+                    kind: Kind::Cover,
+                    url,
+                })
+                .await
+                .ok()
+                .map(|art| art.pixels)
+        }
+    }
+
     pub fn request(&self, url: &str, kind: Kind) {
         if url.is_empty()
             || self.images.borrow().contains_key(url)

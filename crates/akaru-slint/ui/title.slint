@@ -539,6 +539,8 @@ export component TitlePage inherits Rectangle {
     property <length> cover-height: root.cover-width / Tokens.poster-aspect;
     property <length> hero-top: Tokens.top-bar-height + (root.width >= 1024px ? 22px : 14px) + min(32px, BackdropLayout.showcase-inset(root.height));
     property <bool> single-film: root.header.kind == "Movie";
+    property <string> season-label: root.header.kind != "Manga" && root.header.seasons.length == 1
+        ? root.header.seasons[0] : "";
     property <int> cast-columns: clamp(floor((root.column-width + 16px) / 213px), 1, 5);
     property <length> cast-width: (root.column-width - (root.cast-columns - 1) * 16px) / root.cast-columns;
     property <int> columns: TitleMetrics.episode-columns(root.width);
@@ -889,7 +891,7 @@ export component TitlePage inherits Rectangle {
             }
 
             tabs := HorizontalLayout {
-                visible: root.header.kind != "Manga" && (root.view-tabs.length > 1 || root.header.seasons.length > 0);
+                visible: root.header.kind != "Manga" && (root.view-tabs.length > 1 || root.header.seasons.length > 1);
                 height: self.visible ? self.preferred-height : 0px;
                 spacing: 16px;
                 alignment: start;
@@ -901,7 +903,8 @@ export component TitlePage inherits Rectangle {
                     row-id: Ids.title-tabs-row;
                 }
 
-                if root.header.seasons.length > 0: Segmented {
+                if root.header.seasons.length > 1: Segmented {
+                    outlined: false;
                     items: root.header.seasons;
                     current <=> root.season;
                     section-id: Ids.title;
@@ -919,6 +922,7 @@ export component TitlePage inherits Rectangle {
 
                 SectionHeader {
                     text: root.revisit ? "Watch again" : "Up next";
+                    count: root.season-label;
                 }
 
                 EpisodeRail {
@@ -954,7 +958,8 @@ export component TitlePage inherits Rectangle {
 
                 SectionHeader {
                     text: "Episodes";
-                    count: root.episodes.length;
+                    count: root.up-next.length == 0 && root.season-label != ""
+                        ? root.season-label + "  ·  " + root.episodes.length : root.episodes.length + "";
                 }
 
                 if !root.single-film: Button {

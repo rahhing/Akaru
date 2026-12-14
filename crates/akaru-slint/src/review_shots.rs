@@ -51,6 +51,8 @@ use crate::{
     },
 };
 
+#[path = "review_shots/up_next.rs"]
+mod up_next;
 #[path = "smart_backdrop_review.rs"]
 mod smart_backdrop_review;
 
@@ -4866,6 +4868,43 @@ fn review_title_episode_art() {
     title.banner = still(176);
     data.set_header(title);
     shots.take("detail-show-missing-still.png");
+
+    let mut series = data.get_header();
+    series.seasons = strings(&["Season 1"]);
+    data.set_header(series.clone());
+    data.set_up_next(ModelRc::new(VecModel::from(vec![Episode {
+        title: "After the rain".into(),
+        series: series.title.clone(),
+        episode: 2,
+        thumbnail: still(132),
+        ..Default::default()
+    }])));
+    shots.take("detail-single-season.png");
+    series.seasons = strings(&["Season 1", "Season 2", "Specials"]);
+    data.set_header(series);
+    data.set_season(0);
+    shots.ui.global::<ShellLayout>().set_reduced_motion(true);
+    shots.pump.run_for(Duration::from_millis(450));
+
+    // Center of Season 2 in this fixed 1440 × 900 fixture.
+    let position = LogicalPosition::new(265.0, 336.0);
+    let selected = Rc::new(std::cell::Cell::new(-1));
+    data.on_select_season({
+        let selected = selected.clone();
+        move |index| selected.set(index)
+    });
+    let button = slint::platform::PointerEventButton::Left;
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        shots.ui.window().dispatch_event(event);
+    }
+    shots.pump.step();
+    assert_eq!(selected.get(), 1, "Season 2 must dispatch the selection");
+    assert_eq!(data.get_season(), 1, "Season 2 must become active");
+    shots.take("detail-multiple-seasons.png");
 }
 
 #[test]
