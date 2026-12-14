@@ -1,3 +1,5 @@
+mod smart;
+
 use std::{
     any::Any,
     cell::{Cell, RefCell},
@@ -68,6 +70,7 @@ enum FolderError {
 }
 
 pub struct HomeController {
+    smart: smart::State,
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
     continue_row: RowId,
@@ -126,6 +129,7 @@ impl HomeController {
             .collect::<Vec<_>>();
 
         let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
+            smart: smart::State::default(),
             ctx: ctx.clone(),
             focus: RefCell::new(PageFocus::with_chrome(
                 ui,
@@ -254,6 +258,7 @@ impl HomeController {
 
         *controller.bindings.borrow_mut() = bindings;
         controller.connect(ui);
+        controller.connect_smart(ui);
         controller.load_libraries();
         controller.display_layout(&data);
         controller.backdrop.refresh();
@@ -359,7 +364,7 @@ impl HomeController {
                 .iter()
                 .find(|episode| episode.backdrop_url == url)
             {
-                return super::backdrop::episode_subject(&self.ctx, episode);
+                return self.backdrop.episode_subject(&self.ctx, episode);
             }
         }
         crate::Slide::default()
@@ -427,7 +432,7 @@ impl HomeController {
     fn display_layout(&self, data: &HomeData<'_>) {
         let layout = self.layout.borrow();
         data.set_backdrop_enabled(layout.backdrop);
-        let rows =
+        let mut rows =
             layout
                 .items()
                 .iter()
@@ -489,6 +494,18 @@ impl HomeController {
                 })
                 .collect::<Vec<_>>();
 
+        let insert = usize::from(
+            rows.first()
+                .is_some_and(|r| r.row as u64 == self.continue_row.0),
+        );
+        rows.splice(
+            insert..insert,
+            self.smart
+                .rails
+                .borrow()
+                .iter()
+                .map(|rail| self.poster_rail(rail, &rail.empty.borrow())),
+        );
         data.set_rails(ModelRc::new(VecModel::from(rows)));
     }
 
@@ -628,6 +645,8 @@ impl HomeController {
             self.load_playlists();
         } else if panel == 3 {
             self.show_queue();
+        } else if panel == 4 || panel == 5 {
+            self.start_smart(panel);
         }
     }
 
@@ -773,6 +792,15 @@ impl HomeController {
             return;
         };
 
+        if self
+            .ctx
+            .ui
+            .upgrade()
+            .is_some_and(|ui| ui.global::<HomeData>().get_panel() >= 4)
+        {
+            self.ctx.open(Page::title(item.key));
+            return;
+        }
         if action == 0 && self.playlist.borrow().is_none() {
             self.load_playlist(item.key, item.title);
             return;
@@ -915,6 +943,21 @@ impl HomeController {
             }
         }
 
+        let insert = usize::from(
+            self.layout
+                .borrow()
+                .items()
+                .iter()
+                .find(|item| item.visible)
+                .is_some_and(|item| {
+                    !self.no_sources
+                        && matches!(item.section, HomeSection::Today(TodayRow::ContinueWatching))
+                }),
+        );
+        rows.splice(
+            insert..insert,
+            self.smart.rails.borrow().iter().map(focus_row),
+        );
         let mut focus = self.focus.borrow_mut();
 
         if focus.set_rows(rows) {
@@ -943,6 +986,7 @@ impl HomeController {
 
         self.rails
             .iter()
+            .chain(self.smart.rails.borrow().iter())
             .find(|rail| rail.row == focus.row)
             .and_then(|rail| rail.id_at(index))
     }
@@ -983,6 +1027,7 @@ fn observed<T: Clone + 'static>(me: &Weak<HomeController>) -> Rc<DiffModel<T>> {
             .any(|change| !matches!(change, crate::diff_model::RowChange::Changed { .. }));
 
         if structural && let Some(controller) = weak.upgrade() {
+            controller.refresh_smart();
             if let Some(ui) = controller.ctx.ui.upgrade() {
                 controller.display_layout(&ui.global::<HomeData>());
             }
@@ -1022,7 +1067,7 @@ impl Controller for HomeController {
         install_episode_art(&self.resume, url, image);
         install_episode_art(&self.aired, url, image);
 
-        for rail in &self.rails {
+        for rail in self.rails.iter().chain(self.smart.rails.borrow().iter()) {
             install_poster_art(&rail.model, url, image);
             install_episode_art(&rail.wide, url, image);
         }

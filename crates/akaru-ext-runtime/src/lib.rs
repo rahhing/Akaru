@@ -9,7 +9,7 @@ mod pool;
 pub use error::{CallFailure, RuntimeError};
 pub use host::{
     CallTrace, JsonOp, JsonOpError, JsonOps, LogLevel, LogLine, NetworkEvent, NetworkOutcome,
-    SharedStore,
+    SharedStore, StoreLimit,
 };
 pub use limits::Limits;
 pub use pool::{CallOutput, HostServices, IsolatePool, IsolateSpec, Script};

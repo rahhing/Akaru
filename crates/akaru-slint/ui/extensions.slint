@@ -739,7 +739,7 @@ component RepositoriesDialog inherits Modal {
 
     TextField {
         label: "Minisign public key";
-        placeholder: "Base64 Ed25519 key for signed Akaru indexes";
+        placeholder: "Base64 Ed25519 key for signed akaru indexes";
         text <=> ExtensionsData.repository-key;
         accepted => { ExtensionsData.add-repository(ExtensionsData.repository-url, ExtensionsData.repository-key); }
     }

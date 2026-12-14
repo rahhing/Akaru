@@ -3,7 +3,10 @@ use std::path::Path;
 use akaru_app::{
     App, ProfileSettings,
     extensions::InstalledPalette,
-    settings::{CardSize, MotionPreference, NavigationPosition, NavigationStyle, Rgb, ThemePreset, ThemeScheme},
+    settings::{
+        CardSize, MotionPreference, NavigationPosition, NavigationStyle, Rgb, ThemePreset,
+        ThemeScheme,
+    },
 };
 use akaru_theme::{
     PRESETS, Rgb as ColorValue, Rgba, Scheme, Shade, Theme as Palette, ThemeInput, preset,
@@ -11,13 +14,21 @@ use akaru_theme::{
 use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
 
 use crate::{
-    AccentOption, AppWindow, AppearancePreview, NavigationEdge, NavigationLook, NavigationStyleOption, SettingsData, ShellLayout, Theme,
-    ThemeGroup, ThemeOption,
+    AccentOption, AppWindow, AppearancePreview, NavigationEdge, NavigationLook,
+    NavigationStyleOption, SettingsData, ShellLayout, Theme, ThemeGroup, ThemeOption,
 };
 
 pub const NAVIGATION_STYLES: [(NavigationStyle, &str, &str); 2] = [
-    (NavigationStyle::Classic, "Classic", "The original Akaru navigation."),
-    (NavigationStyle::Floating, "Floating Dock", "A borderless sidebar, or a slim dock along the top or bottom."),
+    (
+        NavigationStyle::Classic,
+        "Classic",
+        "The original Akaru navigation.",
+    ),
+    (
+        NavigationStyle::Floating,
+        "Floating Dock",
+        "A borderless sidebar, or a slim dock along the top or bottom.",
+    ),
 ];
 
 pub fn navigation_look(style: NavigationStyle) -> NavigationLook {
@@ -283,6 +294,8 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     let palette = Palette::resolve(input(settings, extensions));
 
     apply_palette(ui, &palette);
+    ui.global::<crate::ArtworkAccent>()
+        .set_fixed(settings.appearance.accent.is_some());
     layout.set_edge(edge(settings.appearance.navigation_position));
     layout.set_navigation_look(navigation_look(settings.appearance.navigation_style));
     layout.set_navigation_transparency(f32::from(settings.appearance.navigation_transparency));

@@ -68,6 +68,59 @@ pub struct ServerSeason {
     pub episodes: View<EpisodeCard>,
 }
 
+impl crate::App {
+    /// Resolve a spotlight to its series, without loading every season and episode.
+    pub fn cached_spotlight_title(&self, key: &TitleKey) -> Option<(Card, String)> {
+        let (_, profile) = self.media_profile().ok()?;
+        let items = profile.items.read();
+        let item = items.get(key)?;
+        let item = if item.kind == MediaKind::Episode {
+            let TitleKey::Server { server, .. } = key else {
+                return None;
+            };
+            let get = |id: &ServerItemId| {
+                items.get(&TitleKey::Server {
+                    server: server.clone(),
+                    item: id.clone(),
+                })
+            };
+            episode_parent_ids(item, &item.id)
+                .filter_map(get)
+                .find_map(|parent| match parent.kind {
+                    MediaKind::Series => Some(parent),
+                    MediaKind::Season => episode_parent_ids(parent, &item.id)
+                        .filter_map(get)
+                        .find(|show| show.kind == MediaKind::Series),
+                    _ => None,
+                })?
+        } else {
+            item
+        };
+        Some((item_card(item), item.overview.clone().unwrap_or_default()))
+    }
+
+    pub async fn load_spotlight_title(&self, key: TitleKey) -> Option<(Card, String)> {
+        if let Some(title) = self.cached_spotlight_title(&key) {
+            return Some(title);
+        }
+        let TitleKey::Server { server, .. } = &key else {
+            return None;
+        };
+        let (_, profile) = self.media_profile().ok()?;
+        let episode = profile.items.read().get(&key).cloned()?;
+        if episode.kind != MediaKind::Episode {
+            return None;
+        }
+        let session = profile.session(server).ok()?;
+        let series = episode_series(session.source.browse()?, &episode)
+            .await
+            .ok()??;
+        profile.ensure_current(&session).ok()?;
+        let overview = series.overview.clone().unwrap_or_default();
+        Some((profile.remember(series), overview))
+    }
+}
+
 impl MediaProfile {
     pub(crate) fn home_view(&self) -> HomeView {
         let collection =
@@ -111,6 +164,7 @@ impl MediaProfile {
         hero: CollectionView,
         rails: Vec<CatalogRail>,
     ) -> Result<(), MediaError> {
+        let mixed = server.is_none();
         let hubs = self.home_hubs(media, server).await?;
         let mut hero_cards = Vec::new();
         let continuing = continue_items(&hubs);
@@ -123,10 +177,28 @@ impl MediaProfile {
                 _ => continue,
             };
 
-            let cards = items
-                .into_iter()
-                .map(|item| self.remember(item.clone()))
-                .collect::<Vec<_>>();
+            let mut cards = Vec::<Card>::new();
+            let mut winners = std::collections::BTreeMap::<TitleKey, usize>::new();
+            for item in items {
+                let card = self.remember(item.clone());
+                // Leave on-deck and continue-watching rows source-specific:
+                // each episode owns its playback position.
+                if mixed
+                    && rail.kind == RailKind::RecentlyAdded
+                    && matches!(item.kind, MediaKind::Movie | MediaKind::Series)
+                {
+                    let key = identity(item, &item.ids, None);
+                    if let Some(&first) = winners.get(&key) {
+                        crate::catalog_graph::extend_sources(
+                            &mut cards[first].playable_sources,
+                            card.playable_sources,
+                        );
+                        continue;
+                    }
+                    winners.insert(key, cards.len());
+                }
+                cards.push(card);
+            }
 
             if rail.kind == RailKind::RecentlyAdded {
                 hero_cards.extend(cards.iter().take(6).cloned());

@@ -1,0 +1,91 @@
+import { Theme } from "../generated/theme.slint";
+import { ArtworkAccent } from "artwork-accent.slint";
+
+// A drag previews locally. Only a release commits a jump to reading history.
+export component ReaderScrubber inherits Rectangle {
+    in property <int> count;
+    in property <int> current;
+    in property <string> caption;
+    in property <image> thumbnail;
+    in property <color> ink: Theme.ink;
+    in property <color> accent: ArtworkAccent.progress;
+    in-out property <int> preview: -1;
+    callback commit(int);
+    horizontal-stretch: 1;
+    min-width: 48px;
+    height: 36px;
+    accessible-role: slider;
+    accessible-label: "Reading position";
+    accessible-value: root.caption;
+    accessible-action-increment => { if root.current + 1 < root.count { root.commit(root.current + 1); } }
+    accessible-action-decrement => { if root.current > 0 { root.commit(root.current - 1); } }
+    out property <int> shown: root.preview >= 0 ? root.preview : root.current;
+    property <float> fraction: clamp(root.shown / max(1, root.count - 1), 0, 1);
+    property <int> target: round(clamp(touch.mouse-x / max(1px, root.width), 0, 1) * max(0, root.count - 1));
+    changed count => { root.preview = -1; }
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 5px;
+        border-radius: 3px;
+        background: root.ink.with-alpha(0.26);
+        Rectangle {
+            x: 0px;
+            width: parent.width * root.fraction;
+            background: root.accent;
+            border-radius: 3px;
+        }
+    }
+    Rectangle {
+        x: (parent.width - self.width) * root.fraction;
+        y: (parent.height - self.height) / 2;
+        height: self.width;
+        width: root.preview >= 0 ? 16px : 12px;
+        border-radius: self.width / 2;
+        background: root.count > 1 ? root.accent : root.ink.with-alpha(0.4);
+    }
+    if root.preview >= 0: Rectangle {
+        x: clamp(root.width * root.fraction - self.width / 2, 0px, root.width - self.width);
+        y: -self.height - 4px;
+        width: min(root.width, 212px);
+        height: root.thumbnail.width > 0 ? 144px : 38px;
+        border-radius: 9px;
+        background: #17191f;
+        border-color: #ffffff40;
+        border-width: 1px;
+        if root.thumbnail.width > 0: Image {
+            y: 7px;
+            width: parent.width;
+            height: 104px;
+            source: root.thumbnail;
+            image-fit: contain;
+        }
+        Text {
+            x: 8px; width: parent.width - 16px;
+            y: parent.height - self.height;
+            height: 36px;
+            text: root.caption;
+            color: #ffffff;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.count > 1;
+        mouse-cursor: pointer;
+        moved => { if self.pressed && root.preview >= 0 { root.preview = root.target; } }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.cancel {
+                root.preview = -1;
+            } else if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    root.preview = root.target;
+                } else if event.kind == PointerEventKind.up && root.preview >= 0 {
+                    root.preview = -1;
+                    root.commit(root.target);
+                }
+            }
+        }
+    }
+}

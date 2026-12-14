@@ -4,6 +4,10 @@ Build on the deployment architecture with the Rust toolchain for that OS. Supply
 its matching runtime libraries from a trusted source. Record the exact build and checksum,
 and retain its license notices and corresponding source when redistributing it.
 
+The packaging scripts include the notices for the assets tracked in Akaru.
+Those notices do not cover the separately supplied libmpv binary or other
+runtime libraries; record and include their notices for each distributable.
+
 ## Windows portable zip
 
 Use the x64 mpv-dev archive from shinchiro or zhongfly and extract it to a directory
@@ -53,15 +57,48 @@ signs the dylibs first and signs the app with hardened runtime. Archive with
 `xcrun notarytool submit Akaru.zip --keychain-profile <profile> --wait`, staple with
 `xcrun stapler staple Akaru.app`, then recreate the distribution zip.
 
+## Arch Linux (Pacman)
+
+Build the native Rust desktop package from the checked-out Git commit. The builder
+creates a checksummed source snapshot and keeps the ELF executable, icons, and
+desktop file under Pacman ownership. The installed source revision is recorded in
+`/usr/share/doc/akaru/SOURCE_REVISION`. It does not install dependencies or the
+resulting package unless you explicitly pass the corresponding makepkg flags.
+
+```sh
+packaging/linux/build-arch.sh /path/to/empty-package-work --syncdeps
+packaging/linux/check-arch-package.sh /path/to/empty-package-work/akaru-*.pkg.tar.zst \
+  "$(cat /path/to/empty-package-work/AKARU_SOURCE_REVISION)"
+sudo pacman -U /path/to/empty-package-work/akaru-*.pkg.tar.zst
+```
+
+The verifier uses `bsdtar`, `readelf`, and `desktop-file-validate` to check a
+locally built package's source revision, core file layout, and architecture,
+then prints its sizes and checksum without executing it or modifying the
+system. It is not a signature, runtime, or installation check.
+
+The regular build runs headless desktop tests. Use `--nocheck` only if you already
+verified the same source revision separately. To avoid two competing launchers,
+remove or move aside the old user-local launcher's files only after verifying the
+package. User profiles and downloaded media are not package-owned files.
+
 ## Linux AppImage and Flatpak
 
+The local Linux installer strips link symbols from the installed executable
+without modifying Cargo's build output. Set `AKARU_KEEP_SYMBOLS=1` when you need
+local symbols in that installed copy. Release package measurements should be
+reported separately from Cargo's build cache.
+
 For an AppImage, build on the oldest distribution you intend to support and install its
-libmpv development package. Supply `linuxdeploy` and `appimagetool` for the same architecture.
-The script deploys the executable and its libraries, preserving the desktop entry and icon.
+libmpv development package. Supply `linuxdeploy`, `appimagetool`, and `readelf` for the
+same architecture. Set `AKARU_GLIBC_MAX` to the glibc version of that baseline.
+The builder rejects the executable and bundled ELF libraries if they require newer
+glibc symbols. Still run the packaged app on the baseline before publishing.
 
 ```sh
 cargo build --locked -p akaru-slint --release
-packaging/linux/build-appimage.sh target/release/akaru-slint /path/to/output
+# Example only: use the actual version of your support baseline.
+AKARU_GLIBC_MAX=2.35 packaging/linux/build-appimage.sh target/release/akaru-slint /path/to/output
 ```
 
 For Flatpak, use the matching `org.freedesktop.Sdk` and `org.freedesktop.Platform` on your

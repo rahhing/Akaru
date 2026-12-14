@@ -656,7 +656,7 @@ impl Catalog {
         }
     }
 
-    fn duration(kind: TitleKind) -> MediaDuration {
+    pub(crate) fn duration(kind: TitleKind) -> MediaDuration {
         let minutes = match kind {
             TitleKind::Movie => 104,
             TitleKind::Show => 42,

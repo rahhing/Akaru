@@ -281,3 +281,15 @@ fn documents_and_selections_are_cheap_to_clone() {
     assert_eq!(paragraphs_copy.text(), "a");
     assert_eq!(paragraphs.html().as_deref(), Some("a"));
 }
+
+#[test]
+fn tag_name_borrows_the_first_element_name_without_skipping_text() {
+    let root = parse("<P>lead <b>bold</b><!-- note --></P>");
+    let paragraph = root.find("p");
+    assert_eq!(root.tag_name(), None);
+    assert_eq!(paragraph.tag_name(), Some("p"));
+    assert_eq!(paragraph.contents().tag_name(), None);
+    assert_eq!(paragraph.contents().eq(1).tag_name(), Some("b"));
+    assert_eq!(paragraph.contents().last().tag_name(), None);
+    assert_eq!(root.find("aside").tag_name(), None);
+}

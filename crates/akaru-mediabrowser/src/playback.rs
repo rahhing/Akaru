@@ -12,8 +12,186 @@ use url::Url;
 
 use crate::{MediaBrowserClient, browse::wire_items, rows, subtitles::subtitles, ticks_duration};
 
+fn trailer_source<'a>(row: &'a Value, parent: &str) -> Option<(&'a str, &'a Value)> {
+    let valid = |id: &str| {
+        !id.is_empty()
+            && id.len() <= 128
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    };
+    let id = row["Id"].as_str()?;
+    if !valid(id) || id == parent || row["Type"] != "Trailer" || !allowed_item(row) {
+        return None;
+    }
+    let source = rows(&row["MediaSources"]).iter().find(|source| {
+        source["Protocol"] == "File"
+            && source["SupportsDirectPlay"] == true
+            && source["Id"].as_str().is_some_and(valid)
+            && available_source(source)
+    })?;
+    Some((id, source))
+}
+
+#[test]
+fn local_trailers_require_direct_file_video_not_remote_embeds() {
+    let valid = serde_json::json!({"Id":"t1","Type":"Trailer","MediaSources":[{"Id":"s1","Protocol":"File","SupportsDirectPlay":true,"MediaStreams":[{"Type":"Video"}]}]});
+    assert_eq!(trailer_source(&valid, "movie").unwrap().0, "t1");
+    assert!(trailer_source(&valid, "t1").is_none());
+    for (field, val) in [
+        ("Protocol", serde_json::json!("Http")),
+        ("IsRemote", true.into()),
+        ("SupportsDirectPlay", false.into()),
+        ("Id", "a?token".into()),
+    ] {
+        let mut row = valid.clone();
+        row["MediaSources"][0][field] = val;
+        assert!(trailer_source(&row, "movie").is_none());
+    }
+}
+
+fn allowed_item(item: &Value) -> bool {
+    ![
+        "IsPlaceHolder",
+        "IsPlaceholder",
+        "IsMissing",
+        "IsVirtualItem",
+        "IsRemote",
+    ]
+    .iter()
+    .any(|k| item[*k] == true)
+        && !matches!(
+            item["LocationType"].as_str(),
+            Some("Virtual" | "Offline" | "Remote")
+        )
+        && item["CanPlay"] != false
+        && (item["PlayAccess"].is_null() || item["PlayAccess"] == "Full")
+}
+fn available_source(source: &Value) -> bool {
+    allowed_item(source)
+        && source["Id"]
+            .as_str()
+            .is_some_and(|id| !id.trim().is_empty())
+        && source["RequiresOpening"] != true
+        && source["IsInfiniteStream"] != true
+        && [
+            "SupportsDirectPlay",
+            "SupportsDirectStream",
+            "SupportsTranscoding",
+        ]
+        .iter()
+        .any(|key| source[*key] == true)
+        && rows(&source["MediaStreams"])
+            .iter()
+            .any(|stream| stream["Type"] == "Video")
+}
+
+#[cfg(test)]
+#[test]
+fn availability_rejects_denied_virtual_and_unplayable_media() {
+    use serde_json::json;
+    let valid = json!({"Id":"movie","MediaStreams":[{"Type":"Video"}],"SupportsDirectPlay":true});
+    assert!(available_source(&valid));
+    for (field, val) in [
+        ("PlayAccess", json!("None")),
+        ("IsPlaceHolder", json!(true)),
+        ("LocationType", json!("Offline")),
+        ("SupportsDirectPlay", json!(false)),
+        ("MediaStreams", json!([])),
+    ] {
+        let mut candidate = valid.clone();
+        candidate[field] = val;
+        assert!(!available_source(&candidate));
+    }
+}
+
+fn audio_languages(source: &Value) -> Vec<String> {
+    rows(&source["MediaStreams"])
+        .iter()
+        .filter(|track| track["Type"] == "Audio")
+        .filter_map(|track| scalar(&track["Language"]))
+        .collect()
+}
+
 #[async_trait]
 impl PlaybackInit for MediaBrowserClient {
+    async fn local_trailers(
+        &self,
+        parent: &ServerItemId,
+    ) -> ServerResult<Vec<akaru_servers::LocalTrailer>> {
+        let request = self
+            .user_request(format!(
+                "{}/Items/{}/LocalTrailers",
+                self.user_path(),
+                segment(parent.as_str())
+            ))
+            .param("Fields", "MediaSources,MediaStreams")
+            .mode(akaru_servers::RequestMode::HubRead);
+        let body = self.connection.json(request, "Local trailers").await?;
+        let mut seen = std::collections::BTreeSet::new();
+        Ok(rows(&body)
+            .iter()
+            .filter_map(|row| {
+                let (id, source) = trailer_source(row, parent.as_str())?;
+                if !seen.insert(id) {
+                    return None;
+                }
+                let stream = MediaRequest::get(format!("/Videos/{}/stream", segment(id)))
+                    .param("Static", true)
+                    .param("MediaSourceId", source["Id"].as_str()?)
+                    .url(&self.endpoint())
+                    .ok()?;
+                Some(akaru_servers::LocalTrailer {
+                    item: ServerItemId::new(id),
+                    title: akaru_servers::LocalTrailer::display_title(row["Name"].as_str()),
+                    part: MediaPart {
+                        stream,
+                        duration: number(&source["RunTimeTicks"])
+                            .or_else(|| number(&row["RunTimeTicks"]))
+                            .map(ticks_duration),
+                        offset: Duration::ZERO,
+                    },
+                })
+            })
+            .take(24)
+            .collect())
+    }
+
+    async fn available_editions(
+        &self,
+        id: &ServerItemId,
+    ) -> ServerResult<Vec<akaru_servers::AvailableEdition>> {
+        let query = self
+            .user_request(format!(
+                "{}/Items/{}",
+                self.user_path(),
+                segment(id.as_str())
+            ))
+            .param("Fields", "MediaSources,MediaStreams,CollectionFolderId")
+            .mode(akaru_servers::RequestMode::HubRead);
+        let body = self
+            .connection
+            .json(query, "MediaBrowser availability")
+            .await?;
+        if scalar(&body["Id"]).as_deref() != Some(id.as_str()) || !allowed_item(&body) {
+            return Ok(Vec::new());
+        }
+        let library = scalar(&body["CollectionFolderId"]).map(akaru_types::LibraryId::new);
+        Ok(rows(&body["MediaSources"])
+            .iter()
+            .filter(|source| available_source(source))
+            .map(|source| akaru_servers::AvailableEdition {
+                library: library.clone(),
+                audio: audio_languages(source),
+                height: rows(&source["MediaStreams"])
+                    .iter()
+                    .find(|track| track["Type"] == "Video")
+                    .and_then(|t| number(&t["Height"]))
+                    .and_then(|n| n.try_into().ok()),
+            })
+            .collect())
+    }
+
     async fn initialize(&self, request: &PlaybackRequest) -> ServerResult<Playback> {
         let body = self
             .connection
@@ -104,6 +282,7 @@ impl PlaybackInit for MediaBrowserClient {
 
             playback.versions.push(MediaVersion {
                 name: scalar(&source["Name"]),
+                audio_languages: audio_languages(source),
                 subtitles: subtitles(self, request, &id, source, method),
                 id,
                 width,
@@ -293,13 +472,14 @@ fn chapter_markers(source: &Value) -> Vec<PlaybackMarker> {
     rows(&source["Chapters"])
         .windows(2)
         .filter_map(|pair| {
-            let name = pair[0]["Name"].as_str()?.to_ascii_lowercase();
-            let kind = if name.contains("intro") {
-                "Intro"
-            } else if name.contains("credits") || name.contains("outro") {
-                "Outro"
-            } else {
-                return None;
+            // Match explicit chapter labels only. "Introduction to …" and
+            // "After the credits" can be ordinary scenes, not skip cues.
+            let name = pair[0]["Name"].as_str()?.trim().to_ascii_lowercase();
+            let kind = match name.as_str() {
+                "intro" | "opening" | "opening credits" => "Intro",
+                "recap" => "Recap",
+                "credits" | "outro" | "ending" | "end credits" => "Outro",
+                _ => return None,
             };
             let start = ticks_duration(number(&pair[0]["StartPositionTicks"])?);
             let end = ticks_duration(number(&pair[1]["StartPositionTicks"])?);
@@ -311,4 +491,26 @@ fn chapter_markers(source: &Value) -> Vec<PlaybackMarker> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_explicit_bounded_chapter_labels_become_skip_cues() {
+        let data = serde_json::json!({"Chapters":[
+            {"Name":"Introduction to the city","StartPositionTicks":0},
+            {"Name":" Recap ","StartPositionTicks":10000000},
+            {"Name":"Opening Credits","StartPositionTicks":30000000},
+            {"Name":"After the credits","StartPositionTicks":50000000},
+            {"Name":"Outro","StartPositionTicks":60000000}
+        ]});
+        let cues = chapter_markers(&data);
+        assert_eq!(cues.len(), 2);
+        assert_eq!(cues[0].kind, "Recap");
+        assert_eq!(cues[0].start, Duration::from_secs(1));
+        assert_eq!(cues[0].end, Duration::from_secs(3));
+        assert_eq!(cues[1].kind, "Intro");
+        assert_eq!(cues[1].end, Duration::from_secs(5));
+    }
 }

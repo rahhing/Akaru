@@ -7,7 +7,13 @@ import { TextField } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
 import { TopBar } from "components/top-bar.slint";
 
+export global InboxPreview {
+    in-out property <[string]> changes;
+    callback hide-copy(int);
+}
+
 component InboxFile inherits VerticalLayout {
+
     in property <InboxFileRow> file;
     callback toggle();
     callback accept(int);
@@ -161,7 +167,7 @@ export component MatchInboxPage inherits Rectangle {
             spacing: 10px;
 
             Text {
-                text: "Match Inbox";
+                text: "Fix-it inbox";
                 font-size: 32px;
                 font-weight: Tokens.weight-bold;
                 color: Theme.ink;
@@ -255,7 +261,7 @@ export component MatchInboxPage inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
 
             TextField {
-                width: 240px;
+                width: min(220px, root.width * 0.19);
                 text <=> root.search;
                 placeholder: root.tab == 1 ? "Filter by folder or date" : "Search files";
                 has-icon: true;
@@ -348,12 +354,18 @@ export component MatchInboxPage inherits Rectangle {
                     color: Theme.muted;
                 }
 
-                if root.tab != 1 && root.groups.length == 0: Text {
+                if root.tab != 1 && root.tab != 4 && root.groups.length == 0: Text {
                     text: root.tab == 0 ? "No files need review" : root.tab == 2 ? "No ignored files" : "No hidden files";
                     color: Theme.muted;
                 }
 
-                for scan in root.scan-rows: Rectangle {
+                if root.tab == 4 && root.scan-rows.length == 0: Text {
+                    text: "No episode gaps or possible duplicates found.";
+                    color: Theme.muted;
+                }
+
+                for scan[index] in root.scan-rows: Rectangle {
+
                     height: scan-layout.preferred-height;
                     border-radius: Tokens.radius;
                     border-color: Theme.border;
@@ -365,9 +377,25 @@ export component MatchInboxPage inherits Rectangle {
                         spacing: 8px;
 
                         Text { text: scan.time; color: Theme.ink; font-weight: Tokens.weight-semibold; }
-                        Text { text: scan.root; color: Theme.muted; overflow: elide; }
+                        if root.tab == 1: Text { text: scan.root; color: Theme.muted; overflow: elide; }
                         Text { text: scan.info; color: Hues.blue-300; wrap: word-wrap; }
-                        if scan.warning != "": Text { text: scan.warning; color: Hues.orange-300; }
+                        if scan.warning != "": Text { text: scan.warning; color: Hues.orange-300; wrap: word-wrap; }
+                        if root.tab == 4: HorizontalLayout {
+                            alignment: start;
+                            if scan.time.starts-with("Possible duplicate"): Button {
+                                text: "Preview hiding second file";
+                                clicked => { InboxPreview.hide-copy(index); }
+                            }
+                            Button {
+                                text: "Review unmatched";
+                                clicked => { root.search = ""; root.select-tab(0); }
+                            }
+                            Button {
+                                text: "Library folders";
+                                clicked => { root.manage-roots = true; }
+                            }
+                        }
+
                     }
                 }
 
@@ -420,5 +448,48 @@ export component MatchInboxPage inherits Rectangle {
         minimize => { root.minimize(); }
         toggle-maximize => { root.toggle-maximize(); }
         close => { root.close(); }
+    }
+    if InboxPreview.changes.length > 0: Rectangle {
+        background: #000000a0;
+        TouchArea { clicked => { root.decide(90); } }
+        Rectangle {
+            width: min(root.width - 64px, 640px);
+            height: min(root.height - 80px, change-list.preferred-height + 172px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Theme.background;
+            border-radius: Tokens.radius-lg;
+            border-color: Theme.border;
+            border-width: 1px;
+            TouchArea {}
+            VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                Text { text: "Preview changes (\{InboxPreview.changes.length})"; color: Theme.ink; font-size: Tokens.text-xl; font-weight: Tokens.weight-bold; }
+                Text { text: "No files will be moved, renamed or deleted."; color: Theme.muted-highlight; }
+                Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: change-list.preferred-height;
+                    change-list := VerticalLayout {
+                        width: parent.width;
+                        height: self.preferred-height;
+                        spacing: 12px;
+                        for change in InboxPreview.changes: Text {
+                            text: change;
+                            color: Theme.foreground;
+                            font-size: Tokens.text-sm;
+                            wrap: char-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: "Cancel"; clicked => { root.decide(90); } }
+                    Button { text: "Apply changes"; intent: ButtonIntent.white; clicked => { root.decide(91); } }
+                }
+            }
+        }
     }
 }

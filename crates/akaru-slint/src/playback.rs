@@ -85,6 +85,7 @@ pub struct Prepared {
     pub streaming: Option<Box<StreamingPlayback>>,
     pub live: Option<Box<LivePlayback>>,
     pub link: Option<Box<LinkPlayback>>,
+    pub trailer: Option<StreamRelay>,
 }
 
 pub struct LivePlayback {
@@ -137,6 +138,30 @@ pub async fn prepare(
     clip: Option<PathBuf>,
 ) -> Result<Prepared, PlayError> {
     match request {
+        PlayRequest::Trailer(clip) => {
+            let url = clip.stream_for(app).map_err(PlayLinkError::from)?.clone();
+            let relay = StreamRelay::trailer((*clip).clone()).await?;
+            let source =
+                MediaSource::new(relay.resource(url.as_str())?).with_title(clip.title.clone());
+            Ok(Prepared {
+                series: "Trailer".into(),
+                episode: clip.title,
+                parts: vec![Part {
+                    source,
+                    offset: Duration::ZERO,
+                    duration: clip.duration,
+                }],
+                initial_part: 0,
+                local: None,
+                remote: None,
+                tracking: None,
+                shader_preferences: None,
+                streaming: None,
+                live: None,
+                link: None,
+                trailer: Some(relay),
+            })
+        }
         PlayRequest::Catalog {
             episode,
             chosen,
@@ -175,6 +200,7 @@ pub async fn prepare(
                         streaming: None,
                         live: None,
                         link: None,
+                        trailer: None,
                     })
                 }
                 CatalogPlayback::Server(playback) => {
@@ -251,6 +277,7 @@ pub async fn prepare(
                 streaming: None,
                 live: None,
                 link: Some(Box::new(playback)),
+                trailer: None,
             })
         }
         PlayRequest::PartyLocal { file, .. } => {
@@ -329,6 +356,7 @@ async fn live_prepared(tuned: TunedChannel) -> Result<Prepared, PlayError> {
             _relay: relay,
         })),
         link: None,
+        trailer: None,
     })
 }
 
@@ -442,6 +470,7 @@ pub async fn streaming(
         })),
         live: None,
         link: None,
+        trailer: None,
     })
 }
 
@@ -504,6 +533,7 @@ async fn local(
         streaming: None,
         live: None,
         link: None,
+        trailer: None,
     })
 }
 
@@ -567,10 +597,10 @@ pub(crate) async fn remote(
             .cues
             .iter()
             .filter_map(|cue| {
-                let kind = match cue.kind.to_ascii_lowercase().as_str() {
-                    "intro" => MarkerKind::Intro,
+                let kind = match cue.kind.trim().to_ascii_lowercase().as_str() {
+                    "intro" | "opening" => MarkerKind::Intro,
                     "recap" => MarkerKind::Recap,
-                    "credit" | "credits" => MarkerKind::Credits,
+                    "credit" | "credits" | "outro" | "ending" => MarkerKind::Credits,
                     "preview" => MarkerKind::Preview,
                     "commercial" => MarkerKind::Commercial,
                     _ => return None,
@@ -621,6 +651,7 @@ pub(crate) async fn remote(
         streaming: None,
         live: None,
         link: None,
+        trailer: None,
         remote: Some(Remote {
             playback,
             _relay: relay,
@@ -744,6 +775,9 @@ pub struct Timeline {
 
 impl Timeline {
     pub fn new(ctx: &Context, prepared: &Prepared) -> Option<Self> {
+        if prepared.trailer.is_some() {
+            return None;
+        }
         let category = if prepared.live.is_some() {
             Some(ActivityCategory::LiveTv)
         } else if prepared.link.is_some() && prepared.tracking.is_none() {
@@ -770,6 +804,9 @@ impl Timeline {
         previous: Option<tokio::task::JoinHandle<()>>,
         activity: Option<(Arc<TrackingProfile>, Option<ActivityCategory>)>,
     ) -> Option<(Self, tokio::task::JoinHandle<()>)> {
+        if prepared.trailer.is_some() {
+            return None;
+        }
         let playback = prepared
             .remote
             .as_ref()
@@ -791,9 +828,36 @@ impl Timeline {
         let anime = tracking
             .as_ref()
             .is_some_and(|track| track.identity().anilist.is_some());
+        let video = if matches!(&activity, Some((_, None))) {
+            playback
+                .as_ref()
+                .map(|p| (p.key().clone(), None))
+                .or_else(|| {
+                    tracking.as_ref().map(|t| {
+                        (
+                            t.identity().title.clone(),
+                            Some(t.identity().episode.clone()),
+                        )
+                    })
+                })
+                .map(|(key, episode)| {
+                    let label =
+                        if prepared.episode.is_empty() || prepared.series == prepared.episode {
+                            prepared.series.clone()
+                        } else if prepared.series.is_empty() {
+                            prepared.episode.clone()
+                        } else {
+                            format!("{} · {}", prepared.series, prepared.episode)
+                        };
+                    (key, episode, label)
+                })
+        } else {
+            None
+        };
         let (send, mut recv) = mpsc::unbounded_channel();
 
         let task = runtime.spawn(async move {
+            let mut measured = false;
             if let Some(previous) = previous {
                 let _ = previous.await;
             }
@@ -802,6 +866,7 @@ impl Timeline {
                 let (event, progress) = match message {
                     TimelineMessage::Report(event, progress) => (event, progress),
                     TimelineMessage::Played(millis) => {
+                        measured |= millis > 0;
                         if let Some((profile, _)) = &activity {
                             let _recorded =
                                 profile.record_playback_time(server.as_ref(), audio, anime, millis);
@@ -810,6 +875,13 @@ impl Timeline {
                     }
                 };
                 let terminal = matches!(event, PlaybackEvent::Stopped | PlaybackEvent::Completed);
+                if measured
+                    && event == PlaybackEvent::Completed
+                    && let (Some((profile, _)), Some((key, episode, title))) = (&activity, &video)
+                {
+                    let _ = profile.record_video_completion(key.clone(), episode.clone(), title);
+                    measured = false;
+                }
                 if let Some((profile, Some(kind))) = &activity {
                     let milestone = match kind {
                         ActivityCategory::LiveTv => PlaybackEvent::Started,

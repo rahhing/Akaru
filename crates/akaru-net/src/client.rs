@@ -1,4 +1,4 @@
-use std::{net::IpAddr, sync::Arc, time::Duration};
+use std::{fmt, net::IpAddr, sync::Arc, time::Duration};
 
 use bytes::{Bytes, BytesMut};
 use reqwest::{
@@ -60,7 +60,7 @@ pub enum RedirectMode {
     Error,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct FetchRequest {
     pub url: String,
     pub method: String,
@@ -68,6 +68,15 @@ pub struct FetchRequest {
     pub body: Option<Vec<u8>>,
     pub timeout: Option<Duration>,
     pub redirect: RedirectMode,
+}
+
+impl fmt::Debug for FetchRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FetchRequest")
+            .field("redirect", &self.redirect)
+            .field("timeout", &self.timeout)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FetchRequest {
@@ -80,7 +89,6 @@ impl FetchRequest {
     }
 }
 
-#[derive(Debug)]
 pub struct FetchStreamResponse {
     pub status: u16,
     pub status_text: String,
@@ -90,6 +98,16 @@ pub struct FetchStreamResponse {
     pub content_length: Option<u64>,
     response: reqwest::Response,
     _permit: OwnedSemaphorePermit,
+}
+
+impl fmt::Debug for FetchStreamResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FetchStreamResponse")
+            .field("status", &self.status)
+            .field("redirected", &self.redirected)
+            .field("content_length", &self.content_length)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FetchStreamResponse {
@@ -112,7 +130,7 @@ impl FetchStreamResponse {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct FetchResponse {
     pub status: u16,
     pub status_text: String,
@@ -120,6 +138,15 @@ pub struct FetchResponse {
     pub redirected: bool,
     pub headers: Vec<(String, String)>,
     pub body: Bytes,
+}
+
+impl fmt::Debug for FetchResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FetchResponse")
+            .field("status", &self.status)
+            .field("redirected", &self.redirected)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FetchResponse {
@@ -269,7 +296,7 @@ impl ScopedClient {
         request: FetchRequest,
     ) -> Result<FetchStreamResponse, FetchError> {
         let url = Url::parse(&request.url).map_err(|source| FetchError::InvalidUrl {
-            url: request.url.clone(),
+            url: "<invalid>".to_owned(),
             source,
         })?;
 
@@ -446,22 +473,20 @@ fn ensure_reachable(url: &Url, policy: AddressPolicy) -> Result<(), FetchError> 
 }
 
 fn classify(url: &str, source: reqwest::Error) -> FetchError {
+    let host = Url::parse(url)
+        .ok()
+        .and_then(|parsed| parsed.host_str().map(str::to_owned))
+        .unwrap_or_else(|| "<unknown>".to_owned());
+    let source = source.without_url();
     if source.is_timeout() {
-        return FetchError::Timeout {
-            url: url.to_owned(),
-        };
+        return FetchError::Timeout { url: host };
     }
 
     if source.is_redirect() && is_mode_refusal(&source) {
-        return FetchError::RedirectRejected {
-            url: url.to_owned(),
-        };
+        return FetchError::RedirectRejected { url: host };
     }
 
-    FetchError::Transport {
-        url: url.to_owned(),
-        source,
-    }
+    FetchError::Transport { url: host, source }
 }
 
 fn is_mode_refusal(error: &reqwest::Error) -> bool {
@@ -486,6 +511,44 @@ mod tests {
 
     use super::{FetchError, ensure_reachable};
     use crate::guard::AddressPolicy;
+
+    #[test]
+    fn request_diagnostics_omit_private_fields() {
+        let request = super::FetchRequest {
+            url: "https://example.invalid/synthetic-private-path".into(),
+            headers: vec![("Authorization".into(), "synthetic-private-header".into())],
+            body: Some(b"synthetic-private-body".to_vec()),
+            ..Default::default()
+        };
+        assert_eq!(
+            format!("{request:?}"),
+            "FetchRequest { redirect: Follow, timeout: None, .. }"
+        );
+    }
+
+    #[test]
+    fn transport_error_retains_only_host_in_diagnostics() {
+        let address =
+            Url::parse("https://user:synthetic@example.invalid/private?token=synthetic#fragment")
+                .unwrap();
+        crate::tls::ensure_crypto_provider();
+        let source = reqwest::Client::new()
+            .get("invalid URL")
+            .build()
+            .unwrap_err()
+            .with_url(address.clone());
+        let error = super::classify(address.as_str(), source);
+        assert!(error.to_string().contains("example.invalid"));
+        for rendered in [error.to_string(), format!("{error:?}")] {
+            for marker in ["synthetic", "private", "fragment", "user:"] {
+                assert!(!rendered.contains(marker));
+            }
+        }
+        let FetchError::Transport { source, .. } = error else {
+            panic!("expected transport failure")
+        };
+        assert!(source.url().is_none());
+    }
 
     fn check(url: &str, policy: AddressPolicy) -> Result<(), FetchError> {
         ensure_reachable(&Url::parse(url).expect("valid url"), policy)

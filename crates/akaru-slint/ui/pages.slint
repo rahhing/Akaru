@@ -85,6 +85,18 @@ export global LibraryData {
 }
 
 export global TitleData {
+    in-out property <[string]> trailers;
+    callback play-trailer(int);
+    in-out property <bool> can-alert;
+    in-out property <bool> alert-open;
+    in-out property <bool> alert-on;
+    in-out property <bool> alert-busy;
+    in-out property <[string]> alert-libraries;
+    in-out property <int> alert-library;
+    in-out property <int> alert-audio;
+    in-out property <int> alert-height;
+    callback edit-alert();
+    callback save-alert(bool);
     in-out property <TitleHeader> header;
     in-out property <[TitlePersonRow]> characters;
     in-out property <[ActionItem]> actions;
@@ -113,6 +125,7 @@ export global TitleData {
 }
 
 export global VideoData {
+    in-out property <bool> trailer;
     in-out property <string> series-title;
     in-out property <string> episode-title;
     in-out property <bool> paused;

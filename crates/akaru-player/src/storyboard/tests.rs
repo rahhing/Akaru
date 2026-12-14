@@ -476,3 +476,14 @@ fn an_indexed_storyboard_is_remembered_with_its_spacing() {
     assert_eq!(reopened.plan().unwrap().interval(), secs(10));
     assert_eq!(reopened.next_slot(), None);
 }
+
+#[test]
+fn the_hover_preview_never_reuses_a_distant_still() {
+    let board = Storyboard::in_memory(ContentKey::from_identity("sparse"));
+    board.set_duration(secs(120));
+    board.record(secs(4), secs(4), Some(swatch(40, 4, 4)));
+    assert_eq!(board.hover_frame(secs(5)).unwrap().at, secs(4));
+    assert!(board.hover_frame(secs(96)).is_none());
+    board.record(secs(96), secs(96), Some(swatch(210, 4, 4)));
+    assert_eq!(board.hover_frame(secs(96)).unwrap().at, secs(96));
+}

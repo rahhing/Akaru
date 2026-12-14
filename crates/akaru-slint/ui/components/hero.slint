@@ -114,7 +114,7 @@ export component BackdropSpotlight inherits Rectangle {
     in property <length> top-inset: Tokens.hero-text-top;
     in property <string> eyebrow;
     in property <bool> editorial;
-    out property <length> content-bottom: inner.y + panel.y + body.preferred-height + (root.editorial && root.dash-count > 1 ? 24px : 0px);
+    out property <length> content-bottom: root.visible ? inner.y + panel.y + panel.height + (root.editorial && root.dash-count > 1 ? 24px : 0px) : 0px;
     in-out property <int> index;
     in property <string> preview-label: "Preview";
     in property <bool> fade-in: true;
@@ -130,6 +130,7 @@ export component BackdropSpotlight inherits Rectangle {
     property <int> dash-index: root.is-carousel ? root.index : root.active-mark;
     out property <bool> swapping: root.next-index >= 0;
     out property <bool> hovered: meta-touch.has-hover || markers-touch.has-hover;
+    // Following content must clear the laid-out copy and cover, not the artwork fade.
     property <int> next-index: -1;
     property <length> cover-width: root.editorial ? clamp(root.width * 0.084, 92px, 156px) : min(Tokens.hero-cover-width, max(110px, (root.height - root.top-inset - 35px) * 0.64));
     property <length> cover-height: root.cover-width * 14 / 9;

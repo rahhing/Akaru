@@ -21,7 +21,7 @@ use crate::{
     error::{CallFailure, RuntimeError},
     executor::HostExecutor,
     host::{self, HostState},
-    pool::{CallOutput, HostServices, IsolateSpec},
+    pool::{CallOutput, HostServices, InFlight, IsolateSpec},
 };
 
 const WEB_PRELUDE: &str = include_str!("prelude/web.js");
@@ -35,6 +35,7 @@ pub(crate) enum Message {
 }
 
 pub(crate) struct CallRequest {
+    pub(crate) _in_flight: InFlight,
     pub(crate) function: String,
     pub(crate) args: Vec<serde_json::Value>,
     pub(crate) reply: oneshot::Sender<Result<CallOutput, RuntimeError>>,

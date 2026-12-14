@@ -59,12 +59,28 @@ impl PlaybackHistory for MediaBrowserClient {
                         MediaKind::Movie | MediaKind::Episode | MediaKind::Track
                     ) || matches!(row["Type"].as_str(), Some("Video" | "MusicVideo"))
                     {
-                        history.add(
-                            ServerItemId::new(id),
+                        let id = ServerItemId::new(id);
+                        if history.add(
+                            id.clone(),
                             kind,
                             plays,
                             number(&row["RunTimeTicks"]).map(ticks_duration),
-                        );
+                        ) && matches!(kind, MediaKind::Movie | MediaKind::Episode)
+                            && let (Some(name), Some(date)) =
+                                (scalar(&row["Name"]), user["LastPlayedDate"].as_str())
+                            && let Ok(at) = time::OffsetDateTime::parse(
+                                date,
+                                &time::format_description::well_known::Rfc3339,
+                            )
+                        {
+                            let label = scalar(&row["SeriesName"]).map_or_else(
+                                || name.clone(),
+                                |series| format!("{series} · {name}"),
+                            );
+                            history
+                                .totals
+                                .note_view(at.unix_timestamp(), id, &label, plays);
+                        }
                     }
                 }
             }

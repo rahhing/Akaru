@@ -1186,6 +1186,33 @@ async fn enqueue_server_single_item(
         .item(item_id)
         .await?
         .ok_or(DownloadError::NotDownloadable)?;
+    let request = prepare_server_item(
+        media_profile,
+        profile_id,
+        session,
+        &item,
+        version,
+        canonical_title,
+        canonical_episode,
+        true,
+    )
+    .await?;
+    Ok(downloads.enqueue(request)?)
+}
+
+pub mod trip;
+
+#[allow(clippy::too_many_arguments)]
+async fn prepare_server_item(
+    media_profile: &MediaProfile,
+    profile_id: &ProfileId,
+    session: &ServerSession,
+    item: &Item,
+    version: Option<&VersionId>,
+    canonical_title: Option<TitleKey>,
+    canonical_episode: Option<EpisodeRef>,
+    include_extras: bool,
+) -> Result<EnqueueRequest, DownloadError> {
     let resolver = session
         .source
         .download_resolve()
@@ -1250,7 +1277,8 @@ async fn enqueue_server_single_item(
     let mut attachments = Vec::new();
     let mut quality_label = None;
 
-    if let Some(init) = session.source.playback_init()
+    if include_extras
+        && let Some(init) = session.source.playback_init()
         && let Ok(playback) = init
             .initialize(&PlaybackRequest {
                 item: item.id.clone(),
@@ -1324,7 +1352,8 @@ async fn enqueue_server_single_item(
         }
     }
 
-    if let Some(poster) = &item.artwork.poster
+    if include_extras
+        && let Some(poster) = &item.artwork.poster
         && let Ok(url) = session.source.endpoint().map_or_else(
             || Err(ServerError::NoEndpoint),
             |base| {
@@ -1348,7 +1377,7 @@ async fn enqueue_server_single_item(
         });
     }
 
-    let outcome = downloads.enqueue(EnqueueRequest {
+    Ok(EnqueueRequest {
         profile_id: profile_id.clone(),
         global_key,
         canonical_title: canonical_title.or_else(|| Some(item.key.clone())),
@@ -1385,9 +1414,7 @@ async fn enqueue_server_single_item(
             additional_parts: std::mem::take(&mut additional_parts),
         }),
         attachments,
-    })?;
-
-    Ok(outcome)
+    })
 }
 
 async fn replay_op_to_server(

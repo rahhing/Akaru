@@ -368,3 +368,73 @@ async fn binge_prefetch_resolves_the_next_episode_and_auto_next_defaults_to_off(
     app.shutdown().await;
     server.finish();
 }
+
+#[tokio::test]
+async fn keeps_later_server_seasons_when_the_show_has_an_anilist_match() {
+    use crate::{
+        AniListId, Card, EpisodeCard, ServerSeason, ServerTitleView, TitleKind, TitleView, View,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let app = start(directory.path()).await;
+    let scope = || app.view_scope(&app.scope.current_profile());
+    let server = ServerId::new("plex-fixture");
+    let title = TitleKey::AniList(AniListId::new(123));
+    let show = key(&server, "show");
+    let season = |number, id: &str| ServerSeason {
+        key: key(&server, &format!("season-{number}")),
+        number: Some(number),
+        name: format!("Season {number}"),
+        episodes: View::new(
+            scope(),
+            vec![EpisodeCard {
+                title_key: show.clone(),
+                reference: EpisodeRef::Main { number: 1 },
+                title: format!("Episode in season {number}"),
+                overview: String::new(),
+                thumbnail: None,
+                duration: None,
+                availability: vec![Availability::ServerItem {
+                    server: server.clone(),
+                    item: ServerItemId::new(id),
+                    version: None,
+                }],
+            }],
+        ),
+    };
+    let root = |seasons| ServerTitleView {
+        title: TitleView {
+            card: Card {
+                key: show.clone(),
+                title: "Fixture".to_owned(),
+                kind: TitleKind::Show,
+                year: 0,
+                score: None,
+                artwork: Default::default(),
+                genres: Vec::new(),
+                episode_count: 0,
+                watched: false,
+                progress: None,
+                playable_sources: Vec::new(),
+                episode: None,
+            },
+            overview: String::new(),
+            episodes: View::new(scope(), Vec::new()),
+        },
+        seasons: View::new(scope(), seasons),
+    };
+
+    let single = root(vec![season(1, "s1e1")]);
+    assert!(app.graph_seasons(&title, &[single]).is_empty());
+    let root = root(vec![season(1, "s1e1"), season(2, "s2e1")]);
+    let seasons = app.graph_seasons(&title, &[root]);
+    assert_eq!(
+        seasons.iter().map(|s| s.number).collect::<Vec<_>>(),
+        [Some(1), Some(2)]
+    );
+    let second = seasons[1].episodes.snapshot();
+    assert_eq!(second[0].title_key, title);
+    assert!(
+        matches!(&second[0].availability[..], [Availability::ServerItem { item, .. }] if item.as_str() == "s2e1")
+    );
+}

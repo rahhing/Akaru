@@ -7,19 +7,19 @@ Akaru is a native media and anime app written in Rust. It is a client for **Plex
 and **Emby**, and an anime platform built around **AniList**, with local libraries, torrent and
 debrid streaming, and extensions that can run Seanime marketplace providers.
 
-One Rust core holds every decision; each platform gets a thin native interface on top of it.
-The desktop interface is written in [Slint](https://slint.dev), playback goes through
-[libmpv](https://mpv.io), and the Apple interface will be SwiftUI over the same core.
+The desktop interface uses [Slint](https://slint.dev), with playback through
+[libmpv](https://mpv.io). Platform interfaces share the Rust application core.
 
-> **Status: early development.** The Linux desktop app signs in to Plex, Jellyfin and Emby,
-> browses and plays from them, and links an AniList account. Most of the plan is still ahead;
-> see [docs/akaru-next](docs/akaru-next/README.md).
+> **Status: early development.** Linux is the primary desktop target for this
+> release work. See the [roadmap](docs/akaru-next/README.md) for other platforms
+> and features in development.
 
-## Satra 2
+## Install on Arch Linux or CachyOS
 
-The Flutter app, Satra 2, is deprecated. Its code is kept unchanged and read-only on the
-`satra-2` branch, which is where its releases, iOS sideloading scripts and Flutter build
-instructions now live.
+The native Arch package is the primary Linux distribution format. Follow the
+[Pacman packaging instructions](packaging/README.md#arch-linux-pacman) to build
+a package from the checked-out revision. The same guide covers the separate
+[portable AppImage path](packaging/README.md#linux-appimage-and-flatpak).
 
 ## Building from source
 
@@ -32,15 +32,33 @@ instructions now live.
 ### Run
 
 ```bash
-cargo run --release -p akaru-slint
+cargo run --locked --release -p akaru-slint
 ```
 
 ### Check
 
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
+
+For a space-conscious headless desktop run, reuse one Cargo target directory and
+omit test symbols and incremental state:
+
+```bash
+CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 \
+  cargo test --locked -p akaru-slint -- --test-threads=1
+```
+
+Cargo's generated artifacts can be much larger than the source or installed app.
+After stopping active builds, use `cargo clean` to remove the standard target
+directory. For a separate directory you know contains only build artifacts,
+use `cargo clean --target-dir /path/to/that/target`. This is not a cache or media
+cleanup command for Akaru's runtime profiles.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for project structure, testing scope, and
+how to make reviewable changes. The [changelog](CHANGELOG.md) covers unreleased
+changes without implying that a build has been published.
 
 ## Layout
 
@@ -59,6 +77,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 | `marketplace/` | The default Akaru marketplace index |
 | `fixtures/` | Recorded server responses and test media |
 | `docs/akaru-next/` | The architecture and roadmap |
+
+## Previous Flutter app
+
+The deprecated Satra 2 Flutter app and its historical release instructions are
+kept on the `satra-2` branch.
 
 ## License
 

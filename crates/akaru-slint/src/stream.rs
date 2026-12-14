@@ -40,6 +40,7 @@ struct Relay {
 }
 
 enum RelaySource {
+    Trailer(akaru_app::Trailer),
     Server(Arc<PlaybackSession>),
     Live(LiveStreamAccess),
     Public {
@@ -101,6 +102,10 @@ impl IntoResponse for StreamError {
 }
 
 impl StreamRelay {
+    pub async fn trailer(clip: akaru_app::Trailer) -> Result<Self, StreamError> {
+        Self::listen(RelaySource::Trailer(clip), server_client()?).await
+    }
+
     pub async fn start(playback: Arc<PlaybackSession>) -> Result<Self, StreamError> {
         Self::listen(RelaySource::Server(playback), server_client()?).await
     }
@@ -201,6 +206,7 @@ impl Relay {
                 playback.stream_headers(url).map_err(StreamError::Scope)
             }
             RelaySource::Live(access) => access.headers(url).map_err(StreamError::Scope),
+            RelaySource::Trailer(clip) => clip.headers(url).map_err(StreamError::Scope),
             RelaySource::Public { origin, headers } => {
                 if !url.username().is_empty() || url.password().is_some() {
                     return Err(StreamError::Credentials);
@@ -233,7 +239,10 @@ impl Relay {
     }
 
     fn clean_url(&self, url: &mut Url) {
-        if matches!(self.source, RelaySource::Server(_) | RelaySource::Live(_)) {
+        if matches!(
+            self.source,
+            RelaySource::Server(_) | RelaySource::Live(_) | RelaySource::Trailer(_)
+        ) {
             strip_credentials(url);
         } else {
             url.set_fragment(None);

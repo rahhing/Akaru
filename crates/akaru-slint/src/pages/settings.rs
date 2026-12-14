@@ -6,9 +6,9 @@ use std::{
 };
 
 use akaru_app::{
-    BookMode, BookSettings, BookTheme, DebridProvider, EngineSettings, LibraryRoot, MangaFit,
-    MangaMode, MangaReaderSettings, PlaybackPreferences, PresencePreferences, ProfileId,
-    ProfileSettings, SettingsTab, ConnectionStatus, HomeLibrary, HomePageLayout, HomeSection,
+    BookMode, BookSettings, BookTheme, ConnectionStatus, DebridProvider, EngineSettings,
+    HomeLibrary, HomePageLayout, LibraryRoot, MangaFit, MangaMode, MangaReaderSettings,
+    PlaybackPreferences, PresencePreferences, ProfileId, ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
     link::LinkPreferences,
     settings::{BingeSettings, CardSize, MotionPreference},
@@ -29,14 +29,24 @@ use crate::{
     shortcuts::{self, Action, Binding, GlobalAction, ShortcutError},
 };
 
+mod layout;
+mod sections;
+
+use layout::{appearance_rows, home_choices, home_rows};
+
+pub(crate) use sections::heading;
+use sections::{SECTION_ORDER, matches, section_keywords};
+pub use sections::{panel, parse_tab, tab};
+
 const TOGGLE: i32 = 0;
 const CHOICE: i32 = 1;
 const BUTTON: i32 = 3;
 const INFORMATION: i32 = 4;
 
 const EXPORT_NAME: &str = "akaru-settings.json";
-const GIGABYTE: u64 = 1024 * 1024 * 1024;
-const FREE_SPACE_CHOICES: [u64; 5] = [1, 5, 10, 20, 50];
+const MEBIBYTE: u64 = 1024 * 1024;
+const GIBIBYTE: u64 = 1024 * MEBIBYTE;
+const FREE_SPACE_CHOICES_GIB: [u64; 5] = [1, 5, 10, 20, 50];
 const CONCURRENCY_CHOICES: [usize; 6] = [1, 2, 3, 4, 5, 6];
 const SERVER_CONCURRENCY_CHOICES: [usize; 4] = [1, 2, 3, 4];
 
@@ -87,77 +97,6 @@ const LICENSES: [(&str, &str); 11] = [
     ),
 ];
 
-pub fn panel(tab: SettingsTab) -> Option<SettingsPanel> {
-    Some(match tab {
-        SettingsTab::App | SettingsTab::Interface => SettingsPanel::App,
-        SettingsTab::Appearance => SettingsPanel::Appearance,
-        SettingsTab::Home => SettingsPanel::Home,
-        SettingsTab::ProfilesAndAccounts => SettingsPanel::Accounts,
-        SettingsTab::MediaServers => SettingsPanel::Servers,
-        SettingsTab::LocalLibrary => SettingsPanel::Library,
-        SettingsTab::Playback | SettingsTab::Player => SettingsPanel::Player,
-        SettingsTab::DownloadsAndOffline => SettingsPanel::Downloads,
-        SettingsTab::Manga => SettingsPanel::Reading,
-        SettingsTab::LiveTv => SettingsPanel::LiveTv,
-        SettingsTab::OnlineStreaming
-        | SettingsTab::TorrentStreaming
-        | SettingsTab::TorrentClient
-        | SettingsTab::TorrentProvider => SettingsPanel::Streaming,
-        SettingsTab::KeyboardShortcuts => SettingsPanel::Shortcuts,
-        SettingsTab::ExportAndImport => SettingsPanel::Transfer,
-        SettingsTab::About => SettingsPanel::About,
-        SettingsTab::Requests => SettingsPanel::Requests,
-        SettingsTab::AutoDownloader => SettingsPanel::AutoDownloader,
-        SettingsTab::AkaruLink | SettingsTab::RemoteControl => SettingsPanel::Link,
-        _ => return None,
-    })
-}
-
-pub fn tab(panel: SettingsPanel) -> SettingsTab {
-    match panel {
-        SettingsPanel::App => SettingsTab::App,
-        SettingsPanel::Appearance => SettingsTab::Appearance,
-        SettingsPanel::Home => SettingsTab::Home,
-        SettingsPanel::Accounts => SettingsTab::ProfilesAndAccounts,
-        SettingsPanel::Servers => SettingsTab::MediaServers,
-        SettingsPanel::Library => SettingsTab::LocalLibrary,
-        SettingsPanel::Player => SettingsTab::Player,
-        SettingsPanel::Downloads => SettingsTab::DownloadsAndOffline,
-        SettingsPanel::Reading => SettingsTab::Manga,
-        SettingsPanel::LiveTv => SettingsTab::LiveTv,
-        SettingsPanel::Streaming => SettingsTab::OnlineStreaming,
-        SettingsPanel::Shortcuts => SettingsTab::KeyboardShortcuts,
-        SettingsPanel::Transfer => SettingsTab::ExportAndImport,
-        SettingsPanel::About => SettingsTab::About,
-        SettingsPanel::Requests => SettingsTab::Requests,
-        SettingsPanel::AutoDownloader => SettingsTab::AutoDownloader,
-        SettingsPanel::Link => SettingsTab::AkaruLink,
-    }
-}
-
-pub fn parse_tab(text: &str) -> Option<SettingsTab> {
-    Some(match text {
-        "app" => SettingsTab::App,
-        "appearance" => SettingsTab::Appearance,
-        "home" | "home-page" => SettingsTab::Home,
-        "accounts" => SettingsTab::ProfilesAndAccounts,
-        "servers" => SettingsTab::MediaServers,
-        "library" => SettingsTab::LocalLibrary,
-        "player" => SettingsTab::Player,
-        "downloads" => SettingsTab::DownloadsAndOffline,
-        "manga" | "reading" => SettingsTab::Manga,
-        "streaming" => SettingsTab::OnlineStreaming,
-        "live-tv" => SettingsTab::LiveTv,
-        "auto-downloader" => SettingsTab::AutoDownloader,
-        "shortcuts" => SettingsTab::KeyboardShortcuts,
-        "transfer" => SettingsTab::ExportAndImport,
-        "about" => SettingsTab::About,
-        "requests" => SettingsTab::Requests,
-        "link" => SettingsTab::AkaruLink,
-        _ => return None,
-    })
-}
-
 type Change = Arc<dyn Fn(&mut ProfileSettings) + Send + Sync>;
 
 #[derive(Default)]
@@ -178,69 +117,6 @@ struct State {
     recording: Option<String>,
     search: String,
     link: Option<(tokio::task::AbortHandle, String)>,
-}
-
-const SECTION_ORDER: [SettingsPanel; 17] = [
-    SettingsPanel::App,
-    SettingsPanel::Appearance,
-    SettingsPanel::Home,
-    SettingsPanel::Accounts,
-    SettingsPanel::Servers,
-    SettingsPanel::Library,
-    SettingsPanel::Reading,
-    SettingsPanel::Player,
-    SettingsPanel::Downloads,
-    SettingsPanel::AutoDownloader,
-    SettingsPanel::Streaming,
-    SettingsPanel::LiveTv,
-    SettingsPanel::Requests,
-    SettingsPanel::Shortcuts,
-    SettingsPanel::Transfer,
-    SettingsPanel::About,
-    SettingsPanel::Link,
-];
-
-fn section_keywords(panel: SettingsPanel) -> &'static [&'static str] {
-    match panel {
-        SettingsPanel::Appearance => &[
-            "theme",
-            "oled",
-            "dark",
-            "light",
-            "color",
-            "colour",
-            "accent",
-            "banner",
-            "background",
-            "navigation",
-            "rail",
-            "dock",
-            "glass",
-            "spoiler",
-            "cards",
-        ],
-        SettingsPanel::Home => &["library", "layout", "shelf", "pinned", "home", "backdrop"],
-        SettingsPanel::Accounts => &[
-            "profile", "account", "anilist", "trakt", "simkl", "mdblist", "tracking", "sign in",
-            "log in", "login",
-        ],
-        SettingsPanel::Servers => &["server", "plex", "jellyfin", "emby", "sign in"],
-        SettingsPanel::Requests => &["seerr", "jellyseerr", "overseerr", "request"],
-        SettingsPanel::LiveTv => &["tv", "guide", "channels", "tuner", "dvr", "recordings"],
-        SettingsPanel::Streaming => &[
-            "debrid",
-            "torbox",
-            "real-debrid",
-            "alldebrid",
-            "premiumize",
-            "torrent",
-        ],
-        _ => &[],
-    }
-}
-
-fn matches(query: &str, texts: &[&str]) -> bool {
-    texts.iter().any(|text| text.to_lowercase().contains(query))
 }
 
 #[derive(Clone)]
@@ -683,16 +559,19 @@ impl SettingsHub {
         }
         let app = self.ctx.app.clone();
         let profile = app.active_profile().map(|profile| profile.id);
-        let remote = !self.ctx.offline.get() && app.servers().is_ok_and(|servers| !servers.is_empty());
+        let remote =
+            !self.ctx.offline.get() && app.servers().is_ok_and(|servers| !servers.is_empty());
         let local = app.library_roots().is_ok_and(|roots| !roots.is_empty());
         let layout = app.home_page_layout().unwrap_or_default();
-        let local_choices = super::libraries::SHELVES.iter().filter(|_| local).map(|shelf| {
-            HomeLibraryChoice {
+        let local_choices = super::libraries::SHELVES
+            .iter()
+            .filter(|_| local)
+            .map(|shelf| HomeLibraryChoice {
                 source: HomeLibrary::Local(shelf.id.to_owned()),
                 name: shelf.name.to_owned(),
                 detail: "On this device".to_owned(),
-            }
-        }).collect::<Vec<_>>();
+            })
+            .collect::<Vec<_>>();
 
         {
             let mut state = self.state.borrow_mut();
@@ -707,32 +586,44 @@ impl SettingsHub {
         *self.home_lookup.borrow_mut() = Some(self.ctx.spawn(
             async move {
                 let servers = app.restore_servers().await.unwrap_or_default();
-                stream::iter(servers.into_iter().filter(|server| server.status == ConnectionStatus::Online))
-                    .map(|server| {
-                        let app = app.clone();
-                        async move {
-                            app.server_libraries(server.id).await.unwrap_or_default().into_iter()
-                                .map(|library| HomeLibraryChoice {
-                                    name: library.name,
-                                    detail: server.name.clone(),
-                                    source: HomeLibrary::Server { server: library.server, library: library.id },
-                                })
-                                .collect::<Vec<_>>()
-                        }
-                    })
-                    .buffer_unordered(3)
-                    .collect::<Vec<_>>()
-                    .await
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
+                stream::iter(
+                    servers
+                        .into_iter()
+                        .filter(|server| server.status == ConnectionStatus::Online),
+                )
+                .map(|server| {
+                    let app = app.clone();
+                    async move {
+                        app.server_libraries(server.id)
+                            .await
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|library| HomeLibraryChoice {
+                                name: library.name,
+                                detail: server.name.clone(),
+                                source: HomeLibrary::Server {
+                                    server: library.server,
+                                    library: library.id,
+                                },
+                            })
+                            .collect::<Vec<_>>()
+                    }
+                })
+                .buffer_unordered(3)
+                .collect::<Vec<_>>()
+                .await
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
             },
             move |mut libraries| {
                 let Some(hub) = weak.upgrade() else { return };
                 if hub.ctx.app.active_profile().map(|profile| profile.id) != profile {
                     return;
                 }
-                libraries.sort_by_key(|library| (library.detail.to_lowercase(), library.name.to_lowercase()));
+                libraries.sort_by_key(|library| {
+                    (library.detail.to_lowercase(), library.name.to_lowercase())
+                });
                 {
                     let mut state = hub.state.borrow_mut();
                     state.home_libraries.extend(libraries);
@@ -751,20 +642,36 @@ impl SettingsHub {
 
         if id == "home.backdrop" {
             layout.backdrop = value == "true";
-        } else if let Some(index) = id.strip_prefix("home.section:").and_then(|index| index.parse::<usize>().ok()) {
+        } else if let Some(index) = id
+            .strip_prefix("home.section:")
+            .and_then(|index| index.parse::<usize>().ok())
+        {
             if value == "Hidden" {
                 layout.set_visible(index, false);
-            } else if let Some(position) = value.strip_prefix("Position ").and_then(|value| value.parse::<usize>().ok()) {
+            } else if let Some(position) = value
+                .strip_prefix("Position ")
+                .and_then(|value| value.parse::<usize>().ok())
+            {
                 layout.set_visible(index, true);
                 layout.move_row(index, position.saturating_sub(1));
             } else {
                 return;
             }
-        } else if let Some(index) = id.strip_prefix("home.pin:").and_then(|index| index.parse::<usize>().ok()) {
-            let Some(library) = home_choices(&state).into_iter().nth(index) else { return };
+        } else if let Some(index) = id
+            .strip_prefix("home.pin:")
+            .and_then(|index| index.parse::<usize>().ok())
+        {
+            let Some(library) = home_choices(&state).into_iter().nth(index) else {
+                return;
+            };
             if value == "true" {
-                if !layout.pin_library(library.source.clone(), library.name.clone()) && !layout.is_pinned(&library.source) {
-                    self.message(ui, "Too many libraries are pinned. Remove one before adding another.");
+                if !layout.pin_library(library.source.clone(), library.name.clone())
+                    && !layout.is_pinned(&library.source)
+                {
+                    self.message(
+                        ui,
+                        "Too many libraries are pinned. Remove one before adding another.",
+                    );
                     self.render(ui);
                     return;
                 }
@@ -780,7 +687,9 @@ impl SettingsHub {
 
     fn save_home(self: &Rc<Self>, ui: &AppWindow, layout: HomePageLayout) {
         let app = self.ctx.app.clone();
-        let Some(profile) = app.active_profile().map(|profile| profile.id) else { return };
+        let Some(profile) = app.active_profile().map(|profile| profile.id) else {
+            return;
+        };
         if self.home_save_busy.replace(true) {
             self.render(ui);
             return;
@@ -976,9 +885,9 @@ impl SettingsHub {
             ),
             SettingsPanel::Appearance => appearance_rows(&state.settings),
             SettingsPanel::Home => home_rows(state),
-            SettingsPanel::Accounts
-            | SettingsPanel::Servers
-            | SettingsPanel::Requests => Vec::new(),
+            SettingsPanel::Accounts | SettingsPanel::Servers | SettingsPanel::Requests => {
+                Vec::new()
+            }
         }
     }
 
@@ -1042,7 +951,9 @@ impl SettingsHub {
                 if let Ok(value) = value.parse::<u8>()
                     && value <= 100
                 {
-                    self.update(ui, move |settings| settings.appearance.navigation_transparency = value);
+                    self.update(ui, move |settings| {
+                        settings.appearance.navigation_transparency = value
+                    });
                 }
             }
             "appearance.navigation-style" => {
@@ -1050,7 +961,9 @@ impl SettingsHub {
                     .into_iter()
                     .find(|(_, label, _)| *label == value)
                 {
-                    self.update(ui, move |settings| settings.appearance.navigation_style = style);
+                    self.update(ui, move |settings| {
+                        settings.appearance.navigation_style = style
+                    });
                 }
             }
             "appearance.continue-card-size" | "appearance.media-card-size" => {
@@ -1601,21 +1514,27 @@ impl SettingsHub {
 
     fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
         let mut settings = self.ctx.app.download_settings();
-        let number = value
-            .split_whitespace()
-            .next()
-            .and_then(|number| number.parse::<u64>().ok());
-        let Some(number) = number else {
-            return;
-        };
-
         match id {
-            "downloads.concurrency" => settings.global_concurrency = number as usize,
-            "downloads.per-server" => {
-                settings.server_concurrency = number as usize;
-                settings.plex_concurrency = settings.plex_concurrency.min(number as usize);
+            "downloads.concurrency" => {
+                let Ok(number) = value.parse::<usize>() else {
+                    return;
+                };
+                settings.global_concurrency = number;
             }
-            _ => settings.min_free_bytes = number * GIGABYTE,
+            "downloads.per-server" => {
+                let Ok(number) = value.parse::<usize>() else {
+                    return;
+                };
+                settings.server_concurrency = number;
+                settings.plex_concurrency = settings.plex_concurrency.min(number);
+            }
+            "downloads.free" => {
+                let Some(bytes) = parse_free_space(value) else {
+                    return;
+                };
+                settings.min_free_bytes = bytes;
+            }
+            _ => return,
         }
 
         self.save_downloads(ui, settings);
@@ -1948,61 +1867,6 @@ fn force_opengl(state: &State) -> bool {
         .unwrap_or(state.playback.force_opengl)
 }
 
-pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
-    match panel {
-        SettingsPanel::App => ("App", "How Akaru moves, and what it shares with Discord."),
-        SettingsPanel::Appearance => (
-            "Appearance",
-            "Personalize your navigation, colours, and card sizes. Changes apply live and are saved to this profile.",
-        ),
-        SettingsPanel::Home => (
-            "Home page",
-            "Choose what appears on Home, change the section order, and pin libraries from this device or your servers.",
-        ),
-        SettingsPanel::Accounts => ("Profiles & accounts", ""),
-        SettingsPanel::Servers => ("Media servers", ""),
-        SettingsPanel::Library => ("Library", "Folders Akaru scans for your own media."),
-        SettingsPanel::Player => ("Player", "Skipping, autoplay and video output."),
-        SettingsPanel::Reading => ("Reading", "Defaults for this profile’s readers."),
-        SettingsPanel::Streaming => (
-            "Streaming",
-            "Show the settings for the streaming methods you use.",
-        ),
-        SettingsPanel::LiveTv => (
-            "Live TV",
-            "Watch channels and manage recordings from media servers that have a tuner configured.",
-        ),
-        SettingsPanel::Downloads => (
-            "Downloads",
-            "Where downloads are saved and how many run at once. These apply to every profile.",
-        ),
-        SettingsPanel::Shortcuts => (
-            "Keyboard shortcuts",
-            "Select a shortcut, then press the new key combination. Escape cancels.",
-        ),
-        SettingsPanel::Transfer => (
-            "Export and import",
-            "Move this profile's settings, theme and shortcuts between devices.",
-        ),
-        SettingsPanel::Link => (
-            "Akaru Link",
-            "Pair your devices, share a local library, and watch together.",
-        ),
-        SettingsPanel::Requests => (
-            "Requests",
-            "Ask your Overseerr or Jellyseerr server for films and shows your media servers do not have yet.",
-        ),
-        SettingsPanel::AutoDownloader => (
-            "Auto Downloader",
-            "Find releases for your rules and send matches to your download target.",
-        ),
-        SettingsPanel::About => (
-            "About",
-            "A media client for Plex, Jellyfin, Emby and your own files.",
-        ),
-    }
-}
-
 fn row(id: &str, section: &str, label: &str, detail: &str) -> SettingRow {
     SettingRow {
         id: id.into(),
@@ -2023,125 +1887,6 @@ fn toggle(id: &str, section: &str, label: &str, detail: &str, checked: bool) -> 
         kind: TOGGLE,
         ..row(id, section, label, detail)
     }
-}
-
-fn home_choices(state: &State) -> Vec<HomeLibraryChoice> {
-    let mut choices = state.home_libraries.clone();
-    for item in state.home.items() {
-        let HomeSection::Library { source, name } = &item.section else { continue };
-        if !choices.iter().any(|library| library.source == *source) {
-            choices.push(HomeLibraryChoice {
-                source: source.clone(),
-                name: name.clone(),
-                detail: "Currently unavailable".to_owned(),
-            });
-        }
-    }
-    choices
-}
-
-fn home_rows(state: &State) -> Vec<SettingRow> {
-    let mut rows = vec![toggle(
-        "home.backdrop",
-        "Layout",
-        "Featured backdrop",
-        "Show full-width artwork above the Home sections.",
-        state.home.backdrop,
-    )];
-    let mut positions = (1..=state.home.items().len()).map(|index| format!("Position {index}")).collect::<Vec<_>>();
-    positions.push("Hidden".to_owned());
-
-    rows.extend(state.home.items().iter().enumerate().map(|(index, item)| choice(
-        &format!("home.section:{index}"),
-        if index == 0 { "Section order and visibility" } else { "" },
-        item.section.label(),
-        "",
-        if item.visible { format!("Position {}", index + 1) } else { "Hidden".into() },
-        positions.clone(),
-    )));
-
-    rows.push(row("home.libraries", "Pin libraries", "Libraries on Home",
-        "Turn on any library to add a poster row. Its place can be changed above."));
-    let choices = home_choices(state);
-    if choices.is_empty() && !state.home_loading {
-        rows.push(row("home.no-libraries", "", "No libraries available",
-            "Connect a media server or add a local media folder."));
-    }
-    if state.home_loading {
-        rows.push(row("home.loading", "", "Finding libraries…", ""));
-    }
-    rows.extend(choices.iter().enumerate().map(|(index, library)| toggle(
-        &format!("home.pin:{index}"), "", &library.name, &library.detail, state.home.is_pinned(&library.source),
-    )));
-    rows.push(button("home.refresh", "", "Find libraries again", "", "Refresh"));
-    rows.push(button("home.reset", "Reset", "Restore default Home",
-        "Restore the built-in layout and remove pinned library rows.", "Reset layout"));
-    rows
-}
-
-fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
-    let labels = appearance::NAVIGATION_STYLES;
-    let active = labels.iter()
-        .find(|(style, _, _)| *style == settings.appearance.navigation_style)
-        .map_or("Classic", |(_, label, _)| *label);
-    let mut rows = vec![choice(
-        "appearance.navigation-style", "Navigation", "Navigation style",
-        "Choose how the navigation bar looks, independently of its position.",
-        active.to_owned(), labels.into_iter().map(|(_, label, _)| label.to_owned()).collect(),
-    )];
-    rows.push(SettingRow {
-        kind: 5,
-        ..row(
-            "appearance.navigation-transparency",
-            "Navigation",
-            "Navigation transparency",
-            "Let artwork show through the navigation surface without fading its controls.",
-        )
-    });
-    rows.push(toggle(
-        "appearance.navigation-blur",
-        "Navigation",
-        "Blur behind navigation",
-        "Soften the page beneath a translucent navigation bar.",
-        settings.appearance.navigation_blur,
-    ));
-    rows.extend(card_size_rows(settings));
-    rows
-}
-
-fn card_size_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
-    let choice_for = |id, label, detail, size| {
-        let value = match size {
-            CardSize::Compact => "Compact",
-            CardSize::Default => "Default",
-            CardSize::Large => "Large",
-        };
-        choice(
-            id,
-            "Card sizes",
-            label,
-            detail,
-            value.to_owned(),
-            ["Compact", "Default", "Large"]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        )
-    };
-    vec![
-        choice_for(
-            "appearance.continue-card-size",
-            "Continue Watching cards",
-            "Resize the wide resume cards on Home and in Libraries.",
-            settings.appearance.continue_watching_card_size,
-        ),
-        choice_for(
-            "appearance.media-card-size",
-            "Media cards",
-            "Resize poster cards in media shelves and grids.",
-            settings.appearance.media_card_size,
-        ),
-    ]
 }
 
 fn choice(
@@ -2620,7 +2365,7 @@ pub(crate) fn player_rows(
             "binge.intro",
             "Skipping",
             "Skip intros automatically",
-            "Uses the intro markers your server or Akaru found.",
+            "Uses the intro markers your server or akaru found.",
             binge.auto_skip_intro,
         ),
         toggle(
@@ -2680,25 +2425,45 @@ fn library_rows(roots: &[LibraryRoot]) -> Vec<SettingRow> {
         "library.add",
         if roots.is_empty() { "Folders" } else { "" },
         "Add a folder",
-        "Akaru scans it now and watches it for changes.",
+        "akaru scans it now and watches it for changes.",
         "Add folder",
     ));
     rows.push(button(
         "open.inbox",
         "Matching",
         "Unmatched files",
-        "Review files Akaru could not identify on its own.",
+        "Review files akaru could not identify on its own.",
         "Open match inbox",
     ));
     rows
 }
 
+fn free_space_label(bytes: u64) -> String {
+    if bytes >= GIBIBYTE && bytes.is_multiple_of(GIBIBYTE) {
+        format!("{} GiB", bytes / GIBIBYTE)
+    } else if bytes >= MEBIBYTE && bytes.is_multiple_of(MEBIBYTE) {
+        format!("{} MiB", bytes / MEBIBYTE)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+fn parse_free_space(label: &str) -> Option<u64> {
+    let (number, unit) = label.split_once(' ')?;
+    let scale = match unit {
+        "GiB" => GIBIBYTE,
+        "MiB" => MEBIBYTE,
+        "B" => 1,
+        _ => return None,
+    };
+    number.parse::<u64>().ok()?.checked_mul(scale)
+}
+
 pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
     let folder = settings.custom_root.as_ref().map_or_else(
-        || "Akaru's downloads folder".to_owned(),
+        || "akaru's downloads folder".to_owned(),
         |root| root.display().to_string(),
     );
-    let free = settings.min_free_bytes / GIGABYTE;
     let mut rows = vec![button(
         "downloads.folder",
         "Location",
@@ -2739,16 +2504,19 @@ pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
             .map(ToString::to_string)
             .collect(),
     ));
+    let default_reserve = EngineSettings::default().min_free_bytes;
+    let mut reserves = vec![default_reserve, settings.min_free_bytes];
+    reserves.extend(FREE_SPACE_CHOICES_GIB.map(|size| size * GIBIBYTE));
+    reserves.sort_unstable();
+    reserves.dedup();
+
     rows.push(choice(
         "downloads.free",
         "Storage",
         "Keep free space",
         "Downloads pause before the disk drops below this.",
-        format!("{free} GB"),
-        FREE_SPACE_CHOICES
-            .iter()
-            .map(|size| format!("{size} GB"))
-            .collect(),
+        free_space_label(settings.min_free_bytes),
+        reserves.into_iter().map(free_space_label).collect(),
     ));
     rows
 }
@@ -2806,7 +2574,7 @@ pub(crate) fn about_rows() -> Vec<SettingRow> {
     let mut rows = vec![row(
         "about.version",
         "",
-        "Akaru",
+        "akaru",
         &format!("Version {}", env!("CARGO_PKG_VERSION")),
     )];
 
@@ -2885,8 +2653,8 @@ pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) ->
         toggle(
             "link.enabled",
             "Device sharing",
-            "Enable Akaru Link",
-            "Show Akaru Link in the navigation bar.",
+            "Enable akaru Link",
+            "Show akaru Link in the navigation bar.",
             preferences.enabled,
         ),
         choice(
@@ -2912,7 +2680,7 @@ pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) ->
             "",
             "Paired devices",
             "Review devices and their remote permissions.",
-            "Open Akaru Link",
+            "Open akaru Link",
         ));
     }
 
@@ -2921,9 +2689,36 @@ pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) ->
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::{PresencePreferences, ProfileSettings};
+    use akaru_app::{EngineSettings, PresencePreferences, ProfileSettings};
+    use slint::Model;
 
-    use super::app_rows;
+    use super::{GIBIBYTE, MEBIBYTE, app_rows, download_rows, parse_free_space};
+
+    #[test]
+    fn download_disk_reserve_shows_and_preserves_exact_values() {
+        let defaults = EngineSettings::default();
+        for (bytes, label) in [
+            (defaults.min_free_bytes, "64 MiB"),
+            (3 * GIBIBYTE, "3 GiB"),
+            (7 * MEBIBYTE + 1, "7340033 B"),
+            (0, "0 B"),
+        ] {
+            let settings = EngineSettings {
+                min_free_bytes: bytes,
+                ..defaults.clone()
+            };
+            let row = download_rows(&settings)
+                .into_iter()
+                .find(|row| row.id == "downloads.free")
+                .unwrap();
+
+            assert_eq!(row.value.as_str(), label);
+            assert!(row.options.iter().any(|option| option == row.value));
+            assert_eq!(parse_free_space(label), Some(bytes));
+        }
+        assert_eq!(parse_free_space("18446744073709551615 GiB"), None);
+        assert_eq!(parse_free_space("1 invalid"), None);
+    }
 
     fn keep_expanded(settings: &ProfileSettings) -> Option<bool> {
         app_rows(settings, PresencePreferences::default())

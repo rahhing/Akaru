@@ -176,7 +176,9 @@ pub(crate) fn migrate_player_preferences(
     tx.commit()
 }
 
-pub struct TitleShaderPreferences {
+/// Shared profile and canonical title scope, including the server aliases
+/// used when switching between local and remote copies of a series.
+pub struct TitlePlaybackPreferences {
     store: Weak<Store>,
     profile: ProfileId,
     scopes: Vec<String>,
@@ -190,7 +192,27 @@ pub enum TitleShaderPreferenceError {
     Store(#[from] StoreError),
 }
 
-impl TitleShaderPreferences {
+pub type TitleShaderPreferences = TitlePlaybackPreferences;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SeriesTracks {
+    pub audio: Option<TrackSignature>,
+    pub subtitles: Option<TrackSignature>,
+    pub subtitles_off: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TrackSignature {
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub forced: bool,
+    pub hearing_impaired: bool,
+    pub channels: Option<u32>,
+}
+
+const SERIES_TRACKS_PROPERTY: &str = "series_tracks";
+
+impl TitlePlaybackPreferences {
     pub fn new(
         store: &Arc<Store>,
         profile: ProfileId,
@@ -207,6 +229,33 @@ impl TitleShaderPreferences {
     }
 
     pub fn get(&self) -> Result<Option<String>, TitleShaderPreferenceError> {
+        Ok(match self.read_value(SHADER_PRESET_PROPERTY)? {
+            Some(PlayerPreferenceValue::ShaderPreset(id)) => Some(id),
+            _ => None,
+        })
+    }
+
+    pub fn tracks(&self) -> Result<Option<SeriesTracks>, TitleShaderPreferenceError> {
+        Ok(match self.read_value(SERIES_TRACKS_PROPERTY)? {
+            Some(PlayerPreferenceValue::SeriesTracks(tracks)) => Some(tracks),
+            _ => None,
+        })
+    }
+
+    pub fn set_tracks(
+        &self,
+        tracks: Option<SeriesTracks>,
+    ) -> Result<(), TitleShaderPreferenceError> {
+        self.write_value(
+            SERIES_TRACKS_PROPERTY,
+            tracks.map(PlayerPreferenceValue::SeriesTracks),
+        )
+    }
+
+    fn read_value(
+        &self,
+        property: &'static str,
+    ) -> Result<Option<PlayerPreferenceValue>, TitleShaderPreferenceError> {
         let store = self
             .store
             .upgrade()
@@ -219,20 +268,31 @@ impl TitleShaderPreferences {
         let mut latest = None;
 
         for scope in &self.scopes {
-            if let Some(record) = table.get(self.key(scope))?
+            if let Some(record) = table.get(self.key(property, scope))?
                 && latest
                     .as_ref()
                     .is_none_or(|(updated, _)| record.updated_at > *updated)
-                && let PlayerPreferenceValue::ShaderPreset(preset) = record.value
+                && record.value.property() == property
             {
-                latest = Some((record.updated_at, preset));
+                latest = Some((record.updated_at, record.value));
             }
         }
 
-        Ok(latest.map(|(_, preset)| preset))
+        Ok(latest.map(|(_, value)| value))
     }
 
     pub fn set(&self, preset: Option<&str>) -> Result<(), TitleShaderPreferenceError> {
+        self.write_value(
+            SHADER_PRESET_PROPERTY,
+            preset.map(|id| PlayerPreferenceValue::ShaderPreset(id.to_owned())),
+        )
+    }
+
+    fn write_value(
+        &self,
+        property: &'static str,
+        value: Option<PlayerPreferenceValue>,
+    ) -> Result<(), TitleShaderPreferenceError> {
         let store = self
             .store
             .upgrade()
@@ -244,28 +304,32 @@ impl TitleShaderPreferences {
             let primary = &self.scopes[0];
 
             for alias in &self.scopes[1..] {
-                table.remove(self.key(alias))?;
+                table.remove(self.key(property, alias))?;
             }
 
-            if let Some(preset) = preset {
+            if let Some(value) = value {
                 let record = ScopedPlayerPreference {
                     profile_id: Some(self.profile.clone()),
                     scope_key: primary.clone(),
                     updated_at: Timestamp::now(),
-                    value: PlayerPreferenceValue::ShaderPreset(preset.to_owned()),
+                    value,
                 };
 
-                table.insert(self.key(primary), &record)?;
+                table.insert(self.key(property, primary), &record)?;
             } else {
-                table.remove(self.key(primary))?;
+                table.remove(self.key(property, primary))?;
             }
         }
 
         Ok(tx.commit()?)
     }
 
-    fn key<'a>(&'a self, scope: &'a str) -> (Option<&'a str>, &'static str, &'a str) {
-        (Some(self.profile.as_str()), SHADER_PRESET_PROPERTY, scope)
+    fn key<'a>(
+        &'a self,
+        property: &'static str,
+        scope: &'a str,
+    ) -> (Option<&'a str>, &'static str, &'a str) {
+        (Some(self.profile.as_str()), property, scope)
     }
 }
 
@@ -277,6 +341,7 @@ pub enum PlayerPreferenceValue {
     VideoZoom(f64),
     AudioSyncOffset(i32),
     SubtitleSyncOffset(i32),
+    SeriesTracks(SeriesTracks),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -517,6 +582,7 @@ impl PlayerPreferenceValue {
             Self::VideoZoom(_) => "video_zoom",
             Self::AudioSyncOffset(_) => "audio_sync_offset",
             Self::SubtitleSyncOffset(_) => "subtitle_sync_offset",
+            Self::SeriesTracks(_) => SERIES_TRACKS_PROPERTY,
         }
     }
 }
@@ -675,6 +741,34 @@ mod tests {
     };
 
     impl Record for ScopedPlayerPreferenceV1 {}
+
+    #[test]
+    fn track_choices_follow_series_aliases_but_not_profiles_or_shaders() {
+        let store = Arc::new(Store::in_memory().unwrap());
+        let scope = |owner: &str, title: &str, aliases: Vec<String>| {
+            TitleShaderPreferences::new(&store, ProfileId::new(owner), title.to_owned(), aliases)
+        };
+        let original = scope("owner", "plex:series:42", vec![]);
+        original.set(Some("nvscaler")).unwrap();
+        let choice = super::SeriesTracks {
+            subtitles_off: true,
+            ..Default::default()
+        };
+        original.set_tracks(Some(choice.clone())).unwrap();
+        let linked = scope("owner", "anilist:1", vec!["plex:series:42".into()]);
+        assert_eq!(linked.tracks().unwrap(), Some(choice));
+        assert_eq!(
+            scope("guest", "plex:series:42", vec![]).tracks().unwrap(),
+            None
+        );
+        assert_eq!(
+            scope("owner", "plex:series:43", vec![]).tracks().unwrap(),
+            None
+        );
+        linked.set_tracks(None).unwrap();
+        assert_eq!(original.tracks().unwrap(), None);
+        assert_eq!(linked.get().unwrap().as_deref(), Some("nvscaler"));
+    }
 
     #[test]
     fn legacy_player_preferences_move_to_one_profile_and_stay_cleared() {

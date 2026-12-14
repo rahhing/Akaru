@@ -26,6 +26,7 @@ impl Eq for StreamingPlay {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlayRequest {
+    Trailer(Box<akaru_app::Trailer>),
     Local(PathBuf),
     Catalog {
         episode: Box<EpisodeCard>,

@@ -151,6 +151,32 @@ impl MediaRequest {
     pub fn url(&self, base: &Url) -> ServerResult<Url> {
         join_endpoint(base, &self.path, &self.query)
     }
+
+    fn cache_key(&self, target: &Url) -> Option<String> {
+        if !matches!(self.mode, RequestMode::Read | RequestMode::LiveRead)
+            || self.method != "GET"
+            || self.body.is_some()
+        {
+            return None;
+        }
+
+        // Credentials are scoped to this connection. Never put additional
+        // per-request credentials or range/conditional headers in the cache.
+        let accept = match self.headers.as_slice() {
+            [] => "application/json",
+            [(name, value)] if name.eq_ignore_ascii_case("accept") => value.as_str(),
+            _ => return None,
+        };
+        // Use the logical path, not the active endpoint's proxy prefix:
+        // failover may switch between different paths for the same server.
+        Some(format!(
+            "{}:{accept}{}:{}?{}",
+            accept.len(),
+            self.path.len(),
+            self.path,
+            target.query().unwrap_or_default(),
+        ))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -606,7 +632,29 @@ impl ServerConnection {
     }
 
     pub async fn json(&self, request: MediaRequest, resource: &'static str) -> ServerResult<Value> {
-        decode_json(&self.request(request).await?, resource)
+        self.json_checked(request, resource, |_| true).await
+    }
+
+    /// The predicate controls admission of a fresh response to the cache,
+    /// not whether the caller can inspect it. Cached bytes are decoded on read.
+    pub async fn json_checked(
+        &self,
+        request: MediaRequest,
+        resource: &'static str,
+        valid_cache_payload: impl FnOnce(&Value) -> bool,
+    ) -> ServerResult<Value> {
+        let mut decoded = None;
+        let response = self
+            .request_checked(request, |response| {
+                let body = decode_json(response, resource);
+                let valid = body.as_ref().is_ok_and(valid_cache_payload);
+                decoded = Some(body);
+                valid
+            })
+            .await?;
+
+        // Cache hits, transport fallbacks and uncached requests skip admission.
+        decoded.unwrap_or_else(|| decode_json(&response, resource))
     }
 
     pub async fn request(&self, request: MediaRequest) -> ServerResult<FetchResponse> {
@@ -622,19 +670,18 @@ impl ServerConnection {
         valid_cache_payload: impl FnOnce(&FetchResponse) -> bool,
     ) -> ServerResult<FetchResponse> {
         let target = request.url(&self.endpoint())?;
-        let cache_key = format!("{}?{}", request.path, target.query().unwrap_or_default());
-        let cacheable = matches!(request.mode, RequestMode::Read | RequestMode::LiveRead)
-            && request.method == "GET";
-
-        let fresh = || self.cache.lock().get(&cache_key, Duration::from_secs(30));
-        let _fetch = if cacheable && request.mode == RequestMode::Read {
+        let cache_key = request.cache_key(&target);
+        let _fetch = if let Some(key) = &cache_key
+            && request.mode == RequestMode::Read
+        {
+            let fresh = || self.cache.lock().get(key, Duration::from_secs(30));
             if let Some(cached) = fresh() {
                 return Ok(cached);
             }
             // Overlapping page loads share the first successful GET. Live
             // reads, mutations and playback reports never wait on this cache.
             let mut hash = DefaultHasher::new();
-            cache_key.hash(&mut hash);
+            key.hash(&mut hash);
             let stripe = hash.finish() as usize % self.cached_reads.len();
             let guard = self.cached_reads[stripe].lock().await;
             if let Some(cached) = fresh() {
@@ -650,21 +697,23 @@ impl ServerConnection {
             .await
             .unwrap_or(Err(ServerError::Timeout));
 
-        if cacheable {
-            let mut cache = self.cache.lock();
-
+        if let Some(key) = cache_key {
             match &result {
+                // Parsing a full media page must not block unrelated cache
+                // hits or library invalidation. insert rechecks generation.
                 Ok(response) if valid_cache_payload(response) => {
-                    cache.insert(generation, cache_key, response.clone())
+                    self.cache.lock().insert(generation, key, response.clone())
                 }
-                Err(ServerError::Status { code: 404 }) if generation == cache.generation() => {
-                    cache.remove(&cache_key)
-                }
-                Err(error)
-                    if error.is_transient_transport() && generation == cache.generation() =>
-                {
-                    if let Some(cached) = cache.get(&cache_key, Duration::from_secs(300)) {
-                        return Ok(cached);
+                Err(error) => {
+                    let mut cache = self.cache.lock();
+                    if generation == cache.generation() {
+                        if matches!(error, ServerError::Status { code: 404 }) {
+                            cache.remove(&key);
+                        } else if error.is_transient_transport()
+                            && let Some(cached) = cache.get(&key, Duration::from_secs(300))
+                        {
+                            return Ok(cached);
+                        }
                     }
                 }
                 _ => {}
@@ -818,6 +867,27 @@ mod tests {
     use url::Url;
 
     use super::MediaRequest;
+
+    #[test]
+    fn cache_separates_representations_and_excludes_request_specific_data() {
+        let base = Url::parse("https://example.test/plex/").unwrap();
+        let key = |request: MediaRequest| request.cache_key(&request.url(&base).unwrap());
+        let get = || MediaRequest::get("/library").param("page", 1);
+        let json = key(get()).unwrap();
+        assert_eq!(
+            key(get().header("ACCEPT", "application/json")).unwrap(),
+            json
+        );
+        assert_ne!(
+            key(get().header("Accept", "application/xml")).unwrap(),
+            json
+        );
+        assert_ne!(key(MediaRequest::get("/library?page=2")).unwrap(), json);
+        assert!(key(get().header("Range", "bytes=0-9")).is_none());
+        assert!(key(get().header("X-User", "other")).is_none());
+        assert!(key(get().body(serde_json::json!({"page": 2}))).is_none());
+        assert!(key(get().mode(super::RequestMode::Report)).is_none());
+    }
 
     #[test]
     fn a_colon_in_the_first_segment_stays_a_path_on_the_server() {

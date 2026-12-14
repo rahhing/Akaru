@@ -64,10 +64,60 @@ pub enum Video {
     Headless,
 }
 
+#[derive(Clone, Debug, Default)]
+struct BrowsePosition {
+    rails: std::collections::HashMap<(i32, i32), f32>,
+    focus: Option<Focus>,
+    y: f32,
+    slide: i32,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Checkpoint {
+    page: Saved,
+    visible: bool,
+    tab: i32,
+    position: BrowsePosition,
+    providers: std::collections::HashMap<i32, BrowsePosition>,
+}
+
+impl Checkpoint {
+    fn switch_provider(&mut self, next: i32) {
+        let target = self.providers.remove(&next).unwrap_or_default();
+        self.providers
+            .insert(self.tab, std::mem::replace(&mut self.position, target));
+        self.tab = next;
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn history_restores_distinct_discover_providers_and_rail_offsets() {
+    let mut history = History::new(Page::Discover);
+    let mut state = Checkpoint::default();
+    state.position.y = -720.0;
+    state.position.slide = 2;
+    state.position.rails.insert((1, 2), -418.0);
+    state.switch_provider(4);
+    assert!(state.position.rails.is_empty());
+    state.position.y = -210.0;
+    history.push(Page::Home, state);
+    let mut restored = history.back(Checkpoint::default()).unwrap();
+    assert_eq!(restored.tab, 4);
+    assert_eq!(restored.position.y, -210.0);
+    restored.switch_provider(0);
+    assert_eq!(restored.position.y, -720.0);
+    assert_eq!(restored.position.slide, 2);
+    assert_eq!(restored.position.rails[&(1, 2)], -418.0);
+    restored.switch_provider(4);
+    assert_eq!(restored.position.y, -210.0);
+}
+
 pub struct Router {
+    browse: RefCell<Checkpoint>,
     ctx: Rc<Context>,
     discover: Rc<Shell>,
-    history: RefCell<History<Saved>>,
+    history: RefCell<History<Checkpoint>>,
     active: RefCell<Option<Rc<dyn Controller>>>,
     host: RefCell<Option<Rc<PlayerHost>>>,
     video: Video,
@@ -76,6 +126,7 @@ pub struct Router {
     me: std::rc::Weak<Self>,
     pending: RefCell<Option<tokio::task::AbortHandle>>,
     generation: Cell<u64>,
+    source_destination: RefCell<Option<Page>>,
     profiles: Rc<Profiles>,
     extensions_badge: ExtensionsBadge,
     music: Rc<MusicPlayback>,
@@ -126,6 +177,7 @@ impl Router {
         let router = Rc::new_cyclic(|me| Self {
             ctx: ctx.clone(),
             discover: discover.clone(),
+            browse: RefCell::default(),
             history: RefCell::new(History::new(Page::Home)),
             active: RefCell::new(None),
             host: RefCell::new(None),
@@ -135,6 +187,7 @@ impl Router {
             me: me.clone(),
             pending: RefCell::new(None),
             generation: Cell::new(0),
+            source_destination: RefCell::default(),
             profiles: Profiles::connect(&ctx, ui),
             extensions_badge: ExtensionsBadge::default(),
             music: MusicPlayback::new(&ctx, ui),
@@ -152,6 +205,16 @@ impl Router {
         ctx.set_navigator(move |command| {
             if let Some(router) = weak.upgrade() {
                 match command {
+                    Command::Sources(page) => {
+                        router.open(page.clone());
+                        if router.loading() {
+                            *router.source_destination.borrow_mut() = Some(page);
+                        } else if router.history.borrow().current() == &page
+                            && let Some(ui) = router.ctx.ui.upgrade()
+                        {
+                            ui.global::<crate::TitleData>().invoke_play_from(-1);
+                        }
+                    }
                     Command::Open(page) => router.open(page),
                     Command::Back => {
                         router.back();
@@ -193,7 +256,47 @@ impl Router {
         router
     }
 
+    fn card_destination(&self, owner: i32, id: i32) -> Option<Page> {
+        if owner == 0 {
+            self.ctx.cards.key(id).map(Page::title).or_else(|| {
+                if !self.on_discover.get() || id <= 0 {
+                    return None;
+                }
+                let (_, kind) = self.discover.title_for_id(id)?;
+                let key = AniListId::new(id as u32);
+                Some(match kind {
+                    AniListKind::Anime => Page::Title(TitleKey::AniList(key)),
+                    AniListKind::Manga => Page::MangaTitle(key),
+                })
+            })
+        } else {
+            self.active
+                .borrow()
+                .as_ref()
+                .and_then(|c| c.card_destination(owner, id))
+        }
+    }
+
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
+        let weak = Rc::downgrade(self);
+        ui.global::<crate::TitleMenu>()
+            .on_hidden(move |owner, id, title, _| {
+                weak.upgrade().is_some_and(|router| {
+                    router.metadata.hidden(owner, id, title.as_str(), || {
+                        router.card_destination(owner, id)
+                    })
+                })
+            });
+        let weak = Rc::downgrade(self);
+        ui.global::<crate::TitleMenu>().set_quick_enabled(true);
+        ui.global::<crate::TitleMenu>()
+            .on_quick(move |owner, id, title, x, y| {
+                let Some(router) = weak.upgrade() else { return };
+                let destination = router.card_destination(owner, id);
+                router
+                    .metadata
+                    .quick(owner, id, title.as_str(), (x, y), destination);
+            });
         let artwork = Rc::downgrade(&self.ctx.cards.artwork);
         let hover_ui = ui.as_weak();
 
@@ -276,10 +379,41 @@ impl Router {
 
         let weak = Rc::downgrade(self);
 
+        ui.global::<crate::BrowseMemory>()
+            .on_recall(move |section, row| {
+                weak.upgrade()
+                    .and_then(|r| {
+                        r.browse
+                            .borrow()
+                            .position
+                            .rails
+                            .get(&(section, row))
+                            .copied()
+                    })
+                    .unwrap_or_default()
+            });
+        let weak = Rc::downgrade(self);
+        ui.global::<crate::BrowseMemory>()
+            .on_remember(move |section, row, x| {
+                if let Some(r) = weak.upgrade() {
+                    r.browse
+                        .borrow_mut()
+                        .position
+                        .rails
+                        .insert((section, row), x);
+                }
+            });
+        let weak = Rc::downgrade(self);
         ui.on_tab_selected(move |index| {
             if let Some(router) = weak.upgrade()
                 && let Some(ui) = router.ctx.ui.upgrade()
             {
+                if index < 0 || index == ui.get_tab() {
+                    return;
+                }
+                let mut checkpoint = router.save();
+                checkpoint.switch_provider(index);
+                router.install_position(&ui, checkpoint, true);
                 match index {
                     1 | 2 => {
                         ui.set_tab(index);
@@ -297,6 +431,7 @@ impl Router {
                     }
                     _ => {}
                 }
+                router.restore_provider(&ui);
             }
         });
 
@@ -436,7 +571,7 @@ impl Router {
         false
     }
 
-    fn checkpoint_search(&self, history: &mut History<Saved>) {
+    fn checkpoint_search(&self, history: &mut History<Checkpoint>) {
         if let Some(ui) = self.ctx.ui.upgrade()
             && let Some(page) = self
                 .active
@@ -492,6 +627,7 @@ impl Router {
     }
 
     fn cancel_navigation(&self) {
+        self.source_destination.borrow_mut().take();
         if let Some(task) = self.pending.borrow_mut().take() {
             task.abort();
         }
@@ -502,7 +638,7 @@ impl Router {
         }
     }
 
-    fn navigate(&self, mut history: History<Saved>, mut saved: Option<Saved>) {
+    fn navigate(&self, mut history: History<Checkpoint>, mut saved: Option<Checkpoint>) {
         self.cancel_navigation();
 
         if matches!(
@@ -599,8 +735,8 @@ impl Router {
 
     fn finish_navigation(
         &self,
-        mut history: History<Saved>,
-        saved: Option<Saved>,
+        mut history: History<Checkpoint>,
+        saved: Option<Checkpoint>,
         page: Page,
         content: Content,
     ) {
@@ -613,12 +749,44 @@ impl Router {
         }
     }
 
-    fn save(&self) -> Saved {
-        self.active
+    fn install_position(&self, ui: &AppWindow, state: Checkpoint, discover: bool) {
+        let tab = state.tab;
+        *self.browse.borrow_mut() = state;
+        if discover {
+            ui.set_tab(tab);
+        }
+        let memory = ui.global::<crate::BrowseMemory>();
+        memory.set_revision(memory.get_revision().wrapping_add(1));
+    }
+
+    fn restore_provider(&self, ui: &AppWindow) {
+        let position = self.browse.borrow().position.clone();
+        if let Some(focus) = position.focus {
+            self.discover.restore_browse_focus(ui, focus);
+        }
+        ui.set_slide_index(position.slide);
+        ui.global::<crate::BrowseMemory>()
+            .set_discover_y(position.y);
+    }
+
+    fn save(&self) -> Checkpoint {
+        let mut state = self.browse.borrow().clone();
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            state.visible = ui.global::<FocusState>().get_visible();
+            if self.on_discover.get() {
+                state.tab = ui.get_tab();
+                state.position.focus = self.discover.browse_focus();
+                state.position.slide = ui.get_slide_index();
+                state.position.y = ui.global::<crate::BrowseMemory>().get_discover_y();
+            }
+        }
+        state.page = self
+            .active
             .borrow()
             .as_ref()
             .map(|controller| controller.save())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        state
     }
 
     fn rail(&self, key: i32) {
@@ -699,6 +867,9 @@ impl Router {
                     Video::Still => Surface::Still,
                     #[cfg(test)]
                     Video::Headless => Surface::Headless,
+                    Video::Live if prepared.trailer.is_some() => Surface::Live(
+                        PlayerHost::start(ui).map_err(|error| capitalized(&error.to_string()))?,
+                    ),
                     Video::Live => Surface::Live(self.player_host(ui)?),
                 };
 
@@ -822,7 +993,7 @@ impl Router {
         self.host.borrow().clone()
     }
 
-    fn show(&self, page: &Page, saved: Option<Saved>, content: Content) -> bool {
+    fn show(&self, page: &Page, saved: Option<Checkpoint>, content: Content) -> bool {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;
         };
@@ -866,6 +1037,15 @@ impl Router {
 
         ui.global::<HoverCard>().set_open(false);
         ui.invoke_reclaim_keys();
+        let page_state = saved.as_ref().map(|s| s.page);
+        if let Some(s) = &saved {
+            ui.global::<FocusState>().set_visible(s.visible);
+        }
+        let checkpoint = saved.unwrap_or_else(|| Checkpoint {
+            tab: ui.get_tab(),
+            ..Default::default()
+        });
+        self.install_position(&ui, checkpoint, controller.is_none());
         ui.set_page(page.kind());
         if matches!(page, Page::Search { .. }) {
             let data = ui.global::<SearchData>();
@@ -887,7 +1067,7 @@ impl Router {
 
         match &controller {
             Some(controller) => {
-                if let Some(saved) = saved {
+                if let Some(saved) = page_state {
                     controller.restore(saved);
                 }
 
@@ -896,10 +1076,16 @@ impl Router {
             None => {
                 self.discover.resume();
                 self.plex_discover.selected(ui.get_tab());
+                self.restore_provider(&ui);
             }
         }
 
         *self.active.borrow_mut() = controller;
+        let menu = ui.global::<crate::TitleMenu>();
+        menu.set_revision(menu.get_revision().wrapping_add(1));
+        if self.source_destination.borrow_mut().take().as_ref() == Some(page) {
+            ui.global::<crate::TitleData>().invoke_play_from(-1);
+        }
         true
     }
 

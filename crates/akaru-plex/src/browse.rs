@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, time::Duration};
 use akaru_servers::{
     Artwork, Browse, BrowseQuery, FilterValue, Filters, Hub, HubKind, Hubs, Item, Library,
     MediaKind, MediaRequest, Page, PageRequest, RequestMode, Search, SearchQuery, ServerError,
-    ServerResult, SortBy, decode_json, number, scalar, segment,
+    ServerResult, SortBy, number, scalar, segment,
 };
 use akaru_types::{HubId, LibraryId, ServerId, ServerItemId, TitleKey};
 use async_trait::async_trait;
@@ -40,6 +40,17 @@ pub(crate) fn type_id(kind: MediaKind) -> Option<u8> {
         MediaKind::Collection => Some(18),
         _ => None,
     }
+}
+
+fn played(row: &Value, kind: MediaKind) -> bool {
+    if matches!(kind, MediaKind::Series | MediaKind::Season) {
+        // A container's play count is not a completion count.
+        return number(&row["leafCount"])
+            .filter(|&total| total > 0)
+            .is_some_and(|total| number(&row["viewedLeafCount"]).unwrap_or(0) >= total);
+    }
+
+    number(&row["viewCount"]).unwrap_or(0) > 0
 }
 
 pub(crate) fn map_item(server: &ServerId, row: &Value, fallback_kind: MediaKind) -> Option<Item> {
@@ -94,7 +105,7 @@ pub(crate) fn map_item(server: &ServerId, row: &Value, fallback_kind: MediaKind)
         episode: number(&row["index"]).and_then(|value| value.try_into().ok()),
         duration: number(&row["duration"]).map(Duration::from_millis),
         progress: Duration::from_millis(number(&row["viewOffset"]).unwrap_or(0)),
-        played: number(&row["viewCount"]).unwrap_or(0) > 0,
+        played: played(row, kind),
         last_played: scalar(&row["lastViewedAt"]),
         date_added: scalar(&row["addedAt"]),
         album_title: (kind == MediaKind::Track)
@@ -173,22 +184,23 @@ impl PlexClient {
         } else {
             request
         };
-        let valid = |response: &akaru_servers::FetchResponse| {
-            decode_json(response, "Plex item").is_ok_and(|body| {
-                let container = container(&body);
+        let valid = |body: &Value| {
+            let container = container(body);
 
-                container["Metadata"].is_array()
-                    && rows(&container["Metadata"]).iter().all(|row| {
-                        scalar(&row["ratingKey"]).is_some() && scalar(&row["title"]).is_some()
-                    })
-            })
+            container["Metadata"].is_array()
+                && rows(&container["Metadata"]).iter().all(|row| {
+                    scalar(&row["ratingKey"]).is_some() && scalar(&row["title"]).is_some()
+                })
         };
 
-        let response = match self.connection.request_checked(request, valid).await {
+        let body = match self
+            .connection
+            .json_checked(request, "Plex item", valid)
+            .await
+        {
             Err(ServerError::Status { code: 404 }) => return Ok(None),
             result => result?,
         };
-        let body = decode_json(&response, "Plex item")?;
         let container = container(&body);
 
         if !container.is_object()
@@ -226,9 +238,8 @@ impl PlexClient {
 
         Ok(Page {
             items,
-            total: number(&container["totalSize"])
-                .or_else(|| number(&container["size"]))
-                .and_then(|value| value.try_into().ok()),
+            // `size` describes this response, not the complete collection.
+            total: number(&container["totalSize"]).and_then(|value| value.try_into().ok()),
         })
     }
 
@@ -529,5 +540,50 @@ mod tests {
         assert_eq!(hub_kind("home.movies.recent"), HubKind::Latest);
         assert_eq!(hub_kind("movie.similar"), HubKind::Related);
         assert_eq!(hub_kind("home.playlists"), HubKind::Other);
+    }
+}
+
+#[cfg(test)]
+mod watch_tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn plex_shows_and_seasons_use_episode_completion_not_play_count() {
+        let server = ServerId::new("fixture");
+        for kind in ["show", "season"] {
+            for (total, viewed, watched) in [
+                (12, 0, false),
+                (12, 1, false),
+                (12, 12, true),
+                (0, 0, false),
+            ] {
+                let row = json!({
+                    "ratingKey": "7", "title": "Fixture", "type": kind,
+                    "viewCount": 1, "leafCount": total, "viewedLeafCount": viewed
+                });
+                assert_eq!(
+                    map_item(&server, &row, MediaKind::Unknown).unwrap().played,
+                    watched
+                );
+            }
+            let missing =
+                json!({"ratingKey": "7", "title": "Fixture", "type": kind, "viewCount": 1});
+            assert!(
+                !map_item(&server, &missing, MediaKind::Unknown)
+                    .unwrap()
+                    .played
+            );
+        }
+
+        for (plays, watched) in [(0, false), (1, true)] {
+            let row = json!({"ratingKey": "8", "title": "Fixture", "type": "episode",
+                "viewCount": plays, "viewOffset": 120000, "globalViewCount": 500});
+            assert_eq!(
+                map_item(&server, &row, MediaKind::Unknown).unwrap().played,
+                watched
+            );
+        }
     }
 }

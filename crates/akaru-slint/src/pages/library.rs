@@ -468,7 +468,7 @@ impl LibraryController {
             .iter()
             .find(|episode| episode.backdrop_url == url)
             .map_or_else(crate::Slide::default, |episode| {
-                super::backdrop::episode_subject(&self.ctx, episode)
+                self.backdrop.episode_subject(&self.ctx, episode)
             })
     }
 

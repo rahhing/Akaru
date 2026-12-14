@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Akaru
+Name=akaru
 GenericName=Media Client
 Comment=A client for Plex, Jellyfin, Emby and Seanime libraries
 Exec=akaru-slint %u

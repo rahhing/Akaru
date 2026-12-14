@@ -43,11 +43,13 @@ use crate::{
     playback::{self, Prepared, Remote, Timeline},
 };
 
+mod chapters;
 mod labels;
 mod mpris;
 mod pip;
 mod presence;
 mod previews;
+mod track_memory;
 mod up_next;
 
 const HIDE_AFTER: Duration = Duration::from_secs(1);
@@ -55,6 +57,8 @@ const REVEAL_DISTANCE: f32 = 15.0;
 const FLASH_FOR: Duration = Duration::from_millis(400);
 const TICK: Duration = Duration::from_millis(250);
 const SHADERS_ROW: i32 = 5;
+const TRACK_MEMORY_ROW: i32 = 6;
+const CHAPTERS_ROW: i32 = 7;
 const WARM_UP: Duration = Duration::from_millis(500);
 const STILL_SIZE: (u32, u32) = (1920, 1080);
 const STILL_WAIT: Duration = Duration::from_secs(10);
@@ -317,7 +321,9 @@ impl PlayerHost {
         };
 
         update_frost(video.get_frost_regions());
-        video.on_frost_changed(update_frost);
+        if presenter.path() != PresentationPath::Software {
+            video.on_frost_changed(update_frost);
+        }
 
         let weak = ui.as_weak();
 
@@ -599,6 +605,8 @@ struct Chrome {
     pointer: (f32, f32),
     visible: bool,
     segments: Option<Arc<[CoreSegment]>>,
+    spans: Vec<chapters::Span>,
+    chapter_targets: Vec<Duration>,
     still_requested: bool,
 }
 
@@ -637,6 +645,7 @@ pub struct PlayerController {
     timeline: RefCell<Option<Timeline>>,
     seeks: Arc<AtomicU8>,
     selected: Cell<bool>,
+    track_memory: RefCell<track_memory::Memory>,
     left: Cell<bool>,
     keymap: PlayerKeymap,
     chrome: RefCell<Chrome>,
@@ -673,6 +682,7 @@ fn publish_kind(data: &VideoData<'_>, prepared: &Prepared) {
     let live = prepared.live.is_some();
 
     data.set_live(live);
+    data.set_trailer(prepared.trailer.is_some());
     data.set_can_seek(!live);
     data.set_can_advance(live || prepared.remote.is_some() || prepared.streaming.is_some());
 }
@@ -689,6 +699,20 @@ fn live_time_text(snapshot: &PlayerSnapshot) -> String {
         "Live".to_owned()
     } else {
         format!("Live · {} behind", format_time(behind))
+    }
+}
+
+fn apply_preview(data: &VideoData<'_>, update: previews::PreviewUpdate) {
+    match update {
+        previews::PreviewUpdate::Unchanged => {}
+        previews::PreviewUpdate::Clear => {
+            data.set_preview_image(Image::default());
+            data.set_thumbnails_ready(false);
+        }
+        previews::PreviewUpdate::Frame(frame) => {
+            show_preview(data, &frame);
+            data.set_thumbnails_ready(true);
+        }
     }
 }
 
@@ -882,6 +906,7 @@ impl PlayerController {
             timeline: RefCell::new(timeline),
             seeks,
             selected: Cell::new(false),
+            track_memory: RefCell::default(),
             left: Cell::new(false),
             keymap: PlayerKeymap::with_bindings(crate::shortcuts::player_bindings(
                 &ctx.app
@@ -943,7 +968,14 @@ impl PlayerController {
                 PresenterPreference::Auto
             };
 
-            host.attach(ui, preference);
+            if controller.playback.borrow().trailer.is_some() {
+                // Render inside the Slint sheet without changing the persistent movie presenter.
+                let software = DesktopPresenter::attach_software(ui, &host.session)?;
+                host.install_presenter(ui, software);
+                host.show();
+            } else {
+                host.attach(ui, preference);
+            }
         } else {
             controller.load_part(part);
         }
@@ -989,6 +1021,9 @@ impl PlayerController {
 
         self.part.set(index);
         self.selected.set(false);
+        self.binge.borrow_mut().last_auto_skip = None;
+        self.track_memory
+            .replace(track_memory::Memory::load(&playback));
         self.seeks.store(0, Ordering::Relaxed);
         self.previews.replace(previews);
         if let Some(ui) = self.ctx.ui.upgrade() {
@@ -1111,6 +1146,9 @@ impl PlayerController {
     }
 
     fn resolve_next(&self, manual: bool) {
+        if self.playback.borrow().trailer.is_some() {
+            return;
+        }
         let playback = self.playback.borrow();
         let session = playback
             .remote
@@ -1232,6 +1270,9 @@ impl PlayerController {
     }
 
     fn play_next(&self) {
+        if self.playback.borrow().trailer.is_some() {
+            return;
+        }
         if self.step_live_channel(1) {
             return;
         }
@@ -1531,7 +1572,7 @@ impl PlayerController {
             .into_iter()
             .enumerate()
             // Enabling this renderer override belongs to Settings. Preserve the
-            // stable action keys, including the shader row.
+            // stable action keys, including the shader and track-memory rows.
             .filter(|(index, _)| *index != 4 || preferences.force_opengl)
             .map(|(index, (label, selected))| MenuRow {
                 key: i32::try_from(index).unwrap_or_default(),
@@ -1554,6 +1595,35 @@ impl PlayerController {
             heading: false,
         });
 
+        let playback = self.playback.borrow();
+        if playback.shader_preferences().is_some() {
+            let enabled = self.track_memory.borrow().saved.is_some();
+            rows.push(MenuRow {
+                key: TRACK_MEMORY_ROW,
+                label: if playback.episode.is_empty() {
+                    "Remember tracks for title"
+                } else {
+                    "Remember tracks for series"
+                }
+                .into(),
+                detail: if enabled { "On" } else { "Off" }.into(),
+                selected: enabled,
+                heading: false,
+            });
+        }
+        let chrome = self.chrome.borrow();
+        if data.get_can_seek()
+            && (chrome.spans.len() > 1 || chrome.spans.first().is_some_and(|s| !s.label.is_empty()))
+        {
+            rows.push(MenuRow {
+                key: CHAPTERS_ROW,
+                label: "Chapters & markers".into(),
+                detail: chrome.spans.len().to_string().into(),
+                selected: false,
+                heading: false,
+            });
+        }
+        drop(chrome);
         data.set_menu_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
     }
 
@@ -1779,6 +1849,9 @@ impl PlayerController {
         let snapshot = self.session.snapshot();
 
         if let Some(command) = action.player_command(&snapshot) {
+            if let PlayerCommand::CycleTrack(kind) = &command {
+                self.track_memory.borrow_mut().cycle(&snapshot, *kind);
+            }
             self.send(command);
         }
 
@@ -1913,25 +1986,21 @@ impl PlayerController {
         let data = ui.global::<VideoData>();
         let at = duration.mul_f64(f64::from(fraction.clamp(0.0, 1.0)));
 
-        let chapter = snapshot
-            .segments
-            .iter()
-            .filter(|_| snapshot.segments.len() > 1)
-            .find(|segment| segment.start <= at && at < segment.end)
-            .and_then(|segment| segment.title.clone())
-            .unwrap_or_default();
+        let chapter = {
+            let chrome = self.chrome.borrow();
+            let index = chrome.spans.partition_point(|span| span.end <= at);
+            chrome
+                .spans
+                .get(index)
+                .map(|span| span.label.clone())
+                .unwrap_or_default()
+        };
 
         data.set_preview_time(format_time(at).into());
         data.set_preview_chapter(chapter.into());
 
-        let frame = self
-            .previews
-            .borrow_mut()
-            .as_mut()
-            .and_then(|previews| previews.hover(at));
-
-        if let Some(frame) = frame {
-            show_preview(&data, &frame);
+        if let Some(previews) = self.previews.borrow_mut().as_mut() {
+            apply_preview(&data, previews.hover(at));
         }
     }
 
@@ -1939,28 +2008,19 @@ impl PlayerController {
         if let Some(previews) = self.previews.borrow_mut().as_mut() {
             previews.leave();
         }
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            apply_preview(&ui.global::<VideoData>(), previews::PreviewUpdate::Clear);
+        }
     }
 
-    fn refresh_preview(&self, data: &VideoData<'_>, snapshot: &PlayerSnapshot) {
+    fn refresh_preview(&self, snapshot: &PlayerSnapshot) {
         let mut previews = self.previews.borrow_mut();
-
         let Some(previews) = previews.as_mut() else {
-            if data.get_thumbnails_ready() {
-                data.set_thumbnails_ready(false);
-            }
             return;
         };
-
         previews.observe(snapshot);
-
-        if let Some(frame) = previews.refresh() {
-            show_preview(data, &frame);
-        }
-
-        let ready = previews.ready();
-
-        if data.get_thumbnails_ready() != ready {
-            data.set_thumbnails_ready(ready);
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            apply_preview(&ui.global::<VideoData>(), previews.refresh());
         }
     }
 
@@ -1977,7 +2037,7 @@ impl PlayerController {
             return;
         }
 
-        let Some(path) = self
+        let Some(capture) = self
             .ctx
             .cards
             .frames
@@ -1985,26 +2045,20 @@ impl PlayerController {
         else {
             return;
         };
-        let partial = path.with_extension("part.jpg");
 
-        if let Some(directory) = path.parent()
+        if let Some(directory) = capture.partial.parent()
             && std::fs::create_dir_all(directory).is_err()
         {
             return;
         }
 
         let written = self.session.send(PlayerCommand::Screenshot {
-            path: partial.clone(),
+            path: capture.partial.clone(),
             include_subtitles: false,
         });
 
-        self.ctx.cards.frames.captured(key, path.clone());
         thread::spawn(move || {
-            if written.wait(FRAME_WAIT).is_ok() {
-                let _ = std::fs::rename(&partial, &path);
-            } else {
-                let _ = std::fs::remove_file(&partial);
-            }
+            capture.finish(written.wait(FRAME_WAIT).is_ok());
         });
     }
 
@@ -2067,7 +2121,29 @@ impl PlayerController {
             return;
         }
 
-        let (rows, targets) = if kind == VideoMenuKind::Shaders {
+        let (rows, targets) = if kind == VideoMenuKind::Chapters {
+            let position = self.session.snapshot().position;
+            let mut chrome = self.chrome.borrow_mut();
+            let rows = chrome
+                .spans
+                .iter()
+                .enumerate()
+                .map(|(index, span)| MenuRow {
+                    key: index as i32,
+                    label: if span.label.is_empty() {
+                        format!("Section {}", index + 1)
+                    } else {
+                        span.label.clone()
+                    }
+                    .into(),
+                    detail: format_time(span.start).into(),
+                    selected: span.start <= position && position < span.end,
+                    heading: false,
+                })
+                .collect::<Vec<_>>();
+            chrome.chapter_targets = chrome.spans.iter().map(|span| span.start).collect();
+            (rows, vec![])
+        } else if kind == VideoMenuKind::Shaders {
             self.shader_menu_rows()
         } else {
             let track_kind = if kind == VideoMenuKind::Subtitles {
@@ -2124,7 +2200,7 @@ impl PlayerController {
         let opened = std::mem::take(&mut *self.menu_targets.borrow_mut());
         let control = match self.menu.get() {
             VideoMenuKind::Audio => AUDIO,
-            VideoMenuKind::Settings | VideoMenuKind::Shaders => SETTINGS,
+            VideoMenuKind::Settings | VideoMenuKind::Shaders | VideoMenuKind::Chapters => SETTINGS,
             _ => SUBTITLES,
         };
 
@@ -2148,8 +2224,25 @@ impl PlayerController {
 
     fn pick(&self, key: i32) {
         match self.menu.get() {
+            VideoMenuKind::Chapters => {
+                let target = usize::try_from(key)
+                    .ok()
+                    .and_then(|index| self.chrome.borrow().chapter_targets.get(index).copied());
+                if let Some(position) = target {
+                    self.send(PlayerCommand::Seek {
+                        target: SeekTarget::Absolute(position),
+                        mode: SeekMode::Exact,
+                    });
+                }
+                self.close_menu();
+                return;
+            }
             VideoMenuKind::Settings => {
-                if key == SHADERS_ROW {
+                if key == CHAPTERS_ROW {
+                    self.open_menu(VideoMenuKind::Chapters);
+                } else if key == TRACK_MEMORY_ROW {
+                    self.toggle_tracks();
+                } else if key == SHADERS_ROW {
                     if self.shaders_supported() {
                         self.open_menu(VideoMenuKind::Shaders);
                     } else {
@@ -2196,6 +2289,7 @@ impl PlayerController {
             .and_then(|index| self.menu_targets.borrow().get(index).copied());
 
         if let Some(target) = target {
+            self.remember_choice(kind, target, &self.session.snapshot());
             self.send(PlayerCommand::SelectTrack { kind, target });
         }
 
@@ -2297,25 +2391,21 @@ impl PlayerController {
             .is_some_and(|segments| Arc::ptr_eq(segments, &snapshot.segments));
 
         if !unchanged {
-            let segments: Vec<SeekSegment> = snapshot
-                .segments
+            let spans = chapters::timeline(&snapshot.segments, &snapshot.markers, duration);
+            let segments: Vec<SeekSegment> = spans
                 .iter()
-                .map(|segment| {
-                    let (start, end) = segment.fraction_of(duration);
-
-                    SeekSegment {
-                        start: start as f32,
-                        end: end as f32,
-                        title: segment.title.clone().unwrap_or_default().into(),
-                    }
+                .map(|span| SeekSegment {
+                    start: fraction(span.start),
+                    end: fraction(span.end),
+                    title: span.label.as_str().into(),
+                    cue: span.cue,
                 })
                 .collect();
-
             data.set_segments(ModelRc::from(Rc::new(VecModel::from(segments))));
-            self.chrome.borrow_mut().segments = Some(Arc::clone(&snapshot.segments));
+            let mut chrome = self.chrome.borrow_mut();
+            chrome.segments = Some(Arc::clone(&snapshot.segments));
+            chrome.spans = spans;
         }
-
-        self.refresh_preview(&data, &snapshot);
 
         if self.host.is_none() && !duration.is_zero() {
             self.request_still(duration);
@@ -2339,6 +2429,7 @@ impl PlayerController {
         );
 
         if current {
+            self.refresh_preview(&snapshot);
             let remote = playback.remote.as_ref();
 
             if let Some(remote) = remote
@@ -2347,6 +2438,9 @@ impl PlayerController {
                 && !self.selected.replace(true)
             {
                 remote.apply_selection(&self.session, &snapshot);
+            }
+            if snapshot.phase == PlaybackPhase::Ready && !snapshot.tracks.is_empty() {
+                self.restore_tracks(&snapshot);
             }
 
             let seeked = self
@@ -2393,7 +2487,9 @@ impl PlayerController {
 
         drop(playback);
 
-        self.auto_skip(&snapshot);
+        if current {
+            self.auto_skip(&snapshot);
+        }
         self.update_binge(&snapshot);
         self.sync_pip(&snapshot);
 

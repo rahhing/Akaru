@@ -105,6 +105,17 @@ fn record_breakdown(
 
     increment(&mut data.plays_by_library, library, plays);
     if let Some(timestamp) = number(&row["lastViewedAt"]).filter(|timestamp| *timestamp > 0) {
+        if matches!(kind, MediaKind::Movie | MediaKind::Episode)
+            && let (Some(id), Some(name), Ok(at)) = (
+                scalar(&row["ratingKey"]),
+                scalar(&row["title"]),
+                i64::try_from(timestamp),
+            )
+        {
+            let label = scalar(&row["grandparentTitle"])
+                .map_or_else(|| name.clone(), |series| format!("{series} · {name}"));
+            data.note_view(at, ServerItemId::new(id), &label, plays);
+        }
         // Each item contributes exactly once even if Plex reports more than one play.
         let day = timestamp / 86_400;
         let count = data.last_viewed_days.entry(day).or_default();

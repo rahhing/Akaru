@@ -471,6 +471,12 @@ impl Selection {
         }
     }
 
+    /// Borrow the tag of the first node, without parsing a CSS selector.
+    /// Documents, text, comments and empty selections have no tag.
+    pub fn tag_name(&self) -> Option<&str> {
+        Some(self.tree().element(self.first_node()?)?.name.as_str())
+    }
+
     pub fn attr(&self, name: &str) -> Option<String> {
         let node = self.first_node()?;
         self.tree()

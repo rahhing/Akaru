@@ -235,7 +235,7 @@ fn smart_backdrop_softens_only_the_ambient_extension() {
     crate::smart_backdrop::bind(&ui);
     // Hold the composition fixed so that neither a change to the saliency
     // heuristic nor a full-cover crop can mask a missing ambient layer.
-    ui.global::<crate::BackdropFraming>().on_frame(|_, w, h| {
+    ui.global::<crate::BackdropFraming>().on_frame(|_, w, h, _, _| {
         if w <= 0.0 || h <= 0.0 {
             return crate::BackdropFrame::default();
         }

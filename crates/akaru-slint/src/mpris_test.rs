@@ -209,7 +209,7 @@ fn private_mpris_bus_exports_metadata_and_dispatches_commands() {
 
         assert_eq!(
             root.get_property::<String>("Identity").await.unwrap(),
-            "Akaru"
+            "akaru"
         );
         assert_eq!(
             root.get_property::<String>("DesktopEntry").await.unwrap(),

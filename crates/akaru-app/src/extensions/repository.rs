@@ -10,8 +10,7 @@ use akaru_market::{
     verify_payload, verify_signed,
 };
 use akaru_net::{
-    ClientProfile, FetchError, FetchRequest, FetchResponse, RedirectMode, ScopedClient,
-    is_public_address,
+    ClientProfile, FetchRequest, FetchResponse, RedirectMode, ScopedClient, is_public_address,
 };
 use parking_lot::{Mutex, RwLock};
 use url::Url;
@@ -196,10 +195,7 @@ impl Catalogs {
             let client = ScopedClient::public_uncredentialed(self.profile.clone())
                 .map_err(ExtensionError::Client)?;
             let (entries, base) = fetch_pointer_list(source, |request| async move {
-                client
-                    .fetch(request)
-                    .await
-                    .map_err(|error| ExtensionError::Fetch(redact_fetch_error(error)))
+                client.fetch(request).await.map_err(ExtensionError::Fetch)
             })
             .await?;
             // The pointer's ETag does not cover the upstream list. Refresh must fetch both.
@@ -395,10 +391,7 @@ impl Catalogs {
     async fn fetch(&self, request: FetchRequest) -> Result<FetchResponse, ExtensionError> {
         let client = self.client()?;
 
-        client
-            .fetch(request)
-            .await
-            .map_err(|error| ExtensionError::Fetch(redact_fetch_error(error)))
+        client.fetch(request).await.map_err(ExtensionError::Fetch)
     }
 
     fn client(&self) -> Result<ScopedClient, ExtensionError> {
@@ -475,32 +468,6 @@ pub(super) fn repository_url(value: &str) -> Result<Url, ExtensionError> {
     source_url(value.trim(), None)
         .filter(|url| url.fragment().is_none())
         .ok_or(ExtensionError::RepositoryUrl)
-}
-
-fn redact_fetch_error(error: FetchError) -> FetchError {
-    match error {
-        FetchError::InvalidUrl { source, .. } => FetchError::InvalidUrl {
-            url: String::new(),
-            source,
-        },
-        FetchError::Timeout { url } => FetchError::Timeout {
-            url: redact_address(&url),
-        },
-        FetchError::RedirectRejected { url } => FetchError::RedirectRejected {
-            url: redact_address(&url),
-        },
-        FetchError::Transport { url, source } => FetchError::Transport {
-            url: redact_address(&url),
-            source: source.without_url(),
-        },
-        other => other,
-    }
-}
-
-fn redact_address(value: &str) -> String {
-    source_url(value, None)
-        .and_then(|url| url.host_str().map(str::to_owned))
-        .unwrap_or_default()
 }
 
 fn source_url(value: &str, base: Option<&Url>) -> Option<Url> {

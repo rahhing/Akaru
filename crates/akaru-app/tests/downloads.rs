@@ -525,3 +525,92 @@ async fn authenticated_opds_download_uses_a_secret_reference_and_reopens_offline
 
     app.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
+    let dir = tempdir().unwrap();
+    let transfers = Arc::new(AtomicUsize::new(0));
+    let gets = Arc::clone(&transfers);
+    let list = || async {
+        json_ok(json!({"Items": [
+            {"Id":"e1","Name":"Pilot","Type":"Episode","SeasonId":"season-one","ParentIndexNumber":1,"IndexNumber":1,
+             "RunTimeTicks": 12_000_000_000u64, "UserData":{"PlaybackPositionTicks": 100_000_000u64}},
+            {"Id":"e2","Name":"Second","Type":"Episode","SeasonId":"season-one","ParentIndexNumber":1,"IndexNumber":2,
+             "RunTimeTicks": 12_000_000_000u64, "UserData":{"PlaybackPositionTicks": 100_000_000u64}}
+        ]}))
+    };
+    let router = Router::new()
+        .route("/System/Info/Public", get(|| async { json_ok(json!({
+            "Id":"trip-server","ServerName":"Trip fixture","Version":"10.10.0","ProductName":"Jellyfin Server"
+        })) }))
+        .route("/Users/AuthenticateByName", post(|| async { json_ok(json!({
+            "AccessToken":"trip-fixture","User":{"Id":"viewer","Name":"viewer","Policy":{"IsAdministrator":true}}
+        })) }))
+        .route("/Users/Me",get(|| async {json_ok(json!({"Id":"viewer"}))}))
+        .route("/Users/viewer",get(|| async {json_ok(json!({"Id":"viewer"}))}))
+        .route("/UserItems/Resume",get(list))
+        .route("/Users/viewer/Items/Resume",get(list))
+        .route("/Shows/NextUp",get(list))
+        .route("/Shows/season-one/Seasons",get(|| async {json_ok(json!({"Items":[]}))}))
+        .route("/Items",get(list))
+        .route("/Users/viewer/Items/Latest",get(|| async {json_ok(json!([]))}))
+        .route("/Items/{id}/PlaybackInfo", post(|| async {
+            json_ok(json!({"MediaSources":[{"Id":"original","Container":"mkv","SupportsDirectPlay":true}]}))
+        }))
+        .route("/Videos/{id}/stream",get(move || {
+             gets.fetch_add(1,Ordering::SeqCst);
+             async { "12345678" }
+        }).head(|AxumPath(id): AxumPath<String>| async move {
+             let length = if id == "e1" { "8" } else { "4" };
+             (StatusCode::OK, [(header::CONTENT_LENGTH,length)], "")
+        }));
+    let addr = spawn_router(router).await;
+    let app = App::start_with_downloads(
+        StartConfig {
+            database_path: dir.path().join("trip.redb"),
+            synthetic_catalog: false,
+        },
+        Arc::new(MemorySecretStore::default()),
+        Some(dir.path().join("downloads")),
+        AddressPolicy::AllowPrivate,
+    )
+    .await
+    .unwrap();
+    app.sign_in_with_password(
+        MediaBrowserKind::Jellyfin,
+        vec![format!("http://{addr}")],
+        "viewer".to_owned(),
+        "fixture".to_owned(),
+        true,
+    )
+    .await
+    .unwrap();
+    assert!(
+        app.connection_report(true)
+            .await
+            .iter()
+            .any(|line| line.contains("Reachable"))
+    );
+    // Both episodes surface as recommendations for the same season.
+    // Even though the second fits by itself, it cannot bypass the first.
+    let small = app.plan_trip(2, 4).await.unwrap();
+    assert_eq!(small.episodes().count(), 0);
+    let plan = app.plan_trip(2, 11).await.unwrap();
+    assert_eq!(plan.bytes(), 8);
+    assert_eq!(plan.episodes().count(), 1);
+    assert_eq!(transfers.load(Ordering::SeqCst), 0);
+    assert!(app.downloads().unwrap().is_empty());
+    assert_eq!(app.start_trip(plan).unwrap(), 1);
+    wait_completed(&app, "trip-server:e1").await;
+    assert_eq!(transfers.load(Ordering::SeqCst), 1);
+    assert_eq!(app.downloads().unwrap().len(), 1);
+    app.set_offline_mode(true).unwrap();
+    assert!(app.plan_trip(2, 16).await.is_err());
+    assert!(
+        app.connection_report(true)
+            .await
+            .iter()
+            .any(|line| line.contains("1 saved item"))
+    );
+    app.shutdown().await;
+}

@@ -512,7 +512,10 @@ impl<'de> Deserialize<'de> for NavigationStyle {
             // rest of that profile (including position and transparency) on load.
             "classic" | "glass" | "accent" | "grouped" => Ok(Self::Classic),
             "floating" => Ok(Self::Floating),
-            _ => Err(serde::de::Error::unknown_variant(&tag, &["classic", "floating"])),
+            _ => Err(serde::de::Error::unknown_variant(
+                &tag,
+                &["classic", "floating"],
+            )),
         }
     }
 }
@@ -1249,7 +1252,10 @@ mod tests {
             upgraded.appearance.continue_watching_card_size,
             super::CardSize::Default
         );
-        assert_eq!(upgraded.appearance.media_card_size, super::CardSize::Default);
+        assert_eq!(
+            upgraded.appearance.media_card_size,
+            super::CardSize::Default
+        );
     }
 
     #[test]
@@ -1269,7 +1275,10 @@ mod tests {
         };
         let upgraded = ProfileSettings::upgrade(6, &postcard::to_allocvec(&old).unwrap()).unwrap();
         assert_eq!(upgraded.appearance, old.appearance.into());
-        assert_eq!(upgraded.appearance.navigation_style, super::NavigationStyle::Classic);
+        assert_eq!(
+            upgraded.appearance.navigation_style,
+            super::NavigationStyle::Classic
+        );
     }
 
     #[test]
@@ -1288,7 +1297,10 @@ mod tests {
             streaming: Default::default(),
         };
         let upgraded = ProfileSettings::upgrade(7, &postcard::to_allocvec(&old).unwrap()).unwrap();
-        assert_eq!(upgraded.appearance.navigation_style, super::NavigationStyle::Floating);
+        assert_eq!(
+            upgraded.appearance.navigation_style,
+            super::NavigationStyle::Floating
+        );
         assert_eq!(upgraded.appearance.navigation_transparency, 0);
         assert_eq!(upgraded.appearance, old.appearance.into());
     }
@@ -1340,12 +1352,21 @@ mod tests {
             let exported = akaru_export::export_profile_settings(&legacy).unwrap();
             let imported = ProfileSettings::import(&exported).unwrap();
             assert_eq!(stored, imported);
-            assert_eq!(stored.appearance.navigation_style, super::NavigationStyle::Classic);
-            assert_eq!(stored.appearance.navigation_position, NavigationPosition::Bottom);
+            assert_eq!(
+                stored.appearance.navigation_style,
+                super::NavigationStyle::Classic
+            );
+            assert_eq!(
+                stored.appearance.navigation_position,
+                NavigationPosition::Bottom
+            );
             assert_eq!(stored.appearance.navigation_transparency, 48);
             assert!(stored.appearance.navigation_blur);
             assert_eq!(stored.appearance.accent, Some(Rgb(31, 83, 177)));
-            assert_eq!(stored.appearance.continue_watching_card_size, super::CardSize::Large);
+            assert_eq!(
+                stored.appearance.continue_watching_card_size,
+                super::CardSize::Large
+            );
             assert_eq!(stored.appearance.media_card_size, super::CardSize::Compact);
         }
     }
@@ -1375,7 +1396,10 @@ mod tests {
     fn out_of_range_navigation_transparency_is_rejected() {
         let mut settings = ProfileSettings::default();
         settings.appearance.navigation_transparency = 101;
-        assert_eq!(settings.validate(), Err(SettingsError::NavigationTransparency(101)));
+        assert_eq!(
+            settings.validate(),
+            Err(SettingsError::NavigationTransparency(101))
+        );
     }
 
     #[test]

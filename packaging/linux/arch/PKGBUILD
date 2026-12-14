@@ -1,0 +1,53 @@
+# Use packaging/linux/build-arch.sh to pair this template with a source snapshot.
+pkgname=akaru
+pkgver=3.0.0.dev.1
+pkgrel=10
+pkgdesc='Native desktop media client for Plex, Jellyfin, Emby and anime libraries'
+arch=('x86_64')
+url='https://github.com/rahhing/Akaru'
+license=('GPL-3.0-or-later')
+depends=('glibc' 'gcc-libs' 'mpv' 'fontconfig' 'libxkbcommon' 'libx11' 'wayland' 'libgl')
+makedepends=('cargo' 'librsvg')
+checkdepends=('ffmpeg')
+optdepends=('xdg-desktop-portal: system file chooser' 'kwallet: KDE credential storage' 'gnome-keyring: GNOME credential storage')
+# Cargo handles Rust LTO. Do not feed GCC's C bitcode to rust-lld.
+options=('strip' '!debug' '!lto')
+source=('akaru-source.tar.gz' 'AKARU_SOURCE_REVISION')
+sha256sums=('SOURCE_SHA256' 'REVISION_SHA256')
+
+prepare() {
+    cd "$srcdir/akaru-source"
+    local host
+    host="$(rustc --version --verbose | sed -n 's/^host: //p')"
+    [[ -n "$host" ]]
+    cargo fetch --locked --target "$host"
+}
+
+build() {
+    cd "$srcdir/akaru-source"
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$srcdir/target}"
+    cargo build --frozen --release -p akaru-slint
+}
+
+check() {
+    cd "$srcdir/akaru-source"
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$srcdir/target}"
+    scripts/test-headless-linux.sh --frozen -p akaru-slint -- --test-threads=1
+}
+
+package() {
+    cd "$srcdir/akaru-source"
+    local target="${CARGO_TARGET_DIR:-$srcdir/target}" size
+    install -Dm755 "$target/release/akaru-slint" "$pkgdir/usr/bin/akaru-slint"
+    install -Dm644 assets/akaru.desktop "$pkgdir/usr/share/applications/akaru.desktop"
+    install -Dm644 assets/akaru.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/akaru.svg"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    packaging/copy-asset-notices.sh "$pkgdir/usr/share/licenses/$pkgname/third-party"
+    for size in 16 24 32 48 64 128 256 512; do
+        install -d "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps"
+        rsvg-convert -w "$size" -h "$size" assets/akaru.svg \
+            -o "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/akaru.png"
+    done
+    install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/doc/$pkgname/TRADEMARKS.md"
+    install -Dm644 "$srcdir/AKARU_SOURCE_REVISION"         "$pkgdir/usr/share/doc/$pkgname/SOURCE_REVISION"
+}

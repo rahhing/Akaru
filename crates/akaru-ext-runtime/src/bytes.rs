@@ -4,8 +4,28 @@ use boa_engine::{
 };
 
 pub(crate) fn bytes_from_js(value: &JsValue, context: &mut Context) -> JsResult<Vec<u8>> {
+    bytes_from_js_limited(value, context, usize::MAX)
+}
+
+pub(crate) fn bytes_from_js_limited(
+    value: &JsValue,
+    context: &mut Context,
+    limit: usize,
+) -> JsResult<Vec<u8>> {
+    let check = |length| -> JsResult<()> {
+        if length > limit {
+            return Err(JsNativeError::range()
+                .with_message("extension byte limit exceeded")
+                .into());
+        }
+        Ok(())
+    };
+
     if let Some(text) = value.as_string() {
-        return Ok(text.to_std_string_escaped().into_bytes());
+        check(text.len())?;
+        let bytes = text.to_std_string_escaped().into_bytes();
+        check(bytes.len())?;
+        return Ok(bytes);
     }
 
     let Some(object) = value.as_object() else {
@@ -18,6 +38,7 @@ pub(crate) fn bytes_from_js(value: &JsValue, context: &mut Context) -> JsResult<
     };
 
     if let Ok(buffer) = JsArrayBuffer::from_object(object.clone()) {
+        check(buffer.byte_length())?;
         return Ok(buffer.to_vec().unwrap_or_default());
     }
 
@@ -28,11 +49,12 @@ pub(crate) fn bytes_from_js(value: &JsValue, context: &mut Context) -> JsResult<
         let buffer_object = buffer_value.as_object().ok_or_else(|| {
             JsNativeError::typ().with_message("typed array has no backing buffer")
         })?;
+        check(length)?;
         let buffer = JsArrayBuffer::from_object(buffer_object)?;
-        let all = buffer.to_vec().unwrap_or_default();
-
+        let Some(all) = buffer.data() else {
+            return Ok(Vec::new());
+        };
         let end = offset.saturating_add(length).min(all.len());
-
         return Ok(all.get(offset.min(end)..end).unwrap_or_default().to_vec());
     }
 
@@ -40,7 +62,9 @@ pub(crate) fn bytes_from_js(value: &JsValue, context: &mut Context) -> JsResult<
         let length = object
             .get(boa_engine::js_string!("length"), context)?
             .to_length(context)?;
-        let mut collected = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+        let capacity = usize::try_from(length).unwrap_or(usize::MAX);
+        check(capacity)?;
+        let mut collected = Vec::with_capacity(capacity);
 
         for index in 0..length {
             let element = object.get(index, context)?;

@@ -303,7 +303,22 @@ impl Storyboard {
     }
 
     pub fn frame_near(&self, at: Duration) -> Option<PreviewFrame> {
+        self.find_frame(at, None)
+    }
+
+    /// The hover tooltip must not reuse a distant still while its target is loading.
+    pub fn hover_frame(&self, at: Duration) -> Option<PreviewFrame> {
+        let span = self
+            .plan()
+            .map_or(MAX_INTERVAL, |plan| plan.interval().min(MAX_INTERVAL));
+        self.find_frame(at, Some(span))
+    }
+
+    fn find_frame(&self, at: Duration, tolerance: Option<Duration>) -> Option<PreviewFrame> {
         let (at_ms, jpeg) = self.state.lock().nearest(millis(at))?;
+        if tolerance.is_some_and(|span| at_ms.abs_diff(millis(at)) > millis(span)) {
+            return None;
+        }
         let mut decoded = self.decoded.lock();
 
         if let Some(index) = decoded.iter().position(|(ms, _)| *ms == at_ms) {

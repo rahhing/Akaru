@@ -9,6 +9,34 @@ use crate::{
 };
 
 const DAILY: TableSpec<(&str, u64, u8), DayCount> = TableSpec::new("activity_daily");
+const RECENT: TableSpec<&str, RecentViews> = TableSpec::new("activity_recent_videos");
+#[derive(Default, Deserialize, Serialize)]
+struct RecentViews(Vec<WatchView>);
+impl Record for RecentViews {}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct WatchView {
+    pub key: TitleKey,
+    pub episode: Option<EpisodeRef>,
+    pub title: String,
+    pub at: i64,
+    pub plays: u64,
+}
+
+impl WatchView {
+    pub fn date_label(&self) -> Option<String> {
+        let d = time::OffsetDateTime::from_unix_timestamp(self.at).ok()?;
+        Some(format!(
+            "{}-{:02}-{:02}  {:02}:{:02}",
+            d.year(),
+            u8::from(d.month()),
+            d.day(),
+            d.hour(),
+            d.minute()
+        ))
+    }
+}
+
 const DAY_MS: i64 = 86_400_000;
 const VIEWING: TableSpec<(&str, &str, u8), PlayedTime> = TableSpec::new("activity_playback_time");
 
@@ -41,6 +69,7 @@ impl Record for DayCount {}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ActivityStats {
+    pub recent: Vec<WatchView>,
     pub episodes_finished: u32,
     pub films_finished: u32,
     pub other_videos_finished: u32,
@@ -56,6 +85,45 @@ pub struct ActivityStats {
 }
 
 impl TrackingProfile {
+    /// Called only on a completed, measured video session. Manual watched
+    /// marks must never become Akaru viewing sessions.
+    pub fn record_video_completion(
+        &self,
+        key: TitleKey,
+        episode: Option<EpisodeRef>,
+        title: &str,
+    ) -> Result<(), TrackingError> {
+        self.check_open()?;
+        if self.synthetic || title.trim().is_empty() {
+            return Ok(());
+        }
+        let write = self.store().write()?;
+        {
+            let mut table = write.open(&RECENT)?;
+            let profile = self.profile_id().as_str();
+            let mut list = table.get(profile)?.unwrap_or_default();
+            let plays = list
+                .0
+                .iter()
+                .find(|view| view.key == key && view.episode == episode)
+                .map_or(1, |v| v.plays.saturating_add(1));
+            list.0.insert(
+                0,
+                WatchView {
+                    key,
+                    episode,
+                    at: Timestamp::now().unix_millis() / 1000,
+                    title: title.trim().chars().take(180).collect(),
+                    plays,
+                },
+            );
+            list.0.truncate(48);
+            table.insert(profile, &list)?;
+        }
+        write.commit()?;
+        Ok(())
+    }
+
     pub fn playback_usage(&self) -> Result<PlaybackUsage, TrackingError> {
         self.check_open()?;
         Ok(usage_snapshot(self.store(), self.profile_id())?)
@@ -159,6 +227,9 @@ fn snapshot(
 ) -> Result<ActivityStats, StoreError> {
     let today = day(now);
     let mut stats = ActivityStats::default();
+    if let Some(table) = store.read()?.open_if_exists(&RECENT)? {
+        stats.recent = table.get(profile.as_str())?.unwrap_or_default().0;
+    }
     let mut titles = BTreeSet::new();
     stats.videos_in_progress = continuity::activity(store, profile, |title, episode, at| {
         titles.insert(title.clone());

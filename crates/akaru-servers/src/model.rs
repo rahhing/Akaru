@@ -352,6 +352,7 @@ pub struct MediaVersion {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub parts: Vec<MediaPart>,
+    pub audio_languages: Vec<String>,
     pub subtitles: Vec<Subtitle>,
 }
 

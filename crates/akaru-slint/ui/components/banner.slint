@@ -1,3 +1,4 @@
+import { ArtworkAccent } from "artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { ShellLayout } from "../settings-data.slint";
@@ -8,9 +9,13 @@ export struct BackdropFrame {
     x: float, y: float, width: float, height: float,
 }
 
+export struct BackdropFeatures {
+    accent: color, aspect: float, weights: [float], ambient: image, top-strip: image,
+}
+
 export global BackdropFraming {
-    pure callback frame(image, length, length) -> BackdropFrame;
-    pure callback ambient(image) -> image;
+    pure callback features(image) -> BackdropFeatures;
+    pure callback frame(BackdropFeatures, length, length, length, length) -> BackdropFrame;
 }
 
 // Keep layout and framing consistent whether the artwork is in a hero or
@@ -29,17 +34,28 @@ export global BackdropLayout {
 
 component BackdropArt inherits Rectangle {
     in property <image> source;
+    in property <length> menu-end: 0px;
+    in property <float> menu-strength: 1;
     in property <length> surface-width;
     in property <length> surface-height;
     in property <length> bleed-left;
     in property <length> bleed-right;
     in property <length> bleed-top;
     in property <float> zoom: 1;
-    in property <BackdropFrame> framing;
+    // A resize only composes geometry; the source owns the sampling work.
+    out property <color> accent: root.features.accent;
+    property <BackdropFeatures> features: BackdropFraming.features(root.source);
+    property <length> safe-top: self.menu-end > 0px
+        ? min(Tokens.top-bar-height * 0.72, self.surface-height * 0.15) * self.menu-strength : 0px;
+    property <BackdropFrame> framing: BackdropFraming.frame(root.features,
+        root.surface-width, root.surface-height, root.safe-top, root.menu-end);
     property <bool> framed: self.framing.width > 0 && self.framing.height > 0;
     property <float> aspect: max(1, self.source.width) / max(1, self.source.height);
+    // A native-aspect surface needs no crop. Do not introduce a zoom
+    // step when crossing that ratio on resize; keep legacy zoom only
+    // for sources that could not be sampled.
     property <length> art-width: self.framed ? self.surface-width * self.framing.width
-        : max(self.surface-width, self.surface-height * self.aspect) * self.zoom;
+        : max(self.surface-width, self.surface-height * self.aspect) * (self.features.aspect > 1 ? 1 : self.zoom);
     property <length> art-height: self.framed ? self.surface-height * self.framing.height
         : self.art-width / self.aspect;
     property <length> art-x: self.bleed-left + (self.framed ? self.surface-width * self.framing.x
@@ -49,9 +65,24 @@ component BackdropArt inherits Rectangle {
     property <bool> inset-left: self.art-x > self.bleed-left + 0.5px;
     property <bool> inset-right: self.art-x + self.art-width < self.bleed-left + self.surface-width - 0.5px;
     // Bound to the source alone: scrolling and resizing only change geometry.
-    property <image> ambient: BackdropFraming.ambient(root.source);
+    property <image> ambient: root.features.ambient;
+    property <image> top-strip: root.features.top-strip;
+    property <bool> has-strip: self.top-strip.width > 0 && self.top-strip.height >= 2;
+    property <int> top-cut: round(self.top-strip.height * 0.5);
     property <bool> has-ambient: self.ambient.width > 0 && self.ambient.height > 0;
-    property <length> soft-width: root.surface-width * clamp(root.framing.x * 1.8, 0.39, 0.50);
+    // ambient_texture is opaque through 30% on the left and from 92% on
+    // the right. Stretch only those opaque bands to fill wider gutters;
+    // keep the feather inside the image, proportional to the sharp artwork.
+    property <length> left-gap: self.art-x - self.bleed-left;
+    property <length> right-gap: self.surface-width - self.art-width - self.left-gap;
+    property <length> left-fill: max(self.surface-width * 0.2262, self.left-gap + 1px);
+    // Ease in the feather from zero at the same threshold as inset-right.
+    // A fractional margin should not suddenly blur the rightmost subject.
+    property <length> right-fill: max(0px, self.right-gap) + 1px;
+    property <float> right-progress: clamp((self.right-gap - 0.5px) / max(1px, self.surface-width * 0.06), 0, 1);
+    property <length> right-feather: self.art-width * 0.10 * self.right-progress * (2 - self.right-progress);
+    property <int> left-cut: round(self.ambient.width * 0.29);
+    property <int> right-cut: round(self.ambient.width * 0.93);
 
     width: self.surface-width + self.bleed-left + self.bleed-right;
     height: self.surface-height + self.bleed-top;
@@ -80,7 +111,7 @@ component BackdropArt inherits Rectangle {
         image-fit: fill;
     }
 
-    if root.bleed-top > 0 && root.art-y > 0: Image {
+    if root.art-y > 0 && !root.has-strip: Image {
         source: root.source;
         x: root.art-x;
         y: 0px;
@@ -99,59 +130,97 @@ component BackdropArt inherits Rectangle {
         image-fit: fill;
     }
 
-    // The tiny blurred thumbnail has feathered alpha baked in. Only its
-    // left half and (when needed) right quarter are drawn. No blur pass
-    // runs on scroll, and the original subject stays sharp in the middle.
+    // A fitted subject may start below the top menu. Stretch only the
+    // opaque half of the cached strip through that gap, then feather over
+    // the sharp art. Limit the feather for subpixel gaps during resize.
+    if root.art-y > 0 && root.has-strip: Image {
+        source: root.top-strip;
+        x: root.art-x;
+        y: 0px;
+        width: root.art-width;
+        height: root.art-y + 1px;
+        source-clip-height: root.top-cut;
+        image-fit: fill;
+    }
+
+    if root.art-y > 0 && root.has-strip: Image {
+        source: root.top-strip;
+        x: root.art-x;
+        y: root.art-y;
+        width: root.art-width;
+        height: min(root.surface-height * 0.07, root.art-y * 2) + 1px;
+        source-clip-y: root.top-cut;
+        source-clip-height: root.top-strip.height - root.top-cut;
+        image-fit: fill;
+    }
+
+    // Include top navigation in the same blur slices to avoid a second,
+    // mismatched mask above the image. Only the blur stretches vertically.
+    // Keep the existing single draw for full-width art. For inset art
+    // overlap adjacent slices by one logical pixel in the opaque region
+    // so fractional scales cannot expose a line of background.
     if root.has-ambient: Image {
         source: root.ambient;
         x: root.bleed-left;
-        y: root.bleed-top;
-        width: root.soft-width;
-        height: root.surface-height;
-        source-clip-width: round(root.ambient.width * 0.5);
+        y: 0px;
+        width: root.inset-left ? root.left-fill : root.surface-width * 0.39;
+        height: root.height;
+        source-clip-width: root.inset-left ? root.left-cut : round(root.ambient.width * 0.5);
+        image-fit: fill;
+    }
+
+    if root.has-ambient && root.inset-left: Image {
+        source: root.ambient;
+        x: root.bleed-left + root.left-fill - 1px;
+        y: 0px;
+        width: root.art-width * 0.164 + 1px;
+        height: root.height;
+        source-clip-x: root.left-cut;
+        source-clip-width: round(root.ambient.width * 0.5) - root.left-cut;
         image-fit: fill;
     }
 
     if root.has-ambient && root.inset-right: Image {
         source: root.ambient;
-        x: root.bleed-left + root.surface-width * 0.75;
-        y: root.bleed-top;
-        width: root.surface-width * 0.25;
-        height: root.surface-height;
-        source-clip-x: round(root.ambient.width * 0.75);
-        source-clip-width: root.ambient.width - self.source-clip-x;
+        x: root.bleed-left + root.surface-width - root.right-fill;
+        y: 0px;
+        width: root.right-fill;
+        height: root.height;
+        source-clip-x: root.right-cut;
+        source-clip-width: root.ambient.width - root.right-cut;
         image-fit: fill;
     }
 
-    // Navigation bleed must not shift the blur or change the page crop.
+    if root.has-ambient && root.inset-right: Image {
+        source: root.ambient;
+        x: root.bleed-left + root.surface-width - root.right-fill - self.width + 1px;
+        y: 0px;
+        width: root.right-feather + 1px;
+        height: root.height;
+        source-clip-x: round(root.ambient.width * 0.83);
+        source-clip-width: root.right-cut - self.source-clip-x;
+        image-fit: fill;
+    }
+
+    // Extend the blurred edge under side navigation without shifting the art.
     if root.has-ambient && root.bleed-left > 0: Image {
         source: root.ambient;
         x: 0px;
-        y: root.bleed-top;
+        y: 0px;
         width: root.bleed-left;
-        height: root.surface-height;
+        height: root.height;
         source-clip-width: 1;
         image-fit: fill;
     }
 
-    if root.has-ambient && root.inset-right && root.bleed-right > 0: Image {
+    if root.has-ambient && (root.inset-right || root.art-y > 0) && root.bleed-right > 0: Image {
         source: root.ambient;
         x: root.bleed-left + root.surface-width;
-        y: root.bleed-top;
+        y: 0px;
         width: root.bleed-right;
-        height: root.surface-height;
+        height: root.inset-right ? root.height : root.art-y + 1px;
         source-clip-x: max(0, root.ambient.width - 1);
         source-clip-width: 1;
-        image-fit: fill;
-    }
-
-    if root.has-ambient && root.bleed-top > 0: Image {
-        source: root.ambient;
-        x: root.bleed-left;
-        y: 0px;
-        width: root.surface-width;
-        height: root.bleed-top;
-        source-clip-height: 1;
         image-fit: fill;
     }
 }
@@ -161,8 +230,10 @@ component BackdropArt inherits Rectangle {
 // animation, and the point where page content can begin.
 export component MediaBackdrop inherits Rectangle {
     in property <image> source;
+    in property <length> menu-end: 0px;
     in property <length> viewport-height;
     in property <length> scroll;
+    in property <bool> fixed-menu: false;
     in property <bool> pointer-preview;
     in property <bool> extends-under-navigation: true;
     out property <length> content-start: BackdropLayout.lower-content(root.height);
@@ -170,7 +241,17 @@ export component MediaBackdrop inherits Rectangle {
     property <image> front;
     property <image> back;
     property <bool> front-active: true;
+    property <float> menu-strength: root.fixed-menu ? 1 : clamp(1 - root.scroll / Tokens.top-bar-height, 0, 1);
     property <float> image-strength: root.scroll > 100px ? root.pointer-preview ? 0.55 : 0.05 : 1;
+    // Animate the intended contribution of each image, not its raw
+    // opacity. The front layer already attenuates the back by (1 - front).
+    // Compensate for that once to avoid a dark dip at the midpoint.
+    property <float> front-weight: root.front-active && root.suitable(root.front) ? root.image-strength : 0;
+    property <float> back-weight: !root.front-active && root.suitable(root.back) ? root.image-strength : 0;
+    animate front-weight, back-weight {
+        duration: ShellLayout.reduced-motion ? 0ms : Tokens.home-banner-dim;
+        easing: ease-in-out;
+    }
     property <float> zoom: ShellLayout.reduced-motion ? 1 : min(1.03, 1.01 + root.scroll / 1px * 0.0002);
     property <length> text-shade-width: min(root.width, max(620px, root.width * 0.70));
     property <length> opaque-tail: 10px;
@@ -189,12 +270,41 @@ export component MediaBackdrop inherits Rectangle {
         min((root.viewport-height - (root.extends-under-navigation ? ShellLayout.bottom-overlay : 0px)) * 0.7, 760px)));
     background: Theme.background;
 
-    init => { root.front = root.source; }
-    changed source => {
-        if root.front-active { root.back = root.source; }
-        else { root.front = root.source; }
-        root.front-active = !root.front-active;
+    // Rapid hover can deliver three different banners within one fade.
+    // Never overwrite the dominant image. Reuse a resident source when
+    // reversing, or coalesce requests until one layer is barely visible.
+    property <bool> can-replace: ShellLayout.reduced-motion || min(root.front-weight, root.back-weight) <= 0.08;
+    property <bool> pending;
+    property <bool> pending-ready: root.pending && root.can-replace;
+    function select-source() {
+        root.pending = false;
+        if root.front == root.source {
+            root.front-active = true;
+        } else if root.back == root.source {
+            root.front-active = false;
+        } else if !root.suitable(root.front) && !root.suitable(root.back) {
+            // Do not sample animated zero weights before the first image paints.
+            root.front = root.source;
+            root.front-active = true;
+        } else if !root.can-replace {
+            root.pending = true;
+        } else if root.front-weight > root.back-weight {
+            root.back = root.source;
+            root.front-active = false;
+        } else {
+            root.front = root.source;
+            root.front-active = true;
+        }
     }
+
+    property <color> active-accent: root.front-active ? front-art.accent : back-art.accent;
+    changed active-accent => { ArtworkAccent.sampled = root.active-accent; }
+    init => {
+        root.front = root.source;
+        ArtworkAccent.sampled = root.active-accent;
+    }
+    changed source => { root.select-source(); }
+    changed pending-ready => { if root.pending-ready { root.select-source(); } }
 
     // Stop painting image pixels well before the final (possibly fractional)
     // screen row. This also applies during a crossfade and with top navigation.
@@ -205,30 +315,30 @@ export component MediaBackdrop inherits Rectangle {
         height: root.height + root.bleed-top - root.opaque-tail / 2;
         clip: true;
 
-        BackdropArt {
+        back-art := BackdropArt {
             source: root.back;
-            framing: BackdropFraming.frame(root.back, root.width, root.height);
+            menu-end: root.menu-end;
+            menu-strength: root.menu-strength;
             surface-width: root.width;
             surface-height: root.height;
             bleed-left: root.bleed-left;
             bleed-right: root.bleed-right;
             bleed-top: root.bleed-top;
             zoom: root.zoom;
-            opacity: !root.front-active && root.suitable(root.back) ? root.image-strength : 0;
-            animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.home-banner-dim; easing: ease-in-out; }
+            opacity: root.front-weight >= 1 ? 0 : clamp(root.back-weight / (1 - root.front-weight), 0, 1);
         }
 
-        BackdropArt {
+        front-art := BackdropArt {
             source: root.front;
-            framing: BackdropFraming.frame(root.front, root.width, root.height);
+            menu-end: root.menu-end;
+            menu-strength: root.menu-strength;
             surface-width: root.width;
             surface-height: root.height;
             bleed-left: root.bleed-left;
             bleed-right: root.bleed-right;
             bleed-top: root.bleed-top;
             zoom: root.zoom;
-            opacity: root.front-active && root.suitable(root.front) ? root.image-strength : 0;
-            animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.home-banner-dim; easing: ease-in-out; }
+            opacity: root.front-weight;
         }
     }
 

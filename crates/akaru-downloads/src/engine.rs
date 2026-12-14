@@ -84,18 +84,10 @@ impl Default for EngineMeta {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CancelIntent {
-    Pause,
-    Cancel,
-    Shutdown,
-}
-
 struct ActiveWorker {
     token: CancellationToken,
     source_key: String,
     host: String,
-    intent: Mutex<Option<CancelIntent>>,
 }
 
 struct EngineInner {
@@ -241,6 +233,37 @@ impl DownloadEngine {
             .unwrap_or_else(|| self.inner.default_root.clone())
     }
 
+    /// Measure a resolved server part without starting a transfer or following
+    /// redirects. Use the same credential and address checks as the queue.
+    pub async fn server_part_size(&self, source: &HttpSource) -> Option<u64> {
+        if self.is_offline_mode() || !matches!(source.auth, SourceAuth::Server(_)) {
+            return None;
+        }
+        let url = Url::parse(&source.url).ok()?;
+        let response = self
+            .inner
+            .client
+            .fetch_stream(FetchRequest {
+                url: source.url.clone(),
+                method: "HEAD".into(),
+                headers: request_headers(&self.inner, source, &url).ok()?,
+                redirect: akaru_net::RedirectMode::Error,
+                timeout: Some(Duration::from_secs(5)),
+                ..FetchRequest::default()
+            })
+            .await
+            .ok()?;
+        if response.status != 200 {
+            return None;
+        }
+        response
+            .header("content-length")?
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|bytes| *bytes > 0)
+    }
+
     pub fn settings(&self) -> EngineSettings {
         self.inner.meta.read().settings.clone()
     }
@@ -294,7 +317,6 @@ impl DownloadEngine {
                 let active: Vec<_> = self.inner.active.lock().values().cloned().collect();
 
                 for worker in active {
-                    *worker.intent.lock() = Some(CancelIntent::Pause);
                     worker.token.cancel();
                 }
 
@@ -423,7 +445,6 @@ impl DownloadEngine {
 
     pub fn pause(&self, global_key: &str) -> Result<DownloadJob, DownloadEngineError> {
         if let Some(worker) = self.inner.active.lock().get(global_key).cloned() {
-            *worker.intent.lock() = Some(CancelIntent::Pause);
             worker.token.cancel();
         }
 
@@ -458,9 +479,8 @@ impl DownloadEngine {
             }
         })?;
 
-        *self.inner.queue_halted.write() = None;
-
-        let _ = self.inner.events.send(DownloadEvent::QueueResumed);
+        // The scheduler checks free space and wakes all disk waiters together.
+        // Clearing the global halt here would strand other waiting jobs.
         let _ = self
             .inner
             .events
@@ -473,7 +493,6 @@ impl DownloadEngine {
 
     pub fn cancel(&self, global_key: &str) -> Result<(), DownloadEngineError> {
         if let Some(worker) = self.inner.active.lock().get(global_key).cloned() {
-            *worker.intent.lock() = Some(CancelIntent::Cancel);
             worker.token.cancel();
         }
 
@@ -578,7 +597,6 @@ impl DownloadEngine {
 
         if let Some(job) = removed_job {
             if let Some(worker) = self.inner.active.lock().get(global_key).cloned() {
-                *worker.intent.lock() = Some(CancelIntent::Cancel);
                 worker.token.cancel();
             }
 
@@ -964,7 +982,6 @@ impl DownloadEngine {
         let active: Vec<_> = self.inner.active.lock().values().cloned().collect();
 
         for worker in active {
-            *worker.intent.lock() = Some(CancelIntent::Shutdown);
             worker.token.cancel();
         }
 
@@ -990,7 +1007,6 @@ impl Drop for DownloadEngine {
         self.inner.shutdown.store(true, Ordering::SeqCst);
 
         for worker in self.inner.active.lock().values() {
-            *worker.intent.lock() = Some(CancelIntent::Shutdown);
             worker.token.cancel();
         }
 
@@ -1326,29 +1342,33 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
     let now = now_timestamp();
     let mut earliest_retry: Option<i64> = None;
 
-    if let Some(QueueHaltReason::DiskFull { required_bytes, .. }) =
-        inner.queue_halted.read().clone()
-        && let Ok(available) = inner.disk_probe.available_bytes(&root)
+    // Drop the read guard before attempting to clear the halt with a write lock.
+    let halt = inner.queue_halted.read().clone();
+    if let Some(QueueHaltReason::DiskFull {
+        required_bytes,
+        available_bytes,
+    }) = halt
     {
-        let needed = required_bytes
-            .unwrap_or(0)
-            .saturating_add(meta.settings.min_free_bytes);
-
-        if available >= needed {
-            *inner.queue_halted.write() = None;
-
-            let _ = inner.events.send(DownloadEvent::QueueResumed);
-            let _ = transition_disk_full_to_queued(inner);
-        } else {
+        let Ok(available) = inner.disk_probe.available_bytes(&root) else {
+            return Some(Duration::from_secs(5));
+        };
+        // For an OS-level out-of-space error without a known requirement,
+        // never retry immediately against the same free-space reading.
+        let recovered = match required_bytes {
+            Some(bytes) => available >= bytes.saturating_add(meta.settings.min_free_bytes),
+            None => available > available_bytes && available >= meta.settings.min_free_bytes,
+        };
+        if !recovered || transition_disk_full_to_queued(inner).is_err() {
             return Some(Duration::from_secs(5));
         }
+        *inner.queue_halted.write() = None;
+        let _ = inner.events.send(DownloadEvent::QueueResumed);
     }
 
     let Ok(jobs) = load_all_jobs(&inner.store) else {
         return None;
     };
 
-    let mut ready_to_requeue = Vec::new();
     let mut runnable = Vec::new();
 
     for job in jobs {
@@ -1358,17 +1378,17 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
                 reason:
                     WaitReason::ServerLimit { .. }
                     | WaitReason::HostLimit { .. }
-                    | WaitReason::GlobalLimit,
+                    | WaitReason::GlobalLimit
+                    | WaitReason::Offline,
             } => runnable.push(job),
-            DownloadState::Waiting {
-                reason: WaitReason::Offline,
-            } => ready_to_requeue.push(job.global_key),
             DownloadState::Failed {
                 next_retry_at: Some(at),
                 ..
             } => {
                 if at.unix_millis() <= now.unix_millis() {
-                    ready_to_requeue.push(job.global_key);
+                    // Keep the failure count until a worker can take this job. A
+                    // Queued write loses the count and adds a commit per retry.
+                    runnable.push(job);
                 } else {
                     let wait = at.unix_millis().saturating_sub(now.unix_millis());
 
@@ -1376,21 +1396,6 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
                 }
             }
             _ => {}
-        }
-    }
-
-    if !ready_to_requeue.is_empty() {
-        for key in ready_to_requeue {
-            if let Ok(updated) = update_job(&inner.store, &key, |job| {
-                job.state = DownloadState::Queued;
-                job.updated_at = now;
-            }) {
-                let _ = inner
-                    .events
-                    .send(DownloadEvent::Updated(Box::new(updated.clone())));
-
-                runnable.push(updated);
-            }
         }
     }
 
@@ -1433,15 +1438,18 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
             None
         };
 
+        let previous_attempts = match &job.state {
+            DownloadState::Failed { attempts, .. } => *attempts,
+            _ => 0,
+        };
+
         if let Some(reason) = wait_reason {
-            if job.state
-                != (DownloadState::Waiting {
-                    reason: reason.clone(),
-                })
-                && let Ok(updated) = update_job(&inner.store, &job.global_key, |entry| {
-                    entry.state = DownloadState::Waiting { reason };
-                    entry.updated_at = now;
-                })
+            // A worker finishing will wake the scheduler. Leave a due retry in
+            // Failed until then so a concurrency limit cannot reset its budget.
+            let waiting = DownloadState::Waiting { reason };
+            if previous_attempts == 0
+                && job.state != waiting
+                && let Ok(Some(updated)) = schedule_transition(&inner.store, &job, waiting, now)
             {
                 let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
             }
@@ -1465,30 +1473,33 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
                 required_bytes: Some(required),
             };
 
+            let updated = if previous_attempts == 0 {
+                let Ok(Some(updated)) =
+                    schedule_transition(&inner.store, &job, DownloadState::Waiting { reason }, now)
+                else {
+                    continue;
+                };
+                Some(updated)
+            } else {
+                None
+            };
             *inner.queue_halted.write() = Some(halt.clone());
-
-            if let Ok(updated) = update_job(&inner.store, &job.global_key, |entry| {
-                entry.state = DownloadState::Waiting { reason };
-                entry.updated_at = now;
-            }) {
+            if let Some(updated) = updated {
                 let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
             }
-
             let _ = inner.events.send(DownloadEvent::QueueHalted(halt));
 
             return Some(Duration::from_secs(5));
         }
 
-        if let Ok(running) = update_job(&inner.store, &job.global_key, |entry| {
-            entry.state = DownloadState::Running;
-            entry.updated_at = now;
-        }) {
+        if let Ok(Some(running)) =
+            schedule_transition(&inner.store, &job, DownloadState::Running, now)
+        {
             let token = inner.worker_token.child_token();
             let worker = Arc::new(ActiveWorker {
                 token: token.clone(),
                 source_key: source_key.clone(),
                 host: host.clone(),
-                intent: Mutex::new(None),
             });
 
             inner
@@ -1508,7 +1519,15 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
             let settings = meta.settings.clone();
 
             let handle = inner.runtime.spawn(async move {
-                run_worker(job_inner, worker, running, job_root, settings).await;
+                run_worker(
+                    job_inner,
+                    worker,
+                    running,
+                    job_root,
+                    settings,
+                    previous_attempts,
+                )
+                .await;
             });
             let mut workers = inner.workers.lock();
 
@@ -1526,16 +1545,13 @@ async fn run_worker(
     mut job: DownloadJob,
     root: PathBuf,
     settings: EngineSettings,
+    previous_attempts: u32,
 ) {
     let global_key = job.global_key.clone();
     let result = tokio::select! {
         biased;
-        _ = worker.token.cancelled() => {
-            Err(WorkerStop::Cancelled(*worker.intent.lock()))
-        }
-        outcome = execute_payload(&inner, &mut job, &root, &settings) => {
-            outcome.map_err(WorkerStop::Failed)
-        }
+        _ = worker.token.cancelled() => Err(WorkerStop::Cancelled),
+        outcome = execute_payload(&inner, &mut job, &root, &settings) => outcome,
     };
 
     inner.active.lock().remove(&global_key);
@@ -1555,21 +1571,12 @@ async fn run_worker(
                 let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
             }
         }
-        Err(WorkerStop::Cancelled(intent)) => {
-            if matches!(intent, Some(CancelIntent::Pause))
-                && let Ok(updated) = update_job(&inner.store, &global_key, |entry| {
-                    entry.state = DownloadState::Paused;
-                    entry.progress.speed_bytes_per_sec = 0;
-                    entry.updated_at = now_timestamp();
-                })
-            {
-                let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
-            }
-        }
-        Err(WorkerStop::Failed(error)) => {
+        // Pause, offline mode and removal already own their persisted state.
+        // The cancelled worker must not overwrite a later resume.
+        Err(WorkerStop::Cancelled) => {}
+        Err(WorkerStop::Failed { error, required }) => {
             if error == DownloadErrorClass::DiskFull {
                 let available = inner.disk_probe.available_bytes(&root).unwrap_or(0);
-                let required = expected_payload_bytes(&job.payload);
 
                 let halt = QueueHaltReason::DiskFull {
                     available_bytes: available,
@@ -1593,10 +1600,6 @@ async fn run_worker(
 
                 let _ = inner.events.send(DownloadEvent::QueueHalted(halt));
             } else {
-                let previous_attempts = match &job.state {
-                    DownloadState::Failed { attempts, .. } => *attempts,
-                    _ => 0,
-                };
                 let attempts = previous_attempts.saturating_add(1);
                 let next_retry_at = if error.is_permanent() || attempts > settings.max_retries {
                     None
@@ -1639,8 +1642,29 @@ async fn run_worker(
 }
 
 enum WorkerStop {
-    Cancelled(Option<CancelIntent>),
-    Failed(DownloadErrorClass),
+    Cancelled,
+    Failed {
+        error: DownloadErrorClass,
+        required: Option<u64>,
+    },
+}
+
+impl From<DownloadErrorClass> for WorkerStop {
+    fn from(error: DownloadErrorClass) -> Self {
+        Self::Failed {
+            error,
+            required: None,
+        }
+    }
+}
+
+impl WorkerStop {
+    fn disk_full(bytes: u64) -> Self {
+        Self::Failed {
+            error: DownloadErrorClass::DiskFull,
+            required: Some(bytes),
+        }
+    }
 }
 
 async fn execute_payload(
@@ -1648,7 +1672,7 @@ async fn execute_payload(
     job: &mut DownloadJob,
     root: &Path,
     settings: &EngineSettings,
-) -> Result<(), DownloadErrorClass> {
+) -> Result<(), WorkerStop> {
     let mut speed_meter = SpeedMeter::new();
     let mut last_emit = Instant::now();
 
@@ -1740,7 +1764,7 @@ async fn execute_torrent(
     settings: &EngineSettings,
     speed: &mut SpeedMeter,
     last_emit: &mut Instant,
-) -> Result<(), DownloadErrorClass> {
+) -> Result<(), WorkerStop> {
     let target = resolve_relative(root, &torrent.relative_path)
         .map_err(|_| DownloadErrorClass::InvalidPath)?;
     let mut staging = target.as_os_str().to_owned();
@@ -1766,7 +1790,7 @@ async fn execute_torrent(
                         available < torrent.bytes.saturating_add(settings.min_free_bytes)
                     })
             {
-                return Err(DownloadErrorClass::DiskFull);
+                return Err(WorkerStop::disk_full(torrent.bytes));
             }
 
             let mut last = 0;
@@ -1800,7 +1824,7 @@ async fn execute_torrent(
             })?;
 
             if bytes != torrent.bytes {
-                return Err(DownloadErrorClass::ChecksumMismatch);
+                return Err(DownloadErrorClass::ChecksumMismatch.into());
             }
 
             bytes
@@ -1823,7 +1847,7 @@ async fn execute_http_file(
     settings: &EngineSettings,
     speed_meter: &mut SpeedMeter,
     last_emit: &mut Instant,
-) -> Result<(), DownloadErrorClass> {
+) -> Result<(), WorkerStop> {
     let parts: Vec<_> = http.parts().collect();
     let total_parts = u32::try_from(parts.len()).unwrap_or(u32::MAX);
     let mut completed_bytes_base = 0_u64;
@@ -1936,7 +1960,7 @@ async fn execute_file_set(
     settings: &EngineSettings,
     speed_meter: &mut SpeedMeter,
     last_emit: &mut Instant,
-) -> Result<(), DownloadErrorClass> {
+) -> Result<(), WorkerStop> {
     let dir_rel = set.directory.trim_end_matches('/');
     let _ = resolve_relative(root, dir_rel).map_err(|_| DownloadErrorClass::InvalidPath)?;
     let total_files = u32::try_from(set.files.len()).unwrap_or(u32::MAX);
@@ -1988,7 +2012,7 @@ async fn download_http_with_resume<F>(
     root: &Path,
     min_free_bytes: u64,
     mut on_progress: F,
-) -> Result<u64, DownloadErrorClass>
+) -> Result<u64, WorkerStop>
 where
     F: FnMut(u64, Option<u64>, u64),
 {
@@ -2063,7 +2087,13 @@ where
     let part_path = part_temp_path(target);
 
     for attempt_reset in 0..2 {
-        let mut offset = fs::metadata(&part_path).await.map_or(0, |m| m.len());
+        // A bad range response gets one plain GET. Preserve the existing
+        // prefix until we have a valid response to replace it.
+        let mut offset = if attempt_reset == 0 {
+            fs::metadata(&part_path).await.map_or(0, |m| m.len())
+        } else {
+            0
+        };
         let mut headers = request_headers(inner, source, &url)?;
 
         headers.extend(private_headers.iter().cloned());
@@ -2092,7 +2122,11 @@ where
 
         if response.status == 416 {
             if let Some(total) = parse_content_range_total(response.header("content-range"))
+                && offset > 0
                 && total == offset
+                && source
+                    .expected_bytes
+                    .is_none_or(|expected| expected == total)
             {
                 if let Some(checksum) = &source.checksum {
                     verify_checksum(&part_path, checksum).await?;
@@ -2106,9 +2140,7 @@ where
                 return Ok(total);
             }
 
-            let _ = fs::remove_file(&part_path).await;
-
-            if attempt_reset == 0 {
+            if offset > 0 {
                 continue;
             }
         }
@@ -2116,33 +2148,32 @@ where
         if !response.is_success() {
             let retry_after_ms = parse_retry_after_ms(response.header("retry-after"));
 
-            return Err(DownloadErrorClass::from_status(
-                response.status,
-                retry_after_ms,
-            ));
+            return Err(DownloadErrorClass::from_status(response.status, retry_after_ms).into());
         }
 
-        let mut total_bytes = source.expected_bytes;
-
-        let append = if offset > 0 && response.status == 206 {
-            if let Some((start, range_total)) =
-                parse_content_range(response.header("content-range"))
-            {
-                if start == offset {
-                    total_bytes = range_total.or(total_bytes);
-                    true
-                } else {
-                    offset = 0;
-                    false
+        let (total_bytes, range_end) = if response.status == 206 {
+            // A partial body is never a full-file replacement. Validate the
+            // range before truncating or appending to any on-disk prefix.
+            let Some((end, total)) = validated_range(
+                response.header("content-range"),
+                offset,
+                response.content_length,
+                source.expected_bytes,
+            ) else {
+                if offset > 0 {
+                    continue;
                 }
-            } else {
-                offset = 0;
-                false
-            }
+                return Err(DownloadErrorClass::Transport.into());
+            };
+            (Some(total), Some(end))
         } else {
             offset = 0;
-            total_bytes = response.content_length.or(total_bytes);
-            false
+            if let (Some(expected), Some(actual)) = (source.expected_bytes, response.content_length)
+                && expected != actual
+            {
+                return Err(DownloadErrorClass::Transport.into());
+            }
+            (source.expected_bytes.or(response.content_length), None)
         };
 
         if let Some(total) = total_bytes {
@@ -2151,11 +2182,11 @@ where
             if let Ok(available) = inner.disk_probe.available_bytes(root)
                 && available < needed
             {
-                return Err(DownloadErrorClass::DiskFull);
+                return Err(WorkerStop::disk_full(total.saturating_sub(offset)));
             }
         }
 
-        let mut file = if append {
+        let mut file = if offset > 0 {
             OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -2181,10 +2212,20 @@ where
             .await
             .map_err(|err| DownloadErrorClass::from_fetch_error(&err, &host))?
         {
+            if range_end
+                .or(total_bytes)
+                .is_some_and(|end| chunk.len() as u64 > end.saturating_sub(written))
+            {
+                return Err(DownloadErrorClass::Transport.into());
+            }
             if let Ok(available) = inner.disk_probe.available_bytes(root)
                 && available < (chunk.len() as u64).saturating_add(min_free_bytes)
             {
-                return Err(DownloadErrorClass::DiskFull);
+                let remaining = total_bytes
+                    .map(|total| total.saturating_sub(written))
+                    .unwrap_or_default()
+                    .max(chunk.len() as u64);
+                return Err(WorkerStop::disk_full(remaining));
             }
 
             file.write_all(&chunk)
@@ -2200,12 +2241,18 @@ where
         file.flush().await.map_err(|err| map_io_error(&err))?;
         drop(file);
 
+        // A server may return a shorter range than requested. Keep the
+        // partial file resumable, but never publish it as a complete copy.
+        if total_bytes.is_some_and(|total| written != total) {
+            return Err(DownloadErrorClass::Transport.into());
+        }
+
         if let Some(checksum) = &source.checksum
             && let Err(error) = verify_checksum(&part_path, checksum).await
         {
             let _ = fs::remove_file(&part_path).await;
 
-            return Err(error);
+            return Err(error.into());
         }
 
         fs::rename(&part_path, target)
@@ -2215,7 +2262,7 @@ where
         return Ok(written);
     }
 
-    Err(DownloadErrorClass::Transport)
+    Err(DownloadErrorClass::Transport.into())
 }
 
 fn request_headers(
@@ -2378,25 +2425,33 @@ fn hex_encode(bytes: &[u8]) -> String {
     out
 }
 
-fn parse_content_range(header: Option<&str>) -> Option<(u64, Option<u64>)> {
+// Returns the exclusive range end and the full representation length.
+fn validated_range(
+    header: Option<&str>,
+    offset: u64,
+    content_length: Option<u64>,
+    expected: Option<u64>,
+) -> Option<(u64, u64)> {
     let value = header?.trim().strip_prefix("bytes ")?;
     let (range, total) = value.split_once('/')?;
-    let (start, _end) = range.split_once('-')?;
+    let (start, end) = range.split_once('-')?;
     let start = start.trim().parse::<u64>().ok()?;
+    let end = end.trim().parse::<u64>().ok()?.checked_add(1)?;
     let total = if total.trim() == "*" {
-        None
+        expected?
     } else {
-        total.trim().parse::<u64>().ok()
+        total.trim().parse::<u64>().ok()?
     };
-
-    Some((start, total))
+    (start == offset
+        && end > start
+        && end <= total
+        && expected.is_none_or(|size| size == total)
+        && content_length.is_none_or(|size| size == end - start))
+    .then_some((end, total))
 }
 
 fn parse_content_range_total(header: Option<&str>) -> Option<u64> {
-    let value = header?.trim().strip_prefix("bytes ")?;
-    let (_, total) = value.split_once('/')?;
-
-    total.trim().parse::<u64>().ok()
+    header?.trim().strip_prefix("bytes */")?.trim().parse().ok()
 }
 
 fn adjust_hls_extension(relative_path: &str, ext: &str) -> String {
@@ -2446,6 +2501,32 @@ fn load_all_jobs(store: &Store) -> Result<Vec<DownloadJob>, DownloadEngineError>
         .range(..)?
         .map(|row| row.map(|(_, job)| job))
         .collect::<Result<Vec<_>, _>>()?)
+}
+
+// Scheduling decisions use a snapshot. Do not overwrite a later pause,
+// cancellation, or replacement while the scheduler was checking capacity.
+fn schedule_transition(
+    store: &Store,
+    snapshot: &DownloadJob,
+    state: DownloadState,
+    now: Timestamp,
+) -> Result<Option<DownloadJob>, DownloadEngineError> {
+    let write = store.write()?;
+    let mut table = write.open(&JOBS)?;
+    let key = snapshot.global_key.as_str();
+    let Some(mut job) = table.get(key)? else {
+        return Ok(None);
+    };
+    if job.state != snapshot.state || job.created_at != snapshot.created_at {
+        return Ok(None);
+    }
+    job.state = state;
+    job.updated_at = now;
+    table.insert(key, &job)?;
+    drop(table);
+    write.commit()?;
+
+    Ok(Some(job))
 }
 
 fn update_job(

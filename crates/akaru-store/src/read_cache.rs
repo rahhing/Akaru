@@ -73,13 +73,20 @@ impl ReadCache {
     }
 
     pub fn put(&self, key: &str, body: Vec<u8>) {
-        if key.len().saturating_add(body.len()) > self.disk_bytes {
+        let size = key.len().saturating_add(body.len());
+        if size > self.disk_bytes {
             return;
         }
         let stored = now();
-        let bytes = Arc::from(body.as_slice());
+        // A refresh may outgrow the hot cache but still fit on disk. Do not
+        // copy that body or leave the previous, smaller response shadowing it.
+        let bytes = (size <= MEMORY_BYTES).then(|| Arc::from(body.as_slice()));
         let _ = self.persist(key, stored, body);
-        self.remember(key, stored, &bytes);
+        if let Some(bytes) = bytes {
+            self.remember(key, stored, &bytes);
+        } else if let Ok(mut hot) = self.hot.lock() {
+            hot.remove(key);
+        }
     }
 
     fn remember(&self, key: &str, stored: u64, body: &Arc<[u8]>) {
@@ -117,22 +124,9 @@ impl ReadCache {
             let size = body.len() + key.len();
             entries.remove(key);
 
-            let mut total = 0usize;
-            let mut ordered = Vec::new();
-            for (key, (at, size)) in &entries {
-                total += size;
-                ordered.push((*at, key.clone(), *size));
-            }
-            ordered.sort_unstable();
-            for (at, old, bytes) in ordered {
-                if !within(stored, at, self.retention)
-                    || total + size > self.disk_bytes
-                    || entries.len() >= DISK_ENTRIES
-                {
-                    entries.remove(&old);
-                    rows.remove(old.as_str())?;
-                    total -= bytes;
-                }
+            for old in eviction_keys(&entries, stored, self.retention, self.disk_bytes - size) {
+                entries.remove(&old);
+                rows.remove(old.as_str())?;
             }
             rows.insert(key, &Row { stored, body })?;
             entries.insert(key.to_owned(), (stored, size));
@@ -140,6 +134,41 @@ impl ReadCache {
         }
         write.commit()
     }
+}
+
+// Drop expired and future-dated entries before charging live rows against
+// the budget. A normal insert needs one scan, no key clones and no sort.
+fn eviction_keys(
+    entries: &BTreeMap<String, (u64, usize)>,
+    stored: u64,
+    retention: Duration,
+    available: usize,
+) -> Vec<String> {
+    let mut evicted = Vec::new();
+    let mut total = 0usize;
+    for (key, &(at, bytes)) in entries {
+        if within(stored, at, retention) {
+            total = total.saturating_add(bytes);
+        } else {
+            evicted.push(key.clone());
+        }
+    }
+    if total > available || entries.len() - evicted.len() >= DISK_ENTRIES {
+        let mut live: Vec<_> = entries
+            .iter()
+            .filter(|(_, (at, _))| within(stored, *at, retention))
+            .map(|(key, &(at, bytes))| (at, key, bytes))
+            .collect();
+        live.sort_unstable();
+        for (_, key, bytes) in live {
+            if total <= available && entries.len() - evicted.len() < DISK_ENTRIES {
+                break;
+            }
+            evicted.push(key.clone());
+            total -= bytes;
+        }
+    }
+    evicted
 }
 
 fn now() -> u64 {
@@ -157,6 +186,44 @@ fn within(now: u64, stored: u64, max_age: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disk_only_refresh_cannot_be_shadowed_by_a_hot_row() {
+        let cache = ReadCache::new(
+            Arc::new(Store::in_memory().unwrap()),
+            "cache_rows_test",
+            "cache_index_test",
+            Duration::from_secs(60),
+            MEMORY_BYTES + 32,
+        );
+        cache.put("feed", vec![1; 8]);
+        cache.put("feed", vec![2; MEMORY_BYTES]);
+        let fresh = cache.get("feed", Duration::from_secs(60)).unwrap();
+        assert_eq!(fresh.len(), MEMORY_BYTES);
+        assert_eq!(fresh[0], 2);
+        assert!(cache.hot.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn remove_invalid_timestamps_before_evicting_live_responses() {
+        let entries = BTreeMap::from([
+            ("old".to_owned(), (1, 50)),
+            ("live".to_owned(), (1_500, 60)),
+            ("future".to_owned(), (2_001, 50)),
+        ]);
+        let mut evicted = eviction_keys(&entries, 2_000, Duration::from_secs(1), 60);
+        evicted.sort();
+        assert_eq!(evicted, ["future", "old"]);
+    }
+
+    #[test]
+    fn equal_age_rows_evict_deterministically_at_the_entry_limit() {
+        let entries = (0..DISK_ENTRIES)
+            .map(|i| (format!("key-{i}"), (1_000, 10)))
+            .collect();
+        let evicted = eviction_keys(&entries, 1_000, Duration::from_secs(1), usize::MAX);
+        assert_eq!(evicted, ["key-0"]);
+    }
 
     #[test]
     fn survives_a_new_front_cache_and_evicts_to_its_disk_budget() {

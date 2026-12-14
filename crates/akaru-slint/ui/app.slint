@@ -1,5 +1,7 @@
-import { BackdropFrame, BackdropFraming } from "components/banner.slint";
-export { BackdropFrame, BackdropFraming }
+import { ArtworkAccent } from "components/artwork-accent.slint";
+export { ArtworkAccent }
+import { BackdropFeatures, BackdropFrame, BackdropFraming } from "components/banner.slint";
+export { BackdropFeatures, BackdropFrame, BackdropFraming }
 import { MangaData, MangaImage, MangaPage, MangaReaderData, MangaReaderPage, MangaRow, MangaShelf, MangaSpotlight } from "reading.slint";
 import { BookParagraphData, BookReaderData, BookReaderPage, BookShelfRow, BooksData, BooksPage } from "books.slint";
 import "assets/fonts/Inter-Regular.ttf";
@@ -11,8 +13,12 @@ import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
 import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, TitleMenu } from "state.slint";
+import { BrowseMemory } from "state.slint";
+import { SmartHome } from "home.slint";
+import { InboxPreview } from "match-inbox.slint";
+export { BrowseMemory, SmartHome, InboxPreview }
 import { HoverViewport } from "components/poster.slint";
-import { Glass } from "components/buttons.slint";
+import { Button, Glass } from "components/buttons.slint";
 import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
 export { NoticeData, NoticeRow, NoticeTone, DiscoverControls, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry }
 import { Rail } from "components/rail.slint";
@@ -102,9 +108,10 @@ export component AppWindow inherits Window {
         { key: 36, label: "Notifications · Alt+N", icon: @image-url("assets/icons/bell.svg"), badge: NoticeData.unread > 0 ? "" + NoticeData.unread : "" },
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
         { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
-        { key: 34, label: "Akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
+        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
     ];
-    out property <[string]> menu: ["Home", "Libraries", root.live-tv-enabled ? "Live TV" : "", "Music", "Schedule", "Manga", "My lists", "Stats", "Discover"];
+    // The keyboard focus graph and TopBar must see the same visible destinations.
+    out property <[string]> menu: ShellLayout.hide-top-menu ? [] : ["Home", "Libraries", root.live-tv-enabled ? "Live TV" : "", "Music", "Schedule", "Manga", "My lists", "Stats", "Discover"];
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
     in property <[Slide]> slides;
     in property <[string]> genres;
@@ -141,10 +148,13 @@ export component AppWindow inherits Window {
     out property <int> library-tile-columns: PageLayout.columns(root.browsing-content-width, 230px, 16px, 5);
     changed library-tile-columns => { LibrariesData.grid-resized(self.library-tile-columns); }
 
-    title: "Akaru";
+    title: "akaru";
     icon: @image-url("../../../assets/akaru.svg");
     preferred-width: 1440px;
     preferred-height: 900px;
+    property <bool> trailer-sheet: root.page == PageKind.player && VideoData.trailer && !VideoData.fullscreen && !VideoData.compact;
+    property <length> trailer-width: min(1120px, root.width * 0.84, (root.height - 132px) * 16 / 9);
+    property <length> trailer-height: root.trailer-width * 9 / 16;
     min-width: VideoData.compact ? 200px : 1024px;
     min-height: VideoData.compact ? 112px : 640px;
     background: root.page == PageKind.player ? (VideoData.subsurface ? transparent : Overlay.dark) : Theme.background;
@@ -160,6 +170,7 @@ export component AppWindow inherits Window {
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
     out property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding && root.page != PageKind.manga-reader && root.page != PageKind.book-reader;
     changed page => {
+        ArtworkAccent.sampled = transparent;
         HoverCard.open = false;
         HoverCard.closing = false;
         HoverCard.blocked-owner = -1;
@@ -412,7 +423,7 @@ export component AppWindow inherits Window {
             close => { root.close-window(); }
         }
 
-        if root.page == PageKind.title: TitlePage {
+        if root.page == PageKind.title || root.trailer-sheet: TitlePage {
             width: parent.width;
             height: parent.height;
             menu: root.menu;
@@ -473,9 +484,45 @@ export component AppWindow inherits Window {
             }
         }
 
+        if root.trailer-sheet: Rectangle {
+            background: Overlay.dark.with-alpha(0.65);
+            TouchArea { clicked => { VideoData.back(); } }
+            Rectangle {
+                width: root.trailer-width;
+                height: root.trailer-height + 56px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                background: Theme.paper-lighter;
+                border-radius: Tokens.radius-lg;
+                TouchArea { }
+                Text {
+                    x: 18px;
+                    width: parent.width - dismiss.width - 48px;
+                    height: 56px;
+                    y: 0px;
+                    vertical-alignment: center;
+                    text: "Trailer  ·  " + TitleData.header.title;
+                    overflow: elide;
+                    color: Theme.foreground;
+                    font-size: Tokens.text-base;
+                    font-weight: Tokens.weight-semibold;
+                }
+                dismiss := Button {
+                    x: parent.width - self.width - 12px;
+                    y: (56px - self.height) / 2;
+                    text: "Close";
+                    focused: FocusState.is(Ids.player, Ids.player-controls-row, 0);
+                    clicked => { VideoData.back(); }
+                }
+            }
+        }
+
         if root.page == PageKind.player: PlayerPage {
-            width: parent.width;
-            height: parent.height;
+            width: root.trailer-sheet ? root.trailer-width : parent.width;
+            height: root.trailer-sheet ? root.trailer-height : parent.height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 + (root.trailer-sheet ? 28px : 0px);
+            embedded: root.trailer-sheet;
             series-title: VideoData.series-title;
             episode-title: VideoData.episode-title;
             paused: VideoData.paused;
@@ -721,6 +768,7 @@ export component AppWindow inherits Window {
         if root.page == PageKind.manga || root.page == PageKind.manga-title: MangaPage {
             width: parent.width;
             height: parent.height;
+            menu-end: shared-top-menu.backdrop-menu-end;
         }
 
         if root.page == PageKind.auto-downloader: AutoDownloaderPage {
@@ -743,7 +791,8 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if root.page == PageKind.books || root.page == PageKind.manga || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.stats || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: TopBar {
+        shared-top-menu := TopBar {
+            visible: root.page == PageKind.books || root.page == PageKind.manga || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.stats || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in;
             x: 0;
             y: 0;
             width: parent.width;
@@ -844,7 +893,7 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if HoverCard.open: HoverViewport {
+        if HoverCard.open && !(root.page == PageKind.my-lists && (MyListsData.editing || MyListsData.menu-open)): HoverViewport {
             x: ShellLayout.left;
             y: ShellLayout.top + ((!ShellLayout.hide-top-menu || root.window-buttons) ? Tokens.top-bar-height : 0px);
             width: max(0px, root.width - self.x - ShellLayout.right);
@@ -866,7 +915,7 @@ export component AppWindow inherits Window {
                 MyListsData.edit-at(id, x, y);
             }
             hover-changed(inside) => {
-                HoverCard.closing = !inside;
+                HoverCard.popup-hover(inside);
             }
         }
 

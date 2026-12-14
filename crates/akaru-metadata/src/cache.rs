@@ -263,17 +263,22 @@ impl MetadataPipeline {
             .await;
         let (previous, tracked) = self.previous(query.id)?;
 
-        if let Some(record) = previous.as_ref().filter(|record| {
-            policy == LoadPolicy::PreferCache
-                && &record.query == query
-                && self.is_current(record.fetched_at)
-        }) {
-            return Ok(MetadataResult {
-                cached: cached(record.clone(), tracked),
-                stale: false,
-                failures: Vec::new(),
-            });
-        }
+        // A hit already owns the decoded episode map and its artwork strings.
+        // Move it straight into the result; only misses need a fallback row.
+        let previous = match previous {
+            Some(record)
+                if policy == LoadPolicy::PreferCache
+                    && &record.query == query
+                    && self.is_current(record.fetched_at) =>
+            {
+                return Ok(MetadataResult {
+                    cached: cached(record, tracked),
+                    stale: false,
+                    failures: Vec::new(),
+                });
+            }
+            other => other,
+        };
 
         let mut metadata = AnimeMetadata::from_query(query);
         let mut failures = Vec::new();

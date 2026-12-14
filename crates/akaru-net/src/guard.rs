@@ -55,17 +55,25 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
         return is_public_v4(mapped);
     }
 
-    let first_segment = address.segments()[0];
-    let unique_local = (first_segment & 0xfe00) == 0xfc00;
-    let link_local = (first_segment & 0xffc0) == 0xfe80;
-    let documentation = first_segment == 0x2001 && address.segments()[1] == 0x0db8;
+    let [first, second, third, fourth, fifth, sixth, ..] = address.segments();
 
-    !(address.is_loopback()
-        || address.is_unspecified()
-        || address.is_multicast()
-        || unique_local
-        || link_local
-        || documentation)
+    // Preserve IPv6-only networks using the well-known NAT64 prefix, but only
+    // for the same underlying IPv4 destinations allowed by the public policy.
+    if [first, second, third, fourth, fifth, sixth] == [0x64, 0xff9b, 0, 0, 0, 0] {
+        let [.., a, b, c, d] = address.octets();
+        return is_public_v4(Ipv4Addr::new(a, b, c, d));
+    }
+
+    // IANA global unicast assignments live in 2000::/3. Within it, use a
+    // conservative policy for protocol, transition, and documentation space.
+    // https://www.iana.org/assignments/iana-ipv6-special-registry
+    let global_unicast = first & 0xe000 == 0x2000;
+    let protocol_assignments = first == 0x2001 && second & 0xfe00 == 0;
+    let documentation =
+        (first == 0x2001 && second == 0x0db8) || (first == 0x3fff && second & 0xf000 == 0);
+    let transition_or_retired = matches!(first, 0x2002 | 0x3ffe);
+
+    global_unicast && !(protocol_assignments || documentation || transition_or_retired)
 }
 
 #[derive(Clone, Debug)]
@@ -144,6 +152,20 @@ mod tests {
         ] {
             assert!(!public(blocked), "{blocked} should be blocked");
         }
+    }
+
+    #[test]
+    fn public_ipv6_classification_handles_special_use_and_translation() {
+        for address in [
+            "fec0::1",
+            "2001:db8::1",
+            "3fff:123::1",
+            "64:ff9b::192.168.0.1",
+        ] {
+            assert!(!public(address));
+        }
+        assert!(public("64:ff9b::1.1.1.1"));
+        assert!(public("2606:4700::1111"));
     }
 
     #[test]

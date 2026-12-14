@@ -18,6 +18,7 @@ const TOAST_FOR: Duration = Duration::from_secs(5);
 const WARNING_FOR: Duration = Duration::from_secs(9);
 
 struct Entry {
+    pending: Option<(std::sync::Weak<akaru_app::TrackingProfile>, u64)>,
     row: NoticeRow,
     title: Option<TitleKey>,
     expires: Option<Instant>,
@@ -59,10 +60,11 @@ impl History {
         }
 
         self.push(Entry {
+            pending: None,
             row: NoticeRow {
                 heading: "AniList rate limit reached".into(),
                 detail:
-                    "AniList asked Akaru to pause requests. You can still browse saved content."
+                    "AniList asked akaru to pause requests. You can still browse saved content."
                         .into(),
                 tone: NoticeTone::Warning,
                 unread: !read,
@@ -76,25 +78,31 @@ impl History {
 }
 
 pub struct Notifications {
+    context: RefCell<std::rc::Weak<Context>>,
     ui: slint::Weak<AppWindow>,
     history: RefCell<History>,
     rate: Cell<Option<AniListRateLimit>>,
     last_rate: Cell<Option<Instant>>,
     timer: Timer,
+    availability_timer: Timer,
 }
 
 impl Notifications {
     pub fn new(ui: &AppWindow) -> Self {
         Self {
+            context: RefCell::default(),
             ui: ui.as_weak(),
             history: RefCell::default(),
             rate: Cell::new(None),
             last_rate: Cell::new(None),
             timer: Timer::default(),
+            availability_timer: Timer::default(),
         }
     }
 
     pub fn bind(ctx: &Rc<Context>, ui: &AppWindow, online: bool) {
+        *ctx.notices.context.borrow_mut() = Rc::downgrade(ctx);
+        Self::restore(ctx);
         let data = ui.global::<NoticeData>();
         let weak = Rc::downgrade(ctx);
         data.on_dismiss(move |id| {
@@ -123,6 +131,7 @@ impl Notifications {
         let weak = Rc::downgrade(ctx);
         data.on_clear(move || {
             if let Some(ctx) = weak.upgrade() {
+                ctx.notices.acknowledge(None);
                 ctx.notices.clear();
             }
         });
@@ -131,6 +140,7 @@ impl Notifications {
             if let Some(ctx) = weak.upgrade() {
                 ctx.notices.clear();
                 ctx.notices.close();
+                Self::restore(&ctx);
             }
         });
 
@@ -143,6 +153,56 @@ impl Notifications {
 
         if online {
             let weak = Rc::downgrade(ctx);
+            let observer = weak.clone();
+            let cursor = Cell::new(0usize);
+            // At most one bounded probe per tick. No server work without an
+            // opted-in rule. Keep the timer independent of the toast timer.
+            ctx.notices.availability_timer.start(
+                TimerMode::Repeated,
+                Duration::from_secs(180),
+                move || {
+                    let Some(ctx) = observer.upgrade() else {
+                        return;
+                    };
+                    if ctx.offline.get() {
+                        return;
+                    }
+                    let app = ctx.app.clone();
+                    let weak = Rc::downgrade(&ctx);
+                    let index = cursor.get();
+                    cursor.set(index.wrapping_add(1));
+                    ctx.spawn(
+                        async move {
+                            let profile = app.tracking().ok()?;
+                            let (n, key, title) = tokio::time::timeout(
+                                Duration::from_secs(35),
+                                app.check_availability_alert(index),
+                            )
+                            .await
+                            .ok()??;
+                            Some((profile, n, key, title))
+                        },
+                        move |result| {
+                            let Some((profile, n, key, title)) = result else {
+                                return;
+                            };
+                            let Some(ctx) = weak.upgrade() else { return };
+                            if ctx
+                                .app
+                                .tracking()
+                                .is_ok_and(|current| std::sync::Arc::ptr_eq(&current, &profile))
+                            {
+                                ctx.notices.push_inner(
+                                    Some((std::sync::Arc::downgrade(&profile), n)),
+                                    &format!("Now available: {title}"),
+                                    Some(key),
+                                    NoticeTone::Success,
+                                );
+                            }
+                        },
+                    );
+                },
+            );
             let mut receiver = anilist_rate_limit_status();
             let _task = slint::spawn_local(async move {
                 loop {
@@ -159,6 +219,73 @@ impl Notifications {
     }
 
     pub fn push(&self, heading: &str, title: Option<TitleKey>, tone: NoticeTone) {
+        self.push_inner(None, heading, title, tone);
+    }
+
+    fn restore(ctx: &Rc<Context>) {
+        let Ok(profile) = ctx.app.tracking() else {
+            return;
+        };
+        let weak = Rc::downgrade(ctx);
+        ctx.spawn(
+            async move {
+                let notices = profile.pending_availability().unwrap_or_default();
+                (profile, notices)
+            },
+            move |(profile, notices)| {
+                let Some(ctx) = weak.upgrade() else { return };
+                if !ctx
+                    .app
+                    .tracking()
+                    .is_ok_and(|p| std::sync::Arc::ptr_eq(&p, &profile))
+                {
+                    return;
+                }
+                for (id, key, title) in notices {
+                    ctx.notices.push_inner(
+                        Some((std::sync::Arc::downgrade(&profile), id)),
+                        &format!("Now available: {title}"),
+                        Some(key),
+                        NoticeTone::Success,
+                    );
+                }
+            },
+        );
+    }
+
+    fn acknowledge(&self, id: Option<i32>) {
+        let Some(ctx) = self.context.borrow().upgrade() else {
+            return;
+        };
+        let Ok(profile) = ctx.app.tracking() else {
+            return;
+        };
+        let mut ids = Vec::new();
+        for entry in &mut self.history.borrow_mut().entries {
+            if id.is_none_or(|id| entry.row.id == id)
+                && let Some((owner, n)) = entry.pending.take()
+                && owner.ptr_eq(&std::sync::Arc::downgrade(&profile))
+            {
+                ids.push(n);
+            }
+        }
+        if !ids.is_empty() {
+            ctx.spawn(
+                async move {
+                    let _ = profile.acknowledge_availability(&ids);
+                },
+                |_| {},
+            );
+        }
+    }
+
+    fn push_inner(
+        &self,
+        pending: Option<(std::sync::Weak<akaru_app::TrackingProfile>, u64)>,
+        heading: &str,
+        title: Option<TitleKey>,
+        tone: NoticeTone,
+    ) {
         if heading.trim().is_empty() || self.suppressed(heading) {
             return;
         }
@@ -169,6 +296,9 @@ impl Notifications {
             .is_some_and(|ui| ui.global::<NoticeData>().get_open());
         let mut history = notices.history.borrow_mut();
         if history.entries.iter().any(|e| {
+            if let Some((_, n)) = &pending {
+                return e.pending.as_ref().is_some_and(|(_, id)| id == n);
+            }
             e.expires.is_some()
                 && e.row.heading.as_str() == heading
                 && e.title == title
@@ -177,6 +307,7 @@ impl Notifications {
             return;
         }
         history.push(Entry {
+            pending,
             row: NoticeRow {
                 heading: heading.into(),
                 tone,
@@ -189,6 +320,9 @@ impl Notifications {
             rate_started: None,
         });
         drop(history);
+        if open {
+            self.acknowledge(None);
+        }
         notices.publish();
     }
 
@@ -299,6 +433,7 @@ impl Notifications {
     }
 
     fn dismiss(&self, id: i32) {
+        self.acknowledge(Some(id));
         for entry in &mut self.history.borrow_mut().entries {
             if entry.row.id == id {
                 entry.expires = None;
@@ -322,6 +457,7 @@ impl Notifications {
             return;
         }
         data.set_open(true);
+        self.acknowledge(None);
         for entry in &mut self.history.borrow_mut().entries {
             entry.row.unread = false;
             entry.expires = None;

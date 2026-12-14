@@ -15,6 +15,7 @@ pub struct HistoryMetric {
 
 #[derive(Clone, Debug)]
 pub struct ConnectedHistory {
+    pub recent: Vec<crate::WatchView>,
     pub provider: HistoryProvider,
     pub charts: Vec<HistoryChart>,
     pub insights: Vec<HistoryMetric>,
@@ -81,6 +82,7 @@ pub struct HistoryChart {
 impl ConnectedHistory {
     fn new(name: impl Into<String>, scope: impl Into<String>) -> Self {
         Self {
+            recent: Vec::new(),
             provider: HistoryProvider::Akaru,
             charts: Vec::new(),
             insights: Vec::new(),
@@ -187,7 +189,25 @@ impl App {
                         )
                         .await
                         {
-                            Ok(Ok(data)) => server_row(name, data),
+                            Ok(Ok(mut data)) => {
+                                let recent = std::mem::take(&mut data.recent);
+                                let mut row = server_row(name, data);
+                                row.recent = recent
+                                    .into_iter()
+                                    .rev()
+                                    .map(|((at, item), (title, plays))| crate::WatchView {
+                                        key: crate::TitleKey::Server {
+                                            server: summary.id.clone(),
+                                            item,
+                                        },
+                                        episode: None,
+                                        title,
+                                        at,
+                                        plays,
+                                    })
+                                    .collect();
+                                row
+                            }
                             Ok(Err(error)) => ConnectedHistory::new(
                                 name,
                                 format!("Could not read history: {error}"),

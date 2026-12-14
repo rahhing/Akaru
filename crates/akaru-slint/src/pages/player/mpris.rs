@@ -151,7 +151,8 @@ impl PlayerController {
             },
             can_play: true,
             can_seek: snapshot.seekable,
-            can_next: playing.has_next_episode || self.ctx.app.has_queued_items(),
+            can_next: playback.trailer.is_none()
+                && (playing.has_next_episode || self.ctx.app.has_queued_items()),
             can_previous: playing.can_go_previous(),
             volume: if snapshot.muted {
                 0.0
@@ -518,7 +519,8 @@ impl PlayerController {
         let duration = length(&playback, part, &snapshot);
 
         if duration.is_some_and(|duration| position > duration) {
-            let can_advance = playing.has_next_episode || self.ctx.app.has_queued_items();
+            let can_advance = playback.trailer.is_none()
+                && (playing.has_next_episode || self.ctx.app.has_queued_items());
 
             drop(playing);
             drop(playback);

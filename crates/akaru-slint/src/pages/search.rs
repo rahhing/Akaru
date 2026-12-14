@@ -997,13 +997,13 @@ impl SearchController {
 
     fn warm(&self, start: i32, end: i32) {
         for index in start.max(0)..end.min(self.cards.row_count() as i32) {
-            if let Some(card) = self.cards.row_data(index as usize) {
-                if card.poster.cover.size().width == 0 {
-                    self.ctx
-                        .cards
-                        .artwork
-                        .request(&card.poster.cover_url, Kind::Cover);
-                }
+            if let Some(card) = self.cards.row_data(index as usize)
+                && card.poster.cover.size().width == 0
+            {
+                self.ctx
+                    .cards
+                    .artwork
+                    .request(&card.poster.cover_url, Kind::Cover);
             }
         }
     }
@@ -1177,6 +1177,17 @@ fn sort_hits(response: &mut SearchResponse, order: SearchOrder) {
 }
 
 impl Controller for SearchController {
+    fn card_destination(&self, owner: i32, id: i32) -> Option<Page> {
+        if owner != 3 {
+            return None;
+        }
+        self.entries
+            .borrow()
+            .get(usize::try_from(id).ok()?)?
+            .page
+            .clone()
+    }
+
     fn focus(&self) -> &RefCell<PageFocus> {
         &self.focus
     }

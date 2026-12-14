@@ -485,6 +485,10 @@ fn trim_disk(directory: &Path, budget: u64, preserve: &Path) -> Result<(), io::E
         }
     }
 
+    // Most inserts fit. Only pay for ordering by age when we must evict.
+    if bytes <= budget {
+        return Ok(());
+    }
     entries.sort_unstable_by_key(|(age, _, _)| *age);
 
     for (_, path, length) in entries {

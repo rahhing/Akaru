@@ -34,7 +34,7 @@ export global SettingsSections {
         { label: "Keyboard shortcuts", icon: @image-url("assets/icons/key-round.svg"), panel: SettingsPanel.shortcuts },
         { label: "Export and import", icon: @image-url("assets/icons/switch.svg"), panel: SettingsPanel.transfer },
         { label: "About", icon: @image-url("assets/icons/circle-check.svg"), panel: SettingsPanel.about },
-        { label: "Akaru Link", icon: @image-url("assets/icons/users.svg"), panel: SettingsPanel.link },
+        { label: "akaru Link", icon: @image-url("assets/icons/users.svg"), panel: SettingsPanel.link },
     ];
 }
 
@@ -462,7 +462,7 @@ component AppearancePanel inherits VerticalLayout {
 
     AppearanceSection {
         title: "Theme & colours";
-        intro: "Choose a palette, then fine-tune your accent and background.";
+        intro: "Progress and focus follow the artwork. Pick a colour to keep them fixed.";
         icon: @image-url("assets/icons/sparkles.svg");
 
         SettingsDescription { text: "Choose a palette for your profile. The previews use the same colours as the app."; }
@@ -578,7 +578,7 @@ component AppearancePanel inherits VerticalLayout {
             }
 
             Button {
-                text: "Use theme accent";
+                text: "Follow artwork";
                 size: Tokens.button-lg;
                 intent: ButtonIntent.gray-outline;
                 clicked => { SettingsData.select-accent(""); }

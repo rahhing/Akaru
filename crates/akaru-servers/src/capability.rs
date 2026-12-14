@@ -69,8 +69,50 @@ pub trait WatchState: Send + Sync {
     async fn remove_from_continue_watching(&self, item: &ServerItemId) -> ServerResult<()>;
 }
 
+/// A metadata-only observation. No session creation, stream URLs, or playback reports.
+#[derive(Clone, Debug)]
+pub struct AvailableEdition {
+    pub library: Option<LibraryId>,
+    pub audio: Vec<String>,
+    pub height: Option<u32>,
+}
+
+/// The stream is for the authenticated relay only, never a UI property.
+#[derive(Clone)]
+pub struct LocalTrailer {
+    pub item: ServerItemId,
+    pub title: String,
+    pub part: MediaPart,
+}
+
+impl LocalTrailer {
+    pub fn display_title(value: Option<&str>) -> String {
+        value
+            .map(str::trim)
+            .filter(|s| {
+                !s.is_empty()
+                    && s.len() <= 240
+                    && !s.contains(['/', '\\', '?', '=', '&'])
+                    && !s.chars().any(char::is_control)
+            })
+            .unwrap_or("Trailer")
+            .to_owned()
+    }
+}
+
 #[async_trait]
 pub trait PlaybackInit: Send + Sync {
+    async fn local_trailers(&self, _parent: &ServerItemId) -> ServerResult<Vec<LocalTrailer>> {
+        Ok(Vec::new())
+    }
+
+    async fn available_editions(
+        &self,
+        _item: &ServerItemId,
+    ) -> ServerResult<Vec<AvailableEdition>> {
+        Ok(Vec::new())
+    }
+
     async fn initialize(&self, request: &PlaybackRequest) -> ServerResult<Playback>;
 }
 

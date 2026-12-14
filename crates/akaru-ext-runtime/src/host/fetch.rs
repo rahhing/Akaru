@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::{HostState, PendingOp, error_value, host, new_pending_promise, trace::NetworkOutcome};
 use crate::{
-    bytes::{bytes_from_js, uint8_array},
+    bytes::{bytes_from_js_limited, uint8_array},
     engine::{Completion, Message, OpOutcome},
 };
 
@@ -16,9 +16,14 @@ pub(super) fn op_fetch(_: &JsValue, args: &[JsValue], context: &mut Context) -> 
         .get_or_undefined(0)
         .as_object()
         .ok_or_else(|| JsNativeError::typ().with_message("fetch request must be an object"))?;
-    let request = read_request(&request_object, context)?;
+    let request = read_request(&request_object, &state.limits, context)?;
+    state
+        .fetch_budget
+        .borrow_mut()
+        .begin(state.pending.borrow().len(), &state.limits)
+        .map_err(|message| JsNativeError::range().with_message(message))?;
     let method = request.method.clone();
-    let url = request.url.clone();
+    let url = super::trace::diagnostic_origin(&request.url);
 
     let (promise, resolvers) = new_pending_promise(context);
     let id = state.next_id();
@@ -61,7 +66,11 @@ pub(super) fn op_response_bytes(
     }
 }
 
-fn read_request(object: &JsObject, context: &mut Context) -> JsResult<FetchRequest> {
+fn read_request(
+    object: &JsObject,
+    limits: &crate::limits::Limits,
+    context: &mut Context,
+) -> JsResult<FetchRequest> {
     let url = object
         .get(js_string!("url"), context)?
         .to_string(context)?
@@ -74,13 +83,21 @@ fn read_request(object: &JsObject, context: &mut Context) -> JsResult<FetchReque
         method_value.to_string(context)?.to_std_string_escaped()
     };
 
-    let headers = read_header_pairs(&object.get(js_string!("headers"), context)?, context)?;
+    let headers = read_header_pairs(
+        &object.get(js_string!("headers"), context)?,
+        limits.max_request_headers,
+        context,
+    )?;
 
     let body_value = object.get(js_string!("body"), context)?;
     let body = if body_value.is_null_or_undefined() {
         None
     } else {
-        Some(bytes_from_js(&body_value, context)?)
+        Some(bytes_from_js_limited(
+            &body_value,
+            context,
+            limits.max_request_body_bytes,
+        )?)
     };
 
     let timeout_value = object.get(js_string!("timeoutMs"), context)?;
@@ -121,7 +138,11 @@ fn read_request(object: &JsObject, context: &mut Context) -> JsResult<FetchReque
     })
 }
 
-fn read_header_pairs(value: &JsValue, context: &mut Context) -> JsResult<Vec<(String, String)>> {
+fn read_header_pairs(
+    value: &JsValue,
+    max_headers: usize,
+    context: &mut Context,
+) -> JsResult<Vec<(String, String)>> {
     let Some(list) = value.as_object() else {
         return Ok(Vec::new());
     };
@@ -129,7 +150,13 @@ fn read_header_pairs(value: &JsValue, context: &mut Context) -> JsResult<Vec<(St
     let length = list
         .get(js_string!("length"), context)?
         .to_length(context)?;
-    let mut pairs = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+    let capacity = usize::try_from(length).unwrap_or(usize::MAX);
+    if capacity > max_headers {
+        return Err(JsNativeError::range()
+            .with_message("extension request header limit exceeded")
+            .into());
+    }
+    let mut pairs = Vec::with_capacity(capacity);
 
     for index in 0..length {
         let Some(pair) = list.get(index, context)?.as_object() else {
@@ -172,6 +199,11 @@ fn response_value(
     response: FetchResponse,
     context: &mut Context,
 ) -> JsResult<JsValue> {
+    state
+        .fetch_budget
+        .borrow_mut()
+        .retain(response.body.len(), &state.limits)
+        .map_err(|message| JsNativeError::range().with_message(message))?;
     let body_id = state.next_id();
     let text = String::from_utf8_lossy(&response.body).into_owned();
     let headers: Vec<serde_json::Value> = response

@@ -58,6 +58,23 @@ struct Slot {
     in_flight: Arc<AtomicUsize>,
 }
 
+// Count queued and running requests, not the lifetime of the caller's future.
+// The mailbox owns this guard even if the caller stops awaiting its reply.
+pub(crate) struct InFlight(Arc<AtomicUsize>);
+
+impl InFlight {
+    fn new(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::AcqRel);
+        Self(Arc::clone(count))
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 impl Slot {
     fn is_alive(&self) -> bool {
         self.alive.load(Ordering::Acquire)
@@ -128,17 +145,15 @@ impl IsolatePool {
         for _attempt in 0..2 {
             let slot = self.acquire().await?;
 
-            slot.in_flight.fetch_add(1, Ordering::AcqRel);
-
             let (reply, answer) = oneshot::channel();
             let request = CallRequest {
                 function: function.to_owned(),
                 args: args.clone(),
+                _in_flight: InFlight::new(&slot.in_flight),
                 reply,
             };
 
             if slot.mailbox.send(Message::Call(request)).is_err() {
-                slot.in_flight.fetch_sub(1, Ordering::AcqRel);
                 slot.alive.store(false, Ordering::Release);
                 last_error = RuntimeError::IsolateStopped;
                 continue;
@@ -146,8 +161,6 @@ impl IsolatePool {
 
             let budget = self.shared.spec.limits.call_deadline + REPLY_GRACE;
             let outcome = tokio::time::timeout(budget, answer).await;
-
-            slot.in_flight.fetch_sub(1, Ordering::AcqRel);
 
             match outcome {
                 Ok(Ok(Ok(output))) => return Ok(output),
@@ -233,4 +246,27 @@ async fn spawn_slot(
         alive,
         in_flight: Arc::new(AtomicUsize::new(0)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_call_stays_counted_only_until_mailbox_releases_it() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let (mailbox, inbox) = std::sync::mpsc::channel();
+        let (reply, answer) = oneshot::channel();
+        let request = CallRequest {
+            function: String::new(),
+            args: Vec::new(),
+            reply,
+            _in_flight: InFlight::new(&count),
+        };
+        assert!(mailbox.send(Message::Call(request)).is_ok());
+        drop(answer);
+        assert_eq!(count.load(Ordering::Acquire), 1);
+        drop(inbox);
+        assert_eq!(count.load(Ordering::Acquire), 0);
+    }
 }

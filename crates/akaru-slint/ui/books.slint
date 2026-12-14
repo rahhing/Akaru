@@ -1,3 +1,4 @@
+import { ReaderScrubber } from "components/reader-scrubber.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -43,6 +44,7 @@ export global BooksData {
 }
 
 export global BookReaderData {
+    in-out property <int> preview: -1;
     in-out property <string> title;
     in-out property <string> author;
     in-out property <string> chapter;
@@ -270,6 +272,9 @@ export component BookReaderPage inherits Rectangle {
     property <length> column-width: max(80px, min(BookReaderData.measure, root.width - min(root.width / 4, BookReaderData.margin * 2)));
     property <length> bar-height: 60px;
 
+    changed column-width => {
+        BookReaderData.jump-serial += 1;
+    }
     changed page-turn => {
         if BookReaderData.direction > 0 && reader.content-y <= min(0px, reader.height - reader.content-height) + 1px {
             BookReaderData.action("next-section");
@@ -416,11 +421,21 @@ export component BookReaderPage inherits Rectangle {
                 spacing: 10px;
                 BookReaderButton { text: "Previous"; clicked => { BookReaderData.action("previous"); } }
                 Text {
+                    width: min(185px, root.width * 0.19);
                     text: BookReaderData.chapter;
                     color: BookReaderData.muted;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                     overflow: elide;
+                }
+                ReaderScrubber {
+                    count: BookReaderData.contents.length;
+                    current: BookReaderData.toc-index;
+                    preview <=> BookReaderData.preview;
+                    ink: BookReaderData.ink;
+                    accent: BookReaderData.theme == 0 ? #a6cafe : #344974;
+                    caption: self.shown >= 0 && self.shown < self.count ? BookReaderData.contents[self.shown] : BookReaderData.chapter;
+                    commit(index) => { BookReaderData.contents-selected(index); }
                 }
                 Text { text: BookReaderData.percent + "%"; color: BookReaderData.ink; vertical-alignment: center; }
                 BookReaderButton {

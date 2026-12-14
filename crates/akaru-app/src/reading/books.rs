@@ -328,8 +328,6 @@ impl App {
         name: &str,
         key: &str,
     ) -> Result<CachedImage, ReadingError> {
-        let bytes = book.images.get(name).cloned();
-        let url = super::http_url(name);
         let size = ImageSize {
             width: 1200,
             height: 1600,
@@ -342,18 +340,18 @@ impl App {
             .ok_or(crate::MediaError::Synthetic)?
             .images
             .load(&["epub", key], name, size, || async {
-                if let Some(bytes) = bytes {
+                if let Some(bytes) = book.images.get(name) {
                     return Ok::<_, ReadingError>(FetchResponse {
                         status: 200,
                         status_text: String::new(),
                         url: String::new(),
                         redirected: false,
                         headers: Vec::new(),
-                        body: bytes.into(),
+                        body: bytes.clone().into(),
                     });
                 }
 
-                let url = url.ok_or(ReadingError::MissingBookImage)?;
+                let url = super::http_url(name).ok_or(ReadingError::MissingBookImage)?;
 
                 Ok(self
                     .reading
@@ -658,6 +656,22 @@ fn image_format(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
+pub(super) fn completed_books(
+    read: &akaru_store::ReadTransaction,
+    prefix: &str,
+    end: &str,
+) -> Result<u32, akaru_store::StoreError> {
+    let mut count = 0u32;
+    if let Some(table) = read.open_if_exists(&BOOK_POSITIONS)? {
+        for row in table.range(prefix..end)? {
+            if row?.1.complete {
+                count = count.saturating_add(1);
+            }
+        }
+    }
+    Ok(count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Book, chapter_epub};
@@ -675,20 +689,4 @@ mod tests {
         assert_eq!(downloaded.title, chapter.title);
         assert!(downloaded.spine[0].blocks[1].markdown.contains("*turned*"));
     }
-}
-
-pub(super) fn completed_books(
-    read: &akaru_store::ReadTransaction,
-    prefix: &str,
-    end: &str,
-) -> Result<u32, akaru_store::StoreError> {
-    let mut count = 0u32;
-    if let Some(table) = read.open_if_exists(&BOOK_POSITIONS)? {
-        for row in table.range(prefix..end)? {
-            if row?.1.complete {
-                count = count.saturating_add(1);
-            }
-        }
-    }
-    Ok(count)
 }

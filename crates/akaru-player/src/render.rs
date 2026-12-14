@@ -349,7 +349,9 @@ pub fn check_sw_target(
     stride: usize,
     pixels: &[u8],
 ) -> Result<(), PlayerError> {
-    let row = width as usize * 4;
+    let Some(row) = (width as usize).checked_mul(4) else {
+        return Err(PlayerError::ThumbnailSize { width, height });
+    };
     let fits = width > 0
         && height > 0
         && c_int::try_from(width).is_ok()
@@ -430,48 +432,25 @@ impl SwRenderContext {
         self.inner.render(&mut params)
     }
 
+    /// Render straight into tightly packed RGBA storage owned by the caller.
+    /// The unused byte in mpv's rgb0 output must be made opaque before display.
+    pub fn render_rgba_into(
+        &self,
+        width: u32,
+        height: u32,
+        pixels: &mut [u8],
+    ) -> Result<(), PlayerError> {
+        if rgba_len(width, height)? != pixels.len() {
+            return Err(PlayerError::ThumbnailSize { width, height });
+        }
+        fill_opaque(width, height, pixels, |target| {
+            self.render_into(width, height, SwFormat::Rgb0, width as usize * 4, target)
+        })
+    }
+
     pub fn render_rgba(&self, width: u32, height: u32) -> Result<RgbaFrame, PlayerError> {
-        let (Ok(width_c), Ok(height_c)) = (c_int::try_from(width), c_int::try_from(height)) else {
-            return Err(PlayerError::ThumbnailSize { width, height });
-        };
-
-        if width == 0 || height == 0 {
-            return Err(PlayerError::ThumbnailSize { width, height });
-        }
-
-        let pixel_count = width as usize * height as usize;
-        let mut words = vec![0u32; pixel_count];
-        let mut size = [width_c, height_c];
-        let mut stride: usize = width as usize * 4;
-        let mut format = *b"rgb0\0";
-
-        let mut params = [
-            param(
-                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_SIZE,
-                size.as_mut_ptr().cast::<c_void>(),
-            ),
-            param(
-                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_FORMAT,
-                format.as_mut_ptr().cast::<c_void>(),
-            ),
-            param(
-                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_STRIDE,
-                ptr::from_mut(&mut stride).cast::<c_void>(),
-            ),
-            param(
-                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_POINTER,
-                words.as_mut_ptr().cast::<c_void>(),
-            ),
-            end_param(),
-        ];
-
-        self.inner.render(&mut params)?;
-
-        let mut pixels: Vec<u8> = words.into_iter().flat_map(u32::to_ne_bytes).collect();
-
-        for pixel in pixels.as_chunks_mut::<4>().0 {
-            pixel[3] = u8::MAX;
-        }
+        let mut pixels = allocate_bytes(width, height, rgba_len(width, height)?)?;
+        self.render_rgba_into(width, height, &mut pixels)?;
         Ok(RgbaFrame {
             width,
             height,
@@ -480,9 +459,90 @@ impl SwRenderContext {
     }
 }
 
+fn rgba_len(width: u32, height: u32) -> Result<usize, PlayerError> {
+    let invalid = PlayerError::ThumbnailSize { width, height };
+    if width == 0
+        || height == 0
+        || c_int::try_from(width).is_err()
+        || c_int::try_from(height).is_err()
+    {
+        return Err(invalid);
+    }
+    (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+        .filter(|&n| n <= isize::MAX as usize)
+        .ok_or(invalid)
+}
+
+fn allocate_bytes(width: u32, height: u32, len: usize) -> Result<Vec<u8>, PlayerError> {
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(len)
+        .map_err(|_| PlayerError::ThumbnailSize { width, height })?;
+    bytes.resize(len, 0);
+    Ok(bytes)
+}
+
+fn fill_opaque(
+    width: u32,
+    height: u32,
+    pixels: &mut [u8],
+    fill: impl FnOnce(&mut [u8]) -> Result<(), PlayerError>,
+) -> Result<(), PlayerError> {
+    if pixels.as_ptr().addr().is_multiple_of(4) {
+        fill(pixels)?;
+    } else {
+        // RGBA byte slices don't guarantee mpv's four-byte alignment. Keep
+        // this copy off the normal path without reinterpreting Vec ownership.
+        let mut scratch = allocate_bytes(width, height, pixels.len() + 3)?;
+        let offset = scratch.as_ptr().align_offset(4);
+        let target = &mut scratch[offset..offset + pixels.len()];
+        fill(target)?;
+        pixels.copy_from_slice(target);
+    }
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        pixel[3] = u8::MAX;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::check_sw_target;
+    use super::{check_sw_target, fill_opaque, rgba_len};
+
+    #[test]
+    fn packed_rgba_rejects_unrepresentable_frames_before_allocation() {
+        assert_eq!(rgba_len(1280, 720).unwrap(), 3_686_400);
+        assert!(rgba_len(0, 1).is_err());
+        assert!(rgba_len(1, u32::MAX).is_err());
+        assert!(rgba_len(i32::MAX as u32, i32::MAX as u32).is_err());
+    }
+
+    #[test]
+    fn rgb0_is_opaque_and_writes_directly_when_aligned() {
+        let mut storage = [17u8; 13];
+        let aligned = storage.as_ptr().align_offset(4);
+        for offset in [aligned, aligned + 1] {
+            storage.fill(17);
+            let pixels = &mut storage[offset..offset + 8];
+            let destination = pixels.as_ptr();
+            fill_opaque(2, 1, pixels, |target| {
+                assert!(target.as_ptr().addr().is_multiple_of(4));
+                assert_eq!(target.as_ptr() == destination, offset == aligned);
+                target.copy_from_slice(&[11, 12, 13, 0, 21, 22, 23, 55]);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(pixels, &[11, 12, 13, 255, 21, 22, 23, 255]);
+            assert!(
+                storage[..offset]
+                    .iter()
+                    .chain(&storage[offset + 8..])
+                    .all(|&b| b == 17)
+            );
+        }
+    }
 
     #[test]
     fn software_targets_must_hold_every_row_at_the_given_stride() {

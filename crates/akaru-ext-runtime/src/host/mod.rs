@@ -25,13 +25,13 @@ use boa_engine::{
 use bytes::Bytes;
 pub use json_ops::{JsonOp, JsonOpError, JsonOps};
 pub use misc::{LogLevel, LogLine};
-pub use store::SharedStore;
+pub use store::{SharedStore, StoreLimit};
 use tokio::task::AbortHandle;
 pub use trace::{CallTrace, NetworkEvent, NetworkOutcome};
 
 use crate::{
     engine::{Completion, Mailbox},
-    limits::Limits,
+    limits::{FetchBudget, Limits},
     pool::HostServices,
 };
 
@@ -50,6 +50,7 @@ pub(crate) struct HostState {
     next_id: Cell<u64>,
     pending: RefCell<HashMap<u64, PendingOp>>,
     bodies: RefCell<HashMap<u64, Bytes>>,
+    fetch_budget: RefCell<FetchBudget>,
     logs: RefCell<Vec<LogLine>>,
     dropped_logs: Cell<usize>,
     network: RefCell<Vec<NetworkEvent>>,
@@ -73,6 +74,7 @@ impl HostState {
             next_id: Cell::new(1),
             pending: RefCell::new(HashMap::new()),
             bodies: RefCell::new(HashMap::new()),
+            fetch_budget: RefCell::default(),
             logs: RefCell::new(Vec::new()),
             dropped_logs: Cell::new(0),
             network: RefCell::new(Vec::new()),
@@ -93,6 +95,7 @@ impl HostState {
             pending.abort.abort();
         }
         self.bodies.borrow_mut().clear();
+        *self.fetch_budget.borrow_mut() = FetchBudget::default();
 
         let tokens: Vec<CancellationToken> = self
             .timers

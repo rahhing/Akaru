@@ -1099,6 +1099,16 @@ impl MangaController {
 }
 
 impl Controller for MangaController {
+    fn card_destination(&self, owner: i32, id: i32) -> Option<Page> {
+        if owner != 2 || self.id.is_some() {
+            return None;
+        }
+        match self.items.borrow().get(usize::try_from(id).ok()?)? {
+            Item::Title(id) => Some(Page::MangaTitle(*id)),
+            _ => None,
+        }
+    }
+
     fn focus(&self) -> &RefCell<PageFocus> {
         &self.focus
     }

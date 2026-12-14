@@ -1,3 +1,6 @@
+import { TitleData } from "pages.slint";
+import { SelectField } from "components/field.slint";
+import { ScrollView } from "std-widgets.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SpotlightCopy, SpotlightMotion } from "components/hero.slint";
 import { StreamingData, StreamingOptions, StreamingTabs, TorrentSearch } from "streaming.slint";
@@ -8,9 +11,9 @@ import { FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { AudienceScore, FocusRing, Icon, SectionHeader } from "components/basics.slint";
 import { BackdropLayout, MediaBackdrop } from "components/banner.slint";
 import { ShellLayout } from "settings-data.slint";
-import { Drawer, Modal } from "components/overlay.slint";
+import { Modal } from "components/overlay.slint";
 import { Button, ButtonIntent, IconButton, SoftBadge } from "components/buttons.slint";
-import { EpisodeRail } from "components/episode.slint";
+import { EpisodeRail, WatchedEpisodeTreatment } from "components/episode.slint";
 import { Segmented } from "components/tabs.slint";
 import { TopBar } from "components/top-bar.slint";
 
@@ -53,7 +56,7 @@ component EpisodeItem inherits Rectangle {
     property <bool> can-play: root.item.playable || root.streaming;
     property <bool> has-choices: root.item.sources.length > 0 || root.streaming;
     property <bool> hot: touch.has-hover || root.focused;
-    property <float> detail-opacity: root.item.watched && !root.hot ? 0.72 : 1;
+    property <float> detail-opacity: !root.item.watched ? 1 : root.hot ? 0.83 : 0.56;
     property <bool> wide-film-art: root.film && root.film-banner.width > root.film-banner.height * 1.15;
     property <image> displayed-art: root.item.thumbnail.width > 0 ? root.item.thumbnail
         : root.wide-film-art ? root.film-banner
@@ -63,7 +66,7 @@ component EpisodeItem inherits Rectangle {
 
     height: root.thumbnail-height + 24px;
     border-radius: Tokens.radius;
-    background: transparent;
+    background: root.item.watched && root.hot ? Theme.ink.with-alpha(0.055) : transparent;
     animate background { duration: Tokens.fade-fast; }
 
     HorizontalLayout {
@@ -77,8 +80,6 @@ component EpisodeItem inherits Rectangle {
             width: min(root.thumbnail-width, root.width * 0.34);
             height: root.thumbnail-width * 9 / 16;
             cross-axis-self-alignment: center;
-            opacity: root.detail-opacity;
-            animate opacity { duration: Tokens.fade-fast; }
             border-radius: Tokens.radius;
             clip: true;
             background: Theme.gray-900;
@@ -112,8 +113,14 @@ component EpisodeItem inherits Rectangle {
                 }
             }
 
+            if root.item.watched: WatchedEpisodeTreatment {
+                highlighted: root.hot;
+                compact: true;
+            }
+
             accessible-role: button;
-            accessible-label: (root.item.progress > 0 && !root.item.watched ? "Resume " : "Play ") + root.item.title;
+            accessible-label: (root.item.progress > 0 && !root.item.watched ? "Resume " : "Play ") + root.item.title
+                + (root.item.watched ? ", watched" : "");
             accessible-enabled: root.can-play;
             accessible-action-default => { if root.can-play { root.play(root.item.key); } }
 
@@ -152,6 +159,8 @@ component EpisodeItem inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
             clip: true;
+            opacity: root.detail-opacity;
+            animate opacity { duration: Tokens.fade-fast; }
             cross-axis-self-alignment: center;
             height: root.thumbnail-height;
 
@@ -175,12 +184,6 @@ component EpisodeItem inherits Rectangle {
                         color: Theme.muted;
                         font-size: Tokens.text-xs;
                         vertical-alignment: center;
-                    }
-                    if root.item.watched: Icon {
-                        source: @image-url("assets/icons/check.svg");
-                        tint: Theme.muted-highlight;
-                        size: 12px;
-                        cross-axis-self-alignment: center;
                     }
                 }
 
@@ -324,6 +327,10 @@ component SourceRow inherits Rectangle {
 
     animate background, border-color { duration: Tokens.fade-fast; }
 
+    accessible-role: button;
+    accessible-label: "Play from " + root.copy.name;
+    accessible-action-default => { root.play(); }
+
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => {
@@ -332,18 +339,18 @@ component SourceRow inherits Rectangle {
     }
 
     layout := HorizontalLayout {
-        padding: 12px;
+        padding: 10px;
         spacing: 12px;
 
         Rectangle {
-            width: 56px;
-            height: 56px;
+            width: 44px;
+            height: 44px;
             border-radius: Tokens.radius;
             background: Theme.subtle;
 
             Icon {
                 source: root.copy.local ? @image-url("assets/icons/library-badge.svg") : @image-url("assets/icons/server.svg");
-                size: 24px;
+                size: 20px;
                 tint: Theme.foreground;
             }
         }
@@ -550,6 +557,13 @@ export component TitlePage inherits Rectangle {
     property <bool> top-focused: FocusState.row-in(Ids.top) >= 0;
     property <int> view-tab;
     property <int> episode-focus: FocusState.index-in(Ids.title, Ids.title-episodes-row);
+    property <int> trailer-focus: FocusState.index-in(Ids.title, Ids.title-trailers-row);
+
+    changed trailer-focus => {
+        if self.trailer-focus >= 0 {
+            self.reveal(body.y + clips.y + clip-list.y + self.trailer-focus * 56px, 48px);
+        }
+    }
 
     pure function action-icon(key: int) -> image {
         if key == 31 {
@@ -611,6 +625,7 @@ export component TitlePage inherits Rectangle {
         y: 0;
         width: root.width;
         viewport-height: root.height;
+        menu-end: title-menu.backdrop-menu-end;
         source: root.header.banner;
         scroll: -page.content-y;
     }
@@ -624,7 +639,7 @@ export component TitlePage inherits Rectangle {
             Tip.open = false;
         }
 
-        TopBar {
+        title-menu := TopBar {
             x: 0px;
             y: 0;
             width: root.width;
@@ -823,7 +838,7 @@ export component TitlePage inherits Rectangle {
 
                     if root.header.trailer-url != "": Button {
                         size: Tokens.button-sm;
-                        text: "Trailer";
+                        text: "External trailer";
                         icon: @image-url("assets/icons/film.svg");
                         has-icon: true;
                         focused: FocusState.is(Ids.title, Ids.title-actions-row, 32);
@@ -844,19 +859,20 @@ export component TitlePage inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
 
-                for action in root.actions: Rectangle {
-                    width: action.key == 4 && action.enabled ? download-button-width : Tokens.button-md;
-                    property <length> download-button-width: root.single-film ? 150px : 122px;
-                    height: Tokens.button-md;
+                for action in root.actions: HorizontalLayout {
+                    horizontal-stretch: 0;
+                    alignment: start;
+
                     if action.key == 4 && action.enabled: Button {
-                        width: parent.width;
                         text: root.single-film ? "Download movie" : "Download";
                         icon: @image-url("assets/icons/downloads.svg");
                         has-icon: true;
                         focused: FocusState.is(Ids.title, Ids.title-actions-row, action.key);
                         clicked => { root.act(action.key); }
                     }
+
                     if action.key != 4 || !action.enabled: IconButton {
+                        size: Tokens.button-md;
                         icon: root.action-icon(action.key);
                         tip: action.enabled ? action.label : action.reason;
                         enabled: action.enabled;
@@ -868,7 +884,16 @@ export component TitlePage inherits Rectangle {
 
                 Rectangle { horizontal-stretch: 1; }
 
-                if root.header.in-library && root.width >= 750px: Text {
+                if TitleData.can-alert: IconButton {
+                    size: Tokens.button-md;
+                    icon: @image-url("assets/icons/bell.svg");
+                    tip: TitleData.alert-on ? "Manage availability alert" : "Alert me when available";
+                    intent: TitleData.alert-on ? ButtonIntent.white : ButtonIntent.gray-subtle;
+                    focused: FocusState.is(Ids.title, Ids.title-actions-row, 31);
+                    clicked => { TitleData.edit-alert(); }
+                }
+
+                if root.header.in-library && root.width >= 900px: Text {
                     text: "Local library";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
@@ -888,6 +913,46 @@ export component TitlePage inherits Rectangle {
                 text: root.header.next-line;
                 color: Theme.foreground;
                 font-size: Tokens.text-sm;
+            }
+
+            clips := VerticalLayout {
+                visible: TitleData.trailers.length > 0;
+                height: self.visible ? self.preferred-height : 0px;
+                spacing: 8px;
+                SectionHeader { text: "Trailers"; }
+                clip-list := VerticalLayout {
+                    spacing: 8px;
+                    for label[index] in TitleData.trailers: Rectangle {
+                        height: 48px;
+                        border-radius: Tokens.radius;
+                        background: hit.has-hover ? Theme.subtle : Theme.paper-lighter;
+                        accessible-role: button;
+                        accessible-label: "Play trailer: " + label;
+                        accessible-action-default => { TitleData.play-trailer(index); }
+                        Icon {
+                            x: 16px;
+                            y: (parent.height - self.height) / 2;
+                            size: 18px;
+                            source: @image-url("assets/icons/play.svg");
+                        }
+                        Text {
+                            x: 48px;
+                            width: parent.width - 64px;
+                            height: parent.height;
+                            text: label;
+                            color: Theme.foreground;
+                            font-size: Tokens.text-sm;
+                            font-weight: Tokens.weight-medium;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        hit := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { TitleData.play-trailer(index); }
+                        }
+                        FocusRing { shown: root.trailer-focus == index; }
+                    }
+                }
             }
 
             tabs := HorizontalLayout {
@@ -931,6 +996,7 @@ export component TitlePage inherits Rectangle {
                     row-id: Ids.title-up-next-row;
                     per-view: root.width >= 1400px ? 4 : root.width >= 1040px ? 3 : 2;
                     title-episodes: true;
+                    dim-watched: root.revisit;
                     open(key) => {
                         root.play-episode(key);
                     }
@@ -1047,40 +1113,100 @@ export component TitlePage inherits Rectangle {
         }
     }
 
-    if root.source-drawer: Drawer {
-        width: root.width;
-        height: root.height;
-        title: "Play from";
-        close => {
-            root.close-sources();
-        }
-
+    if TitleData.alert-open: Modal {
+        title: "Availability alert";
+        panel-width: 470px;
+        dismiss-outside: true;
+        close => { TitleData.alert-open = false; }
         Text {
+            text: "Notify me once when a matching movie or episode is found on a connected server. Checks run while akaru is open.";
+            color: Theme.foreground; font-size: Tokens.text-sm; wrap: word-wrap;
+        }
+        SelectField {
+            model: TitleData.alert-libraries;
+            current-index: TitleData.alert-library;
+            enabled: !TitleData.alert-busy;
+            selected(i) => { TitleData.alert-library = i; }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            SelectField {
+                model: ["Any audio", "English", "Japanese", "Swedish", "Spanish", "French", "German"];
+                current-index: TitleData.alert-audio;
+                selected(i) => { TitleData.alert-audio = i; }
+            }
+            SelectField {
+                model: ["Any resolution", "720p or higher", "1080p or higher", "2160p or higher"];
+                current-index: TitleData.alert-height;
+                selected(i) => { TitleData.alert-height = i; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            if TitleData.alert-on: Button {
+                text: "Remove alert"; clicked => { TitleData.save-alert(false); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: TitleData.alert-busy ? "Loading libraries…" : TitleData.alert-on ? "Save alert" : "Notify me";
+                enabled: !TitleData.alert-busy; intent: ButtonIntent.white; rounded: true;
+                clicked => { TitleData.save-alert(true); }
+            }
+        }
+    }
+
+    if root.source-drawer: Modal {
+        title: "Play from";
+        panel-width: 520px;
+        backdrop-opacity: 0.48;
+        dismiss-outside: true;
+        close => { root.close-sources(); }
+
+        if root.source-episode != "": Text {
             text: root.source-episode;
             color: Theme.muted;
             font-size: Tokens.text-sm;
-            wrap: word-wrap;
+            overflow: elide;
         }
 
         if StreamingData.available: StreamingTabs { }
 
-        if StreamingData.available && StreamingData.tab > 0: StreamingOptions { drawer-height: root.height; }
+        source-scroll := ScrollView {
+            height: min(source-options.preferred-height, max(96px, root.height - 222px));
 
-        for source[index] in (StreamingData.tab == 0 ? root.source-rows : []): SourceRow {
-            copy: source;
-            selected: index == root.source-index;
-            play => {
-                root.choose-copy(index, false);
-            }
-            pin => {
-                root.choose-copy(index, true);
-            }
-        }
+            source-options := VerticalLayout {
+                width: parent.width;
+                spacing: 8px;
 
-        if StreamingData.tab == 0 && root.source-rows.length == 0: Text {
-            text: "No library or server copies are available.";
-            color: Theme.muted;
-            font-size: Tokens.text-sm;
+                if StreamingData.available && StreamingData.tab > 0: StreamingOptions {
+                    drawer-height: min(root.height, 720px);
+                }
+
+                for source[index] in (StreamingData.tab == 0 ? root.source-rows : []): SourceRow {
+                    copy: source;
+                    selected: index == root.source-index;
+                    changed selected => {
+                        if self.selected {
+                            let top = self.absolute-position.y - source-scroll.absolute-position.y;
+                            let bottom = top + self.height;
+                            if top < 0px {
+                                source-scroll.content-y = min(0px, source-scroll.content-y - top);
+                            } else if bottom > source-scroll.height {
+                                source-scroll.content-y = max(source-scroll.height - source-scroll.content-height, source-scroll.content-y + source-scroll.height - bottom);
+                            }
+                        }
+                    }
+                    play => { root.choose-copy(index, false); }
+                    pin => { root.choose-copy(index, true); }
+                }
+
+                if StreamingData.tab == 0 && root.source-rows.length == 0: Text {
+                    text: "No library or server copies are available.";
+                    color: Theme.muted;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                }
+            }
         }
     }
 

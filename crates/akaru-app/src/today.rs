@@ -1,5 +1,8 @@
+#[path = "smart_shelves.rs"]
+mod smart_shelves;
 use akaru_store::{Record, StoreError, TableSpec};
 use serde::{Deserialize, Serialize};
+pub use smart_shelves::{ShelfPick, SmartShelf};
 
 use crate::{App, LibraryId, ProfileError, ProfileId, ServerId, settings::BingeSettings};
 

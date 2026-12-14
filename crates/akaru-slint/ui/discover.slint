@@ -3,7 +3,7 @@ import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Episode, Poster, Slide } from "data.slint";
-import { FocusState, HoverCard, Ids, Tip } from "state.slint";
+import { BrowseMemory, FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { Icon, SectionHeader } from "components/basics.slint";
 import { Button, ButtonIntent, Glass } from "components/buttons.slint";
 import { BackdropSpotlight } from "components/hero.slint";
@@ -233,6 +233,7 @@ export component DiscoverPage inherits Rectangle {
         y: 0px;
         width: root.width;
         viewport-height: root.height;
+        menu-end: discover-menu.backdrop-menu-end > 0px ? root.content-x + discover-menu.backdrop-menu-end : 0px;
         visible: !root.schedule;
         scroll: -page.content-y;
         property <Slide> feature: root.plex ? PlexDiscoverData.featured[PlexDiscoverData.featured-index]
@@ -246,12 +247,8 @@ export component DiscoverPage inherits Rectangle {
     property <length> controls-y: root.schedule || (root.plex && !root.plex-featured) || (root.movies && !root.seerr-featured) || (root.manga && !root.manga-featured) ? 72px : root.featured-controls-y;
     property <length> controls-extra: root.compact-controls ? 44px : 0px;
 
-    changed plex => { page.content-y = 0px; }
-    changed movies => { page.content-y = 0px; }
-    changed manga => { page.content-y = 0px; root.slide-index = 0; }
     changed schedule-columns => { if self.schedule { DiscoverControls.schedule-size(self.schedule-columns); } }
     changed schedule => {
-        page.content-y = 0px;
         root.schedule-menu = false;
         root.schedule-preview = false;
         if self.schedule { DiscoverControls.schedule-size(self.schedule-columns); }
@@ -295,6 +292,7 @@ export component DiscoverPage inherits Rectangle {
     }
 
     page := Flickable {
+        content-y <=> BrowseMemory.discover-y;
         content-width: root.width;
         content-height: (root.plex ? plex-pane.y + plex-pane.preferred-height : root.movies ? seerr.y + seerr.preferred-height : root.schedule ? schedule-pane.y + schedule-pane.preferred-height : column.y + column.preferred-height) + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
@@ -607,7 +605,7 @@ export component DiscoverPage inherits Rectangle {
             }
         }
 
-        TopBar {
+        discover-menu := TopBar {
             x: root.content-x;
             y: 0;
             width: root.width - root.content-x;

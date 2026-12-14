@@ -1,5 +1,7 @@
 mod actions;
 mod activity;
+mod availability;
+pub use availability::AvailabilityAlert;
 mod anilist;
 pub mod autodl;
 mod binge;
@@ -35,14 +37,18 @@ mod shader_preferences;
 mod startup;
 pub mod streaming;
 mod title_metadata;
+mod card_preferences;
+pub use card_preferences::{CardPreferences, SavedCardKey};
 mod today;
 mod tracking;
+mod trailers;
+pub use trailers::Trailer;
 mod views;
 
 use std::{path::PathBuf, sync::Arc};
 
 pub use actions::{ActionError, ActionOutcome, ActionUnavailable, ItemAction, MediaAction};
-pub use activity::{ActivityCategory, ActivityStats, PlaybackUsage};
+pub use activity::{ActivityCategory, ActivityStats, PlaybackUsage, WatchView};
 pub use akaru_calendar::{
     CalendarEntry, CalendarError, CalendarSourceKind, DEFAULT_FEED_TTL, DubEndpoints,
     ReleaseFilter, ReleaseFlags, ReleaseKind, TimeRange, merge_and_filter,
@@ -53,7 +59,7 @@ use akaru_core::{
 pub use akaru_core::{
     DataDirectoryError, DomainEvent, MAX_AVATAR_BYTES, Profile, ProfileError, ProfilePin,
     ProfileSettings, ScopeClosed, StartError, cache_directory, data_directory,
-    records::{DownloadFilter, SyncTarget, TitleShaderPreferences},
+    records::{DownloadFilter, SeriesTracks, SyncTarget, TitleShaderPreferences, TrackSignature},
     runtime_directory, settings,
 };
 pub use akaru_downloads::{
@@ -97,13 +103,14 @@ pub use connected_stats::{
     stats_duration,
 };
 pub use continuity::{Continuity, ContinuityError, EpisodeWatchState, ResumePoint};
+pub use downloads::trip;
 pub use downloads::{
     DebridDownloadRequest, DownloadError, FileSetDownloadFile, FileSetDownloadRequest,
     OnlineStreamDownloadRequest, OnlineSubtitleSpec, SyncReport, SyncRulesReport,
     format_download_state,
 };
 pub use local_library::{
-    InboxGroup, LocalLibraryError, MatchDecision, MatchInboxSnapshot, ScanProgress, ScanSummary,
+    InboxGroup, LibraryIssue, LocalLibraryError, MatchDecision, MatchInboxSnapshot, ScanProgress, ScanSummary,
 };
 pub use media::{
     ConnectionStatus, MediaBrowserKind, MediaError, ServerResource, ServerSummary, SignInId,
@@ -137,7 +144,10 @@ pub use title_metadata::{
     MatchCandidate, MatchProvider, MetadataArtworkOption, MetadataEditError, MetadataEditor,
     MetadataFields, MetadataImageKind, MetadataMenu, MetadataOverride, MetadataTarget,
 };
-pub use today::{HomeLibrary, HomePageLayout, HomeSection, HomeSectionItem, PlaybackPreferences, ProfilePreferenceError, TodayItem, TodayLayout, TodayRow};
+pub use today::{
+    HomeLibrary, HomePageLayout, HomeSection, HomeSectionItem, PlaybackPreferences,
+    SmartShelf, ShelfPick, ProfilePreferenceError, TodayItem, TodayLayout, TodayRow,
+};
 pub use tracking::{
     DeviceAuthorization, DevicePoll, MalAuthorization, MalListEntry, MalListPatch, MalListStatus,
     MediaIds, MediaTarget, OAuthTokens, TrackerConnection, TrackerService, TrackerSettings,
@@ -514,17 +524,31 @@ impl App {
     }
 
     /// Sample the entire indexed local shelf, not just its first display page.
-    pub fn local_library_cover_candidates(&self, query: &LibraryQuery, seed: u64) -> (Vec<Card>, usize) {
+    pub fn local_library_cover_candidates(
+        &self,
+        query: &LibraryQuery,
+        seed: u64,
+    ) -> (Vec<Card>, usize) {
         let cards = if self.synthetic_catalog {
             self.catalog.query(query)
         } else {
             self.graph_cards(query)
         };
         let count = cards.len();
-        let mut sample = cards.into_iter().filter(|card| {
-            card.artwork.backdrop.as_ref().is_some_and(|url| !url.is_empty())
-                || card.artwork.poster.as_ref().is_some_and(|url| !url.is_empty())
-        }).collect::<Vec<_>>();
+        let mut sample = cards
+            .into_iter()
+            .filter(|card| {
+                card.artwork
+                    .backdrop
+                    .as_ref()
+                    .is_some_and(|url| !url.is_empty())
+                    || card
+                        .artwork
+                        .poster
+                        .as_ref()
+                        .is_some_and(|url| !url.is_empty())
+            })
+            .collect::<Vec<_>>();
         if !sample.is_empty() {
             let start = (seed as usize) % sample.len();
             sample.rotate_left(start);

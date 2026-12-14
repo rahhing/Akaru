@@ -24,11 +24,32 @@ struct State {
     failure: RefCell<Option<PlayerError>>,
     hooks: RefCell<Vec<FrameHook>>,
     frame: RefCell<Option<FrameSink>>,
+    buffers: RefCell<FrameBuffers>,
     capture: RefCell<Option<Box<dyn FrameCapture>>>,
     capture_pending: Cell<bool>,
 }
 
 type FrameSink = Box<dyn Fn(Image)>;
+
+// The UI normally owns the most recent image. Alternate between two targets
+// so rendering can reuse the previous allocation. If a viewer retains an
+// older image, Slint's copy-on-write keeps its pixels intact.
+#[derive(Default)]
+struct FrameBuffers([Option<SharedPixelBuffer<Rgba8Pixel>>; 2]);
+
+impl FrameBuffers {
+    fn next(&mut self, width: u32, height: u32) -> &mut SharedPixelBuffer<Rgba8Pixel> {
+        self.0.swap(0, 1);
+        let slot = &mut self.0[0];
+        if slot
+            .as_ref()
+            .is_some_and(|b| (b.width(), b.height()) != (width, height))
+        {
+            *slot = None;
+        }
+        slot.get_or_insert_with(|| SharedPixelBuffer::new(width, height))
+    }
+}
 
 pub struct SoftwarePresenter {
     state: Rc<State>,
@@ -73,18 +94,18 @@ impl SoftwarePresenter {
             };
             let started = Instant::now();
 
-            let frame = render.render_rgba(width, height);
+            let frame = {
+                let mut buffers = tick.buffers.borrow_mut();
+                let buffer = buffers.next(width, height);
+                render
+                    .render_rgba_into(width, height, buffer.make_mut_bytes())
+                    .map(|()| buffer.clone())
+            };
             let mut statistics = tick.statistics.get();
 
             statistics.slowest_render = statistics.slowest_render.max(started.elapsed());
             match frame {
-                Ok(frame) => {
-                    let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-                        &frame.pixels,
-                        width,
-                        height,
-                    );
-
+                Ok(buffer) => {
                     if let Some(sink) = tick.frame.borrow().as_ref() {
                         sink(Image::from_rgba8(buffer));
                     }
@@ -138,6 +159,9 @@ impl SoftwarePresenter {
 
     pub fn set_visible(&self, visible: bool) {
         self.state.visible.set(visible);
+        if !visible {
+            *self.state.buffers.borrow_mut() = FrameBuffers::default();
+        }
     }
 
     pub fn statistics(&self) -> PresenterStatistics {
@@ -221,7 +245,21 @@ fn frame_size(window: PhysicalSize, width: u32, height: u32) -> Option<(u32, u32
 mod tests {
     use slint::PhysicalSize;
 
-    use super::frame_size;
+    use super::{FrameBuffers, frame_size};
+
+    #[test]
+    fn software_targets_alternate_without_mutating_displayed_images() {
+        let mut buffers = FrameBuffers::default();
+        let first = buffers.next(4, 3).make_mut_bytes().as_ptr();
+        let second = buffers.next(4, 3);
+        second.make_mut_bytes().fill(42);
+        let displayed = second.clone();
+        assert_ne!(first, displayed.as_bytes().as_ptr());
+        assert_eq!(first, buffers.next(4, 3).make_mut_bytes().as_ptr());
+        buffers.next(4, 3).make_mut_bytes().fill(7);
+        assert!(displayed.as_bytes().iter().all(|&b| b == 42));
+        assert_eq!(buffers.next(10, 4).as_bytes().len(), 160);
+    }
 
     #[test]
     fn keeps_video_aspect_ratio_and_caps_the_software_frame() {

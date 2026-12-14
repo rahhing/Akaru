@@ -658,6 +658,7 @@ async fn emby_password_home_transcode_and_progress_replay() {
         with_prefix(resume[1].clone()),
         with_prefix(resume[2].clone()),
         with_prefix(resume[3].clone()),
+        json!({"method":"GET","path":"/emby/Users/viewer/Items/series","response":{"Id":"series","Name":"The Actual Show","Type":"Series","Overview":"The series synopsis.","ImageTags":{"Primary":"series-poster"}}}),
         scoped_resume,
         scoped_history,
         scoped_latest,
@@ -722,6 +723,21 @@ async fn emby_password_home_transcode_and_progress_replay() {
         "Next episode"
     );
 
+    let episode = home.rails[1].cards.view().snapshot()[0].key.clone();
+    assert!(app.cached_spotlight_title(&episode).is_none());
+    let (show, synopsis) = app.load_spotlight_title(episode.clone()).await.unwrap();
+    assert_eq!(show.title, "The Actual Show");
+    assert_eq!(show.key, key(&connected.id, "series"));
+    assert_eq!(synopsis, "The series synopsis.");
+    assert!(show.artwork.poster.unwrap().contains("series"));
+    assert_eq!(
+        app.cached_spotlight_title(&episode).unwrap().0.title,
+        "The Actual Show"
+    );
+    assert_eq!(
+        home.continue_watching.view().snapshot()[0].title,
+        "In progress"
+    );
     let scoped = app
         .server_library_continue(connected.id.clone(), LibraryId::new("library"))
         .await

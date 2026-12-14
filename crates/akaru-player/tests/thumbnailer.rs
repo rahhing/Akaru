@@ -211,3 +211,46 @@ fn missing_media_fails_without_hanging() {
     assert!(storyboard.is_empty());
     assert_eq!(storyboard.status(), StoryboardStatus::Filling);
 }
+
+#[test]
+fn hover_thumbnails_follow_timestamps_between_distant_keyframes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("long-gop.mkv");
+    let filter = "color=red:s=96x54:r=24:d=6,drawbox=color=lime:t=fill:enable='between(t,2,3.999)',drawbox=color=blue:t=fill:enable='gte(t,4)'";
+    assert!(
+        std::process::Command::new("ffmpeg")
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                filter,
+                "-c:v",
+                "mpeg4",
+                "-g",
+                "240",
+                "-sc_threshold",
+                "1000000000",
+                "-threads",
+                "1",
+            ])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let board = Storyboard::in_memory(ContentKey::from_identity("long-gop"));
+    let _worker =
+        Thumbnailer::open(media(&path), board.clone(), ThumbnailerOptions::default()).unwrap();
+    wait_for_status(&board, StoryboardStatus::Complete);
+    for (second, color) in [(1, 0), (3, 1), (5, 2)] {
+        let frame = board.hover_frame(Duration::from_secs(second)).unwrap();
+        assert_eq!(
+            dominant_channel(&frame.image.pixels),
+            color,
+            "scrub time {second}s"
+        );
+    }
+}

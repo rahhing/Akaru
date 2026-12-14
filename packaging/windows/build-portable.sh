@@ -52,6 +52,7 @@ cargo build --locked -p akaru-slint --release --target "$target"
 cp -- "$CARGO_TARGET_DIR/$target/release/akaru-slint.exe" "$work/Akaru/"
 cp -- "$mpv/"*.dll "$work/Akaru/"
 cp -- "$root/LICENSE" "$work/Akaru/"
+"$root/packaging/copy-asset-notices.sh" "$work/Akaru/AssetLicenses"
 cp -- "$root/packaging/windows/Register-Url.ps1" "$work/Akaru/"
 if [[ -d "$mpv/licenses" ]]; then
     cp -R -- "$mpv/licenses" "$work/Akaru/"

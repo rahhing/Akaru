@@ -248,7 +248,7 @@ export component OnboardingPage inherits Rectangle {
                 }
 
                 Heading {
-                    title: "Welcome to Akaru";
+                    title: "Welcome to akaru";
                     detail: "Your anime, shows and movies in one place, from your media servers, your own folders and AniList. Let's get you ready to watch. It takes about a minute.";
                 }
 
@@ -338,7 +338,7 @@ export component OnboardingPage inherits Rectangle {
 
                         TextField {
                             label: "Name";
-                            placeholder: "What should Akaru call you?";
+                            placeholder: "What should akaru call you?";
                             focused: OnboardingData.step == 1;
                             text <=> OnboardingData.name;
                             accepted => {
@@ -377,7 +377,7 @@ export component OnboardingPage inherits Rectangle {
 
                 Heading {
                     title: "Connect AniList";
-                    detail: "Akaru updates your AniList as you watch and uses it to suggest what to watch next. You can connect it later from Settings.";
+                    detail: "akaru updates your AniList as you watch and uses it to suggest what to watch next. You can connect it later from Settings.";
                 }
 
                 if OnboardingData.anilist == 2: Rectangle {
@@ -422,7 +422,7 @@ export component OnboardingPage inherits Rectangle {
 
                     Waiting {
                         active: true;
-                        status: "Approve Akaru on the AniList page in your browser. Akaru connects as soon as you do.";
+                        status: "Approve akaru on the AniList page in your browser. akaru connects as soon as you do.";
                     }
 
                     HorizontalLayout {
@@ -460,7 +460,7 @@ export component OnboardingPage inherits Rectangle {
 
                 Heading {
                     title: "Add your media";
-                    detail: "Connect a media server, point Akaru at a folder, or skip this and start with AniList. You can add more any time.";
+                    detail: "Connect a media server, point akaru at a folder, or skip this and start with AniList. You can add more any time.";
                 }
 
                 Choice {

@@ -1,3 +1,4 @@
+#[path = "../../../fixtures/extensions/http_server.rs"]
 mod common;
 
 use std::{collections::BTreeMap, num::NonZeroUsize, sync::Arc, time::Duration};
@@ -362,7 +363,7 @@ async fn calls_trace_their_requests_and_bot_challenges() {
         vec![
             NetworkEvent {
                 method: "GET".to_owned(),
-                url: format!("{}/page", server.base),
+                url: server.base.clone(),
                 outcome: NetworkOutcome::Response {
                     status: 200,
                     bot_challenge: false
@@ -370,7 +371,7 @@ async fn calls_trace_their_requests_and_bot_challenges() {
             },
             NetworkEvent {
                 method: "POST".to_owned(),
-                url: format!("{}/guarded", server.base),
+                url: server.base.clone(),
                 outcome: NetworkOutcome::Response {
                     status: 403,
                     bot_challenge: true

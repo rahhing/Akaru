@@ -1018,6 +1018,24 @@ pub fn reading_status(status: AniListStatus) -> &'static str {
     }
 }
 
+pub(crate) fn completed_reading(
+    store: &Store,
+    profile: &ProfileId,
+) -> Result<(u32, u32), StoreError> {
+    let prefix = format!("{profile}:");
+    let end = format!("{profile};");
+    let read = store.read()?;
+    let mut chapters = 0u32;
+    if let Some(table) = read.open_if_exists(&MANGA_POSITIONS)? {
+        for row in table.range(prefix.as_str()..end.as_str())? {
+            if row?.1.complete {
+                chapters = chapters.saturating_add(1);
+            }
+        }
+    }
+    Ok((chapters, books::completed_books(&read, &prefix, &end)?))
+}
+
 #[cfg(test)]
 mod tests {
     use akaru_types::AniListId;
@@ -1065,22 +1083,4 @@ mod tests {
         assert_eq!(best_manga_match(&title, &results).unwrap().id, "original");
         assert!(best_manga_match(&title, &results[..1]).is_none());
     }
-}
-
-pub(crate) fn completed_reading(
-    store: &Store,
-    profile: &ProfileId,
-) -> Result<(u32, u32), StoreError> {
-    let prefix = format!("{profile}:");
-    let end = format!("{profile};");
-    let read = store.read()?;
-    let mut chapters = 0u32;
-    if let Some(table) = read.open_if_exists(&MANGA_POSITIONS)? {
-        for row in table.range(prefix.as_str()..end.as_str())? {
-            if row?.1.complete {
-                chapters = chapters.saturating_add(1);
-            }
-        }
-    }
-    Ok((chapters, books::completed_books(&read, &prefix, &end)?))
 }

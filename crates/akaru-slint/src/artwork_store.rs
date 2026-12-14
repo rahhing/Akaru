@@ -34,6 +34,26 @@ struct ServerArtwork {
     kind: Kind,
 }
 
+fn server_image_size(kind: Kind) -> ImageSize {
+    let (width, height) = match kind {
+        Kind::Cover => (480, 720),
+        Kind::Square => (480, 480),
+        Kind::Banner => (1920, 1080),
+    };
+    ImageSize {
+        width,
+        height,
+        // A server-side cover crop would remove details before the shared
+        // backdrop can select a frame. Keep the whole source for banners.
+        fit: if kind == Kind::Banner {
+            ImageFit::Contain
+        } else {
+            ImageFit::Cover
+        },
+        blurred: false,
+    }
+}
+
 pub struct ArtworkStore {
     app: Arc<App>,
     server_keys: RefCell<HashMap<ServerArtwork, String>>,
@@ -243,27 +263,14 @@ impl ArtworkStore {
                 return;
             };
             let url = job.url.clone();
-            let server_banner = job.kind == Kind::Banner && server_artwork.is_some();
+            // Server handles already encode their artwork kind. A card can
+            // pass a cover handle as a fallback banner; honor the handle.
+            let server_banner = server_artwork
+                .as_ref()
+                .is_some_and(|artwork| artwork.kind == Kind::Banner);
             let pixels = match server_artwork {
                 Some(artwork) => {
-                    let (width, height) = match artwork.kind {
-                        Kind::Cover => (480, 720),
-                        Kind::Square => (480, 480),
-                        Kind::Banner => (1920, 1080),
-                    };
-
-                    let size = ImageSize {
-                        width,
-                        height,
-                        // Keep the original framing available to the backdrop compositor.
-                        fit: if job.kind == Kind::Banner {
-                            ImageFit::Contain
-                        } else {
-                            ImageFit::Cover
-                        },
-                        blurred: false,
-                    };
-
+                    let size = server_image_size(artwork.kind);
                     app.artwork(artwork.server, artwork.path, size)
                         .await
                         .ok()
@@ -283,11 +290,19 @@ impl ArtworkStore {
             }
 
             let _queued = slint::invoke_from_event_loop(move || {
-                if let Some(store) = STORE.with(|slot| slot.borrow().upgrade()) {
+                if let Some(store) = Self::current_for(&cache) {
                     store.arrived(url, pixels);
                 }
             });
         });
+    }
+
+    // Server handles restart at zero for each installation. A late response
+    // must not satisfy a different store's request for the same handle.
+    fn current_for(cache: &Arc<ArtworkCache>) -> Option<Rc<Self>> {
+        STORE
+            .with(|slot| slot.borrow().upgrade())
+            .filter(|store| Arc::ptr_eq(&store.cache, cache))
     }
 
     fn arrived(&self, url: String, pixels: Option<SharedPixelBuffer<Rgba8Pixel>>) {
@@ -300,7 +315,7 @@ impl ArtworkStore {
         let bytes = pixels.as_bytes().len();
         let image = Image::from_rgba8(pixels);
 
-        self.images.borrow_mut().insert(
+        let previous = self.images.borrow_mut().insert(
             url.clone(),
             Entry {
                 image: image.clone(),
@@ -308,7 +323,8 @@ impl ArtworkStore {
                 used: self.tick(),
             },
         );
-        self.bytes.set(self.bytes.get() + bytes);
+        self.bytes
+            .set(self.bytes.get() - previous.map_or(0, |entry| entry.bytes) + bytes);
         self.evict();
 
         let sink = self.sink.borrow().clone();
@@ -341,5 +357,44 @@ impl ArtworkStore {
 
         self.clock.set(now);
         now
+    }
+}
+
+#[cfg(test)]
+mod backdrop_size_tests {
+    use super::*;
+
+    #[test]
+    fn late_artwork_cannot_cross_store_installations() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let app = Arc::new(App::synthetic().unwrap());
+        let first = ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+        let old_cache = first.cache();
+        let second = ArtworkStore::install(runtime.handle().clone(), app).unwrap();
+        assert!(ArtworkStore::current_for(&old_cache).is_none());
+        assert!(Rc::ptr_eq(
+            &ArtworkStore::current_for(&second.cache()).unwrap(),
+            &second
+        ));
+
+        let key = "server-artwork:0".to_owned();
+        second.arrived(key.clone(), Some(SharedPixelBuffer::new(4, 4)));
+        second.arrived(key, Some(SharedPixelBuffer::new(3, 5)));
+        assert_eq!(second.bytes.get(), 3 * 5 * 4);
+    }
+
+    #[test]
+    fn server_banner_preserves_source_composition() {
+        let size = server_image_size(Kind::Banner);
+        assert!(matches!(size.fit, ImageFit::Contain));
+        assert_eq!((size.width, size.height), (1920, 1080));
+        assert!(!size.blurred);
+
+        for kind in [Kind::Cover, Kind::Square] {
+            assert!(matches!(server_image_size(kind).fit, ImageFit::Cover));
+        }
     }
 }

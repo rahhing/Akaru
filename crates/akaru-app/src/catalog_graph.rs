@@ -89,6 +89,17 @@ pub enum CatalogError {
 }
 
 impl App {
+    /// A known item only. Do not fetch a title or infer a runtime from its name.
+    pub fn known_server_runtime(&self, key: &TitleKey) -> Option<std::time::Duration> {
+        let (_, profile) = self.media_profile().ok()?;
+        profile
+            .items
+            .read()
+            .get(key)?
+            .duration
+            .filter(|d| !d.is_zero())
+    }
+
     pub fn canonical_title(&self, key: &TitleKey) -> TitleKey {
         self.media_profile()
             .ok()
@@ -590,15 +601,19 @@ impl App {
     }
 
     fn graph_seasons(&self, key: &TitleKey, roots: &[ServerTitleView]) -> Vec<ServerSeason> {
-        if matches!(key, TitleKey::AniList(_)) {
-            return Vec::new();
-        }
-
+        let anime = matches!(key, TitleKey::AniList(_));
         let profile = self.scope.current_profile();
         let mut seasons: BTreeMap<_, (_, _, HashMap<_, _>)> = BTreeMap::new();
 
         for root in roots {
-            for (index, season) in root.seasons.snapshot().iter().enumerate() {
+            let source_seasons = root.seasons.snapshot();
+            // Keep a single mapped anime/cour on its normal episode view, but
+            // don't flatten a genuine multi-season server show into that cour.
+            if anime && source_seasons.len() < 2 {
+                continue;
+            }
+
+            for (index, season) in source_seasons.iter().enumerate() {
                 let number = season.number.or_else(|| u32::try_from(index + 1).ok());
                 let entry = seasons
                     .entry(number)
@@ -676,11 +691,16 @@ impl App {
                         "1080p · H.264".to_owned(),
                         CopyLocation::Lan,
                     ),
-                    Availability::ServerItem { server: id, .. } => {
+                    Availability::ServerItem {
+                        server: id, item, ..
+                    } => {
                         let name = summaries
                             .iter()
                             .find(|summary| &summary.id == id)
-                            .map_or_else(|| id.to_string(), |summary| summary.name.clone());
+                            .map_or_else(
+                                || id.to_string(),
+                                |summary| format!("{} · {:?}", summary.name, summary.backend),
+                            );
                         let endpoint = server
                             .as_ref()
                             .and_then(|profile| profile.session(id).ok())
@@ -691,7 +711,20 @@ impl App {
                             ("Remote server", CopyLocation::Remote)
                         };
 
-                        (name, quality.to_owned(), location)
+                        let resume = server.as_ref().and_then(|profile| {
+                            let items = profile.items.read();
+                            let row = items.get(&TitleKey::Server {
+                                server: id.clone(),
+                                item: item.clone(),
+                            })?;
+                            (!row.played && !row.progress.is_zero())
+                                .then_some(row.progress.as_secs())
+                        });
+                        let quality = resume.map_or_else(
+                            || quality.to_owned(),
+                            |s| format!("{quality} · Resume {}:{:02}", s / 60, s % 60),
+                        );
+                        (name, quality, location)
                     }
                     _ => return None,
                 };
@@ -782,12 +815,34 @@ impl App {
                     return vec![copy];
                 }
 
+                let count = playback.versions.len();
                 playback
                     .versions
                     .into_iter()
-                    .map(|version| {
+                    .enumerate()
+                    .map(|(index, version)| {
                         let resolution = version.height.map(|height| format!("{height}p"));
-                        let quality = [resolution, version.name]
+                        let mut languages = version
+                            .audio_languages
+                            .into_iter()
+                            .filter(|s| !s.trim().is_empty() && s != "und")
+                            .map(|s| s.to_uppercase())
+                            .collect::<Vec<_>>();
+                        languages.sort();
+                        languages.dedup();
+                        let name = version.name.filter(|s| {
+                            !s.is_empty()
+                                && Some(s) != resolution.as_ref()
+                                && Some(format!("{s}p")) != resolution
+                        });
+                        let audio = (!languages.is_empty())
+                            .then(|| format!("Audio: {}", languages.join("/")));
+                        let edition = (count > 1).then(|| format!("Version {}", index + 1));
+                        let resume = copy
+                            .quality
+                            .split_once(" · Resume ")
+                            .map(|(_, pos)| format!("Resume {pos}"));
+                        let quality = [edition, resolution, name, audio, resume]
                             .into_iter()
                             .flatten()
                             .collect::<Vec<_>>()
@@ -1344,7 +1399,7 @@ fn merge_episode(episodes: &mut HashMap<EpisodeRef, EpisodeCard>, row: EpisodeCa
     }
 }
 
-fn extend_sources(
+pub(crate) fn extend_sources(
     sources: &mut Vec<Availability>,
     additional: impl IntoIterator<Item = Availability>,
 ) {

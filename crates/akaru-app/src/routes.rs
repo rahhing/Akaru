@@ -132,7 +132,8 @@ pub enum SearchOrder {
 }
 
 pub use akaru_anilist::{
-    MediaFormat as SearchMediaFormat, MediaSeason as SearchMediaSeason, MediaStatus as SearchMediaStatus,
+    MediaFormat as SearchMediaFormat, MediaSeason as SearchMediaSeason,
+    MediaStatus as SearchMediaStatus,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

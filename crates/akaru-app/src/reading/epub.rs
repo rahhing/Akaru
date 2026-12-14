@@ -474,27 +474,30 @@ fn collect_blocks(selection: &Selection, blocks: &mut Vec<BookBlock>, depth: usi
 
     let start = blocks.len();
 
-    if selection.is("head, style, script, svg, iframe, object, noscript, template") {
+    // Each recursive call handles exactly one node. Inspect its borrowed tag
+    // once instead of compiling several CSS selectors per block and text node.
+    let tag = selection.tag_name();
+    if matches!(
+        tag,
+        Some("head" | "style" | "script" | "svg" | "iframe" | "object" | "noscript" | "template")
+    ) {
         return;
     }
 
-    if selection.is("img") {
+    if tag == Some("img") {
         blocks.push(BookBlock {
             kind: BookBlockKind::Image,
             text: selection.attr("alt").unwrap_or_default(),
             image: selection.attr("src"),
             ..BookBlock::default()
         });
-    } else if selection.is("p, h1, h2, h3, h4, h5, h6, blockquote, li, pre, figcaption") {
-        let kind = if selection.is("h1, h2, h3, h4, h5, h6") {
-            BookBlockKind::Heading
-        } else if selection.is("blockquote") {
-            BookBlockKind::Quote
-        } else if selection.is("li") {
-            BookBlockKind::ListItem
-        } else {
-            BookBlockKind::Paragraph
-        };
+    } else if let Some(kind) = match tag {
+        Some("h1" | "h2" | "h3" | "h4" | "h5" | "h6") => Some(BookBlockKind::Heading),
+        Some("blockquote") => Some(BookBlockKind::Quote),
+        Some("li") => Some(BookBlockKind::ListItem),
+        Some("p" | "pre" | "figcaption") => Some(BookBlockKind::Paragraph),
+        _ => None,
+    } {
         let text = normalized(&selection.text());
         let markdown = normalized(&inline_markup(selection, depth, InlineFormat::Markdown));
         let xhtml = normalized(&inline_markup(selection, depth, InlineFormat::Xhtml));
@@ -512,7 +515,7 @@ fn collect_blocks(selection: &Selection, blocks: &mut Vec<BookBlock>, depth: usi
         for image in selection.find("img").iter() {
             collect_blocks(&image, blocks, depth + 1);
         }
-    } else if selection.is("*") || selection.html().is_some_and(|html| !html.is_empty()) {
+    } else if tag.is_some() || !selection.contents().is_empty() {
         for child in selection.contents().iter() {
             collect_blocks(&child, blocks, depth + 1);
         }
@@ -543,11 +546,17 @@ enum InlineFormat {
 }
 
 fn inline_markup(selection: &Selection, depth: usize, format: InlineFormat) -> String {
-    if depth >= 96 || selection.is("style, script, iframe, object, template, img") {
+    let tag = selection.tag_name();
+    if depth >= 96
+        || matches!(
+            tag,
+            Some("style" | "script" | "iframe" | "object" | "template" | "img")
+        )
+    {
         return String::new();
     }
 
-    if selection.is("br") {
+    if tag == Some("br") {
         return " ".to_owned();
     }
 
@@ -571,12 +580,12 @@ fn inline_markup(selection: &Selection, depth: usize, format: InlineFormat) -> S
         return text;
     }
 
-    let (open, close) = if selection.is("strong, b") {
+    let (open, close) = if matches!(tag, Some("strong" | "b")) {
         match format {
             InlineFormat::Markdown => ("**", "**"),
             InlineFormat::Xhtml => ("<strong>", "</strong>"),
         }
-    } else if selection.is("em, i") {
+    } else if matches!(tag, Some("em" | "i")) {
         match format {
             InlineFormat::Markdown => ("*", "*"),
             InlineFormat::Xhtml => ("<em>", "</em>"),
@@ -619,6 +628,24 @@ mod tests {
     use zip::{ZipWriter, write::SimpleFileOptions};
 
     use super::{Book, BookBlockKind, BookPosition};
+
+    #[test]
+    fn chapter_markup_preserves_inline_styles_text_and_nested_images() {
+        let book = Book::from_html("Example".into(),
+            "<article>Lead <h2>Title</h2><p>One <b>bold</b><br>two <i>quiet</i><img alt='map' src='https://example.org/a.png'></p><script>hidden</script><li>Tail</li></article>").unwrap();
+        let blocks = &book.spine[0].blocks;
+        assert_eq!(blocks.len(), 5);
+        assert_eq!(blocks[0].text, "Lead");
+        assert_eq!(blocks[1].kind, BookBlockKind::Heading);
+        assert_eq!(blocks[2].markdown, "One **bold** two *quiet*");
+        assert_eq!(
+            blocks[2].xhtml,
+            "One <strong>bold</strong> two <em>quiet</em>"
+        );
+        assert_eq!(blocks[3].kind, BookBlockKind::Image);
+        assert_eq!(blocks[3].text, "map");
+        assert_eq!(blocks[4].kind, BookBlockKind::ListItem);
+    }
 
     #[test]
     fn reads_epub_spine_navigation_emphasis_and_relative_images() {

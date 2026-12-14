@@ -150,6 +150,8 @@ pub enum SearchTitleError {
 struct RankedHit {
     hit: SearchHit,
     aliases: Vec<String>,
+    // Local sources already test relevance before producing a result.
+    rank: Option<u8>,
 }
 
 type SourceResult = (SearchSource, Result<Vec<RankedHit>, SearchSourceError>);
@@ -282,7 +284,11 @@ impl App {
             return Err(SearchError::ProfileClosed);
         }
 
-        Ok(merge(&filters.query, results))
+        let mut response = merge(&filters.query, results);
+        if matches!(scope, SearchScope::All | SearchScope::Servers) {
+            collapse_roots(&mut response, |key| self.canonical_title(key));
+        }
+        Ok(response)
     }
 
     pub async fn anilist_search_facets(
@@ -604,6 +610,7 @@ impl App {
         };
         let candidates = self.local.candidates.read();
         let needle = normalize(&filters.query);
+        let mut scratch = String::new();
 
         Ok(cards
             .into_iter()
@@ -611,10 +618,19 @@ impl App {
             .filter_map(|card| {
                 let aliases = candidates
                     .get(&card.key)
-                    .map_or_else(Vec::new, |entry| entry.aliases.clone());
-
-                let hit = title_hit(card, aliases);
-                (rank(&needle, &hit) < 4).then_some(hit)
+                    .map_or(&[][..], |entry| entry.aliases.as_slice());
+                let rank = rank(
+                    &needle,
+                    &card.title,
+                    aliases.iter().map(String::as_str),
+                    &mut scratch,
+                );
+                if rank == 4 {
+                    return None;
+                }
+                let mut hit = title_hit(card, Vec::new());
+                hit.rank = Some(rank);
+                Some(hit)
             })
             .collect())
     }
@@ -635,6 +651,7 @@ impl App {
             .map(|summary| RankedHit {
                 hit: SearchHit::Request(Box::new(summary)),
                 aliases: Vec::new(),
+                rank: None,
             })
             .collect())
     }
@@ -649,20 +666,21 @@ impl App {
 
         let needle = normalize(&filters.query);
         let extensions = self.extensions()?.searchable_extensions()?;
+        let mut scratch = String::new();
 
         Ok(extensions
             .into_iter()
             .filter_map(|entry| {
-                let hit = RankedHit {
+                let rank = rank(&needle, &entry.name, [entry.id.as_str()], &mut scratch);
+                (rank < 4).then_some(RankedHit {
                     hit: SearchHit::Extension {
-                        id: entry.id.clone(),
+                        id: entry.id,
                         name: entry.name,
                         kind: entry.kind,
                     },
-                    aliases: vec![entry.id],
-                };
-
-                (rank(&needle, &hit) < 4).then_some(hit)
+                    aliases: Vec::new(),
+                    rank: Some(rank),
+                })
             })
             .collect())
     }
@@ -723,6 +741,7 @@ impl App {
                         route,
                     },
                     aliases,
+                    rank: None,
                 })
             })
             .collect())
@@ -1029,6 +1048,7 @@ fn title_hit(card: Card, aliases: Vec<String>) -> RankedHit {
             route,
         },
         aliases,
+        rank: None,
     }
 }
 
@@ -1138,41 +1158,184 @@ fn wanted_request(filters: &SearchFilters, summary: &RequestSummary) -> bool {
 }
 
 fn normalize(value: &str) -> String {
-    value
-        .split(|character: char| !character.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut normalized = String::new();
+    normalize_into(value, &mut normalized);
+    normalized
 }
 
-fn rank(query: &str, hit: &RankedHit) -> u8 {
+fn normalize_into(value: &str, normalized: &mut String) {
+    normalized.clear();
+    let mut first = true;
+    if value.is_ascii() {
+        for word in value
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty())
+        {
+            if !first {
+                normalized.push(' ');
+            }
+            first = false;
+            normalized.push_str(word);
+        }
+        normalized.make_ascii_lowercase();
+    } else {
+        for word in value
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+        {
+            if !first {
+                normalized.push(' ');
+            }
+            first = false;
+            // Keep contextual Unicode casing (for example final Greek sigma).
+            normalized.push_str(&word.to_lowercase());
+        }
+    }
+}
+
+fn rank<'a>(
+    query: &str,
+    name: &'a str,
+    aliases: impl IntoIterator<Item = &'a str>,
+    scratch: &mut String,
+) -> u8 {
     if query.is_empty() {
         return 4;
     }
 
-    std::iter::once(hit.hit.title())
-        .chain(hit.aliases.iter().map(String::as_str))
-        .map(|title| match normalize(title) {
-            title if title == query => 0,
-            title if title.starts_with(query) => 1,
-            title
-                if query
-                    .split_whitespace()
-                    .all(|word| title.split_whitespace().any(|part| part.starts_with(word))) =>
+    let mut best = 4;
+    for name in std::iter::once(name).chain(aliases) {
+        normalize_into(name, scratch);
+        let title = scratch.as_str();
+        if title == query {
+            return 0;
+        }
+        let score = if title.starts_with(query) {
+            1
+        } else if query
+            .split_whitespace()
+            .all(|word| title.split_whitespace().any(|part| part.starts_with(word)))
+        {
+            2
+        } else if query.split_whitespace().all(|word| title.contains(word)) {
+            3
+        } else {
+            4
+        };
+        best = best.min(score);
+    }
+    best
+}
+
+// Keep the first ranked card and route, not a new order derived from IDs.
+// server_title_hits admits movie and series roots only. Never merge manga,
+// requests or extension hits, even if they happen to carry the same number.
+fn collapse_roots(response: &mut SearchResponse, canonical: impl Fn(&TitleKey) -> TitleKey) {
+    let mut groups = Vec::<SearchGroup>::new();
+    let mut winners = BTreeMap::<TitleKey, (usize, usize)>::new();
+    for group in std::mem::take(&mut response.groups) {
+        let i = groups.len();
+        groups.push(SearchGroup {
+            source: group.source,
+            hits: Vec::new(),
+        });
+        for mut hit in group.hits {
+            if let SearchHit::Title {
+                card,
+                route: Route::Title { .. },
+            } = &mut hit
+                && card.episode.is_none()
             {
-                2
+                let key = canonical(&card.key);
+                if matches!(key, TitleKey::AniList(_) | TitleKey::Tmdb(_)) {
+                    if let Some(&(g, h)) = winners.get(&key) {
+                        if let SearchHit::Title { card: first, .. } = &mut groups[g].hits[h] {
+                            crate::catalog_graph::extend_sources(
+                                &mut first.playable_sources,
+                                std::mem::take(&mut card.playable_sources),
+                            );
+                        }
+                        continue;
+                    }
+                    winners.insert(key, (i, groups[i].hits.len()));
+                }
             }
-            title if query.split_whitespace().all(|word| title.contains(word)) => 3,
-            _ => 4,
-        })
-        .min()
-        .unwrap_or(4)
+            groups[i].hits.push(hit);
+        }
+    }
+    groups.retain(|group| !group.hits.is_empty());
+    response.groups = groups;
+}
+
+#[cfg(test)]
+#[test]
+fn mixed_search_preserves_rank_and_proven_copies_not_names() {
+    use crate::{Availability, ServerItemId};
+    let app = App::synthetic().unwrap();
+    let mut local = app.shelf_candidates(true).pop().unwrap().card;
+    let key = TitleKey::AniList(AniListId::new(67));
+    local.key = key.clone();
+    local.episode = None;
+    local.title = "Orbit".into();
+    local.playable_sources = vec![Availability::LocalFile(akaru_types::LocalFileId::new(
+        "one",
+    ))];
+    let mut other = local.clone();
+    other.key = TitleKey::AniList(AniListId::new(68));
+    other.title = "Orbit sequel".into();
+    let mut results = vec![(
+        SearchSource::LocalLibrary,
+        Ok(vec![
+            title_hit(other, vec![]),
+            title_hit(local.clone(), vec![]),
+        ]),
+    )];
+    for id in ["a", "b", "unknown"] {
+        let mut copy = local.clone();
+        let server = ServerId::new(id);
+        let item = ServerItemId::new("1");
+        copy.key = TitleKey::Server {
+            server: server.clone(),
+            item: item.clone(),
+        };
+        copy.playable_sources = vec![Availability::ServerItem {
+            server: server.clone(),
+            item,
+            version: None,
+        }];
+        results.push((
+            SearchSource::Server {
+                id: server,
+                name: id.into(),
+            },
+            Ok(vec![title_hit(copy, vec![])]),
+        ));
+    }
+    let mut response = merge("Orbit", results);
+    collapse_roots(&mut response, |raw| match raw {
+        TitleKey::Server { server, .. } if server.as_str() != "unknown" => key.clone(),
+        _ => raw.clone(),
+    });
+    assert_eq!(response.groups.len(), 2);
+    let hits = &response.groups[0].hits;
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[1].title(), "Orbit sequel");
+    let SearchHit::Title {
+        card,
+        route: Route::Title { key: route, .. },
+    } = &hits[0]
+    else {
+        panic!()
+    };
+    assert_eq!(route, &key);
+    assert_eq!(card.playable_sources.len(), 3);
+    assert_eq!(response.groups[1].hits[0].title(), "Orbit");
 }
 
 fn merge(query: &str, mut results: Vec<SourceResult>) -> SearchResponse {
     let query = normalize(query);
     let mut response = SearchResponse::default();
+    let mut scratch = String::new();
 
     results.sort_by(|(first, _), (second, _)| first.cmp(second));
 
@@ -1189,17 +1352,26 @@ fn merge(query: &str, mut results: Vec<SourceResult>) -> SearchResponse {
         let mut extensions = HashSet::new();
         let mut requests = HashSet::new();
 
-        hits.sort_by_cached_key(|hit| rank(&query, hit));
-        hits.retain(|hit| match &hit.hit {
-            SearchHit::Title { card, .. } => titles.insert(card.key.clone()),
-            SearchHit::Extension { id, .. } => extensions.insert(id.clone()),
-            SearchHit::Request(summary) => requests.insert((summary.kind, summary.tmdb_id)),
+        hits.sort_by_cached_key(|hit| {
+            hit.rank.unwrap_or_else(|| {
+                rank(
+                    &query,
+                    hit.hit.title(),
+                    hit.aliases.iter().map(String::as_str),
+                    &mut scratch,
+                )
+            })
         });
 
         response.groups.push(SearchGroup {
             source,
             hits: hits
                 .into_iter()
+                .filter(|hit| match &hit.hit {
+                    SearchHit::Title { card, .. } => titles.insert(card.key.clone()),
+                    SearchHit::Extension { id, .. } => extensions.insert(id.clone()),
+                    SearchHit::Request(summary) => requests.insert((summary.kind, summary.tmdb_id)),
+                })
                 .take(usize::from(LIMIT))
                 .map(|hit| hit.hit)
                 .collect(),

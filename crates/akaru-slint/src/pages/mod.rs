@@ -55,6 +55,10 @@ pub struct Saved {
 }
 
 pub trait Controller {
+    fn card_destination(&self, _owner: i32, _id: i32) -> Option<Page> {
+        None
+    }
+
     fn focus(&self) -> &RefCell<PageFocus>;
 
     fn activate(&self, ui: &AppWindow, focus: Focus) -> bool;
@@ -105,6 +109,7 @@ pub trait Controller {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
+    Sources(Page),
     Open(Page),
     Back,
     BackOr(Page),

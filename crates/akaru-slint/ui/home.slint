@@ -13,6 +13,18 @@ import { EpisodeRail, EpisodeRailSection } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
 import { TopBar } from "components/top-bar.slint";
 
+export global SmartHome {
+    in-out property <string> mood;
+    in-out property <string> time-label;
+    in-out property <string> type-label;
+    in-out property <bool> unstarted;
+    in-out property <bool> offline;
+    in-out property <bool> pinned;
+    in-out property <int> pin-count;
+    callback adjust(int);
+    callback refresh();
+}
+
 component RevealedRow inherits Rectangle {
     in property <bool> current;
     callback reveal(length, length);
@@ -109,6 +121,7 @@ export component HomePage inherits Rectangle {
         y: 0;
         width: root.width;
         viewport-height: root.height;
+        menu-end: hero-menu.backdrop-menu-end;
         visible: root.backdrop-enabled;
         source: root.backdrop-enabled ? root.banner : @image-url("");
         scroll: -page.content-y;
@@ -125,7 +138,7 @@ export component HomePage inherits Rectangle {
             Tip.open = false;
         }
 
-        TopBar {
+        hero-menu := TopBar {
             x: 0px;
             y: 0;
             width: root.width;
@@ -183,7 +196,20 @@ export component HomePage inherits Rectangle {
                 }
 
                 Button {
+                    text: "Tonight";
+                    glass: true;
+                    clicked => { root.open-panel(5); }
+                }
+
+                Button {
+                    text: "Smart shelves";
+                    glass: true;
+                    clicked => { root.open-panel(4); }
+                }
+
+                Button {
                     text: "Playlists";
+
                     glass: true;
                     clicked => { root.open-panel(2); }
                 }
@@ -219,7 +245,7 @@ export component HomePage inherits Rectangle {
                     }
 
                     Text {
-                        text: "Akaru fills Home from your media servers, the folders on this device and your AniList. Connect any of them to get started.";
+                        text: "akaru fills Home from your media servers, the folders on this device and your AniList. Connect any of them to get started.";
                         color: Theme.muted-highlight;
                         font-size: Tokens.text-base;
                         wrap: word-wrap;
@@ -366,7 +392,7 @@ export component HomePage inherits Rectangle {
                     spacing: 8px;
 
                     SectionHeader {
-                        text: root.panel == 3 ? "Play queue" : root.playlist-title == "" ? "Playlists" : root.playlist-title;
+                        text: root.panel == 5 ? "Pick for tonight" : root.panel == 4 ? "Smart shelves" : root.panel == 3 ? "Play queue" : root.playlist-title == "" ? "Playlists" : root.playlist-title;
                         horizontal-stretch: 1;
                     }
 
@@ -407,7 +433,48 @@ export component HomePage inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
 
+                if root.panel >= 4: VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: root.panel == 5 ? "Up to three playable picks. Time limits use known runtimes only." : "Choose rules to pin a shelf. It updates as your library changes.";
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-sm;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button { text: SmartHome.mood; enabled: !root.panel-busy; clicked => { SmartHome.adjust(0); } }
+                        Button { text: SmartHome.time-label; enabled: !root.panel-busy; clicked => { SmartHome.adjust(1); } }
+                        Button { text: SmartHome.type-label; enabled: !root.panel-busy; clicked => { SmartHome.adjust(2); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button { text: SmartHome.unstarted ? "Not started" : "Any progress"; enabled: !root.panel-busy; clicked => { SmartHome.adjust(3); } }
+                        Button { text: SmartHome.offline ? "Ready offline" : "All sources"; enabled: !root.panel-busy; clicked => { SmartHome.adjust(4); } }
+                        if root.panel == 5: Button {
+                            text: "Other picks";
+                            enabled: !root.panel-busy && root.panel-rows.length == 3;
+                            clicked => { SmartHome.adjust(6); }
+                        }
+                    }
+                    if root.panel == 4: HorizontalLayout {
+                        spacing: 6px;
+                        Button {
+                            text: SmartHome.pinned ? "Unpin from Home" : "Pin to Home";
+                            intent: ButtonIntent.white;
+                            enabled: !root.panel-busy;
+                            clicked => { SmartHome.adjust(5); }
+                        }
+                        if SmartHome.pin-count > 0: Button {
+                            text: "Cycle saved (\{SmartHome.pin-count})";
+                            enabled: !root.panel-busy;
+                            clicked => { SmartHome.adjust(7); }
+                        }
+                    }
+                }
+
                 if root.panel-status != "": Text {
+
                     text: root.panel-status;
                     color: Theme.muted;
                     font-size: Tokens.text-sm;
@@ -415,7 +482,7 @@ export component HomePage inherits Rectangle {
                 }
 
                 if root.panel-rows.length > 0: Flickable {
-                    height: min(root.height - 300px, panel-list.preferred-height);
+                    height: min(max(86px, root.height - (root.panel >= 4 ? 415px : 300px)), panel-list.preferred-height);
                     content-height: panel-list.preferred-height;
                     content-width: self.width;
 
@@ -427,7 +494,7 @@ export component HomePage inherits Rectangle {
                         for row[index] in root.panel-rows: HomeControlRow {
                             label: row.label;
 
-                            if root.panel == 2 && root.playlist-title == "": Button {
+                            if root.panel >= 4 || (root.panel == 2 && root.playlist-title == ""): Button {
                                 text: "Open";
                                 enabled: !root.panel-busy;
                                 clicked => { root.panel-action(index, 0); }

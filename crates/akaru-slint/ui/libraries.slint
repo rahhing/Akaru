@@ -1,3 +1,4 @@
+import { Button } from "components/buttons.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { BackdropSpotlight } from "components/hero.slint";
@@ -137,6 +138,7 @@ export component LibrariesPage inherits Rectangle {
         y: 0;
         width: root.width;
         viewport-height: root.height;
+        menu-end: overview-menu.backdrop-menu-end;
         source: root.banner;
         scroll: -page.content-y;
     }
@@ -146,7 +148,7 @@ export component LibrariesPage inherits Rectangle {
         changed content-y => { PageBackdrop.leave(); Tip.open = false; }
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
-        TopBar {
+        overview-menu := TopBar {
             x: 0px;
             y: 0;
             width: root.width;
@@ -201,8 +203,10 @@ export component LibrariesPage inherits Rectangle {
 
                 SectionHeader {
                     text: root.heading;
+                    horizontal-stretch: 1;
                     count: root.tiles.length == 1 ? "1 library" : "\{root.tiles.length} libraries";
                 }
+                Button { text: "Fix-it inbox"; glass: true; clicked => { root.open-library(-1); } }
             }
 
             Rectangle {
@@ -313,6 +317,7 @@ export component LibraryPage inherits Rectangle {
         y: 0;
         width: root.width;
         viewport-height: root.height;
+        menu-end: library-menu.backdrop-menu-end;
         pointer-preview: HoverCard.open && HoverCard.poster.banner-url != "";
         source: root.banner;
         scroll: -page.content-y;
@@ -328,7 +333,7 @@ export component LibraryPage inherits Rectangle {
             Tip.open = false;
         }
 
-        TopBar {
+        library-menu := TopBar {
             x: 0px;
             y: 0;
             width: root.width;

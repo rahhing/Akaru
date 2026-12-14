@@ -39,6 +39,7 @@ export struct StatsSource {
 }
 
 export global StatsData {
+    in-out property <[StatsMetric]> recent;
     in-out property <[StatsSource]> sections;
     in-out property <[StatsMetric]> metrics;
     in-out property <[StatsDay]> days;
@@ -382,6 +383,7 @@ export component StatsSection inherits VerticalLayout {
 }
 
 export component StatsPage inherits Rectangle {
+    property <bool> expanded-history: false;
     property <length> inset: PageLayout.gutter(root.width);
     property <length> inner-width: max(0px, self.width - 2 * self.inset);
     background: Theme.background;
@@ -427,9 +429,28 @@ export component StatsPage inherits Rectangle {
                 font-size: Tokens.text-sm; wrap: word-wrap;
             }
 
+            if StatsData.recent.length > 0: VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    Text { text: "Watch history"; color: Theme.ink; font-size: Tokens.text-xl; font-weight: Tokens.weight-semibold; horizontal-stretch: 1; }
+                    if StatsData.recent.length > 4: Button {
+                        text: root.expanded-history ? "Show less" : "Show more";
+                        rounded: true; size: 30px; intent: ButtonIntent.gray-subtle;
+                        clicked => { root.expanded-history = !root.expanded-history; }
+                    }
+                }
+                Text { text: "Completed in akaru and latest views reported by each server · UTC"; color: Theme.muted-highlight; font-size: Tokens.text-sm; wrap: word-wrap; }
+                for i in min(StatsData.recent.length, root.expanded-history ? 48 : 4): HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: StatsData.recent[i].name; color: Theme.ink; overflow: elide; horizontal-stretch: 1; font-size: Tokens.text-sm; }
+                    Text { text: StatsData.recent[i].detail; color: Theme.brand-text; overflow: elide; width: root.inner-width * 0.32; font-size: Tokens.text-sm; }
+                    Text { text: StatsData.recent[i].count; color: Theme.muted-highlight; font-size: Tokens.text-sm; }
+                }
+            }
+
             if StatsData.sections.length == 0 && StatsData.metrics.length > 0: StatsSection {
                 width: root.inner-width;
-                source: {name: "Akaru", color: #b5a2ff, metrics: StatsData.metrics};
+                source: {name: "akaru", color: #b5a2ff, metrics: StatsData.metrics};
             }
             for section in StatsData.sections: StatsSection {
                 width: root.inner-width;

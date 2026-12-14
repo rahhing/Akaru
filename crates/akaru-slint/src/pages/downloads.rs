@@ -20,6 +20,9 @@ pub struct DownloadsController {
     rules: RefCell<Vec<SyncRuleRecord>>,
     saved_keys: RefCell<BTreeMap<String, TitleKey>>,
     listener: RefCell<Option<tokio::task::AbortHandle>>,
+    trip: RefCell<Option<akaru_app::trip::Plan>>,
+    planning: RefCell<Option<tokio::task::AbortHandle>>,
+    checking: RefCell<Option<tokio::task::AbortHandle>>,
 }
 
 impl DownloadsController {
@@ -35,6 +38,9 @@ impl DownloadsController {
             rules: RefCell::new(Vec::new()),
             saved_keys: RefCell::new(BTreeMap::new()),
             listener: RefCell::new(None),
+            trip: RefCell::new(None),
+            planning: RefCell::new(None),
+            checking: RefCell::new(None),
         });
         let data = ui.global::<DownloadsData>();
 
@@ -46,6 +52,12 @@ impl DownloadsController {
         data.set_offline_mode(ctx.app.is_offline_mode());
         data.set_syncing(false);
         data.set_settings_open(false);
+        data.set_trip_count(0);
+        data.set_trip_cap(1);
+        data.set_trip_busy(false);
+        data.set_checking_connections(false);
+        data.set_connection_lines(ModelRc::default());
+        controller.reset_trip(ui);
         data.set_editing_rule(false);
         data.set_notice(SharedString::new());
 
@@ -77,12 +89,41 @@ impl DownloadsController {
                 && let Some(ui) = controller.ctx.ui.upgrade()
             {
                 ui.global::<DownloadsData>().set_tab(tab);
+                if tab == 4 {
+                    controller.connections(false);
+                }
                 controller.refresh();
             }
         });
 
         let weak = Rc::downgrade(self);
 
+        data.on_check_connections(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.connections(true);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        data.on_reset_trip(move || {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                controller.reset_trip(&ui);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        data.on_preview_trip(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.preview_trip();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        data.on_start_trip(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.start_trip();
+            }
+        });
+        let weak = Rc::downgrade(self);
         data.on_toggle_offline(move || {
             if let Some(controller) = weak.upgrade() {
                 let next = !controller.ctx.app.is_offline_mode();
@@ -93,6 +134,14 @@ impl DownloadsController {
 
                         if let Some(ui) = controller.ctx.ui.upgrade() {
                             ui.global::<DownloadsData>().set_offline_mode(next);
+                            if let Some(task) = controller.planning.borrow_mut().take() {
+                                task.abort();
+                                ui.global::<DownloadsData>().set_trip_busy(false);
+                            }
+                            controller.reset_trip(&ui);
+                            if ui.global::<DownloadsData>().get_tab() == 4 {
+                                controller.connections(false);
+                            }
                         }
 
                         controller.refresh();
@@ -362,6 +411,148 @@ impl DownloadsController {
         });
     }
 
+    fn reset_trip(&self, ui: &AppWindow) {
+        self.trip.borrow_mut().take();
+        let data = ui.global::<DownloadsData>();
+        data.set_trip_items(ModelRc::default());
+        data.set_trip_ready(false);
+        data.set_trip_summary("Preview sizes first. Nothing downloads until you confirm.".into());
+    }
+
+    fn preview_trip(self: &Rc<Self>) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<DownloadsData>();
+        if data.get_trip_busy() || data.get_offline_mode() {
+            return;
+        }
+        self.reset_trip(&ui);
+        data.set_trip_busy(true);
+        data.set_trip_summary("Checking available episodes and file sizes…".into());
+        let count = match data.get_trip_count() {
+            1 => 3,
+            2 => 5,
+            _ => 2,
+        };
+        let gb = match data.get_trip_cap() {
+            1 => 5u64,
+            2 => 10,
+            3 => 20,
+            _ => 2,
+        };
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+        let task = self.ctx.spawn(async move {
+            tokio::time::timeout(std::time::Duration::from_secs(40),
+                app.plan_trip(count, gb * 1_000_000_000)).await
+        }, move |result| {
+            let Some(controller) = weak.upgrade() else { return; };
+            let Some(ui) = controller.ctx.ui.upgrade() else { return; };
+            controller.planning.borrow_mut().take();
+            let data = ui.global::<DownloadsData>();
+            data.set_trip_busy(false);
+            if data.get_offline_mode() { return; }
+            let plan = match result {
+                Ok(Ok(plan)) if plan.bytes() > 0 => plan,
+                Ok(Ok(_)) => {
+                    data.set_trip_summary("No new episodes fit. Try a larger limit or check Connections. Servers must provide video sizes.".into());
+                    return;
+                }
+                _ => {
+                    data.set_trip_summary("Couldn’t check your episodes. Check Connections and try again.".into());
+                    return;
+                }
+            };
+            let rows: Vec<SharedString> = plan.episodes().map(|(item,bytes)| {
+                let series = item.series_title.as_deref().unwrap_or(&item.title);
+                format!("{} · {series} · S{:02} E{:02} · {}", trip_size(bytes),
+                    item.season.unwrap_or_default(), item.episode.unwrap_or_default(), item.title).into()
+            }).collect();
+            data.set_trip_summary(format!("{} selected · estimated {} of {gb} GB · Video only, no extra files.", rows.len(), trip_size(plan.bytes())).into());
+            data.set_trip_items(ModelRc::new(VecModel::from(rows)));
+            *controller.trip.borrow_mut() = Some(plan);
+            data.set_trip_ready(true);
+        });
+        *self.planning.borrow_mut() = Some(task);
+    }
+
+    fn start_trip(self: &Rc<Self>) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<DownloadsData>();
+        if data.get_trip_busy() || data.get_offline_mode() {
+            return;
+        }
+        let Some(plan) = self.trip.borrow_mut().take() else {
+            return;
+        };
+        let count = plan.episodes().count();
+        data.set_trip_ready(false);
+        data.set_trip_busy(true);
+        data.set_trip_summary("Adding episodes to your queue…".into());
+        let app = self.ctx.app.clone();
+        let weak = Rc::downgrade(self);
+        self.ctx.spawn(
+            async move { tokio::task::spawn_blocking(move || app.start_trip(plan)).await },
+            move |result| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = controller.ctx.ui.upgrade() else {
+                    return;
+                };
+                let data = ui.global::<DownloadsData>();
+                data.set_trip_busy(false);
+                data.set_trip_items(ModelRc::default());
+                data.set_trip_summary(match result {
+                    Ok(Ok(added)) => {
+                        format!("Added {added} of {count} episodes. Check Queue for progress.")
+                            .into()
+                    }
+                    _ => "Couldn’t add this trip. Preview it again before starting.".into(),
+                });
+                controller.refresh();
+            },
+        );
+    }
+
+    fn connections(self: &Rc<Self>, check: bool) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        if let Some(task) = self.checking.borrow_mut().take() {
+            task.abort();
+        }
+        let data = ui.global::<DownloadsData>();
+        data.set_checking_connections(true);
+        data.set_connection_lines(ModelRc::default());
+        let weak = Rc::downgrade(self);
+        let app = self.ctx.app.clone();
+        let task = self.ctx.spawn(
+            async move {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(25),
+                    app.connection_report(check),
+                )
+                .await
+                .unwrap_or_else(|_| vec!["The connection check timed out. Try again.".to_string()])
+            },
+            move |lines| {
+                if let Some(controller) = weak.upgrade()
+                    && let Some(ui) = controller.ctx.ui.upgrade()
+                {
+                    let data = ui.global::<DownloadsData>();
+                    data.set_checking_connections(false);
+                    let rows: Vec<SharedString> = lines.into_iter().map(Into::into).collect();
+                    data.set_connection_lines(ModelRc::new(VecModel::from(rows)));
+                }
+            },
+        );
+        *self.checking.borrow_mut() = Some(task);
+    }
+
     fn subscribe_events(self: &Rc<Self>) {
         let mut rx = self.ctx.app.subscribe_downloads();
         let (tx, mut local_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
@@ -536,6 +727,12 @@ impl Controller for DownloadsController {
     }
 
     fn leave(&self) {
+        if let Some(task) = self.planning.borrow_mut().take() {
+            task.abort();
+        }
+        if let Some(task) = self.checking.borrow_mut().take() {
+            task.abort();
+        }
         if let Some(handle) = self.listener.borrow_mut().take() {
             handle.abort();
         }
@@ -638,5 +835,13 @@ fn format_bytes(bytes: u64) -> String {
         format!("{:.0} KB", value / KB)
     } else {
         format!("{bytes} B")
+    }
+}
+
+fn trip_size(bytes: u64) -> String {
+    if bytes >= 1_000_000_000 {
+        format!("{:.2} GB", bytes as f64 / 1_000_000_000.0)
+    } else {
+        format!("{} MB", bytes.div_ceil(1_000_000))
     }
 }

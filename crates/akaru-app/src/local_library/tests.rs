@@ -336,3 +336,36 @@ async fn facade_scan_and_unchanged_rescan_fit_the_library_budget() {
 
     app.shutdown().await;
 }
+
+#[tokio::test]
+async fn inbox_groups_duplicates_and_gaps_without_mutating_the_library() {
+    let directory = tempfile::tempdir().unwrap();
+    let media = directory.path().join("Media");
+    let app = start(directory.path()).await;
+    app.replace_library_candidates(vec![candidate(4001, "First Signal")]);
+    let first = episode_file(&media, "First Signal", 1);
+    let other = episode_file(&media.join("Other"), "First Signal", 1);
+    let third = episode_file(&media, "First Signal", 3);
+    app.add_library_root(media).await.unwrap();
+    let snapshot = app.match_inbox().await.unwrap();
+    assert!(
+        snapshot
+            .issues
+            .iter()
+            .any(|issue| issue.detail.ends_with(": 2"))
+    );
+    let key = snapshot
+        .issues
+        .iter()
+        .find_map(|issue| issue.duplicate.clone())
+        .unwrap();
+    assert_eq!(app.match_inbox().await.unwrap().issues.len(), 2);
+    app.review_match(key.clone(), MatchDecision::Hide)
+        .await
+        .unwrap();
+    assert_eq!(app.match_inbox().await.unwrap().issues.len(), 1);
+    app.review_match(key, MatchDecision::Unhide).await.unwrap();
+    assert_eq!(app.match_inbox().await.unwrap().issues.len(), 2);
+    assert!(first.exists() && other.exists() && third.exists());
+    app.shutdown().await;
+}

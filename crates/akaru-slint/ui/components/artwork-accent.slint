@@ -1,0 +1,10 @@
+import { Theme } from "../generated/theme.slint";
+
+// A custom accent always wins. No source pixels are retained here.
+export global ArtworkAccent {
+    in-out property <bool> fixed;
+    in-out property <color> sampled: transparent;
+    property <color> tone: Theme.ink.red < 128 ? self.sampled.darker(1.25) : self.sampled;
+    out property <color> progress: self.fixed || self.sampled.alpha == 0 ? Theme.brand-text : self.tone;
+    out property <color> focus: self.fixed || self.sampled.alpha == 0 ? Theme.ring : self.tone;
+}

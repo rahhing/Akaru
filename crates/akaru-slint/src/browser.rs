@@ -1,7 +1,11 @@
 use std::process::{Command, ExitStatus};
 
+use url::Url;
+
 #[derive(Debug, thiserror::Error)]
 pub enum BrowserError {
+    #[error("the browser link must be an HTTP or HTTPS address without embedded credentials")]
+    InvalidLink,
     #[error("could not launch the system browser")]
     Open(#[source] std::io::Error),
     #[error("the system browser rejected the sign-in link")]
@@ -26,13 +30,29 @@ impl Opened {
 }
 
 pub fn open(url: &str) -> Result<Opened, BrowserError> {
-    match launch(url) {
+    let url = web_link(url)?;
+    match launch(url.as_str()) {
         Ok(()) => Ok(Opened::Browser),
-        Err(error) => match copy(url) {
+        Err(error) => match copy(url.as_str()) {
             Ok(()) => Ok(Opened::Copied),
             Err(_) => Err(error),
         },
     }
+}
+
+fn web_link(address: &str) -> Result<Url, BrowserError> {
+    if address.chars().any(char::is_control) {
+        return Err(BrowserError::InvalidLink);
+    }
+    let url = Url::parse(address).map_err(|_| BrowserError::InvalidLink)?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(BrowserError::InvalidLink);
+    }
+    Ok(url)
 }
 
 fn launch(url: &str) -> Result<(), BrowserError> {
@@ -71,4 +91,30 @@ fn launcher(url: &str) -> Command {
 
 fn copy(url: &str) -> Result<(), arboard::Error> {
     arboard::Clipboard::new()?.set_text(url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn web_links_preserve_provider_auth_and_local_addresses() {
+        let auth = "https://example.test/sign-in?flow=demo#account";
+        assert_eq!(web_link(auth).unwrap().as_str(), auth);
+        assert!(web_link("http://localhost:9000/sign-in").is_ok());
+    }
+
+    #[test]
+    fn launcher_rejects_non_web_and_credential_links_without_exposing_input() {
+        for address in [
+            "mailto:example@example.test",
+            "https://user:example@example.test/",
+            "https://example.test/\n",
+            "not a link",
+        ] {
+            let error = web_link(address).unwrap_err();
+            assert!(matches!(error, BrowserError::InvalidLink));
+            assert!(!error.to_string().contains(address));
+        }
+    }
 }

@@ -12,6 +12,9 @@ use crate::{
     navigation::Page, pages::title::capitalized,
 };
 
+#[path = "quick_actions.rs"]
+mod quick;
+
 const OPEN: i32 = 0;
 const EDIT: i32 = 1;
 const MATCH: i32 = 2;
@@ -51,6 +54,7 @@ struct State {
 pub struct MetadataUi {
     ctx: Rc<Context>,
     state: RefCell<State>,
+    quick: RefCell<quick::Actions>,
     rows: Rc<VecModel<MatchRow>>,
     profile: RefCell<Option<Option<ProfileId>>>,
 }
@@ -60,11 +64,13 @@ impl MetadataUi {
         let this = Rc::new(Self {
             ctx: ctx.clone(),
             state: RefCell::default(),
+            quick: RefCell::default(),
             rows: Rc::new(VecModel::default()),
             profile: RefCell::new(None),
         });
 
         this.bind(ui);
+        this.bind_saved(ui);
         this.sync();
         this
     }
@@ -122,6 +128,7 @@ impl MetadataUi {
         }
 
         *self.profile.borrow_mut() = Some(profile);
+        self.reset_quick();
         self.refresh_overrides();
     }
 
@@ -290,6 +297,9 @@ impl MetadataUi {
     }
 
     fn pick(self: &Rc<Self>, choice: i32) {
+        if self.pick_quick(choice) {
+            return;
+        }
         let Some(key) = self.key() else {
             return;
         };

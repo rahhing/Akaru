@@ -860,11 +860,15 @@ mod tests {
         assert_eq!(result.trending[0].season.as_deref(), Some("FALL"));
         assert_eq!(result.trending[0].year, Some(2026));
         assert_eq!(
-            result.shelves.iter().map(|shelf| {
-                let title = &shelf.titles[0];
-                assert_eq!(title.season, None);
-                (shelf.kind, title.year)
-            }).collect::<Vec<_>>(),
+            result
+                .shelves
+                .iter()
+                .map(|shelf| {
+                    let title = &shelf.titles[0];
+                    assert_eq!(title.season, None);
+                    (shelf.kind, title.year)
+                })
+                .collect::<Vec<_>>(),
             [
                 (ShelfKind::Manga, Some(1999)),
                 (ShelfKind::Manhwa, Some(2024)),

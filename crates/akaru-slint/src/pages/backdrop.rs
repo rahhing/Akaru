@@ -33,6 +33,9 @@ pub(super) struct Backdrop {
     rotate: Timer,
     settle: Timer,
     settling_for: RefCell<Option<String>>,
+    requested_titles: RefCell<HashSet<akaru_app::TitleKey>>,
+    resolved_titles:
+        RefCell<std::collections::HashMap<akaru_app::TitleKey, (akaru_app::Card, String)>>,
 }
 
 impl Backdrop {
@@ -60,6 +63,8 @@ impl Backdrop {
             rotate: Timer::default(),
             settle: Timer::default(),
             settling_for: RefCell::default(),
+            requested_titles: RefCell::default(),
+            resolved_titles: RefCell::default(),
         })
     }
 
@@ -283,6 +288,69 @@ impl Backdrop {
         self.published.replace(url.to_owned());
         data.set_item(subject);
     }
+    pub(super) fn episode_subject(
+        self: &Rc<Self>,
+        ctx: &super::Context,
+        episode: &Episode,
+    ) -> Slide {
+        let key = ctx.cards.key(episode.id);
+        let details = key.as_ref().and_then(|key| {
+            self.resolved_titles
+                .borrow()
+                .get(key)
+                .cloned()
+                .or_else(|| ctx.app.cached_spotlight_title(key))
+                .or_else(|| {
+                    if matches!(key, akaru_app::TitleKey::Server { .. }) {
+                        return None;
+                    }
+                    ctx.app.title(key).map(|view| (view.card, view.overview))
+                })
+        });
+        if let Some((card, overview)) = details {
+            let header = ctx.cards.header(&card, &overview);
+            return Slide {
+                id: header.id,
+                title: header.title,
+                cover: header.cover,
+                synopsis: crate::text::strip_markup(&header.synopsis).into(),
+                genres: header.genres,
+                score: header.score,
+                score_text: header.score_text,
+                episodes: header.format_line,
+                ..Slide::default()
+            };
+        }
+        if let Some(key @ akaru_app::TitleKey::Server { .. }) = key
+            && self.requested_titles.borrow_mut().insert(key.clone())
+        {
+            let app = ctx.app.clone();
+            let lookup = key.clone();
+            let weak = Rc::downgrade(self);
+            let banner = episode.backdrop_url.to_string();
+            ctx.spawn(
+                async move { app.load_spotlight_title(lookup).await },
+                move |details| {
+                    let (Some(backdrop), Some(details)) = (weak.upgrade(), details) else {
+                        return;
+                    };
+                    backdrop.resolved_titles.borrow_mut().insert(key, details);
+                    if *backdrop.shown.borrow() == banner
+                        && let Some(image) = backdrop.artwork.get(&banner)
+                    {
+                        backdrop.published.take();
+                        backdrop.publish_spotlight(&banner, &image);
+                    }
+                },
+            );
+        }
+        // Never put an episode still or episode title in the show's portrait panel.
+        Slide {
+            id: episode.id,
+            title: episode.series.clone(),
+            ..Slide::default()
+        }
+    }
 }
 
 pub(super) fn poster_subject(ctx: &super::Context, poster: &Poster) -> Slide {
@@ -316,27 +384,6 @@ pub(super) fn poster_subject(ctx: &super::Context, poster: &Poster) -> Slide {
         score: poster.score,
         score_text: poster.score_text.clone(),
         episodes: poster.format_line.clone(),
-        ..Default::default()
-    }
-}
-
-pub(super) fn episode_subject(ctx: &super::Context, episode: &Episode) -> Slide {
-    if let Some(view) = ctx
-        .cards
-        .key(episode.id)
-        .and_then(|key| ctx.app.title(&key))
-    {
-        let poster = ctx.cards.poster(&view.card, crate::cards::Fetch::Now);
-        let mut slide = poster_subject(ctx, &poster);
-        slide.id = episode.id;
-        slide.title = episode.series.clone();
-        return slide;
-    }
-    Slide {
-        id: episode.id,
-        title: episode.series.clone(),
-        cover: episode.thumbnail.clone(),
-        episodes: episode.title.clone(),
         ..Default::default()
     }
 }

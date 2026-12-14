@@ -55,6 +55,8 @@ struct Fixture {
     foreign: String,
     redirect_away: Arc<AtomicBool>,
     media_requested: Arc<AtomicBool>,
+    trailer_requested: Arc<AtomicBool>,
+    trailer_playback_info: Arc<AtomicBool>,
     reports: Reports,
 }
 
@@ -277,6 +279,28 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
 
             assert_eq!(query.get("ParentId").map(|id| id.as_ref()), Some("movies"));
             json_response(json!({"Items":items,"TotalRecordCount":fixture.films.len()}))
+        }
+        "/Users/viewer/Items/movie/LocalTrailers" => json_response(json!([
+            {"Id":"remote","Name":"External","Type":"Trailer","MediaSources":[{
+                "Id":"remote-source","Protocol":"Http","IsRemote":true,"Path":fixture.foreign,
+                "SupportsDirectPlay":true,"MediaStreams":[{"Type":"Video"}]
+            }]},
+            {"Id":"t1","Name":"Signal preview","Type":"Trailer","RunTimeTicks":200_000_000,
+             "MediaSources":[{"Id":"s1","Protocol":"File","Container":"mp4",
+                "SupportsDirectPlay":true,"MediaStreams":[{"Type":"Video"}]}]}
+        ])),
+        "/Items/t1/PlaybackInfo" => {
+            fixture.trailer_playback_info.store(true, Ordering::SeqCst);
+            StatusCode::NOT_FOUND.into_response()
+        }
+        "/Videos/t1/stream" => {
+            let query = request.uri().query().unwrap_or_default();
+            assert!(query.contains("MediaSourceId=s1"));
+            assert!(query.contains("Static=true"));
+            if request.method() == "GET" {
+                fixture.trailer_requested.store(true, Ordering::SeqCst);
+            }
+            clip_response(fixture.clip, &request)
         }
         "/Items/movie" | "/Users/viewer/Items/movie" => json_response(fixture.films[0].clone()),
         "/Items/movie/PlaybackInfo" => {
@@ -572,6 +596,8 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         foreign: foreign.base.join("unexpected").unwrap().to_string(),
         redirect_away: Arc::new(AtomicBool::new(false)),
         media_requested: Arc::new(AtomicBool::new(false)),
+        trailer_requested: Arc::new(AtomicBool::new(false)),
+        trailer_playback_info: Arc::new(AtomicBool::new(false)),
         reports: Arc::new(Mutex::new(Vec::new())),
     };
 
@@ -754,6 +780,69 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     capture_page(&pump, &session, output.as_deref(), "title.png");
 
     assert!(title.get_header().banner.size().width > 0);
+
+    // Only the supported local video should appear. Merely opening the title
+    // must not start a transfer or invoke ordinary watch-session preparation.
+    wait_for(&pump, "local trailer discovery", || {
+        title.get_trailers().row_count() > 0
+    });
+    let trailers = title.get_trailers();
+    assert_eq!(trailers.row_count(), 1);
+    assert!(trailers.row_data(0).unwrap().starts_with("Signal preview"));
+    assert!(!fixture.trailer_requested.load(Ordering::SeqCst));
+    let original = session.router.current();
+    let Page::Title(movie_key) = &original else {
+        panic!("expected movie title");
+    };
+    let watched = app.server_item_watched(movie_key);
+    let queued = app.queued_items().unwrap().len();
+    capture_page(&pump, &session, output.as_deref(), "title-trailers.png");
+
+    title.invoke_play_trailer(0);
+    wait_for(&pump, "native trailer playback", || {
+        matches!(
+            session.router.current(),
+            Page::Player(PlayRequest::Trailer(_))
+        ) && fixture.trailer_requested.load(Ordering::SeqCst)
+            && video.get_progress() > 0.01
+    });
+    video.invoke_toggle_pause();
+    wait_for(&pump, "paused trailer", || video.get_paused());
+    video.invoke_seek_to(0.9);
+    wait_for(&pump, "trailer near the end", || {
+        video.get_progress() > 0.85
+    });
+    assert!(video.get_skip_label().is_empty());
+    assert!(video.get_up_next().is_empty());
+    assert_eq!(video.get_countdown(), 0);
+    assert!(!video.get_can_advance());
+    assert!(video.get_trailer());
+    assert_eq!(title.get_header().title, TITLE);
+    capture_page(&pump, &session, output.as_deref(), "trailer-player.png");
+    {
+        use slint::{
+            LogicalPosition,
+            platform::{PointerEventButton, WindowEvent},
+        };
+        // Close in the title strip above the inset 1120×630 player at 1440×900.
+        let position = LogicalPosition::new(1230., 135.);
+        let button = PointerEventButton::Left;
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            ui.window().dispatch_event(event);
+        }
+    }
+    wait_for(&pump, "original movie after closing trailer", || {
+        session.router.current() == original && title.get_header().title == TITLE
+    });
+    session.runtime.block_on(session.router.flush_reports());
+    assert!(fixture.reports.lock().is_empty());
+    assert!(!fixture.trailer_playback_info.load(Ordering::SeqCst));
+    assert_eq!(app.server_item_watched(movie_key), watched);
+    assert_eq!(app.queued_items().unwrap().len(), queued);
 
     session.runtime.block_on(async {
         let server_id = app.servers().unwrap()[0].id.clone();

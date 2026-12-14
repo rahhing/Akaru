@@ -106,7 +106,7 @@ fn navigation_styles_have_distinct_chrome_and_still_navigate_on_every_edge() {
     let data = ui.global::<SettingsData>();
     data.set_panel(SettingsPanel::Appearance);
     data.set_heading("Appearance".into());
-    data.set_description("Personalize Akaru.".into());
+    data.set_description("Personalize akaru.".into());
     pump.run_for(Duration::from_millis(100));
     if let Some(output) = &output {
         save(
@@ -567,4 +567,96 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
         layout.set_navigation_transparency(0.0);
         assert_eq!(layout.get_navigation_blur_radius(), 0.0);
     }
+}
+
+#[test]
+fn keyboard_focus_cannot_enter_a_hidden_top_menu() {
+    use crate::focus::{self, Exit, PageFocus, Step};
+    use akaru_focus::{Flow, Row};
+
+    let (_pump, ui, _context) = review_window(1024, 640);
+    ui.set_page(PageKind::Home);
+    let ids = ui.global::<Ids>();
+    let home = focus::section(ids.get_home());
+    let top = focus::section(ids.get_top());
+    let up = crate::keys::Pressed::plain(crate::keys::named("up").unwrap());
+    ui.global::<FocusState>().set_visible(true);
+    for hidden in [false, true, false] {
+        ui.global::<ShellLayout>().set_hide_top_menu(hidden);
+        let mut graph = PageFocus::with_chrome(&ui, home, Exit::ToRail);
+        graph.set_rows([Row::new(
+            focus::row(ids.get_home_continue_row()),
+            Flow::Horizontal,
+            focus::indexed(1),
+        )]);
+        graph.focus_on(Target::section(home)).unwrap();
+        assert_eq!(graph.handle(&ui, &up), Step::Handled);
+        assert_eq!(
+            graph.focus().unwrap().section,
+            if hidden { home } else { top }
+        );
+    }
+}
+
+#[test]
+fn discover_scroll_coalesces_focus_work_and_uses_the_final_offset() {
+    use crate::catalog::{Catalog, Shelf, ShelfKind, Title};
+
+    let (_pump, ui, _context) = review_window(1024, 640);
+    ui.set_page(PageKind::Discover);
+    ui.set_tab(0);
+    let shell = crate::shell::Shell::new(&ui);
+    shell.set_active(true);
+    let titles = |base: i32| {
+        (0..24)
+            .map(|n| Title {
+                id: base + n,
+                title: format!("Title {n}"),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>()
+    };
+    shell.install_catalog(Catalog {
+        trending: titles(100),
+        shelves: [
+            ShelfKind::CurrentSeason,
+            ShelfKind::PastSeason,
+            ShelfKind::Movies,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, kind)| Shelf {
+            kind,
+            titles: titles(200 + i as i32 * 100),
+        })
+        .collect(),
+        ..Default::default()
+    });
+    shell.resume();
+    let focus = ui.global::<FocusState>();
+    focus.set_visible(true);
+    assert_eq!(focus.get_row(), ui.global::<Ids>().get_trending_row());
+    let row = ui
+        .global::<crate::DiscoverControls>()
+        .get_anime_shelves()
+        .row_data(0)
+        .unwrap()
+        .row_id;
+    // Two 266px pitches put card 202 under the first trending poster.
+    let before = shell.focus_graph_builds.get();
+    for frame in 1..=120 {
+        ui.invoke_scrolled(row, -532.0 * frame as f32 / 120.0);
+    }
+    assert_eq!(shell.focus_graph_builds.get(), before);
+    let press = |name| shell.handle_key(&crate::keys::named(name).unwrap(), false);
+    assert!(press("down"));
+    assert_eq!(shell.focus_graph_builds.get(), before + 1);
+    assert_eq!((focus.get_row(), focus.get_item()), (row, 202));
+
+    // Repeated offsets and malformed input must not invalidate clean geometry.
+    ui.invoke_scrolled(row, -532.0);
+    ui.invoke_scrolled(row, f32::NAN);
+    assert!(press("right"));
+    assert_eq!(focus.get_item(), 203);
+    assert_eq!(shell.focus_graph_builds.get(), before + 1);
 }

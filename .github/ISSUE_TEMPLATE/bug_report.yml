@@ -7,6 +7,9 @@ body:
       value: |
         Thanks for taking the time to report a bug! Please fill out the information below to help us diagnose and fix the issue.
 
+        This form is public. Report suspected security issues privately using the
+        process in [SECURITY.md](https://github.com/rahhing/Akaru/blob/main/SECURITY.md).
+
   - type: textarea
     id: description
     attributes:
@@ -99,7 +102,7 @@ body:
     id: logs
     attributes:
       label: Logs and Stack Traces
-      description: Please paste any relevant logs or stack traces
+      description: Paste only the relevant excerpt. Remove credentials, server URLs, personal paths, and media titles before posting.
       value: |
         <details>
         <summary>Logs</summary>
@@ -114,7 +117,7 @@ body:
     id: screenshots
     attributes:
       label: Screenshots
-      description: If applicable, add screenshots to help explain your problem
+      description: If useful, add screenshots after masking private media, account details, and server addresses.
       placeholder: Drag and drop screenshots here
 
   - type: textarea

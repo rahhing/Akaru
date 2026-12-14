@@ -1,11 +1,15 @@
 use std::{
-    cell::RefCell,
     collections::HashMap,
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
 use akaru_app::TitleKey;
+use parking_lot::Mutex;
 use url::Url;
 
 use crate::artwork::fnv1a;
@@ -18,11 +22,45 @@ const EXTENSION: &str = "jpg";
 struct Frame {
     path: PathBuf,
     position: Duration,
+    sequence: u64,
 }
 
+type FrameIndex = Arc<Mutex<HashMap<String, Frame>>>;
+
 pub struct Frames {
-    directory: Option<PathBuf>,
-    index: RefCell<HashMap<String, Frame>>,
+    directory: PathBuf,
+    index: FrameIndex,
+}
+
+pub struct PendingFrame {
+    pub partial: PathBuf,
+    stem: String,
+    frame: Frame,
+    index: FrameIndex,
+}
+
+impl PendingFrame {
+    pub fn finish(self, written: bool) {
+        // A failed screenshot must not evict the last usable frame. Serialize
+        // publication so a late worker cannot replace a newer capture.
+        let mut index = self.index.lock();
+        if !written
+            || index
+                .get(&self.stem)
+                .is_some_and(|current| current.sequence > self.frame.sequence)
+            || std::fs::rename(&self.partial, &self.frame.path).is_err()
+        {
+            drop(index);
+            let _ = std::fs::remove_file(self.partial);
+            return;
+        }
+        if let Some(previous) = index.get(&self.stem)
+            && previous.path != self.frame.path
+        {
+            let _ = std::fs::remove_file(&previous.path);
+        }
+        index.insert(self.stem, self.frame);
+    }
 }
 
 impl Frames {
@@ -35,42 +73,48 @@ impl Frames {
                         let path = entry.path();
                         let (stem, position) = parse(&path)?;
 
-                        Some((stem, Frame { path, position }))
+                        Some((
+                            stem,
+                            Frame {
+                                path,
+                                position,
+                                sequence: 0,
+                            },
+                        ))
                     })
                     .collect()
             })
             .unwrap_or_default();
 
         Self {
-            directory: Some(directory),
-            index: RefCell::new(index),
+            directory,
+            index: Arc::new(Mutex::new(index)),
         }
     }
 
-    pub fn target(&self, key: &TitleKey, position: Duration) -> Option<PathBuf> {
-        let directory = self.directory.as_ref()?;
+    pub fn target(&self, key: &TitleKey, position: Duration) -> Option<PendingFrame> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
 
         (position >= WATCHED_ENOUGH).then(|| {
-            directory.join(format!(
-                "{}-{}.{EXTENSION}",
-                stem(key),
-                position.as_millis()
-            ))
+            let stem = stem(key);
+            let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = self
+                .directory
+                .join(format!("{stem}-{}.{EXTENSION}", position.as_millis()));
+            // The final suffix excludes unfinished captures from parse() on restart.
+            let partial =
+                path.with_extension(format!("{}.{sequence}.part.jpg", std::process::id()));
+            PendingFrame {
+                partial,
+                stem,
+                frame: Frame {
+                    path,
+                    position,
+                    sequence,
+                },
+                index: Arc::clone(&self.index),
+            }
         })
-    }
-
-    pub fn captured(&self, key: &TitleKey, path: PathBuf) {
-        let Some((_, position)) = parse(&path) else {
-            return;
-        };
-        let previous = self
-            .index
-            .borrow_mut()
-            .insert(stem(key), Frame { path, position });
-
-        if let Some(previous) = previous {
-            let _ = std::fs::remove_file(previous.path);
-        }
     }
 
     pub fn resume_frame(&self, key: &TitleKey, position: Duration) -> Option<String> {
@@ -84,11 +128,10 @@ impl Frames {
             return None;
         }
 
-        let index = self.index.borrow();
-        let frame = index.get(&stem(key))?;
+        let frame = self.index.lock().get(&stem(key))?.clone();
 
         (frame.position.abs_diff(position) <= RESUME_DRIFT && frame.path.exists())
-            .then(|| frame.path.clone())
+            .then_some(frame.path)
     }
 }
 
@@ -122,6 +165,45 @@ mod tests {
         }
     }
 
+    fn capture(frames: &Frames, seconds: u64, bytes: &[u8]) -> PathBuf {
+        let pending = frames
+            .target(&key("1"), Duration::from_secs(seconds))
+            .unwrap();
+        let path = pending.frame.path.clone();
+        std::fs::write(&pending.partial, bytes).unwrap();
+        pending.finish(true);
+        path
+    }
+
+    #[test]
+    fn same_position_replacement_survives_failure_and_out_of_order_completion() {
+        let directory = tempfile::tempdir().unwrap();
+        let frames = Frames::open(directory.path().to_owned());
+        let at = Duration::from_secs(120);
+        let path = capture(&frames, 120, b"first");
+        let late = frames.target(&key("1"), at).unwrap();
+        std::fs::write(&late.partial, b"late").unwrap();
+        assert_eq!(parse(&late.partial), None);
+        let partial = late.partial.clone();
+        assert_eq!(capture(&frames, 120, b"latest"), path);
+        late.finish(true);
+        assert!(!partial.exists());
+        assert_eq!(std::fs::read(&path).unwrap(), b"latest");
+
+        let failed = frames.target(&key("1"), Duration::from_secs(900)).unwrap();
+        std::fs::write(&failed.partial, b"incomplete").unwrap();
+        failed.finish(false);
+        // Even a reported success can have a missing file at rename time.
+        frames
+            .target(&key("1"), Duration::from_secs(910))
+            .unwrap()
+            .finish(true);
+        assert_eq!(frames.resume_path(&key("1"), at), Some(path.clone()));
+        let reopened = Frames::open(directory.path().to_owned());
+        assert_eq!(reopened.resume_path(&key("1"), at), Some(path));
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
     #[test]
     fn a_frame_needs_a_minute_and_a_matching_resume_point() {
         let directory = tempfile::Builder::new()
@@ -132,10 +214,7 @@ mod tests {
 
         assert!(frames.target(&key("1"), Duration::from_secs(59)).is_none());
 
-        let path = frames.target(&key("1"), Duration::from_secs(600)).unwrap();
-
-        std::fs::write(&path, b"frame").unwrap();
-        frames.captured(&key("1"), path.clone());
+        let path = capture(&frames, 600, b"frame");
 
         let url = Url::from_file_path(path).unwrap().to_string();
 
@@ -162,13 +241,8 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let frames = Frames::open(directory.path().to_owned());
 
-        let first = frames.target(&key("1"), Duration::from_secs(120)).unwrap();
-        let second = frames.target(&key("1"), Duration::from_secs(1200)).unwrap();
-
-        std::fs::write(&first, b"first").unwrap();
-        frames.captured(&key("1"), first.clone());
-        std::fs::write(&second, b"second").unwrap();
-        frames.captured(&key("1"), second.clone());
+        let first = capture(&frames, 120, b"first");
+        let second = capture(&frames, 1200, b"second");
 
         assert!(!first.exists());
         assert!(second.exists());

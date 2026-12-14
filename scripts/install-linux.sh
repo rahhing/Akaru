@@ -15,11 +15,16 @@ if [[ "${AKARU_FAST:-0}" == "1" ]]; then
 fi
 
 if [[ "${AKARU_SKIP_BUILD:-0}" != "1" ]]; then
-    (cd "$root" && CARGO_TARGET_DIR="$target_dir" cargo build "${profile_flags[@]}" -p akaru-slint)
+    (cd "$root" && CARGO_TARGET_DIR="$target_dir" cargo build --locked "${profile_flags[@]}" -p akaru-slint)
 fi
 
 mkdir -p "$bin_dir" "$apps_dir"
-install -m 755 "$target_dir/release/akaru-slint" "$bin_dir/.akaru-slint.new"
+# Keep link symbols in Cargo's build output for diagnostics, not the installed copy.
+strip_flags=()
+if [[ "${AKARU_KEEP_SYMBOLS:-0}" != "1" ]]; then
+    strip_flags=(-s)
+fi
+install "${strip_flags[@]}" -m 755 "$target_dir/release/akaru-slint" "$bin_dir/.akaru-slint.new"
 mv -f "$bin_dir/.akaru-slint.new" "$bin_dir/akaru-slint"
 
 for size in 16 24 32 48 64 128 256 512; do

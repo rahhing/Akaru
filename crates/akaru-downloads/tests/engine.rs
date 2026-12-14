@@ -225,6 +225,113 @@ async fn range_resume_after_partial_transfer_and_checksum_verification() {
     engine.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn invalid_resume_range_retries_without_overwriting_the_prefix() {
+    check_resume_response("bytes 5-7/8", Some("abcdefgh"), b"abc").await;
+    // A replacement 200 with a short Content-Length must not truncate the prefix.
+    check_resume_response("bytes 5-7/8", Some("short"), b"abc").await;
+    check_resume_response("bytes 5-7/8", None, b"abc").await;
+    // A valid but non-final range must remain a partial copy.
+    check_resume_response("bytes 3-5/8", None, b"abcdef").await;
+}
+
+async fn check_resume_response(
+    range: &'static str,
+    replacement: Option<&'static str>,
+    partial: &[u8],
+) {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("downloads");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("movie.mkv.part"), b"abc").unwrap();
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&requests);
+    let addr = spawn_router(Router::new().route(
+        "/movie",
+        get(move |headers: HeaderMap| {
+            let requested = headers
+                .get(header::RANGE)
+                .map(|value| value.to_str().unwrap().to_owned());
+            let full = requested.is_none();
+            log.lock().push(requested);
+            async move {
+                if full && let Some(body) = replacement {
+                    return (StatusCode::OK, body).into_response();
+                }
+                (
+                    StatusCode::PARTIAL_CONTENT,
+                    [(header::CONTENT_RANGE, range)],
+                    "def",
+                )
+                    .into_response()
+            }
+        }),
+    ))
+    .await;
+    let engine = DownloadEngine::open(
+        Arc::new(Store::open(dir.path().join("resume.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(root.clone()),
+        AddressPolicy::AllowPrivate,
+    )
+    .unwrap();
+    engine
+        .update_settings(EngineSettings {
+            max_retries: 0,
+            ..EngineSettings::default()
+        })
+        .unwrap();
+    engine
+        .enqueue(EnqueueRequest {
+            profile_id: ProfileId::new("p1"),
+            global_key: "resume".to_owned(),
+            canonical_title: None,
+            canonical_episode: None,
+            source: SourceKind::Direct,
+            metadata: meta_episode("Sample", "Show", 1, 1),
+            payload: Payload::HttpFile(HttpFilePayload::single(
+                HttpSource {
+                    auth: SourceAuth::Anonymous,
+                    url: format!("http://{addr}/movie"),
+                    headers: Vec::new(),
+                    expected_bytes: replacement.map(|_| 8),
+                    checksum: None,
+                },
+                "movie.mkv".to_owned(),
+            )),
+            attachments: Vec::new(),
+        })
+        .unwrap();
+    let state = wait_for_state(&engine, "resume", |state| {
+        matches!(
+            state,
+            DownloadState::Completed | DownloadState::Failed { .. }
+        )
+    })
+    .await;
+    let mut expected = vec![Some("bytes=3-".to_owned())];
+    if range == "bytes 5-7/8" {
+        expected.push(None);
+    }
+    assert_eq!(*requests.lock(), expected);
+    if replacement == Some("abcdefgh") {
+        assert_eq!(state, DownloadState::Completed);
+        assert_eq!(fs::read(root.join("movie.mkv")).unwrap(), b"abcdefgh");
+        assert!(!root.join("movie.mkv.part").exists());
+    } else {
+        assert!(matches!(
+            state,
+            DownloadState::Failed {
+                next_retry_at: None,
+                ..
+            }
+        ));
+        assert!(!root.join("movie.mkv").exists());
+        assert_eq!(fs::read(root.join("movie.mkv.part")).unwrap(), partial);
+    }
+    engine.shutdown().await;
+}
+
 struct TokenCredentials {
     token: &'static str,
 }
@@ -654,7 +761,238 @@ async fn permanent_errors_do_not_retry_while_transient_errors_recover() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn persistent_failures_stop_after_the_retry_budget_without_requeue_writes() {
+    let dir = tempdir().unwrap();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let requests = Arc::clone(&hits);
+    let addr = spawn_router(Router::new().route(
+        "/unavailable",
+        get(move || {
+            requests.fetch_add(1, Ordering::SeqCst);
+            async { StatusCode::SERVICE_UNAVAILABLE }
+        }),
+    ))
+    .await;
+    let engine = DownloadEngine::open(
+        Arc::new(Store::open(dir.path().join("retry.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(dir.path().join("downloads")),
+        AddressPolicy::AllowPrivate,
+    )
+    .unwrap();
+    engine
+        .update_settings(EngineSettings {
+            base_retry_delay_ms: 10,
+            max_retry_delay_ms: 100,
+            max_retries: 2,
+            ..EngineSettings::default()
+        })
+        .unwrap();
+    let mut events = engine.subscribe();
+    engine
+        .enqueue(EnqueueRequest {
+            profile_id: ProfileId::new("p1"),
+            global_key: "bounded-retry".to_owned(),
+            canonical_title: None,
+            canonical_episode: None,
+            source: SourceKind::Direct,
+            metadata: meta_episode("Unavailable", "Show", 1, 1),
+            payload: Payload::HttpFile(HttpFilePayload::single(
+                HttpSource {
+                    auth: SourceAuth::Anonymous,
+                    url: format!("http://{addr}/unavailable"),
+                    headers: Vec::new(),
+                    expected_bytes: None,
+                    checksum: None,
+                },
+                "unavailable.mkv".to_owned(),
+            )),
+            attachments: Vec::new(),
+        })
+        .unwrap();
+
+    let mut failures = Vec::new();
+    let mut queued = 0;
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let DownloadEvent::Updated(job) = events.recv().await.unwrap() else {
+                continue;
+            };
+            match job.state {
+                DownloadState::Queued => queued += 1,
+                DownloadState::Failed {
+                    error,
+                    attempts,
+                    next_retry_at,
+                } => {
+                    assert_eq!(error, DownloadErrorClass::ServerError { code: 503 });
+                    failures.push(attempts);
+                    assert!(failures.len() <= 3, "retry budget exceeded");
+                    if next_retry_at.is_none() {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("retry budget must reach a terminal failure");
+    assert_eq!(failures, [1, 2, 3]);
+    assert_eq!(hits.load(Ordering::SeqCst), 3);
+    assert_eq!(queued, 1, "only the initial enqueue should publish Queued");
+    engine.shutdown().await;
+}
+
+fn loopback_request(addr: SocketAddr, key: &str) -> EnqueueRequest {
+    EnqueueRequest {
+        profile_id: ProfileId::new("p1"),
+        global_key: key.to_owned(),
+        canonical_title: None,
+        canonical_episode: None,
+        source: SourceKind::Direct,
+        metadata: meta_episode("Sample", "Show", 1, 1),
+        payload: Payload::HttpFile(HttpFilePayload::single(
+            HttpSource {
+                auth: SourceAuth::Anonymous,
+                url: format!("http://{addr}/{key}"),
+                headers: Vec::new(),
+                expected_bytes: None,
+                checksum: None,
+            },
+            format!("{key}.mkv"),
+        )),
+        attachments: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn response_size_halts_once_and_resuming_another_job_wakes_disk_waiters() {
+    let dir = tempdir().unwrap();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let requests = Arc::clone(&hits);
+    let addr = spawn_router(
+        Router::new()
+            .route(
+                "/big",
+                get(move || {
+                    requests.fetch_add(1, Ordering::SeqCst);
+                    async { vec![7_u8; 4096] }
+                }),
+            )
+            .route("/other", get(|| async { "other" })),
+    )
+    .await;
+    let reserve = EngineSettings::default().min_free_bytes;
+    let probe = Arc::new(MockProbe(AtomicU64::new(reserve + 1024)));
+    let engine = DownloadEngine::with_probe(
+        Arc::new(Store::open(dir.path().join("size.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(dir.path().join("downloads")),
+        AddressPolicy::AllowPrivate,
+        probe.clone(),
+    )
+    .unwrap();
+    engine.enqueue(loopback_request(addr, "big")).unwrap();
+    let state = wait_for_state(&engine, "big", |state| {
+        matches!(
+            state,
+            DownloadState::Waiting {
+                reason: WaitReason::DiskFull { .. }
+            }
+        )
+    })
+    .await;
+    assert!(matches!(
+        state,
+        DownloadState::Waiting {
+            reason: WaitReason::DiskFull {
+                required_bytes: Some(4096),
+                ..
+            }
+        }
+    ));
+    engine.enqueue(loopback_request(addr, "other")).unwrap();
+    engine.pause("other").unwrap();
+    // Extra scheduler wakes with unchanged space must not start another GET.
+    engine.update_settings(engine.settings()).unwrap();
+    tokio::task::yield_now().await;
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    assert!(matches!(
+        engine.queue_halt(),
+        Some(QueueHaltReason::DiskFull {
+            required_bytes: Some(4096),
+            ..
+        })
+    ));
+    probe.0.store(reserve + 8192, Ordering::SeqCst);
+    engine.resume("other").unwrap();
+    for key in ["big", "other"] {
+        wait_for_state(&engine, key, |state| {
+            matches!(state, DownloadState::Completed)
+        })
+        .await;
+    }
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+    assert!(engine.queue_halt().is_none());
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn cancelled_worker_cannot_undo_an_immediate_resume() {
+    let dir = tempdir().unwrap();
+    let started = Arc::new(Notify::new());
+    let signal = Arc::clone(&started);
+    let hits = Arc::new(AtomicUsize::new(0));
+    let requests = Arc::clone(&hits);
+    let addr = spawn_router(Router::new().route(
+        "/pause",
+        get(move || {
+            let signal = Arc::clone(&signal);
+            let hit = requests.fetch_add(1, Ordering::SeqCst);
+            async move {
+                if hit == 0 {
+                    signal.notify_one();
+                    return std::future::pending::<&'static str>().await;
+                }
+                "resumed"
+            }
+        }),
+    ))
+    .await;
+    let engine = DownloadEngine::open(
+        Arc::new(Store::open(dir.path().join("pause.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(dir.path().join("downloads")),
+        AddressPolicy::AllowPrivate,
+    )
+    .unwrap();
+    engine.enqueue(loopback_request(addr, "pause")).unwrap();
+    timeout(Duration::from_secs(5), started.notified())
+        .await
+        .unwrap();
+    // This current-thread runtime cannot poll the old worker between calls.
+    assert_eq!(engine.pause("pause").unwrap().state, DownloadState::Paused);
+    assert_eq!(engine.resume("pause").unwrap().state, DownloadState::Queued);
+    wait_for_state(&engine, "pause", |state| {
+        matches!(state, DownloadState::Completed)
+    })
+    .await;
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn disk_full_halts_queue_and_resumes_when_space_returns() {
+    check_disk_recovery(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn disk_recovery_does_not_require_manual_resume() {
+    check_disk_recovery(true).await;
+}
+
+async fn check_disk_recovery(automatic: bool) {
     let dir = tempdir().unwrap();
     let root = dir.path().join("downloads");
     let probe = Arc::new(MockProbe(AtomicU64::new(1024)));
@@ -718,7 +1056,12 @@ async fn disk_full_halts_queue_and_resumes_when_space_returns() {
     ));
 
     probe.0.store(128 * 1024 * 1024, Ordering::SeqCst);
-    engine.resume("disk:1").unwrap();
+    if automatic {
+        // Wake the scheduler without clearing its halt or changing the job.
+        engine.update_settings(engine.settings()).unwrap();
+    } else {
+        engine.resume("disk:1").unwrap();
+    }
 
     assert_eq!(
         wait_for_state(&engine, "disk:1", |s| matches!(s, DownloadState::Completed)).await,

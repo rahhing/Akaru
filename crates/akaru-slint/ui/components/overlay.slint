@@ -9,13 +9,17 @@ export component Modal inherits Rectangle {
     in property <bool> outlined: true;
     in property <length> panel-width: 512px;
     in property <bool> closable: true;
+    in property <bool> dismiss-outside;
+    in property <float> backdrop-opacity: 0.66;
     callback close();
 
     property <bool> shown;
 
-    background: Overlay.dark.with-alpha(0.66);
+    background: Overlay.dark.with-alpha(root.backdrop-opacity);
 
-    TouchArea { }
+    TouchArea {
+        clicked => { if root.closable && root.dismiss-outside { root.close(); } }
+    }
 
     init => {
         self.shown = true;
@@ -39,6 +43,8 @@ export component Modal inherits Rectangle {
         clip: true;
 
         animate opacity, transform-scale { duration: ShellLayout.reduced-motion ? 0ms : Tokens.modal; }
+
+        if root.dismiss-outside: TouchArea { }
 
         body := VerticalLayout {
             padding: 24px;

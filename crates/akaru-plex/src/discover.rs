@@ -281,11 +281,10 @@ mod tests {
         assert!(hub.titles[0].link.fragment().unwrap().contains("abc-1"));
         assert!(artwork_url("/library/metadata/../hubs/secret").is_none());
         assert!(artwork_url("https://external.example/image").is_none());
-        assert_eq!(
-            artwork_url("https://metadata-static.plex.tv/covers/title.jpg")
+        assert!(
+            !artwork_url("https://metadata-static.plex.tv/covers/title.jpg")
                 .unwrap()
-                .1,
-            false
+                .1
         );
         assert!(artwork_url("//metadata-static.plex.tv/covers/title.jpg").is_none());
         assert!(artwork_url("/library/metadata/abc/thumb/1").unwrap().1);

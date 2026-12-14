@@ -15,11 +15,13 @@ pub fn fit_frame(video: (u32, u32), bounds: (u32, u32)) -> Option<(u32, u32)> {
     let scale = (f64::from(max_width) / f64::from(width))
         .min(f64::from(max_height) / f64::from(height))
         .min(1.0);
-    let even = |value: f64| ((value / 2.0).round() as u32 * 2).max(2);
+    // Round to the nearest even pixel, but never round past an odd
+    // capture bound (or multiply a rounded u32::MAX / 2 past u32::MAX).
+    let even = |value: f64, bound: u32| ((value / 2.0).round() as u32).clamp(1, bound / 2) * 2;
 
     Some((
-        even(f64::from(width) * scale),
-        even(f64::from(height) * scale),
+        even(f64::from(width) * scale, max_width),
+        even(f64::from(height) * scale, max_height),
     ))
 }
 
@@ -48,6 +50,14 @@ mod tests {
         assert_eq!(fit_frame((721, 405), (960, 540)), Some((722, 406)));
         assert_eq!(fit_frame((0, 1080), (960, 540)), None);
         assert_eq!(fit_frame((1920, 1080), (0, 540)), None);
+    }
+
+    #[test]
+    fn even_capture_sizes_do_not_exceed_odd_bounds() {
+        assert_eq!(fit_frame((1920, 1080), (959, 541)), Some((958, 540)));
+        assert_eq!(fit_frame((721, 405), (721, 405)), Some((720, 404)));
+        let max = (u32::MAX, u32::MAX);
+        assert_eq!(fit_frame(max, max), Some((u32::MAX - 1, u32::MAX - 1)));
     }
 
     #[test]

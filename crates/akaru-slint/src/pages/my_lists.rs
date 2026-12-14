@@ -748,6 +748,18 @@ impl MyListsController {
 }
 
 impl Controller for MyListsController {
+    fn card_destination(&self, owner: i32, id: i32) -> Option<Page> {
+        if owner != 1 {
+            return None;
+        }
+        let entries = self.entries.rows();
+        let entry = entries.get(usize::try_from(id).ok()?)?;
+        Some(match entry.key.kind {
+            AniListKind::Anime => Page::Title(TitleKey::AniList(entry.key.id)),
+            AniListKind::Manga => Page::MangaTitle(entry.key.id),
+        })
+    }
+
     fn focus(&self) -> &RefCell<PageFocus> {
         &self.focus
     }
@@ -947,27 +959,6 @@ fn prefer_list_cover<'a>(
         .unwrap_or_default()
 }
 
-#[cfg(test)]
-mod cover_tests {
-    use super::prefer_list_cover;
-
-    #[test]
-    fn large_art_replaces_cached_thumbnails_without_dropping_fallbacks() {
-        assert_eq!(
-            prefer_list_cover(Some("extra"), Some("large"), Some("cached"), Some("medium")),
-            "extra"
-        );
-        assert_eq!(
-            prefer_list_cover(Some(""), Some("large"), Some("cached"), Some("medium")),
-            "large"
-        );
-        assert_eq!(
-            prefer_list_cover(None, None, Some("cached"), Some("medium")),
-            "cached"
-        );
-    }
-}
-
 fn list_card(
     index: usize,
     entry: &AniListEntry,
@@ -1122,4 +1113,25 @@ fn patch(draft: ListEdit) -> Result<AniListEntryPatch, EditError> {
         completed_at: Some(parse_date(&draft.completed, "completion date")?),
         ..AniListEntryPatch::default()
     })
+}
+
+#[cfg(test)]
+mod cover_tests {
+    use super::prefer_list_cover;
+
+    #[test]
+    fn large_art_replaces_cached_thumbnails_without_dropping_fallbacks() {
+        assert_eq!(
+            prefer_list_cover(Some("extra"), Some("large"), Some("cached"), Some("medium")),
+            "extra"
+        );
+        assert_eq!(
+            prefer_list_cover(Some(""), Some("large"), Some("cached"), Some("medium")),
+            "large"
+        );
+        assert_eq!(
+            prefer_list_cover(None, None, Some("cached"), Some("medium")),
+            "cached"
+        );
+    }
 }

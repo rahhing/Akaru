@@ -302,6 +302,28 @@ async fn searches_plex_library_titles_and_preserves_artwork() {
 }
 
 #[tokio::test]
+async fn malformed_library_pages_are_retried_and_only_valid_json_is_cached() {
+    let replay = Replay::start(
+        r#"[
+        {"method":"GET","path":"/identity","response":{"MediaContainer":{"machineIdentifier":"plex-server"}}},
+        {"method":"GET","path":"/library/sections","raw":"not JSON"},
+        {"method":"GET","path":"/library/sections","response":{"MediaContainer":{"Directory":[{"key":"1","title":"Movies","type":"movie"}]}}}
+    ]"#,
+    );
+    let client = plex(&replay).await;
+    assert!(matches!(
+        client.libraries().await,
+        Err(ServerError::InvalidPayload {
+            resource: "Plex libraries"
+        })
+    ));
+    let libraries = client.libraries().await.unwrap();
+    assert_eq!(libraries[0].name, "Movies");
+    assert_eq!(client.libraries().await.unwrap(), libraries);
+    replay.finish();
+}
+
+#[tokio::test]
 async fn paging_queries_keep_separate_cache_entries_and_item_fallback_preserves_failures() {
     let replay = Replay::start(include_str!(
         "../../../fixtures/servers/plex/browse-cache.json"

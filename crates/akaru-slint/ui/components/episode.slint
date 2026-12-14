@@ -1,8 +1,10 @@
+import { ConcealedCard } from "poster.slint";
+import { ArtworkAccent } from "artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Episode, HomeRail } from "../data.slint";
 import { ShellLayout } from "../settings-data.slint";
-import { FocusState, PageBackdrop, TitleMenu } from "../state.slint";
+import { BrowseMemory, FocusState, PageBackdrop, TitleMenu } from "../state.slint";
 import { FocusRing, Icon, SectionHeader } from "basics.slint";
 
 export global EpisodeMetrics {
@@ -22,10 +24,41 @@ export global EpisodeMetrics {
     }
 }
 
+// A neutral veil and a text label distinguish watched episodes from naturally dark art.
+export component WatchedEpisodeTreatment inherits Rectangle {
+    in property <bool> highlighted;
+    in property <bool> compact;
+    background: #3e3e3e.with-alpha(root.highlighted ? 0.14 : 0.54);
+    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+
+    Rectangle {
+        x: root.compact ? 5px : 8px;
+        y: self.x;
+        width: status.preferred-width + (root.compact ? 10px : 16px);
+        height: root.compact ? 18px : 23px;
+        border-radius: self.height / 2;
+        background: #191919;
+        border-width: 1px;
+        border-color: #777777;
+
+        status := Text {
+            text: "Watched";
+            color: #f0f0f0;
+            font-size: Tokens.text-xs;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
 export component EpisodeCard inherits Rectangle {
     in property <Episode> episode;
     in property <bool> focused;
     in property <bool> title-episode;
+    in property <bool> dim-watched;
+    property <bool> highlighted: touch.has-hover || root.focused;
+    property <float> watch-opacity: !root.dim-watched ? 1 : root.highlighted ? 0.83 : 0.56;
     callback open(int);
 
     height: EpisodeMetrics.card-height(self.width);
@@ -37,7 +70,6 @@ export component EpisodeCard inherits Rectangle {
         border-radius: Tokens.radius-lg;
         clip: true;
         background: Theme.gray-900;
-
         Image {
             property <float> zoom: touch.has-hover ? 1.02 : 1;
 
@@ -58,7 +90,7 @@ export component EpisodeCard inherits Rectangle {
         }
 
         Rectangle {
-            background: Theme.gray-950.with-alpha(0.6);
+            background: Theme.gray-950.with-alpha(root.dim-watched ? 0.12 : 0.6);
             opacity: touch.has-hover ? 1 : 0;
 
             animate opacity { duration: Tokens.fade-fast; }
@@ -70,7 +102,11 @@ export component EpisodeCard inherits Rectangle {
             }
         }
 
-        if root.episode.badge != "": Rectangle {
+        if root.dim-watched: WatchedEpisodeTreatment {
+            highlighted: root.highlighted;
+        }
+
+        if root.episode.badge != "" && !root.dim-watched: Rectangle {
             x: 12px;
             y: 12px;
             height: Tokens.badge-md;
@@ -99,7 +135,7 @@ export component EpisodeCard inherits Rectangle {
             Rectangle {
                 x: 0;
                 width: parent.width * root.episode.progress;
-                background: Theme.brand-text;
+                background: ArtworkAccent.progress;
             }
         }
 
@@ -123,6 +159,8 @@ export component EpisodeCard inherits Rectangle {
 
     VerticalLayout {
         y: image.height;
+        opacity: root.watch-opacity;
+        animate opacity { duration: Tokens.fade-fast; }
         height: EpisodeMetrics.caption-height;
         padding-top: 8px;
         spacing: 4px;
@@ -184,20 +222,22 @@ export component EpisodeCard inherits Rectangle {
         }
     }
 
+    property <bool> concealed: TitleMenu.hidden(root.title-episode ? 6 : 0, root.title-episode ? root.episode.key : root.episode.id, root.title-episode ? root.episode.title : root.episode.series, TitleMenu.revision);
+    if root.concealed: ConcealedCard { }
     touch := TouchArea {
         y: 0px;
         height: root.title-episode ? image.height : parent.height;
         mouse-cursor: pointer;
         clicked => {
-            root.open(root.episode.id);
+            root.open(root.title-episode ? root.episode.key : root.episode.id);
         }
         pointer-event(event) => {
-            if !root.title-episode && event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                TitleMenu.request(root.episode.id, root.episode.series, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                TitleMenu.quick(root.title-episode ? 6 : 0, root.title-episode ? root.episode.key : root.episode.id, root.title-episode ? root.episode.title : root.episode.series, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
             }
         }
         changed has-hover => {
-            if root.title-episode { return; }
+            if root.title-episode || root.concealed { return; }
             if self.has-hover {
                 PageBackdrop.hover(root.episode.backdrop-url);
             } else {
@@ -210,6 +250,7 @@ export component EpisodeCard inherits Rectangle {
 export component EpisodeRail inherits Rectangle {
     in property <[Episode]> episodes;
     in property <bool> title-episodes;
+    in property <bool> dim-watched;
     in property <int> section-id;
     in property <int> row-id;
     in property <length> viewport-width;
@@ -223,6 +264,17 @@ export component EpisodeRail inherits Rectangle {
     property <length> pitch: root.card-width + Tokens.episode-gap;
     property <length> strip-width: max(0px, root.episodes.length * root.pitch - Tokens.episode-gap);
     property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
+
+    property <int> history-revision: BrowseMemory.revision;
+    property <bool> scrollable-strip: root.width > 0px && root.strip-width > root.width;
+    function restore-strip() {
+        if self.scrollable-strip {
+            self.scroll-to(BrowseMemory.recall(self.section-id, self.row-id));
+        }
+    }
+    init => { root.restore-strip(); }
+    changed history-revision => { root.restore-strip(); }
+    changed scrollable-strip => { root.restore-strip(); }
 
     function scroll-to(target: length) {
         flick.content-x = clamp(target, min(0px, root.width - root.strip-width), 0px);
@@ -244,8 +296,12 @@ export component EpisodeRail inherits Rectangle {
     flick := Flickable {
         content-width: root.strip-width;
         content-height: self.height;
+        mouse-drag-pan-enabled: true;
 
         changed content-x => {
+            if root.scrollable-strip {
+                BrowseMemory.remember(root.section-id, root.row-id, self.content-x);
+            }
             root.scrolled(root.row-id, self.content-x);
         }
 
@@ -254,6 +310,7 @@ export component EpisodeRail inherits Rectangle {
             width: root.card-width;
             episode: episode;
             title-episode: root.title-episodes;
+            dim-watched: root.dim-watched;
             focused: index == root.focused-index;
             open(id) => {
                 root.open(id);

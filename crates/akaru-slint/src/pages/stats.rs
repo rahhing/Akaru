@@ -64,6 +64,9 @@ impl StatsController {
             return;
         };
         let state = self.state.borrow();
+        let recent = recent_watches(state.local.as_ref(), &state.sources);
+        ui.global::<StatsData>()
+            .set_recent(ModelRc::from(recent.as_slice()));
         let mut sections = vec![overview(state.local.as_ref(), &state.sources)];
         // Keep the cross-provider activity near the top, then group account
         // details by source without requiring a second set of navigation tabs.
@@ -219,11 +222,84 @@ pub(super) fn metric(
     }
 }
 
+fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -> Vec<StatsMetric> {
+    let own = local.map_or(&[][..], |stats| stats.recent.as_slice());
+    let mut rows: Vec<_> = own
+        .iter()
+        .map(|view| (view, "akaru".to_owned(), view.plays))
+        .collect();
+    for source in sources {
+        for event in &source.recent {
+            // A server exposes only its latest view. Match a measured completion
+            // by server + item and close time, never by display name or runtime.
+            if let Some((_, origin, count)) = rows
+                .iter_mut()
+                .take(own.len())
+                .filter(|(view, _, _)| view.key == event.key && view.at.abs_diff(event.at) <= 120)
+                .min_by_key(|(view, _, _)| view.at.abs_diff(event.at))
+            {
+                *origin = format!("akaru · {}", source.name);
+                *count = (*count).max(event.plays);
+            } else {
+                rows.push((event, source.name.clone(), event.plays));
+            }
+        }
+    }
+    rows.sort_by_key(|(event, _, _)| std::cmp::Reverse(event.at));
+    rows.into_iter()
+        .filter_map(|(event, source, count)| {
+            let detail = if count > 1 {
+                format!("{source} · {count} plays")
+            } else {
+                source
+            };
+            Some(metric(event.title.as_str(), event.date_label()?, detail))
+        })
+        .take(48)
+        .collect()
+}
+
+#[test]
+fn timeline_keeps_rewatches_and_does_not_infer_playback_from_titles() {
+    use akaru_app::{ServerId, ServerItemId, TitleKey, WatchView};
+    let event = |server: &str, at| WatchView {
+        key: TitleKey::Server {
+            server: ServerId::new(server),
+            item: ServerItemId::new("42"),
+        },
+        title: "Same name".into(),
+        episode: None,
+        at,
+        plays: 1,
+    };
+    let local = ActivityStats {
+        recent: vec![event("one", 500), event("one", 100)],
+        ..Default::default()
+    };
+    let source = ConnectedHistory {
+        recent: vec![event("one", 505), event("two", 510)],
+        provider: HistoryProvider::Plex,
+        charts: vec![],
+        insights: vec![],
+        episodes: None,
+        measured_watch_ms: 0,
+        name: "Plex".into(),
+        scope: String::new(),
+        values: vec![],
+        contribution: String::new(),
+    };
+    let rows = recent_watches(Some(&local), &[source]);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].detail.as_str(), "Plex");
+    assert_eq!(rows[1].detail.as_str(), "akaru · Plex");
+    assert_eq!(rows[2].detail.as_str(), "akaru");
+}
+
 fn amount(count: u64) -> String {
     let digits = count.to_string();
     let mut result = String::new();
     for (index, ch) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index) % 3 == 0 {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
             result.push(',');
         }
         result.push(ch);
@@ -260,12 +336,12 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
     let mut plots = Vec::new();
     let values = [
         metric(
-            "Watched in Akaru",
+            "Watched in akaru",
             duration(watched),
             "Measured video playback",
         ),
         metric(
-            "Listened in Akaru",
+            "Listened in akaru",
             duration(listened),
             "Measured audio playback",
         ),
@@ -286,7 +362,7 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
             "Not added together",
         ),
         metric(
-            "Akaru completions",
+            "akaru completions",
             amount(local.map_or(0, |s| {
                 u64::from(s.episodes_finished)
                     + u64::from(s.films_finished)
@@ -337,8 +413,8 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
             })
             .collect::<Vec<_>>();
         plots.push(plot(
-            "Akaru watch time by origin",
-            "Share of video time measured in Akaru, not provider history.",
+            "akaru watch time by origin",
+            "Share of video time measured in akaru, not provider history.",
             HistoryChartKind::Ring,
             &points,
             true,
@@ -373,12 +449,11 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
             false,
         ));
     }
-    if let Some(local) = local {
-        if plots.is_empty() {
-            if let Some(activity) = week(local) {
-                plots.push(activity);
-            }
-        }
+    if let Some(local) = local
+        && plots.is_empty()
+        && let Some(activity) = week(local)
+    {
+        plots.push(activity);
     }
     StatsSource {
         name: "Overview".into(),
@@ -396,12 +471,12 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
     let number = |name, count, detail| metric(name, amount(u64::from(count)), detail);
     let metrics = [
         metric(
-            "Watched in Akaru",
+            "Watched in akaru",
             duration(stats.usage.watched_ms),
             "Measured video time",
         ),
         metric(
-            "Listened in Akaru",
+            "Listened in akaru",
             duration(stats.usage.listened_ms),
             "Measured audio time",
         ),
@@ -457,7 +532,7 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
         ));
     }
     StatsSource {
-        name: "Akaru".into(),
+        name: "akaru".into(),
         color: Color::from_argb_encoded(tone),
         scope: "This profile only. Measured time excludes pauses and seeks and begins with the tracking update.".into(),
         metrics: ModelRc::from(metrics.as_slice()),
@@ -486,7 +561,7 @@ fn week(stats: &ActivityStats) -> Option<StatsPlot> {
         .collect::<Vec<_>>();
     Some(plot(
         "Last 7 days",
-        "Activity recorded in Akaru by UTC day.",
+        "Activity recorded in akaru by UTC day.",
         HistoryChartKind::Line,
         &points,
         false,

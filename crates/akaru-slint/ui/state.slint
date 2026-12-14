@@ -63,6 +63,7 @@ export global Ids {
     out property <int> title-seasons-row: 3;
     out property <int> title-up-next-row: 4;
     out property <int> title-episodes-row: 5;
+    out property <int> title-trailers-row: 6;
     out property <int> player-controls-row: 1;
     out property <int> player-menu-row: 2;
     out property <int> sign-in-form-row: 1;
@@ -85,6 +86,8 @@ export global PageBackdrop {
 export global HoverCard {
     in-out property <bool> open;
     in-out property <bool> closing;
+    property <bool> anchor-hovered;
+    property <bool> popup-hovered;
     in-out property <Poster> poster;
     in-out property <int> owner; // 0: catalog, 1: My Lists, 2: Manga, 3: Search, 4: Plex, 5: Seerr
     in-out property <int> blocked-owner: -1;
@@ -93,6 +96,15 @@ export global HoverCard {
     in-out property <length> y;
     in-out property <length> width;
     in-out property <length> height;
+    in-out property <bool> rail-can-drag;
+    in-out property <length> rail-left;
+    in-out property <length> rail-width;
+    in-out property <bool> editable;
+    in-out property <bool> date-icon;
+    in-out property <bool> rail-dragging;
+    in-out property <length> drag-start-x;
+    in-out property <length> drag-start-y;
+    in-out property <length> drag-delta;
     callback load-banner(string);
     property <string> backdrop-target: self.open && self.owner == 0 ? self.poster.banner-url : "";
 
@@ -109,7 +121,23 @@ export global HoverCard {
         self.open = false;
     }
 
+    public function popup-hover(inside: bool) {
+        self.popup-hovered = inside;
+        if self.open { self.closing = !inside && !self.anchor-hovered; }
+    }
+
+    public function pointer-entered(owner: int, id: int) {
+        if self.open && self.owner == owner && self.poster.id == id {
+            self.anchor-hovered = true;
+            self.closing = false;
+        }
+    }
+
     public function pointer-left(owner: int, id: int) {
+        if self.open && self.owner == owner && self.poster.id == id {
+            self.anchor-hovered = false;
+            self.closing = !self.popup-hovered;
+        }
         if self.blocked-owner == owner && self.blocked-id == id {
             self.blocked-owner = -1;
             self.blocked-id = -1;
@@ -120,6 +148,16 @@ export global HoverCard {
         if self.blocked-id == poster.id && self.blocked-owner == owner { return; }
         self.blocked-id = -1;
         self.blocked-owner = -1;
+        self.rail-can-drag = false;
+        self.rail-width = 0px;
+        self.editable = false;
+        self.date-icon = false;
+        self.rail-dragging = false;
+        self.drag-delta = 0px;
+        if !self.open || self.owner != owner || self.poster.id != poster.id {
+            self.anchor-hovered = false;
+            self.popup-hovered = false;
+        }
         self.owner = owner;
         self.poster = poster;
         self.x = x;
@@ -142,7 +180,20 @@ export global Tip {
     in-out property <length> y;
 }
 
+export global BrowseMemory {
+    in-out property <int> revision;
+    in-out property <length> discover-y;
+    callback recall(int, int) -> length;
+    callback remember(int, int, length);
+}
+
 export global TitleMenu {
+    in-out property <int> saved-count;
+    callback show-saved(length, length);
+    in-out property <bool> quick-enabled;
+    callback quick(int, int, string, length, length);
+    in-out property <int> revision;
+    pure callback hidden(int, int, string, int) -> bool;
     in-out property <bool> open;
     in-out property <length> x;
     in-out property <length> y;

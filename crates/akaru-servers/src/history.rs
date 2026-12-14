@@ -18,6 +18,8 @@ pub trait PlaybackHistory: Send + Sync {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlayedHistory {
+    /// Latest known view per item, not reconstructed sessions.
+    pub recent: BTreeMap<(i64, ServerItemId), (String, u64)>,
     pub movies: u64,
     pub episodes: u64,
     pub tracks: u64,
@@ -31,6 +33,19 @@ pub struct PlayedHistory {
     pub plays_by_series: BTreeMap<String, u64>,
     pub plays_by_movie: BTreeMap<String, u64>,
     pub plays_by_library: BTreeMap<String, u64>,
+}
+
+impl PlayedHistory {
+    pub fn note_view(&mut self, at: i64, id: ServerItemId, title: &str, plays: u64) {
+        if at <= 0 || title.trim().is_empty() || plays == 0 {
+            return;
+        }
+        self.recent
+            .insert((at, id), (title.trim().chars().take(180).collect(), plays));
+        if self.recent.len() > 48 {
+            self.recent.pop_first();
+        }
+    }
 }
 
 #[derive(Default)]
@@ -76,6 +91,18 @@ impl HistoryAccumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recent_views_are_bounded_by_time_not_arrival_order() {
+        let mut history = PlayedHistory::default();
+        for n in (1..=60).rev() {
+            history.note_view(n, ServerItemId::new(n.to_string()), "Title", 3);
+        }
+        history.note_view(60, ServerItemId::new("60"), "Updated", 4);
+        assert_eq!(history.recent.len(), 48);
+        assert_eq!(history.recent.first_key_value().unwrap().0.0, 13);
+        assert_eq!(history.recent.last_key_value().unwrap().1.1, 4);
+    }
 
     #[test]
     fn totals_retain_replays_without_double_counting_the_same_library_item() {

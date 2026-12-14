@@ -1,3 +1,4 @@
+import { ArtworkAccent } from "artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
@@ -23,7 +24,7 @@ export component FocusRing inherits Rectangle {
 
     border-radius: self.radius + self.spread;
     border-width: 2px;
-    border-color: Theme.brand-text;
+    border-color: ArtworkAccent.focus;
     opacity: self.shown ? 1 : 0;
 
     animate opacity { duration: Tokens.fade-fast; }

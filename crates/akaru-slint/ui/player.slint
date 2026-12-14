@@ -5,7 +5,7 @@ import { FocusState, Ids } from "state.slint";
 import { Icon } from "components/basics.slint";
 import { VideoMenu } from "components/overlay.slint";
 
-export enum VideoMenuKind { none, subtitles, audio, settings, shaders }
+export enum VideoMenuKind { none, subtitles, audio, settings, shaders, chapters }
 
 export struct VideoFrostRect {
     x: physical-length,
@@ -203,6 +203,7 @@ component UpNextCard inherits Rectangle {
 }
 
 component SeekTrack inherits Rectangle {
+    in property <bool> cue: false;
     in property <float> start;
     in property <float> end;
     in property <float> progress;
@@ -215,7 +216,7 @@ component SeekTrack inherits Rectangle {
 
     border-radius: self.height / 2;
     clip: true;
-    background: Overlay.light.with-alpha(0.22);
+    background: root.cue ? #e9b86bcc : Overlay.light.with-alpha(0.22);
 
     Rectangle {
         x: 0;
@@ -273,6 +274,7 @@ component SeekBar inherits Rectangle {
         y: (root.height - self.height) / 2;
         width: max(0px, (segment.end - segment.start) * root.width - self.gap);
         height: self.under ? root.track + 4px : root.track;
+        cue: segment.cue;
         start: segment.start;
         end: segment.end;
         progress: root.shown;
@@ -323,7 +325,7 @@ component SeekBar inherits Rectangle {
     }
 }
 
-component ShaderMenu inherits Flickable {
+component ScrollableVideoMenu inherits Flickable {
     in property <[MenuRow]> rows;
     in property <int> focused-index;
     callback picked(int);
@@ -348,6 +350,8 @@ component ShaderMenu inherits Flickable {
 }
 
 export component PlayerPage inherits Rectangle {
+    in property <bool> embedded;
+    background: root.embedded ? Overlay.dark : transparent;
     in property <string> series-title;
     in property <string> episode-title;
     in property <bool> paused;
@@ -517,6 +521,7 @@ export component PlayerPage inherits Rectangle {
             x: 24px;
             y: 24px;
             height: 56px;
+            visible: !root.embedded;
             spacing: 16px;
             alignment: start;
 
@@ -716,7 +721,7 @@ export component PlayerPage inherits Rectangle {
             visible: chrome.opacity > 0 && seek-bar.visible && seek-bar.hovering && root.preview-time != "";
             x: max(8px, min(parent.width - self.width - 8px, self.anchor-x - self.width / 2));
             y: parent.height - root.zone + seek-bar.y + 4px - self.height;
-            width: self.framed ? self.frame-width + 8px : max(72px, chapter.preferred-width + 24px, time.preferred-width + 24px);
+            width: self.framed ? self.frame-width + 8px : min(parent.width - 16px, max(72px, chapter.preferred-width + 24px, time.preferred-width + 24px));
             height: (self.framed ? self.frame-height + 4px : 0px) + self.caption-height;
             border-radius: Tokens.radius;
             background: Overlay.dark.with-alpha(0.72);
@@ -788,7 +793,7 @@ export component PlayerPage inherits Rectangle {
     }
 
     menu-panel := VideoMenu {
-        visible: root.menu != VideoMenuKind.none && root.menu != VideoMenuKind.shaders;
+        visible: root.menu == VideoMenuKind.settings;
         x: parent.width - self.width - 24px;
         y: root.menu-bottom - self.height;
         rows: root.menu-rows;
@@ -796,8 +801,8 @@ export component PlayerPage inherits Rectangle {
         picked(key) => { root.pick(key); }
     }
 
-    shader-panel := ShaderMenu {
-        visible: root.menu == VideoMenuKind.shaders;
+    shader-panel := ScrollableVideoMenu {
+        visible: root.menu != VideoMenuKind.settings && root.menu != VideoMenuKind.none;
         x: parent.width - self.width - 24px;
         y: root.menu-bottom - self.height;
         width: 320px;
@@ -893,16 +898,23 @@ export component PlayerPage inherits Rectangle {
             }
         }
 
-        if root.can-seek: Rectangle {
-            y: parent.height - self.height;
-            height: 3px;
-            background: Overlay.light.with-alpha(0.22);
+        if root.skip-label != "" && root.controls-visible && root.width >= 300px && root.height >= 158px: PlaybackButton {
+            x: parent.width - self.width - 10px;
+            y: parent.height - self.height - 30px;
+            width: self.min-width;
+            label: root.skip-label;
+            primary: true;
+            clicked => { root.skip-marker(); }
+        }
 
-            Rectangle {
-                x: 0;
-                width: parent.width * max(0, min(1, root.progress));
-                background: Theme.media-accent;
-            }
+        if root.can-seek && root.controls-visible: SeekBar {
+            x: 8px;
+            width: parent.width - 16px;
+            y: parent.height - self.height;
+            progress: root.progress;
+            buffered: root.buffered;
+            segments: root.segments;
+            seek(fraction) => { root.seek-to(fraction); }
         }
     }
 

@@ -61,6 +61,18 @@ export global DownloadsData {
     in-out property <string> download-path;
     in-out property <string> global-concurrency;
     in-out property <string> host-concurrency;
+    in-out property <int> trip-count;
+    in-out property <int> trip-cap;
+    in-out property <bool> trip-busy;
+    in-out property <bool> trip-ready;
+    in-out property <string> trip-summary;
+    in-out property <[string]> trip-items;
+    in-out property <bool> checking-connections;
+    in-out property <[string]> connection-lines;
+    callback preview-trip();
+    callback reset-trip();
+    callback start-trip();
+    callback check-connections();
     callback tab-selected(int);
     callback toggle-offline();
     callback sync-now();
@@ -270,6 +282,24 @@ component EmptyCard inherits Rectangle {
     }
 }
 
+component StatusLine inherits Rectangle {
+    in property <string> label;
+    background: Theme.paper;
+    border-radius: Tokens.radius-lg;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: 48px;
+    Text {
+        x: 16px;
+        width: parent.width - 32px;
+        text: root.label;
+        color: Theme.ink;
+        font-size: Tokens.text-sm;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
 export component DownloadsPage inherits Rectangle {
     background: Theme.background;
 
@@ -407,7 +437,7 @@ export component DownloadsPage inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
 
-                for label[index] in ["Queue", "Saved", "Rules"]: Button {
+                for label[index] in ["Queue", "Saved", "Rules", "Trip mode", "Connections"]: Button {
                     text: label;
                     size: Tokens.button-lg;
                     intent: DownloadsData.tab == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
@@ -422,6 +452,89 @@ export component DownloadsPage inherits Rectangle {
                 color: Theme.brand-text;
                 font-size: Tokens.text-sm;
                 wrap: word-wrap;
+            }
+
+            if DownloadsData.tab == 3: VerticalLayout {
+                spacing: 14px;
+                Text {
+                    text: "Take your next episodes with you";
+                    color: Theme.ink;
+                    font-size: Tokens.text-lg;
+                    font-weight: Tokens.weight-bold;
+                }
+                Text {
+                    text: DownloadsData.offline-mode ? "Turn off offline mode to check episode sizes." : "Choose a limit for this trip. We’ll check Continue Watching and Next Up on connected servers. Only videos with known sizes qualify. No files are removed.";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    ComboBox {
+                        width: 208px;
+                        enabled: !DownloadsData.trip-busy;
+                        model: ["Up to 2 episodes", "Up to 3 episodes", "Up to 5 episodes"];
+                        current-index: DownloadsData.trip-count;
+                        selected => { DownloadsData.trip-count = self.current-index; DownloadsData.reset-trip(); }
+                    }
+                    ComboBox {
+                        width: 146px;
+                        enabled: !DownloadsData.trip-busy;
+                        model: ["2 GB limit", "5 GB limit", "10 GB limit", "20 GB limit"];
+                        current-index: DownloadsData.trip-cap;
+                        selected => { DownloadsData.trip-cap = self.current-index; DownloadsData.reset-trip(); }
+                    }
+                    Button {
+                        text: DownloadsData.trip-busy ? "Working…" : "Preview trip";
+                        enabled: !DownloadsData.trip-busy && !DownloadsData.offline-mode;
+                        intent: ButtonIntent.primary-subtle;
+                        clicked => { DownloadsData.preview-trip(); }
+                    }
+                }
+                for episode in DownloadsData.trip-items: StatusLine { label: episode; }
+                Text {
+                    text: DownloadsData.trip-summary;
+                    font-size: Tokens.text-sm;
+                    color: Theme.muted-highlight;
+                    wrap: word-wrap;
+                }
+                if DownloadsData.trip-ready: HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: "Download these episodes";
+                        intent: ButtonIntent.white;
+                        enabled: !DownloadsData.trip-busy && !DownloadsData.offline-mode;
+                        clicked => { DownloadsData.start-trip(); }
+                    }
+                }
+            }
+
+            if DownloadsData.tab == 4: VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    Text {
+                        text: "Connections";
+                        color: Theme.ink;
+                        font-size: Tokens.text-lg;
+                        font-weight: Tokens.weight-bold;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: DownloadsData.checking-connections ? "Checking…" : DownloadsData.offline-mode ? "Refresh saved items" : "Check servers";
+                        intent: ButtonIntent.primary-subtle;
+                        enabled: !DownloadsData.checking-connections;
+                        clicked => { DownloadsData.check-connections(); }
+                    }
+                }
+                Text {
+                    text: DownloadsData.offline-mode ? "Offline mode is on. Server checks are paused. Saved items and local files still work." : "Check servers to refresh their availability. Saved items and local files work without a connection.";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                }
+                for line in DownloadsData.connection-lines: StatusLine { label: line; }
             }
 
             if DownloadsData.tab == 0: VerticalLayout {

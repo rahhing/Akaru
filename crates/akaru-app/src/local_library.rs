@@ -23,6 +23,9 @@ use uuid::Uuid;
 
 use crate::{App, EpisodeRef, LocalFileId, Timestamp, TitleKey, View};
 
+mod health;
+pub use health::LibraryIssue;
+
 #[cfg(test)]
 mod tests;
 
@@ -117,6 +120,7 @@ pub struct InboxGroup {
 
 #[derive(Clone, Debug, Default)]
 pub struct MatchInboxSnapshot {
+    pub issues: Vec<LibraryIssue>,
     pub to_review: Vec<InboxGroup>,
     pub scans: Vec<ScanSummary>,
     pub ignored: Vec<InboxGroup>,
@@ -607,6 +611,7 @@ impl LocalProfile {
 
     fn inbox(&self) -> Result<MatchInboxSnapshot, LocalLibraryError> {
         let record = self.read()?;
+        let mut inventory = health::Inventory::default();
         let mut review = BTreeMap::new();
         let mut hidden = BTreeMap::new();
         let mut ignored = BTreeMap::new();
@@ -628,6 +633,9 @@ impl LocalProfile {
             }
 
             for file in self.library.files_for_root(&root.id)? {
+                if !record.hidden.contains(&file.id) {
+                    inventory.observe(&file, &root.directory);
+                }
                 let target = if record.hidden.contains(&file.id) {
                     &mut hidden
                 } else if file.state == FileState::Ignored {
@@ -659,6 +667,7 @@ impl LocalProfile {
         }
 
         Ok(MatchInboxSnapshot {
+            issues: inventory.issues(),
             to_review: group_items(review),
             scans: record.scans,
             ignored: group_items(ignored),

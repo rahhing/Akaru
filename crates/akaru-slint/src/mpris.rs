@@ -164,7 +164,7 @@ impl Root {
 
     #[zbus(property(emits_changed_signal = "const"))]
     fn identity(&self) -> &str {
-        "Akaru"
+        "akaru"
     }
 
     #[zbus(property(emits_changed_signal = "const"))]

@@ -7,7 +7,7 @@ import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/butto
 import { SelectField, TextField } from "components/field.slint";
 import { Icon } from "components/basics.slint";
 import { Segmented } from "components/tabs.slint";
-import { FocusState, HoverCard } from "state.slint";
+import { FocusState, HoverCard, TitleMenu } from "state.slint";
 import { PosterCard, PosterMetrics } from "components/poster.slint";
 
 export struct ListRow {
@@ -190,6 +190,8 @@ component ListPoster inherits PosterCard {
     callback reveal(length, length);
 
     owner: 1;
+    preview-editable: true;
+    preview-date-icon: true;
     list-badges: true;
     progress-color: root.entry.tone;
     show-empty-icon: true;
@@ -340,6 +342,19 @@ export component MyListsPage inherits Rectangle {
                         } else {
                             MyListsData.open-accounts();
                         }
+                    }
+                }
+            }
+
+            if TitleMenu.saved-count > 0: HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: "Saved (" + TitleMenu.saved-count + ")";
+                    intent: ButtonIntent.gray-outline;
+                    rounded: true;
+                    clicked => {
+                        HoverCard.open = false;
+                        TitleMenu.show-saved(self.absolute-position.x, self.absolute-position.y + self.height);
                     }
                 }
             }

@@ -1,3 +1,4 @@
+#[path = "../../../fixtures/extensions/http_server.rs"]
 mod common;
 
 use std::collections::BTreeMap;

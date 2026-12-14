@@ -9,8 +9,8 @@ use std::{
 use akaru_app::{PlayMethod, PlaybackSession, PreviewIndex};
 use akaru_player::{
     ContentKey, IndexError, MediaSource, PlayerSnapshot, PreviewFrame, ServerIndex, Storyboard,
-    StoryboardStatus, StoryboardStore, StreamProtocol, Thumbnailer, TileLayout, bif_index,
-    storyboard::MAX_INTERVAL, thumbnail::ThumbnailerOptions, tile_index,
+    StoryboardStore, StreamProtocol, Thumbnailer, TileLayout, bif_index, storyboard::MAX_INTERVAL,
+    thumbnail::ThumbnailerOptions, tile_index,
 };
 use tokio::{runtime::Handle, task::AbortHandle};
 
@@ -131,7 +131,7 @@ async fn fetch_index(
     }
 
     if storyboard.is_indexed() {
-        return true;
+        return storyboard.len() > 1;
     }
 
     let Ok(Some(index)) = session.seek_previews(part as u32).await else {
@@ -141,8 +141,9 @@ async fn fetch_index(
         return false;
     };
 
+    let spans_video = index.frames.len() > 1;
     storyboard.add_index(index);
-    true
+    spans_video
 }
 
 struct IndexFetch {
@@ -193,13 +194,20 @@ impl Drop for IndexFetch {
     }
 }
 
+pub(super) enum PreviewUpdate {
+    Unchanged,
+    Clear,
+    Frame(PreviewFrame),
+}
+
 pub(super) struct Previews {
     storyboard: Arc<Storyboard>,
     thumbnailer: Option<Thumbnailer>,
     fetch: Option<IndexFetch>,
     network: bool,
     hover: Option<Duration>,
-    shown: Option<(Duration, u64)>,
+    shown: Option<Duration>,
+    seen_version: Option<u64>,
 }
 
 impl Previews {
@@ -246,15 +254,12 @@ impl Previews {
             network: origin.network,
             hover: None,
             shown: None,
+            seen_version: None,
         })
     }
 
     pub(super) fn thumbnailer(&self) -> Option<&Thumbnailer> {
         self.thumbnailer.as_ref()
-    }
-
-    pub(super) fn ready(&self) -> bool {
-        !self.storyboard.is_empty() && self.storyboard.status() != StoryboardStatus::NoVideo
     }
 
     pub(super) fn observe(&mut self, snapshot: &PlayerSnapshot) {
@@ -270,7 +275,7 @@ impl Previews {
         }
     }
 
-    pub(super) fn hover(&mut self, at: Duration) -> Option<PreviewFrame> {
+    pub(super) fn hover(&mut self, at: Duration) -> PreviewUpdate {
         self.hover = Some(at);
 
         match &self.thumbnailer {
@@ -284,25 +289,25 @@ impl Previews {
     pub(super) fn leave(&mut self) {
         self.hover = None;
         self.shown = None;
+        self.seen_version = None;
     }
 
-    pub(super) fn refresh(&mut self) -> Option<PreviewFrame> {
-        let version = self.storyboard.version();
-
-        if self.hover.is_none() || self.shown.is_some_and(|(_, seen)| seen == version) {
-            return None;
+    pub(super) fn refresh(&mut self) -> PreviewUpdate {
+        if self.hover.is_none() || self.seen_version == Some(self.storyboard.version()) {
+            return PreviewUpdate::Unchanged;
         }
-
         self.next_frame()
     }
 
-    fn next_frame(&mut self) -> Option<PreviewFrame> {
-        let version = self.storyboard.version();
-        let frame = self.storyboard.frame_near(self.hover?)?;
-        let unchanged = self.shown.is_some_and(|(at, _)| at == frame.at);
-
-        self.shown = Some((frame.at, version));
-
-        (!unchanged).then_some(frame)
+    fn next_frame(&mut self) -> PreviewUpdate {
+        self.seen_version = Some(self.storyboard.version());
+        match self.hover.and_then(|at| self.storyboard.hover_frame(at)) {
+            Some(frame) if self.shown != Some(frame.at) => {
+                self.shown = Some(frame.at);
+                PreviewUpdate::Frame(frame)
+            }
+            None if self.shown.take().is_some() => PreviewUpdate::Clear,
+            _ => PreviewUpdate::Unchanged,
+        }
     }
 }

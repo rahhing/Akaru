@@ -1,7 +1,7 @@
 use akaru_servers::{
     Browse, BrowseQuery, FilterValue, Filters, Item, Library, MediaKind, MediaRequest, Page,
     PageRequest, RequestMode, Search, SearchQuery, ServerError, ServerFeature, ServerResult,
-    SortBy, decode_json, number, scalar, segment,
+    SortBy, number, scalar, segment,
 };
 use akaru_types::{LibraryId, ServerItemId, TitleKey};
 use async_trait::async_trait;
@@ -173,19 +173,16 @@ impl MediaBrowserClient {
                 segment(id.as_str())
             ))
             .mode(RequestMode::LiveRead);
-        let valid = |response: &akaru_servers::FetchResponse| {
-            decode_json(response, "MediaBrowser item")
-                .is_ok_and(|body| scalar(&body["Id"]).is_some() && scalar(&body["Name"]).is_some())
-        };
-
-        let response = match self.connection.request_checked(request, valid).await {
-            Err(ServerError::Status { code: 404 }) => return Ok(None),
-            result => result?,
-        };
-
-        Ok(decode_json(&response, "MediaBrowser item")
-            .ok()
-            .filter(Value::is_object))
+        let valid = |body: &Value| scalar(&body["Id"]).is_some() && scalar(&body["Name"]).is_some();
+        match self
+            .connection
+            .json_checked(request, "MediaBrowser item", valid)
+            .await
+        {
+            Err(ServerError::Status { code: 404 } | ServerError::InvalidPayload { .. }) => Ok(None),
+            Ok(body) => Ok(body.is_object().then_some(body)),
+            Err(error) => Err(error),
+        }
     }
 }
 

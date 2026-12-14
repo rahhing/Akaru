@@ -23,9 +23,13 @@ use crate::{
     pages::title::capitalized,
 };
 
+use crate::InboxPreview;
+
 const TABS: RowId = RowId(1);
 
 pub struct MatchInboxController {
+    pending: RefCell<Vec<(LocalFileId, MatchDecision)>>,
+    issue_ids: RefCell<Vec<Option<LocalFileId>>>,
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
     snapshot: RefCell<MatchInboxSnapshot>,
@@ -43,6 +47,8 @@ pub struct MatchInboxController {
 impl MatchInboxController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow, tab: MatchInboxTab) -> Rc<Self> {
         let controller = Rc::new(Self {
+            pending: RefCell::default(),
+            issue_ids: RefCell::default(),
             ctx: ctx.clone(),
             focus: RefCell::new(PageFocus::with_chrome(
                 ui,
@@ -62,6 +68,7 @@ impl MatchInboxController {
         });
         let data = ui.global::<MatchInboxData>();
 
+        ui.global::<InboxPreview>().set_changes(ModelRc::default());
         data.set_search("".into());
         data.set_search_focus(false);
         data.set_target("".into());
@@ -75,7 +82,7 @@ impl MatchInboxController {
         controller.focus.borrow_mut().set_rows([Row::new(
             TABS,
             Flow::Horizontal,
-            focus::indexed(4),
+            focus::indexed(5),
         )]);
         controller.connect(ui);
         controller.refresh();
@@ -87,6 +94,19 @@ impl MatchInboxController {
         let data = ui.global::<MatchInboxData>();
         let weak = Rc::downgrade(self);
 
+        ui.global::<InboxPreview>().on_hide_copy(move |index| {
+            let Some(owner) = weak.upgrade() else { return };
+            let id = owner
+                .issue_ids
+                .borrow()
+                .get(index as usize)
+                .cloned()
+                .flatten();
+            if let Some(id) = id {
+                owner.preview(vec![(id, MatchDecision::Hide)]);
+            }
+        });
+        let weak = Rc::downgrade(self);
         data.on_select_tab(move |index| {
             if let Some(owner) = weak.upgrade() {
                 owner.select_tab(index);
@@ -124,7 +144,7 @@ impl MatchInboxController {
             });
 
             if let Some(decision) = decision {
-                owner.apply(vec![decision]);
+                owner.preview(vec![decision]);
             }
         });
 
@@ -260,7 +280,13 @@ impl MatchInboxController {
 
                         data.set_roots(model(rows));
                         *owner.roots.borrow_mut() = roots.into_iter().map(|root| root.id).collect();
+                        if !owner.pending.borrow().is_empty() {
+                            owner.pending.borrow_mut().clear();
+                            ui.global::<InboxPreview>().set_changes(ModelRc::default());
+                            owner.status("Library changed. Review your selection again.");
+                        }
                         *owner.snapshot.borrow_mut() = snapshot;
+
                         owner.render();
                     }
                     Err(error) => owner.status(&capitalized(&error.to_string())),
@@ -285,6 +311,7 @@ impl MatchInboxController {
             MatchInboxTab::ScanSummaries,
             MatchInboxTab::Ignored,
             MatchInboxTab::Hidden,
+            MatchInboxTab::ScanSummaries,
         ]
         .get(index as usize) else {
             return;
@@ -375,7 +402,7 @@ impl MatchInboxController {
                 files: model(files),
             }
         }).collect();
-        let scan_rows: Vec<_> = snapshot
+        let mut scan_rows: Vec<_> = snapshot
             .scans
             .iter()
             .map(|scan| {
@@ -419,11 +446,34 @@ impl MatchInboxController {
             .map(|group| group.items.len())
             .sum::<usize>();
 
+        self.issue_ids.borrow_mut().clear();
+        if data.get_tab() == 4 {
+            scan_rows = snapshot
+                .issues
+                .iter()
+                .filter(|issue| {
+                    issue.title.to_lowercase().contains(&needle)
+                        || issue.detail.to_lowercase().contains(&needle)
+                })
+                .map(|issue| {
+                    self.issue_ids.borrow_mut().push(issue.duplicate.clone());
+                    InboxScanRow {
+                        time: issue.title.as_str().into(),
+                        root: "".into(),
+                        info: issue.detail.as_str().into(),
+                        warning: issue.advice.as_str().into(),
+                    }
+                })
+                .collect();
+        } else if data.get_tab() != 1 {
+            scan_rows.clear();
+        }
         data.set_tabs(model(vec![
             format!("To review ({count})").into(),
-            "Scan summaries".into(),
+            "Scans".into(),
             "Ignored".into(),
             "Hidden".into(),
+            format!("Issues ({})", snapshot.issues.len()).into(),
         ]));
         data.set_groups(model(rows));
         data.set_scan_rows(model(scan_rows));
@@ -457,6 +507,14 @@ impl MatchInboxController {
             return;
         };
         let data = ui.global::<MatchInboxData>();
+        if matches!(action, 90 | 91) {
+            let decisions = self.pending.take();
+            ui.global::<InboxPreview>().set_changes(ModelRc::default());
+            if action == 91 && !decisions.is_empty() {
+                self.apply(decisions);
+            }
+            return;
+        }
         let target = if action == 1 {
             let value = data.get_target();
 
@@ -509,7 +567,56 @@ impl MatchInboxController {
 
         drop(selected);
         drop(groups);
-        self.apply(decisions);
+        self.preview(decisions);
+    }
+
+    fn preview(&self, decisions: Vec<(LocalFileId, MatchDecision)>) {
+        if decisions.is_empty() {
+            self.status("No selected files have a suggestion for this action.");
+            return;
+        }
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let groups = self.groups.borrow();
+        let snapshot = self.snapshot.borrow();
+        let changes = decisions
+            .iter()
+            .map(|(id, decision)| {
+                let source = groups
+                    .iter()
+                    .find_map(|group| {
+                        let item = group.items.iter().find(|i| &i.file.id == id)?;
+                        let name = item.file.path.as_path().file_name()?;
+                        Some(format!(
+                            "{} · {}",
+                            group.folder.join(name).display(),
+                            file_reason(&item.file.assignment)
+                        ))
+                    })
+                    .or_else(|| {
+                        snapshot
+                            .issues
+                            .iter()
+                            .find(|issue| issue.duplicate.as_ref() == Some(id))
+                            .map(|issue| issue.detail.lines().last().unwrap_or_default().to_owned())
+                    })
+                    .unwrap_or_else(|| id.to_string());
+                let effect = match decision {
+                    MatchDecision::Accept(title) | MatchDecision::Fix { title, .. } => {
+                        format!("Match to {}", title_id(title))
+                    }
+                    MatchDecision::Ignore => "Ignore in future scans".to_owned(),
+                    MatchDecision::Hide => "Hide from this profile (undo in Hidden)".to_owned(),
+                    MatchDecision::Unhide => "Show on this profile".to_owned(),
+                    MatchDecision::Reopen => "Return to matching".to_owned(),
+                    MatchDecision::Lock => "Keep this match during scans".to_owned(),
+                };
+                SharedString::from(format!("{source}\n→ {effect}"))
+            })
+            .collect();
+        self.pending.replace(decisions);
+        ui.global::<InboxPreview>().set_changes(model(changes));
     }
 
     fn apply(self: &Rc<Self>, decisions: Vec<(LocalFileId, MatchDecision)>) {
@@ -520,13 +627,18 @@ impl MatchInboxController {
 
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
+        let profile = app.active_profile().map(|p| p.id);
 
         self.ctx.spawn(
             async move {
                 let mut updated = Vec::new();
+
                 let mut failures = Vec::new();
 
                 for (file, decision) in decisions {
+                    if app.active_profile().map(|p| p.id) != profile {
+                        break;
+                    }
                     match app.review_match(file.clone(), decision).await {
                         Ok(_) => updated.push(file),
                         Err(error) => failures.push(error),
@@ -647,6 +759,12 @@ impl Controller for MatchInboxController {
     }
 
     fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        if !self.pending.borrow().is_empty() {
+            if pressed.focus_key() == akaru_focus::Key::Escape {
+                ui.global::<MatchInboxData>().invoke_decide(90);
+            }
+            return Some(true);
+        }
         if ui.global::<FieldFocus>().get_editing() {
             if pressed.focus_key() == akaru_focus::Key::Escape {
                 ui.global::<MatchInboxData>().set_search_focus(false);

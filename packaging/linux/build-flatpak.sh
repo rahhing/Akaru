@@ -21,6 +21,7 @@ flatpak build-init "$work/build" "$app_id" org.freedesktop.Sdk org.freedesktop.P
 install -D -m 755 "$binary" "$work/build/files/bin/akaru-slint"
 install -D -m 644 "$root/assets/akaru.svg" "$work/build/files/share/icons/hicolor/scalable/apps/$app_id.svg"
 install -D -m 644 "$root/LICENSE" "$work/build/files/share/licenses/akaru/LICENSE"
+"$root/packaging/copy-asset-notices.sh" "$work/build/files/share/licenses/akaru/third-party"
 desktop="$work/build/files/share/applications/$app_id.desktop"
 mkdir -p -- "$(dirname "$desktop")" "$work/build/files/lib"
 sed "s/^Icon=akaru$/Icon=$app_id/" "$root/assets/akaru.desktop" > "$desktop"

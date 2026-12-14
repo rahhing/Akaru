@@ -246,7 +246,7 @@ pub struct TrackingProfile {
     profile: Arc<ProfileSession>,
     store: Arc<Store>,
     secrets: Arc<dyn SecretStore>,
-    synthetic: bool,
+    pub(crate) synthetic: bool,
     pub(crate) scope: akaru_core::ViewScope,
     pub(crate) anilist: Mutex<Option<Arc<AniList>>>,
     pub(crate) anilist_lists: Mutex<AniListViews>,

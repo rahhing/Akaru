@@ -34,6 +34,7 @@ cargo build --locked -p akaru-slint --release
 install -m 755 "$CARGO_TARGET_DIR/release/akaru-slint" "$contents/MacOS/akaru-slint"
 install -m 644 "$root/packaging/macos/Info.plist" "$contents/Info.plist"
 install -m 644 "$root/LICENSE" "$contents/Resources/LICENSE"
+"$root/packaging/copy-asset-notices.sh" "$contents/Resources/ThirdPartyLicenses"
 python3 "$root/packaging/macos/bundle-libraries.py" "$contents/MacOS/akaru-slint" "$contents/Frameworks" "$libmpv"
 
 # The macOS artwork follows Apple's icon grid: an inset tile with a drop shadow.

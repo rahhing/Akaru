@@ -70,6 +70,9 @@ pub struct Shell {
     images: RefCell<HashMap<(i32, Kind), Image>>,
     banners: RefCell<HashSet<i32>>,
     offsets: RefCell<HashMap<RowId, f32>>,
+    focus_geometry_dirty: Cell<bool>,
+    #[cfg(test)]
+    pub(crate) focus_graph_builds: Cell<usize>,
     slides: Rc<VecModel<Slide>>,
     genres: Rc<VecModel<SharedString>>,
     manga_genres: Rc<VecModel<SharedString>>,
@@ -134,6 +137,9 @@ impl Shell {
             images: RefCell::new(HashMap::new()),
             banners: RefCell::new(HashSet::new()),
             offsets: RefCell::new(HashMap::new()),
+            focus_geometry_dirty: Cell::new(false),
+            #[cfg(test)]
+            focus_graph_builds: Cell::new(0),
             slides: Rc::new(VecModel::default()),
             genres: Rc::new(VecModel::default()),
             manga_genres: Rc::new(VecModel::default()),
@@ -401,6 +407,17 @@ impl Shell {
                 shell.loading_discover.set(false);
             }
         });
+    }
+
+    pub fn browse_focus(&self) -> Option<akaru_focus::Focus> {
+        self.navigator.borrow().focus()
+    }
+
+    pub fn restore_browse_focus(&self, ui: &AppWindow, focus: akaru_focus::Focus) {
+        self.navigator
+            .borrow_mut()
+            .focus_on(Target::item(focus.section, focus.row, focus.item));
+        self.sync_focus(ui);
     }
 
     pub fn refresh_discover(&self) {
@@ -911,6 +928,9 @@ impl Shell {
 
         match routed.intent {
             Some(Intent::Move(direction)) => {
+                if self.focus_geometry_dirty.get() {
+                    self.refresh_content();
+                }
                 let outcome = self.navigator.borrow_mut().navigate(direction);
 
                 self.settle(&ui, outcome)
@@ -1129,10 +1149,17 @@ impl Shell {
     }
 
     fn scrolled(&self, row: i32, offset: f32) {
-        self.offsets
-            .borrow_mut()
-            .insert(RowId(u64::from(row.unsigned_abs())), offset);
-        self.refresh_content();
+        // Slint reports every drag and inertia frame. Only directional
+        // navigation consumes the row rectangles; scrolling never changes
+        // item identities. Coalesce all rails without cloning their cards.
+        if !offset.is_finite() {
+            return;
+        }
+        let row = RowId(u64::from(row.unsigned_abs()));
+        let previous = self.offsets.borrow_mut().insert(row, offset);
+        if previous.unwrap_or_default() != offset {
+            self.focus_geometry_dirty.set(true);
+        }
     }
 
     fn build_static_sections(&self, ui: &AppWindow) {
@@ -1171,6 +1198,10 @@ impl Shell {
     }
 
     fn refresh_content(&self) {
+        self.focus_geometry_dirty.set(false);
+        #[cfg(test)]
+        self.focus_graph_builds
+            .set(self.focus_graph_builds.get() + 1);
         let graph = self.graph;
         let Some(ui) = self.ui.upgrade() else {
             return;

@@ -16,6 +16,7 @@ const CHALLENGE_SCAN_BYTES: usize = 64 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NetworkEvent {
     pub method: String,
+    /// The request origin for diagnostics, without a path, query, or credentials.
     pub url: String,
     pub outcome: NetworkOutcome,
 }
@@ -87,6 +88,16 @@ impl CallTrace {
     }
 }
 
+pub(super) fn diagnostic_origin(address: &str) -> String {
+    url::Url::parse(address)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some())
+        .map_or_else(
+            || "<invalid address>".to_owned(),
+            |url| url.origin().ascii_serialization(),
+        )
+}
+
 fn header<'a>(response: &'a FetchResponse, name: &str) -> Option<&'a str> {
     response
         .headers
@@ -121,7 +132,16 @@ mod tests {
     use akaru_net::FetchResponse;
     use bytes::Bytes;
 
-    use super::is_bot_challenge;
+    use super::{diagnostic_origin, is_bot_challenge};
+
+    #[test]
+    fn diagnostic_urls_only_retain_the_origin() {
+        assert_eq!(
+            diagnostic_origin("https://example.test:8443/path?label=example#part"),
+            "https://example.test:8443",
+        );
+        assert_eq!(diagnostic_origin("not an address"), "<invalid address>");
+    }
 
     fn response(status: u16, headers: &[(&str, &str)], body: &str) -> FetchResponse {
         FetchResponse {

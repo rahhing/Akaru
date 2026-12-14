@@ -578,7 +578,7 @@ impl ThumbnailWorker {
         let target = format!("{:.3}", at.as_secs_f64());
 
         self.core
-            .command_async(0, &["seek".into(), target, "absolute+keyframes".into()])
+            .command_async(0, &["seek".into(), target, "absolute+exact".into()])
             .map_err(|_| PlayerError::ThumbnailNoFrame {
                 seconds: at.as_secs_f64(),
             })?;

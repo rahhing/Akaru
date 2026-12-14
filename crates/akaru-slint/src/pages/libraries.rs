@@ -545,6 +545,11 @@ impl LibrariesController {
     }
 
     fn open_shelf(&self, key: i32) {
+        if key == -1 {
+            self.ctx
+                .open(Page::MatchInbox(akaru_app::MatchInboxTab::ToReview));
+            return;
+        }
         if let Some(page) = usize::try_from(key)
             .ok()
             .and_then(|index| self.destinations.get(index))
@@ -865,6 +870,17 @@ impl Controller for LibrariesController {
         }
         if let Some(task) = self.previews.borrow_mut().take() {
             task.abort();
+        }
+    }
+
+    fn restore(&self, saved: super::Saved) {
+        if let Some(focus) = saved.focus {
+            self.focus
+                .borrow_mut()
+                .prefer(Target::item(focus.section, focus.row, focus.item));
+        }
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<LibrariesData>().set_scroll(saved.scroll);
         }
     }
 

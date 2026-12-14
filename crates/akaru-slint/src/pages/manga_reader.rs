@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     rc::Rc,
     sync::Arc,
 };
@@ -54,7 +54,7 @@ pub struct MangaReader {
     chapter_pages: RefCell<Vec<MangaPage>>,
     page_images: RefCell<HashMap<usize, MangaImage>>,
     ratios: RefCell<HashMap<usize, f32>>,
-    pending: RefCell<HashSet<usize>>,
+    pending: RefCell<HashMap<usize, tokio::task::AbortHandle>>,
     complete: Cell<bool>,
     settings: Cell<MangaReaderSettings>,
     generation: Cell<u64>,
@@ -171,6 +171,22 @@ impl MangaReader {
 
         let weak = self.me.clone();
 
+        data.on_preview_image(move |page| {
+            let Some(reader) = weak.upgrade() else {
+                return Image::default();
+            };
+            usize::try_from(page)
+                .ok()
+                .and_then(|i| {
+                    reader
+                        .page_images
+                        .borrow()
+                        .get(&i)
+                        .map(|p| p.artwork.clone())
+                })
+                .unwrap_or_default()
+        });
+        let weak = self.me.clone();
         data.on_seek(move |page| {
             if let Some(reader) = weak.upgrade() {
                 reader.seek(page.max(0) as usize, true);
@@ -219,7 +235,9 @@ impl MangaReader {
         self.chapter_pages.borrow_mut().clear();
         self.page_images.borrow_mut().clear();
         self.ratios.borrow_mut().clear();
-        self.pending.borrow_mut().clear();
+        self.cancel_pages();
+        data.set_preview(-1);
+        data.set_adjustment(0.0);
         data.set_chapter(chapter_label(&chapter).into());
         data.set_status("Loading chapter…".into());
         data.set_has_previous(index > 0);
@@ -262,6 +280,7 @@ impl MangaReader {
                         *reader.chapter_pages.borrow_mut() = pages;
                         data.set_status("".into());
                         reader.render(&data);
+                        data.set_adjustment(0.0);
                         data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
                         reader.prefetch();
                         reader.prefetch_next();
@@ -294,6 +313,12 @@ impl MangaReader {
         *self.next.borrow_mut() = Some(task.abort_handle());
     }
 
+    fn cancel_pages(&self) {
+        for (_, task) in self.pending.borrow_mut().drain() {
+            task.abort();
+        }
+    }
+
     fn prefetch(&self) {
         let page = self.page.get();
         let generation = self.generation.get();
@@ -301,13 +326,21 @@ impl MangaReader {
         let first = page.saturating_sub(3);
 
         let last = total.min(page + 7);
+        // Fast scrubbing must not leave the whole chapter queued for decoding.
+        self.pending.borrow_mut().retain(|index, task| {
+            let keep = (first..last).contains(index);
+            if !keep {
+                task.abort();
+            }
+            keep
+        });
         let mut order: Vec<_> = (first..last).collect();
 
         order.sort_by_key(|index| (index.abs_diff(page), *index));
 
         for index in order {
             if self.page_images.borrow().contains_key(&index)
-                || !self.pending.borrow_mut().insert(index)
+                || self.pending.borrow().contains_key(&index)
             {
                 continue;
             }
@@ -316,19 +349,21 @@ impl MangaReader {
             let source = self.chapter_pages.borrow()[index].clone();
             let weak = self.me.clone();
 
-            self.ctx.spawn(
+            let task = self.ctx.spawn(
                 async move {
-                    let image = app.manga_image(source).await?;
-                    let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-                        image.rgba(),
-                        image.width(),
-                        image.height(),
-                    );
-                    let ratio = image.width() as f32 / image.height().max(1) as f32;
+                    let result = app.manga_image(source).await.map(|image| {
+                        let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                            image.rgba(),
+                            image.width(),
+                            image.height(),
+                        );
+                        let ratio = image.width() as f32 / image.height().max(1) as f32;
 
-                    Ok::<_, ReadingError>((buffer, ratio))
+                        (buffer, ratio)
+                    });
+                    (tokio::task::id(), result)
                 },
-                move |image| {
+                move |(id, image)| {
                     let Some(reader) = weak
                         .upgrade()
                         .filter(|reader| reader.generation.get() == generation)
@@ -340,15 +375,27 @@ impl MangaReader {
                     };
                     let data = ui.global::<MangaReaderData>();
 
-                    reader.pending.borrow_mut().remove(&index);
-
-                    if index.abs_diff(reader.page.get()) > 10 {
+                    // A completed task can still have a UI callback queued after
+                    // a seek away and back. Never remove the replacement request.
+                    if reader
+                        .pending
+                        .borrow()
+                        .get(&index)
+                        .is_none_or(|task| task.id() != id)
+                    {
                         return;
                     }
+                    reader.pending.borrow_mut().remove(&index);
 
                     match image {
                         Ok((buffer, width_ratio)) => {
-                            reader.ratios.borrow_mut().insert(index, width_ratio);
+                            let previous = reader
+                                .ratios
+                                .borrow_mut()
+                                .insert(index, width_ratio)
+                                .unwrap_or(0.69);
+                            let delta =
+                                strip_adjustment(index, reader.page.get(), previous, width_ratio);
                             reader.page_images.borrow_mut().insert(
                                 index,
                                 MangaImage {
@@ -358,7 +405,20 @@ impl MangaReader {
                                     ..MangaImage::default()
                                 },
                             );
-                            reader.render(&data);
+                            if image_affects_view(
+                                index,
+                                reader.page.get(),
+                                reader.chapter_pages.borrow().len(),
+                                reader.settings.get(),
+                            ) {
+                                reader.render(&data);
+                                if delta != 0.0 && reader.settings.get().mode == MangaMode::Strip {
+                                    data.set_adjustment(data.get_adjustment() + delta);
+                                    data.set_adjustment_serial(
+                                        data.get_adjustment_serial().wrapping_add(1),
+                                    );
+                                }
+                            }
                         }
                         Err(error) if index == reader.page.get() => {
                             data.set_status(error.to_string().into())
@@ -367,6 +427,7 @@ impl MangaReader {
                     }
                 },
             );
+            self.pending.borrow_mut().insert(index, task);
         }
     }
 
@@ -375,28 +436,32 @@ impl MangaReader {
         let page = self.page.get();
         let settings = self.settings.get();
 
-        let start = spread_start(page, settings);
         let mut images = self.page_images.borrow_mut();
 
         images.retain(|index, _| index.abs_diff(page) <= 10);
 
         let page_at = |index| images.get(&index).cloned().unwrap_or_default();
-        let mut spread: Vec<_> = (start..spread_end(page, total, settings))
-            .map(page_at)
-            .collect();
-
-        if settings.rtl {
-            spread.reverse();
-        }
-
         data.set_page(page as i32);
         data.set_page_count(total as i32);
-        data.set_spread(ModelRc::new(VecModel::from(spread)));
+
+        // Slint still instantiates repeaters in hidden ScrollViews. Only build
+        // the active model; a page turn must not rebuild every page in a strip.
+        if settings.mode != MangaMode::Strip {
+            let mut spread: Vec<_> = visible_pages(page, total, settings).map(page_at).collect();
+            if settings.rtl {
+                spread.reverse();
+            }
+            data.set_spread(ModelRc::new(VecModel::from(spread)));
+            data.set_strip_length(0.0);
+            data.set_pages(ModelRc::default());
+            return;
+        }
+        data.set_spread(ModelRc::default());
 
         let ratios = self.ratios.borrow();
         let mut offset = 0.0;
 
-        let pages: Vec<_> = (0..total)
+        let pages: Vec<_> = visible_pages(page, total, settings)
             .map(|index| {
                 let ratio = ratios.get(&index).copied().unwrap_or(0.69);
                 let strip_height = ratio.clamp(0.05, 8.0).recip();
@@ -438,6 +503,7 @@ impl MangaReader {
         self.render(&data);
 
         if jump {
+            data.set_adjustment(0.0);
             data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
         }
 
@@ -553,6 +619,7 @@ impl MangaReader {
         if self.settings.replace(settings) != settings {
             self.show_settings(&data);
             self.render(&data);
+            data.set_adjustment(0.0);
             data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
             self.write(Write::Settings(settings));
         }
@@ -581,7 +648,7 @@ impl Controller for MangaReader {
         false
     }
 
-    fn key(&self, _ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
         let character = pressed.character()?;
         let modifiers = pressed.modifiers;
 
@@ -596,6 +663,10 @@ impl Controller for MangaReader {
         let key = |key| char::from(key) == character;
 
         if key(Key::Escape) {
+            if ui.global::<MangaReaderData>().get_preview() >= 0 {
+                ui.global::<MangaReaderData>().set_preview(-1);
+                return Some(true);
+            }
             self.ctx.back_or(Page::Manga);
         } else if key(Key::LeftArrow) || key(Key::RightArrow) {
             if modifiers.shift && self.settings.get().mode == MangaMode::Double {
@@ -615,6 +686,7 @@ impl Controller for MangaReader {
     }
 
     fn leave(&self) {
+        self.cancel_pages();
         self.record(false);
         self.writes.borrow_mut().take();
 
@@ -626,6 +698,35 @@ impl Controller for MangaReader {
             task.abort();
         }
     }
+}
+
+fn strip_adjustment(index: usize, current: usize, old: f32, new: f32) -> f32 {
+    if index < current {
+        new.clamp(0.05, 8.0).recip() - old.clamp(0.05, 8.0).recip()
+    } else {
+        0.0
+    }
+}
+
+fn visible_pages(
+    page: usize,
+    total: usize,
+    settings: MangaReaderSettings,
+) -> std::ops::Range<usize> {
+    if settings.mode == MangaMode::Strip {
+        0..total
+    } else {
+        spread_start(page, settings)..spread_end(page, total, settings)
+    }
+}
+
+fn image_affects_view(
+    index: usize,
+    page: usize,
+    total: usize,
+    settings: MangaReaderSettings,
+) -> bool {
+    visible_pages(page, total, settings).contains(&index)
 }
 
 fn spread_start(page: usize, settings: MangaReaderSettings) -> usize {
@@ -654,7 +755,33 @@ fn spread_end(page: usize, total: usize, settings: MangaReaderSettings) -> usize
 mod tests {
     use akaru_app::{MangaMode, MangaReaderSettings};
 
-    use super::{spread_end, spread_start};
+    use super::{image_affects_view, spread_end, spread_start, visible_pages};
+
+    #[test]
+    fn loaded_images_before_the_anchor_shift_it_by_their_height_difference() {
+        assert_eq!(super::strip_adjustment(1, 2, 1.0, 0.5), 1.0);
+        assert_eq!(super::strip_adjustment(1, 2, 0.5, 1.0), -1.0);
+        assert_eq!(super::strip_adjustment(2, 2, 1.0, 0.5), 0.0);
+        assert_eq!(super::strip_adjustment(3, 2, 1.0, 0.5), 0.0);
+    }
+
+    #[test]
+    fn paged_reader_only_renders_the_visible_spread_even_in_long_chapters() {
+        let mut settings = MangaReaderSettings::default();
+        assert_eq!(visible_pages(50, 10_000, settings), 0..10_000);
+        settings.mode = MangaMode::Single;
+        assert_eq!(visible_pages(50, 10_000, settings), 50..51);
+        assert!(!image_affects_view(51, 50, 10_000, settings));
+        settings.mode = MangaMode::Double;
+        settings.rtl = true;
+        assert_eq!(visible_pages(51, 10_000, settings), 50..52);
+        assert!(image_affects_view(50, 51, 10_000, settings));
+        assert!(!image_affects_view(52, 51, 10_000, settings));
+        settings.offset = true;
+        assert_eq!(visible_pages(51, 10_000, settings), 51..53);
+        assert_eq!(visible_pages(9999, 10_000, settings), 9999..10_000);
+        assert_eq!(visible_pages(0, 0, settings), 0..0);
+    }
 
     #[test]
     fn double_page_offset_keeps_the_first_page_and_last_partial_spread() {

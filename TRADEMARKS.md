@@ -29,8 +29,8 @@ or a website, must be clearly a different app:
   to the wrong app.
 - **Services.** Don't use services the Plezy project runs or registered: `ice.plezy.app` (tracker OAuth proxy, log
   uploads, Discord posters), `bugs.plezy.app` (crash reports), the Discord application, and the Trakt, MyAnimeList,
-  AniList, Simkl, and MDBList app registrations. Register your own, and run your own instance of [`server/`](server/)
-  for the OAuth proxy.
+  AniList, Simkl, and MDBList app registrations. Register your own, and run your own OAuth proxy. The legacy proxy
+  source is in `server/` on the historical `satra-2` branch.
 
 Internal identifiers users never see, such as the Dart package name and the `com.rahhing.plezy` Kotlin package, can
 stay. Keeping them makes upstream changes easier to merge.
