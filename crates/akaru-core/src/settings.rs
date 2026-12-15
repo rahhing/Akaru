@@ -282,9 +282,27 @@ impl From<PlayerSettingsV1> for PlayerSettings {
 }
 
 impl Record for ProfileSettings {
-    const VERSION: u16 = 9;
+    const VERSION: u16 = 10;
 
     fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
+        let mut settings = if version == 9 {
+            RecordError::decode::<ProfileSettings>(payload)?
+        } else {
+            Self::upgrade_from_legacy(version, payload)?
+        };
+
+        if !settings.interface.navigation.disable_sidebar_transparency
+            && settings.appearance.navigation_transparency == 0
+        {
+            settings.appearance.navigation_transparency = FULL_NAVIGATION_TRANSPARENCY;
+        }
+
+        Ok(settings)
+    }
+}
+
+impl ProfileSettings {
+    fn upgrade_from_legacy(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
         if version == 8 {
             let old = RecordError::decode::<ProfileSettingsV8>(payload)?;
             return Ok(Self {
@@ -471,7 +489,13 @@ stable_enum! {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub const FULL_NAVIGATION_TRANSPARENCY: u8 = 100;
+
+fn full_navigation_transparency() -> u8 {
+    FULL_NAVIGATION_TRANSPARENCY
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct AppearanceSettings {
     pub navigation_position: NavigationPosition,
     pub accent: Option<Rgb>,
@@ -482,10 +506,25 @@ pub struct AppearanceSettings {
     pub media_card_size: CardSize,
     #[serde(default)]
     pub navigation_style: NavigationStyle,
-    #[serde(default)]
+    #[serde(default = "full_navigation_transparency")]
     pub navigation_transparency: u8,
     #[serde(default)]
     pub navigation_blur: bool,
+}
+
+impl Default for AppearanceSettings {
+    fn default() -> Self {
+        Self {
+            navigation_position: NavigationPosition::default(),
+            accent: None,
+            extension_theme: None,
+            continue_watching_card_size: CardSize::default(),
+            media_card_size: CardSize::default(),
+            navigation_style: NavigationStyle::default(),
+            navigation_transparency: FULL_NAVIGATION_TRANSPARENCY,
+            navigation_blur: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1274,7 +1313,14 @@ mod tests {
             streaming: Default::default(),
         };
         let upgraded = ProfileSettings::upgrade(6, &postcard::to_allocvec(&old).unwrap()).unwrap();
-        assert_eq!(upgraded.appearance, old.appearance.into());
+        let expected: super::AppearanceSettings = old.appearance.into();
+        assert_eq!(
+            upgraded.appearance,
+            super::AppearanceSettings {
+                navigation_transparency: 100,
+                ..expected
+            }
+        );
         assert_eq!(
             upgraded.appearance.navigation_style,
             super::NavigationStyle::Classic
@@ -1282,7 +1328,7 @@ mod tests {
     }
 
     #[test]
-    fn version_seven_preserves_style_without_introducing_transparency() {
+    fn version_seven_preserves_style_and_opens_up_the_navigation() {
         let old = super::ProfileSettingsV7 {
             interface: Default::default(),
             home: Default::default(),
@@ -1301,8 +1347,42 @@ mod tests {
             upgraded.appearance.navigation_style,
             super::NavigationStyle::Floating
         );
+        assert_eq!(upgraded.appearance.navigation_transparency, 100);
+        assert_eq!(
+            upgraded.appearance.navigation_position,
+            NavigationPosition::Right
+        );
+    }
+
+    #[test]
+    fn version_nine_opens_up_a_navigation_left_at_zero_unless_it_is_solid() {
+        let mut clear = ProfileSettings::default();
+        clear.appearance.navigation_transparency = 0;
+        let upgraded =
+            ProfileSettings::upgrade(9, &postcard::to_allocvec(&clear).unwrap()).unwrap();
+        assert_eq!(upgraded.appearance.navigation_transparency, 100);
+
+        let mut solid = clear.clone();
+        solid.interface.navigation.disable_sidebar_transparency = true;
+        let upgraded =
+            ProfileSettings::upgrade(9, &postcard::to_allocvec(&solid).unwrap()).unwrap();
         assert_eq!(upgraded.appearance.navigation_transparency, 0);
-        assert_eq!(upgraded.appearance, old.appearance.into());
+
+        let mut chosen = clear;
+        chosen.appearance.navigation_transparency = 40;
+        let upgraded =
+            ProfileSettings::upgrade(9, &postcard::to_allocvec(&chosen).unwrap()).unwrap();
+        assert_eq!(upgraded.appearance.navigation_transparency, 40);
+    }
+
+    #[test]
+    fn new_profiles_start_with_a_clear_navigation() {
+        assert_eq!(
+            ProfileSettings::default()
+                .appearance
+                .navigation_transparency,
+            100
+        );
     }
 
     #[test]

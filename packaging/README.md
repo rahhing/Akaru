@@ -42,7 +42,7 @@ packaging/macos/build-app.sh /path/to/output
 ```
 
 The optional second argument is a directory containing `libmpv.dylib`. The script creates
-`Akaru.app` with its Info.plist, an ICNS icon rendered from `assets/akaru-macos.svg`, which follows the macOS icon grid, and a
+`akaru.app` with its Info.plist, an ICNS icon rendered from `assets/akaru-macos.svg`, which follows the macOS icon grid, and a
 `Contents/Frameworks` directory. It resolves linked non-system dylibs recursively and
 rewrites their load paths to the copies within the bundle. Launch Services reads the
 `akaru://` association after the app is installed or launched.
@@ -53,9 +53,9 @@ access. Without one it is ad hoc signed, and `AKARU_CODESIGN_IDENTITY=-` forces 
 distribution, set
 `AKARU_CODESIGN_IDENTITY` to a Developer ID Application identity when building. The script
 signs the dylibs first and signs the app with hardened runtime. Archive with
-`ditto -c -k --keepParent Akaru.app Akaru.zip`, submit the zip using
+`ditto -c -k --keepParent akaru.app Akaru.zip`, submit the zip using
 `xcrun notarytool submit Akaru.zip --keychain-profile <profile> --wait`, staple with
-`xcrun stapler staple Akaru.app`, then recreate the distribution zip.
+`xcrun stapler staple akaru.app`, then recreate the distribution zip.
 
 ## Arch Linux (Pacman)
 

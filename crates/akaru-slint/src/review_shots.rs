@@ -46,16 +46,16 @@ use crate::{
 mod live_tv_shots;
 #[path = "review_shots/reading.rs"]
 mod reading_shots;
-#[path = "review_shots/watched_grid.rs"]
-mod watched_grid;
-#[path = "review_shots/watch_order.rs"]
-mod watch_order;
+#[path = "smart_backdrop_review.rs"]
+mod smart_backdrop_review;
 #[path = "review_shots/spoilers.rs"]
 mod spoilers;
 #[path = "review_shots/up_next.rs"]
 mod up_next;
-#[path = "smart_backdrop_review.rs"]
-mod smart_backdrop_review;
+#[path = "review_shots/watch_order.rs"]
+mod watch_order;
+#[path = "review_shots/watched_grid.rs"]
+mod watched_grid;
 
 use live_tv_shots::review_live_tv;
 use reading_shots::{reading_art, review_books, review_manga};
@@ -400,6 +400,30 @@ fn review_rail() {
 
     shots.ui.set_page(PageKind::Home);
     review_rail_expansion(&shots);
+    review_navigation_transparency(&shots);
+}
+
+fn review_navigation_transparency(shots: &Shots) {
+    let layout = shots.ui.global::<ShellLayout>();
+    let home = shots.ui.global::<HomeData>();
+
+    crate::pages::home::show_banner(&home, lockers());
+    shots.pump.run_for(Duration::from_secs(2));
+
+    for (name, solid, percent) in [
+        ("13-nav-solid.png", true, 0.0),
+        ("13-nav-clear-0.png", false, 0.0),
+        ("13-nav-clear-100.png", false, 100.0),
+    ] {
+        layout.set_opaque_navigation(solid);
+        layout.set_navigation_transparency(percent);
+        shots.advance(Duration::from_millis(400));
+        shots.take(name);
+    }
+
+    layout.set_opaque_navigation(false);
+    layout.set_navigation_transparency(0.0);
+    crate::pages::home::show_banner(&home, Image::default());
 }
 
 #[test]
@@ -1181,12 +1205,16 @@ fn review_seek_previews(shots: &Shots) {
 
     shots.ui.window().dispatch_event(WindowEvent::PointerExited);
     let saved_rows = video.get_menu_rows();
-    let chapters = [("Opening", "00:00"), ("Part A", "00:03"), ("Ending", "00:07")]
-        .map(|(label, detail)| MenuRow {
-            label: label.into(),
-            detail: detail.into(),
-            ..Default::default()
-        });
+    let chapters = [
+        ("Opening", "00:00"),
+        ("Part A", "00:03"),
+        ("Ending", "00:07"),
+    ]
+    .map(|(label, detail)| MenuRow {
+        label: label.into(),
+        detail: detail.into(),
+        ..Default::default()
+    });
     video.set_menu_rows(ModelRc::new(VecModel::from(Vec::from(chapters))));
     video.set_menu(VideoMenuKind::Chapters);
     shots.take("52a-player-chapters.png");
@@ -4318,9 +4346,8 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
     let watched_pixel = art_pixel();
     // Composite the requested neutral 22% tint with a small software-renderer
     // rounding allowance. A minimum dimming threshold alone rewards over-darkening.
-    let tinted = |channel: u8, alpha: f32| {
-        (f32::from(channel) * (1.0 - alpha) + 62.0 * alpha).round() as u8
-    };
+    let tinted =
+        |channel: u8, alpha: f32| (f32::from(channel) * (1.0 - alpha) + 62.0 * alpha).round() as u8;
     assert!(
         watched_pixel.b.abs_diff(tinted(backdrop_pixel.b, 0.22)) <= 3
             && watched_pixel.g.abs_diff(tinted(backdrop_pixel.g, 0.22)) <= 3
@@ -4786,7 +4813,11 @@ fn review_title_episode_art() {
         shots.ui.window().dispatch_event(event);
     }
     shots.pump.step();
-    assert_eq!(selected.get(), 27, "last season must be visible after focus");
+    assert_eq!(
+        selected.get(),
+        27,
+        "last season must be visible after focus"
+    );
     assert_eq!(data.get_season(), 27);
 }
 
@@ -5238,8 +5269,14 @@ fn library_continue_watching_matches_home_card_sizing_and_click() {
         let position = LogicalPosition::new(x, y);
         for event in [
             WindowEvent::PointerMoved { position },
-            WindowEvent::PointerPressed { position, button: PointerEventButton::Left },
-            WindowEvent::PointerReleased { position, button: PointerEventButton::Left },
+            WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            },
         ] {
             ui.window().dispatch_event(event);
             pump.step();
@@ -5249,7 +5286,8 @@ fn library_continue_watching_matches_home_card_sizing_and_click() {
     for page in [PageKind::Home, PageKind::Library] {
         ui.set_page(page);
         pump.run_for(Duration::from_millis(150));
-        let y = (145..610).step_by(8)
+        let y = (145..610)
+            .step_by(8)
             .find(|&y| click(200., y as f32) == 1)
             .unwrap_or_else(|| panic!("{page:?}: first episode must be clickable"));
         for (x, expected) in [(200., 1), (480., 2), (760., 3)] {
@@ -5557,8 +5595,14 @@ fn libraries_tiles_start_in_the_lower_backdrop_fade() {
             .unwrap()
     };
     let before_art = pump.pixels.borrow()[(first_tile - 50) * size.width as usize + 1700];
-    assert!((495..560).contains(&first_tile), "expected tiles directly below the compact overview, got {first_tile}");
-    assert!(before_art.r < 195, "the backdrop above the tile is already fading");
+    assert!(
+        (495..560).contains(&first_tile),
+        "expected tiles directly below the compact overview, got {first_tile}"
+    );
+    assert!(
+        before_art.r < 195,
+        "the backdrop above the tile is already fading"
+    );
     if let Some(output) = std::env::var_os("AKARU_REVIEW_SHOTS") {
         save(
             &PathBuf::from(output).join("libraries-lower-tiles.png"),
@@ -5647,10 +5691,13 @@ fn check_shared_backdrop_spotlight(size: PhysicalSize) {
         let x = 155;
         let y = {
             let pixels = pump.pixels.borrow();
-            (110..420).find(|&y| {
-                let px = pixels[y * size.width as usize + x];
-                px.b > px.r.saturating_add(100)
-            }).unwrap_or(0) + 10
+            (110..420)
+                .find(|&y| {
+                    let px = pixels[y * size.width as usize + x];
+                    px.b > px.r.saturating_add(100)
+                })
+                .unwrap_or(0)
+                + 10
         };
         let position = LogicalPosition::new(x as f32, y as f32);
         let sample = pump.pixels.borrow()[y * size.width as usize + x];
@@ -6019,13 +6066,21 @@ fn review_library_backdrop_art(size: PhysicalSize) {
     });
     library.set_banner(art);
     pump.run_for(Duration::from_millis(650));
-    let painted = pump.pixels.borrow()
+    let painted = pump
+        .pixels
+        .borrow()
         .chunks_exact(size.width as usize)
         .skip(65)
         .take(100)
-        .any(|row| row[size.width as usize / 2..size.width as usize - 30].iter()
-            .any(|p| p.r.max(p.g).max(p.b) > 24));
-    assert!(painted, "the native renderer did not draw the Library backdrop");
+        .any(|row| {
+            row[size.width as usize / 2..size.width as usize - 30]
+                .iter()
+                .any(|p| p.r.max(p.g).max(p.b) > 24)
+        });
+    assert!(
+        painted,
+        "the native renderer did not draw the Library backdrop"
+    );
     // Opt in only with the reported image; these are its
     // foreground colors, not assumptions about arbitrary artwork.
     if std::env::var_os("AKARU_BACKDROP_QA_ASSERT_HEADROOM").is_some() {
@@ -6038,10 +6093,17 @@ fn review_library_backdrop_art(size: PhysicalSize) {
         let face_pixels_per_row: Vec<_> = pixels
             .chunks_exact(size.width as usize)
             .take(rows)
-            .map(|row| row[columns.clone()].iter()
-                .filter(|p| p.r > 65 && p.b > 18 && p.r > p.g.saturating_add(12)
-                    && p.g > p.b.saturating_add(8))
-                .count())
+            .map(|row| {
+                row[columns.clone()]
+                    .iter()
+                    .filter(|p| {
+                        p.r > 65
+                            && p.b > 18
+                            && p.r > p.g.saturating_add(12)
+                            && p.g > p.b.saturating_add(8)
+                    })
+                    .count()
+            })
             .collect();
         let start = face_pixels_per_row
             .windows(3)
@@ -6052,13 +6114,21 @@ fn review_library_backdrop_art(size: PhysicalSize) {
             "reported face begins at y={start}, outside {expected_start:?}"
         );
         assert!(
-            face_pixels_per_row.iter().skip(start).take(48).sum::<usize>() >= min_pixels,
+            face_pixels_per_row
+                .iter()
+                .skip(start)
+                .take(48)
+                .sum::<usize>()
+                >= min_pixels,
             "most of the reported face should remain visible"
         );
     }
 
     save(
-        &output.join(format!("library-backdrop-{}x{}.png", size.width, size.height)),
+        &output.join(format!(
+            "library-backdrop-{}x{}.png",
+            size.width, size.height
+        )),
         &pump,
         size,
     )
@@ -6111,9 +6181,21 @@ fn appearance_card_sizes_update_independently_and_persist() {
     assert!(!data.get_protecting());
     data.invoke_change(spoilers.into(), "true".into());
     assert!(data.get_protecting());
-    assert!(data.get_hide_spoiler_titles() && data.get_hide_spoiler_thumbnails() && data.get_hide_spoiler_descriptions());
+    assert!(
+        data.get_hide_spoiler_titles()
+            && data.get_hide_spoiler_thumbnails()
+            && data.get_hide_spoiler_descriptions()
+    );
     pump.run_for(Duration::from_millis(700));
-    assert!(session.app.settings().unwrap().interface.content.hide_spoilers);
+    assert!(
+        session
+            .app
+            .settings()
+            .unwrap()
+            .interface
+            .content
+            .hide_spoilers
+    );
     data.invoke_change(spoilers.into(), "false".into());
     assert!(!data.get_protecting());
     pump.run_for(Duration::from_millis(700));
@@ -6634,7 +6716,12 @@ fn review_browsing_layout() {
     let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1440x900".into());
     let options = Options::parse(["--size".into(), dimensions.clone()].into_iter()).unwrap();
     let (pump, ui) = setup(&options).unwrap();
-    let shots = Shots { pump, ui, output, size: PhysicalSize::new(options.width, options.height) };
+    let shots = Shots {
+        pump,
+        ui,
+        output,
+        size: PhysicalSize::new(options.width, options.height),
+    };
     let ui = &shots.ui;
     let art = (0..6).map(|i| music_art(i, false)).collect::<Vec<_>>();
     let mut scene = SharedPixelBuffer::<Rgba8Pixel>::new(1200, 560);
@@ -6646,9 +6733,19 @@ fn review_browsing_layout() {
         let ridge = 315.0 + 46.0 * (x / 230.0).sin() + 16.0 * (x / 48.0).cos();
         *px = if y > ridge {
             let light = (y - ridge) / 270.0;
-            Rgba8Pixel::new((32.0 + 24.0 * light) as u8, (33.0 + 22.0 * light) as u8, (77.0 + 36.0 * light) as u8, 255)
+            Rgba8Pixel::new(
+                (32.0 + 24.0 * light) as u8,
+                (33.0 + 22.0 * light) as u8,
+                (77.0 + 36.0 * light) as u8,
+                255,
+            )
         } else {
-            Rgba8Pixel::new((24.0 + 149.0 * sun + 45.0 * sky) as u8, (36.0 + 112.0 * sun + 34.0 * sky) as u8, (91.0 + 65.0 * sun + 31.0 * sky) as u8, 255)
+            Rgba8Pixel::new(
+                (24.0 + 149.0 * sun + 45.0 * sky) as u8,
+                (36.0 + 112.0 * sun + 34.0 * sky) as u8,
+                (91.0 + 65.0 * sun + 31.0 * sky) as u8,
+                255,
+            )
         };
     }
     let scene = Image::from_rgba8(scene);
@@ -6668,37 +6765,74 @@ fn review_browsing_layout() {
     spotlight.set_count(6);
     spotlight.set_item(feature.clone());
     home.set_banner(scene.clone());
-    let names = ["The Last Light of the Valley", "Blue Hour", "Northern Line", "Paper Planets", "A Distant Signal", "The Lantern Keeper"];
-    let episodes = names.iter().enumerate().map(|(i, name)| {
-        let mut item = wide(i as i32 + 1, name, 1, i as i32 + 2, "Part One", 0.42);
-        item.thumbnail = art[i].clone();
-        item
-    }).collect::<Vec<_>>();
-    let resume = rail(1, ui.global::<Ids>().get_home_continue_row(), "Continue Watching", episodes.clone());
-    home.set_rails(ModelRc::from(&[resume.clone(), rail(1, 21, "Next Up", episodes.clone())][..]));
+    let names = [
+        "The Last Light of the Valley",
+        "Blue Hour",
+        "Northern Line",
+        "Paper Planets",
+        "A Distant Signal",
+        "The Lantern Keeper",
+    ];
+    let episodes = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let mut item = wide(i as i32 + 1, name, 1, i as i32 + 2, "Part One", 0.42);
+            item.thumbnail = art[i].clone();
+            item
+        })
+        .collect::<Vec<_>>();
+    let resume = rail(
+        1,
+        ui.global::<Ids>().get_home_continue_row(),
+        "Continue Watching",
+        episodes.clone(),
+    );
+    home.set_rails(ModelRc::from(
+        &[resume.clone(), rail(1, 21, "Next Up", episodes.clone())][..],
+    ));
     libraries.set_banner(scene.clone());
     libraries.set_heading("Your libraries".into());
-    libraries.set_tiles(ModelRc::from(names.iter().enumerate().map(|(i, _)| crate::LibraryTile {
-        key: i as i32,
-        name: ["Movies", "TV Shows", "Anime", "Documentaries", "Concerts", "Family"][i].into(),
-        detail: format!("{} titles", (i + 1) * 24).into(),
-        source: "Local library".into(),
-        artwork: art[i].clone(),
-        ..Default::default()
-    }).collect::<Vec<_>>().as_slice()));
+    libraries.set_tiles(ModelRc::from(
+        names
+            .iter()
+            .enumerate()
+            .map(|(i, _)| crate::LibraryTile {
+                key: i as i32,
+                name: [
+                    "Movies",
+                    "TV Shows",
+                    "Anime",
+                    "Documentaries",
+                    "Concerts",
+                    "Family",
+                ][i]
+                    .into(),
+                detail: format!("{} titles", (i + 1) * 24).into(),
+                source: "Local library".into(),
+                artwork: art[i].clone(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ));
     library.set_banner(scene);
     library.set_name("Movies".into());
     library.set_count("24 titles".into());
     library.set_searchable(true);
     library.set_sorts(strings(&["Title", "Recently added", "Year"]));
     library.set_tabs(strings(&["All titles", "Films", "Shows"]));
-    let posters = names.iter().enumerate().map(|(i, name)| Poster {
-        id: i as i32,
-        title: (*name).into(),
-        cover: art[i].clone(),
-        format_line: "2026 · Movie".into(),
-        ..Default::default()
-    }).collect::<Vec<_>>();
+    let posters = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| Poster {
+            id: i as i32,
+            title: (*name).into(),
+            cover: art[i].clone(),
+            format_line: "2026 · Movie".into(),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
     library.set_posters(ModelRc::from(posters.as_slice()));
     ui.set_slides(ModelRc::from(&[feature][..]));
     ui.set_trending(ModelRc::from(posters.as_slice()));

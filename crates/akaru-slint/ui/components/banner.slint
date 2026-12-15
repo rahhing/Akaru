@@ -261,6 +261,8 @@ export component MediaBackdrop inherits Rectangle {
     property <length> bleed-right: root.reveal-navigation ? ShellLayout.right : 0px;
     property <length> bleed-top: root.reveal-navigation ? ShellLayout.top : 0px;
     property <length> paint-width: root.width + root.bleed-left + root.bleed-right;
+    property <length> side-left: root.extends-under-navigation ? ShellLayout.left : 0px;
+    property <length> side-right: root.extends-under-navigation ? ShellLayout.right : 0px;
 
     pure function suitable(art: image) -> bool {
         return art.height > 0 && art.width > art.height;
@@ -319,10 +321,11 @@ export component MediaBackdrop inherits Rectangle {
             source: root.back;
             menu-end: root.menu-end;
             menu-strength: root.menu-strength;
-            surface-width: root.width;
+            x: root.bleed-left - root.side-left;
+            surface-width: root.width + root.side-left + root.side-right;
             surface-height: root.height;
-            bleed-left: root.bleed-left;
-            bleed-right: root.bleed-right;
+            bleed-left: 0px;
+            bleed-right: 0px;
             bleed-top: root.bleed-top;
             zoom: root.zoom;
             opacity: root.front-weight >= 1 ? 0 : clamp(root.back-weight / (1 - root.front-weight), 0, 1);
@@ -332,10 +335,11 @@ export component MediaBackdrop inherits Rectangle {
             source: root.front;
             menu-end: root.menu-end;
             menu-strength: root.menu-strength;
-            surface-width: root.width;
+            x: root.bleed-left - root.side-left;
+            surface-width: root.width + root.side-left + root.side-right;
             surface-height: root.height;
-            bleed-left: root.bleed-left;
-            bleed-right: root.bleed-right;
+            bleed-left: 0px;
+            bleed-right: 0px;
             bleed-top: root.bleed-top;
             zoom: root.zoom;
             opacity: root.front-weight;
@@ -358,14 +362,6 @@ export component MediaBackdrop inherits Rectangle {
         background: Theme.background.with-alpha(0.43);
     }
 
-    if root.bleed-left > 0: Rectangle {
-        x: -root.bleed-left;
-        y: 0px;
-        width: root.bleed-left;
-        height: root.height;
-        background: @linear-gradient(90deg, Theme.background.with-alpha(0.58), Theme.background.with-alpha(0.68));
-    }
-
     Rectangle {
         x: -root.bleed-left;
         y: 0px;
@@ -375,8 +371,8 @@ export component MediaBackdrop inherits Rectangle {
     }
 
     Rectangle {
-        x: 0px;
-        width: root.text-shade-width;
+        x: -root.side-left;
+        width: root.text-shade-width + root.side-left;
         background: @linear-gradient(90deg, Theme.background.with-alpha(0.68) 0%, Theme.background.with-alpha(0.61) 38%, Theme.background.with-alpha(0.48) 56%, transparent 100%);
     }
 

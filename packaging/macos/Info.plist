@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Akaru</string>
+    <string>akaru</string>
     <key>CFBundleExecutable</key>
     <string>akaru-slint</string>
     <key>CFBundleIconFile</key>
-    <string>Akaru.icns</string>
+    <string>akaru.icns</string>
     <key>CFBundleIdentifier</key>
     <string>app.akaru.Akaru</string>
     <key>CFBundleName</key>
-    <string>Akaru</string>
+    <string>akaru</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

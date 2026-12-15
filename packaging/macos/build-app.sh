@@ -9,8 +9,8 @@ fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 mkdir -p -- "$1"
 output="$(cd -- "$1" && pwd)"
-if [[ -e "$output/Akaru.app" ]]; then
-    printf 'The output directory already contains Akaru.app. Choose another directory.\n' >&2
+if [[ -e "$output/akaru.app" ]]; then
+    printf 'The output directory already contains akaru.app. Choose another directory.\n' >&2
     exit 1
 fi
 if (( $# == 2 )); then
@@ -23,8 +23,8 @@ test -f "$libmpv/libmpv.dylib"
 
 work="$(mktemp -d "$output/.bundle.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-contents="$work/Akaru.app/Contents"
-mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources" "$work/Akaru.iconset"
+contents="$work/akaru.app/Contents"
+mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources" "$work/akaru.iconset"
 export AKARU_MPV_LIB_DIR="$libmpv"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
@@ -47,10 +47,10 @@ render_icon() {
     fi
 }
 for size in 16 32 128 256 512; do
-    render_icon "$size" "$work/Akaru.iconset/icon_${size}x${size}.png"
-    render_icon $((size * 2)) "$work/Akaru.iconset/icon_${size}x${size}@2x.png"
+    render_icon "$size" "$work/akaru.iconset/icon_${size}x${size}.png"
+    render_icon $((size * 2)) "$work/akaru.iconset/icon_${size}x${size}@2x.png"
 done
-iconutil -c icns -o "$contents/Resources/Akaru.icns" "$work/Akaru.iconset"
+iconutil -c icns -o "$contents/Resources/akaru.icns" "$work/akaru.iconset"
 
 # Keychain access is granted to a code signature. Ad-hoc signatures change on
 # every build, so macOS would ask for the login password again after each
@@ -68,17 +68,17 @@ if [[ -n "$local_identity" ]]; then
     for library in "$contents/Frameworks/"*.dylib; do
         codesign --force --sign "$local_identity" "$library"
     done
-    codesign --force --sign "$local_identity" "$work/Akaru.app"
+    codesign --force --sign "$local_identity" "$work/akaru.app"
 elif [[ "$identity" == "-" ]]; then
     for library in "$contents/Frameworks/"*.dylib; do
         codesign --force --sign - "$library"
     done
-    codesign --force --sign - "$work/Akaru.app"
+    codesign --force --sign - "$work/akaru.app"
 else
     for library in "$contents/Frameworks/"*.dylib; do
         codesign --force --timestamp --options runtime --sign "$identity" "$library"
     done
-    codesign --force --timestamp --options runtime --sign "$identity" "$work/Akaru.app"
+    codesign --force --timestamp --options runtime --sign "$identity" "$work/akaru.app"
 fi
-codesign --verify --deep --strict "$work/Akaru.app"
-mv -- "$work/Akaru.app" "$output/"
+codesign --verify --deep --strict "$work/akaru.app"
+mv -- "$work/akaru.app" "$output/"

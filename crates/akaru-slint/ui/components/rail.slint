@@ -301,7 +301,8 @@ export component Rail inherits Rectangle {
     }
     }
 
-    if root.look == NavigationLook.classic: Rectangle {
+    if root.look == NavigationLook.classic && root.blending < 1: Rectangle {
+        opacity: 1 - root.blending;
         x: root.edge == NavigationEdge.left ? parent.width - 1px : 0px;
         y: root.edge == NavigationEdge.top ? parent.height - 1px : 0px;
         width: root.horizontal ? parent.width : 1px;

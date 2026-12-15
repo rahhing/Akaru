@@ -173,7 +173,7 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
     pump.run_for(Duration::from_millis(400));
     assert_eq!(layout.get_navigation_look(), NavigationLook::Floating);
     assert_eq!(layout.get_edge(), NavigationEdge::Bottom);
-    assert_eq!(layout.get_navigation_transparency(), 0.0);
+    assert_eq!(layout.get_navigation_transparency(), 100.0);
     data.invoke_change("appearance.navigation-transparency".into(), "65".into());
     assert_eq!(layout.get_navigation_transparency(), 65.0);
     pump.run_for(Duration::from_millis(500));
