@@ -1,6 +1,6 @@
 import { Theme } from "generated/theme.slint";
-import { Hues, Overlay, Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Overlay, Tokens } from "generated/tokens.slint";
+import { Button, IconButton } from "components/buttons.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { Segmented } from "components/tabs.slint";
 import { HoverCard, Tip } from "state.slint";
@@ -8,53 +8,60 @@ import { HoverCard, Tip } from "state.slint";
 export struct WatchOrderNode {
     key: int,
     title: string,
-    format: string,
-    release: string,
-    progress: string,
-    relation: string,
-    available: bool,
+    detail: string,
+    status: string,
+    in-library: bool,
+    state: int,
     current: bool,
     next: bool,
-    art: image,
+    fraction: float,
+    cover: image,
+    banner: image,
     x: float,
     y: float,
+    w: float,
+    h: float,
 }
 
-export struct WatchOrderLine { x: float, y: float, w: float, h: float }
+export struct WatchOrderLabel { x: float, y: float, text: string }
 
 export global WatchOrderData {
     in-out property <bool> enabled;
     in-out property <bool> open;
     in-out property <bool> loading;
-    in-out property <bool> can-release;
-    in-out property <bool> can-chronology;
     in-out property <string> status;
     in-out property <string> heading;
+    in-out property <string> summary;
     in-out property <[WatchOrderNode]> nodes;
-    in-out property <[WatchOrderLine]> lines;
-    in-out property <int> mode;
+    in-out property <[WatchOrderLabel]> labels;
+    in-out property <string> lane-path;
+    in-out property <string> branch-path;
+    in-out property <string> arrow-path;
+    in-out property <float> graph-width;
+    in-out property <float> graph-height;
+    in-out property <bool> has-extras;
+    in-out property <int> filter;
     in-out property <int> focused: -1;
     in-out property <float> pan-x;
     in-out property <float> pan-y;
     in-out property <float> scale: 1;
     callback launch();
     callback dismiss();
-    callback open-node(int);
+    callback open-entry(int);
+    callback play-entry(int);
+    callback navigate(int);
+    callback change-filter(int);
     callback resize(float, float);
     callback pan(float, float);
     callback zoom(int);
-    callback navigate(int);
-    callback change-mode(int);
 }
 
-// Use window coordinates so dragging from a card remains stable as it moves.
-// A gesture that crossed the threshold stays a pan even after returning home.
 component PanSurface inherits TouchArea {
-    in property <int> node-key: -1;
+    in property <int> node: -1;
     property <length> last-x;
     property <length> last-y;
     out property <bool> panning;
-    mouse-cursor: root.panning && root.pressed ? grabbing : root.node-key >= 0 ? pointer : grab;
+    mouse-cursor: root.panning && root.pressed ? grabbing : root.node >= 0 ? pointer : grab;
     pointer-event(event) => {
         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
             self.last-x = self.absolute-position.x + self.mouse-x;
@@ -77,112 +84,139 @@ component PanSurface inherits TouchArea {
         }
     }
     clicked => {
-        if !self.panning && self.node-key >= 0 { WatchOrderData.open-node(self.node-key); }
+        if !self.panning && self.node >= 0 { WatchOrderData.open-entry(self.node); }
     }
     scroll-event(event) => {
-        WatchOrderData.pan(event.delta-x / 1px, event.delta-y / 1px);
+        if event.modifiers.control || event.modifiers.meta {
+            if event.delta-y > 0px { WatchOrderData.zoom(1); }
+            if event.delta-y < 0px { WatchOrderData.zoom(-1); }
+        } else {
+            WatchOrderData.pan(event.delta-x / 1px, event.delta-y / 1px);
+        }
         return accept;
     }
 }
 
-component OrderCard inherits Rectangle {
+component OrderNode inherits Rectangle {
     in property <WatchOrderNode> node;
+    in property <int> index;
     in property <float> factor;
-    property <bool> focused: WatchOrderData.focused == root.node.key;
+    property <bool> focused: WatchOrderData.focused == root.index;
     out property <bool> dragging: hit.pressed;
     property <bool> hot: hit.has-hover && !(hit.pressed && hit.panning);
-    property <bool> dark: Theme.background.red < 128;
-    property <color> secondary: root.dark ? Hues.zinc-300 : Hues.zinc-700;
-    property <color> positive: root.dark ? Hues.green-300 : Hues.green-700;
-    property <color> accent: root.node.current ? (root.dark ? Hues.indigo-300 : Hues.indigo-700)
-        : root.node.next ? root.positive : root.secondary;
-    property <string> relation: root.node.current ? "Current" : root.node.next ? "Up next" : root.node.relation;
-    property <string> detail: root.node.format + (root.node.format != "" && root.node.release != "" ? "  ·  " : "") + root.node.release;
-    property <string> availability: root.node.progress != "" ? root.node.progress : (root.node.available ? "In library" : "Availability unknown");
-    width: 236px * root.factor;
-    height: 96px * root.factor;
-    background: root.node.current ? (root.dark ? Hues.indigo-950 : Hues.indigo-100)
-        : root.hot ? (root.dark ? Hues.zinc-800 : Hues.zinc-200)
-        : (root.dark ? Hues.zinc-900 : Hues.zinc-50);
-    border-radius: Tokens.radius-lg * root.factor;
-    border-width: 1px;
-    border-color: root.node.current ? root.accent.with-alpha(0.9) : root.hot ? Theme.ink.with-alpha(0.40) : Theme.ink.with-alpha(0.14);
+    property <color> accent: Theme.brand-500;
+    property <color> positive: Theme.status-success;
+    property <length> u: 1px * root.factor;
+    property <bool> flagged: root.node.next || root.node.current;
+    property <string> kicker: root.node.next ? "Up next" : "";
+
+    border-radius: 10 * root.u;
+    border-width: root.node.next ? 1.5px : 1px;
+    border-color: root.node.next ? root.accent.with-alpha(0.85)
+        : root.node.current ? Theme.ink.with-alpha(0.45)
+        : Theme.ink.with-alpha(root.hot ? 0.36 : 0.16);
+    background: Theme.popup;
     accessible-role: button;
-    accessible-label: root.relation + ", " + root.node.title + ", " + root.detail + ", " + root.availability;
-    accessible-action-default => { WatchOrderData.open-node(root.node.key); }
+    accessible-label: (root.node.next ? "Up next, " : root.node.current ? "Current, " : "") + root.node.title + ", " + root.node.detail + ", " + root.node.status;
+    accessible-action-default => { WatchOrderData.open-entry(root.index); }
+    animate border-color { duration: Tokens.fade-fast; }
 
     Rectangle {
-        x: 8px * root.factor;
-        y: 8px * root.factor;
-        width: 56px * root.factor;
-        height: 80px * root.factor;
-        border-radius: Tokens.radius-md * root.factor;
+        border-radius: root.border-radius;
         clip: true;
-        background: Theme.ink.with-alpha(0.07);
-        if root.node.art.width > 0: Image {
-            source: root.node.art;
+        if root.node.banner.width > 0: Image {
+            source: root.node.banner;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+            opacity: root.hot ? 0.55 : 0.42;
+            animate opacity { duration: Tokens.fade-fast; }
+        }
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.popup.with-alpha(0.94) 0%, Theme.popup.with-alpha(0.80) 45%, Theme.popup.with-alpha(root.node.banner.width > 0 ? 0.45 : 0.80) 100%);
+        }
+        Rectangle {
+            background: root.node.next ? root.accent.with-alpha(root.hot ? 0.12 : 0.07)
+                : Theme.ink.with-alpha(root.hot ? 0.07 : root.node.current ? 0.06 : 0.03);
+            animate background { duration: Tokens.fade-fast; }
+        }
+        if root.node.fraction > 0: Rectangle {
+            x: 0px;
+            y: parent.height - self.height;
+            width: parent.width;
+            height: 3 * root.u;
+            background: Theme.ink.with-alpha(0.10);
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(root.node.fraction, 0, 1);
+                background: root.node.state == 2 ? root.positive : root.accent;
+            }
+        }
+    }
+
+    hit := PanSurface { width: parent.width; height: parent.height; node: root.index; }
+
+    Rectangle {
+        x: 10 * root.u;
+        y: 10 * root.u;
+        height: root.height - 20 * root.u;
+        width: self.height * 2 / 3;
+        border-radius: 6 * root.u;
+        clip: true;
+        background: Theme.ink.with-alpha(0.08);
+        opacity: root.node.state == 2 && !root.flagged ? 0.75 : 1;
+        if root.node.cover.width > 0: Image {
+            source: root.node.cover;
             width: parent.width;
             height: parent.height;
             image-fit: cover;
         }
-        if root.node.art.width == 0: Icon {
+        if root.node.cover.width == 0: Icon {
             source: @image-url("assets/icons/film.svg");
-            size: 22px * root.factor;
+            size: 20 * root.u;
             tint: Theme.muted-highlight;
         }
     }
 
-    Rectangle {
-        x: 74px * root.factor;
-        y: 7px * root.factor;
-        width: 152px * root.factor;
-        height: 82px * root.factor;
-        Text {
-            x: 0px;
-            y: 0px;
-            width: parent.width;
-            height: 15px * root.factor;
-            text: root.relation != "" ? root.relation : "Related";
-            color: root.accent;
+    VerticalLayout {
+        x: 10 * root.u + (root.height - 20 * root.u) * 2 / 3 + 12 * root.u;
+        width: max(0px, root.width - self.x - 12 * root.u);
+        padding-top: 10 * root.u;
+        padding-bottom: 10 * root.u;
+        spacing: 4 * root.u;
+        alignment: center;
+
+        if root.kicker != "": Text {
+            text: root.kicker;
+            color: root.node.next ? root.accent : Theme.foreground;
             font-size: Tokens.text-xs * root.factor;
             font-weight: Tokens.weight-semibold;
             overflow: elide;
         }
         Text {
-            x: 0px;
-            y: 17px * root.factor;
-            width: parent.width;
-            height: 34px * root.factor;
             text: root.node.title;
-            color: Theme.ink;
+            color: root.node.state == 2 && !root.flagged ? Theme.foreground : Theme.ink;
             font-size: Tokens.text-sm * root.factor;
             font-weight: Tokens.weight-semibold;
-            vertical-alignment: top;
             wrap: word-wrap;
             overflow: elide;
+            max-height: (root.kicker != "" ? 2 : 3) * 18 * root.u;
         }
         Text {
-            x: 0px;
-            y: 51px * root.factor;
-            width: parent.width;
-            height: 15px * root.factor;
-            text: root.detail;
-            color: root.secondary;
+            text: root.node.detail;
+            color: Theme.foreground;
             font-size: Tokens.text-xs * root.factor;
             overflow: elide;
         }
         Text {
-            x: 0px;
-            y: 67px * root.factor;
-            width: parent.width;
-            height: 15px * root.factor;
-            text: root.availability;
-            color: root.node.available ? root.positive : root.secondary;
+            text: root.node.status;
+            color: root.node.state == 2 || root.node.in-library ? root.positive : Theme.muted-highlight;
             font-size: Tokens.text-xs * root.factor;
             font-weight: Tokens.weight-medium;
             overflow: elide;
         }
     }
+
     FocusRing {
         x: -self.spread;
         y: -self.spread;
@@ -191,18 +225,17 @@ component OrderCard inherits Rectangle {
         radius: root.border-radius;
         shown: root.focused;
     }
-    hit := PanSurface { width: parent.width; height: parent.height; node-key: root.node.key; }
 }
 
 export component WatchOrderPanel inherits Rectangle {
     background: Overlay.dark.with-alpha(0.74);
     property <bool> has-items: WatchOrderData.nodes.length > 0;
-    property <bool> has-modes: WatchOrderData.can-release || WatchOrderData.can-chronology;
-    property <bool> narrow: root.width < 920px;
-    property <length> toolbar-y: root.narrow ? 112px : 65px;
+    property <length> pad: sheet.width < 720px ? 20px : 28px;
+    property <bool> compact: sheet.width < 900px;
     property <float> factor: WatchOrderData.scale;
     property <length> origin-x: WatchOrderData.pan-x * 1px;
     property <length> origin-y: WatchOrderData.pan-y * 1px;
+    property <length> tools: (root.has-items ? 206px : 0px) + (root.has-items && WatchOrderData.has-extras ? 230px : 0px) + 52px;
 
     init => {
         HoverCard.open = false;
@@ -225,7 +258,9 @@ export component WatchOrderPanel inherits Rectangle {
             } else if event.text == Key.Tab {
                 WatchOrderData.navigate(event.modifiers.shift ? 5 : 4);
             } else if (event.text == Key.Return || event.text == Key.Space) && !event.repeat && WatchOrderData.focused >= 0 {
-                WatchOrderData.open-node(WatchOrderData.focused);
+                WatchOrderData.open-entry(WatchOrderData.focused);
+            } else if (event.text == "p" || event.text == "P") && !event.repeat && WatchOrderData.focused >= 0 {
+                WatchOrderData.play-entry(WatchOrderData.focused);
             } else if event.text == "+" || event.text == "=" {
                 WatchOrderData.zoom(1);
             } else if event.text == "-" {
@@ -233,197 +268,251 @@ export component WatchOrderPanel inherits Rectangle {
             } else if event.text == "0" {
                 WatchOrderData.zoom(0);
             } else if event.text == "1" {
-                WatchOrderData.change-mode(0);
-            } else if event.text == "2" && WatchOrderData.can-release {
-                WatchOrderData.change-mode(1);
-            } else if event.text == "3" && WatchOrderData.can-chronology {
-                WatchOrderData.change-mode(2);
+                WatchOrderData.change-filter(0);
+            } else if event.text == "2" && WatchOrderData.has-extras {
+                WatchOrderData.change-filter(1);
             }
             return EventResult.accept;
         }
     }
 
     TouchArea { clicked => { WatchOrderData.dismiss(); } }
-    Rectangle {
+
+    sheet := Rectangle {
         x: 24px;
         y: 24px;
         width: max(0px, parent.width - 48px);
         height: max(0px, parent.height - 48px);
         border-radius: Tokens.radius-xl;
         border-width: 1px;
-        border-color: Theme.ink.with-alpha(0.16);
+        border-color: Theme.ink.with-alpha(0.14);
         background: Theme.popup;
+        clip: true;
+
         TouchArea { }
-    }
 
-    Text {
-        x: 48px;
-        y: 39px;
-        height: 29px;
-        width: root.narrow ? parent.width - 126px : parent.width / 2 - 232px;
-        text: "Watch order";
-        color: Theme.ink;
-        font-size: Tokens.text-xl;
-        font-weight: Tokens.weight-semibold;
-        overflow: elide;
-    }
-
-    Text {
-        x: 48px;
-        y: 70px;
-        height: 20px;
-        width: root.narrow ? parent.width - 126px : parent.width / 2 - 232px;
-        text: WatchOrderData.heading;
-        color: Theme.foreground;
-        font-size: Tokens.text-sm;
-        overflow: elide;
-    }
-
-    if root.has-items && root.has-modes: Segmented {
-        x: root.narrow ? 48px : (parent.width - self.width) / 2;
-        y: root.toolbar-y - self.height / 2;
-        items: WatchOrderData.can-release
-            ? (WatchOrderData.can-chronology ? ["Tree", "Release", "Story order"] : ["Tree", "Release"])
-            : ["Tree", "Story order"];
-        current: WatchOrderData.mode == 2 && !WatchOrderData.can-release ? 1 : WatchOrderData.mode;
-        section-id: -2;
-        row-id: -2;
-        selected(index) => {
-            WatchOrderData.change-mode(index == 1 && !WatchOrderData.can-release ? 2 : index);
-        }
-    }
-
-    if root.has-items: Rectangle {
-        x: parent.width - (root.narrow ? 232px : 274px);
-        y: root.toolbar-y - 18px;
-        width: 191px;
-        height: 36px;
-        Button {
-            x: 0px;
-            width: 36px;
-            text: "−";
-            accessible-label: "Zoom out";
-            clicked => { WatchOrderData.zoom(-1); }
+        Text {
+            x: root.pad;
+            y: 24px;
+            width: max(0px, parent.width - 2 * root.pad - root.tools);
+            text: "Watch order";
+            color: Theme.ink;
+            font-size: Tokens.text-xl;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
         }
         Text {
-            x: 36px;
-            width: 46px;
-            height: parent.height;
-            text: round(WatchOrderData.scale * 100) + "%";
+            x: root.pad;
+            y: 55px;
+            width: max(0px, parent.width - 2 * root.pad - root.tools);
+            text: WatchOrderData.heading;
             color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-medium;
+            overflow: elide;
+        }
+        Text {
+            x: root.pad;
+            y: 77px;
+            width: max(0px, parent.width - 2 * root.pad - root.tools);
+            text: WatchOrderData.summary;
+            color: Theme.muted-highlight;
             font-size: Tokens.text-xs;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        Button {
-            x: 82px;
-            width: 36px;
-            text: "+";
-            accessible-label: "Zoom in";
-            clicked => { WatchOrderData.zoom(1); }
-        }
-        Button {
-            x: 130px;
-            width: 62px;
-            text: "Fit";
-            clicked => { WatchOrderData.zoom(0); }
-        }
-    }
-
-    IconButton {
-        x: parent.width - 66px;
-        y: 47px;
-        size: Tokens.button-md;
-        icon: @image-url("assets/icons/close.svg");
-        tip: "Close watch order";
-        clicked => { WatchOrderData.dismiss(); }
-    }
-
-    canvas := Rectangle {
-        x: 48px;
-        y: root.narrow ? 150px : 112px;
-        width: max(0px, parent.width - 96px);
-        height: max(0px, parent.height - self.y - 104px);
-        background: @linear-gradient(145deg, Hues.indigo-400.with-alpha(0.10) 0%, Theme.ink.with-alpha(0.025) 65%, Theme.ink.with-alpha(0.04) 100%);
-        border-radius: Tokens.radius-lg;
-        border-color: Theme.border;
-        border-width: 1px;
-        clip: true;
-        function report-size() {
-            if self.width > 0px && self.height > 0px {
-                WatchOrderData.resize(self.width / 1px, self.height / 1px);
-            }
-        }
-        init => { self.report-size(); }
-        changed width => { self.report-size(); }
-        changed height => { self.report-size(); }
-
-        PanSurface {
-            width: parent.width;
-            height: parent.height;
+            overflow: elide;
         }
 
-        for line in WatchOrderData.lines: Rectangle {
-            x: root.origin-x + line.x * root.factor * 1px;
-            y: root.origin-y + line.y * root.factor * 1px;
-            width: max(1px, line.w * root.factor * 1px);
-            height: max(1px, line.h * root.factor * 1px);
-            background: (Theme.background.red < 128 ? Hues.indigo-300 : Hues.indigo-700).with-alpha(0.68);
+        if root.has-items && WatchOrderData.has-extras: Segmented {
+            x: parent.width - root.pad - 52px - 206px - self.width;
+            y: 30px;
+            items: ["Everything", "Main story"];
+            current: WatchOrderData.filter;
+            section-id: -2;
+            row-id: -2;
+            selected(index) => { WatchOrderData.change-filter(index); }
         }
 
-        for entry in WatchOrderData.nodes: OrderCard {
-            x: root.origin-x + entry.x * root.factor * 1px;
-            y: root.origin-y + entry.y * root.factor * 1px;
-            node: entry;
-            factor: root.factor;
-            visible: self.dragging || (self.x + self.width >= 0px && self.x <= canvas.width
-                && self.y + self.height >= 0px && self.y <= canvas.height);
-        }
-
-        if !root.has-items: VerticalLayout {
-            alignment: center;
-            spacing: 12px;
-            Icon {
-                source: @image-url("assets/icons/lists.svg");
-                size: 32px;
-                tint: Theme.muted-highlight;
-                cross-axis-self-alignment: center;
+        if root.has-items: Rectangle {
+            x: parent.width - root.pad - 52px - 192px;
+            y: 30px;
+            width: 192px;
+            height: 36px;
+            Button {
+                x: 0px;
+                width: 36px;
+                text: "−";
+                accessible-label: "Zoom out";
+                clicked => { WatchOrderData.zoom(-1); }
             }
             Text {
-                text: WatchOrderData.loading ? "Finding related titles…" : "No watch order available";
-                horizontal-alignment: center;
-                font-size: Tokens.text-lg;
-                color: Theme.ink;
-            }
-            Text {
-                text: WatchOrderData.status;
-                horizontal-alignment: center;
-                font-size: Tokens.text-sm;
+                x: 36px;
+                width: 48px;
+                height: parent.height;
+                text: round(WatchOrderData.scale * 100) + "%";
                 color: Theme.foreground;
-                wrap: word-wrap;
+                font-size: Tokens.text-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Button {
+                x: 84px;
+                width: 36px;
+                text: "+";
+                accessible-label: "Zoom in";
+                clicked => { WatchOrderData.zoom(1); }
+            }
+            Button {
+                x: 130px;
+                width: 62px;
+                text: "Fit";
+                clicked => { WatchOrderData.zoom(0); }
             }
         }
-    }
 
-    if root.has-items: Text {
-        x: 48px;
-        width: canvas.width;
-        y: canvas.y + canvas.height + 13px;
-        height: 22px;
-        text: WatchOrderData.status != "" ? WatchOrderData.status : WatchOrderData.nodes.length + " titles";
-        color: Theme.foreground;
-        font-size: Tokens.text-sm;
-        overflow: elide;
-    }
+        IconButton {
+            x: parent.width - root.pad - self.width + 4px;
+            y: 30px;
+            size: Tokens.button-md;
+            icon: @image-url("assets/icons/close.svg");
+            tip: "Close watch order";
+            clicked => { WatchOrderData.dismiss(); }
+        }
 
-    Text {
-        x: 48px;
-        width: canvas.width;
-        y: canvas.y + canvas.height + 40px;
-        height: 20px;
-        text: !root.has-items ? "Esc to close" : "Drag to pan    ·    Arrows to explore    ·    Enter to open    ·    + / − to zoom    ·    0 to fit    ·    Esc to close";
-        color: Theme.muted-highlight;
-        font-size: Tokens.text-xs;
-        overflow: elide;
+        canvas := Rectangle {
+            x: root.pad;
+            y: 108px;
+            width: max(0px, parent.width - 2 * root.pad);
+            height: max(0px, parent.height - self.y - 50px);
+            background: Theme.ink.with-alpha(0.025);
+            border-radius: Tokens.radius-lg;
+            border-color: Theme.ink.with-alpha(0.07);
+            border-width: 1px;
+            clip: true;
+            function report-size() {
+                if self.width > 0px && self.height > 0px {
+                    WatchOrderData.resize(self.width / 1px, self.height / 1px);
+                }
+            }
+            init => { self.report-size(); }
+            changed width => { self.report-size(); }
+            changed height => { self.report-size(); }
+
+            PanSurface {
+                width: parent.width;
+                height: parent.height;
+            }
+
+            if root.has-items: Path {
+                x: root.origin-x;
+                y: root.origin-y;
+                width: WatchOrderData.graph-width * root.factor * 1px;
+                height: WatchOrderData.graph-height * root.factor * 1px;
+                viewbox-width: WatchOrderData.graph-width;
+                viewbox-height: WatchOrderData.graph-height;
+                commands: WatchOrderData.branch-path;
+                stroke: Theme.ink.with-alpha(0.30);
+                stroke-width: 1.5px;
+            }
+            if root.has-items: Path {
+                x: root.origin-x;
+                y: root.origin-y;
+                width: WatchOrderData.graph-width * root.factor * 1px;
+                height: WatchOrderData.graph-height * root.factor * 1px;
+                viewbox-width: WatchOrderData.graph-width;
+                viewbox-height: WatchOrderData.graph-height;
+                commands: WatchOrderData.lane-path;
+                stroke: Theme.ink.with-alpha(0.45);
+                stroke-width: 2px;
+            }
+            if root.has-items: Path {
+                x: root.origin-x;
+                y: root.origin-y;
+                width: WatchOrderData.graph-width * root.factor * 1px;
+                height: WatchOrderData.graph-height * root.factor * 1px;
+                viewbox-width: WatchOrderData.graph-width;
+                viewbox-height: WatchOrderData.graph-height;
+                commands: WatchOrderData.arrow-path;
+                fill: Theme.ink.with-alpha(0.55);
+            }
+
+            for label in WatchOrderData.labels: Rectangle {
+                x: root.origin-x + label.x * root.factor * 1px - self.width / 2;
+                y: root.origin-y + label.y * root.factor * 1px - self.height / 2;
+                width: caption.preferred-width + 14px * root.factor;
+                height: 20px * root.factor;
+                border-radius: self.height / 2;
+                background: Theme.popup;
+                border-width: 1px;
+                border-color: Theme.ink.with-alpha(0.10);
+                caption := Text {
+                    text: label.text;
+                    color: Theme.foreground;
+                    font-size: 10px * root.factor;
+                    font-weight: Tokens.weight-semibold;
+                    letter-spacing: 0.6px * root.factor;
+                    vertical-alignment: center;
+                }
+            }
+
+            for entry[index] in WatchOrderData.nodes: OrderNode {
+                x: root.origin-x + entry.x * root.factor * 1px;
+                y: root.origin-y + entry.y * root.factor * 1px;
+                width: entry.w * root.factor * 1px;
+                height: entry.h * root.factor * 1px;
+                node: entry;
+                index: index;
+                factor: root.factor;
+                visible: self.dragging || (self.x + self.width >= 0px && self.x <= canvas.width
+                    && self.y + self.height >= -20px && self.y <= canvas.height);
+            }
+
+            if !root.has-items: VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                Icon {
+                    source: @image-url("assets/icons/lists.svg");
+                    size: 32px;
+                    tint: Theme.muted-highlight;
+                }
+                Text {
+                    text: WatchOrderData.loading ? "Putting the story in order…" : "No watch order available";
+                    horizontal-alignment: center;
+                    font-size: Tokens.text-lg;
+                    font-weight: Tokens.weight-semibold;
+                    color: Theme.ink;
+                }
+                Text {
+                    text: WatchOrderData.loading ? "Checking AniList for seasons, films and specials" : WatchOrderData.status;
+                    horizontal-alignment: center;
+                    font-size: Tokens.text-sm;
+                    color: Theme.foreground;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Text {
+            x: root.pad;
+            y: parent.height - 50px;
+            height: 50px;
+            width: root.compact ? parent.width - 2 * root.pad : parent.width * 0.45 - root.pad;
+            text: root.has-items ? WatchOrderData.status : "";
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-xs;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if !root.compact: Text {
+            x: parent.width * 0.45;
+            y: parent.height - 50px;
+            height: 50px;
+            width: parent.width * 0.55 - root.pad;
+            text: root.has-items ? "Click to open   ·   Drag to move   ·   Arrows to step   ·   P to play   ·   Esc to close" : "Esc to close";
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-xs;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
     }
 }

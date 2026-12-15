@@ -287,6 +287,10 @@ impl Transport {
         probe: bool,
         allow_missing_aliases: bool,
     ) -> Result<Option<T>, RequestError> {
+        let mut operation = serde_json::to_value(&operation).map_err(RequestError::Encode)?;
+        if let Some(Value::String(query)) = operation.get_mut("query") {
+            *query = inline_spreads(query);
+        }
         let body = serde_json::to_vec(&operation).map_err(RequestError::Encode)?;
         let mut headers = vec![
             ("content-type".to_owned(), "application/json".to_owned()),
@@ -411,6 +415,58 @@ impl Transport {
             .transpose()
             .map_err(RequestError::Decode)
     }
+}
+
+pub(crate) fn inline_spreads(query: &str) -> String {
+    let mut out = String::with_capacity(query.len());
+    let mut stack = Vec::new();
+    let mut rest = query;
+    let mut quoted = false;
+    while let Some(c) = rest.chars().next() {
+        let mut step = c.len_utf8();
+        if quoted {
+            out.push(c);
+            if c == '\\' {
+                if let Some(next) = rest[step..].chars().next() {
+                    out.push(next);
+                    step += next.len_utf8();
+                }
+            } else if c == '"' {
+                quoted = false;
+            }
+            rest = &rest[step..];
+            continue;
+        }
+        match c {
+            '"' => {
+                quoted = true;
+                out.push(c);
+            }
+            '.' if rest.starts_with("...") => {
+                let after = rest[3..].trim_start();
+                if let Some(inner) = after.strip_prefix('{') {
+                    stack.push(true);
+                    rest = inner;
+                } else {
+                    out.push_str("...");
+                    rest = &rest[3..];
+                }
+                continue;
+            }
+            '{' => {
+                stack.push(false);
+                out.push(c);
+            }
+            '}' => {
+                if stack.pop() != Some(true) {
+                    out.push(c);
+                }
+            }
+            _ => out.push(c),
+        }
+        rest = &rest[step..];
+    }
+    out
 }
 
 fn production_gate() -> &'static Arc<Gate> {
@@ -628,7 +684,19 @@ mod tests {
 
     use tokio::time::{Instant, advance};
 
-    use super::{Availability, Gate, NetworkEvent};
+    use super::{Availability, Gate, NetworkEvent, inline_spreads};
+
+    #[test]
+    fn anonymous_fragments_fold_into_their_parent_selection() {
+        let query = "query Q($id: Int!) {\n  Media(id: $id) {\n    __typename\n    ... {\n      id\n      title { romaji }\n    }\n    relations { edges { node { ... { id } } } }\n    ... on Media { format }\n    description(asHtml: \"a } ... { b\")\n  }\n}";
+        let folded = inline_spreads(query);
+        assert_eq!(folded.matches("... {").count(), 1);
+        assert!(folded.contains("... on Media { format }"));
+        assert!(folded.contains("\"a } ... { b\""));
+        assert_eq!(folded.matches('{').count(), folded.matches('}').count());
+        assert!(folded.contains("title { romaji }"));
+        assert!(folded.contains("node {  id  }"));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn governor_admits_four_then_refills_at_eighty_per_minute() {

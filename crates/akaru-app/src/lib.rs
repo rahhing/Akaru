@@ -47,7 +47,7 @@ mod trailers;
 pub use trailers::Trailer;
 mod views;
 mod watch_order;
-pub use watch_order::{WatchEdge, WatchNode, WatchOrder};
+pub use watch_order::{LibrarySpan, ListProgress, WatchEntry, WatchOrder, WatchState};
 
 use std::{path::PathBuf, sync::Arc};
 

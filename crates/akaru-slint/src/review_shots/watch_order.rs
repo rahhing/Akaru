@@ -1,6 +1,6 @@
 use super::*;
 use crate::WatchOrderData;
-use akaru_app::{AniListId, TitleKey, WatchEdge, WatchNode, WatchOrder};
+use akaru_app::{AniListId, LibrarySpan, ListProgress, TitleKey, WatchEntry, WatchOrder};
 use slint::platform::{Key, PointerEventButton};
 
 #[test]
@@ -13,65 +13,107 @@ fn watch_order_full() {
     check_scene(1440, 900);
 }
 
+fn order_fixture() -> WatchOrder {
+    let episode = |number| akaru_app::EpisodeCard {
+        title_key: TitleKey::AniList(AniListId::new(7001)),
+        reference: akaru_app::EpisodeRef::Main { number },
+        title: format!("Episode {number}"),
+        overview: String::new(),
+        thumbnail: None,
+        duration: None,
+        availability: Vec::new(),
+    };
+    let entry = |id: u32, title: &str, format: &str, release: &str| WatchEntry {
+        key: TitleKey::AniList(AniListId::new(id)),
+        title: title.into(),
+        format: format.into(),
+        release: release.into(),
+        episodes: Some(12),
+        step: None,
+        relation: String::new(),
+        after: None,
+        current: false,
+        available: false,
+        library: None,
+        list: None,
+        cover: None,
+        banner: None,
+    };
+    let span = |label: &str, watched, next: Option<u32>| LibrarySpan {
+        label: label.into(),
+        total: 12,
+        watched,
+        next: next.map(episode),
+        season: None,
+    };
+    WatchOrder {
+        title: "Orbit of Ash".into(),
+        entries: vec![
+            WatchEntry {
+                step: Some(1),
+                current: true,
+                library: Some(span("Season 1 · Episodes 1–12", 12, None)),
+                ..entry(7001, "Orbit of Ash", "TV", "Spring 2015")
+            },
+            WatchEntry {
+                relation: "Side story".into(),
+                after: Some(1),
+                episodes: Some(6),
+                list: Some(ListProgress {
+                    status: akaru_app::AniListStatus::Completed,
+                    progress: 6,
+                }),
+                ..entry(
+                    7002,
+                    "Orbit of Ash: Short Circuits",
+                    "Special",
+                    "Summer 2015",
+                )
+            },
+            WatchEntry {
+                step: Some(2),
+                current: true,
+                library: Some(span("Season 1 · Episodes 13–24", 8, Some(21))),
+                ..entry(
+                    7003,
+                    "Orbit of Ash: Battle at the Harbour",
+                    "TV",
+                    "Fall 2015",
+                )
+            },
+            WatchEntry {
+                relation: "Side story".into(),
+                after: Some(2),
+                episodes: Some(1),
+                ..entry(7004, "Orbit of Ash: A Vampire's Tale", "OVA", "2016")
+            },
+            WatchEntry {
+                step: Some(3),
+                ..entry(7005, "Orbit of Ash: Last Light", "Movie", "Spring 2018")
+            },
+        ],
+        partial: false,
+        library_only: false,
+    }
+}
+
 fn check_scene(width: u32, height: u32) {
     let (pump, ui, _context) = review_window(width, height);
     ui.global::<ShellLayout>().set_reduced_motion(true);
     ui.set_page(PageKind::Title);
-    let names = [
-        "Orbit of Ash",
-        "After the rain",
-        "Second Signal",
-        "Late summer",
-        "A different shore",
-        "The last crossing",
-        "Radio days",
-        "Between stations",
-        "Cloudland",
-    ];
-    let graph = WatchOrder {
-        nodes: names
-            .iter()
-            .enumerate()
-            .map(|(i, name)| WatchNode {
-                key: TitleKey::AniList(AniListId::new(7000 + i as u32)),
-                title: name.to_string(),
-                format: if i < 6 { "TV" } else { "Movie" }.into(),
-                release: if i == 8 {
-                    String::new()
-                } else {
-                    format!("{}-03", 2014 + i)
-                },
-                progress: if i == 0 {
-                    "4 / 12".into()
-                } else {
-                    String::new()
-                },
-                available: i == 1,
-                cover: None,
-            })
-            .collect(),
-        edges: (1..names.len())
-            .map(|to| WatchEdge {
-                from: if to <= 5 { to - 1 } else { to - 6 },
-                to,
-                kind: if to <= 5 { "Sequel" } else { "Side story" }.into(),
-            })
-            .collect(),
-        partial: true,
-    };
-    crate::pages::title::watch_order::fixture(&ui, graph);
+    let set_art = crate::pages::title::watch_order::fixture(&ui, order_fixture());
+    for index in 0..5 {
+        set_art(index, music_art(index, false), still(116 + index as u8 * 9));
+    }
     let data = ui.global::<WatchOrderData>();
     let opened = Rc::new(RefCell::new(Vec::new()));
+    let played = Rc::new(RefCell::new(Vec::new()));
     let log = opened.clone();
-    data.on_open_node(move |key| log.borrow_mut().push(key));
+    data.on_open_entry(move |row| log.borrow_mut().push(row));
+    let log = played.clone();
+    data.on_play_entry(move |row| log.borrow_mut().push(row));
     let weak = ui.as_weak();
     data.on_dismiss(move || weak.unwrap().global::<WatchOrderData>().set_open(false));
-    let nodes = data.get_nodes();
-    for i in 0..nodes.row_count() - 1 {
-        let mut node = nodes.row_data(i).unwrap();
-        node.art = music_art(i, false);
-        nodes.set_row_data(i, node);
-    }
     let frame = |name: &str| {
         pump.step();
         pump.clock
@@ -94,101 +136,96 @@ fn check_scene(width: u32, height: u32) {
             .dispatch_event(WindowEvent::KeyReleased { text });
         pump.step();
     };
-    let gesture = |start: LogicalPosition, delta: f32, reverse: bool| {
-        let button = PointerEventButton::Left;
-        ui.window()
-            .dispatch_event(WindowEvent::PointerMoved { position: start });
-        ui.window().dispatch_event(WindowEvent::PointerPressed {
-            position: start,
-            button,
-        });
-        let mut position = LogicalPosition::new(start.x + delta, start.y);
-        ui.window()
-            .dispatch_event(WindowEvent::PointerMoved { position });
-        pump.step();
-        let pan = data.get_pan_x();
-        if reverse {
-            position = start;
-            ui.window()
-                .dispatch_event(WindowEvent::PointerMoved { position });
-            pump.step();
-        }
-        ui.window()
-            .dispatch_event(WindowEvent::PointerReleased { position, button });
-        pump.step();
-        pan
-    };
-    let center = |index| {
-        let node = nodes.row_data(index).unwrap();
-        LogicalPosition::new(
-            48. + data.get_pan_x() + (node.x + 118.) * data.get_scale(),
-            112. + data.get_pan_y() + (node.y + 48.) * data.get_scale(),
-        )
-    };
-    frame("tree");
-    // Sample the blank center band behind the light title and status text.
-    for key in [0, 1] {
-        let c = center(key);
-        let p = pump.pixels.borrow()[c.y as usize * width as usize + c.x as usize];
-        assert!(
-            u32::from(p.r) * 3 + u32::from(p.g) * 6 + u32::from(p.b) < 1120,
-            "Watch Order node {key} needs a dark label background"
-        );
-    }
-    assert_eq!(data.get_focused(), 0);
-    assert!(!data.get_can_chronology());
-    assert!(data.get_status().contains("Partial"));
-    let initial = data.get_pan_x();
-    let moved = gesture(center(1), -70., true);
-    assert!(moved < initial - 40., "card drag should pan the camera");
+    let rows = data.get_nodes();
+    frame("graph");
+    assert_eq!(rows.row_count(), 5);
+    assert!(data.get_has_extras());
+    assert_eq!(data.get_focused(), 2, "the part in progress is up next");
+    let first = rows.row_data(0).unwrap();
+    let extra = rows.row_data(1).unwrap();
+    let next = rows.row_data(2).unwrap();
+    assert!(next.next && !first.next);
+    assert_eq!(next.status, "8 of 12 watched");
+    assert_eq!(next.detail, "TV  ·  12 episodes  ·  Fall 2015");
+    assert_eq!(first.status, "Watched");
+    assert_eq!(extra.status, "Completed");
+    assert_eq!(rows.row_data(4).unwrap().status, "Not in your library");
     assert!(
-        opened.borrow().is_empty(),
-        "return drag must not open a title"
+        next.x > extra.x && extra.x > first.x,
+        "the story runs left to right"
     );
-    gesture(center(1), 1., false);
-    assert_eq!(&*opened.borrow(), &[1]);
-    press(Key::RightArrow.into());
-    assert_eq!(data.get_focused(), 1);
-    press(Key::Return.into());
-    assert_eq!(&*opened.borrow(), &[1, 1]);
-    let toolbar = |right: f32| {
-        gesture(LogicalPosition::new(width as f32 - right, 65.), 0., false);
-    };
-    toolbar(174.);
-    assert!(data.get_scale() > 1.);
-    toolbar(113.);
-    frame("fit");
-    assert!(data.get_scale() < 1.);
-    for n in nodes.iter() {
-        let x = data.get_pan_x() + n.x * data.get_scale();
-        let y = data.get_pan_y() + n.y * data.get_scale();
-        assert!(x >= -1. && x + 236. * data.get_scale() <= width as f32 - 95.);
-        assert!(y >= -1. && y + 96. * data.get_scale() <= height as f32 - 215.);
-    }
-    press("2".into());
-    assert_eq!(data.get_mode(), 1);
-    frame("release");
-    press("3".into());
+    assert_eq!(next.y, first.y);
+    assert_ne!(extra.y, first.y, "side stories branch off the lane");
+    let labels = data.get_labels();
+    let texts = (0..labels.row_count())
+        .map(|i| labels.row_data(i).unwrap().text.to_string())
+        .collect::<Vec<_>>();
     assert_eq!(
-        data.get_mode(),
-        1,
-        "unavailable story order must stay disabled"
+        texts.iter().filter(|t| *t == "SEQUEL").count(),
+        2,
+        "{texts:?}"
     );
+    assert_eq!(texts.iter().filter(|t| *t == "SIDE STORY").count(), 2);
+    assert!(!data.get_lane_path().is_empty() && !data.get_arrow_path().is_empty());
+    assert!(data.get_summary().contains("3 parts in the main story"));
+
+    press("p".into());
+    assert_eq!(&*played.borrow(), &[2]);
+    press(Key::RightArrow.into());
+    assert_eq!(rows.row_data(data.get_focused() as usize).unwrap().key, 3);
+    press(Key::Return.into());
+    assert_eq!(&*opened.borrow(), &[3]);
+    press(Key::LeftArrow.into());
+    assert_eq!(data.get_focused(), 2);
+
+    let scale = data.get_scale();
+    press("-".into());
+    assert!(data.get_scale() < scale);
+    press("0".into());
+    frame("fit");
+
+    press("2".into());
+    assert_eq!(data.get_filter(), 1);
+    assert_eq!(rows.row_count(), 3);
+    assert_eq!(rows.row_data(data.get_focused() as usize).unwrap().key, 2);
+    frame("main-story");
     press("1".into());
-    assert_eq!(data.get_mode(), 0);
-    assert_eq!(data.get_focused(), 1);
+    assert_eq!(rows.row_count(), 5);
+
+    let target = rows.row_data(data.get_focused() as usize).unwrap();
+    let pad = if width as f32 - 48. < 720. { 20. } else { 28. };
+    let scale = data.get_scale();
+    let click = LogicalPosition::new(
+        24. + pad + data.get_pan_x() + (target.x + target.w / 2.) * scale,
+        24. + 108. + data.get_pan_y() + (target.y + target.h / 2.) * scale,
+    );
+    let button = PointerEventButton::Left;
+    for event in [
+        WindowEvent::PointerMoved { position: click },
+        WindowEvent::PointerPressed {
+            position: click,
+            button,
+        },
+        WindowEvent::PointerReleased {
+            position: click,
+            button,
+        },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    pump.step();
+    assert_eq!(&*opened.borrow(), &[3, 2]);
+
     press(Key::Escape.into());
     assert!(!data.get_open());
     data.set_nodes(ModelRc::default());
-    data.set_lines(ModelRc::default());
+    data.set_labels(ModelRc::default());
     data.set_focused(-1);
-    data.set_status("Could not load related titles.".into());
+    data.set_status("No related seasons, films or specials were found.".into());
     data.set_open(true);
     frame("unavailable");
     press(Key::Return.into());
-    assert_eq!(&*opened.borrow(), &[1, 1]);
-    toolbar(48.);
-    assert!(!data.get_open());
+    assert_eq!(opened.borrow().len(), 2);
 }
 
 #[test]

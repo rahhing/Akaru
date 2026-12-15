@@ -440,7 +440,7 @@ async fn keeps_later_server_seasons_when_the_show_has_an_anilist_match() {
 }
 
 #[tokio::test]
-async fn watch_order_keeps_provider_season_keys_and_does_not_place_specials_in_story_time() {
+async fn watch_order_keeps_provider_season_keys_and_places_specials_after_the_story() {
     let directory = tempfile::tempdir().unwrap();
     let mut steps = vec![
         json!({"method":"GET","path":"/emby/Users/viewer/Items/show","response":{"Id":"show","Type":"Series","Name":"Fixture"}}),
@@ -461,17 +461,25 @@ async fn watch_order_keeps_provider_season_keys_and_does_not_place_specials_in_s
     app.catalog_title(root.clone()).await.unwrap();
     assert!(app.supports_watch_order(&root));
     let tree = app.watch_order(&root).await.unwrap();
+    assert!(tree.library_only);
+    assert_eq!(tree.title, "Fixture");
     assert_eq!(
-        tree.nodes.iter().map(|n| n.key.clone()).collect::<Vec<_>>(),
-        [
-            root,
-            key(&server, "s1"),
-            key(&server, "s2"),
-            key(&server, "s0")
-        ]
+        tree.entries
+            .iter()
+            .map(|n| n.key.clone())
+            .collect::<Vec<_>>(),
+        [key(&server, "s1"), key(&server, "s2"), key(&server, "s0")]
     );
-    assert_eq!(tree.nodes[1].progress, "1/1 watched");
-    assert_eq!(tree.edges[2].kind, "Specials");
-    assert!(tree.nodes.iter().all(|n| n.release.is_empty()));
+    assert_eq!(
+        tree.entries.iter().map(|n| n.step).collect::<Vec<_>>(),
+        [Some(1), Some(2), None]
+    );
+    let first = tree.entries[0].library.as_ref().unwrap();
+    assert_eq!((first.watched, first.total), (1, 1));
+    assert_eq!(first.label, "Season 1 · Episode 1");
+    assert_eq!(tree.entries[2].relation, "Specials");
+    assert_eq!(tree.entries[2].after, Some(2));
+    assert_eq!(tree.up_next(), Some(1));
+    assert!(tree.entries.iter().all(|n| n.release.is_empty()));
     app.shutdown().await;
 }

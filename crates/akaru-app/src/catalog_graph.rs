@@ -1098,7 +1098,7 @@ fn merge_links(links: &mut IdLinks, next: &IdLinks) {
     }
 }
 
-fn anime_ids(links: &IdLinks, movie: bool, index: &Index) -> BTreeSet<AniListId> {
+pub(crate) fn anime_ids(links: &IdLinks, movie: bool, index: &Index) -> BTreeSet<AniListId> {
     let mut ids = Vec::new();
 
     ids.extend(links.anidb.map(|id| CatalogId::AniDb(id.get())));
