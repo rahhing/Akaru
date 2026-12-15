@@ -2151,6 +2151,12 @@ where
             return Err(DownloadErrorClass::from_status(response.status, retry_after_ms).into());
         }
 
+        // Other 2xx responses can describe a pending job or carry no media.
+        // They must never replace a partial file or count as a download.
+        if !matches!(response.status, 200 | 206) {
+            return Err(DownloadErrorClass::Transport.into());
+        }
+
         let (total_bytes, range_end) = if response.status == 206 {
             // A partial body is never a full-file replacement. Validate the
             // range before truncating or appending to any on-disk prefix.
@@ -2186,23 +2192,9 @@ where
             }
         }
 
-        let mut file = if offset > 0 {
-            OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&part_path)
-                .await
-                .map_err(|err| map_io_error(&err))?
-        } else {
-            OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(true)
-                .open(&part_path)
-                .await
-                .map_err(|err| map_io_error(&err))?
-        };
-
+        // Do not truncate a resumable prefix until a non-empty, in-budget
+        // replacement chunk has actually arrived. Includes chunked bodies.
+        let mut file = None;
         let mut written = offset;
 
         on_progress(written, total_bytes, 0);
@@ -2212,6 +2204,9 @@ where
             .await
             .map_err(|err| DownloadErrorClass::from_fetch_error(&err, &host))?
         {
+            if chunk.is_empty() {
+                continue;
+            }
             if range_end
                 .or(total_bytes)
                 .is_some_and(|end| chunk.len() as u64 > end.saturating_sub(written))
@@ -2228,7 +2223,21 @@ where
                 return Err(WorkerStop::disk_full(remaining));
             }
 
-            file.write_all(&chunk)
+            let output = match &mut file {
+                Some(open) => open,
+                None => file.insert(
+                    OpenOptions::new()
+                        .create(true)
+                        .write(true)
+                        .append(offset > 0)
+                        .truncate(offset == 0)
+                        .open(&part_path)
+                        .await
+                        .map_err(|err| map_io_error(&err))?,
+                ),
+            };
+            output
+                .write_all(&chunk)
                 .await
                 .map_err(|err| map_io_error(&err))?;
 
@@ -2238,6 +2247,9 @@ where
             on_progress(written, total_bytes, delta);
         }
 
+        let Some(mut file) = file else {
+            return Err(DownloadErrorClass::Transport.into());
+        };
         file.flush().await.map_err(|err| map_io_error(&err))?;
         drop(file);
 

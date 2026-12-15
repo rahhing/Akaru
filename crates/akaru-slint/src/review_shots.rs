@@ -46,6 +46,12 @@ use crate::{
 mod live_tv_shots;
 #[path = "review_shots/reading.rs"]
 mod reading_shots;
+#[path = "review_shots/watched_grid.rs"]
+mod watched_grid;
+#[path = "review_shots/watch_order.rs"]
+mod watch_order;
+#[path = "review_shots/spoilers.rs"]
+mod spoilers;
 #[path = "review_shots/up_next.rs"]
 mod up_next;
 #[path = "smart_backdrop_review.rs"]
@@ -4310,8 +4316,14 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
         ..episode
     }])));
     let watched_pixel = art_pixel();
+    // Composite the requested neutral 22% tint with a small software-renderer
+    // rounding allowance. A minimum dimming threshold alone rewards over-darkening.
+    let tinted = |channel: u8, alpha: f32| {
+        (f32::from(channel) * (1.0 - alpha) + 62.0 * alpha).round() as u8
+    };
     assert!(
-        watched_pixel.b + 15 < backdrop_pixel.b
+        watched_pixel.b.abs_diff(tinted(backdrop_pixel.b, 0.22)) <= 3
+            && watched_pixel.g.abs_diff(tinted(backdrop_pixel.g, 0.22)) <= 3
             && watched_pixel.b.saturating_sub(watched_pixel.g) + 15
                 < backdrop_pixel.b.saturating_sub(backdrop_pixel.g),
         "watched art should be dimmed and more neutral: {backdrop_pixel:?} vs {watched_pixel:?}"
@@ -4320,7 +4332,8 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
     pump.run_for(Duration::from_millis(250));
     let hovered_pixel = pump.pixels.borrow()[art.y as usize * size.width as usize + art.x as usize];
     assert!(
-        hovered_pixel.b > watched_pixel.b + 10,
+        hovered_pixel.b > watched_pixel.b + 5
+            && hovered_pixel.b.abs_diff(tinted(backdrop_pixel.b, 0.04)) <= 4,
         "watched art should lighten on hover: {watched_pixel:?} vs {hovered_pixel:?}"
     );
     played.set(-1);
@@ -4730,6 +4743,51 @@ fn review_title_episode_art() {
     assert_eq!(selected.get(), 1, "Season 2 must dispatch the selection");
     assert_eq!(data.get_season(), 1, "Season 2 must become active");
     shots.take("detail-multiple-seasons.png");
+
+    // A long season selector must reveal keyboard focus without selecting it.
+    // The last segment should then be clickable inside the viewport.
+    let mut series = data.get_header();
+    series.seasons = ModelRc::new(VecModel::from(
+        (1..=28)
+            .map(|season| slint::SharedString::from(format!("Season {season}")))
+            .collect::<Vec<_>>(),
+    ));
+    data.set_header(series);
+    shots.pump.run_for(Duration::from_millis(220));
+    let ids = shots.ui.global::<Ids>();
+    let focus = shots.ui.global::<FocusState>();
+    focus.set_section(ids.get_title());
+    focus.set_row(ids.get_title_seasons_row());
+    focus.set_item(27);
+    focus.set_index(27);
+    focus.set_visible(true);
+    shots.take("detail-long-season-focus.png");
+    // Check both horizontal edges, away from the label. A faint fill alone
+    // must not pass as keyboard focus on this dark fixture.
+    let pixels = shots.pump.pixels.borrow();
+    for band in [334..342, 370..379] {
+        let bright = band
+            .flat_map(|y| (1325..1365).map(move |x| y * 1440usize + x))
+            .filter(|&i| {
+                let p = pixels[i];
+                p.r.max(p.g).max(p.b) >= 150
+            })
+            .count();
+        assert!(bright >= 28, "missing season keyboard outline: {bright}");
+    }
+    drop(pixels);
+    assert_eq!(data.get_season(), 1);
+    let position = LogicalPosition::new(1345.0, 356.0);
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        shots.ui.window().dispatch_event(event);
+    }
+    shots.pump.step();
+    assert_eq!(selected.get(), 27, "last season must be visible after focus");
+    assert_eq!(data.get_season(), 27);
 }
 
 #[test]
@@ -5404,6 +5462,65 @@ fn the_shared_backdrop_crop_keeps_the_upper_artwork_visible() {
 }
 
 #[test]
+fn libraries_spotlight_pairs_grid_posters_with_wide_tiles() {
+    let (pump, ui, _context) = review_window(1024, 640);
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let session = crate::start_session(&ui, &options, crate::router::Video::Still).unwrap();
+    let mut query = Shelf::find("all").unwrap().query();
+    query.page_size = Some(1000); // Sampled titles can come from anywhere in the synthetic catalog.
+    let collection = session.app.library(query);
+    let snapshot = collection.view().snapshot();
+    let image =
+        |width, height| Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::new(width, height));
+    session.router.open(Page::Libraries);
+    pump.step();
+    let libraries = ui.global::<crate::LibrariesData>();
+    let spotlight = ui.global::<crate::BackdropSpotlightData>();
+    assert_eq!(ui.get_page(), PageKind::Libraries);
+    let tiles = libraries.get_tiles();
+    let banner = image(160, 90);
+    for tile in tiles.iter() {
+        session.artwork.seed(tile.artwork_url.as_str(), &banner);
+    }
+    assert!(spotlight.get_count() > 0);
+    // A pending poster must not be filled with the landscape and then ignored on arrival.
+    assert_eq!(spotlight.get_item().cover.size().width, 0);
+    let poster_width = |url: &str| {
+        80 + tiles
+            .iter()
+            .position(|tile| tile.poster_url == url)
+            .unwrap() as u32
+    };
+    for tile in tiles.iter() {
+        let card = snapshot
+            .iter()
+            .find(|card| card.artwork.backdrop.as_deref() == Some(tile.artwork_url.as_str()))
+            .unwrap();
+        assert_eq!(
+            card.artwork.poster.as_deref(),
+            Some(tile.poster_url.as_str())
+        );
+        session.artwork.seed(
+            tile.poster_url.as_str(),
+            &image(poster_width(tile.poster_url.as_str()), 130),
+        );
+    }
+    assert_eq!(spotlight.get_item().cover.size().height, 130);
+    for i in 0..spotlight.get_count() {
+        spotlight.invoke_choose(i);
+        pump.step();
+        let item = spotlight.get_item();
+        let tile = tiles.row_data(item.id as usize).unwrap();
+        assert_eq!(tile.artwork.size(), banner.size());
+        assert_eq!(
+            item.cover.size().width,
+            poster_width(tile.poster_url.as_str())
+        );
+        assert_eq!(libraries.get_banner().size(), banner.size());
+    }
+}
+
+#[test]
 fn libraries_tiles_start_in_the_lower_backdrop_fade() {
     let size = PhysicalSize::new(2048, 1152);
     let (pump, ui, _context) = review_window(size.width, size.height);
@@ -5990,6 +6107,16 @@ fn appearance_card_sizes_update_independently_and_persist() {
     };
     let resume = "appearance.continue-card-size";
     let poster = "appearance.media-card-size";
+    let spoilers = "appearance.hide-spoilers";
+    assert!(!data.get_protecting());
+    data.invoke_change(spoilers.into(), "true".into());
+    assert!(data.get_protecting());
+    assert!(data.get_hide_spoiler_titles() && data.get_hide_spoiler_thumbnails() && data.get_hide_spoiler_descriptions());
+    pump.run_for(Duration::from_millis(700));
+    assert!(session.app.settings().unwrap().interface.content.hide_spoilers);
+    data.invoke_change(spoilers.into(), "false".into());
+    assert!(!data.get_protecting());
+    pump.run_for(Duration::from_millis(700));
     assert_eq!(row_value(resume), "Default");
     assert_eq!(row_value(poster), "Default");
     assert_eq!(layout.get_continue_card_scale(), 1.0);

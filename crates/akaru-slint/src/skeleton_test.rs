@@ -57,6 +57,7 @@ struct Fixture {
     media_requested: Arc<AtomicBool>,
     trailer_requested: Arc<AtomicBool>,
     trailer_playback_info: Arc<AtomicBool>,
+    retry_requested: Arc<AtomicBool>,
     reports: Reports,
 }
 
@@ -302,9 +303,19 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
             }
             clip_response(fixture.clip, &request)
         }
-        "/Items/movie" | "/Users/viewer/Items/movie" => json_response(fixture.films[0].clone()),
+        "/Items/movie" | "/Users/viewer/Items/movie" => {
+            let mut film = fixture.films[0].clone();
+            film["MediaSources"] = json!([{
+                "Id":"version-hd","SupportsDirectPlay":true,
+                "MediaStreams":[{"Type":"Video","Height":720}]
+            }]);
+            json_response(film)
+        },
         "/Items/movie/PlaybackInfo" => {
             let body = body_json(request).await;
+            if body["MediaSourceId"] == "version-hd" {
+                fixture.retry_requested.store(true, Ordering::SeqCst);
+            }
 
             assert!(body["StartTimeTicks"].as_u64().is_some_and(|ticks| ticks >= 20_000_000));
             json_response(fixture.playback.clone())
@@ -598,6 +609,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         media_requested: Arc::new(AtomicBool::new(false)),
         trailer_requested: Arc::new(AtomicBool::new(false)),
         trailer_playback_info: Arc::new(AtomicBool::new(false)),
+        retry_requested: Arc::new(AtomicBool::new(false)),
         reports: Arc::new(Mutex::new(Vec::new())),
     };
 
@@ -843,6 +855,79 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     assert!(!fixture.trailer_playback_info.load(Ordering::SeqCst));
     assert_eq!(app.server_item_watched(movie_key), watched);
     assert_eq!(app.queued_items().unwrap().len(), queued);
+    // A vanished explicit version must not silently fall back. The replacement
+    // must target this exact item, retain resume, and wait for confirmation.
+    fixture.retry_requested.store(false, Ordering::SeqCst);
+    let recovery_server = app.servers().unwrap()[0].id.clone();
+    let item = ServerItemId::new("movie");
+    let key = TitleKey::Server {
+        server: recovery_server.clone(),
+        item: item.clone(),
+    };
+    let available = akaru_app::Availability::ServerItem {
+        server: recovery_server.clone(),
+        item: item.clone(),
+        version: None,
+    };
+    let chosen = akaru_app::Availability::ServerItem {
+        server: recovery_server,
+        item,
+        version: Some(akaru_app::VersionId::new("vanished")),
+    };
+    let recovery = ui.global::<crate::PlaybackFailure>();
+    session.router.open(Page::Player(PlayRequest::Catalog {
+        episode: Box::new(akaru_app::EpisodeCard {
+            title_key: key.clone(),
+            reference: akaru_app::EpisodeRef::Movie,
+            title: TITLE.into(),
+            overview: String::new(),
+            thumbnail: None,
+            duration: None,
+            availability: vec![available],
+        }),
+        chosen: Some(chosen),
+        series: TITLE.into(),
+    }));
+    wait_for(&pump, "verified replacement edition", || {
+        recovery.get_visible() && recovery.get_alternative().contains("720p")
+    });
+    assert_eq!(recovery.get_reason(), "This version can’t play");
+    assert_eq!(session.router.current(), original);
+    assert!(fixture.reports.lock().is_empty());
+    assert!(
+        session
+            .runtime
+            .block_on(app.another_edition(
+                &key,
+                &akaru_app::VersionId::new("version-hd"),
+                None,
+                None,
+            ))
+            .is_none()
+    );
+    capture_page(&pump, &session, output.as_deref(), "playback-recovery.png");
+    assert!(!fixture.retry_requested.load(Ordering::SeqCst));
+    recovery.invoke_retry();
+    wait_for(&pump, "explicit alternate copy playback", || {
+        matches!(
+            session.router.current(),
+            Page::Player(PlayRequest::AnotherEdition(_))
+        ) && !fixture.reports.lock().is_empty()
+    });
+    assert!(!recovery.get_visible());
+    assert!(fixture.retry_requested.load(Ordering::SeqCst));
+    assert!(
+        fixture.reports.lock()[0].1["PositionTicks"]
+            .as_u64()
+            .unwrap()
+            >= 18_000_000
+    );
+    video.invoke_back();
+    wait_for(&pump, "return after explicit alternate copy", || {
+        session.router.current() == original
+    });
+    session.runtime.block_on(session.router.flush_reports());
+    fixture.reports.lock().clear();
 
     session.runtime.block_on(async {
         let server_id = app.servers().unwrap()[0].id.clone();

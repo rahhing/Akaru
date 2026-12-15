@@ -21,7 +21,12 @@ pub(super) struct Inventory {
 struct Series {
     name: String,
     numbers: BTreeSet<u32>,
-    copies: HashMap<EpisodeRef, PathBuf>,
+    copies: HashMap<EpisodeRef, Arc<Coverage>>,
+}
+
+struct Coverage {
+    path: PathBuf,
+    episodes: akaru_library::EpisodeSpan,
 }
 
 impl Inventory {
@@ -42,7 +47,10 @@ impl Inventory {
                 series.name = file.path.as_path().display().to_string();
             }
         }
-        let path = root.join(file.path.as_path());
+        let current = Arc::new(Coverage {
+            path: root.join(file.path.as_path()),
+            episodes: episodes.clone(),
+        });
         let mut overlap = None;
         for episode in episodes.as_slice() {
             if let EpisodeRef::Main { number } = episode
@@ -53,17 +61,30 @@ impl Inventory {
             let other = series
                 .copies
                 .entry(episode.clone())
-                .or_insert_with(|| path.clone());
-            if *other != path {
+                .or_insert_with(|| current.clone());
+            if other.path != current.path {
                 overlap = Some(other.clone());
             }
         }
         if let Some(other) = overlap {
+            // Hiding a partially overlapping file can remove unique episodes.
+            let same = other.episodes == current.episodes;
+            let (label, advice) = if same {
+                (
+                    "Possible duplicate",
+                    "Check for alternate versions before hiding the second file.",
+                )
+            } else {
+                (
+                    "Overlapping episodes",
+                    "These files cover different episode ranges. Review the matches before hiding either file.",
+                )
+            };
             self.duplicates.push(LibraryIssue {
-                title: format!("Possible duplicate · {}",series.name),
-                detail: format!("{}\n{}",other.display(),path.display()),
-                advice: "These files cover the same movie or episode. Check for alternate versions before hiding the second file.".into(),
-                duplicate:Some(file.id.clone()),
+                title: format!("{label} · {}", series.name),
+                detail: format!("{}\n{}", other.path.display(), current.path.display()),
+                advice: advice.into(),
+                duplicate: same.then(|| file.id.clone()),
             });
         }
     }

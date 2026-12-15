@@ -15,6 +15,9 @@ export component Segmented inherits Rectangle {
     in property <bool> blur-enabled: true;
     callback selected(int);
 
+    // Optional scroll host: expose actual segment geometry, not an estimated
+    // character width (season names and translations vary considerably).
+    callback reveal(length, length);
     property <length> pill-x;
     property <length> pill-width;
 
@@ -52,11 +55,15 @@ export component Segmented inherits Rectangle {
                     root.pill-x = self.x;
                     root.pill-width = self.width;
                 }
+                if self.focused || (self.is-current && FocusState.index-in(root.section-id, root.row-id) < 0) {
+                    root.reveal(self.x, self.width);
+                }
             }
 
             init => {
                 self.sync();
             }
+            changed focused => { if self.focused { self.sync(); } }
             changed is-current => {
                 self.sync();
             }
@@ -79,11 +86,18 @@ export component Segmented inherits Rectangle {
                 text: label;
                 font-size: Tokens.text-sm;
                 font-weight: trigger.is-current ? Tokens.weight-semibold : Tokens.weight-medium;
-                color: trigger.is-current ? Theme.ink : touch.has-hover ? Theme.foreground : Theme.muted;
+                color: trigger.is-current || trigger.focused ? Theme.ink : touch.has-hover ? Theme.foreground : Theme.muted;
                 horizontal-alignment: center;
                 vertical-alignment: center;
 
                 animate color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+            }
+
+            // Keep the focus outline inside the clipped horizontal viewport.
+            FocusRing {
+                shown: trigger.focused;
+                radius: trigger.border-radius;
+                spread: 0px;
             }
 
             touch := TouchArea {

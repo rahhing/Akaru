@@ -1,6 +1,7 @@
 mod alerts;
 mod episodes;
 mod streaming;
+pub(crate) mod watch_order;
 
 use std::{
     cell::{Cell, RefCell},
@@ -32,8 +33,24 @@ use episodes::{episode_download_state, episode_key, is_watched, place_label, wat
 
 const PLAY_KEY: i32 = 0;
 const SOURCES_KEY: i32 = 30;
+const AUTO_DOWNLOADER_KEY: i32 = 31;
 const TRAILER_KEY: i32 = 32;
+const WATCH_ORDER_KEY: i32 = 33;
+const ALERT_KEY: i32 = 34;
 const UP_NEXT: usize = 4;
+
+// Follow the visual order of the title toolbar, including its dynamic actions.
+fn toolbar_keys(
+    actions: impl Iterator<Item = i32>,
+    watch_order: bool,
+    alert: bool,
+    sources: bool,
+) -> impl Iterator<Item = i32> {
+    actions
+        .chain(watch_order.then_some(WATCH_ORDER_KEY))
+        .chain(alert.then_some(ALERT_KEY))
+        .chain(sources.then_some(SOURCES_KEY))
+}
 
 pub fn action_key(action: &MediaAction) -> Option<i32> {
     match action {
@@ -95,6 +112,7 @@ pub struct TitleController {
     source_task: RefCell<Option<tokio::task::AbortHandle>>,
     source_generation: Cell<u64>,
     alerts: alerts::AlertState,
+    order: watch_order::State,
     streaming: streaming::State,
     downloads_task: RefCell<Option<tokio::task::AbortHandle>>,
 }
@@ -105,6 +123,7 @@ impl TitleController {
         ui: &AppWindow,
         view: TitleView,
         seasons: Vec<ServerSeason>,
+        saved_season: Option<&TitleKey>,
     ) -> Rc<Self> {
         let key = view.card.key.clone();
         let ids = ui.global::<Ids>();
@@ -159,10 +178,10 @@ impl TitleController {
             header.playable |= header.in_library;
         }
 
-        let initial_season = seasons
-            .iter()
-            .position(|season| season.number == Some(1))
-            .unwrap_or(0);
+        let initial_season = season_index(
+            seasons.iter().map(|season| (&season.key, season.number)),
+            saved_season,
+        );
         let controller = Rc::new_cyclic(|me: &Weak<Self>| {
             let episodes = DiffModel::new();
             let weak = me.clone();
@@ -212,6 +231,7 @@ impl TitleController {
                 source_task: RefCell::new(None),
                 source_generation: Cell::new(0),
                 alerts: alerts::AlertState::default(),
+                order: watch_order::State::default(),
                 streaming: streaming::State::default(),
                 downloads_task: RefCell::new(None),
             }
@@ -230,6 +250,7 @@ impl TitleController {
         data.set_episode_info_open(false);
         controller.connect_streaming(ui);
         controller.connect_alerts(ui);
+        controller.connect_order(ui);
 
         controller.bind_episodes(initial_season);
         controller.refresh_actions();
@@ -557,6 +578,7 @@ impl TitleController {
             .take(UP_NEXT)
             .map(|episode| {
                 let mut row = self.ctx.cards.aired(episode, &card.title);
+                row.unseen = !revisit;
 
                 row.key = episode_key(&self.ctx.cards, episode);
                 if let Some(season) = self.seasons.get(self.season.get()) {
@@ -607,7 +629,7 @@ impl TitleController {
             items.insert(
                 0,
                 ActionItem {
-                    key: 31,
+                    key: AUTO_DOWNLOADER_KEY,
                     label: "Auto-downloader rule".into(),
                     enabled: true,
                     reason: "".into(),
@@ -629,7 +651,11 @@ impl TitleController {
     }
 
     fn act(self: &Rc<Self>, key: i32) {
-        if key == 31 && matches!(self.key, TitleKey::AniList(_)) {
+        if key == WATCH_ORDER_KEY {
+            self.launch_order();
+            return;
+        }
+        if key == AUTO_DOWNLOADER_KEY && matches!(self.key, TitleKey::AniList(_)) {
             let card = self.card.borrow();
 
             self.ctx.open(Page::AutoDownloadRule(
@@ -734,6 +760,9 @@ impl TitleController {
     }
 
     fn bind_episodes(&self, index: usize) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<TitleData>().set_revealed_episode(-1);
+        }
         self.season.set(index);
 
         let cards = self.ctx.cards.clone();
@@ -1035,6 +1064,11 @@ impl TitleController {
 
         data.set_source_drawer(true);
         data.set_source_index(0);
+        data.set_source_unseen(
+            !matches!(episode.reference, EpisodeRef::Movie)
+                && !watched_episode(&self.ctx.app, &self.card.borrow(), &episode),
+        );
+        data.set_source_label(episode_label(&episode.reference).into());
         data.set_source_episode(episode.title.as_str().into());
         *self.source_episode.borrow_mut() = Some(episode.clone());
         self.open_stream_options();
@@ -1190,14 +1224,15 @@ impl TitleController {
             .then_some(PLAY_KEY)
             .into_iter()
             .chain((!header.trailer_url.is_empty()).then_some(TRAILER_KEY))
-            .chain(ui.global::<TitleData>().get_can_alert().then_some(31))
-            .chain(sources.then_some(SOURCES_KEY))
-            .chain(
+            .chain(toolbar_keys(
                 self.action_items
                     .iter()
                     .filter(|item| item.enabled)
                     .map(|item| item.key),
-            );
+                ui.global::<crate::WatchOrderData>().get_enabled(),
+                ui.global::<TitleData>().get_can_alert(),
+                sources,
+            ));
         let actions = focus::keyed(keys);
 
         let rows = [
@@ -1237,6 +1272,12 @@ impl TitleController {
 }
 
 impl Controller for TitleController {
+    fn current_season(&self) -> Option<TitleKey> {
+        self.seasons
+            .get(self.season.get())
+            .map(|season| season.key.clone())
+    }
+
     fn focus(&self) -> &RefCell<PageFocus> {
         &self.focus
     }
@@ -1251,7 +1292,7 @@ impl Controller for TitleController {
                 self.play(None);
             } else if key == TRAILER_KEY {
                 self.open_trailer();
-            } else if key == 31 {
+            } else if key == ALERT_KEY {
                 _ui.global::<TitleData>().invoke_edit_alert();
             } else if key == SOURCES_KEY {
                 if let Some(page) = self.me.upgrade() {
@@ -1300,6 +1341,9 @@ impl Controller for TitleController {
     }
 
     fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        if self.order_key(ui, pressed) {
+            return Some(true);
+        }
         let data = ui.global::<TitleData>();
 
         if data.get_alert_open() {
@@ -1310,6 +1354,48 @@ impl Controller for TitleController {
                 data.set_alert_open(false);
             }
             return Some(true);
+        }
+        if pressed.text.eq_ignore_ascii_case("r")
+            && !pressed.repeat
+            && !pressed.modifiers.control
+            && !pressed.modifiers.meta
+            && !pressed.modifiers.alt
+            && (data.get_episode_info_open() || ui.global::<crate::FocusState>().get_visible())
+            && !ui.global::<FieldFocus>().get_editing()
+            && ui.global::<crate::SettingsData>().get_protecting()
+            && !data.get_source_drawer()
+            && self.card.borrow().kind != TitleKind::Movie
+        {
+            let key = if data.get_episode_info_open() {
+                let info = data.get_episode_info();
+                (!info.watched).then_some(info.key)
+            } else {
+                self.focus.borrow().focus().and_then(|focus| {
+                    let index = focus::item_index(focus);
+                    if focus.row == self.episodes_row {
+                        self.episodes
+                            .rows()
+                            .get(index)
+                            .filter(|row| !row.watched)
+                            .map(|row| row.key)
+                    } else if focus.row == self.up_next_row {
+                        self.up_next
+                            .row_data(index)
+                            .filter(|row| row.unseen)
+                            .map(|row| row.key)
+                    } else {
+                        None
+                    }
+                })
+            };
+            if let Some(key) = key {
+                data.set_revealed_episode(if data.get_revealed_episode() == key {
+                    -1
+                } else {
+                    key
+                });
+                return Some(true);
+            }
         }
         if data.get_episode_info_open() {
             let key = pressed.focus_key();
@@ -1382,6 +1468,7 @@ impl Controller for TitleController {
     }
 
     fn leave(&self) {
+        self.dismiss_order();
         if let Some(task) = self.trailer_task.borrow_mut().take() {
             task.abort();
         }
@@ -1396,6 +1483,7 @@ impl Controller for TitleController {
     }
 
     fn artwork(&self, url: &str, image: &Image) {
+        self.order_art(url, image);
         for row in 0..self.characters.row_count() {
             if let Some(mut member) = self
                 .characters
@@ -1481,6 +1569,24 @@ pub fn capitalized(text: &str) -> String {
     }
 }
 
+// Server ordering may change while the player is open. Resolve the saved key
+// before binding the episode model so focus never targets a different season.
+fn season_index<'a>(
+    seasons: impl Iterator<Item = (&'a TitleKey, Option<u32>)>,
+    saved: Option<&TitleKey>,
+) -> usize {
+    let mut first = None;
+    for (index, (key, number)) in seasons.enumerate() {
+        if saved == Some(key) {
+            return index;
+        }
+        if number == Some(1) && first.is_none() {
+            first = Some(index);
+        }
+    }
+    first.unwrap_or_default()
+}
+
 // A single season is descriptive text in the section header, not a keyboard target.
 fn selectable_seasons(count: usize) -> usize {
     if count > 1 { count } else { 0 }
@@ -1491,6 +1597,32 @@ mod tests {
     use akaru_app::{ArtworkSet, CustomItemId, ExtensionId, MediaDuration, Progress};
 
     use super::*;
+
+    #[test]
+    fn title_toolbar_separates_auto_downloader_and_alert_in_visual_order() {
+        let keys = toolbar_keys([AUTO_DOWNLOADER_KEY, 4].into_iter(), true, true, true);
+        assert_eq!(keys.collect::<Vec<_>>(), [31, 4, 33, 34, 30]);
+        let keys = toolbar_keys([AUTO_DOWNLOADER_KEY].into_iter(), true, false, false);
+        assert_eq!(keys.collect::<Vec<_>>(), [31, 33]);
+        let keys = toolbar_keys(std::iter::empty(), false, true, true);
+        assert_eq!(keys.collect::<Vec<_>>(), [34, 30]);
+    }
+
+    #[test]
+    fn back_restores_season_by_key_after_reorder_or_falls_back_when_removed() {
+        let key = |id: &str| TitleKey::Custom {
+            source: ExtensionId::new("fixture"),
+            item: CustomItemId::new(id),
+        };
+        let (special, one, two) = (key("extras"), key("one"), key("two"));
+        let seasons = [(&special, None), (&one, Some(1)), (&two, Some(2))];
+        assert_eq!(season_index(seasons.into_iter(), Some(&two)), 2);
+        assert_eq!(season_index(seasons.into_iter().rev(), Some(&two)), 0);
+        assert_eq!(season_index(seasons.into_iter(), Some(&special)), 0);
+        assert_eq!(season_index(seasons.into_iter().take(2), Some(&two)), 1);
+        assert_eq!(season_index(seasons.into_iter(), None), 1);
+        assert_eq!(season_index(std::iter::empty(), Some(&two)), 0);
+    }
 
     #[test]
     fn only_alternate_seasons_add_keyboard_stops() {

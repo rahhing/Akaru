@@ -164,12 +164,18 @@ impl App {
         let profile = self.tracking().ok()?;
         let rules = profile.availability_alerts().ok()?;
         let rule = rules.get(cursor.checked_rem(rules.len())?)?;
-        let page = self.catalog_title(rule.key.clone()).await.ok()?;
+        let (_, media) = self.media_profile().ok()?;
+        profile.check_open().ok()?;
+        // The polling task already budgets 35s for the whole rule. Slow
+        // multi-season titles must be allowed to use that shared budget.
+        let page =
+            crate::media_api::scoped_read(&profile.scope, self.catalog_title(rule.key.clone()))
+                .await?
+                .ok()?;
         profile.check_open().ok()?;
         if page.title.card.key != rule.key {
             return None;
         }
-        let (_, media) = self.media_profile().ok()?;
         let mut sources = BTreeSet::new();
         for entry in &page.title.card.playable_sources {
             if let Availability::ServerItem { server, item, .. } = entry
@@ -186,16 +192,31 @@ impl App {
         let take = sources.len().min(4);
         for (server, item) in sources.iter().copied().cycle().skip(skip).take(take) {
             profile.check_open().ok()?;
+            if self.is_offline_mode() {
+                return None;
+            }
             let Ok(session) = media.session(server) else {
                 continue;
             };
             let Some(provider) = session.source.playback_init() else {
                 continue;
             };
-            let Ok(editions) = provider.available_editions(item).await else {
+            // Do not let one unresponsive source starve the rest of the batch.
+            let Ok(Ok(editions)) = crate::media_api::scoped_read(
+                &profile.scope,
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    provider.available_editions(item),
+                ),
+            )
+            .await?
+            else {
                 continue;
             };
-            if editions.iter().any(|edition| rule.matches(server, edition)) {
+            if !self.is_offline_mode()
+                && media.ensure_current(&session).is_ok()
+                && editions.iter().any(|edition| rule.matches(server, edition))
+            {
                 profile.check_open().ok()?;
                 let n = profile.matched(rule, &page.title.card.title).ok()??;
                 return Some((n, rule.key.clone(), page.title.card.title.clone()));
@@ -245,6 +266,8 @@ mod tests {
             min_height: 1080,
         };
         let mut edition = AvailableEdition {
+            movie: None,
+            version: None,
             library: Some(library),
             audio: vec!["jpn".into()],
             height: Some(720),

@@ -1,0 +1,45 @@
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { Modal } from "components/overlay.slint";
+
+export global PlaybackFailure {
+    in-out property <bool> visible;
+    in-out property <string> reason;
+    in-out property <string> advice;
+    in-out property <string> alternative;
+    callback dismiss();
+    callback retry();
+}
+
+export component PlaybackFailureSheet inherits Modal {
+    title: "Why won’t this play?";
+    panel-width: 460px;
+    dismiss-outside: true;
+    close => { PlaybackFailure.dismiss(); }
+    VerticalLayout {
+        spacing: 6px;
+        Text { text: PlaybackFailure.reason; color: Theme.ink; font-weight: Tokens.weight-semibold; wrap: word-wrap; }
+        Text { text: PlaybackFailure.advice; color: Theme.muted; font-size: Tokens.text-sm; wrap: word-wrap; }
+    }
+    if PlaybackFailure.alternative != "": Text {
+        text: PlaybackFailure.alternative;
+        color: Theme.foreground;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button {
+            text: "Close";
+            intent: ButtonIntent.gray-outline;
+            clicked => { PlaybackFailure.dismiss(); }
+        }
+        if PlaybackFailure.alternative != "": Button {
+            text: "Try that copy";
+            intent: ButtonIntent.white;
+            clicked => { PlaybackFailure.retry(); }
+        }
+    }
+}

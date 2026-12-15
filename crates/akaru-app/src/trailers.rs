@@ -119,6 +119,21 @@ fn eligible(parent: &ServerItemId, endpoint: &Url, rows: Vec<LocalTrailer>) -> V
             row.item != *parent
                 && !row.item.as_str().trim().is_empty()
                 && safe_url(endpoint, &row.part.stream)
+                && row
+                    .part
+                    .stream
+                    .query_pairs()
+                    .all(|(key, value)| match key.as_ref() {
+                        "Static" => value == "true",
+                        "MediaSourceId" => {
+                            !value.is_empty()
+                                && value.len() <= 128
+                                && value
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                        }
+                        _ => false,
+                    })
                 && !path.trim_matches('/').is_empty()
                 && !ids.contains(&row.item)
                 && paths.insert(path.to_owned())
@@ -162,9 +177,13 @@ impl App {
                 }
             }
         }
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (media, owner) = self.media_profile()?;
         let mut failure = None;
         for key in keys {
-            let trailers = match self.trailers(&key).await {
+            let trailers = match Self::trailers_for(&media, &owner, &key).await {
                 Ok(rows) => rows,
                 Err(MediaError::ServerUnavailable(_)) => continue,
                 Err(MediaError::Server(error)) => {
@@ -188,41 +207,55 @@ impl App {
             return Ok(Vec::new());
         }
         let (media, profile) = self.media_profile()?;
-        let (session, parent) = profile.target(key)?;
-        let owner = profile.clone();
-        profile
-            .run(async move {
-                let Some(provider) = session.source.playback_init() else {
-                    return Ok(Vec::new());
-                };
-                let endpoint = session.endpoint().ok_or(MediaError::ConnectionChanged)?;
-                let rows = provider.local_trailers(&parent).await?;
-                check_owner(&media, &owner)?;
-                owner.ensure_current(&session)?;
-                if session.endpoint().as_ref() != Some(&endpoint) {
-                    return Err(MediaError::ConnectionChanged);
-                }
-                Ok(eligible(&parent, &endpoint, rows)
-                    .into_iter()
-                    .filter(|row| session.source.stream_headers(&row.part.stream).is_ok())
-                    .map(|row| Trailer {
-                        key: TitleKey::Server {
-                            server: session.id.clone(),
-                            item: row.item,
-                        },
-                        title: LocalTrailer::display_title(Some(&row.title)),
-                        duration: row.part.duration.filter(|d| !d.is_zero()),
-                        source: Arc::new(Source {
-                            media: Arc::downgrade(&media),
-                            owner: Arc::downgrade(&owner),
-                            session: Arc::downgrade(&session),
-                            endpoint: endpoint.clone(),
-                            stream: row.part.stream,
-                        }),
-                    })
-                    .collect())
+        Self::trailers_for(&media, &profile, key).await
+    }
+
+    async fn trailers_for(
+        media: &Arc<crate::media::Media>,
+        owner: &Arc<MediaProfile>,
+        key: &TitleKey,
+    ) -> Result<Vec<Trailer>, MediaError> {
+        check_owner(media, owner)?;
+        let (session, parent) = owner.target(key)?;
+        let Some(provider) = session.source.playback_init() else {
+            return Ok(Vec::new());
+        };
+        let endpoint = session.endpoint().ok_or(MediaError::ConnectionChanged)?;
+        // Poll inline, not via a detached worker: navigation away drops
+        // the request, and a slow first server cannot starve the next.
+        let cancelled = owner.profile.cancellation();
+        let rows = tokio::select! {
+            biased;
+            ()=cancelled.cancelled()=>return Err(MediaError::ConnectionChanged),
+            outcome=tokio::time::timeout(Duration::from_secs(5),provider.local_trailers(&parent))=>match outcome{
+                Ok(rows)=>rows?,
+                Err(_)=>return Ok(Vec::new()),
+            },
+        };
+        check_owner(media, owner)?;
+        owner.ensure_current(&session)?;
+        if session.endpoint().as_ref() != Some(&endpoint) {
+            return Err(MediaError::ConnectionChanged);
+        }
+        Ok(eligible(&parent, &endpoint, rows)
+            .into_iter()
+            .filter(|row| session.source.stream_headers(&row.part.stream).is_ok())
+            .map(|row| Trailer {
+                key: TitleKey::Server {
+                    server: session.id.clone(),
+                    item: row.item,
+                },
+                title: LocalTrailer::display_title(Some(&row.title)),
+                duration: row.part.duration.filter(|d| !d.is_zero()),
+                source: Arc::new(Source {
+                    media: Arc::downgrade(media),
+                    owner: Arc::downgrade(owner),
+                    session: Arc::downgrade(&session),
+                    endpoint: endpoint.clone(),
+                    stream: row.part.stream,
+                }),
             })
-            .await
+            .collect())
     }
 }
 
@@ -243,6 +276,13 @@ mod tests {
         .unwrap();
         let (media, owner) = app.media_profile().unwrap();
         check_owner(&media, &owner).unwrap();
+        app.set_offline_mode(true).unwrap();
+        assert!(app.connected_history().await.unwrap().is_empty());
+        assert!(matches!(
+            check_owner(&media, &owner),
+            Err(MediaError::ConnectionChanged)
+        ));
+        app.set_offline_mode(false).unwrap();
         let guest = app.create_profile("Guest".into(), None).await.unwrap();
         app.switch_profile(guest.id, None).await.unwrap();
         assert!(matches!(
@@ -268,7 +308,8 @@ mod tests {
             make("parent", "film"),
             make("1", "//elsewhere.example/foo"),
             make("1", "//a:b@server.example/foo"),
-            make("1", "a"),
+            make("foreign-query", "c?api_key=ignored"),
+            make("1", "a?Static=true&MediaSourceId=abc_1"),
             make("1", "b"),
             make("2", "a?token=redacted"),
             make("2", "b"),

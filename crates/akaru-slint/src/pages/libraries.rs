@@ -85,27 +85,17 @@ fn entropy() -> u64 {
     uuid::Uuid::new_v4().as_u128() as u64
 }
 
-// Prefer fresh artwork, with a bias for landscapes; a library with only one
-// usable image can always reuse it.
-fn choose_artwork(
-    choices: &[(String, bool)],
-    previous: Option<&str>,
-    seed: u64,
-) -> Option<(String, bool)> {
+// Keep the index, not just the URL: the spotlight needs the grid poster
+// from this exact card, even when two candidates share a backdrop.
+fn choose_artwork(choices: &[(String, bool)], previous: Option<&str>, seed: u64) -> Option<usize> {
     let pick = |wide_only: bool, new_only: bool| {
-        let eligible = choices.iter().filter(|(url, wide)| {
+        let mut eligible = choices.iter().enumerate().filter(|(_, (url, wide))| {
             !url.is_empty()
                 && (!wide_only || *wide)
                 && (!new_only || previous != Some(url.as_str()))
         });
         let count = eligible.clone().count();
-        (count > 0).then(|| {
-            eligible
-                .clone()
-                .nth((seed as usize) % count)
-                .unwrap()
-                .clone()
-        })
+        (count > 0).then(|| eligible.nth((seed as usize) % count).unwrap().0)
     };
     pick(true, true)
         .or_else(|| pick(false, true))
@@ -121,42 +111,42 @@ fn library_cover_prefers_landscapes_without_repeating_the_previous_pick() {
         ("".to_owned(), true),
         ("landscape-two".to_owned(), true),
     ];
-    assert_eq!(
-        choose_artwork(&titles, None, 0),
-        Some(("landscape-one".to_owned(), true))
-    );
-    assert_eq!(
-        choose_artwork(&titles, None, 1),
-        Some(("landscape-two".to_owned(), true))
-    );
-    assert_eq!(
-        choose_artwork(&titles, Some("landscape-one"), 0),
-        Some(("landscape-two".to_owned(), true))
-    );
+    assert_eq!(choose_artwork(&titles, None, 0), Some(1));
+    assert_eq!(choose_artwork(&titles, None, 1), Some(3));
+    assert_eq!(choose_artwork(&titles, Some("landscape-one"), 0), Some(3));
     assert_eq!(
         choose_artwork(&titles[..2], Some("landscape-one"), 0),
-        Some(("poster".to_owned(), false))
+        Some(0)
     );
     assert_eq!(
         choose_artwork(&titles[1..2], Some("landscape-one"), 0),
-        Some(("landscape-one".to_owned(), true))
+        Some(0)
     );
     assert_eq!(choose_artwork(&titles[2..3], None, 0), None);
+    assert_eq!(
+        choose_artwork(&[titles[1].clone(), titles[1].clone()], None, 1),
+        Some(1)
+    );
 }
 
-fn tile_cover(ctx: &Context, key: &CoverKey, titles: &[Card]) -> (Image, String) {
+fn set_artwork(ctx: &Context, key: &CoverKey, titles: &[Card], tile: &mut LibraryTile) {
     let choices = titles
         .iter()
         .map(|card| ctx.cards.library_tile_artwork(card))
         .collect::<Vec<_>>();
     let mut cache = ctx.library_covers.borrow_mut();
     let previous = cache.previous.get(key).map(String::as_str);
-    if let Some((url, wide)) = choose_artwork(&choices, previous, entropy()) {
+    if let Some(index) = choose_artwork(&choices, previous, entropy()) {
+        let (url, wide) = &choices[index];
         cache.previous.insert(key.clone(), url.clone());
-        let kind = if wide { Kind::Banner } else { Kind::Cover };
-        (ctx.cards.artwork.image(&url, kind), url)
+        let kind = if *wide { Kind::Banner } else { Kind::Cover };
+        tile.artwork = ctx.cards.artwork.image(url, kind);
+        tile.artwork_url = url.as_str().into();
+        tile.poster_url = ctx.cards.cover_url(&titles[index]).into();
     } else {
-        (Image::default(), String::new())
+        tile.artwork = Image::default();
+        tile.artwork_url = Default::default();
+        tile.poster_url = Default::default();
     }
 }
 
@@ -277,20 +267,17 @@ impl LibrariesController {
                         ServerId::new(crate::navigation::SYNTHETIC_SERVER),
                         LibraryId::new(shelf.id),
                     );
-                    let (artwork, artwork_url) = tile_cover(ctx, &cover_key, &candidates);
-
-                    if banner_url.is_empty() {
-                        banner_url = artwork_url.clone();
-                    }
-
-                    let tile = LibraryTile {
+                    let mut tile = LibraryTile {
                         key: i32::try_from(index).unwrap_or_default(),
                         name: shelf.name.into(),
                         detail: count_text(count).into(),
                         source: LOCAL_SOURCE.into(),
-                        artwork,
-                        artwork_url: artwork_url.into(),
+                        ..Default::default()
                     };
+                    set_artwork(ctx, &cover_key, &candidates, &mut tile);
+                    if banner_url.is_empty() {
+                        banner_url = tile.artwork_url.to_string();
+                    }
 
                     (Page::library(shelf.id), tile)
                 })
@@ -334,7 +321,14 @@ impl LibrariesController {
                                     .map(|tile| crate::Slide {
                                         id: tile.key,
                                         title: tile.name,
-                                        cover: tile.artwork,
+                                        cover: if tile.poster_url.is_empty() {
+                                            tile.artwork
+                                        } else {
+                                            this.ctx
+                                                .cards
+                                                .artwork
+                                                .image(tile.poster_url.as_str(), Kind::Cover)
+                                        },
                                         episodes: tile.detail,
                                         synopsis: tile.source,
                                         ..Default::default()
@@ -486,9 +480,7 @@ impl LibrariesController {
         if let Some(count) = count {
             tile.detail = count_text(count).into();
         }
-        let (artwork, url) = tile_cover(&self.ctx, key, cards);
-        tile.artwork = artwork;
-        tile.artwork_url = url.into();
+        set_artwork(&self.ctx, key, cards, &mut tile);
         self.tiles.set_row_data(index, tile);
     }
 

@@ -34,6 +34,41 @@ pub(super) struct Actions {
     writing: bool,
     hidden: HashSet<(i32, i32, String)>,
     offset: usize,
+    displayed: Vec<SavedCardKey>,
+}
+
+impl Actions {
+    // Bind popup rows to what the user saw. An outstanding save may complete
+    // and reorder the backing list while the menu remains open.
+    fn saved_menu(&mut self, choice: i32) -> Vec<TitleMenuItem> {
+        let last = self.cards.saved.len().saturating_sub(1) / PAGE_SIZE * PAGE_SIZE;
+        self.offset = match choice {
+            NEXT => self.offset + PAGE_SIZE,
+            PREVIOUS => self.offset.saturating_sub(PAGE_SIZE),
+            _ => 0,
+        }
+        .min(last);
+        self.displayed.clear();
+        let mut rows = Vec::new();
+        if self.offset > 0 {
+            rows.push(item(PREVIOUS, "Previous", 0, false));
+        }
+        for (index, (key, name)) in self
+            .cards
+            .saved
+            .iter()
+            .skip(self.offset)
+            .take(PAGE_SIZE)
+            .enumerate()
+        {
+            self.displayed.push(key.clone());
+            rows.push(item(SAVED + index as i32, name, 0, false));
+        }
+        if self.offset + PAGE_SIZE < self.cards.saved.len() {
+            rows.push(item(NEXT, "Next", 0, false));
+        }
+        rows
+    }
 }
 
 fn stable(page: &Page) -> Option<SavedCardKey> {
@@ -285,6 +320,12 @@ impl MetadataUi {
             at,
         } = card;
         match choice {
+            // Search and My Lists can reorder asynchronously while the popup is open.
+            DETAILS if destination.is_some() => {
+                if let Some(page) = destination {
+                    self.ctx.open(page);
+                }
+            }
             DETAILS => match owner {
                 1 => ui.global::<crate::MyListsData>().invoke_open_row(id),
                 2 => ui.global::<crate::MangaData>().invoke_select(id),
@@ -351,41 +392,20 @@ impl MetadataUi {
             }
             MORE => self.request(id, &title, at.0, at.1),
             LIST | NEXT | PREVIOUS => {
-                let mut state = self.quick.borrow_mut();
-                state.offset = match choice {
-                    NEXT => state.offset + PAGE_SIZE,
-                    PREVIOUS => state.offset.saturating_sub(PAGE_SIZE),
-                    _ => 0,
-                };
-                let mut rows = Vec::new();
-                if state.offset > 0 {
-                    rows.push(item(PREVIOUS, "Previous", 0, false));
+                let rows = self.quick.borrow_mut().saved_menu(choice);
+                if rows.is_empty() {
+                    return true;
                 }
-                for (i, (_, name)) in state
-                    .cards
-                    .saved
-                    .iter()
-                    .enumerate()
-                    .skip(state.offset)
-                    .take(PAGE_SIZE)
-                {
-                    rows.push(item(SAVED + i as i32, name, 0, false));
-                }
-                if state.offset + PAGE_SIZE < state.cards.saved.len() {
-                    rows.push(item(NEXT, "Next", 0, false));
-                }
-                drop(state);
                 Self::show_actions(&ui, "Saved in Akaru", at, rows);
             }
             index if index >= SAVED => {
                 let selected = self
                     .quick
                     .borrow()
-                    .cards
-                    .saved
+                    .displayed
                     .get((index - SAVED) as usize)
                     .cloned();
-                if let Some((page, _)) = selected {
+                if let Some(page) = selected {
                     self.ctx.open(match page {
                         SavedCardKey::Title(key) => Page::Title(key),
                         SavedCardKey::Manga(id) => Page::MangaTitle(id),
@@ -401,6 +421,24 @@ impl MetadataUi {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn saved_popup_keeps_visible_identity_during_async_insert_and_shrink() {
+        let key = |id| SavedCardKey::Manga(akaru_app::AniListId::new(id));
+        let mut state = Actions::default();
+        state.cards.saved = (1..=7).map(|id| (key(id), id.to_string())).collect();
+        state.saved_menu(LIST);
+        toggle(&mut state.cards, key(8), "New".into());
+        assert_eq!(state.displayed[0], key(1));
+        state.saved_menu(NEXT);
+        assert_eq!(state.displayed, [key(6), key(7)]);
+        state.cards.saved.truncate(1);
+        state.saved_menu(NEXT);
+        assert_eq!(state.displayed, [key(8)]);
+        state.cards.saved.clear();
+        assert!(state.saved_menu(LIST).is_empty());
+        assert!(state.displayed.is_empty());
+    }
+
     #[test]
     fn saved_titles_use_route_identity_not_label_or_position() {
         let mut cards = CardPreferences::default();

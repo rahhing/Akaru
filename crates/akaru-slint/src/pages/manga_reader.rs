@@ -12,7 +12,7 @@ use akaru_app::{
 use akaru_focus::Focus;
 use futures_util::{StreamExt, stream};
 use slint::{
-    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel, platform::Key,
+    ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel, platform::Key,
 };
 use tokio::sync::mpsc;
 
@@ -195,9 +195,14 @@ impl MangaReader {
 
         let weak = self.me.clone();
 
-        data.on_scrolled(move |page| {
-            if let Some(reader) = weak.upgrade() {
-                reader.seek(page.max(0) as usize, false);
+        data.on_scrolled(move |top, width, gap, viewport, bottom| {
+            let Some(reader) = weak.upgrade() else { return };
+            let Some(ui) = reader.ctx.ui.upgrade() else {
+                return;
+            };
+            let pages = ui.global::<MangaReaderData>().get_pages();
+            if let Some(page) = strip_page(&pages, top, width, gap, viewport, bottom) {
+                reader.seek(page, false);
             }
         });
 
@@ -589,7 +594,10 @@ impl MangaReader {
                 self.record(true);
                 self.change_chapter(1);
             }
-            "b" => data.set_chrome(!data.get_chrome()),
+            "b" => {
+                data.set_preview(-1);
+                data.set_chrome(!data.get_chrome());
+            }
             "controls" => data.set_controls(!data.get_controls()),
             "m" => {
                 settings.mode = match settings.mode {
@@ -663,8 +671,7 @@ impl Controller for MangaReader {
         let key = |key| char::from(key) == character;
 
         if key(Key::Escape) {
-            if ui.global::<MangaReaderData>().get_preview() >= 0 {
-                ui.global::<MangaReaderData>().set_preview(-1);
+            if dismiss_overlay(&ui.global::<MangaReaderData>()) {
                 return Some(true);
             }
             self.ctx.back_or(Page::Manga);
@@ -698,6 +705,48 @@ impl Controller for MangaReader {
             task.abort();
         }
     }
+}
+
+pub(crate) fn dismiss_overlay(data: &MangaReaderData<'_>) -> bool {
+    if data.get_preview() >= 0 {
+        data.set_preview(-1);
+    } else if data.get_controls() {
+        data.set_controls(false);
+    } else {
+        return false;
+    }
+    true
+}
+
+// A single boundary for each pair avoids overlapping or missing "current"
+// pages when a short panel sits between two long ones. The strip already
+// stores sorted offsets, so scrolling needs only logarithmically many probes.
+fn strip_page(
+    pages: &impl Model<Data = MangaImage>,
+    top: f32,
+    width: f32,
+    gap: f32,
+    viewport: f32,
+    bottom: bool,
+) -> Option<usize> {
+    let mut high = pages.row_count().checked_sub(1)?;
+    if bottom {
+        return Some(high);
+    }
+    let mut low = 0;
+    while low < high {
+        let mid = low + (high - low).div_ceil(2);
+        let row = pages.row_data(mid)?;
+        let previous = pages.row_data(mid - 1)?;
+        let inset = (row.strip_height.min(previous.strip_height) * width * 0.5).min(viewport * 0.2);
+        let boundary = row.strip_offset * width + mid as f32 * gap - inset;
+        if top >= boundary {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    Some(low)
 }
 
 fn strip_adjustment(index: usize, current: usize, old: f32, new: f32) -> f32 {
@@ -756,6 +805,36 @@ mod tests {
     use akaru_app::{MangaMode, MangaReaderSettings};
 
     use super::{image_affects_view, spread_end, spread_start, visible_pages};
+
+    #[test]
+    fn mixed_height_strip_has_one_reversible_boundary_per_page() {
+        let pages = slint::VecModel::from(
+            [(0., 7.), (7., 0.8), (7.8, 7.)]
+                .map(|(strip_offset, strip_height)| crate::MangaImage {
+                    strip_offset,
+                    strip_height,
+                    ..Default::default()
+                })
+                .to_vec(),
+        );
+        let at = |y| super::strip_page(&pages, y, 100., 0., 514., false).unwrap();
+        assert_eq!(
+            [659., 660., 700., 739., 740., 700., 659.].map(at),
+            [0, 1, 1, 1, 2, 1, 0]
+        );
+        assert_eq!(
+            super::strip_page(&pages, 750., 100., 10., 514., false),
+            Some(1)
+        );
+        assert_eq!(
+            super::strip_page(&pages, 1400., 200., 0., 514., false),
+            Some(1)
+        );
+        assert_eq!(
+            super::strip_page(&pages, 600., 100., 0., 514., true),
+            Some(2)
+        );
+    }
 
     #[test]
     fn loaded_images_before_the_anchor_shift_it_by_their_height_difference() {

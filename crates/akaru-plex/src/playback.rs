@@ -61,6 +61,24 @@ fn plex_trailers_only_accept_server_library_parts() {
     }
 }
 
+// A prior play does not clear an in-progress rewatch.
+fn movie_resume(item: &Value) -> Duration {
+    let offset = number(&item["viewOffset"]).unwrap_or(0);
+    if number(&item["duration"]).is_some_and(|d| d > 0 && offset >= d) {
+        Duration::ZERO
+    } else {
+        Duration::from_millis(offset)
+    }
+}
+
+#[test]
+fn movie_resume_keeps_rewatch_progress_but_not_end_of_file() {
+    let mut movie = serde_json::json!({"viewCount":2,"viewOffset":4200,"duration":60000});
+    assert_eq!(movie_resume(&movie), Duration::from_millis(4200));
+    movie["viewOffset"] = 60000.into();
+    assert_eq!(movie_resume(&movie), Duration::ZERO);
+}
+
 fn available_parts(source: &Value) -> bool {
     let parts = rows(&source["Part"]);
     !parts.is_empty()
@@ -152,6 +170,12 @@ impl PlaybackInit for PlexClient {
         else {
             return Ok(Vec::new());
         };
+        let movie = (item["type"] == "movie" && rows(&container["Metadata"]).len() == 1).then(|| {
+            (
+                crate::lookup::ids_from(item, akaru_servers::MediaKind::Movie),
+                movie_resume(item),
+            )
+        });
         let library = scalar(&item["librarySectionID"])
             .or_else(|| scalar(&container["librarySectionID"]))
             .map(akaru_types::LibraryId::new);
@@ -166,6 +190,8 @@ impl PlaybackInit for PlexClient {
                     })
             })
             .map(|source| akaru_servers::AvailableEdition {
+                movie: movie.clone(),
+                version: scalar(&source["id"]).map(akaru_types::VersionId::new),
                 library: library.clone(),
                 audio: audio_languages(source),
                 height: number(&source["height"]).and_then(|n| n.try_into().ok()),

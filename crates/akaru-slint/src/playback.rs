@@ -138,6 +138,10 @@ pub async fn prepare(
     clip: Option<PathBuf>,
 ) -> Result<Prepared, PlayError> {
     match request {
+        PlayRequest::AnotherEdition(offer) => {
+            let playback = offer.prepare(app).await.map_err(PlayLinkError::from)?;
+            remote(playback, None, None).await
+        }
         PlayRequest::Trailer(clip) => {
             let url = clip.stream_for(app).map_err(PlayLinkError::from)?.clone();
             let relay = StreamRelay::trailer((*clip).clone()).await?;

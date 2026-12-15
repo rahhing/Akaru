@@ -75,6 +75,11 @@ impl ReadCache {
     pub fn put(&self, key: &str, body: Vec<u8>) {
         let size = key.len().saturating_add(body.len());
         if size > self.disk_bytes {
+            // A successful oversized refresh supersedes the older response too.
+            let _ = self.forget(key);
+            if let Ok(mut hot) = self.hot.lock() {
+                hot.remove(key);
+            }
             return;
         }
         let stored = now();
@@ -113,6 +118,20 @@ impl ReadCache {
             }
         }
         hot.insert(key.to_owned(), (stored, body.clone()));
+    }
+
+    fn forget(&self, key: &str) -> Result<(), StoreError> {
+        let write = self.store.write()?;
+        {
+            let mut index = write.open(&self.index)?;
+            let mut entries = index.get(0)?.unwrap_or_default().0;
+            if entries.remove(key).is_none() {
+                return Ok(());
+            }
+            write.open(&self.rows)?.remove(key)?;
+            index.insert(0, &Index(entries))?;
+        }
+        write.commit()
     }
 
     fn persist(&self, key: &str, stored: u64, body: Vec<u8>) -> Result<(), StoreError> {
@@ -186,6 +205,28 @@ fn within(now: u64, stored: u64, max_age: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_refresh_removes_previous_hot_and_persistent_rows() {
+        let store = Arc::new(Store::in_memory().unwrap());
+        let cache = || {
+            ReadCache::new(
+                store.clone(),
+                "large_rows",
+                "large_index",
+                Duration::from_secs(60),
+                32,
+            )
+        };
+        let first = cache();
+        first.put("feed", vec![1; 8]);
+        first.put("other", vec![1; 4]);
+        first.put("feed", vec![2; 32]);
+        for reader in [first, cache()] {
+            assert!(reader.get("feed", Duration::from_secs(60)).is_none());
+            assert!(reader.get("other", Duration::from_secs(60)).is_some());
+        }
+    }
 
     #[test]
     fn disk_only_refresh_cannot_be_shadowed_by_a_hot_row() {

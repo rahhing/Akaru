@@ -286,7 +286,29 @@ impl App {
 
         let mut response = merge(&filters.query, results);
         if matches!(scope, SearchScope::All | SearchScope::Servers) {
-            collapse_roots(&mut response, |key| self.canonical_title(key));
+            // Bind the entire response to the original profile. Do not
+            // reactivate the current media profile for every result.
+            let media = self
+                .media
+                .as_ref()
+                .and_then(|media| media.current_profile())
+                .filter(|owner| std::sync::Arc::ptr_eq(&owner.profile, &profile));
+            let items = media.as_ref().map(|owner| owner.items.read());
+            collapse_roots(&mut response, |key| {
+                items.as_ref().and_then(|items| items.get(key)).map_or_else(
+                    || key.clone(),
+                    |item| {
+                        crate::catalog_graph::identity(
+                            item,
+                            &item.ids,
+                            self.local.mappings.as_deref(),
+                        )
+                    },
+                )
+            });
+            if cancellation.is_cancelled() {
+                return Err(SearchError::ProfileClosed);
+            }
         }
         Ok(response)
     }
@@ -1246,7 +1268,11 @@ fn collapse_roots(response: &mut SearchResponse, canonical: impl Fn(&TitleKey) -
             } = &mut hit
                 && card.episode.is_none()
             {
-                let key = canonical(&card.key);
+                let key = if matches!(card.key, TitleKey::Server { .. }) {
+                    canonical(&card.key)
+                } else {
+                    card.key.clone()
+                };
                 if matches!(key, TitleKey::AniList(_) | TitleKey::Tmdb(_)) {
                     if let Some(&(g, h)) = winners.get(&key) {
                         if let SearchHit::Title { card: first, .. } = &mut groups[g].hits[h] {
@@ -1314,7 +1340,8 @@ fn mixed_search_preserves_rank_and_proven_copies_not_names() {
     let mut response = merge("Orbit", results);
     collapse_roots(&mut response, |raw| match raw {
         TitleKey::Server { server, .. } if server.as_str() != "unknown" => key.clone(),
-        _ => raw.clone(),
+        TitleKey::Server { .. } => raw.clone(),
+        _ => panic!("only server roots need identity resolution"),
     });
     assert_eq!(response.groups.len(), 2);
     let hits = &response.groups[0].hits;

@@ -93,18 +93,26 @@ impl HomeController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow, view: HomeView) -> Rc<Self> {
         let ids = ui.global::<Ids>();
         let layout = ctx.app.home_page_layout().unwrap_or_default();
-        let series: HashMap<TitleKey, String> = view
+        let series: HashMap<TitleKey, _> = view
             .trending
             .view()
             .snapshot()
             .iter()
-            .map(|card| (card.key.clone(), card.title.clone()))
+            .map(|card| {
+                (
+                    card.key.clone(),
+                    (card.title.clone(), card.watched, card.progress.clone()),
+                )
+            })
             .collect();
         let banner_url = view
             .hero
             .view()
             .snapshot()
             .front()
+            .filter(|card| {
+                card.episode.is_none() || card.watched || !super::backdrop::protecting(ctx)
+            })
             .map(|card| ctx.cards.banner(card))
             .unwrap_or_default();
         let first_rail = ids.get_home_rail_row();
@@ -249,9 +257,16 @@ impl HomeController {
         let cards = ctx.cards.clone();
 
         if let Ok(binding) = bind(&controller.aired, &view.aired_recently, move |episode| {
-            let name = series.get(&episode.title_key).cloned().unwrap_or_default();
-
-            cards.aired(&episode, &name)
+            let info = series.get(&episode.title_key);
+            let mut row = cards.aired(&episode, info.map_or("", |(name, _, _)| name.as_str()));
+            if let Some((_, watched, progress)) = info {
+                row.unseen &= !*watched
+                    && !matches!(
+                        (progress.as_ref().map(|p| &p.episode), &episode.reference),
+                        (Some(akaru_app::EpisodeRef::Main { number: current }), akaru_app::EpisodeRef::Main { number }) if number < current
+                    );
+            }
+            row
         }) {
             bindings.push(Box::new(binding));
         }
@@ -327,12 +342,14 @@ impl HomeController {
     }
 
     fn backdrop_candidates(&self) -> Vec<String> {
+        let protect = super::backdrop::protecting(&self.ctx);
         let wide = std::iter::once(&self.resume)
             .chain(self.rails.iter().map(|rail| &rail.wide))
             .flat_map(|model| {
                 model
                     .rows()
                     .iter()
+                    .filter(|episode| !protect || !episode.unseen)
                     .map(|episode| episode.backdrop_url.to_string())
                     .collect::<Vec<_>>()
             });

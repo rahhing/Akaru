@@ -113,12 +113,21 @@ impl App {
     }
 
     pub(crate) fn graph_cards(&self, query: &LibraryQuery) -> Vec<Card> {
+        self.graph_cards_with_files(query, |_| {})
+    }
+
+    pub(crate) fn graph_cards_with_files(
+        &self,
+        query: &LibraryQuery,
+        observe: impl FnOnce(&[LocalFile]),
+    ) -> Vec<Card> {
         let local = self.local_profile().ok();
         let server = self.media_profile().ok().map(|(_, profile)| profile);
         let files = local
             .as_ref()
             .and_then(|profile| profile.visible_files(None).ok())
             .unwrap_or_default();
+        observe(&files);
         let mut cards = BTreeMap::new();
 
         if let Some(server) = &server {

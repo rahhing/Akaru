@@ -520,6 +520,12 @@ impl SettingsHub {
         });
 
         let enabled = self.state.borrow().settings.interface.content.hide_spoilers;
+        if matches!(
+            ui.get_page(),
+            crate::PageKind::Home | crate::PageKind::Library
+        ) {
+            ui.global::<crate::PageBackdrop>().invoke_reset_spoilers();
+        }
 
         self.ctx.toast(if enabled {
             "Spoiler protection enabled"
@@ -944,6 +950,9 @@ impl SettingsHub {
         let on = value == "true";
 
         match id {
+            "appearance.hide-spoilers" => self.update(ui, move |settings| {
+                settings.interface.content.hide_spoilers = on;
+            }),
             "appearance.navigation-blur" => self.update(ui, move |settings| {
                 settings.appearance.navigation_blur = on;
             }),

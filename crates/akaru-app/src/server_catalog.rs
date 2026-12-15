@@ -217,7 +217,13 @@ impl MediaProfile {
         media: &Media,
         server: Option<ServerId>,
     ) -> Result<Vec<Hub>, MediaError> {
+        if media.downloads.is_offline_mode() {
+            return Ok(Vec::new());
+        }
         self.restore(media).await?;
+        if media.downloads.is_offline_mode() {
+            return Ok(Vec::new());
+        }
 
         let sessions = match server {
             Some(server) => vec![self.session(&server)?],
@@ -229,7 +235,12 @@ impl MediaProfile {
                 .hubs()
                 .ok_or_else(|| capability(&session, "home hubs"))?;
 
-            Ok::<_, MediaError>(hubs.hubs(None, HUB_LIMIT).await?)
+            if media.downloads.is_offline_mode() {
+                return Ok(Vec::new());
+            }
+            let rows = hubs.hubs(None, HUB_LIMIT).await?;
+            self.ensure_current(&session)?;
+            Ok::<_, MediaError>(rows)
         }))
         .buffered(4);
         let mut hubs = Vec::new();
@@ -866,12 +877,29 @@ fn same_continue_title(item: &Item, other: &&Item) -> bool {
 
     let (a, b) = (&item.ids, &other.ids);
 
-    (a.imdb.is_some() && a.imdb == b.imdb)
-        || (a.tmdb.is_some() && a.tmdb == b.tmdb)
-        || (a.tvdb.is_some() && a.tvdb == b.tvdb)
-        || (a.anidb.is_some() && a.anidb == b.anidb)
-        || (a.mal.is_some() && a.mal == b.mal)
-        || (a.anilist.is_some() && a.anilist == b.anilist)
+    // A broad series ID can span multiple separate releases. Do not lose a
+    // resume when another mutually available provider ID contradicts it.
+    fn agrees<T: PartialEq>(a: &Option<T>, b: &Option<T>) -> Option<bool> {
+        Some(a.as_ref()? == b.as_ref()?)
+    }
+    let mut matched = false;
+    for equal in [
+        agrees(&a.imdb, &b.imdb),
+        agrees(&a.tmdb, &b.tmdb),
+        agrees(&a.tvdb, &b.tvdb),
+        agrees(&a.anidb, &b.anidb),
+        agrees(&a.mal, &b.mal),
+        agrees(&a.anilist, &b.anilist),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if !equal {
+            return false;
+        }
+        matched = true;
+    }
+    matched
 }
 
 fn next_offset<T>(request: PageRequest, page: &Page<T>) -> Option<u32> {
@@ -1067,6 +1095,23 @@ mod tests {
 
         assert_eq!(continuing, ["d3", "b5"]);
         assert_eq!(next, ["a2", "c1"]);
+    }
+
+    #[test]
+    fn conflicting_cross_provider_ids_preserve_both_resumes() {
+        let mut a = episode("a1", "a", 80, None);
+        let mut b = episode("b1", "b", 90, None);
+        b.key = TitleKey::Server {
+            server: ServerId::new("other"),
+            item: b.id.clone(),
+        };
+        a.ids.tvdb = Some(akaru_types::TvdbId::new(10));
+        b.ids.tvdb = a.ids.tvdb;
+        a.ids.anilist = Some(akaru_types::AniListId::new(1));
+        b.ids.anilist = Some(akaru_types::AniListId::new(2));
+        assert!(!super::same_continue_title(&a, &&b));
+        b.ids.anilist = a.ids.anilist;
+        assert!(super::same_continue_title(&a, &&b));
     }
 
     #[test]

@@ -163,6 +163,30 @@ impl AniList {
         }
     }
 
+    /// Reuse the public, unauthenticated cache. Offline misses do not
+    /// start requests, including when a stale entry is no longer usable.
+    pub async fn watch_relations(
+        &self,
+        id: AniListId,
+        offline: bool,
+    ) -> Result<Option<crate::WatchRelations>, Error> {
+        use crate::graphql::WatchRelationsById;
+        let operation = WatchRelationsById::build(IdByMedia {
+            id: media_id(id)?,
+            kind: MediaKind::Anime,
+        });
+        if offline {
+            let request = serde_json::to_string(&operation).map_err(RequestError::Encode)?;
+            let key = format!("{}\n{request}", self.transport.endpoint());
+            return Ok(self
+                .public_cache
+                .get(&key, PUBLIC_STALE)
+                .and_then(|bytes| serde_json::from_slice::<WatchRelationsById>(&bytes).ok())
+                .and_then(|data| data.media));
+        }
+        Ok(self.public_query(operation, TITLE_FRESH).await?.media)
+    }
+
     pub async fn public_title_info(
         &self,
         id: AniListId,

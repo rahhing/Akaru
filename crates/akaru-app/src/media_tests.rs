@@ -1128,3 +1128,159 @@ async fn episode_detail_opens_verified_series_but_direct_item_remains_the_episod
     assert_eq!(app.server_episode_has_parent(&orphan), Some(false));
     server.finish();
 }
+
+#[tokio::test]
+async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut origin = recording(JELLYFIN_SIGN_IN);
+    let mut target = recording(EMBY_SIGN_IN);
+    origin.truncate(2);
+    target.truncate(2);
+    let source = json!({"Id":"hd","SupportsDirectPlay":true,"RunTimeTicks":600000000,
+        "MediaStreams":[{"Type":"Video","Height":1080}]});
+    let metadata = |tmdb: &str, position: u64| {
+        json!({
+            "method":"GET","path":"/Users/viewer/Items/movie",
+            "headers":{"x-emby-token":"test-token"},
+            "response":{"Id":"movie","Type":"Movie","Name":"Fixture","RunTimeTicks":600000000,
+                "ProviderIds":{"Tmdb":tmdb},"UserData":{"Played":true,"PlaybackPositionTicks":position},
+                "MediaSources":[source.clone()]}
+        })
+    };
+    // Seed both catalogs, offer, reject a remapped title at confirmation, then retry.
+    for _ in 0..5 {
+        origin.push(metadata("42", 100000000));
+    }
+    for (id, pos) in [
+        ("42", 0),
+        ("42", 10000000),
+        ("43", 20000000),
+        ("42", 30000000),
+        ("42", 40000000),
+    ] {
+        target.push(with_prefix(metadata(id, pos)));
+    }
+    target.push(with_prefix(
+        json!({"method":"POST","path":"/Items/movie/PlaybackInfo",
+        "body":{"MediaSourceId":"hd","StartTimeTicks":40000000},
+        "response":{"MediaSources":[source]}}),
+    ));
+    let jelly = Replay::start(&serde_json::to_string(&origin).unwrap());
+    let emby = Replay::start(&serde_json::to_string(&target).unwrap());
+    let app = start(
+        directory.path(),
+        Arc::new(MemorySecretStore::default()),
+        MediaOptions::default(),
+    )
+    .await;
+    let mut keys = Vec::new();
+    for (kind, base) in [
+        (MediaBrowserKind::Jellyfin, jelly.base.clone()),
+        (MediaBrowserKind::Emby, emby.base.join("/emby").unwrap()),
+    ] {
+        let server = app
+            .sign_in_with_password(
+                kind,
+                vec![base.into()],
+                "test-user".into(),
+                "test-password".into(),
+                true,
+            )
+            .await
+            .unwrap();
+        keys.push(key(&server.id, "movie"));
+    }
+    let (_, profile) = app.media_profile().unwrap();
+    for key in &keys {
+        let (session, id) = profile.target(key).unwrap();
+        let item = session
+            .source
+            .browse()
+            .unwrap()
+            .item(&id)
+            .await
+            .unwrap()
+            .unwrap();
+        profile.remember(item);
+    }
+    let failed = crate::VersionId::new("hd");
+    let offer = app
+        .another_edition(&keys[0], &failed, Some(Duration::from_secs(10)), None)
+        .await
+        .unwrap();
+    assert_eq!(offer.other_provider(), Some("Emby"));
+    assert!(matches!(
+        offer.prepare(&app).await,
+        Err(MediaError::ConnectionChanged)
+    ));
+    // A matching completed download should still win ordinary playback,
+    // but must not replace the explicitly approved server copy.
+    let mut settings = app.download_settings();
+    settings.custom_root = Some(directory.path().join("offline"));
+    settings.min_free_bytes = 0;
+    app.set_download_settings(settings).unwrap();
+    let TitleKey::Server { server, item } = &keys[1] else {
+        unreachable!()
+    };
+    app.enqueue_download(akaru_downloads::EnqueueRequest {
+        profile_id: app.active_profile().unwrap().id,
+        global_key: "movie-recovery".into(),
+        canonical_title: Some(keys[1].clone()),
+        canonical_episode: Some(crate::EpisodeRef::Movie),
+        source: akaru_downloads::SourceKind::Direct,
+        metadata: akaru_downloads::DownloadItemMetadata {
+            title: "Movie fixture".into(),
+            series_title: None,
+            media_kind: akaru_downloads::DownloadMediaKind::Movie,
+            season: None,
+            episode: None,
+            chapter: None,
+            year: None,
+            duration_ms: Some(60000),
+            server_id: Some(server.clone()),
+            server_item_id: Some(item.clone()),
+            library_id: None,
+            library_title: None,
+            media_source_id: Some("hd".into()),
+            quality_label: None,
+        },
+        payload: akaru_downloads::Payload::InlineFile {
+            bytes: vec![1, 2, 3],
+            relative_path: "movie.mp4".into(),
+        },
+        attachments: Vec::new(),
+    })
+    .unwrap();
+    timeout(Duration::from_secs(3), async {
+        while app.local_copy(&keys[1], None).is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let local = app
+        .prepare_playback(
+            keys[1].clone(),
+            PlayOptions {
+                version: Some(failed.clone()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(local.is_local_copy());
+    drop(local);
+    let fresh = app
+        .another_edition(&keys[0], &failed, Some(Duration::from_secs(10)), None)
+        .await
+        .unwrap();
+    let playback = fresh.prepare(&app).await.unwrap();
+    assert!(!playback.is_local_copy());
+    assert_eq!(playback.key(), &keys[1]);
+    assert_eq!(
+        playback.source.start_in_part,
+        MediaDuration::from_millis(4000)
+    );
+    jelly.finish();
+    emby.finish();
+}

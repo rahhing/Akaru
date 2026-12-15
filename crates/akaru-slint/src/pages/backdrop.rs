@@ -102,6 +102,18 @@ impl Backdrop {
         });
 
         let backdrop = ui.global::<PageBackdrop>();
+        let reset = Rc::downgrade(self);
+        backdrop.on_reset_spoilers(move || {
+            if let Some(backdrop) = reset.upgrade() {
+                backdrop.settle.stop();
+                backdrop.hovered.take();
+                backdrop.focused.take();
+                backdrop.popup.take();
+                backdrop.settling_for.take();
+                backdrop.show("");
+                backdrop.show_rotation();
+            }
+        });
         let weak = Rc::downgrade(self);
 
         backdrop.on_hover(move |url| {
@@ -293,6 +305,9 @@ impl Backdrop {
         ctx: &super::Context,
         episode: &Episode,
     ) -> Slide {
+        if episode.unseen && protecting(ctx) {
+            return Slide::default();
+        }
         let key = ctx.cards.key(episode.id);
         let details = key.as_ref().and_then(|key| {
             self.resolved_titles
@@ -351,6 +366,12 @@ impl Backdrop {
             ..Slide::default()
         }
     }
+}
+
+pub(super) fn protecting(ctx: &super::Context) -> bool {
+    ctx.ui
+        .upgrade()
+        .is_some_and(|ui| ui.global::<crate::SettingsData>().get_protecting())
 }
 
 pub(super) fn poster_subject(ctx: &super::Context, poster: &Poster) -> Slide {

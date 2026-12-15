@@ -369,3 +369,80 @@ async fn inbox_groups_duplicates_and_gaps_without_mutating_the_library() {
     assert!(first.exists() && other.exists() && third.exists());
     app.shutdown().await;
 }
+
+#[tokio::test]
+async fn smart_shelves_require_an_existing_visible_local_copy() {
+    let directory = tempfile::tempdir().unwrap();
+    let media = directory.path().join("Media");
+    let app = start(directory.path()).await;
+    let title = candidate(4001, "First Signal");
+    app.replace_library_candidates(vec![title.clone()]);
+    let first = episode_file(&media, "First Signal", 1);
+    let other = episode_file(&media, "First Signal", 3);
+    app.add_library_root(media).await.unwrap();
+    let eligible = || {
+        app.shelf_candidates(true)
+            .iter()
+            .any(|p| p.card.key == title.key && p.local)
+    };
+    assert!(eligible());
+    fs::remove_file(first).unwrap();
+    assert!(eligible(), "a second indexed episode still exists");
+    let id = app
+        .local_profile()
+        .unwrap()
+        .visible_files(Some(&title.key))
+        .unwrap()
+        .into_iter()
+        .find(|f| f.path.as_path().file_name() == other.file_name())
+        .unwrap()
+        .id;
+    app.review_match(id.clone(), MatchDecision::Hide)
+        .await
+        .unwrap();
+    assert!(!eligible());
+    app.review_match(id, MatchDecision::Unhide).await.unwrap();
+    assert!(eligible());
+    fs::remove_file(other).unwrap();
+    assert!(!eligible());
+    app.shutdown().await;
+}
+
+#[tokio::test]
+async fn overlapping_episode_ranges_do_not_offer_to_hide_unique_episodes() {
+    let directory = tempfile::tempdir().unwrap();
+    let media = directory.path().join("Media");
+    let app = start(directory.path()).await;
+    let title = candidate(4001, "First Signal");
+    app.replace_library_candidates(vec![title.clone()]);
+    episode_file(&media, "First Signal", 1);
+    episode_file(&media, "First Signal", 3);
+    app.add_library_root(media).await.unwrap();
+    let files = app
+        .local_profile()
+        .unwrap()
+        .visible_files(Some(&title.key))
+        .unwrap();
+    assert_eq!(files.len(), 2);
+    for (file, first) in files.into_iter().zip([1, 2]) {
+        let span = EpisodeSpan::try_from(vec![
+            EpisodeRef::Main { number: first },
+            EpisodeRef::Main { number: first + 1 },
+        ])
+        .unwrap();
+        app.review_match(
+            file.id,
+            MatchDecision::Fix {
+                title: title.key.clone(),
+                episodes: Some(span),
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let snapshot = app.match_inbox().await.unwrap();
+    assert_eq!(snapshot.issues.len(), 1);
+    assert!(snapshot.issues[0].duplicate.is_none());
+    assert!(snapshot.issues[0].title.starts_with("Overlapping episodes"));
+    app.shutdown().await;
+}

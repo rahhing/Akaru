@@ -132,6 +132,13 @@ pub(super) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
         settings.appearance.navigation_blur,
     ));
     rows.extend(card_size_rows(settings));
+    rows.push(toggle(
+        "appearance.hide-spoilers",
+        "Episode cards",
+        "Spoiler protection",
+        "Hide unwatched episode details until you choose Reveal. Applies to this profile.",
+        settings.interface.content.hide_spoilers,
+    ));
     rows
 }
 
@@ -175,6 +182,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn spoiler_protection_follows_the_profile_and_defaults_off() {
+        let mut settings = ProfileSettings::default();
+        let enabled = |settings: &ProfileSettings| {
+            appearance_rows(settings)
+                .into_iter()
+                .find(|row| row.id == "appearance.hide-spoilers")
+                .unwrap()
+                .checked
+        };
+        assert!(!enabled(&settings));
+        settings.interface.content.hide_spoilers = true;
+        assert!(enabled(&settings));
+        assert!(!enabled(&ProfileSettings::default()));
+    }
+
+    #[test]
     fn layout_choices_keep_the_public_setting_ids() {
         let home = home_rows(&State::default());
         let appearance = appearance_rows(&ProfileSettings::default());
@@ -187,6 +210,7 @@ mod tests {
             "appearance.navigation-blur",
             "appearance.continue-card-size",
             "appearance.media-card-size",
+            "appearance.hide-spoilers",
         ] {
             assert_eq!(appearance.iter().filter(|row| row.id == id).count(), 1);
         }

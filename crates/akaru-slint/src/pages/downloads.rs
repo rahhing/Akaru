@@ -14,6 +14,37 @@ use crate::{
     pages::{Context, Controller},
 };
 
+// Every refresh reads the latest complete state. Lag therefore needs one
+// resync, not a dead listener or one queued UI rebuild per missed event.
+async fn refresh_signals<T: Clone>(
+    mut rx: tokio::sync::broadcast::Receiver<T>,
+    tx: tokio::sync::mpsc::Sender<()>,
+) {
+    use tokio::sync::{broadcast::error::RecvError, mpsc::error::TrySendError};
+    while !matches!(rx.recv().await, Err(RecvError::Closed)) {
+        if let Err(TrySendError::Closed(_)) = tx.try_send(()) {
+            break;
+        }
+    }
+}
+
+#[tokio::test]
+async fn download_bursts_coalesce_and_lag_does_not_detach_listener() {
+    let (events, rx) = tokio::sync::broadcast::channel(2);
+    let (tx, mut signals) = tokio::sync::mpsc::channel(1);
+    for _ in 0..1000 {
+        events.send(()).unwrap();
+    }
+    let task = tokio::spawn(refresh_signals(rx, tx));
+    assert_eq!(signals.recv().await, Some(()));
+    assert!(signals.try_recv().is_err());
+    events.send(()).unwrap();
+    drop(events);
+    task.await.unwrap();
+    assert_eq!(signals.recv().await, Some(()));
+    assert_eq!(signals.recv().await, None);
+}
+
 pub struct DownloadsController {
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
@@ -23,6 +54,7 @@ pub struct DownloadsController {
     trip: RefCell<Option<akaru_app::trip::Plan>>,
     planning: RefCell<Option<tokio::task::AbortHandle>>,
     checking: RefCell<Option<tokio::task::AbortHandle>>,
+    check_generation: std::cell::Cell<u64>,
 }
 
 impl DownloadsController {
@@ -41,6 +73,7 @@ impl DownloadsController {
             trip: RefCell::new(None),
             planning: RefCell::new(None),
             checking: RefCell::new(None),
+            check_generation: Default::default(),
         });
         let data = ui.global::<DownloadsData>();
 
@@ -526,6 +559,9 @@ impl DownloadsController {
             task.abort();
         }
         let data = ui.global::<DownloadsData>();
+        let generation = self.check_generation.get().wrapping_add(1);
+        self.check_generation.set(generation);
+        let owner = self.ctx.app.tracking().ok();
         data.set_checking_connections(true);
         data.set_connection_lines(ModelRc::default());
         let weak = Rc::downgrade(self);
@@ -541,6 +577,14 @@ impl DownloadsController {
             },
             move |lines| {
                 if let Some(controller) = weak.upgrade()
+                    && controller.check_generation.get() == generation
+                    && owner.as_ref().is_some_and(|p| {
+                        controller
+                            .ctx
+                            .app
+                            .tracking()
+                            .is_ok_and(|current| std::sync::Arc::ptr_eq(&current, p))
+                    })
                     && let Some(ui) = controller.ctx.ui.upgrade()
                 {
                     let data = ui.global::<DownloadsData>();
@@ -554,21 +598,17 @@ impl DownloadsController {
     }
 
     fn subscribe_events(self: &Rc<Self>) {
-        let mut rx = self.ctx.app.subscribe_downloads();
-        let (tx, mut local_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
-
-        let task = self.ctx.runtime.spawn(async move {
-            while rx.recv().await.is_ok() {
-                if tx.send(()).is_err() {
-                    break;
-                }
-            }
-        });
+        let rx = self.ctx.app.subscribe_downloads();
+        let (tx, mut local_rx) = tokio::sync::mpsc::channel::<()>(1);
+        let task = self.ctx.runtime.spawn(refresh_signals(rx, tx));
         let weak = Rc::downgrade(self);
 
         let _ = slint::spawn_local(async move {
             while local_rx.recv().await.is_some() {
-                if let Some(controller) = weak.upgrade() {
+                if let Some(controller) = weak
+                    .upgrade()
+                    .filter(|page| page.listener.borrow().is_some())
+                {
                     controller.refresh();
                 } else {
                     break;
@@ -727,6 +767,8 @@ impl Controller for DownloadsController {
     }
 
     fn leave(&self) {
+        self.check_generation
+            .set(self.check_generation.get().wrapping_add(1));
         if let Some(task) = self.planning.borrow_mut().take() {
             task.abort();
         }

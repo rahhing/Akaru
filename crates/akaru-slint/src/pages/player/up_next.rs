@@ -12,6 +12,48 @@ pub(super) struct Card {
     pub title: SharedString,
     pub detail: SharedString,
     pub art: Image,
+    unseen: bool,
+    numbered: bool,
+}
+
+impl Card {
+    // Apply on every publication, including late artwork and a live profile toggle.
+    // The unredacted fields remain local to the resolved next item.
+    pub(super) fn publish(&self, data: &VideoData<'_>, settings: &crate::SettingsData<'_>) {
+        let hidden = self.unseen && settings.get_hide_spoiler_titles();
+        let episode = if hidden && !self.numbered {
+            "Next episode".into()
+        } else {
+            self.episode.clone()
+        };
+        let title = if hidden {
+            SharedString::default()
+        } else {
+            self.title.clone()
+        };
+        let detail = if hidden && !self.numbered {
+            SharedString::default()
+        } else {
+            self.detail.clone()
+        };
+        let art = if self.unseen && settings.get_hide_spoiler_thumbnails() {
+            Image::default()
+        } else {
+            self.art.clone()
+        };
+        if data.get_up_next() != episode {
+            data.set_up_next(episode);
+        }
+        if data.get_next_title() != title {
+            data.set_next_title(title);
+        }
+        if data.get_next_detail() != detail {
+            data.set_next_detail(detail);
+        }
+        if data.get_next_art() != art {
+            data.set_next_art(art);
+        }
+    }
 }
 
 fn labels(
@@ -51,6 +93,8 @@ fn labels(
         title: title.into(),
         detail: detail.join(" · ").into(),
         art: Image::default(),
+        numbered: number.is_some(),
+        unseen: false,
     }
 }
 
@@ -84,7 +128,7 @@ impl Binge {
 impl PlayerController {
     pub(super) fn prepare_card(&self, binge: &mut Binge, next: &Prepared) {
         let store = &self.ctx.cards.artwork;
-        let (mut card, primary, fallback) = if let Some(remote) = &next.remote {
+        let (mut card, primary, fallback, unseen) = if let Some(remote) = &next.remote {
             let item = remote.session();
             let info = item.episode();
             let art = item.artwork();
@@ -98,6 +142,7 @@ impl PlayerController {
                 ),
                 store.key(item.key(), art.poster.as_deref(), Kind::Banner),
                 store.key(item.key(), art.backdrop.as_deref(), Kind::Banner),
+                self.ctx.app.server_item_watched(item.key()) != Some(true),
             )
         } else if let Some(stream) = &next.streaming {
             let episode = &stream.episode;
@@ -119,10 +164,15 @@ impl PlayerController {
             } else {
                 store.key(key, Some(still), Kind::Banner)
             };
-            let fallback = self
-                .ctx
-                .app
-                .title(key)
+            let view = self.ctx.app.title(key);
+            let unseen = !matches!(episode.reference, EpisodeRef::Movie)
+                && !view.as_ref().is_some_and(|view| {
+                    view.card.watched || matches!(
+                        (view.card.progress.as_ref().map(|progress| &progress.episode), &episode.reference),
+                        (Some(EpisodeRef::Main { number: current }), EpisodeRef::Main { number }) if number < current
+                    )
+                });
+            let fallback = view
                 .map(|view| {
                     let art = view.card.artwork;
                     store.key(
@@ -142,15 +192,18 @@ impl PlayerController {
                 ),
                 primary,
                 fallback,
+                unseen,
             )
         } else {
             (
                 labels(&next.episode, &next.series, None, None, None),
                 String::new(),
                 String::new(),
+                true,
             )
         };
 
+        card.unseen = unseen;
         // Cached exact still wins. A cached series backdrop is useful while a
         // small missing still loads; the countdown never waits for artwork.
         let hit = store.get(&primary);

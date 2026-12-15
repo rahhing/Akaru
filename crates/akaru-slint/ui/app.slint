@@ -1,3 +1,5 @@
+import { PlaybackFailure, PlaybackFailureSheet } from "playback-failure.slint";
+export { PlaybackFailure }
 import { ArtworkAccent } from "components/artwork-accent.slint";
 export { ArtworkAccent }
 import { BackdropFeatures, BackdropFrame, BackdropFraming } from "components/banner.slint";
@@ -17,6 +19,8 @@ import { BrowseMemory } from "state.slint";
 import { SmartHome } from "home.slint";
 import { InboxPreview } from "match-inbox.slint";
 export { BrowseMemory, SmartHome, InboxPreview }
+import { WatchOrderData, WatchOrderNode, WatchOrderLine, WatchOrderPanel } from "watch-order.slint";
+export { WatchOrderData, WatchOrderNode, WatchOrderLine }
 import { HoverViewport } from "components/poster.slint";
 import { Button, Glass } from "components/buttons.slint";
 import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
@@ -1002,6 +1006,11 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
+        if WatchOrderData.open && root.page == PageKind.title: WatchOrderPanel {
+            width: root.width;
+            height: root.height;
+        }
+
         if NoticeData.open && root.chrome: TouchArea {
             clicked => { NoticeData.open = false; }
         }
@@ -1037,6 +1046,7 @@ export component AppWindow inherits Window {
                 vertical-alignment: center;
             }
         }
+        if PlaybackFailure.visible: PlaybackFailureSheet { }
         if root.route-loading: Rectangle {
             x: parent.width - self.width - 24px - (root.chrome ? ShellLayout.right : 0px);
             y: parent.height - self.height - 24px - (root.chrome ? ShellLayout.bottom : 0px);

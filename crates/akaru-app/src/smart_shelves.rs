@@ -102,13 +102,32 @@ impl App {
     /// runtimes can satisfy a time limit. For paused media use time remaining.
     pub fn shelf_candidates(&self, offline: bool) -> Vec<ShelfPick> {
         let query = LibraryQuery::default();
+        let offline = offline || self.is_offline_mode();
+        let mut present = std::collections::HashSet::new();
         let cards = if self.synthetic_catalog {
             self.catalog.query(&query)
         } else {
-            self.graph_cards(&query)
+            // Use the same visible-file snapshot as the catalog. Resolving each ID
+            // separately re-read the file and profile record twice per candidate.
+            let roots: std::collections::HashMap<_, _> = self
+                .library_roots()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|root| (root.id, root.directory))
+                .collect();
+            self.graph_cards_with_files(&query, |files| {
+                for file in files {
+                    if let crate::Assignment::Matched { title, .. } = &file.assignment
+                        && !present.contains(title)
+                        && let Some(root) = roots.get(&file.root)
+                        && root.join(file.path.as_path()).is_file()
+                    {
+                        present.insert(title.clone());
+                    }
+                }
+            })
         };
         let profile = self.scope.current_profile();
-        let local_profile = self.local_profile().ok();
         let online: std::collections::BTreeSet<_> = self
             .servers()
             .unwrap_or_default()
@@ -144,15 +163,13 @@ impl App {
             if let Some(profile) = &profile {
                 crate::catalog::apply_server_watch(profile, &mut card);
             }
-            let local = card.playable_sources.iter().any(|s| match s {
-                Availability::LocalFile(id) => {
-                    self.synthetic_catalog
-                        || local_profile
-                            .as_ref()
-                            .is_some_and(|p| p.file_path(id).is_ok_and(|(_, path)| path.is_file()))
-                }
-                _ => false,
-            }) || downloaded.contains_key(&card.key);
+            let local = present.contains(&card.key)
+                || downloaded.contains_key(&card.key)
+                || (self.synthetic_catalog
+                    && card
+                        .playable_sources
+                        .iter()
+                        .any(|source| matches!(source, Availability::LocalFile(_))));
 
             let remote = card.playable_sources.iter().find_map(|s| match s {
                 Availability::ServerItem { server, item, .. }

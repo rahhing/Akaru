@@ -1,8 +1,9 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     rc::{Rc, Weak},
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 use akaru_app::{App, ImageFit, ImageSize, ServerId, TitleKey};
@@ -54,6 +55,46 @@ fn server_image_size(kind: Kind) -> ImageSize {
     }
 }
 
+// Briefly suppress repeated failures, not every future request after an outage.
+// Both expiry and capacity eviction follow insertion order; no full-map scan.
+const RETRY_AFTER: Duration = Duration::from_secs(30);
+const MAX_FAILURES: usize = 1024;
+
+#[derive(Default)]
+struct FailedArtwork {
+    urls: HashSet<Rc<str>>,
+    order: VecDeque<(Instant, Rc<str>)>,
+}
+
+impl FailedArtwork {
+    fn blocked(&mut self, url: &str, now: Instant) -> bool {
+        while self
+            .order
+            .front()
+            .is_some_and(|(at, _)| now.saturating_duration_since(*at) >= RETRY_AFTER)
+        {
+            self.pop();
+        }
+        self.urls.contains(url)
+    }
+
+    fn record(&mut self, url: String, now: Instant) {
+        let key: Rc<str> = url.into();
+        if self.urls.insert(key.clone()) {
+            self.order.push_back((now, key));
+            if self.order.len() > MAX_FAILURES {
+                self.pop();
+            }
+        }
+    }
+
+    fn pop(&mut self) {
+        if let Some((_, key)) = self.order.pop_front() {
+            self.urls.remove(&key);
+        }
+    }
+}
+
 pub struct ArtworkStore {
     app: Arc<App>,
     server_keys: RefCell<HashMap<ServerArtwork, String>>,
@@ -63,7 +104,7 @@ pub struct ArtworkStore {
     permits: Arc<Semaphore>,
     images: RefCell<HashMap<String, Entry>>,
     pending: RefCell<HashSet<String>>,
-    failed: RefCell<HashSet<String>>,
+    failed: RefCell<FailedArtwork>,
     clock: Cell<u64>,
     bytes: Cell<usize>,
     sink: RefCell<Option<Sink>>,
@@ -87,7 +128,7 @@ impl ArtworkStore {
             permits: Arc::new(Semaphore::new(PARALLEL_LOADS)),
             images: RefCell::new(HashMap::new()),
             pending: RefCell::new(HashSet::new()),
-            failed: RefCell::new(HashSet::new()),
+            failed: RefCell::default(),
             clock: Cell::new(0),
             bytes: Cell::new(0),
             sink: RefCell::new(None),
@@ -241,7 +282,7 @@ impl ArtworkStore {
     pub fn request(&self, url: &str, kind: Kind) {
         if url.is_empty()
             || self.images.borrow().contains_key(url)
-            || self.failed.borrow().contains(url)
+            || self.failed.borrow_mut().blocked(url, Instant::now())
             || !self.pending.borrow_mut().insert(url.to_owned())
         {
             return;
@@ -309,7 +350,7 @@ impl ArtworkStore {
         self.pending.borrow_mut().remove(&url);
 
         let Some(pixels) = pixels else {
-            self.failed.borrow_mut().insert(url);
+            self.failed.borrow_mut().record(url, Instant::now());
             return;
         };
         let bytes = pixels.as_bytes().len();
@@ -363,6 +404,20 @@ impl ArtworkStore {
 #[cfg(test)]
 mod backdrop_size_tests {
     use super::*;
+
+    #[test]
+    fn transient_artwork_failures_expire_and_use_bounded_space() {
+        let mut failures = FailedArtwork::default();
+        let now = Instant::now();
+        for i in 0..=MAX_FAILURES {
+            failures.record(i.to_string(), now);
+        }
+        assert_eq!(failures.urls.len(), MAX_FAILURES);
+        assert!(!failures.blocked("0", now));
+        assert!(failures.blocked("1", now));
+        assert!(!failures.blocked("1", now + RETRY_AFTER));
+        assert!(failures.urls.is_empty() && failures.order.is_empty());
+    }
 
     #[test]
     fn late_artwork_cannot_cross_store_installations() {

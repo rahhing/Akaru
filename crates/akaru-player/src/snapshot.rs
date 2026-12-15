@@ -339,13 +339,6 @@ impl ObservedProperty {
     }
 }
 
-fn seconds(value: &NodeValue) -> Option<Duration> {
-    value
-        .as_f64()
-        .filter(|seconds| seconds.is_finite())
-        .map(|seconds| Duration::from_secs_f64(seconds.max(0.0)))
-}
-
 fn counter(value: &NodeValue) -> u64 {
     value
         .as_i64()
@@ -407,7 +400,7 @@ pub(crate) fn fold_property(
             SnapshotChanges::PAUSE
         }
         ObservedProperty::TimePos => {
-            snapshot.position = seconds(value).unwrap_or(Duration::ZERO);
+            snapshot.position = value.media_time().unwrap_or(Duration::ZERO);
 
             let chapter_from_markers = snapshot.chapters.is_empty();
 
@@ -420,12 +413,12 @@ pub(crate) fn fold_property(
             SnapshotChanges::POSITION
         }
         ObservedProperty::Duration => {
-            snapshot.duration = seconds(value);
+            snapshot.duration = value.media_time();
             snapshot.rebuild_segments();
             SnapshotChanges::DURATION | SnapshotChanges::CHAPTERS
         }
         ObservedProperty::DemuxerCacheTime => {
-            snapshot.buffered_until = seconds(value);
+            snapshot.buffered_until = value.media_time();
             SnapshotChanges::BUFFERING
         }
         ObservedProperty::PausedForCache => {
@@ -642,6 +635,14 @@ mod tests {
 
         fold_property(&mut snapshot, ObservedProperty::Duration, &NodeValue::None);
 
+        for time in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MAX] {
+            fold_property(
+                &mut snapshot,
+                ObservedProperty::Duration,
+                &NodeValue::Double(time),
+            );
+            assert_eq!(snapshot.duration, None);
+        }
         assert_eq!(clamped, Duration::ZERO);
         assert_eq!(snapshot.duration, None);
     }

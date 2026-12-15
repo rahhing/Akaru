@@ -48,11 +48,14 @@ impl Cache {
                 .map(|(key, value)| key.len() + value.len())
                 .sum::<usize>();
 
-        if generation != self.generation || size > MAX_BYTES {
+        if generation != self.generation {
             return;
         }
 
         self.remove(&key);
+        if size > MAX_BYTES {
+            return;
+        }
 
         while self.size + size > MAX_BYTES || self.entries.len() >= MAX_ENTRIES {
             let Some(key) = self
@@ -91,5 +94,32 @@ impl Cache {
         self.entries.clear();
         self.size = 0;
         self.generation = self.generation.wrapping_add(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn oversized_refresh_forgets_only_its_own_current_generation() {
+        let response = |size| FetchResponse {
+            status: 200,
+            status_text: String::new(),
+            url: String::new(),
+            redirected: false,
+            headers: Vec::new(),
+            body: vec![1; size].into(),
+        };
+        let mut cache = Cache::default();
+        cache.invalidate();
+        cache.insert(1, "list".into(), response(1));
+        cache.insert(1, "other".into(), response(1));
+        let big = response(MAX_BYTES);
+        cache.insert(0, "list".into(), big.clone());
+        assert!(cache.get("list", RETENTION).is_some());
+        cache.insert(1, "list".into(), big);
+        assert!(cache.get("list", RETENTION).is_none());
+        assert!(cache.get("other", RETENTION).is_some());
+        assert_eq!(cache.size, 6);
     }
 }

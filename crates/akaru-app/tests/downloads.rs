@@ -593,6 +593,15 @@ async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
     );
     // Both episodes surface as recommendations for the same season.
     // Even though the second fits by itself, it cannot bypass the first.
+    assert!(app.plan_trip(0, 12).await.is_err());
+    assert!(app.plan_trip(6, 12).await.is_err());
+    assert!(app.plan_trip(2, 0).await.is_err());
+    let exact = app.plan_trip(2, 12).await.unwrap();
+    assert_eq!(exact.bytes(), 12);
+    assert_eq!(exact.episodes().count(), 2);
+    let single = app.plan_trip(1, 12).await.unwrap();
+    assert_eq!(single.bytes(), 8);
+    assert_eq!(single.episodes().count(), 1);
     let small = app.plan_trip(2, 4).await.unwrap();
     assert_eq!(small.episodes().count(), 0);
     let plan = app.plan_trip(2, 11).await.unwrap();
@@ -606,6 +615,8 @@ async fn trip_preview_measures_without_get_and_confirmation_obeys_cap() {
     assert_eq!(app.downloads().unwrap().len(), 1);
     app.set_offline_mode(true).unwrap();
     assert!(app.plan_trip(2, 16).await.is_err());
+    assert!(app.start_trip(exact).is_err());
+    assert_eq!(app.downloads().unwrap().len(), 1);
     assert!(
         app.connection_report(true)
             .await

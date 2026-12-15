@@ -1,0 +1,429 @@
+import { Theme } from "generated/theme.slint";
+import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { FocusRing, Icon } from "components/basics.slint";
+import { Segmented } from "components/tabs.slint";
+import { HoverCard, Tip } from "state.slint";
+
+export struct WatchOrderNode {
+    key: int,
+    title: string,
+    format: string,
+    release: string,
+    progress: string,
+    relation: string,
+    available: bool,
+    current: bool,
+    next: bool,
+    art: image,
+    x: float,
+    y: float,
+}
+
+export struct WatchOrderLine { x: float, y: float, w: float, h: float }
+
+export global WatchOrderData {
+    in-out property <bool> enabled;
+    in-out property <bool> open;
+    in-out property <bool> loading;
+    in-out property <bool> can-release;
+    in-out property <bool> can-chronology;
+    in-out property <string> status;
+    in-out property <string> heading;
+    in-out property <[WatchOrderNode]> nodes;
+    in-out property <[WatchOrderLine]> lines;
+    in-out property <int> mode;
+    in-out property <int> focused: -1;
+    in-out property <float> pan-x;
+    in-out property <float> pan-y;
+    in-out property <float> scale: 1;
+    callback launch();
+    callback dismiss();
+    callback open-node(int);
+    callback resize(float, float);
+    callback pan(float, float);
+    callback zoom(int);
+    callback navigate(int);
+    callback change-mode(int);
+}
+
+// Use window coordinates so dragging from a card remains stable as it moves.
+// A gesture that crossed the threshold stays a pan even after returning home.
+component PanSurface inherits TouchArea {
+    in property <int> node-key: -1;
+    property <length> last-x;
+    property <length> last-y;
+    out property <bool> panning;
+    mouse-cursor: root.panning && root.pressed ? grabbing : root.node-key >= 0 ? pointer : grab;
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+            self.last-x = self.absolute-position.x + self.mouse-x;
+            self.last-y = self.absolute-position.y + self.mouse-y;
+            self.panning = false;
+        }
+        if event.kind == PointerEventKind.cancel { self.panning = true; }
+    }
+    moved => {
+        if !self.pressed { return; }
+        let mx = self.absolute-position.x + self.mouse-x;
+        let my = self.absolute-position.y + self.mouse-y;
+        let dx = mx - self.last-x;
+        let dy = my - self.last-y;
+        if self.panning || abs(dx) > 5px || abs(dy) > 5px {
+            self.panning = true;
+            self.last-x = mx;
+            self.last-y = my;
+            WatchOrderData.pan(dx / 1px, dy / 1px);
+        }
+    }
+    clicked => {
+        if !self.panning && self.node-key >= 0 { WatchOrderData.open-node(self.node-key); }
+    }
+    scroll-event(event) => {
+        WatchOrderData.pan(event.delta-x / 1px, event.delta-y / 1px);
+        return accept;
+    }
+}
+
+component OrderCard inherits Rectangle {
+    in property <WatchOrderNode> node;
+    in property <float> factor;
+    property <bool> focused: WatchOrderData.focused == root.node.key;
+    out property <bool> dragging: hit.pressed;
+    property <bool> hot: hit.has-hover && !(hit.pressed && hit.panning);
+    property <bool> dark: Theme.background.red < 128;
+    property <color> secondary: root.dark ? Hues.zinc-300 : Hues.zinc-700;
+    property <color> positive: root.dark ? Hues.green-300 : Hues.green-700;
+    property <color> accent: root.node.current ? (root.dark ? Hues.indigo-300 : Hues.indigo-700)
+        : root.node.next ? root.positive : root.secondary;
+    property <string> relation: root.node.current ? "Current" : root.node.next ? "Up next" : root.node.relation;
+    property <string> detail: root.node.format + (root.node.format != "" && root.node.release != "" ? "  ·  " : "") + root.node.release;
+    property <string> availability: root.node.progress != "" ? root.node.progress : (root.node.available ? "In library" : "Availability unknown");
+    width: 236px * root.factor;
+    height: 96px * root.factor;
+    background: root.node.current ? (root.dark ? Hues.indigo-950 : Hues.indigo-100)
+        : root.hot ? (root.dark ? Hues.zinc-800 : Hues.zinc-200)
+        : (root.dark ? Hues.zinc-900 : Hues.zinc-50);
+    border-radius: Tokens.radius-lg * root.factor;
+    border-width: 1px;
+    border-color: root.node.current ? root.accent.with-alpha(0.9) : root.hot ? Theme.ink.with-alpha(0.40) : Theme.ink.with-alpha(0.14);
+    accessible-role: button;
+    accessible-label: root.relation + ", " + root.node.title + ", " + root.detail + ", " + root.availability;
+    accessible-action-default => { WatchOrderData.open-node(root.node.key); }
+
+    Rectangle {
+        x: 8px * root.factor;
+        y: 8px * root.factor;
+        width: 56px * root.factor;
+        height: 80px * root.factor;
+        border-radius: Tokens.radius-md * root.factor;
+        clip: true;
+        background: Theme.ink.with-alpha(0.07);
+        if root.node.art.width > 0: Image {
+            source: root.node.art;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+        }
+        if root.node.art.width == 0: Icon {
+            source: @image-url("assets/icons/film.svg");
+            size: 22px * root.factor;
+            tint: Theme.muted-highlight;
+        }
+    }
+
+    Rectangle {
+        x: 74px * root.factor;
+        y: 7px * root.factor;
+        width: 152px * root.factor;
+        height: 82px * root.factor;
+        Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: 15px * root.factor;
+            text: root.relation != "" ? root.relation : "Related";
+            color: root.accent;
+            font-size: Tokens.text-xs * root.factor;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+        }
+        Text {
+            x: 0px;
+            y: 17px * root.factor;
+            width: parent.width;
+            height: 34px * root.factor;
+            text: root.node.title;
+            color: Theme.ink;
+            font-size: Tokens.text-sm * root.factor;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+        Text {
+            x: 0px;
+            y: 51px * root.factor;
+            width: parent.width;
+            height: 15px * root.factor;
+            text: root.detail;
+            color: root.secondary;
+            font-size: Tokens.text-xs * root.factor;
+            overflow: elide;
+        }
+        Text {
+            x: 0px;
+            y: 67px * root.factor;
+            width: parent.width;
+            height: 15px * root.factor;
+            text: root.availability;
+            color: root.node.available ? root.positive : root.secondary;
+            font-size: Tokens.text-xs * root.factor;
+            font-weight: Tokens.weight-medium;
+            overflow: elide;
+        }
+    }
+    FocusRing {
+        x: -self.spread;
+        y: -self.spread;
+        width: parent.width + 2 * self.spread;
+        height: parent.height + 2 * self.spread;
+        radius: root.border-radius;
+        shown: root.focused;
+    }
+    hit := PanSurface { width: parent.width; height: parent.height; node-key: root.node.key; }
+}
+
+export component WatchOrderPanel inherits Rectangle {
+    background: Overlay.dark.with-alpha(0.74);
+    property <bool> has-items: WatchOrderData.nodes.length > 0;
+    property <bool> has-modes: WatchOrderData.can-release || WatchOrderData.can-chronology;
+    property <bool> narrow: root.width < 920px;
+    property <length> toolbar-y: root.narrow ? 112px : 65px;
+    property <float> factor: WatchOrderData.scale;
+    property <length> origin-x: WatchOrderData.pan-x * 1px;
+    property <length> origin-y: WatchOrderData.pan-y * 1px;
+
+    init => {
+        HoverCard.open = false;
+        Tip.open = false;
+        keys.focus();
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape || event.text == Key.Back || event.text == Key.Backspace {
+                WatchOrderData.dismiss();
+            } else if event.text == Key.LeftArrow {
+                WatchOrderData.navigate(0);
+            } else if event.text == Key.RightArrow {
+                WatchOrderData.navigate(1);
+            } else if event.text == Key.UpArrow {
+                WatchOrderData.navigate(2);
+            } else if event.text == Key.DownArrow {
+                WatchOrderData.navigate(3);
+            } else if event.text == Key.Tab {
+                WatchOrderData.navigate(event.modifiers.shift ? 5 : 4);
+            } else if (event.text == Key.Return || event.text == Key.Space) && !event.repeat && WatchOrderData.focused >= 0 {
+                WatchOrderData.open-node(WatchOrderData.focused);
+            } else if event.text == "+" || event.text == "=" {
+                WatchOrderData.zoom(1);
+            } else if event.text == "-" {
+                WatchOrderData.zoom(-1);
+            } else if event.text == "0" {
+                WatchOrderData.zoom(0);
+            } else if event.text == "1" {
+                WatchOrderData.change-mode(0);
+            } else if event.text == "2" && WatchOrderData.can-release {
+                WatchOrderData.change-mode(1);
+            } else if event.text == "3" && WatchOrderData.can-chronology {
+                WatchOrderData.change-mode(2);
+            }
+            return EventResult.accept;
+        }
+    }
+
+    TouchArea { clicked => { WatchOrderData.dismiss(); } }
+    Rectangle {
+        x: 24px;
+        y: 24px;
+        width: max(0px, parent.width - 48px);
+        height: max(0px, parent.height - 48px);
+        border-radius: Tokens.radius-xl;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.16);
+        background: Theme.popup;
+        TouchArea { }
+    }
+
+    Text {
+        x: 48px;
+        y: 39px;
+        height: 29px;
+        width: root.narrow ? parent.width - 126px : parent.width / 2 - 232px;
+        text: "Watch order";
+        color: Theme.ink;
+        font-size: Tokens.text-xl;
+        font-weight: Tokens.weight-semibold;
+        overflow: elide;
+    }
+
+    Text {
+        x: 48px;
+        y: 70px;
+        height: 20px;
+        width: root.narrow ? parent.width - 126px : parent.width / 2 - 232px;
+        text: WatchOrderData.heading;
+        color: Theme.foreground;
+        font-size: Tokens.text-sm;
+        overflow: elide;
+    }
+
+    if root.has-items && root.has-modes: Segmented {
+        x: root.narrow ? 48px : (parent.width - self.width) / 2;
+        y: root.toolbar-y - self.height / 2;
+        items: WatchOrderData.can-release
+            ? (WatchOrderData.can-chronology ? ["Tree", "Release", "Story order"] : ["Tree", "Release"])
+            : ["Tree", "Story order"];
+        current: WatchOrderData.mode == 2 && !WatchOrderData.can-release ? 1 : WatchOrderData.mode;
+        section-id: -2;
+        row-id: -2;
+        selected(index) => {
+            WatchOrderData.change-mode(index == 1 && !WatchOrderData.can-release ? 2 : index);
+        }
+    }
+
+    if root.has-items: Rectangle {
+        x: parent.width - (root.narrow ? 232px : 274px);
+        y: root.toolbar-y - 18px;
+        width: 191px;
+        height: 36px;
+        Button {
+            x: 0px;
+            width: 36px;
+            text: "−";
+            accessible-label: "Zoom out";
+            clicked => { WatchOrderData.zoom(-1); }
+        }
+        Text {
+            x: 36px;
+            width: 46px;
+            height: parent.height;
+            text: round(WatchOrderData.scale * 100) + "%";
+            color: Theme.foreground;
+            font-size: Tokens.text-xs;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Button {
+            x: 82px;
+            width: 36px;
+            text: "+";
+            accessible-label: "Zoom in";
+            clicked => { WatchOrderData.zoom(1); }
+        }
+        Button {
+            x: 130px;
+            width: 62px;
+            text: "Fit";
+            clicked => { WatchOrderData.zoom(0); }
+        }
+    }
+
+    IconButton {
+        x: parent.width - 66px;
+        y: 47px;
+        size: Tokens.button-md;
+        icon: @image-url("assets/icons/close.svg");
+        tip: "Close watch order";
+        clicked => { WatchOrderData.dismiss(); }
+    }
+
+    canvas := Rectangle {
+        x: 48px;
+        y: root.narrow ? 150px : 112px;
+        width: max(0px, parent.width - 96px);
+        height: max(0px, parent.height - self.y - 104px);
+        background: @linear-gradient(145deg, Hues.indigo-400.with-alpha(0.10) 0%, Theme.ink.with-alpha(0.025) 65%, Theme.ink.with-alpha(0.04) 100%);
+        border-radius: Tokens.radius-lg;
+        border-color: Theme.border;
+        border-width: 1px;
+        clip: true;
+        function report-size() {
+            if self.width > 0px && self.height > 0px {
+                WatchOrderData.resize(self.width / 1px, self.height / 1px);
+            }
+        }
+        init => { self.report-size(); }
+        changed width => { self.report-size(); }
+        changed height => { self.report-size(); }
+
+        PanSurface {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        for line in WatchOrderData.lines: Rectangle {
+            x: root.origin-x + line.x * root.factor * 1px;
+            y: root.origin-y + line.y * root.factor * 1px;
+            width: max(1px, line.w * root.factor * 1px);
+            height: max(1px, line.h * root.factor * 1px);
+            background: (Theme.background.red < 128 ? Hues.indigo-300 : Hues.indigo-700).with-alpha(0.68);
+        }
+
+        for entry in WatchOrderData.nodes: OrderCard {
+            x: root.origin-x + entry.x * root.factor * 1px;
+            y: root.origin-y + entry.y * root.factor * 1px;
+            node: entry;
+            factor: root.factor;
+            visible: self.dragging || (self.x + self.width >= 0px && self.x <= canvas.width
+                && self.y + self.height >= 0px && self.y <= canvas.height);
+        }
+
+        if !root.has-items: VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+            Icon {
+                source: @image-url("assets/icons/lists.svg");
+                size: 32px;
+                tint: Theme.muted-highlight;
+                cross-axis-self-alignment: center;
+            }
+            Text {
+                text: WatchOrderData.loading ? "Finding related titles…" : "No watch order available";
+                horizontal-alignment: center;
+                font-size: Tokens.text-lg;
+                color: Theme.ink;
+            }
+            Text {
+                text: WatchOrderData.status;
+                horizontal-alignment: center;
+                font-size: Tokens.text-sm;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    if root.has-items: Text {
+        x: 48px;
+        width: canvas.width;
+        y: canvas.y + canvas.height + 13px;
+        height: 22px;
+        text: WatchOrderData.status != "" ? WatchOrderData.status : WatchOrderData.nodes.length + " titles";
+        color: Theme.foreground;
+        font-size: Tokens.text-sm;
+        overflow: elide;
+    }
+
+    Text {
+        x: 48px;
+        width: canvas.width;
+        y: canvas.y + canvas.height + 40px;
+        height: 20px;
+        text: !root.has-items ? "Esc to close" : "Drag to pan    ·    Arrows to explore    ·    Enter to open    ·    + / − to zoom    ·    0 to fit    ·    Esc to close";
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-xs;
+        overflow: elide;
+    }
+}

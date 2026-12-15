@@ -607,7 +607,7 @@ struct Chrome {
     segments: Option<Arc<[CoreSegment]>>,
     spans: Vec<chapters::Span>,
     chapter_targets: Vec<Duration>,
-    still_requested: bool,
+    still_request: Option<Rc<()>>,
 }
 
 struct PlaybackShaders {
@@ -645,6 +645,8 @@ pub struct PlayerController {
     timeline: RefCell<Option<Timeline>>,
     seeks: Arc<AtomicU8>,
     selected: Cell<bool>,
+    failure_shown: Cell<bool>,
+    previous_entry: Cell<Option<i64>>,
     track_memory: RefCell<track_memory::Memory>,
     left: Cell<bool>,
     keymap: PlayerKeymap,
@@ -906,6 +908,8 @@ impl PlayerController {
             timeline: RefCell::new(timeline),
             seeks,
             selected: Cell::new(false),
+            failure_shown: Cell::new(false),
+            previous_entry: Cell::new(None),
             track_memory: RefCell::default(),
             left: Cell::new(false),
             keymap: PlayerKeymap::with_bindings(crate::shortcuts::player_bindings(
@@ -999,6 +1003,11 @@ impl PlayerController {
     }
 
     fn load_part_at(&self, index: usize, position: Option<Duration>) {
+        if self.failure_shown.get() {
+            self.ctx.failure.clear(&self.ctx);
+        }
+        self.previous_entry.set(self.session.snapshot().playlist_entry_id);
+        self.failure_shown.set(false);
         let playback = self.playback.borrow();
         let mut media = playback.parts[index].source.clone();
 
@@ -1017,6 +1026,7 @@ impl PlayerController {
             &playback,
             index,
             &playback.parts[index].source,
+            self.host.is_none(),
         );
 
         self.part.set(index);
@@ -1026,10 +1036,14 @@ impl PlayerController {
             .replace(track_memory::Memory::load(&playback));
         self.seeks.store(0, Ordering::Relaxed);
         self.previews.replace(previews);
+        self.chrome.borrow_mut().still_request = None;
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<VideoData>();
 
-            data.set_thumbnails_ready(false);
+            apply_preview(&data, previews::PreviewUpdate::Clear);
+            if self.host.is_none() {
+                data.set_still(Image::default());
+            }
             data.set_preview_time(SharedString::new());
             data.set_preview_chapter(SharedString::new());
         }
@@ -1254,7 +1268,7 @@ impl PlayerController {
                     Ok(None) if binge.play_when_ready => {
                         controller.ctx.toast("No next episode is available");
                     }
-                    Err(error) if binge.play_when_ready => controller.ctx.toast(&error.to_string()),
+                    Err(_) if binge.play_when_ready => controller.ctx.toast("Could not start the next item."),
                     _ => {}
                 }
 
@@ -1516,14 +1530,7 @@ impl PlayerController {
 
             if shown {
                 if let Some(card) = &self.binge.borrow().card {
-                    if changed {
-                        data.set_up_next(card.episode.clone());
-                        data.set_next_title(card.title.clone());
-                        data.set_next_detail(card.detail.clone());
-                    }
-                    if data.get_next_art() != card.art {
-                        data.set_next_art(card.art.clone());
-                    }
+                    card.publish(&data, &ui.global::<crate::SettingsData>());
                 }
             } else if changed {
                 up_next::clear(&data);
@@ -2068,9 +2075,11 @@ impl PlayerController {
             return;
         };
 
-        if std::mem::replace(&mut self.chrome.borrow_mut().still_requested, true) {
+        if self.chrome.borrow().still_request.is_some() {
             return;
         }
+        let request = Rc::new(());
+        self.chrome.borrow_mut().still_request = Some(request.clone());
 
         let ticket = thumbnailer.request(ThumbnailRequest {
             at: duration.mul_f64(0.25),
@@ -2080,25 +2089,36 @@ impl PlayerController {
 
         drop(previews);
 
-        let weak = self.ctx.ui.clone();
-
-        thread::spawn(move || {
-            let Ok(frame) = ticket.completion.wait(STILL_WAIT) else {
-                return;
-            };
-            let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-                &frame.pixels,
-                frame.width,
-                frame.height,
-            );
-
-            let _queued = slint::invoke_from_event_loop(move || {
-                if let Some(ui) = weak.upgrade() {
+        let weak = self.me.clone();
+        self.ctx.spawn(
+            async move {
+                let frame = tokio::time::timeout(STILL_WAIT, ticket.completion)
+                    .await
+                    .ok()?
+                    .ok()?;
+                Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                    &frame.pixels,
+                    frame.width,
+                    frame.height,
+                ))
+            },
+            move |buffer| {
+                let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) else {
+                    return;
+                };
+                if controller
+                    .chrome
+                    .borrow()
+                    .still_request
+                    .as_ref()
+                    .is_some_and(|id| Rc::ptr_eq(id, &request))
+                    && let (Some(buffer), Some(ui)) = (buffer, controller.ctx.ui.upgrade())
+                {
                     ui.global::<VideoData>()
                         .set_still(Image::from_rgba8(buffer));
                 }
-            });
-        });
+            },
+        );
     }
 
     fn open_menu(&self, kind: VideoMenuKind) {
@@ -2419,6 +2439,15 @@ impl PlayerController {
 
         let part = &playback.parts[index];
         let current = snapshot.path.as_deref() == Some(&part.source.uri);
+
+        if snapshot.phase == PlaybackPhase::Failed
+            && (current || (snapshot.playlist_entry_id.is_some()
+                && snapshot.playlist_entry_id != self.previous_entry.get()))
+            && !self.left.get()
+            && !self.failure_shown.replace(true)
+        {
+            crate::playback_failure::stopped(&self.ctx, &playback, index, snapshot.position);
+        }
 
         self.ctx.power.player(
             self.host.is_some()
@@ -2801,6 +2830,8 @@ impl Controller for PlayerController {
         self.send(PlayerCommand::Stop);
         self.tick_timer.stop();
         self.hide_timer.stop();
+        self.previews.take();
+        self.chrome.borrow_mut().still_request = None;
 
         if let Some(presenter) = self.host.as_ref().and_then(|host| host.presenter()) {
             presenter.set_visible(false);
@@ -2814,6 +2845,8 @@ impl Controller for PlayerController {
             let video = ui.global::<VideoData>();
 
             video.set_menu(VideoMenuKind::None);
+            apply_preview(&video, previews::PreviewUpdate::Clear);
+            video.set_still(Image::default());
             video.set_frost_regions(ModelRc::default());
         }
     }

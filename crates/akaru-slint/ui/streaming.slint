@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, Glass, IconButton } from "components/buttons.slint";
-import { ShellLayout } from "settings-data.slint";
+import { SettingsData, ShellLayout } from "settings-data.slint";
 import { TitleData } from "pages.slint";
 import { SelectField, TextField } from "components/field.slint";
 
@@ -306,7 +306,7 @@ component TorrentContext inherits VerticalLayout {
         background: Theme.subtle;
         clip: true;
         Image {
-            source: StreamingData.episode-image.width > 0 ? StreamingData.episode-image : TitleData.header.banner;
+            source: StreamingData.episode-image.width > 0 && !(TitleData.source-unseen && SettingsData.hide-spoiler-thumbnails) ? StreamingData.episode-image : TitleData.header.banner;
             width: parent.width;
             height: parent.height;
             image-fit: cover;
@@ -330,7 +330,7 @@ component TorrentContext inherits VerticalLayout {
     VerticalLayout {
         spacing: 4px;
         Text {
-            text: StreamingData.episode-name != "" ? StreamingData.episode-name
+            text: TitleData.source-unseen && SettingsData.hide-spoiler-titles ? TitleData.header.title : StreamingData.episode-name != "" ? StreamingData.episode-name
                 : TitleData.source-episode != "" ? TitleData.source-episode : TitleData.header.title;
             color: Theme.ink;
             font-size: Tokens.text-lg;
@@ -353,7 +353,7 @@ component TorrentContext inherits VerticalLayout {
                 font-size: Tokens.text-sm;
             }
         }
-        if StreamingData.episode-name != "" && TitleData.header.title != "": Text {
+        if StreamingData.episode-name != "" && TitleData.header.title != "" && !(TitleData.source-unseen && SettingsData.hide-spoiler-titles): Text {
             text: TitleData.header.title;
             color: Theme.muted;
             font-size: Tokens.text-sm;

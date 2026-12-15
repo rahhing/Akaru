@@ -143,13 +143,27 @@ pub fn stats_duration(ms: u64) -> String {
 
 impl App {
     pub async fn connected_history(&self) -> Result<Vec<ConnectedHistory>, TrackingError> {
+        if self.is_offline_mode() {
+            return Ok(Vec::new());
+        }
         let profile = self.tracking()?;
         let usage = profile.playback_usage().unwrap_or_default();
-        let (servers, anilist, trackers) = tokio::join!(
-            self.server_history(&usage),
-            profile.anilist_history(usage.anilist_linked_ms),
-            profile.other_tracker_history(),
-        );
+        let cancelled = profile.scope.cancellation();
+        let (servers, anilist, trackers) = tokio::select! {
+            biased;
+            () = cancelled.cancelled() => return Err(crate::ScopeClosed.into()),
+            () = async {
+                while !self.is_offline_mode() { tokio::time::sleep(Duration::from_millis(250)).await; }
+            } => return Ok(Vec::new()),
+            results = async {tokio::join!(
+                self.server_history(&usage),
+                profile.anilist_history(usage.anilist_linked_ms),
+                profile.other_tracker_history(),
+            )} => results,
+        };
+        if self.is_offline_mode() {
+            return Ok(Vec::new());
+        }
         profile.check_open()?;
         let mut sources = servers;
         sources.extend(anilist);
@@ -163,13 +177,10 @@ impl App {
             return Vec::new();
         };
         let summaries = profile.summaries();
-        let sessions = profile.sessions();
         stream::iter(summaries)
             .map(|summary| {
-                let session = sessions
-                    .iter()
-                    .find(|session| session.id == summary.id)
-                    .cloned();
+                let profile = &profile;
+                let session = profile.session(&summary.id).ok();
                 async move {
                     let name = format!(
                         "{} · {}",
@@ -189,6 +200,9 @@ impl App {
                         )
                         .await
                         {
+                            _ if profile.ensure_current(&session).is_err() => {
+                                ConnectedHistory::new(name, "Connection changed. Refresh to retry.")
+                            }
                             Ok(Ok(mut data)) => {
                                 let recent = std::mem::take(&mut data.recent);
                                 let mut row = server_row(name, data);
@@ -208,9 +222,9 @@ impl App {
                                     .collect();
                                 row
                             }
-                            Ok(Err(error)) => ConnectedHistory::new(
+                            Ok(Err(_)) => ConnectedHistory::new(
                                 name,
-                                format!("Could not read history: {error}"),
+                                "Could not read history. Check the server connection.",
                             ),
                             Err(_) => ConnectedHistory::new(
                                 name,
@@ -453,7 +467,7 @@ impl TrackingProfile {
                 }
                 views
             }
-            Ok(Err(error)) => failure(format!("Could not read account stats: {error}")),
+            Ok(Err(_)) => failure("Could not read AniList stats. Check your account.".into()),
             Err(_) => failure("AniList request timed out. Refresh to retry.".into()),
         }
     }
@@ -546,7 +560,9 @@ impl TrackingProfile {
                         );
                     }
                 }
-                Ok(Err(error)) => row.scope = format!("Could not read account stats: {error}"),
+                Ok(Err(_)) => {
+                    row.scope = "Could not read tracker stats. Check your account.".into()
+                }
                 Err(_) => row.scope = "Tracker request timed out. Refresh to retry.".into(),
             }
             Some(row)

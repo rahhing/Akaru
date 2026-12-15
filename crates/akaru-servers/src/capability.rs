@@ -72,6 +72,9 @@ pub trait WatchState: Send + Sync {
 /// A metadata-only observation. No session creation, stream URLs, or playback reports.
 #[derive(Clone, Debug)]
 pub struct AvailableEdition {
+    /// Only populated from an explicit Movie row in this same authenticated response.
+    pub movie: Option<(IdLinks, std::time::Duration)>,
+    pub version: Option<akaru_types::VersionId>,
     pub library: Option<LibraryId>,
     pub audio: Vec<String>,
     pub height: Option<u32>,

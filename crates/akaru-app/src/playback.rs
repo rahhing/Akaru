@@ -687,6 +687,17 @@ impl MediaProfile {
             .map(|session| session.with_shader_preferences(Some(shader_preferences)));
         }
 
+        self.prepare_server_playback(media, key, options, None).await
+    }
+
+    /// Explicit server offers must not be silently replaced by matching downloads.
+    pub(crate) async fn prepare_server_playback(
+        self: &Arc<Self>,
+        media: &Media,
+        key: TitleKey,
+        options: PlayOptions,
+        expected: Option<Arc<ServerSession>>,
+    ) -> Result<PlaybackSession, MediaError> {
         if media.downloads.is_offline_mode() {
             return Err(MediaError::UnknownTitle(key));
         }
@@ -694,6 +705,9 @@ impl MediaProfile {
         self.restore(media).await?;
 
         let (session, id) = self.target(&key)?;
+        if expected.as_ref().is_some_and(|s| !Arc::ptr_eq(s, &session)) {
+            return Err(MediaError::ConnectionChanged);
+        }
         let init = session
             .source
             .playback_init()

@@ -438,3 +438,40 @@ async fn keeps_later_server_seasons_when_the_show_has_an_anilist_match() {
         matches!(&second[0].availability[..], [Availability::ServerItem { item, .. }] if item.as_str() == "s2e1")
     );
 }
+
+#[tokio::test]
+async fn watch_order_keeps_provider_season_keys_and_does_not_place_specials_in_story_time() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut steps = vec![
+        json!({"method":"GET","path":"/emby/Users/viewer/Items/show","response":{"Id":"show","Type":"Series","Name":"Fixture"}}),
+        json!({"method":"GET","path":"/emby/Shows/show/Seasons","response":{"TotalRecordCount":3,"Items":[
+ {"Id":"s2","Type":"Season","Name":"Second","IndexNumber":2,"SeriesId":"show"},
+ {"Id":"s0","Type":"Season","Name":"Special","IndexNumber":0,"SeriesId":"show"},
+ {"Id":"s1","Type":"Season","Name":"First","IndexNumber":1,"SeriesId":"show"}]}}),
+    ];
+    for season in [2, 0, 1] {
+        let parent = format!("s{season}");
+        steps.push(json!({"method":"GET","path":format!("/emby/Shows/{parent}/Seasons"),"response":{"Items":[],"TotalRecordCount":0}}));
+        steps.push(json!({"method":"GET","path":"/emby/Items","query":{"ParentId":parent},"response":{"TotalRecordCount":1,"Items":[{"Id":format!("e{season}"),"Name":"Episode","Type":"Episode","SeriesId":"show","ParentId":parent,"IndexNumber":1,"ParentIndexNumber":season,"UserData":{"Played":season==1}}]}}));
+    }
+    let replay = server(&steps);
+    let app = start(directory.path()).await;
+    let server = connect(&app, &replay).await;
+    let root = key(&server, "show");
+    app.catalog_title(root.clone()).await.unwrap();
+    assert!(app.supports_watch_order(&root));
+    let tree = app.watch_order(&root).await.unwrap();
+    assert_eq!(
+        tree.nodes.iter().map(|n| n.key.clone()).collect::<Vec<_>>(),
+        [
+            root,
+            key(&server, "s1"),
+            key(&server, "s2"),
+            key(&server, "s0")
+        ]
+    );
+    assert_eq!(tree.nodes[1].progress, "1/1 watched");
+    assert_eq!(tree.edges[2].kind, "Specials");
+    assert!(tree.nodes.iter().all(|n| n.release.is_empty()));
+    app.shutdown().await;
+}

@@ -85,6 +85,9 @@ export global LibraryData {
 }
 
 export global TitleData {
+    in-out property <int> revealed-episode: -1;
+    in-out property <bool> source-unseen;
+    in-out property <string> source-label;
     in-out property <[string]> trailers;
     callback play-trailer(int);
     in-out property <bool> can-alert;

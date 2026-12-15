@@ -237,6 +237,64 @@ pub(super) fn review_books(shots: &Shots) {
 }
 
 #[test]
+fn compact_reader_headers_keep_settings_reachable_with_long_metadata() {
+    use crate::{BookReaderData, MangaReaderData};
+    use slint::{
+        LogicalPosition, PhysicalSize,
+        platform::{PointerEventButton, WindowEvent},
+    };
+    use std::{cell::RefCell, rc::Rc};
+
+    let (pump, ui, _context) = super::review_window(1024, 640);
+    let long = "An unusually long chapter name with a subtitle and translation credits ".repeat(5);
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let manga = ui.global::<MangaReaderData>();
+    let books = ui.global::<BookReaderData>();
+    let log = actions.clone();
+    manga.on_command(move |command| log.borrow_mut().push(command.to_string()));
+    let log = actions.clone();
+    books.on_action(move |command| log.borrow_mut().push(command.to_string()));
+    manga.set_chrome(true);
+    manga.set_mode(1);
+    manga.set_zoom(1.0);
+    manga.set_title(long.as_str().into());
+    manga.set_chapter(long.as_str().into());
+    crate::pages::book_reader::set_book_appearance(&books, Default::default());
+    books.set_title(long.as_str().into());
+    books.set_author(long.as_str().into());
+    books.set_contents(ModelRc::new(VecModel::from(vec![
+        slint::SharedString::from("Part I"),
+    ])));
+    for (page, x, expected) in [
+        (PageKind::MangaReader, 812., "controls"),
+        (PageKind::BookReader, 944., "options"),
+    ] {
+        ui.set_page(page);
+        pump.step();
+        pump.step();
+        if let Some(dir) = std::env::var_os("AKARU_REVIEW_SHOTS") {
+            super::save(
+                &std::path::PathBuf::from(dir).join(format!("reader-compact-{expected}.png")),
+                &pump,
+                PhysicalSize::new(1024, 640),
+            )
+            .unwrap();
+        }
+        let position = LogicalPosition::new(x, 28.);
+        let button = PointerEventButton::Left;
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            ui.window().dispatch_event(event);
+        }
+        pump.step();
+        assert_eq!(actions.borrow_mut().pop().as_deref(), Some(expected));
+    }
+}
+
+#[test]
 fn reader_scrubbers_only_commit_on_release_and_respect_cancellation() {
     use crate::{BookReaderData, MangaReaderData};
     use slint::{
@@ -298,9 +356,25 @@ fn reader_scrubbers_only_commit_on_release_and_respect_cancellation() {
             assert!(target > first, "preview follows drag on {page:?}");
             assert!(commits.borrow().is_empty());
             if cancel {
-                // Both controllers clear the shared preview on Escape.
-                manga.set_preview(-1);
-                books.set_preview(-1);
+                // Escape cancels a preview first, then closes settings. Only
+                // a subsequent Escape reaches the reader exit path.
+                if page == PageKind::MangaReader {
+                    use crate::pages::manga_reader::dismiss_overlay;
+                    manga.set_controls(true);
+                    assert!(dismiss_overlay(&manga));
+                    assert!(manga.get_controls());
+                    assert!(dismiss_overlay(&manga));
+                    assert!(!manga.get_controls());
+                    assert!(!dismiss_overlay(&manga));
+                } else {
+                    use crate::pages::book_reader::dismiss_overlay;
+                    books.set_options(true);
+                    assert!(dismiss_overlay(&books));
+                    assert!(books.get_options());
+                    assert!(dismiss_overlay(&books));
+                    assert!(!books.get_options());
+                    assert!(!dismiss_overlay(&books));
+                }
             }
             ui.window().dispatch_event(WindowEvent::PointerReleased {
                 position: end,

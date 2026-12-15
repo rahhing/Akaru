@@ -347,7 +347,7 @@ export component BookReaderPage inherits Rectangle {
                     alignment: center;
                     horizontal-stretch: 1;
                     Text { text: BookReaderData.title; color: BookReaderData.ink; font-weight: Tokens.weight-semibold; font-size: Tokens.text-lg; overflow: elide; }
-                    if BookReaderData.author != "": Text { text: BookReaderData.author; color: BookReaderData.muted; font-size: Tokens.text-sm; }
+                    if BookReaderData.author != "": Text { text: BookReaderData.author; color: BookReaderData.muted; font-size: Tokens.text-sm; overflow: elide; }
                 }
                 if BookReaderData.contents.length > 0: Rectangle {
                     width: min(root.width * 0.32, 260px);

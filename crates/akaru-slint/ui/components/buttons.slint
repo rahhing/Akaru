@@ -81,6 +81,26 @@ export global Glass {
     out property <color> tint: self.live ? Theme.background.with-alpha(0.28) : Theme.background.with-alpha(0.85);
 }
 
+// Keep the backdrop, tint, and interaction layers identical on both button shapes.
+component ButtonGlass inherits Rectangle {
+    in property <ButtonIntent> intent;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> blur-enabled;
+
+    background: Glass.tint;
+    backdrop-blur: root.blur-enabled && Glass.live ? Glass.blur : 0px;
+
+    Rectangle {
+        background: ButtonLook.fill(root.intent, root.hovered, root.pressed);
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Theme.gray-400.with-alpha(root.hovered ? 0.3 : 0.16);
+
+        animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.press; easing: Tokens.ease-press; }
+    }
+}
+
 export component Button inherits Rectangle {
     in property <string> text;
     in property <image> icon;
@@ -101,8 +121,7 @@ export component Button inherits Rectangle {
     height: root.size;
     width: row.preferred-width;
     border-radius: root.rounded ? self.height / 2 : Tokens.radius + 1px;
-    background: root.glass ? Glass.tint : ButtonLook.fill(root.intent, root.hovered, touch.pressed && root.enabled);
-    backdrop-blur: root.glass && root.blur-enabled ? Glass.blur : 0px;
+    background: root.glass ? transparent : ButtonLook.fill(root.intent, root.hovered, touch.pressed && root.enabled);
     border-width: root.intent == ButtonIntent.gray-outline ? 1px : 0px;
     border-color: Theme.ink.with-alpha(root.hovered ? 0.25 : 0.13);
     opacity: root.enabled ? 1 : 0.5;
@@ -110,13 +129,12 @@ export component Button inherits Rectangle {
 
     animate background, transform-scale { duration: ShellLayout.reduced-motion ? 0ms : Tokens.press; easing: Tokens.ease-press; }
 
-    if root.glass: Rectangle {
-        background: ButtonLook.fill(root.intent, root.hovered, touch.pressed && root.enabled);
+    if root.glass: ButtonGlass {
         border-radius: root.border-radius;
-        border-width: 1px;
-        border-color: Theme.gray-400.with-alpha(root.hovered ? 0.3 : 0.16);
-
-        animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.press; easing: Tokens.ease-press; }
+        intent: root.intent;
+        hovered: root.hovered;
+        pressed: touch.pressed && root.enabled;
+        blur-enabled: root.blur-enabled;
     }
 
     row := HorizontalLayout {
@@ -177,6 +195,8 @@ export component IconButton inherits Rectangle {
     in property <length> size: Tokens.button-lg;
     in property <bool> focused;
     in property <bool> enabled: true;
+    in property <bool> glass;
+    in property <bool> blur-enabled: true;
     callback clicked();
 
     property <bool> hovered: touch.has-hover && root.enabled;
@@ -184,13 +204,21 @@ export component IconButton inherits Rectangle {
     width: root.size;
     height: root.size;
     border-radius: self.height / 2;
-    background: ButtonLook.fill(root.intent, root.hovered, touch.pressed && root.enabled);
+    background: root.glass ? transparent : ButtonLook.fill(root.intent, root.hovered, touch.pressed && root.enabled);
     border-width: root.intent == ButtonIntent.gray-outline ? 1px : 0px;
     border-color: Theme.ink.with-alpha(root.hovered ? 0.25 : 0.13);
     opacity: root.enabled ? 1 : 0.5;
     transform-scale: !ShellLayout.reduced-motion && touch.pressed && root.enabled ? 0.97 : 1;
 
     animate background, transform-scale { duration: ShellLayout.reduced-motion ? 0ms : Tokens.press; easing: Tokens.ease-press; }
+
+    if root.glass: ButtonGlass {
+        border-radius: root.border-radius;
+        intent: root.intent;
+        hovered: root.hovered;
+        pressed: touch.pressed && root.enabled;
+        blur-enabled: root.blur-enabled;
+    }
 
     Icon {
         source: root.icon;

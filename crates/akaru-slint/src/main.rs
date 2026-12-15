@@ -27,6 +27,7 @@ mod notifications;
 mod pages;
 mod picker;
 mod playback;
+mod playback_failure;
 mod power;
 mod presence;
 mod profiles;

@@ -55,6 +55,10 @@ pub struct Saved {
 }
 
 pub trait Controller {
+    fn current_season(&self) -> Option<akaru_app::TitleKey> {
+        None
+    }
+
     fn card_destination(&self, _owner: i32, _id: i32) -> Option<Page> {
         None
     }
@@ -133,6 +137,7 @@ pub struct Context {
     pub offline: Cell<bool>,
     pub presence: crate::presence::DiscordPresence,
     pub power: crate::power::Power,
+    pub failure: crate::playback_failure::State,
     #[cfg(all(test, target_os = "linux"))]
     pub test_mpris_bus: RefCell<Option<zbus::Address>>,
     navigate: RefCell<Option<Navigate>>,
@@ -160,6 +165,7 @@ impl Context {
             offline: Cell::new(offline),
             presence: crate::presence::DiscordPresence::new(runtime.clone()),
             power: crate::power::Power::new(&runtime, offline),
+            failure: Default::default(),
             runtime,
             #[cfg(all(test, target_os = "linux"))]
             test_mpris_bus: RefCell::default(),

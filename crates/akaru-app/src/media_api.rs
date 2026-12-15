@@ -13,6 +13,38 @@ use crate::{
     media::{Media, MediaProfile},
 };
 
+// Poll inline: dropping the caller drops the request, rather than merely
+// dropping a JoinHandle and leaving its season fetches running.
+pub(crate) async fn scoped_read<T>(
+    scope: &akaru_core::ViewScope,
+    read: impl Future<Output = T>,
+) -> Option<T> {
+    let cancelled = scope.cancellation();
+    tokio::select! {
+        biased;
+        ()=cancelled.cancelled()=>None,
+        result=read=>Some(result),
+    }
+}
+
+#[test]
+fn scoped_reads_drop_pending_work_on_navigation_or_profile_cancellation() {
+    use futures_util::FutureExt;
+    let app = App::synthetic().unwrap();
+    let scope = app.tracking().unwrap().scope.child();
+    let (guard, rx) = tokio::sync::oneshot::channel::<()>();
+    let pending = async move {
+        let _guard = guard;
+        std::future::pending::<()>().await
+    };
+    assert!(scoped_read(&scope, pending).now_or_never().is_none());
+    assert!(rx.now_or_never().unwrap().is_err());
+    let mut pending = Box::pin(scoped_read(&scope, std::future::pending::<()>()));
+    assert!(pending.as_mut().now_or_never().is_none());
+    scope.cancellation().cancel();
+    assert_eq!(pending.now_or_never(), Some(None));
+}
+
 impl App {
     pub(crate) fn media_profile(&self) -> Result<(Arc<Media>, Arc<MediaProfile>), MediaError> {
         let media = self.media.clone().ok_or(MediaError::Synthetic)?;
@@ -216,10 +248,9 @@ impl App {
         key: TitleKey,
     ) -> Result<ServerTitleView, MediaError> {
         let (media, profile) = self.media_profile()?;
-        let owner = profile.clone();
-        profile
-            .run(async move { owner.title(&media, key, true).await })
+        scoped_read(&profile.scope, profile.title(&media, key, true))
             .await
+            .ok_or(crate::ScopeClosed)?
     }
 
     /// Whether a known server episode advertises a parent series or season.

@@ -1584,3 +1584,30 @@ async fn browse_omits_empty_variables_and_sends_only_selected_filters() {
     assert_eq!(filtered["sort"], json!(["SEARCH_MATCH"]));
     assert!(filtered.get("startDateLike").is_none());
 }
+
+#[tokio::test]
+async fn watch_relations_reuse_public_data_without_offline_requests() {
+    let mut fixture: Value = serde_json::from_str(ANIME).unwrap();
+    let mut next = fixture["data"]["Media"].clone();
+    next["id"] = json!(2);
+    fixture["data"]["Media"]["relations"] =
+        json!({"edges":[{"relationType":"SEQUEL","node":next}]});
+    let server = Server::start([Reply::ok(fixture.to_string())]).await;
+    let client = server.client();
+    assert!(client.watch_relations(id(1), true).await.unwrap().is_none());
+    for offline in [false, true, false] {
+        let page = client
+            .watch_relations(id(1), offline)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(page.summary.id(), id(1));
+        let edge = page.relations.unwrap().edges.pop().unwrap();
+        assert_eq!(edge.relation_type, Some(crate::MediaRelation::Sequel));
+        assert_eq!(edge.node.unwrap().id(), id(2));
+    }
+    let requests = server.requests.lock();
+    assert_eq!(requests.len(), 1);
+    let query = requests[0]["query"].as_str().unwrap();
+    assert!(query.contains("relations") && !query.contains("trailer"));
+}

@@ -111,7 +111,7 @@ export global MangaReaderData {
     callback turn(int);
     callback change-chapter(int);
     callback seek(int);
-    callback scrolled(int);
+    callback scrolled(length, length, length, length, bool);
     callback command(string);
 }
 
@@ -370,8 +370,9 @@ export component MangaReaderPage inherits Rectangle {
         height: root.height - root.top - root.bottom;
         content-height: MangaReaderData.strip-length * root.strip-width + max(0, MangaReaderData.pages.length - 1) * root.strip-gap;
         changed content-y => {
-            if self.visible && MangaReaderData.pages.length > 1 && self.content-y < 0px && self.content-y <= self.height - self.content-height + 1px {
-                MangaReaderData.scrolled(MangaReaderData.pages.length - 1);
+            if self.visible && MangaReaderData.pages.length > 1 && root.strip-width > 0px {
+                MangaReaderData.scrolled(max(0px, -self.content-y), root.strip-width, root.strip-gap, self.height,
+                    self.content-y < 0px && self.content-y <= self.height - self.content-height + 1px);
             }
         }
         for page[index] in MangaReaderData.pages: ComicImage {
@@ -381,13 +382,6 @@ export component MangaReaderPage inherits Rectangle {
             height: page.strip-height * root.strip-width;
             page: page;
             strip: true;
-            property <length> reference-y: -strip.content-y + min(self.height / 2, strip.height * 0.2);
-            property <bool> current: strip.visible && self.reference-y >= self.y && self.reference-y < self.y + self.height + root.strip-gap;
-            changed current => {
-                if self.current {
-                    MangaReaderData.scrolled(index);
-                }
-            }
         }
     }
 
@@ -437,7 +431,7 @@ export component MangaReaderPage inherits Rectangle {
                 spacing: 12px;
                 Button { text: "Back"; clicked => { MangaReaderData.close(); } }
                 Text { text: MangaReaderData.title; color: Theme.ink; font-size: Tokens.text-lg; font-weight: Tokens.weight-semibold; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                Text { text: MangaReaderData.chapter; color: Theme.muted-highlight; vertical-alignment: center; }
+                Text { text: MangaReaderData.chapter; color: Theme.muted-highlight; vertical-alignment: center; max-width: root.width * 0.32; overflow: elide; }
                 Button { text: "Reader settings"; clicked => { MangaReaderData.command("controls"); } }
                 Button { text: MangaReaderData.chrome ? "Hide navigation" : "Show navigation"; clicked => { MangaReaderData.command("b"); } }
             }

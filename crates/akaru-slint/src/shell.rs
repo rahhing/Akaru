@@ -67,6 +67,7 @@ pub struct Shell {
     loading_discover: Cell<bool>,
     navigator: RefCell<Navigator>,
     catalog: RefCell<Catalog>,
+    title_kinds: RefCell<Option<HashMap<i32, akaru_app::AniListKind>>>,
     images: RefCell<HashMap<(i32, Kind), Image>>,
     banners: RefCell<HashSet<i32>>,
     offsets: RefCell<HashMap<RowId, f32>>,
@@ -134,6 +135,7 @@ impl Shell {
             loading_discover: Cell::new(false),
             navigator: RefCell::new(Navigator::new()),
             catalog: RefCell::new(Catalog::default()),
+            title_kinds: RefCell::default(),
             images: RefCell::new(HashMap::new()),
             banners: RefCell::new(HashSet::new()),
             offsets: RefCell::new(HashMap::new()),
@@ -241,6 +243,7 @@ impl Shell {
         }
         *previous = current;
         self.sequel_next.set(None);
+        self.title_kinds.borrow_mut().take();
         let mut catalog = self.catalog.borrow_mut();
         catalog
             .shelves
@@ -327,6 +330,7 @@ impl Shell {
     }
 
     fn install_sequels(&self, titles: Vec<Title>) {
+        self.title_kinds.borrow_mut().take();
         let mut catalog = self.catalog.borrow_mut();
         let mut shelves = self.shelves.borrow_mut();
         catalog
@@ -407,6 +411,15 @@ impl Shell {
                 shell.loading_discover.set(false);
             }
         });
+    }
+
+    pub fn restore_slide(&self, ui: &AppWindow, slide: i32) {
+        let slides = if ui.get_tab() == 2 {
+            &self.manga_slides
+        } else {
+            &self.slides
+        };
+        ui.set_slide_index(slide.clamp(0, slides.row_count().saturating_sub(1) as i32));
     }
 
     pub fn browse_focus(&self) -> Option<akaru_focus::Focus> {
@@ -574,6 +587,7 @@ impl Shell {
             .retain(|row, _| !current.contains(row));
         *self.shelves.borrow_mut() = shelves;
         *self.catalog.borrow_mut() = catalog;
+        self.title_kinds.borrow_mut().take();
 
         if let Some(ui) = self.ui.upgrade() {
             ui.set_genre(genre);
@@ -590,6 +604,16 @@ impl Shell {
         self.install_schedule();
         self.select_genre(genre);
         self.warm_discover_tab();
+    }
+
+    // Hidden-card bindings are evaluated once per poster. Index on first use
+    // rather than rescanning the catalogue and cloning a full Title per tile.
+    pub fn title_kind(&self, id: i32) -> Option<akaru_app::AniListKind> {
+        self.title_kinds
+            .borrow_mut()
+            .get_or_insert_with(|| index_kinds(&self.catalog.borrow()))
+            .get(&id)
+            .copied()
     }
 
     pub fn title_for_id(&self, id: i32) -> Option<(Title, akaru_app::AniListKind)> {
@@ -1512,6 +1536,8 @@ impl Shell {
 
         Episode {
             key: episode_key(title.id, aired.episode),
+            unseen: false, // Only show-level artwork and identity, never an episode still.
+            anonymous_series: false,
             id: title.id,
             series: title.title.as_str().into(),
             season: 0,
@@ -1560,6 +1586,60 @@ fn grouped_airings<'a>(
         day.sort_by_key(|(_, entry, _)| entry.aired_at);
     }
     groups
+}
+
+fn index_kinds(catalog: &Catalog) -> HashMap<i32, akaru_app::AniListKind> {
+    use akaru_app::AniListKind;
+    let mut kinds = HashMap::new();
+    for title in catalog.trending.iter().chain(
+        catalog
+            .aired
+            .iter()
+            .chain(&catalog.scheduled)
+            .map(|item| &item.title),
+    ) {
+        kinds.insert(title.id, AniListKind::Anime);
+    }
+    for shelf in &catalog.shelves {
+        let kind = if shelf.kind.manga() {
+            AniListKind::Manga
+        } else {
+            AniListKind::Anime
+        };
+        for title in &shelf.titles {
+            kinds.entry(title.id).or_insert(kind);
+        }
+    }
+    kinds
+}
+
+#[cfg(test)]
+#[test]
+fn card_kinds_keep_discover_priority_across_overlapping_shelves() {
+    use akaru_app::AniListKind;
+    let title = |id| Title {
+        id,
+        ..Default::default()
+    };
+    let catalog = Catalog {
+        trending: vec![title(2)],
+        shelves: vec![
+            Shelf {
+                kind: ShelfKind::Manga,
+                titles: vec![title(1), title(2)],
+            },
+            Shelf {
+                kind: ShelfKind::Upcoming,
+                titles: vec![title(1), title(3)],
+            },
+        ],
+        ..Default::default()
+    };
+    let kinds = index_kinds(&catalog);
+    assert_eq!(kinds.len(), 3);
+    assert_eq!(kinds[&1], AniListKind::Manga);
+    assert_eq!(kinds[&2], AniListKind::Anime);
+    assert_eq!(kinds[&3], AniListKind::Anime);
 }
 
 fn manga_genres(titles: &[Title]) -> Vec<SharedString> {

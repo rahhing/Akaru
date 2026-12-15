@@ -20,10 +20,24 @@ fn normalized(value: Option<&str>) -> Option<String> {
 fn signature(track: &Track) -> Option<TrackSignature> {
     let language = normalized(track.language.as_deref())
         .filter(|s| !matches!(s.as_str(), "und" | "unknown" | "zxx"));
-    let title = match track.title.as_deref() {
-        Some(t) if t.trim().eq_ignore_ascii_case("signs/songs") => Some("signs & songs".to_owned()),
-        other => normalized(other),
-    };
+    let title = track.title.as_deref().and_then(|raw| {
+        let title = raw.trim();
+        // mpv can present the external filename as its track title. Neither
+        // filenames nor slashed labels belong in the persisted preference,
+        // but discarding a role such as "English / Commentary" would make
+        // it eligible as normal dialogue in the next episode.
+        let filename = track.is_external
+            && title.rsplit_once('.').is_some_and(|(_, ext)| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "srt" | "ssa" | "ass" | "sub" | "idx" | "vtt" | "sup"
+                )
+            });
+        if filename || title.contains(['/', '\\']) {
+            return role(Some(&title.to_ascii_lowercase())).map(str::to_owned);
+        }
+        normalized(Some(title))
+    });
     if language.is_none() && title.is_none() {
         return None;
     }
@@ -36,18 +50,18 @@ fn signature(track: &Track) -> Option<TrackSignature> {
     })
 }
 
-fn role(title: Option<&str>) -> u8 {
-    let title = title.unwrap_or_default();
+fn role(title: Option<&str>) -> Option<&'static str> {
+    let title = title?;
     if title.contains("commentary") {
-        1
+        Some("commentary")
     } else if title.contains("description") || title.contains("descriptive") {
-        2
+        Some("audio description")
     } else if title.contains("signs") || title.contains("songs") {
-        3
+        Some("signs & songs")
     } else if title.contains("sdh") || title.contains("closed captions") {
-        4
+        Some("sdh")
     } else {
-        0
+        None
     }
 }
 
@@ -67,7 +81,14 @@ fn best(tracks: &[Track], kind: TrackKind, saved: &TrackSignature) -> Option<Tra
         {
             continue;
         }
+        // Preserve the explicitly chosen region/script over a generic
+        // repeated title ("Main", "Full", ...). Plain ISO aliases still tie.
+        let specific = saved
+            .language
+            .as_deref()
+            .is_some_and(|lang| lang.contains(['-', '_']));
         let score = (
+            specific && saved.language == candidate.language,
             same_title,
             saved.language == candidate.language,
             saved.channels == candidate.channels,
@@ -292,6 +313,33 @@ mod tests {
             );
         }
         assert_eq!(best(&episode[..2], kind, &saved), None);
+    }
+
+    #[test]
+    fn slashed_roles_and_external_filenames_do_not_become_dialogue_preferences() {
+        let kind = TrackKind::Subtitle;
+        let wanted = signature(&track(1, kind, "eng", Some("Dialogue"))).unwrap();
+        for title in ["English / Signs & Songs", "SDH / FX", "English/Commentary"] {
+            let other = track(2, kind, "en", Some(title));
+            assert_eq!(best(&[other], kind, &wanted), None);
+        }
+        let mut external = track(2, kind, "en", Some("Private.Show.Episode.02.ass"));
+        external.is_external = true;
+        assert!(signature(&external).unwrap().title.is_none());
+        external.title = Some("Private.Show.SDH.srt".into());
+        assert_eq!(signature(&external).unwrap().title.as_deref(), Some("sdh"));
+    }
+
+    #[test]
+    fn region_specific_language_beats_same_title_in_another_region() {
+        let kind = TrackKind::Audio;
+        let saved = signature(&track(1, kind, "pt-BR", Some("Main"))).unwrap();
+        let other = track(1, kind, "pt-PT", Some("Main"));
+        let exact = track(2, kind, "pt-BR", Some("Brazilian dub"));
+        assert_eq!(
+            best(&[other, exact], kind, &saved),
+            Some(TrackTarget::Track(TrackId(2)))
+        );
     }
 
     #[test]

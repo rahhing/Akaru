@@ -111,6 +111,7 @@ export global SettingsData {
     in-out property <bool> hide-spoiler-titles;
     in-out property <bool> hide-spoiler-thumbnails;
     in-out property <bool> hide-spoiler-descriptions;
+    out property <bool> protecting: self.hide-spoiler-titles || self.hide-spoiler-thumbnails || self.hide-spoiler-descriptions;
     in-out property <int> title-banner;
     in-out property <bool> smaller-title-banner;
     in-out property <bool> glassy-cards;

@@ -1,4 +1,5 @@
 import { TitleData } from "pages.slint";
+import { WatchOrderData } from "watch-order.slint";
 import { SelectField } from "components/field.slint";
 import { ScrollView } from "std-widgets.slint";
 import { PageLayout } from "components/page-layout.slint";
@@ -10,10 +11,10 @@ import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, TitleHeader, TitlePe
 import { FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { AudienceScore, FocusRing, Icon, SectionHeader } from "components/basics.slint";
 import { BackdropLayout, MediaBackdrop } from "components/banner.slint";
-import { ShellLayout } from "settings-data.slint";
+import { SettingsData, ShellLayout } from "settings-data.slint";
 import { Modal } from "components/overlay.slint";
 import { Button, ButtonIntent, IconButton, SoftBadge } from "components/buttons.slint";
-import { EpisodeRail, WatchedEpisodeTreatment } from "components/episode.slint";
+import { EpisodeRail, WatchedEpisodeTreatment, WatchedLabel } from "components/episode.slint";
 import { Segmented } from "components/tabs.slint";
 import { TopBar } from "components/top-bar.slint";
 
@@ -56,7 +57,11 @@ component EpisodeItem inherits Rectangle {
     property <bool> can-play: root.item.playable || root.streaming;
     property <bool> has-choices: root.item.sources.length > 0 || root.streaming;
     property <bool> hot: touch.has-hover || root.focused;
-    property <float> detail-opacity: !root.item.watched ? 1 : root.hot ? 0.83 : 0.56;
+    property <bool> protected-episode: !root.film && !root.item.watched && SettingsData.protecting;
+    property <bool> masked: root.protected-episode && TitleData.revealed-episode != root.item.key;
+    property <bool> hide-art: root.masked && SettingsData.hide-spoiler-thumbnails;
+    property <bool> hide-name: root.masked && SettingsData.hide-spoiler-titles;
+    property <string> identity: root.item.label != "" ? root.item.label : root.item.number > 0 ? "Episode " + root.item.number : "Episode";
     property <bool> wide-film-art: root.film && root.film-banner.width > root.film-banner.height * 1.15;
     property <image> displayed-art: root.item.thumbnail.width > 0 ? root.item.thumbnail
         : root.wide-film-art ? root.film-banner
@@ -84,7 +89,7 @@ component EpisodeItem inherits Rectangle {
             clip: true;
             background: Theme.gray-900;
 
-            if root.displayed-art.width > 0: Image {
+            if !root.hide-art && root.displayed-art.width > 0: Image {
                 property <float> zoom: root.hot && root.landscape-art ? 1.045 : 1;
 
                 width: parent.width * self.zoom;
@@ -96,17 +101,17 @@ component EpisodeItem inherits Rectangle {
                 animate zoom { duration: Tokens.zoom; easing: ease-out; }
             }
 
-            if root.displayed-art.width == 0: VerticalLayout {
+            if root.hide-art || root.displayed-art.width == 0: VerticalLayout {
                 alignment: center;
                 spacing: 7px;
                 Icon {
-                    source: @image-url("assets/icons/film.svg");
+                    source: root.hide-art ? @image-url("assets/icons/lock.svg") : @image-url("assets/icons/film.svg");
                     tint: Theme.muted;
                     size: 20px;
                     cross-axis-self-alignment: center;
                 }
                 Text {
-                    text: root.film ? "No movie artwork" : "No still available";
+                    text: root.hide-art ? "Still hidden" : root.film ? "No movie artwork" : "No still available";
                     horizontal-alignment: center;
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-xs;
@@ -115,11 +120,11 @@ component EpisodeItem inherits Rectangle {
 
             if root.item.watched: WatchedEpisodeTreatment {
                 highlighted: root.hot;
-                compact: true;
             }
 
             accessible-role: button;
-            accessible-label: (root.item.progress > 0 && !root.item.watched ? "Resume " : "Play ") + root.item.title
+            accessible-label: (root.item.progress > 0 && !root.item.watched ? "Resume " : "Play ") + (root.hide-name ? root.identity : root.item.title)
+                + (root.masked ? ", spoilers hidden" : "")
                 + (root.item.watched ? ", watched" : "");
             accessible-enabled: root.can-play;
             accessible-action-default => { if root.can-play { root.play(root.item.key); } }
@@ -159,8 +164,6 @@ component EpisodeItem inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
             clip: true;
-            opacity: root.detail-opacity;
-            animate opacity { duration: Tokens.fade-fast; }
             cross-axis-self-alignment: center;
             height: root.thumbnail-height;
 
@@ -173,6 +176,7 @@ component EpisodeItem inherits Rectangle {
                     spacing: 8px;
                     alignment: start;
                     Text {
+                        min-width: 0px;
                         text: root.item.label;
                         color: Theme.foreground;
                         font-size: Tokens.text-sm;
@@ -185,19 +189,31 @@ component EpisodeItem inherits Rectangle {
                         font-size: Tokens.text-xs;
                         vertical-alignment: center;
                     }
+                    if root.item.watched: WatchedLabel { }
                 }
 
-                Text {
-                    height: 23px;
-                    text: root.item.title;
-                    color: Theme.ink.with-alpha(0.90);
-                    font-size: Tokens.text-base;
-                    font-weight: Tokens.weight-medium;
-                    overflow: elide;
-                    vertical-alignment: center;
+                HorizontalLayout {
+                    height: root.protected-episode ? Tokens.button-xs : 23px;
+                    spacing: 8px;
+                    Text {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        text: root.hide-name ? (root.item.label == "" ? root.identity : "Title hidden") : root.item.title;
+                        color: Theme.ink.with-alpha(0.90);
+                        font-size: Tokens.text-base;
+                        font-weight: Tokens.weight-medium;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if root.item.watched && root.item.label == "": WatchedLabel { }
+                    if root.protected-episode: Button {
+                        size: Tokens.button-xs;
+                        text: root.masked ? "Reveal" : "Hide";
+                        clicked => { TitleData.revealed-episode = root.masked ? root.item.key : -1; }
+                    }
                 }
 
-                if root.item.summary != "": Rectangle {
+                if root.item.summary != "" && !(root.masked && SettingsData.hide-spoiler-descriptions): Rectangle {
                     height: root.item.file == "" ? 34px : 17px;
                     clip: true;
                     Text {
@@ -213,7 +229,7 @@ component EpisodeItem inherits Rectangle {
                         overflow: elide;
                     }
                 }
-                if root.item.file != "": Text {
+                if root.item.file != "" && !root.hide-name: Text {
                     height: 16px;
                     text: root.item.file;
                     color: Theme.muted;
@@ -546,6 +562,9 @@ export component TitlePage inherits Rectangle {
     property <length> cover-height: root.cover-width / Tokens.poster-aspect;
     property <length> hero-top: Tokens.top-bar-height + (root.width >= 1024px ? 22px : 14px) + min(32px, BackdropLayout.showcase-inset(root.height));
     property <bool> single-film: root.header.kind == "Movie";
+    property <bool> protecting: SettingsData.protecting;
+    changed protecting => { TitleData.revealed-episode = -1; }
+    property <bool> info-masked: root.protecting && !root.single-film && !root.episode-info.watched && TitleData.revealed-episode != root.episode-info.key;
     property <string> season-label: root.header.kind != "Manga" && root.header.seasons.length == 1
         ? root.header.seasons[0] : "";
     property <int> cast-columns: clamp(floor((root.column-width + 16px) / 213px), 1, 5);
@@ -884,13 +903,43 @@ export component TitlePage inherits Rectangle {
 
                 Rectangle { horizontal-stretch: 1; }
 
+                if WatchOrderData.enabled && root.width >= 880px: Button {
+                    glass: true;
+                    text: "Watch order";
+                    icon: @image-url("assets/icons/lists.svg");
+                    has-icon: true;
+                    focused: FocusState.is(Ids.title, Ids.title-actions-row, 33);
+                    clicked => { WatchOrderData.launch(); }
+                }
+
+                if WatchOrderData.enabled && root.width < 880px: IconButton {
+                    glass: true;
+                    size: Tokens.button-md;
+                    icon: @image-url("assets/icons/lists.svg");
+                    tip: "Watch order";
+                    focused: FocusState.is(Ids.title, Ids.title-actions-row, 33);
+                    clicked => { Tip.open = false; WatchOrderData.launch(); }
+                }
+
                 if TitleData.can-alert: IconButton {
+                    glass: true;
                     size: Tokens.button-md;
                     icon: @image-url("assets/icons/bell.svg");
                     tip: TitleData.alert-on ? "Manage availability alert" : "Alert me when available";
-                    intent: TitleData.alert-on ? ButtonIntent.white : ButtonIntent.gray-subtle;
-                    focused: FocusState.is(Ids.title, Ids.title-actions-row, 31);
-                    clicked => { TitleData.edit-alert(); }
+                    focused: FocusState.is(Ids.title, Ids.title-actions-row, 34);
+                    clicked => { Tip.open = false; TitleData.edit-alert(); }
+
+                    // Mark an active alert without replacing the frosted surface.
+                    if TitleData.alert-on: Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        x: parent.width - self.width - 4px;
+                        y: 4px;
+                        border-radius: self.width / 2;
+                        border-width: 1px;
+                        border-color: Theme.background;
+                        background: Theme.ink;
+                    }
                 }
 
                 if root.header.in-library && root.width >= 900px: Text {
@@ -901,6 +950,7 @@ export component TitlePage inherits Rectangle {
                 }
 
                 if root.header.kind != "Manga" && (root.header.playable || StreamingData.available): Button {
+                    glass: true;
                     text: root.width >= 650px ? "Playback sources" : "Sources";
                     icon: @image-url("assets/icons/server.svg");
                     has-icon: true;
@@ -959,7 +1009,6 @@ export component TitlePage inherits Rectangle {
                 visible: root.header.kind != "Manga" && (root.view-tabs.length > 1 || root.header.seasons.length > 1);
                 height: self.visible ? self.preferred-height : 0px;
                 spacing: 16px;
-                alignment: start;
 
                 if root.view-tabs.length > 1: Segmented {
                     items: root.view-tabs;
@@ -968,14 +1017,44 @@ export component TitlePage inherits Rectangle {
                     row-id: Ids.title-tabs-row;
                 }
 
-                if root.header.seasons.length > 1: Segmented {
-                    outlined: false;
-                    items: root.header.seasons;
-                    current <=> root.season;
-                    section-id: Ids.title;
-                    row-id: Ids.title-seasons-row;
-                    selected(index) => {
-                        root.select-season(index);
+                if root.header.seasons.length > 1: season-strip := Flickable {
+                    height: Tokens.chip-height + 2px;
+                    min-width: 0px;
+                    horizontal-stretch: 1;
+                    content-width: max(self.width, seasons.width);
+                    content-height: self.height;
+                    interactive: self.content-width > self.width;
+                    property <length> target-x;
+                    property <length> target-width;
+
+                    function reveal-target() {
+                        if self.width <= 0px || self.target-width <= 0px { return; }
+                        let end = self.target-x + self.target-width + 2px;
+                        let start = max(0px, self.target-x - 2px);
+                        if start < -self.content-x || self.target-width >= self.width {
+                            self.content-x = -start;
+                        } else if end > self.width - self.content-x {
+                            self.content-x = self.width - end;
+                        } else {
+                            self.content-x = max(self.width - self.content-width, self.content-x);
+                        }
+                    }
+                    changed width => { self.reveal-target(); }
+
+                    seasons := Segmented {
+                        x: 0px;
+                        y: 0px;
+                        outlined: false;
+                        items: root.header.seasons;
+                        current <=> root.season;
+                        section-id: Ids.title;
+                        row-id: Ids.title-seasons-row;
+                        selected(index) => { root.select-season(index); }
+                        reveal(left, span) => {
+                            season-strip.target-x = left;
+                            season-strip.target-width = span;
+                            season-strip.reveal-target();
+                        }
                     }
                 }
             }
@@ -1088,7 +1167,7 @@ export component TitlePage inherits Rectangle {
     }
 
     if root.episode-info-open: Modal {
-        title: root.episode-info.title;
+        title: root.info-masked && SettingsData.hide-spoiler-titles ? "Episode details" : root.episode-info.title;
         panel-width: 660px;
         outlined: false;
         close => { root.episode-info-open = false; }
@@ -1099,13 +1178,17 @@ export component TitlePage inherits Rectangle {
             font-size: Tokens.text-sm;
         }
 
+        if root.info-masked: Button {
+            text: "Reveal episode details";
+            clicked => { TitleData.revealed-episode = root.episode-info.key; }
+        }
         Flickable {
             height: min(summary.preferred-height + 6px, root.height * 0.55);
             content-height: summary.preferred-height + 6px;
             summary := Text {
                 y: 0px;
                 width: parent.width;
-                text: root.episode-info.summary;
+                text: root.info-masked && SettingsData.hide-spoiler-descriptions ? "Synopsis hidden. Press R to reveal." : root.episode-info.summary;
                 color: Theme.foreground;
                 font-size: Tokens.text-base;
                 wrap: word-wrap;
@@ -1163,7 +1246,7 @@ export component TitlePage inherits Rectangle {
         close => { root.close-sources(); }
 
         if root.source-episode != "": Text {
-            text: root.source-episode;
+            text: TitleData.source-unseen && SettingsData.hide-spoiler-titles ? TitleData.source-label : root.source-episode;
             color: Theme.muted;
             font-size: Tokens.text-sm;
             overflow: elide;

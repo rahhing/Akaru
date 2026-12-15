@@ -140,6 +140,11 @@ impl Cards {
         (poster, false)
     }
 
+    pub fn cover_url(&self, card: &Card) -> String {
+        let card = self.shown(card);
+        self.art(&card, card.artwork.poster.as_deref(), Kind::Cover)
+    }
+
     pub fn poster(&self, card: &Card, fetch: Fetch) -> Poster {
         let card = &*self.shown(card);
         let cover_url = self.art(card, card.artwork.poster.as_deref(), Kind::Cover);
@@ -197,6 +202,15 @@ impl Cards {
         Episode {
             key: id,
             id,
+            unseen: !card.watched
+                && card.kind != TitleKind::Movie
+                && (card.episode.is_some() || caption.episode > 0),
+            anonymous_series: card.episode.as_ref().is_some_and(|episode| {
+                episode
+                    .series
+                    .as_deref()
+                    .is_none_or(|name| name.trim().is_empty() || name == card.title)
+            }),
             series: caption.series.into(),
             season: caption.season,
             episode: caption.episode,
@@ -246,6 +260,8 @@ impl Cards {
         Episode {
             key: id,
             id,
+            unseen: !matches!(episode.reference, EpisodeRef::Movie),
+            anonymous_series: false,
             series: series.into(),
             season: 0,
             episode: episode_number(&episode.reference),

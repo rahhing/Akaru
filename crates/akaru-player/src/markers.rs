@@ -84,7 +84,7 @@ pub(crate) fn parse_chapters(value: &NodeValue) -> Vec<Chapter> {
         .iter()
         .enumerate()
         .filter_map(|(index, entry)| {
-            let start = entry.get("time")?.as_f64()?;
+            let start = entry.get("time")?.media_time()?;
             Some(Chapter {
                 index,
                 title: entry
@@ -92,7 +92,7 @@ pub(crate) fn parse_chapters(value: &NodeValue) -> Vec<Chapter> {
                     .and_then(NodeValue::as_str)
                     .filter(|title| !title.is_empty())
                     .map(str::to_owned),
-                start: Duration::from_secs_f64(start.max(0.0)),
+                start,
             })
         })
         .collect();
@@ -179,7 +179,7 @@ pub fn next_segment_start(segments: &[SeekSegment], position: Duration) -> Optio
     segments
         .iter()
         .map(|segment| segment.start)
-        .find(|start| *start > position + CHAPTER_EPSILON)
+        .find(|start| *start > position.saturating_add(CHAPTER_EPSILON))
 }
 
 pub fn previous_segment_start(segments: &[SeekSegment], position: Duration) -> Duration {
@@ -187,7 +187,7 @@ pub fn previous_segment_start(segments: &[SeekSegment], position: Duration) -> D
         .iter()
         .rev()
         .map(|segment| segment.start)
-        .find(|start| *start + PREVIOUS_CHAPTER_GRACE < position)
+        .find(|start| start.saturating_add(PREVIOUS_CHAPTER_GRACE) < position)
         .unwrap_or(Duration::ZERO)
 }
 
@@ -208,6 +208,21 @@ mod tests {
             title: Some(title.into()),
             start: secs(start),
         }
+    }
+
+    #[test]
+    fn invalid_chapter_times_are_skipped_without_renumbering_valid_chapters() {
+        let rows = [-0.1, f64::NAN, f64::INFINITY, f64::MAX, 45.25]
+            .into_iter()
+            .map(|time| NodeValue::Map(vec![("time".into(), NodeValue::Double(time))]))
+            .collect();
+        let chapters = parse_chapters(&NodeValue::Array(rows));
+        assert_eq!(chapters.len(), 2);
+        assert_eq!((chapters[0].index, chapters[0].start), (0, Duration::ZERO));
+        assert_eq!(
+            (chapters[1].index, chapters[1].start),
+            (4, Duration::from_millis(45250))
+        );
     }
 
     #[test]

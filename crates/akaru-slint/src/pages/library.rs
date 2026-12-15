@@ -437,6 +437,7 @@ impl LibraryController {
     }
 
     fn backdrop_candidates(&self) -> Vec<String> {
+        let protect = super::backdrop::protecting(&self.ctx);
         let window = self.window.get();
         let posters = self.model.rows();
         let resume = self.resume.rows();
@@ -449,6 +450,7 @@ impl LibraryController {
             .chain(
                 resume
                     .iter()
+                    .filter(|episode| !protect || !episode.unseen)
                     .map(|episode| episode.backdrop_url.to_string()),
             )
             .collect()

@@ -24,6 +24,8 @@ mod media_api;
 mod media_tests;
 mod music;
 mod playback;
+mod playback_recovery;
+pub use playback_recovery::CopyRetry;
 mod playback_tracking;
 mod playlists;
 mod presence;
@@ -44,6 +46,8 @@ mod tracking;
 mod trailers;
 pub use trailers::Trailer;
 mod views;
+mod watch_order;
+pub use watch_order::{WatchEdge, WatchNode, WatchOrder};
 
 use std::{path::PathBuf, sync::Arc};
 

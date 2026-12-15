@@ -14,7 +14,7 @@ pub use selections::{
     StudioDetails, StudioEdge, TitleRankType, Trailer, TypeOptions, UserAvatar,
     UserFormatStatistic, UserGenreStatistic, UserReleaseYearStatistic, UserScoreStatistic,
     UserStartYearStatistic, UserStatistics, UserStats, UserStatusStatistic, UserStudioStatistic,
-    Viewer,
+    Viewer, WatchRelations,
 };
 pub(crate) use selections::{
     AiringQuery, AiringSort, AiringVariables, BaseById, BrowseQuery, BrowseVariables,
@@ -22,7 +22,7 @@ pub(crate) use selections::{
     DetailsById, EntryByMedia, EntryVariables, Facets, FavouriteVariables, FavouritesQuery,
     FuzzyDateInput, GetViewer, ListCardsQuery, ListCardsVariables, ListEntryFields, PageForId,
     Probe, SaveEntry, SaveVariables, StudioDetailsQuery, TitleInfoById, ToggleFavourite,
-    ToggleVariables, TrendingMangaQuery, ViewerStats,
+    ToggleVariables, TrendingMangaQuery, ViewerStats, WatchRelationsById,
 };
 
 #[derive(cynic::QueryVariableLiterals, cynic::QueryVariables)]
@@ -612,6 +612,22 @@ mod selections {
         #[cynic(rename = "Media")]
         #[arguments(id: $id, type: $kind)]
         pub media: Option<MediaSummary>,
+    }
+
+    #[derive(cynic::QueryFragment)]
+    #[cynic(graphql_type = "Query", variables = "IdByMedia")]
+    pub(crate) struct WatchRelationsById {
+        #[cynic(rename = "Media")]
+        #[arguments(id: $id, type: $kind)]
+        pub media: Option<WatchRelations>,
+    }
+
+    #[derive(cynic::QueryFragment)]
+    #[cynic(graphql_type = "Media")]
+    pub struct WatchRelations {
+        #[cynic(spread)]
+        pub summary: MediaSummary,
+        pub relations: Option<RelationConnection>,
     }
 
     #[derive(cynic::QueryFragment)]

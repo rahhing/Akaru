@@ -167,7 +167,7 @@ impl PlaybackInit for MediaBrowserClient {
                 self.user_path(),
                 segment(id.as_str())
             ))
-            .param("Fields", "MediaSources,MediaStreams,CollectionFolderId")
+            .param("Fields", "MediaSources,MediaStreams,CollectionFolderId,ProviderIds")
             .mode(akaru_servers::RequestMode::HubRead);
         let body = self
             .connection
@@ -176,11 +176,24 @@ impl PlaybackInit for MediaBrowserClient {
         if scalar(&body["Id"]).as_deref() != Some(id.as_str()) || !allowed_item(&body) {
             return Ok(Vec::new());
         }
+        let movie = (body["Type"] == "Movie").then(|| {
+            let user = &body["UserData"];
+            // Played describes prior completion, not the current rewatch.
+            let ticks = number(&user["PlaybackPositionTicks"]).unwrap_or(0);
+            let time = if number(&body["RunTimeTicks"]).is_some_and(|d| d > 0 && ticks >= d) {
+                Duration::ZERO
+            } else {
+                ticks_duration(ticks)
+            };
+            (crate::lookup::ids_from(&body, MediaKind::Movie), time)
+        });
         let library = scalar(&body["CollectionFolderId"]).map(akaru_types::LibraryId::new);
         Ok(rows(&body["MediaSources"])
             .iter()
             .filter(|source| available_source(source))
             .map(|source| akaru_servers::AvailableEdition {
+                movie: movie.clone(),
+                version: scalar(&source["Id"]).map(akaru_types::VersionId::new),
                 library: library.clone(),
                 audio: audio_languages(source),
                 height: rows(&source["MediaStreams"])

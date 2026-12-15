@@ -1,6 +1,6 @@
 import { Button } from "components/buttons.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { ShellLayout } from "settings-data.slint";
+import { SettingsData, ShellLayout } from "settings-data.slint";
 import { BackdropSpotlight } from "components/hero.slint";
 import { BackdropSpotlightData } from "pages.slint";
 import { Theme } from "generated/theme.slint";
@@ -276,7 +276,7 @@ export component LibraryPage inherits Rectangle {
     property <int> focused-episode: FocusState.index-in(Ids.library, Ids.library-continue-row);
     property <int> focused-poster: FocusState.index-in(Ids.library, Ids.library-grid-row);
     property <string> focused-backdrop: root.focused-episode >= 0 && root.focused-episode < root.continue-watching.episodes.length
-        ? root.continue-watching.episodes[root.focused-episode].backdrop-url
+        ? (SettingsData.protecting && root.continue-watching.episodes[root.focused-episode].unseen ? "" : root.continue-watching.episodes[root.focused-episode].backdrop-url)
         : root.focused-poster >= 0 && root.focused-poster < root.posters.length
             ? root.posters[root.focused-poster].banner-url
             : "";

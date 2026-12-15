@@ -74,12 +74,17 @@ struct BrowsePosition {
 
 #[derive(Clone, Debug, Default)]
 struct Checkpoint {
+    season: Option<TitleKey>,
     page: Saved,
     visible: bool,
     tab: i32,
     position: BrowsePosition,
     providers: std::collections::HashMap<i32, BrowsePosition>,
 }
+
+// Pending navigation clones the history so a failed load can roll back. Keep
+// older visits immutable instead of copying every shelf map on every click.
+type RouteHistory = History<Rc<Checkpoint>>;
 
 impl Checkpoint {
     fn switch_provider(&mut self, next: i32) {
@@ -93,7 +98,7 @@ impl Checkpoint {
 #[cfg(test)]
 #[test]
 fn history_restores_distinct_discover_providers_and_rail_offsets() {
-    let mut history = History::new(Page::Discover);
+    let mut history = RouteHistory::new(Page::Discover);
     let mut state = Checkpoint::default();
     state.position.y = -720.0;
     state.position.slide = 2;
@@ -101,14 +106,19 @@ fn history_restores_distinct_discover_providers_and_rail_offsets() {
     state.switch_provider(4);
     assert!(state.position.rails.is_empty());
     state.position.y = -210.0;
-    history.push(Page::Home, state);
-    let mut restored = history.back(Checkpoint::default()).unwrap();
+    let saved = Rc::new(state);
+    history.push(Page::Home, saved.clone());
+    let mut pending = history.clone();
+    let snapshot = pending.back(Rc::default()).unwrap();
+    assert!(Rc::ptr_eq(&snapshot, &saved));
+    let mut restored = Rc::unwrap_or_clone(snapshot);
     assert_eq!(restored.tab, 4);
     assert_eq!(restored.position.y, -210.0);
     restored.switch_provider(0);
     assert_eq!(restored.position.y, -720.0);
     assert_eq!(restored.position.slide, 2);
     assert_eq!(restored.position.rails[&(1, 2)], -418.0);
+    assert_eq!(history.back(Rc::default()).unwrap().tab, 4);
     restored.switch_provider(4);
     assert_eq!(restored.position.y, -210.0);
 }
@@ -117,7 +127,7 @@ pub struct Router {
     browse: RefCell<Checkpoint>,
     ctx: Rc<Context>,
     discover: Rc<Shell>,
-    history: RefCell<History<Checkpoint>>,
+    history: RefCell<RouteHistory>,
     active: RefCell<Option<Rc<dyn Controller>>>,
     host: RefCell<Option<Rc<PlayerHost>>>,
     video: Video,
@@ -262,7 +272,7 @@ impl Router {
                 if !self.on_discover.get() || id <= 0 {
                     return None;
                 }
-                let (_, kind) = self.discover.title_for_id(id)?;
+                let kind = self.discover.title_kind(id)?;
                 let key = AniListId::new(id as u32);
                 Some(match kind {
                     AniListKind::Anime => Page::Title(TitleKey::AniList(key)),
@@ -278,6 +288,32 @@ impl Router {
     }
 
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
+        let weak = Rc::downgrade(self);
+        ui.global::<crate::PlaybackFailure>().on_dismiss(move || {
+            if let Some(router) = weak.upgrade() {
+                router.ctx.failure.clear(&router.ctx);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        ui.global::<crate::PlaybackFailure>().on_retry(move || {
+            let Some(router) = weak.upgrade() else { return };
+            let offer = router.ctx.failure.take(&router.ctx);
+            router.ctx.failure.clear(&router.ctx);
+            let Some(offer) = offer else {
+                router
+                    .ctx
+                    .toast("Reopen the title to refresh the available copies.");
+                return;
+            };
+            let page = Page::Player(PlayRequest::AnotherEdition(offer));
+            if matches!(router.current(), Page::Player(_)) {
+                let mut history = router.history.borrow().clone();
+                history.replace(page);
+                router.navigate(history, None);
+            } else {
+                router.open(page);
+            }
+        });
         let weak = Rc::downgrade(self);
         ui.global::<crate::TitleMenu>()
             .on_hidden(move |owner, id, title, _| {
@@ -471,7 +507,7 @@ impl Router {
         let mut history = self.history.borrow().clone();
 
         self.checkpoint_search(&mut history);
-        history.push(page, self.save());
+        history.push(page, Rc::new(self.save()));
         self.navigate(history, None);
     }
 
@@ -551,8 +587,8 @@ impl Router {
         let mut history = self.history.borrow().clone();
 
         self.checkpoint_search(&mut history);
-        if let Some(saved) = history.back(self.save()) {
-            self.navigate(history, Some(saved));
+        if let Some(saved) = history.back(Rc::new(self.save())) {
+            self.navigate(history, Some(Rc::unwrap_or_clone(saved)));
             return true;
         }
 
@@ -563,15 +599,15 @@ impl Router {
         let mut history = self.history.borrow().clone();
 
         self.checkpoint_search(&mut history);
-        if let Some(saved) = history.forward(self.save()) {
-            self.navigate(history, Some(saved));
+        if let Some(saved) = history.forward(Rc::new(self.save())) {
+            self.navigate(history, Some(Rc::unwrap_or_clone(saved)));
             return true;
         }
 
         false
     }
 
-    fn checkpoint_search(&self, history: &mut History<Checkpoint>) {
+    fn checkpoint_search(&self, history: &mut RouteHistory) {
         if let Some(ui) = self.ctx.ui.upgrade()
             && let Some(page) = self
                 .active
@@ -638,7 +674,8 @@ impl Router {
         }
     }
 
-    fn navigate(&self, mut history: History<Checkpoint>, mut saved: Option<Checkpoint>) {
+    fn navigate(&self, mut history: RouteHistory, mut saved: Option<Checkpoint>) {
+        self.ctx.failure.clear(&self.ctx);
         self.cancel_navigation();
 
         if matches!(
@@ -689,6 +726,9 @@ impl Router {
         let clip = self.ctx.clip.clone();
         let first = self.active.borrow().is_none() && !self.on_discover.get();
         let requested_page = page.clone();
+        let playback_owner = matches!(page, Page::Player(_))
+            .then(|| app.tracking().ok())
+            .flatten();
 
         let task = self.ctx.spawn(
             async move { load(&app, page, clip, first, preview).await },
@@ -709,6 +749,29 @@ impl Router {
                     Ok((page, content)) => router.finish_navigation(history, saved, page, content),
                     Err(error) => {
                         router.link.route_failed(&requested_page);
+                        if let (Page::Player(request), PageError::Play(problem)) =
+                            (&requested_page, &error)
+                        {
+                            if let Some(owner) = playback_owner
+                                && !router
+                                    .ctx
+                                    .app
+                                    .tracking()
+                                    .is_ok_and(|p| std::sync::Arc::ptr_eq(&p, &owner))
+                            {
+                                return;
+                            }
+                            if first {
+                                router.finish_navigation(
+                                    history,
+                                    saved,
+                                    Page::Home,
+                                    Content::Immediate,
+                                );
+                            }
+                            crate::playback_failure::preparation(&router.ctx, request, problem);
+                            return;
+                        }
 
                         if first {
                             router.finish_navigation(
@@ -735,7 +798,7 @@ impl Router {
 
     fn finish_navigation(
         &self,
-        mut history: History<Checkpoint>,
+        mut history: RouteHistory,
         saved: Option<Checkpoint>,
         page: Page,
         content: Content,
@@ -760,13 +823,15 @@ impl Router {
     }
 
     fn restore_provider(&self, ui: &AppWindow) {
-        let position = self.browse.borrow().position.clone();
-        if let Some(focus) = position.focus {
+        let (focus, slide, y) = {
+            let state = self.browse.borrow();
+            (state.position.focus, state.position.slide, state.position.y)
+        };
+        if let Some(focus) = focus {
             self.discover.restore_browse_focus(ui, focus);
         }
-        ui.set_slide_index(position.slide);
-        ui.global::<crate::BrowseMemory>()
-            .set_discover_y(position.y);
+        self.discover.restore_slide(ui, slide);
+        ui.global::<crate::BrowseMemory>().set_discover_y(y);
     }
 
     fn save(&self) -> Checkpoint {
@@ -780,12 +845,10 @@ impl Router {
                 state.position.y = ui.global::<crate::BrowseMemory>().get_discover_y();
             }
         }
-        state.page = self
-            .active
-            .borrow()
-            .as_ref()
-            .map(|controller| controller.save())
-            .unwrap_or_default();
+        if let Some(controller) = self.active.borrow().as_ref() {
+            state.page = controller.save();
+            state.season = controller.current_season();
+        }
         state
     }
 
@@ -820,7 +883,7 @@ impl Router {
         // Public Discover cards carry actual AniList IDs, not the
         // ephemeral art/catalog handles issued by the server card registry.
         if self.on_discover.get()
-            && let Some((_, kind)) = self.discover.title_for_id(id)
+            && let Some(kind) = self.discover.title_kind(id)
             && let Ok(id) = u32::try_from(id)
             && id > 0
         {
@@ -844,6 +907,7 @@ impl Router {
         ui: &AppWindow,
         page: &Page,
         content: Content,
+        season: Option<&TitleKey>,
     ) -> Result<Option<Rc<dyn Controller>>, String> {
         let controller: Rc<dyn Controller> = match (page, content) {
             (_, Content::Home(view)) => HomeController::open(&self.ctx, ui, *view),
@@ -861,6 +925,7 @@ impl Router {
                 ui,
                 view.title,
                 view.seasons.snapshot().iter().cloned().collect(),
+                season,
             ),
             (_, Content::Player(prepared)) => {
                 let surface = match self.video {
@@ -903,7 +968,7 @@ impl Router {
                     .title(key)
                     .ok_or(PageError::NoTitle.to_string())?;
 
-                TitleController::open(&self.ctx, ui, view, Vec::new())
+                TitleController::open(&self.ctx, ui, view, Vec::new(), None)
             }
             (Page::MatchInbox(tab), _) => MatchInboxController::open(&self.ctx, ui, *tab),
             (Page::SignIn, _) => SignInController::open(&self.ctx, ui),
@@ -1019,7 +1084,8 @@ impl Router {
             previous.leave();
         }
 
-        let controller = match self.controller(&ui, page, content) {
+        let season = saved.as_ref().and_then(|state| state.season.as_ref());
+        let controller = match self.controller(&ui, page, content, season) {
             Ok(controller) => controller,
             Err(reason) => {
                 self.ctx.toast(&reason);
@@ -1094,6 +1160,21 @@ impl Router {
             return false;
         };
 
+        let failure = ui.global::<crate::PlaybackFailure>();
+        if failure.get_visible() {
+            use akaru_focus::Intent;
+            if !pressed.repeat {
+                match pressed.routed().intent {
+                    Some(Intent::Back | Intent::Dismiss) => failure.invoke_dismiss(),
+                    Some(Intent::Activate) if !failure.get_alternative().is_empty() => {
+                        failure.invoke_retry()
+                    }
+                    Some(Intent::Activate) => failure.invoke_dismiss(),
+                    _ => {}
+                }
+            }
+            return true;
+        }
         let notices = ui.global::<crate::NoticeData>();
         let m = pressed.modifiers;
         if ui.get_chrome()

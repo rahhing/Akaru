@@ -1584,3 +1584,77 @@ fn sanitization_windows_reserved_names_best_source_and_progress_log() {
 
     let _ = DownloadEvent::QueueResumed;
 }
+
+#[tokio::test]
+async fn non_media_successes_retry_without_erasing_a_resumable_prefix() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("downloads");
+    fs::create_dir_all(&root).unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let requests = seen.clone();
+    let addr = spawn_router(Router::new().route(
+        "/pending",
+        get(move |headers: HeaderMap| {
+            let mut requests = requests.lock();
+            requests.push(headers.get(header::RANGE).cloned());
+            let n = requests.len();
+            async move {
+                match n {
+                    1 => (StatusCode::ACCEPTED, "Preparing file").into_response(),
+                    2 => StatusCode::NO_CONTENT.into_response(),
+                    3 => axum::body::Body::from_stream(futures_util::stream::empty::<
+                        Result<axum::body::Bytes, std::io::Error>,
+                    >())
+                    .into_response(),
+                    _ => (
+                        StatusCode::PARTIAL_CONTENT,
+                        [(header::CONTENT_RANGE, "bytes 3-5/6")],
+                        "def",
+                    )
+                        .into_response(),
+                }
+            }
+        }),
+    ))
+    .await;
+    fs::write(root.join("pending.mkv.part"), b"abc").unwrap();
+    let engine = DownloadEngine::open(
+        Arc::new(Store::open(dir.path().join("retry-prefix.redb")).unwrap()),
+        tokio::runtime::Handle::current(),
+        Some(root.clone()),
+        AddressPolicy::AllowPrivate,
+    )
+    .unwrap();
+    engine
+        .update_settings(EngineSettings {
+            base_retry_delay_ms: 10,
+            max_retry_delay_ms: 50,
+            max_retries: 3,
+            ..EngineSettings::default()
+        })
+        .unwrap();
+    engine.enqueue(loopback_request(addr, "pending")).unwrap();
+    let state = wait_for_state(&engine, "pending", |state| {
+        matches!(
+            state,
+            DownloadState::Completed
+                | DownloadState::Failed {
+                    next_retry_at: None,
+                    ..
+                }
+        )
+    })
+    .await;
+    assert_eq!(state, DownloadState::Completed);
+    assert_eq!(fs::read(root.join("pending.mkv")).unwrap(), b"abcdef");
+    {
+        let requests = seen.lock();
+        assert_eq!(requests.len(), 4);
+        assert!(
+            requests
+                .iter()
+                .all(|h| h.as_ref().is_some_and(|v| v == "bytes=3-"))
+        );
+    }
+    engine.shutdown().await;
+}

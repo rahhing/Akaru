@@ -27,6 +27,13 @@ impl NodeValue {
         }
     }
 
+    /// mpv can expose unknown or out-of-range timestamps from media metadata.
+    /// Keep a normal negative preroll at zero but never panic on corrupt input.
+    pub(crate) fn media_time(&self) -> Option<std::time::Duration> {
+        let seconds = self.as_f64().filter(|v| v.is_finite())?;
+        std::time::Duration::try_from_secs_f64(seconds.max(0.0)).ok()
+    }
+
     pub fn as_i64(&self) -> Option<i64> {
         match self {
             Self::Int(value) => Some(*value),

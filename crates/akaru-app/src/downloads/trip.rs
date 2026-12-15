@@ -215,40 +215,81 @@ impl App {
 
     /// Explicit, bounded checks. Local-only mode must never trigger a probe.
     pub async fn connection_report(&self, check: bool) -> Vec<String> {
+        let Ok(owner) = self.tracking() else {
+            return Vec::new();
+        };
         let mut lines = Vec::new();
-        if let Ok((media, profile)) = self.media_profile() {
-            if check && !self.is_offline_mode() {
-                let _ = profile.restore(&media).await;
-            }
-            for server in profile.summaries() {
-                let label = if check && !self.is_offline_mode() {
-                    if let Ok(session) = profile.session(&server.id) {
-                        match tokio::time::timeout(Duration::from_secs(5), session.refresh_health())
-                            .await
-                        {
-                            Ok(Health::Online) => "Reachable",
-                            Ok(Health::Unauthorized) => "Sign in again in Accounts",
-                            Ok(Health::Forbidden) => "Access denied · check permissions",
-                            Ok(Health::Connecting) => "Connecting",
-                            _ => "Unreachable · check the server or network",
+        if let Some(profile) = self
+            .media
+            .as_ref()
+            .and_then(|media| media.current_profile())
+            .filter(|profile| {
+                !profile.profile.cancellation().is_cancelled()
+                    && profile.profile.profile().id == *owner.profile_id()
+            })
+        {
+            // A status page must not start a sign-in/restore or mutate session health.
+            // One shared deadline keeps a slow server from hiding the other results.
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(12);
+            let checks = profile.summaries().into_iter().map(|server| {
+                let profile = &profile;
+                async move {
+                    let label = if check
+                        && !self.is_offline_mode()
+                        && !profile.profile.cancellation().is_cancelled()
+                    {
+                        if let Ok(session) = profile.session(&server.id) {
+                            if tokio::time::Instant::now() >= deadline {
+                                "Not checked · time limit reached"
+                            } else {
+                                let probe_deadline =
+                                    tokio::time::Instant::now() + Duration::from_secs(5);
+                                let until = deadline.min(probe_deadline);
+                                let result =
+                                    tokio::time::timeout_at(until, session.source.check_health())
+                                        .await;
+                                if profile.ensure_current(&session).is_err()
+                                    || self.is_offline_mode()
+                                {
+                                    "Connection changed · check again"
+                                } else {
+                                    match result {
+                                        Ok(Some(Health::Online)) => "Reachable",
+                                        Ok(Some(Health::Unauthorized)) => {
+                                            "Sign in again in Accounts"
+                                        }
+                                        Ok(Some(Health::Forbidden)) => {
+                                            "Access denied · check permissions"
+                                        }
+                                        Ok(Some(Health::Connecting)) => "Connecting",
+                                        Ok(None) => status(server.status),
+                                        Err(_) => timeout_label(probe_deadline, deadline),
+                                        _ => "Unreachable · check the server or network",
+                                    }
+                                }
+                            }
+                        } else {
+                            status(server.status)
                         }
                     } else {
                         status(server.status)
-                    }
-                } else {
-                    status(server.status)
-                };
-                lines.push(format!(
-                    "{} · {} · {label}",
-                    server.name,
-                    server.backend.as_str()
-                ));
+                    };
+                    format!("{} · {} · {label}", server.name, server.backend.as_str())
+                }
+            });
+            lines = ordered_checks(checks).await;
+            if owner.check_open().is_err()
+                || !self
+                    .tracking()
+                    .is_ok_and(|current| Arc::ptr_eq(&owner, &current))
+            {
+                return Vec::new();
             }
         }
         if lines.is_empty() {
             lines.push("No server sessions loaded · open Accounts to connect".into());
         }
-        let signed_in = self.tracking().ok().and_then(|p| p.anilist_state().ok());
+        let signed_in = owner.anilist_state().ok();
         lines.push(format!(
             "AniList · {}",
             match signed_in {
@@ -264,7 +305,8 @@ impl App {
                 .filter(|job| job.state == DownloadState::Completed)
                 .filter(|job| {
                     self.local_copy_by_key(&job.global_key).is_some_and(|copy| {
-                        copy.primary_path.exists()
+                        copy.primary_path.is_file()
+                            && copy.part_paths.iter().all(|path| path.is_file())
                             && copy.part_paths.len() == job.resolved_part_paths.len()
                     })
                 })
@@ -273,7 +315,40 @@ impl App {
                 "{ready} saved items found on this device · open Saved to browse"
             ));
         }
+        if owner.check_open().is_err() {
+            return Vec::new();
+        }
         lines
+    }
+}
+
+async fn ordered_checks<F: Future<Output = String>>(
+    checks: impl Iterator<Item = F>,
+) -> Vec<String> {
+    use futures_util::{StreamExt, stream::FuturesUnordered};
+    // Fill slots on completion; a slow first server must not delay later checks.
+    let mut pending = FuturesUnordered::new();
+    let mut rows = Vec::new();
+    for (index, check) in checks.enumerate() {
+        pending.push(async move { (index, check.await) });
+        if pending.len() == 3
+            && let Some(row) = pending.next().await
+        {
+            rows.push(row);
+        }
+    }
+    while let Some(row) = pending.next().await {
+        rows.push(row);
+    }
+    rows.sort_unstable_by_key(|(index, _)| *index);
+    rows.into_iter().map(|(_, line)| line).collect()
+}
+
+fn timeout_label(probe: tokio::time::Instant, shared: tokio::time::Instant) -> &'static str {
+    if shared < probe {
+        "Check incomplete · time limit reached"
+    } else {
+        "Check timed out · try again"
     }
 }
 
@@ -291,6 +366,39 @@ fn status(state: crate::ConnectionStatus) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn checks_fill_vacancies_while_first_is_pending_and_restore_order() {
+        use futures_util::FutureExt;
+        let (release, gate) = tokio::sync::oneshot::channel::<()>();
+        let mut gate = Some(gate);
+        let completed = std::cell::Cell::new(0);
+        let checks = (0..8).map(|i| {
+            let wait = gate.take();
+            let completed = &completed;
+            async move {
+                if let Some(wait) = wait {
+                    wait.await.unwrap();
+                }
+                completed.set(completed.get() + 1);
+                i.to_string()
+            }
+        });
+        let mut report = Box::pin(ordered_checks(checks));
+        assert!(report.as_mut().now_or_never().is_none());
+        assert_eq!(completed.get(), 7);
+        release.send(()).unwrap();
+        assert_eq!(
+            report.now_or_never().unwrap(),
+            ["0", "1", "2", "3", "4", "5", "6", "7"]
+        );
+    }
+    #[test]
+    fn clipped_probe_is_not_reported_as_unreachable() {
+        let now = tokio::time::Instant::now();
+        let later = now + Duration::from_secs(1);
+        assert!(timeout_label(later, now).contains("time limit"));
+        assert!(timeout_label(now, later).contains("timed out"));
+    }
     #[test]
     fn trip_caps_are_inclusive_without_overflow_or_zero_size() {
         assert!(fits(10, 5, 15));

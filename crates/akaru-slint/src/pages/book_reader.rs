@@ -103,6 +103,7 @@ pub struct BookReader {
     position: Cell<BookPosition>,
     settings: Cell<BookSettings>,
     load: RefCell<Option<tokio::task::AbortHandle>>,
+    jump_timer: slint::Timer,
     writes: mpsc::UnboundedSender<Write>,
     me: std::rc::Weak<Self>,
 }
@@ -172,6 +173,7 @@ impl BookReader {
             position: Cell::new(position),
             settings: Cell::new(settings),
             load: RefCell::default(),
+            jump_timer: slint::Timer::default(),
             writes,
             me: me.clone(),
         });
@@ -230,7 +232,8 @@ impl BookReader {
                 block: block.max(0) as u32,
             };
 
-            if reader.position.get().spine == position.spine
+            if !reader.jump_timer.running()
+                && reader.position.get().spine == position.spine
                 && reader.position.replace(position) != position
             {
                 reader.update_position(position, false);
@@ -285,26 +288,36 @@ impl BookReader {
         };
         let data = ui.global::<BookReaderData>();
 
-        self.position.set(position);
-        self.render_section(&data);
+        let previous = self.position.replace(position);
+        if previous.spine != position.spine || data.get_blocks().row_count() == 0 {
+            self.render_section(&data);
+            self.load_images(position.spine);
+        }
         self.update_position(position, false);
-        self.load_images(position.spine);
         self.schedule_jump(&ui, position);
     }
 
     fn schedule_jump(&self, ui: &AppWindow, position: BookPosition) {
-        let _scheduled = ui.as_weak().upgrade_in_event_loop(move |ui| {
-            if ui.get_page() != crate::PageKind::BookReader {
-                return;
-            }
+        // Wait for the paragraph repeater to settle. Replace any earlier jump
+        // rather than letting it move a new section or a subsequently opened book.
+        let weak = ui.as_weak();
+        self.jump_timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::ZERO,
+            move || {
+                let Some(ui) = weak.upgrade() else { return };
+                if ui.get_page() != crate::PageKind::BookReader {
+                    return;
+                }
 
-            let data = ui.global::<BookReaderData>();
+                let data = ui.global::<BookReaderData>();
 
-            if data.get_section() == position.spine as i32 {
-                data.set_block(position.block as i32);
-                data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
-            }
-        });
+                if data.get_section() == position.spine as i32 {
+                    data.set_block(position.block as i32);
+                    data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
+                }
+            },
+        );
     }
 
     fn render_section(&self, data: &BookReaderData<'_>) {
@@ -501,8 +514,7 @@ impl Controller for BookReader {
         let character = pressed.character()?;
         let key = |key| char::from(key) == character;
 
-        if key(Key::Escape) && ui.global::<BookReaderData>().get_preview() >= 0 {
-            ui.global::<BookReaderData>().set_preview(-1);
+        if key(Key::Escape) && dismiss_overlay(&ui.global::<BookReaderData>()) {
             return Some(true);
         }
         let action = if key(Key::Escape) {
@@ -523,10 +535,22 @@ impl Controller for BookReader {
     }
 
     fn leave(&self) {
+        self.jump_timer.stop();
         if let Some(task) = self.load.borrow_mut().take() {
             task.abort();
         }
     }
+}
+
+pub(crate) fn dismiss_overlay(data: &BookReaderData<'_>) -> bool {
+    if data.get_preview() >= 0 {
+        data.set_preview(-1);
+    } else if data.get_options() {
+        data.set_options(false);
+    } else {
+        return false;
+    }
+    true
 }
 
 // Only a row above the reading anchor can displace the current paragraph.

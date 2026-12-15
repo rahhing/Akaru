@@ -151,7 +151,9 @@ impl StatsController {
                 data.set_busy(false);
                 match result {
                     Ok(sources) => {
-                        let message = if sources.is_empty() {
+                        let message = if this.ctx.app.is_offline_mode() {
+                            "Offline · showing activity recorded on this device."
+                        } else if sources.is_empty() {
                             "Connect a media server or tracker in Settings to see its stats."
                         } else {
                             ""
@@ -235,7 +237,11 @@ fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -
             if let Some((_, origin, count)) = rows
                 .iter_mut()
                 .take(own.len())
-                .filter(|(view, _, _)| view.key == event.key && view.at.abs_diff(event.at) <= 120)
+                .filter(|(view, _, _)| {
+                    view.key == event.key
+                        && view.episode == event.episode
+                        && view.at.abs_diff(event.at) <= 120
+                })
                 .min_by_key(|(view, _, _)| view.at.abs_diff(event.at))
             {
                 *origin = format!("akaru · {}", source.name);
@@ -288,6 +294,9 @@ fn timeline_keeps_rewatches_and_does_not_infer_playback_from_titles() {
         values: vec![],
         contribution: String::new(),
     };
+    let mut different = source.clone();
+    different.recent[0].episode = Some(akaru_app::EpisodeRef::Main { number: 2 });
+    assert_eq!(recent_watches(Some(&local), &[different]).len(), 4);
     let rows = recent_watches(Some(&local), &[source]);
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0].detail.as_str(), "Plex");

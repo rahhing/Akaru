@@ -612,6 +612,7 @@ impl LocalProfile {
     fn inbox(&self) -> Result<MatchInboxSnapshot, LocalLibraryError> {
         let record = self.read()?;
         let mut inventory = health::Inventory::default();
+        let mut listed = BTreeSet::new();
         let mut review = BTreeMap::new();
         let mut hidden = BTreeMap::new();
         let mut ignored = BTreeMap::new();
@@ -625,6 +626,7 @@ impl LocalProfile {
 
                 for item in items {
                     if record.hidden.contains(&item.file.id) {
+                        listed.insert(item.file.id.clone());
                         insert_item(&mut hidden, folder.clone(), item);
                     } else {
                         insert_item(&mut review, folder.clone(), item);
@@ -644,11 +646,7 @@ impl LocalProfile {
                     continue;
                 };
 
-                if target
-                    .values()
-                    .flatten()
-                    .any(|item: &InboxItem| item.file.id == file.id)
-                {
+                if !listed.insert(file.id.clone()) {
                     continue;
                 }
 

@@ -35,6 +35,8 @@ export struct Slide {
 }
 
 export struct Episode {
+    unseen: bool,
+    anonymous-series: bool,
     key: int,
     id: int,
     series: string,
@@ -69,6 +71,7 @@ export struct HomeRail {
 }
 
 export struct LibraryTile {
+    poster-url: string,
     key: int,
     name: string,
     detail: string,
