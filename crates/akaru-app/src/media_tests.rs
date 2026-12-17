@@ -144,10 +144,19 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
         "hubIdentifier":"home.continueWatching","Metadata":[{"ratingKey":"42","title":"Fixture Movie","type":"movie","viewOffset":40000,"duration":60000}]
     }]}}});
 
+    let show_history = json!({"method":"GET","path":"/library/metadata/show/children","response":{"MediaContainer":{
+        "totalSize":2,
+        "Metadata":[
+            {"ratingKey":"ep9","grandparentRatingKey":"show","parentIndex":1,"index":9,"type":"episode","title":"Episode 9","viewCount":1,"lastViewedAt":100},
+            {"ratingKey":"ep24","grandparentRatingKey":"show","parentIndex":1,"index":24,"type":"episode","title":"Episode 24","viewCount":1}
+        ]
+    }}});
+
     let steps = [
         playback[0].clone(),
         root.clone(),
         hub,
+        show_history,
         section,
         global,
         browse[1].clone(),

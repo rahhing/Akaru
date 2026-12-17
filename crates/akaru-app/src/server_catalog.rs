@@ -1,4 +1,8 @@
-use std::{collections::BTreeSet, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use akaru_ids::Index;
 use akaru_servers::{
@@ -20,6 +24,7 @@ use crate::{
 
 const HUB_LIMIT: u32 = 24;
 const CHILD_PAGE_SIZE: u32 = 100;
+const HISTORY_TIMEOUT: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServerLibraryKind {
@@ -280,7 +285,62 @@ impl MediaProfile {
             return Err(error);
         }
 
+        self.drop_superseded(&mut hubs).await;
+
         Ok(hubs)
+    }
+
+    async fn drop_superseded(&self, hubs: &mut [Hub]) {
+        let shows: BTreeSet<_> = hubs
+            .iter()
+            .filter(|hub| resume_hub(hub.kind))
+            .flat_map(|hub| hub.items.iter())
+            .filter(|item| resume_point(item).is_some() && self.can_continue(item))
+            .filter_map(show_of)
+            .collect();
+
+        if shows.is_empty() {
+            return;
+        }
+
+        let histories: BTreeMap<_, _> = stream::iter(shows.into_iter().map(|show| async move {
+            let episodes = tokio::time::timeout(HISTORY_TIMEOUT, self.show_episodes(&show))
+                .await
+                .ok()
+                .flatten()?;
+
+            Some((show, episodes))
+        }))
+        .buffer_unordered(6)
+        .filter_map(std::future::ready)
+        .collect()
+        .await;
+
+        for hub in hubs.iter_mut().filter(|hub| resume_hub(hub.kind)) {
+            hub.items.retain(|item| {
+                show_of(item)
+                    .and_then(|show| histories.get(&show))
+                    .is_none_or(|episodes| !superseded(item, episodes))
+            });
+        }
+    }
+
+    async fn show_episodes(&self, (server, show): &(ServerId, ServerItemId)) -> Option<Vec<Item>> {
+        let session = self.session(server).ok()?;
+        let browse = session.source.browse()?;
+        let mut episodes = Vec::new();
+
+        for child in all_children(browse, show).await.ok()? {
+            match child.kind {
+                MediaKind::Episode => episodes.push(child),
+                MediaKind::Season => episodes.extend(all_children(browse, &child.id).await.ok()?),
+                _ => {}
+            }
+        }
+
+        self.ensure_current(&session).ok()?;
+
+        Some(episodes)
     }
 
     pub(crate) async fn shelf_continue(
@@ -400,6 +460,7 @@ impl MediaProfile {
         }
 
         self.ensure_current(&session)?;
+        self.drop_superseded(&mut hubs).await;
 
         for hub in &mut hubs {
             hub.items.retain(|item| {
@@ -837,6 +898,48 @@ fn last_watched(value: &str) -> Option<i128> {
         .map(OffsetDateTime::unix_timestamp_nanos)
 }
 
+fn resume_hub(kind: HubKind) -> bool {
+    matches!(kind, HubKind::ContinueWatching | HubKind::NextUp)
+}
+
+fn show_of(item: &Item) -> Option<(ServerId, ServerItemId)> {
+    match (&item.key, &item.series) {
+        (TitleKey::Server { server, .. }, Some(show)) if item.kind == MediaKind::Episode => {
+            Some((server.clone(), show.clone()))
+        }
+        _ => None,
+    }
+}
+
+fn resume_point(item: &Item) -> Option<((u32, u32), i128)> {
+    if item.kind != MediaKind::Episode || item.progress.is_zero() {
+        return None;
+    }
+
+    Some((
+        (item.season?, item.episode?),
+        last_watched(item.last_played.as_deref()?)?,
+    ))
+}
+
+fn superseded(item: &Item, episodes: &[Item]) -> bool {
+    let Some((place, paused_at)) = resume_point(item) else {
+        return false;
+    };
+
+    episodes.iter().any(|episode| {
+        episode
+            .season
+            .zip(episode.episode)
+            .is_some_and(|later| later > place)
+            && episode
+                .last_played
+                .as_deref()
+                .and_then(last_watched)
+                .is_some_and(|watched| watched > paused_at)
+    })
+}
+
 fn hub_items(hubs: &[Hub], kind: HubKind) -> Vec<&Item> {
     let mut seen = BTreeSet::new();
 
@@ -1072,7 +1175,7 @@ mod tests {
     use akaru_servers::{Artwork, Hub, HubKind, Item, MediaKind};
     use akaru_types::{HubId, IdLinks, ServerId, ServerItemId, TitleKey};
 
-    use super::{continue_items, next_items};
+    use super::{continue_items, next_items, superseded};
 
     fn episode(id: &str, series: &str, progress: u64, last_played: Option<&str>) -> Item {
         let item = ServerItemId::new(id);
@@ -1134,6 +1237,32 @@ mod tests {
 
         assert_eq!(continuing, ["d3", "b5"]);
         assert_eq!(next, ["a2", "c1"]);
+    }
+
+    #[test]
+    fn a_resume_point_left_behind_by_later_episodes_is_superseded() {
+        let numbered = |id: &str, number: u32, progress: u64, played: Option<&str>| {
+            let mut item = episode(id, "seraph", progress, played);
+
+            item.episode = Some(number);
+            item
+        };
+        let paused = numbered("9", 9, 840, Some("1700000000"));
+        let finale_after = numbered("24", 24, 0, Some("1700900000"));
+        let finale_before = numbered("24", 24, 0, Some("1699000000"));
+        let special_after = {
+            let mut item = numbered("s1", 1, 0, Some("1700900000"));
+
+            item.season = Some(0);
+            item
+        };
+        let undated = numbered("9", 9, 840, None);
+
+        assert!(superseded(&paused, &[paused.clone(), finale_after.clone()]));
+        assert!(!superseded(&paused, &[paused.clone(), finale_before]));
+        assert!(!superseded(&paused, &[special_after]));
+        assert!(!superseded(&paused, &[numbered("10", 10, 0, None)]));
+        assert!(!superseded(&undated, &[finale_after]));
     }
 
     #[test]
