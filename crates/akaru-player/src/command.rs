@@ -36,6 +36,37 @@ pub struct ShaderPreset {
     pub shaders: Vec<PathBuf>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VideoFit {
+    #[default]
+    Fit,
+    Fill,
+    Stretch,
+    Original,
+}
+
+impl VideoFit {
+    pub const ALL: [Self; 4] = [Self::Fit, Self::Fill, Self::Stretch, Self::Original];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fit => "Fit",
+            Self::Fill => "Fill",
+            Self::Stretch => "Stretch",
+            Self::Original => "Original size",
+        }
+    }
+
+    pub fn detail(self) -> &'static str {
+        match self {
+            Self::Fit => "Whole picture, bars where needed",
+            Self::Fill => "Fills the screen, crops the edges",
+            Self::Stretch => "Fills the screen, distorts the shape",
+            Self::Original => "Native resolution, unscaled",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct VideoMargins {
     pub left: f64,
@@ -77,6 +108,7 @@ pub enum PlayerCommand {
     SetSubtitleDelay(f64),
     SetAudioDelay(f64),
     SetZoom(f64),
+    SetVideoFit(VideoFit),
     SetHdrMode(HdrMode),
     SetDolbyVisionMode(DolbyVisionMode),
     ApplyDisplayDecision(DisplayDecision),
@@ -289,6 +321,19 @@ pub(crate) fn compile(
         )]),
         PlayerCommand::SetZoom(zoom) => {
             CommandPlan::ops(vec![MpvOp::set("video-zoom", PropertyValue::Double(*zoom))])
+        }
+        PlayerCommand::SetVideoFit(fit) => {
+            let (keep_aspect, panscan, unscaled) = match fit {
+                VideoFit::Fit => (true, 0.0, false),
+                VideoFit::Fill => (true, 1.0, false),
+                VideoFit::Stretch => (false, 0.0, false),
+                VideoFit::Original => (true, 0.0, true),
+            };
+            CommandPlan::ops(vec![
+                MpvOp::set("keepaspect", PropertyValue::Flag(keep_aspect)),
+                MpvOp::set("panscan", PropertyValue::Double(panscan)),
+                MpvOp::set("video-unscaled", PropertyValue::Flag(unscaled)),
+            ])
         }
         PlayerCommand::SetHdrMode(mode) => {
             let hint = match mode {
@@ -510,6 +555,37 @@ mod tests {
         let next = compile(&PlayerCommand::NextChapter, &snapshot).unwrap();
 
         assert_eq!(args(&next), [["seek", "600.000000", "absolute+exact"]]);
+    }
+
+    #[test]
+    fn each_video_fit_sets_aspect_crop_and_scaling_together() {
+        let snapshot = snapshot_at(0);
+        let plan = |fit| {
+            compile(&PlayerCommand::SetVideoFit(fit), &snapshot)
+                .unwrap()
+                .ops
+        };
+
+        assert_eq!(
+            plan(VideoFit::Fill),
+            [
+                MpvOp::set("keepaspect", PropertyValue::Flag(true)),
+                MpvOp::set("panscan", PropertyValue::Double(1.0)),
+                MpvOp::set("video-unscaled", PropertyValue::Flag(false)),
+            ]
+        );
+        assert_eq!(
+            plan(VideoFit::Stretch)[0],
+            MpvOp::set("keepaspect", PropertyValue::Flag(false))
+        );
+        assert_eq!(
+            plan(VideoFit::Original)[2],
+            MpvOp::set("video-unscaled", PropertyValue::Flag(true))
+        );
+        assert_eq!(
+            plan(VideoFit::Fit)[1],
+            MpvOp::set("panscan", PropertyValue::Double(0.0))
+        );
     }
 
     #[test]

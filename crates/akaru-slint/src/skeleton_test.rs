@@ -424,6 +424,119 @@ fn capture_page(pump: &Pump, session: &crate::Session, output: Option<&Path>, fi
 }
 
 #[test]
+fn desktop_player_picture_menu_switches_fit_and_remembers_it() {
+    const CHILD: &str = "AKARU_PICTURE_TEST_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::skeleton_test::desktop_player_picture_menu_switches_fit_and_remembers_it",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        return;
+    }
+
+    let directory = tempfile::tempdir().unwrap();
+    let clip = directory.path().join("picture.mp4");
+
+    make_clip(&clip);
+
+    let runtime = ui_runtime().unwrap();
+    let app = runtime.block_on(async {
+        let app = App::start(
+            StartConfig {
+                database_path: directory.path().join("picture.redb"),
+                synthetic_catalog: false,
+            },
+            Arc::new(MemorySecretStore::default()),
+        )
+        .await
+        .unwrap();
+
+        prepare_profile(&app).await.unwrap();
+        app.finish_profile_setup().await.unwrap();
+        Arc::new(app)
+    });
+    let options = Options::parse(
+        [
+            "--offline".to_owned(),
+            "--clip".to_owned(),
+            clip.to_str().unwrap().to_owned(),
+        ]
+        .into_iter(),
+    )
+    .unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = bind_session(&ui, &options, Video::Headless, runtime, app, None).unwrap();
+    let video = ui.global::<crate::VideoData>();
+    let rows = || video.get_menu_rows().iter().collect::<Vec<_>>();
+    let picture_detail = || {
+        rows()
+            .into_iter()
+            .find(|row| row.label == "Picture")
+            .map(|row| row.detail.to_string())
+    };
+
+    let play = |label: &str| {
+        session.router.open(Page::Player(PlayRequest::Title {
+            key: TitleKey::AniList(akaru_app::AniListId::new(1)),
+            series: Some("Fixture picture".into()),
+            episode: Some(label.into()),
+        }));
+        wait_for(&pump, "the native player to advance", || {
+            ui.get_page() == PageKind::Player && video.get_progress() > 0.01
+        });
+        video.invoke_toggle_pause();
+        wait_for(&pump, "paused video", || video.get_paused());
+    };
+
+    session.router.start(Page::Home);
+    play("First");
+    video.invoke_open_menu(crate::VideoMenuKind::Settings);
+
+    assert_eq!(picture_detail().as_deref(), Some("Fit"));
+
+    video.invoke_pick(8);
+
+    assert_eq!(video.get_menu(), crate::VideoMenuKind::Picture);
+
+    let labels = rows()
+        .into_iter()
+        .map(|row| row.label.to_string())
+        .collect::<Vec<_>>();
+
+    assert_eq!(labels, ["Fit", "Fill", "Stretch", "Original size"]);
+    assert!(rows()[0].selected);
+
+    video.invoke_pick(1);
+
+    assert_eq!(video.get_menu(), crate::VideoMenuKind::Settings);
+    assert_eq!(picture_detail().as_deref(), Some("Fill"));
+
+    video.invoke_back();
+    wait_for(&pump, "leaving the player", || {
+        ui.get_page() != PageKind::Player
+    });
+    play("Second");
+    video.invoke_open_menu(crate::VideoMenuKind::Settings);
+
+    assert_eq!(picture_detail().as_deref(), Some("Fill"));
+}
+
+#[test]
 fn desktop_rewatch_prompt_survives_navigation_and_requires_consent() {
     use akaru_app::{
         AniListEntryPatch, AniListId, AniListKey, AniListKind, AniListScope, AniListStatus,

@@ -20,7 +20,9 @@ pub mod thumbnail;
 pub mod tracks;
 
 pub use crate::{
-    command::{PlayerCommand, SeekMode, SeekTarget, ShaderPreset, TrackTarget, VideoMargins},
+    command::{
+        PlayerCommand, SeekMode, SeekTarget, ShaderPreset, TrackTarget, VideoFit, VideoMargins,
+    },
     completion::Completion,
     error::{MpvErrorCode, PlayerError},
     events::{LogSeverity, PlayerEvent, PlayerListener},

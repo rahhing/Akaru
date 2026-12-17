@@ -152,6 +152,7 @@ pub struct Context {
     pub power: crate::power::Power,
     pub failure: crate::playback_failure::State,
     pub rewatch: crate::rewatch::State,
+    pub video_fit: Cell<akaru_player::VideoFit>,
     #[cfg(all(test, target_os = "linux"))]
     pub test_mpris_bus: RefCell<Option<zbus::Address>>,
     navigate: RefCell<Option<Navigate>>,
@@ -181,6 +182,7 @@ impl Context {
             power: crate::power::Power::new(&runtime, offline),
             failure: Default::default(),
             rewatch: Default::default(),
+            video_fit: Cell::default(),
             runtime,
             #[cfg(all(test, target_os = "linux"))]
             test_mpris_bus: RefCell::default(),

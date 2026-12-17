@@ -19,7 +19,7 @@ use akaru_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
 use akaru_player::{
     Completion, PlaybackPhase, PlayerCommand, PlayerError, PlayerEvent, PlayerSession,
     PlayerSnapshot, PreviewFrame, ProtocolStream, SeekMode, SeekTarget, SessionConfig,
-    ShaderPreset, StartupProfile, ThumbnailRequest, TrackTarget,
+    ShaderPreset, StartupProfile, ThumbnailRequest, TrackTarget, VideoFit,
     display::DynamicRange,
     keymap::{PlayerAction, PlayerKeymap},
     markers::{self, SeekSegment as CoreSegment},
@@ -59,6 +59,7 @@ const TICK: Duration = Duration::from_millis(250);
 const SHADERS_ROW: i32 = 5;
 const TRACK_MEMORY_ROW: i32 = 6;
 const CHAPTERS_ROW: i32 = 7;
+const PICTURE_ROW: i32 = 8;
 const WARM_UP: Duration = Duration::from_millis(500);
 const STILL_SIZE: (u32, u32) = (1920, 1080);
 const STILL_WAIT: Duration = Duration::from_secs(10);
@@ -646,6 +647,7 @@ impl WindowMode {
 
     fn restore(self, ui: &AppWindow) {
         let window = ui.window();
+
         if window.is_fullscreen() != self.fullscreen {
             window.set_fullscreen(self.fullscreen);
         }
@@ -727,10 +729,12 @@ fn publish_kind(data: &VideoData<'_>, prepared: &Prepared) {
     data.set_live(live);
     data.set_trailer(prepared.trailer.is_some());
     data.set_can_seek(!live);
+
     let stream_next = prepared
         .streaming
         .as_ref()
         .is_some_and(|stream| stream.item.next_card().is_some());
+
     data.set_can_advance(live || prepared.remote.is_some() || stream_next);
 }
 
@@ -1005,6 +1009,7 @@ impl PlayerController {
         data.set_buffered(0.0);
         data.set_time_text("00:00 / 00:00".into());
         controller.restore_shader();
+        controller.restore_fit();
         controller.connect(ui);
         controller.rebuild(false);
 
@@ -1021,6 +1026,7 @@ impl PlayerController {
             if controller.playback.borrow().trailer.is_some() {
                 // Render inside the Slint sheet without changing the persistent movie presenter.
                 let software = DesktopPresenter::attach_software(ui, &host.session)?;
+
                 host.install_presenter(ui, software);
                 host.show();
             } else {
@@ -1055,6 +1061,7 @@ impl PlayerController {
         self.previous_entry
             .set(self.session.snapshot().playlist_entry_id);
         self.failure_shown.set(false);
+
         let playback = self.playback.borrow();
         let mut media = playback.parts[index].source.clone();
 
@@ -1210,10 +1217,13 @@ impl PlayerController {
         if !manual && self.binge.borrow().queried {
             return;
         }
+
         let playback = self.playback.borrow();
+
         if playback.trailer.is_some() {
             return;
         }
+
         let session = playback
             .remote
             .as_ref()
@@ -1242,7 +1252,9 @@ impl PlayerController {
         let weak = self.me.clone();
 
         binge.invalidate();
+
         let ticket = binge.ticket.clone();
+
         binge.queried = true;
         binge.task = Some(self.ctx.spawn(
             async move {
@@ -1381,11 +1393,14 @@ impl PlayerController {
             self.ctx.command(Command::StreamSources(item.target));
             return;
         }
+
         let target = item.target.clone();
         let weak = self.me.clone();
         let app = self.ctx.app.clone();
         let mut binge = self.binge.borrow_mut();
+
         let ticket = binge.ticket.clone();
+
         binge.task = Some(
             self.ctx
                 .spawn(async move { item.prepare(&app).await }, move |result| {
@@ -1393,6 +1408,7 @@ impl PlayerController {
                         return;
                     };
                     let mut binge = controller.binge.borrow_mut();
+
                     if !binge.current(&ticket) {
                         return;
                     }
@@ -1599,6 +1615,7 @@ impl PlayerController {
         let mut action = NextAction::Hidden;
 
         let choose_source = binge.ready.as_ref().is_some_and(NextItem::choose_source);
+
         if binge.ready.is_some() && binge.card.is_some() {
             action = binge.countdown.update(
                 Instant::now(),
@@ -1671,6 +1688,7 @@ impl PlayerController {
             ("Auto-play next", preferences.auto_play_next),
             ("Force OpenGL after restart", preferences.force_opengl),
         ];
+
         let mut rows = values
             .into_iter()
             .enumerate()
@@ -1698,9 +1716,19 @@ impl PlayerController {
             heading: false,
         });
 
+        rows.push(MenuRow {
+            key: PICTURE_ROW,
+            label: "Picture".into(),
+            detail: self.ctx.video_fit.get().label().into(),
+            selected: false,
+            heading: false,
+        });
+
         let playback = self.playback.borrow();
+
         if playback.shader_preferences().is_some() {
             let enabled = self.track_memory.borrow().saved.is_some();
+
             rows.push(MenuRow {
                 key: TRACK_MEMORY_ROW,
                 label: if playback.episode.is_empty() {
@@ -1714,7 +1742,9 @@ impl PlayerController {
                 heading: false,
             });
         }
+
         let chrome = self.chrome.borrow();
+
         if data.get_can_seek()
             && (chrome.spans.len() > 1 || chrome.spans.first().is_some_and(|s| !s.label.is_empty()))
         {
@@ -2128,9 +2158,11 @@ impl PlayerController {
 
     fn refresh_preview(&self, snapshot: &PlayerSnapshot) {
         let mut previews = self.previews.borrow_mut();
+
         let Some(previews) = previews.as_mut() else {
             return;
         };
+
         previews.observe(snapshot);
         if let Some(ui) = self.ctx.ui.upgrade() {
             apply_preview(&ui.global::<VideoData>(), previews.refresh());
@@ -2184,7 +2216,9 @@ impl PlayerController {
         if self.chrome.borrow().still_request.is_some() {
             return;
         }
+
         let request = Rc::new(());
+
         self.chrome.borrow_mut().still_request = Some(request.clone());
 
         let ticket = thumbnailer.request(ThumbnailRequest {
@@ -2196,6 +2230,7 @@ impl PlayerController {
         drop(previews);
 
         let weak = self.me.clone();
+
         self.ctx.spawn(
             async move {
                 let frame = tokio::time::timeout(STILL_WAIT, ticket.completion)
@@ -2250,6 +2285,7 @@ impl PlayerController {
         let (rows, targets) = if kind == VideoMenuKind::Chapters {
             let position = self.session.snapshot().position;
             let mut chrome = self.chrome.borrow_mut();
+
             let rows = chrome
                 .spans
                 .iter()
@@ -2267,10 +2303,13 @@ impl PlayerController {
                     heading: false,
                 })
                 .collect::<Vec<_>>();
+
             chrome.chapter_targets = chrome.spans.iter().map(|span| span.start).collect();
             (rows, vec![])
         } else if kind == VideoMenuKind::Shaders {
             self.shader_menu_rows()
+        } else if kind == VideoMenuKind::Picture {
+            self.fit_menu_rows()
         } else {
             let track_kind = if kind == VideoMenuKind::Subtitles {
                 TrackKind::Subtitle
@@ -2296,6 +2335,48 @@ impl PlayerController {
         focus.sync(&ui);
         drop(focus);
         self.show_controls();
+    }
+
+    fn fit_menu_rows(&self) -> (Vec<MenuRow>, Vec<TrackTarget>) {
+        let active = self.ctx.video_fit.get();
+        let rows = VideoFit::ALL
+            .iter()
+            .enumerate()
+            .map(|(index, fit)| MenuRow {
+                key: i32::try_from(index).unwrap_or_default(),
+                label: fit.label().into(),
+                detail: fit.detail().into(),
+                selected: active == *fit,
+                heading: false,
+            })
+            .collect();
+
+        (rows, Vec::new())
+    }
+
+    fn restore_fit(&self) {
+        let fit = self.ctx.video_fit.get();
+
+        if fit != VideoFit::default() {
+            self.send(PlayerCommand::SetVideoFit(fit));
+        }
+    }
+
+    fn return_to_settings(&self, row: i32) {
+        self.open_menu(VideoMenuKind::Settings);
+
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let mut focus = self.focus.borrow_mut();
+
+            let content = focus.content();
+
+            focus.focus_on(Target::item(
+                content,
+                self.menu_row,
+                focus::key(usize::try_from(row).unwrap_or_default()),
+            ));
+            focus.sync(&ui);
+        }
     }
 
     fn shader_menu_rows(&self) -> (Vec<MenuRow>, Vec<TrackTarget>) {
@@ -2326,7 +2407,10 @@ impl PlayerController {
         let opened = std::mem::take(&mut *self.menu_targets.borrow_mut());
         let control = match self.menu.get() {
             VideoMenuKind::Audio => AUDIO,
-            VideoMenuKind::Settings | VideoMenuKind::Shaders | VideoMenuKind::Chapters => SETTINGS,
+            VideoMenuKind::Settings
+            | VideoMenuKind::Shaders
+            | VideoMenuKind::Picture
+            | VideoMenuKind::Chapters => SETTINGS,
             _ => SUBTITLES,
         };
 
@@ -2354,6 +2438,7 @@ impl PlayerController {
                 let target = usize::try_from(key)
                     .ok()
                     .and_then(|index| self.chrome.borrow().chapter_targets.get(index).copied());
+
                 if let Some(position) = target {
                     self.send(PlayerCommand::Seek {
                         target: SeekTarget::Absolute(position),
@@ -2368,6 +2453,8 @@ impl PlayerController {
                     self.open_menu(VideoMenuKind::Chapters);
                 } else if key == TRACK_MEMORY_ROW {
                     self.toggle_tracks();
+                } else if key == PICTURE_ROW {
+                    self.open_menu(VideoMenuKind::Picture);
                 } else if key == SHADERS_ROW {
                     if self.shaders_supported() {
                         self.open_menu(VideoMenuKind::Shaders);
@@ -2387,19 +2474,19 @@ impl PlayerController {
                     self.pick_shader(preset, true);
                 }
 
-                self.open_menu(VideoMenuKind::Settings);
-                if let Some(ui) = self.ctx.ui.upgrade() {
-                    let mut focus = self.focus.borrow_mut();
-
-                    let content = focus.content();
-
-                    focus.focus_on(Target::item(
-                        content,
-                        self.menu_row,
-                        focus::key(SHADERS_ROW as usize),
-                    ));
-                    focus.sync(&ui);
+                self.return_to_settings(SHADERS_ROW);
+                return;
+            }
+            VideoMenuKind::Picture => {
+                if let Some(fit) = usize::try_from(key)
+                    .ok()
+                    .and_then(|index| VideoFit::ALL.get(index).copied())
+                {
+                    self.ctx.video_fit.set(fit);
+                    self.send(PlayerCommand::SetVideoFit(fit));
                 }
+
+                self.return_to_settings(PICTURE_ROW);
                 return;
             }
             _ => {}
@@ -2527,8 +2614,11 @@ impl PlayerController {
                     cue: span.cue,
                 })
                 .collect();
+
             data.set_segments(ModelRc::from(Rc::new(VecModel::from(segments))));
+
             let mut chrome = self.chrome.borrow_mut();
+
             chrome.segments = Some(Arc::clone(&snapshot.segments));
             chrome.spans = spans;
         }
@@ -2566,6 +2656,7 @@ impl PlayerController {
 
         if current {
             self.refresh_preview(&snapshot);
+
             let remote = playback.remote.as_ref();
 
             if let Some(remote) = remote
