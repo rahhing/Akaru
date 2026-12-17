@@ -1175,8 +1175,12 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 **As built.** Today starts with Continue Watching, Next Up, Recently Added, and Airing Next.
 Customize stores the order and visibility of those rows per profile. Continue Watching uses
 the connected servers' resume items, newest activity first. Next Up uses the servers' next
-episodes and excludes titles already in Continue Watching. Airing Next displays an empty
-state when schedule data is unavailable. Playlists browses the connected servers' playlists.
+episodes and excludes titles already in Continue Watching. Airing Next shows the nearest
+upcoming episode per series, in local time. It prefers tracked Schedule releases and uses
+Discover's public AniList schedule when there are no eligible matches, except in Dub Only
+mode. Selecting a poster opens the title. Offline Home can show saved upcoming releases;
+a failed refresh offers a retry rather than claiming that nothing is scheduled.
+Playlists browses the connected servers' playlists.
 Playing a playlist starts its first item and replaces the remaining queue, with optional
 shuffle. Queue also exposes Play next and Add to queue.
 

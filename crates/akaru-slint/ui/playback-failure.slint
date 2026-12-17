@@ -8,6 +8,7 @@ export global PlaybackFailure {
     in-out property <string> reason;
     in-out property <string> advice;
     in-out property <string> alternative;
+    in-out property <bool> choose-source;
     callback dismiss();
     callback retry();
 }
@@ -36,8 +37,8 @@ export component PlaybackFailureSheet inherits Modal {
             intent: ButtonIntent.gray-outline;
             clicked => { PlaybackFailure.dismiss(); }
         }
-        if PlaybackFailure.alternative != "": Button {
-            text: "Try that copy";
+        if PlaybackFailure.choose-source || PlaybackFailure.alternative != "": Button {
+            text: PlaybackFailure.choose-source ? "Choose source" : "Try that copy";
             intent: ButtonIntent.white;
             clicked => { PlaybackFailure.retry(); }
         }

@@ -865,25 +865,10 @@ impl Controller for ScheduleController {
         let release = entries.iter().find(|item| {
             item.resolvable && item.entry.title_key == Some(akaru_app::TitleKey::AniList(id))
         })?;
-        let entry = &release.entry;
-        Some(akaru_app::Card {
-            key: akaru_app::TitleKey::AniList(id),
-            title: entry.title.clone(),
-            kind: if entry.is_movie {
-                akaru_app::TitleKind::Movie
-            } else {
-                akaru_app::TitleKind::Anime
-            },
-            year: 0,
-            score: None,
-            artwork: entry.artwork.clone(),
-            genres: Vec::new(),
-            episode_count: entry.total_episodes.unwrap_or_default(),
-            watched: false,
-            progress: None,
-            playable_sources: Vec::new(),
-            episode: None,
-        })
+        Some(release_card(
+            &release.entry,
+            akaru_app::TitleKey::AniList(id),
+        ))
     }
 
     fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
@@ -1120,7 +1105,7 @@ fn grid_dates(year: i16, month: i8, week_start: WeekStart) -> [Date; CELL_COUNT]
     })
 }
 
-fn date_midnight_timestamp(date: Date) -> Timestamp {
+pub(super) fn date_midnight_timestamp(date: Date) -> Timestamp {
     let millis = TimeZone::system()
         .to_zoned_datetime(date.at(0, 0, 0, 0))
         .map(|zoned| zoned.timestamp().as_millisecond())
@@ -1182,7 +1167,31 @@ fn short_month(month: i8) -> &'static str {
     }
 }
 
-fn format_entry_time(zoned: &ZonedDateTime, today: Date) -> String {
+pub(super) fn release_card(
+    entry: &akaru_app::CalendarEntry,
+    key: akaru_app::TitleKey,
+) -> akaru_app::Card {
+    akaru_app::Card {
+        key,
+        title: entry.title.clone(),
+        kind: if entry.is_movie {
+            akaru_app::TitleKind::Movie
+        } else {
+            akaru_app::TitleKind::Anime
+        },
+        year: 0,
+        score: None,
+        artwork: entry.artwork.clone(),
+        genres: Vec::new(),
+        episode_count: entry.total_episodes.unwrap_or_default(),
+        watched: false,
+        progress: None,
+        playable_sources: Vec::new(),
+        episode: None,
+    }
+}
+
+pub(super) fn format_entry_time(zoned: &ZonedDateTime, today: Date) -> String {
     let date = zoned.date();
     let hm = format!("{:02}:{:02}", zoned.hour(), zoned.minute());
 

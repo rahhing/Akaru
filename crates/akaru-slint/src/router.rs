@@ -17,7 +17,7 @@ use crate::{
     artwork::Kind,
     focus::{self, Chrome},
     keys::Pressed,
-    navigation::{History, Page, PlayRequest, SYNTHETIC_SERVER},
+    navigation::{History, Page, PlayRequest, SYNTHETIC_SERVER, StreamTarget},
     pages::{
         Command, Context, Controller, Saved,
         accounts::AccountsController,
@@ -136,7 +136,7 @@ pub struct Router {
     me: std::rc::Weak<Self>,
     pending: RefCell<Option<tokio::task::AbortHandle>>,
     generation: Cell<u64>,
-    source_destination: RefCell<Option<Page>>,
+    source_destination: RefCell<Option<(Page, Option<StreamTarget>)>>,
     profiles: Rc<Profiles>,
     extensions_badge: ExtensionsBadge,
     music: Rc<MusicPlayback>,
@@ -218,13 +218,14 @@ impl Router {
                     Command::Sources(page) => {
                         router.open(page.clone());
                         if router.loading() {
-                            *router.source_destination.borrow_mut() = Some(page);
+                            *router.source_destination.borrow_mut() = Some((page, None));
                         } else if router.history.borrow().current() == &page
                             && let Some(ui) = router.ctx.ui.upgrade()
                         {
                             ui.global::<crate::TitleData>().invoke_play_from(-1);
                         }
                     }
+                    Command::StreamSources(target) => router.stream_sources(target),
                     Command::Open(page) => router.open(page),
                     Command::Back => {
                         router.back();
@@ -297,6 +298,11 @@ impl Router {
         let weak = Rc::downgrade(self);
         ui.global::<crate::PlaybackFailure>().on_retry(move || {
             let Some(router) = weak.upgrade() else { return };
+            if let Some(target) = router.ctx.failure.take_stream() {
+                router.ctx.failure.clear(&router.ctx);
+                router.stream_sources(target);
+                return;
+            }
             let offer = router.ctx.failure.take(&router.ctx);
             router.ctx.failure.clear(&router.ctx);
             let Some(offer) = offer else {
@@ -480,6 +486,16 @@ impl Router {
         });
     }
 
+    /// Inject an already-prepared local clip for player flow tests without
+    /// connecting to a provider. Navigation and the player itself remain real.
+    #[cfg(test)]
+    pub(crate) fn open_prepared(&self, request: PlayRequest, prepared: Prepared) {
+        let page = Page::Player(request);
+        let mut history = self.history.borrow().clone();
+        history.push(page.clone(), Rc::new(self.save()));
+        self.finish_navigation(history, None, page, Content::Player(prepared));
+    }
+
     #[cfg(test)]
     pub(crate) fn context(&self) -> &Context {
         &self.ctx
@@ -494,6 +510,49 @@ impl Router {
 
         history.replace(page);
         self.navigate(history, None);
+    }
+
+    fn stream_sources(&self, target: StreamTarget) {
+        if self.loading() || self.ctx.offline.get() || !target.available(&self.ctx.app) {
+            return;
+        }
+        let page = Page::Title(TitleKey::AniList(target.title));
+        let mut history = self.history.borrow().clone();
+        if history.current() != &page {
+            // A delayed player callback must not take over a different title.
+            if !matches!(
+                history.current(),
+                Page::Player(PlayRequest::Streaming { episode, .. })
+                    if episode.title_key == TitleKey::AniList(target.title)
+            ) {
+                return;
+            }
+            let saved = history
+                .return_to_title(page.clone())
+                .map(Rc::unwrap_or_clone);
+            self.navigate(history, saved);
+            if self.loading() {
+                self.source_destination.replace(Some((page, Some(target))));
+                return;
+            }
+        }
+        if self.history.borrow().current() == &page {
+            self.reveal_stream_sources(target);
+        }
+    }
+
+    fn reveal_stream_sources(&self, target: StreamTarget) {
+        if !self.ctx.offline.get()
+            && target.available(&self.ctx.app)
+            && !self
+                .active
+                .borrow()
+                .as_ref()
+                .is_some_and(|controller| controller.stream_sources(&target.episode, target.source))
+        {
+            self.ctx
+                .toast("That episode is no longer available on this title.");
+        }
     }
 
     pub fn open(&self, page: Page) {
@@ -620,7 +679,9 @@ impl Router {
     }
 
     fn reload(&self) {
-        if self.loading() {
+        // The current navigation request belongs to the first stream, not
+        // necessarily the episode now playing after Next/Previous.
+        if self.loading() || matches!(self.current(), Page::Player(PlayRequest::Streaming { .. })) {
             return;
         }
 
@@ -910,7 +971,7 @@ impl Router {
         season: Option<&TitleKey>,
     ) -> Result<Option<Rc<dyn Controller>>, String> {
         let controller: Rc<dyn Controller> = match (page, content) {
-            (_, Content::Home(view)) => HomeController::open(&self.ctx, ui, *view),
+            (_, Content::Home(view)) => HomeController::open(&self.ctx, ui, *view, &self.discover),
             (_, Content::Libraries(libraries)) => {
                 LibrariesController::open(&self.ctx, ui, Some(libraries))
             }
@@ -952,7 +1013,7 @@ impl Router {
                     view
                 };
 
-                HomeController::open(&self.ctx, ui, view)
+                HomeController::open(&self.ctx, ui, view, &self.discover)
             }
             (Page::Libraries, _) => LibrariesController::open(&self.ctx, ui, None),
             (Page::Library { library, .. }, _) => {
@@ -1149,8 +1210,15 @@ impl Router {
         *self.active.borrow_mut() = controller;
         let menu = ui.global::<crate::TitleMenu>();
         menu.set_revision(menu.get_revision().wrapping_add(1));
-        if self.source_destination.borrow_mut().take().as_ref() == Some(page) {
-            ui.global::<crate::TitleData>().invoke_play_from(-1);
+        let destination = self.source_destination.borrow_mut().take();
+        if let Some((expected, target)) = destination
+            && &expected == page
+        {
+            if let Some(target) = target {
+                self.reveal_stream_sources(target);
+            } else {
+                ui.global::<crate::TitleData>().invoke_play_from(-1);
+            }
         }
         true
     }
@@ -1166,7 +1234,9 @@ impl Router {
             if !pressed.repeat {
                 match pressed.routed().intent {
                     Some(Intent::Back | Intent::Dismiss) => failure.invoke_dismiss(),
-                    Some(Intent::Activate) if !failure.get_alternative().is_empty() => {
+                    Some(Intent::Activate)
+                        if failure.get_choose_source() || !failure.get_alternative().is_empty() =>
+                    {
                         failure.invoke_retry()
                     }
                     Some(Intent::Activate) => failure.invoke_dismiss(),
@@ -1401,7 +1471,7 @@ fn show_hover_art(ui: &AppWindow, url: &str, image: &Image) {
     }
 }
 
-fn anilist_preview(title: crate::catalog::Title, id: AniListId) -> (Card, String) {
+pub(crate) fn anilist_preview(title: crate::catalog::Title, id: AniListId) -> (Card, String) {
     let kind = if title.format.as_deref() == Some("MOVIE") {
         akaru_app::TitleKind::Movie
     } else {

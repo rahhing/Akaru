@@ -19,10 +19,10 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::{
-    App, ProfileId,
+    AniListId, App, ProfileId,
     streaming::{
         StreamingEpisode, StreamingEpisodeMapping, StreamingError, StreamingProvider,
-        StreamingSource, provider_kind, providers, resolution, web_url,
+        StreamingSource, TitleStreamingSettings, provider_kind, providers, resolution, web_url,
     },
 };
 
@@ -70,6 +70,34 @@ struct StreamKey {
     episode: u32,
 }
 
+impl StreamKey {
+    fn for_episode(
+        profile: ProfileId,
+        title: u32,
+        number: u32,
+        provider: &StreamingProvider,
+        dub: bool,
+        settings: &TitleStreamingSettings,
+    ) -> Option<Self> {
+        let mapping = settings
+            .mappings
+            .iter()
+            .find(|mapping| mapping.provider == provider.id && mapping.dub == dub);
+        Some(Self {
+            series: EpisodeKey {
+                profile,
+                provider: provider.revision,
+                title,
+                dub,
+                series_override: mapping
+                    .filter(|mapping| !mapping.series_id.is_empty())
+                    .map(|mapping| mapping.series_id.clone()),
+            },
+            episode: mapped_episode(number, mapping)?,
+        })
+    }
+}
+
 type Entries<K, V> = Mutex<HashMap<K, (Instant, Arc<V>)>>;
 
 #[derive(Default)]
@@ -79,6 +107,30 @@ pub(super) struct OnlineCache {
 }
 
 impl App {
+    /// A failed signed URL must not be handed back to the picker for another
+    /// fifteen minutes. Preserve episode lists and unrelated streams.
+    pub fn forget_online_streams(
+        &self,
+        title: AniListId,
+        number: u32,
+        provider: &StreamingProvider,
+        dub: bool,
+    ) {
+        let Ok(profile) = self.streaming_profile() else {
+            return;
+        };
+        if let Some(key) = StreamKey::for_episode(
+            profile,
+            title.get(),
+            number,
+            provider,
+            dub,
+            &self.title_streaming_settings(title),
+        ) {
+            self.streaming.online.streams.lock().remove(&key);
+        }
+    }
+
     pub async fn online_streams(
         &self,
         episode: &StreamingEpisode,
@@ -107,28 +159,18 @@ impl App {
         }
 
         let results = join_all(available.into_iter().map(|provider| {
-            let profile = profile.clone();
             let extensions = extensions.clone();
-            let mapping = title_settings
-                .mappings
-                .iter()
-                .find(|mapping| mapping.provider == provider.id && mapping.dub == dub);
-            let request = EpisodeKey {
-                profile,
-                provider: provider.revision,
+            let key = StreamKey::for_episode(
+                profile.clone(),
                 title,
+                episode.number,
+                &provider,
                 dub,
-                series_override: mapping
-                    .filter(|mapping| !mapping.series_id.is_empty())
-                    .map(|mapping| mapping.series_id.clone()),
-            };
+                &title_settings,
+            );
 
             async move {
-                let key = StreamKey {
-                    series: request.clone(),
-                    episode: mapped_episode(episode.number, mapping)
-                        .ok_or(StreamingError::EpisodeMissing)?,
-                };
+                let key = key.ok_or(StreamingError::EpisodeMissing)?;
 
                 if let Some(streams) = cached(&self.streaming.online.streams, &key, STREAM_TTL) {
                     return Ok(streams);

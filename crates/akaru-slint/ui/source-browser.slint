@@ -1,0 +1,273 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Overlay, Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent, Glass, IconButton } from "components/buttons.slint";
+import { ShellLayout } from "settings-data.slint";
+import { Icon } from "components/basics.slint";
+import { SourcePresentation, StreamingData } from "streaming.slint";
+import { TitleData } from "pages.slint";
+import { FieldFocus } from "state.slint";
+import { SourceOptions } from "source-options.slint";
+import { SourceResults } from "source-results.slint";
+
+component EpisodeStepper inherits HorizontalLayout {
+    property <int> active-number: StreamingData.episode-number;
+    changed active-number => { input.text = self.active-number; }
+    spacing: 5px;
+
+    Text {
+        text: "Episode";
+        font-size: Tokens.text-sm;
+        color: Theme.foreground;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        width: 52px;
+        height: Tokens.button-sm;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.ring : Theme.border;
+        border-radius: Tokens.radius;
+        clip: true;
+        input := TextInput {
+            text: StreamingData.episode-number;
+            input-type: number;
+            accessible-label: "Episode number";
+            color: Theme.ink;
+            font-size: Tokens.text-sm;
+            single-line: true;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            selection-background-color: Theme.brand-700;
+            selection-foreground-color: Theme.ink;
+            changed has-focus => {
+                if self.has-focus {
+                    FieldFocus.editing = true;
+                    self.select-all();
+                } else {
+                    self.text = StreamingData.episode-number;
+                }
+            }
+            accepted => {
+                if self.text.is-float() && self.text.to-float() != StreamingData.episode-number {
+                    StreamingData.episode(self.text.to-float());
+                }
+                self.text = StreamingData.episode-number;
+                FieldFocus.editing = false;
+            }
+        }
+    }
+    Text {
+        text: "of " + StreamingData.episode-count;
+        font-size: Tokens.text-sm;
+        color: Theme.muted-highlight;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+        min-width: 0px;
+    }
+    IconButton {
+        icon: @image-url("assets/icons/chevron-left.svg");
+        tip: "Previous episode";
+        size: Tokens.button-sm;
+        enabled: StreamingData.episode-number > 1;
+        clicked => { StreamingData.episode(StreamingData.episode-number - 1); }
+    }
+    IconButton {
+        icon: @image-url("assets/icons/chevron-right.svg");
+        tip: "Next episode";
+        size: Tokens.button-sm;
+        enabled: StreamingData.episode-number < StreamingData.episode-count;
+        clicked => { StreamingData.episode(StreamingData.episode-number + 1); }
+    }
+}
+
+component SourceContext inherits VerticalLayout {
+    in property <length> max-art-height;
+    property <bool> stepper: StreamingData.episode-number > 0 && StreamingData.episode-count > 1 && !StreamingData.file-picker;
+    spacing: 10px;
+    artwork := Rectangle {
+        height: min(artwork.width * 9 / 16, root.max-art-height);
+        border-radius: Tokens.radius-lg;
+        background: Theme.subtle;
+        clip: true;
+        if SourcePresentation.artwork.width > 0: Image {
+            source: SourcePresentation.artwork;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+        }
+        if SourcePresentation.artwork.width == 0: Rectangle {
+            background: @linear-gradient(140deg, Theme.brand-700.with-alpha(0.35), Theme.paper 100%);
+            if TitleData.header.cover.width == 0: Icon {
+                source: @image-url("assets/icons/film.svg");
+                size: min(52px, parent.height * 0.32);
+                tint: Theme.ink.with-alpha(0.45);
+            }
+            if TitleData.header.cover.width > 0: Image {
+                source: TitleData.header.cover;
+                width: min(parent.width * 0.34, parent.height * 0.66);
+                height: parent.height * 0.82;
+                image-fit: contain;
+            }
+        }
+        if StreamingData.episode-length != "": Rectangle {
+            width: runtime.preferred-width + 14px;
+            height: 22px;
+            x: parent.width - self.width - 9px;
+            y: parent.height - self.height - 9px;
+            border-radius: Tokens.radius-md;
+            background: #000a;
+            runtime := Text {
+                text: StreamingData.episode-length;
+                color: white;
+                font-size: Tokens.text-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 4px;
+        Text {
+            text: SourcePresentation.title;
+            color: Theme.ink;
+            font-size: Tokens.text-base;
+            font-weight: Tokens.weight-semibold;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 42px;
+            min-width: 0px;
+        }
+        if TitleData.header.title != "" && TitleData.header.title != SourcePresentation.title: Text {
+            text: TitleData.header.title;
+            font-size: Tokens.text-sm;
+            color: Theme.muted-highlight;
+            overflow: elide;
+            min-width: 0px;
+        }
+
+        if root.stepper: EpisodeStepper { }
+        if !root.stepper && StreamingData.episode-caption != "": Text {
+            text: StreamingData.episode-caption;
+            font-size: Tokens.text-sm;
+            color: Theme.foreground;
+            overflow: elide;
+        }
+    }
+}
+
+component BrowserHeader inherits HorizontalLayout {
+    spacing: 12px;
+    height: Tokens.button-md;
+
+    Text {
+        text: StreamingData.file-picker ? "Choose a file"
+            : StreamingData.tab == 3 ? "Choose a debrid release"
+            : StreamingData.tab == 2 ? "Select a torrent to stream"
+            : StreamingData.tab == 1 ? "Choose a stream" : "Play from library";
+        horizontal-stretch: 1;
+        min-width: 0px;
+        color: Theme.ink;
+        font-size: Tokens.text-lg;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if !StreamingData.file-picker && !StreamingData.local-only: HorizontalLayout {
+        spacing: 5px;
+        for label[index] in ["Library", "Online", "Torrent", "Debrid"]: Button {
+            text: label;
+            size: Tokens.button-sm;
+            rounded: true;
+            intent: index == StreamingData.tab ? ButtonIntent.white : ButtonIntent.gray-subtle;
+            clicked => { StreamingData.select(index); }
+        }
+    }
+    if StreamingData.file-picker: Button {
+        text: "Back to releases";
+        size: Tokens.button-sm;
+        rounded: true;
+        icon: @image-url("assets/icons/arrow-left.svg");
+        has-icon: true;
+        intent: ButtonIntent.gray-outline;
+        clicked => { StreamingData.back-to-releases(); }
+    }
+    IconButton {
+        icon: @image-url("assets/icons/close.svg");
+        tip: "Close playback sources";
+        size: Tokens.button-md;
+        clicked => { StreamingData.close-browser(); }
+    }
+}
+
+export component SourceBrowser inherits Rectangle {
+    property <bool> ready;
+    property <bool> compact: StreamingData.tab == 0 || SourcePresentation.setup
+        || (StreamingData.file-picker && StreamingData.rows.length < 4);
+    background: Overlay.dark.with-alpha(0.62);
+    backdrop-blur: Glass.live ? Glass.blur : 0px;
+    init => { root.ready = true; }
+
+    TouchArea {
+        clicked => { StreamingData.close-browser(); }
+    }
+
+    sheet := Rectangle {
+        width: min(parent.width - 40px, root.compact ? 820px : clamp(parent.width * 0.86, 970px, 1440px));
+        height: min(parent.height - 44px, root.compact ? 370px : clamp(parent.height * 0.85, 550px, 820px));
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        opacity: root.ready || ShellLayout.reduced-motion ? 1 : 0;
+        background: Theme.popup;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: Tokens.radius-xl;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000060;
+        clip: true;
+        animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.modal; easing: ease-out; }
+
+        TouchArea { }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 16px;
+            BrowserHeader { }
+
+            HorizontalLayout {
+                spacing: 18px;
+                ScrollView {
+                    width: clamp(sheet.width * 0.32, 240px, 440px);
+                    horizontal-scrollbar-policy: always-off;
+                    content-width: self.width;
+                    property <int> tab: StreamingData.tab;
+                    property <bool> file-picker: StreamingData.file-picker;
+                    changed tab => { self.content-y = 0px; }
+                    changed file-picker => { self.content-y = 0px; }
+                    VerticalLayout {
+                        width: parent.width;
+                        padding-right: 8px;
+                        spacing: 14px;
+                        alignment: start;
+                        SourceContext {
+                            max-art-height: root.compact || StreamingData.file-picker ? 230px : sheet.height * 0.235;
+                        }
+                        if StreamingData.tab == 0 && StreamingData.message != "": Text {
+                            text: StreamingData.message;
+                            color: Theme.muted-highlight;
+                            font-size: Tokens.text-sm;
+                            wrap: word-wrap;
+                        }
+                        if StreamingData.tab > 0 && !StreamingData.file-picker && !SourcePresentation.setup: SourceOptions {
+                            compact: sheet.height < 670px;
+                        }
+                    }
+                }
+                if StreamingData.tab > 0: SourceResults { compact-sort: sheet.width < 980px; }
+                @children
+            }
+        }
+    }
+}

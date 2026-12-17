@@ -118,6 +118,8 @@ pub struct Catalog {
     pub trending: Vec<Title>,
     pub aired: Vec<Aired>,
     pub scheduled: Vec<Aired>,
+    // A missing schedule page is not a successful empty schedule.
+    pub schedule_available: bool,
     pub shelves: Vec<Shelf>,
 }
 
@@ -342,7 +344,7 @@ where
                 && let Some(catalog) =
                     recent_saved(&path, STALE_LIFETIME).or_else(|| legacy_saved(cache))
             {
-                return Ok((catalog, true));
+                return Ok((catalog.stale(), true));
             }
             if !refresh && matches!(error, AniListRequestError::RateLimited { .. }) {
                 // The shared gate waits for the server's deadline. Retry the initial load once.
@@ -367,6 +369,10 @@ where
     Ok((catalog, false))
 }
 
+pub(crate) fn saved_schedule(directory: &Path) -> Option<Catalog> {
+    cached(&directory.join(CACHE_FILE)).or_else(|| saved_stale(directory))
+}
+
 pub(crate) fn saved_stale(directory: &Path) -> Option<Catalog> {
     let path = directory.join(CACHE_FILE);
     match std::fs::metadata(&path)
@@ -378,6 +384,7 @@ pub(crate) fn saved_stale(directory: &Path) -> Option<Catalog> {
         Some(age) if age <= STALE_LIFETIME => read_cache(&path),
         _ => legacy_saved(directory),
     }
+    .map(Catalog::stale)
 }
 
 fn legacy_saved(directory: &Path) -> Option<Catalog> {
@@ -517,6 +524,7 @@ pub fn parse(body: &[u8]) -> Result<Catalog, CatalogError> {
         })
         .collect();
 
+    let schedule_available = data.airing1.is_some() && envelope.errors.is_empty();
     let mut schedule_seen = std::collections::HashSet::new();
     let mut scheduled = [data.airing1, data.airing2, data.airing3, data.airing4]
         .into_iter()
@@ -579,6 +587,7 @@ pub fn parse(body: &[u8]) -> Result<Catalog, CatalogError> {
         trending,
         aired,
         scheduled,
+        schedule_available,
         shelves,
     })
 }
@@ -694,7 +703,43 @@ pub fn synthetic() -> Catalog {
         trending,
         aired,
         scheduled,
+        schedule_available: true,
         shelves,
+    }
+}
+
+impl Catalog {
+    fn stale(mut self) -> Self {
+        // Old future times remain useful; a stale, exhausted window is
+        // not evidence that no further episodes are scheduled.
+        self.schedule_available = false;
+        self
+    }
+
+    /// The four schedule pages can run out before the end of the window.
+    /// AniList also supplies a precise next episode for individual shows.
+    pub(crate) fn upcoming(&self, now: i64) -> Vec<Aired> {
+        let mut events = self
+            .scheduled
+            .iter()
+            .filter(|row| row.aired_at > now)
+            .cloned()
+            .collect::<Vec<_>>();
+        let titles = self.trending.iter().chain(
+            self.shelves
+                .iter()
+                .filter(|s| !s.kind.manga() && s.kind != ShelfKind::MissedSequels)
+                .flat_map(|s| &s.titles),
+        );
+        events.extend(titles.filter_map(|title| {
+            let next = title.next_episode?;
+            (next.airing_at > now && title.format.as_deref() != Some("TV_SHORT")).then(|| Aired {
+                title: title.clone(),
+                episode: next.episode,
+                aired_at: next.airing_at,
+            })
+        }));
+        events
     }
 }
 

@@ -2,13 +2,14 @@
 //! out of the interface. Only offer a version of the exact item that failed.
 use crate::{
     PlaybackFailure,
-    navigation::PlayRequest,
+    navigation::{PlayRequest, StreamTarget},
     pages::Context,
     playback::{PlayError, Prepared},
 };
 use akaru_app::{
     Availability, CatalogError, CopyRetry, MediaError, PlayLinkError, PlaybackSession, ServerError,
     TitleKey, VersionId,
+    streaming::{StreamSelection, StreamingSource},
 };
 use slint::ComponentHandle;
 use std::{
@@ -27,6 +28,7 @@ enum Cause {
     Version,
     SignIn,
     Changed,
+    Stream,
     Unknown,
 }
 
@@ -35,7 +37,7 @@ impl Cause {
         match self {
             Self::Offline => (
                 "Offline mode is on",
-                "Choose a saved copy or turn off offline mode to stream from your server.",
+                "Choose a saved copy or turn off offline mode to stream.",
             ),
             Self::Missing => (
                 "File not found",
@@ -60,6 +62,10 @@ impl Cause {
             Self::Changed => (
                 "The connection changed",
                 "Reopen the title to refresh the available copies.",
+            ),
+            Self::Stream => (
+                "This stream couldn’t play",
+                "Choose a fresh source for the same episode, or try again later.",
             ),
             Self::Unknown => (
                 "Playback stopped",
@@ -100,6 +106,7 @@ impl Cause {
 pub struct State {
     ticket: Cell<u64>,
     offer: RefCell<Option<CopyRetry>>,
+    stream: RefCell<Option<StreamTarget>>,
     task: RefCell<Option<tokio::task::AbortHandle>>,
 }
 
@@ -110,11 +117,16 @@ impl State {
         }
         self.ticket.set(self.ticket.get().wrapping_add(1));
         self.offer.borrow_mut().take();
+        self.stream.borrow_mut().take();
         if let Some(ui) = ctx.ui.upgrade() {
             let sheet = ui.global::<PlaybackFailure>();
             sheet.set_visible(false);
+            sheet.set_choose_source(false);
             sheet.set_alternative("".into());
         }
+    }
+    pub fn take_stream(&self) -> Option<StreamTarget> {
+        self.stream.borrow_mut().take()
     }
     pub fn take(&self, ctx: &Context) -> Option<CopyRetry> {
         self.offer
@@ -189,7 +201,41 @@ fn show(
     ctx.failure.task.replace(Some(task));
 }
 
+fn stream_failure(ctx: &Rc<Context>, target: Option<StreamTarget>) {
+    if ctx.offline.get() || ctx.app.is_offline_mode() {
+        show(ctx, Cause::Offline, None);
+        return;
+    }
+    show(ctx, Cause::Stream, None);
+    if let Some(target) = target.filter(|target| target.available(&ctx.app))
+        && let Some(ui) = ctx.ui.upgrade()
+    {
+        ctx.failure.stream.replace(Some(target));
+        ui.global::<PlaybackFailure>().set_choose_source(true);
+    }
+}
+
 pub fn preparation(ctx: &Rc<Context>, request: &PlayRequest, error: &PlayError) {
+    if let PlayRequest::Streaming {
+        episode, selection, ..
+    } = request
+    {
+        let source = match selection.selection.as_ref() {
+            StreamSelection::Online(_) => Some(StreamingSource::Online),
+            StreamSelection::Torrent { .. } => Some(StreamingSource::Torrent),
+            StreamSelection::Debrid { .. } => Some(StreamingSource::Debrid),
+            StreamSelection::Automatic(source) => Some(*source),
+            StreamSelection::Default => None,
+        };
+        let target = source.and_then(|source| StreamTarget::new(&ctx.app, episode, source));
+        if let (Some(target), StreamSelection::Online(stream)) =
+            (&target, selection.selection.as_ref())
+        {
+            target.forget_online(&ctx.app, &stream.provider, stream.dub);
+        }
+        stream_failure(ctx, target);
+        return;
+    }
     let cause = Cause::classify(error, ctx.app.is_offline_mode());
     let source = match request {
         PlayRequest::Catalog {
@@ -215,6 +261,11 @@ pub fn preparation(ctx: &Rc<Context>, request: &PlayRequest, error: &PlayError) 
 }
 
 pub fn stopped(ctx: &Rc<Context>, playback: &Prepared, part: usize, position: Duration) {
+    if let Some(stream) = &playback.streaming {
+        stream.item.forget_failed_stream(&ctx.app);
+        stream_failure(ctx, Some(stream.item.target.clone()));
+        return;
+    }
     let source = playback
         .remote
         .as_ref()

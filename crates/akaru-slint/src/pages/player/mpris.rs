@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use akaru_app::{EpisodeRef, ImageFit, ImageSize, QueueItem, TitleKey, streaming::StreamSelection};
+use akaru_app::{ImageFit, ImageSize, QueueItem, TitleKey};
 use akaru_player::{PlaybackPhase, PlayerCommand, PlayerSnapshot, SeekMode, SeekTarget};
 #[cfg(target_os = "linux")]
 use slint::{
@@ -12,7 +12,7 @@ use tokio::task::AbortHandle;
 use super::labels::{audio, track_labels};
 use crate::{
     media_controls::{Command, Metadata, Properties, Service, Status, TrackId, micros},
-    navigation::{PlayRequest, StreamingPlay},
+    navigation::PlayRequest,
     pages::player::{PlayerController, Prepared, Remote, playback},
 };
 
@@ -25,7 +25,7 @@ pub(super) struct NowPlaying {
     artwork_task: Option<AbortHandle>,
     neighbors_task: Option<AbortHandle>,
     back_task: Option<AbortHandle>,
-    history: Vec<PlayRequest>,
+    history: Vec<Previous>,
     previous: Option<QueueItem>,
     has_next_episode: bool,
     replacing_entry: Option<i64>,
@@ -152,7 +152,8 @@ impl PlayerController {
             can_play: true,
             can_seek: snapshot.seekable,
             can_next: playback.trailer.is_none()
-                && (playing.has_next_episode || self.ctx.app.has_queued_items()),
+                && (playing.has_next_episode
+                    || (playback.streaming.is_none() && self.ctx.app.has_queued_items())),
             can_previous: playing.can_go_previous(),
             volume: if snapshot.muted {
                 0.0
@@ -290,21 +291,8 @@ impl PlayerController {
     }
 
     fn find_episode_neighbors(&self, playing: &mut NowPlaying, playback: &Prepared, id: &TrackId) {
-        if let Some(stream) = &playback.streaming
-            && let EpisodeRef::Main { number } = stream.episode.reference
-            && let Some(number) = number.checked_add(1)
-        {
-            playing.has_next_episode =
-                self.ctx
-                    .app
-                    .title(&stream.episode.title_key)
-                    .is_some_and(|view| {
-                        view.episodes
-                            .snapshot()
-                            .iter()
-                            .any(|episode| episode.reference == EpisodeRef::Main { number })
-                    });
-
+        if let Some(stream) = &playback.streaming {
+            playing.has_next_episode = stream.item.next_card().is_some();
             return;
         }
 
@@ -361,15 +349,26 @@ impl PlayerController {
             return;
         }
 
-        let from_history = playing.history.last().cloned();
-        let from_episode = playing.previous.as_ref().map(|item| PlayRequest::Title {
-            key: item.key.clone(),
-            series: Some(self.playback.borrow().series.clone()),
-            episode: None,
-        });
-
-        let Some(request) = from_history.clone().or(from_episode) else {
+        let from_history = !playing.history.is_empty();
+        let Some(request) = playing.history.last().cloned().or_else(|| {
+            playing.previous.as_ref().map(|item| {
+                Previous::Request(PlayRequest::Title {
+                    key: item.key.clone(),
+                    series: Some(self.playback.borrow().series.clone()),
+                    episode: None,
+                })
+            })
+        }) else {
             return;
+        };
+        let target = match &request {
+            Previous::Stream(item) if item.requires_choice() => {
+                self.ctx
+                    .command(crate::pages::Command::StreamSources(item.target.clone()));
+                return;
+            }
+            Previous::Stream(item) => Some(item.target.clone()),
+            _ => None,
         };
         let Some(id) = playing
             .metadata
@@ -388,7 +387,12 @@ impl PlayerController {
                     return Ok(None);
                 };
 
-                playback::prepare(&app, request, clip).await.map(Some)
+                match request {
+                    Previous::Request(request) => {
+                        playback::prepare(&app, request, clip).await.map(Some)
+                    }
+                    Previous::Stream(item) => item.prepare(&app).await.map(Some),
+                }
             },
             move |prepared| {
                 let Some(controller) = weak.upgrade().filter(|controller| !controller.left.get())
@@ -402,16 +406,29 @@ impl PlayerController {
                 }
                 playing.back_task.take();
 
+                if target.as_ref().is_some_and(|target| {
+                    controller.ctx.offline.get() || !target.available(&controller.ctx.app)
+                }) {
+                    return;
+                }
                 let prepared = match prepared {
                     Ok(Some(prepared)) => prepared,
                     Ok(None) => return,
+                    Err(_) if target.is_some() => {
+                        if let Some(target) = target {
+                            controller
+                                .ctx
+                                .command(crate::pages::Command::StreamSources(target));
+                        }
+                        return;
+                    }
                     Err(error) => {
                         controller.ctx.toast(&error.to_string());
                         return;
                     }
                 };
 
-                if from_history.is_some() {
+                if from_history {
                     let playback = controller.playback.borrow();
 
                     if let Some(remote) = &playback.remote {
@@ -520,7 +537,8 @@ impl PlayerController {
 
         if duration.is_some_and(|duration| position > duration) {
             let can_advance = playback.trailer.is_none()
-                && (playing.has_next_episode || self.ctx.app.has_queued_items());
+                && (playing.has_next_episode
+                    || (playback.streaming.is_none() && self.ctx.app.has_queued_items()));
 
             drop(playing);
             drop(playback);
@@ -552,24 +570,30 @@ impl PlayerController {
     }
 }
 
-fn previous_request(playback: &Prepared) -> Option<PlayRequest> {
+#[derive(Clone)]
+enum Previous {
+    Request(PlayRequest),
+    Stream(Box<playback::StreamItem>),
+}
+
+fn previous_request(playback: &Prepared) -> Option<Previous> {
     if let Some(remote) = &playback.remote {
-        return Some(PlayRequest::Title {
+        return Some(Previous::Request(PlayRequest::Title {
             key: remote.key().clone(),
             series: Some(playback.series.clone()),
             episode: (!playback.episode.is_empty()).then(|| playback.episode.clone()),
-        });
+        }));
     }
 
     if let Some(streaming) = &playback.streaming {
-        return Some(PlayRequest::Streaming {
-            episode: Box::new(streaming.episode.clone()),
-            series: playback.series.clone(),
-            selection: StreamingPlay(Arc::new(StreamSelection::Automatic(streaming.source))),
-        });
+        return Some(Previous::Stream(Box::new(streaming.item.clone())));
     }
 
-    playback.local.clone().map(PlayRequest::Local)
+    playback
+        .local
+        .clone()
+        .map(PlayRequest::Local)
+        .map(Previous::Request)
 }
 
 fn length(playback: &Prepared, index: usize, snapshot: &PlayerSnapshot) -> Option<Duration> {

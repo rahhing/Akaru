@@ -108,6 +108,7 @@ pub struct TitleController {
     episodes_row: RowId,
     pending_scroll: Cell<Option<f32>>,
     source_episode: RefCell<Option<EpisodeCard>>,
+    source_owner: RefCell<Option<akaru_app::ProfileId>>,
     source_copies: RefCell<Vec<EpisodeCopy>>,
     source_task: RefCell<Option<tokio::task::AbortHandle>>,
     source_generation: Cell<u64>,
@@ -227,6 +228,7 @@ impl TitleController {
                 episodes_row: focus::row(ids.get_title_episodes_row()),
                 pending_scroll: Cell::new(None),
                 source_episode: RefCell::new(None),
+                source_owner: RefCell::new(None),
                 source_copies: RefCell::new(Vec::new()),
                 source_task: RefCell::new(None),
                 source_generation: Cell::new(0),
@@ -261,7 +263,9 @@ impl TitleController {
 
         let content = controller.focus.borrow().content();
         let header = data.get_header();
-        let key = if header.kind == "Movie" && header.playable {
+        let key = if header.kind == "Movie"
+            && (header.playable || ui.global::<StreamingData>().get_available())
+        {
             PLAY_KEY
         } else {
             SOURCES_KEY
@@ -979,6 +983,7 @@ impl TitleController {
                                 episodes
                                     .iter()
                                     .find(|episode| !watched_episode(&self.ctx.app, &card, episode))
+                                    .or_else(|| episodes.first())
                             })
                             .flatten()
                     })
@@ -1027,12 +1032,13 @@ impl TitleController {
             )
             && !self.ctx.offline.get();
         let prefer_streaming = streaming
-            && (self.has_stream_preference(&episode)
+            && ((!self.ctx.app.is_offline_mode() && self.has_stream_preference(&episode))
                 || self.ctx.app.episode_copies(&episode).is_empty());
 
         if prefer_streaming && let Some(page) = self.me.upgrade() {
-            page.open_sources(chosen);
-            page.play_default_stream(episode);
+            // A provider lookup is not permission to pick an arbitrary release or
+            // start a transfer. Only an explicit result starts a non-library stream.
+            page.present_sources(episode, None);
 
             return;
         }
@@ -1052,37 +1058,92 @@ impl TitleController {
         let Some(episode) = self.selected_episode(chosen).filter(|episode| {
             !episode.availability.is_empty() || matches!(episode.title_key, TitleKey::AniList(_))
         }) else {
+            self.ctx.toast("No episode is available for this title.");
             return;
         };
+        self.present_sources(episode, None);
+    }
+
+    fn present_sources(
+        self: &Rc<Self>,
+        episode: EpisodeCard,
+        requested: Option<akaru_app::streaming::StreamingSource>,
+    ) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        if ui.get_route_loading() {
+            return;
+        }
+        self.close_sources();
+        self.cancel_stream_warm();
+        *self.source_owner.borrow_mut() = self.ctx.app.active_profile().map(|profile| profile.id);
+        self.replace_source_episode(episode);
+        self.open_stream_options(requested);
+        ui.global::<TitleData>().set_source_drawer(true);
+    }
+
+    fn current_source(&self) -> bool {
+        self.source_episode.borrow().is_some()
+            && self.source_owner.borrow().is_some()
+            && self.ctx.app.active_profile().map(|profile| profile.id)
+                == *self.source_owner.borrow()
+    }
+
+    // The preview, active episode, and copy list always advance together. Reuse
+    // this path for episode changes without throwing away the user's filters.
+    fn replace_source_episode(self: &Rc<Self>, episode: EpisodeCard) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
         let data = ui.global::<TitleData>();
-
-        self.close_sources();
-        self.show_copies(&self.ctx.app.episode_copies(&episode));
-
-        data.set_source_drawer(true);
+        self.source_generation
+            .set(self.source_generation.get().wrapping_add(1));
+        if let Some(task) = self.source_task.borrow_mut().take() {
+            task.abort();
+        }
+        let unseen = !matches!(episode.reference, EpisodeRef::Movie)
+            && !watched_episode(&self.ctx.app, &self.card.borrow(), &episode)
+            && data.get_revealed_episode() != episode_key(&self.ctx.cards, &episode);
+        let label = episode_label(&episode.reference);
         data.set_source_index(0);
-        data.set_source_unseen(
-            !matches!(episode.reference, EpisodeRef::Movie)
-                && !watched_episode(&self.ctx.app, &self.card.borrow(), &episode),
+        data.set_source_unseen(unseen);
+        data.set_source_label(label.as_str().into());
+        data.set_source_episode(
+            if unseen && ui.global::<crate::SettingsData>().get_hide_spoiler_titles() {
+                label.into()
+            } else {
+                episode.title.as_str().into()
+            },
         );
-        data.set_source_label(episode_label(&episode.reference).into());
-        data.set_source_episode(episode.title.as_str().into());
+        self.source_copies.borrow_mut().clear();
+        self.show_copies(&self.ctx.app.episode_copies(&episode));
         *self.source_episode.borrow_mut() = Some(episode.clone());
-        self.open_stream_options();
+        self.refresh_stream_context(&ui, &episode);
 
+        if !episode
+            .availability
+            .iter()
+            .any(|copy| matches!(copy, Availability::ServerItem { .. }))
+        {
+            return;
+        }
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
 
         let generation = self.source_generation.get();
+        let owner = self.source_owner.borrow().clone();
         let task = self.ctx.spawn(
-            async move { app.episode_versions(&episode).await },
+            async move {
+                if app.active_profile().map(|profile| profile.id) != owner {
+                    return Vec::new();
+                }
+                app.episode_versions(&episode).await
+            },
             move |copies| {
                 if let Some(controller) = weak.upgrade()
                     && controller.source_generation.get() == generation
-                    && controller.source_episode.borrow().is_some()
+                    && controller.current_source()
                 {
                     controller.show_copies(&copies);
                 }
@@ -1146,13 +1207,34 @@ impl TitleController {
         }
 
         self.source_episode.borrow_mut().take();
+        self.source_owner.borrow_mut().take();
         self.source_copies.borrow_mut().clear();
         if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<TitleData>().set_source_drawer(false);
+            let data = ui.global::<TitleData>();
+            if data.get_source_drawer() && ui.global::<FieldFocus>().get_editing() {
+                ui.invoke_reclaim_keys();
+            }
+            data.set_source_drawer(false);
+            data.set_source_unseen(false);
+            data.set_source_episode("".into());
+            data.set_source_label("".into());
+            data.set_source_rows(ModelRc::default());
         }
     }
 
     fn choose_copy(self: &Rc<Self>, index: i32, pinned: bool) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<StreamingData>();
+        if !ui.global::<TitleData>().get_source_drawer()
+            || data.get_tab() != 0
+            || data.get_busy()
+            || ui.get_route_loading()
+            || !self.current_source()
+        {
+            return;
+        }
         let copy = self
             .source_copies
             .borrow()
@@ -1175,14 +1257,18 @@ impl TitleController {
         };
         let app = self.ctx.app.clone();
         let title = self.key.clone();
-        let weak = Rc::downgrade(self);
+        let owner = self.source_owner.borrow().clone();
+        data.set_busy(true);
 
-        self.ctx.spawn(
+        self.run_source_task(
             async move {
                 app.pin_catalog_source(title.clone(), Some(pin))
                     .await
                     .map_err(akaru_app::CatalogError::from)?;
 
+                if app.active_profile().map(|profile| profile.id) != owner {
+                    return Err(akaru_app::streaming::StreamingError::ProfileChanged);
+                }
                 if let TitleKey::AniList(id) = title {
                     app.update_title_streaming(id, |settings| settings.source = None)
                         .await?;
@@ -1190,14 +1276,13 @@ impl TitleController {
 
                 Ok::<_, akaru_app::streaming::StreamingError>(())
             },
-            move |result| {
-                let Some(controller) = weak.upgrade() else {
-                    return;
-                };
-
+            move |controller, result| {
+                if let Some(ui) = controller.ctx.ui.upgrade() {
+                    ui.global::<StreamingData>().set_busy(false);
+                }
                 match result {
                     Ok(()) => controller.play_copy(episode, Some(copy)),
-                    Err(error) => controller.ctx.toast(&capitalized(&error.to_string())),
+                    Err(error) => controller.ctx.toast(streaming::stream_message(&error)),
                 }
             },
         );
@@ -1217,9 +1302,9 @@ impl TitleController {
         let header = ui.global::<TitleData>().get_header();
         let seasons = selectable_seasons(header.seasons.row_count());
         let is_manga = self.card.borrow().kind == TitleKind::Manga;
-        let movie_poster = self.card.borrow().kind == TitleKind::Movie && header.playable;
         let sources =
             !is_manga && (header.playable || ui.global::<StreamingData>().get_available());
+        let movie_poster = self.card.borrow().kind == TitleKind::Movie && sources;
         let keys = movie_poster
             .then_some(PLAY_KEY)
             .into_iter()
@@ -1340,6 +1425,36 @@ impl Controller for TitleController {
         focus.row == self.tabs_row
     }
 
+    fn stream_sources(
+        &self,
+        episode: &EpisodeRef,
+        source: akaru_app::streaming::StreamingSource,
+    ) -> bool {
+        let Some(page) = self.me.upgrade() else {
+            return false;
+        };
+        if !matches!(self.key, TitleKey::AniList(_)) {
+            return false;
+        }
+        let Some(card) = self
+            .episode_view()
+            .snapshot()
+            .iter()
+            .find(|card| &card.reference == episode && card.title_key == self.key)
+            .cloned()
+            .or_else(|| {
+                (*episode == EpisodeRef::Movie)
+                    .then(|| self.selected_episode(None))
+                    .flatten()
+            })
+            .filter(|card| card.title_key == self.key && &card.reference == episode)
+        else {
+            return false;
+        };
+        page.present_sources(card, Some(source));
+        true
+    }
+
     fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
         if self.order_key(ui, pressed) {
             return Some(true);
@@ -1408,6 +1523,7 @@ impl Controller for TitleController {
             return Some(true);
         }
         if pressed.text.eq_ignore_ascii_case("i")
+            && !data.get_source_drawer()
             && !ui.global::<FieldFocus>().get_editing()
             && let Some(focus) = self
                 .focus
@@ -1422,10 +1538,18 @@ impl Controller for TitleController {
             return Some(true);
         }
 
-        if data.get_source_drawer() && self.streaming_keys(ui, pressed) {
-            return Some(true);
-        }
         if data.get_source_drawer() {
+            if ui.global::<FieldFocus>().get_editing()
+                && !matches!(
+                    pressed.focus_key(),
+                    akaru_focus::Key::Escape | akaru_focus::Key::GoBack
+                )
+            {
+                return Some(false);
+            }
+            if self.streaming_keys(ui, pressed) {
+                return Some(true);
+            }
             let last = i32::try_from(self.source_copies.borrow().len())
                 .unwrap_or_default()
                 .saturating_sub(1);
@@ -1436,7 +1560,7 @@ impl Controller for TitleController {
                 akaru_focus::Key::Up => data.set_source_index((selected - 1).max(0)),
                 akaru_focus::Key::Down => data.set_source_index((selected + 1).min(last.max(0))),
                 akaru_focus::Key::Enter => data.invoke_choose_copy(selected, false),
-                _ => return None,
+                _ => return Some(false),
             }
             return Some(true);
         }
@@ -1518,7 +1642,7 @@ impl Controller for TitleController {
 
         if let Some(ui) = self.ctx.ui.upgrade() {
             let streaming = ui.global::<crate::StreamingData>();
-            if streaming.get_episode_image_url() == url {
+            if !url.is_empty() && streaming.get_episode_image_url() == url {
                 streaming.set_episode_image(image.clone());
             }
             let data = ui.global::<TitleData>();

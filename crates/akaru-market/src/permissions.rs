@@ -70,8 +70,12 @@ pub enum PayloadIntegrityError {
     Mismatch,
 }
 
+pub fn valid_payload_pin(expected: &str) -> bool {
+    expected.len() == 64 && expected.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 pub fn verify_payload(bytes: &[u8], expected: &str) -> Result<(), PayloadIntegrityError> {
-    if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if !valid_payload_pin(expected) {
         return Err(PayloadIntegrityError::InvalidPin);
     }
 

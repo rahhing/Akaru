@@ -1,6 +1,6 @@
 //! Only the resolved item owns this preview. Never borrow the playing video's
 //! still or a frame indexed by a series-level title key.
-use super::{Binge, PlayerController, Prepared};
+use super::{Binge, NextItem, PlayerController};
 use crate::{VideoData, artwork::Kind};
 use akaru_app::{Availability, EpisodeRef, TitleKey};
 use slint::{Image, SharedString};
@@ -104,6 +104,7 @@ pub(super) fn clear(data: &VideoData<'_>) {
     data.set_next_detail("".into());
     data.set_next_art(Image::default());
     data.set_countdown(0);
+    data.set_next_choose_source(false);
 }
 
 impl Binge {
@@ -112,6 +113,7 @@ impl Binge {
         // for the UI thread. A token also covers repeated plays of one URI.
         self.ticket = Rc::new(());
         self.card = None;
+        self.ready = None;
         for task in [self.task.take(), self.art_task.take()]
             .into_iter()
             .flatten()
@@ -126,81 +128,79 @@ impl Binge {
 }
 
 impl PlayerController {
-    pub(super) fn prepare_card(&self, binge: &mut Binge, next: &Prepared) {
+    pub(super) fn prepare_card(&self, binge: &mut Binge, next: &NextItem) {
         let store = &self.ctx.cards.artwork;
-        let (mut card, primary, fallback, unseen) = if let Some(remote) = &next.remote {
-            let item = remote.session();
-            let info = item.episode();
-            let art = item.artwork();
-            (
-                labels(
-                    &item.source.title,
-                    &next.series,
-                    info.and_then(|e| e.season),
-                    info.and_then(|e| e.number),
-                    item.duration().map(Duration::from),
-                ),
-                store.key(item.key(), art.poster.as_deref(), Kind::Banner),
-                store.key(item.key(), art.backdrop.as_deref(), Kind::Banner),
-                self.ctx.app.server_item_watched(item.key()) != Some(true),
-            )
-        } else if let Some(stream) = &next.streaming {
-            let episode = &stream.episode;
-            let number = match episode.reference {
-                EpisodeRef::Main { number } => Some(number),
-                _ => None,
-            };
-            let key = &episode.title_key;
-            let still = episode.thumbnail.as_deref().unwrap_or_default();
-            let primary = if still.starts_with('/')
-                && !still.starts_with("//")
-                && !matches!(key, TitleKey::Server { .. })
-            {
-                let server = episode.availability.iter().find_map(|source| match source {
-                    Availability::ServerItem { server, .. } => Some(server),
+        let (mut card, primary, fallback, unseen) = match next {
+            NextItem::Server(ready) => {
+                let next = &ready.1;
+                let Some(remote) = &next.remote else { return };
+                let item = remote.session();
+                let info = item.episode();
+                let art = item.artwork();
+                (
+                    labels(
+                        &item.source.title,
+                        &next.series,
+                        info.and_then(|e| e.season),
+                        info.and_then(|e| e.number),
+                        item.duration().map(Duration::from),
+                    ),
+                    store.key(item.key(), art.poster.as_deref(), Kind::Banner),
+                    store.key(item.key(), art.backdrop.as_deref(), Kind::Banner),
+                    self.ctx.app.server_item_watched(item.key()) != Some(true),
+                )
+            }
+            NextItem::Stream(next) => {
+                let episode = &next.episode;
+                let number = match episode.reference {
+                    EpisodeRef::Main { number } => Some(number),
                     _ => None,
-                });
-                store.server_key(still, Kind::Banner, server)
-            } else {
-                store.key(key, Some(still), Kind::Banner)
-            };
-            let view = self.ctx.app.title(key);
-            let unseen = !matches!(episode.reference, EpisodeRef::Movie)
+                };
+                let key = &episode.title_key;
+                let still = episode.thumbnail.as_deref().unwrap_or_default();
+                let primary = if still.starts_with('/')
+                    && !still.starts_with("//")
+                    && !matches!(key, TitleKey::Server { .. })
+                {
+                    let server = episode.availability.iter().find_map(|source| match source {
+                        Availability::ServerItem { server, .. } => Some(server),
+                        _ => None,
+                    });
+                    store.server_key(still, Kind::Banner, server)
+                } else {
+                    store.key(key, Some(still), Kind::Banner)
+                };
+                let view = self.ctx.app.title(key);
+                let unseen = !matches!(episode.reference, EpisodeRef::Movie)
                 && !view.as_ref().is_some_and(|view| {
                     view.card.watched || matches!(
                         (view.card.progress.as_ref().map(|progress| &progress.episode), &episode.reference),
                         (Some(EpisodeRef::Main { number: current }), EpisodeRef::Main { number }) if number < current
                     )
                 });
-            let fallback = view
-                .map(|view| {
-                    let art = view.card.artwork;
-                    store.key(
-                        key,
-                        art.backdrop.as_deref().or(art.poster.as_deref()),
-                        Kind::Banner,
-                    )
-                })
-                .unwrap_or_default();
-            (
-                labels(
-                    &episode.title,
-                    &next.series,
-                    None,
-                    number,
-                    episode.duration.map(Duration::from),
-                ),
-                primary,
-                fallback,
-                unseen,
-            )
-        } else {
-            (
-                labels(&next.episode, &next.series, None, None, None),
-                String::new(),
-                String::new(),
-                true,
-            )
+                let fallback = view
+                    .map(|view| {
+                        let art = view.card.artwork;
+                        store.key(
+                            key,
+                            art.backdrop.as_deref().or(art.poster.as_deref()),
+                            Kind::Banner,
+                        )
+                    })
+                    .unwrap_or_default();
+                (
+                    labels(
+                        &episode.title,
+                        &next.series,
+                        None,
+                        number,
+                        episode.duration.map(Duration::from),
+                    ),
+                    primary,
+                    fallback,
+                    unseen,
+                )
+            }
         };
 
         card.unseen = unseen;

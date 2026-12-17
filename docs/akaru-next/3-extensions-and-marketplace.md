@@ -368,7 +368,12 @@ pub enum UiNode {
 
 1. **Akaru index.** The app includes the default index from `marketplace/index/v1/index.json`.
    A remote index requires a detached `.minisig` signature and the repository's Ed25519 minisign
-   public key entered in Base64 when adding it.
+   public key entered in Base64 when adding it. For both indexes, reviewing a provider retrieves
+   the script from `upstream.payloadUri` or, when that field is empty, the inline `payload` from
+   the Seanime manifest at `upstream.manifestUri`. The manifest must match the indexed upstream
+   ID, version, provider kind and language. The SHA-256 pin covers the exact decoded script, not
+   the JSON wrapper. A manifest cannot replace the indexed permissions or redirect the client to
+   a second script URL. Browsing the index alone never fetches a provider script.
 2. **Seanime marketplace arrays** such as `Main.json` and Seanime's own `marketplace.json`: a bare
    array of manifest objects. Parsing is lenient (mixed-case `lang`, empty `payloadURI` resolved
    through `manifestURI`, community fields kept). Inline scripts get compatibility labels when

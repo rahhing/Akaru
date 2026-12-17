@@ -12,8 +12,8 @@ use akaru_app::{
     link::{LinkAppError, LinkPlayback},
     live_tv::{ChannelEntry, LiveTvError, TunedChannel},
     streaming::{
-        PreparedTorrent, ResolvedStream, StreamSelection, StreamingError, StreamingSource,
-        TorrentSession,
+        OnlineQuery, PreparedTorrent, ResolvedStream, StreamSelection, StreamingError,
+        StreamingProvider, StreamingSource, TorrentSession,
     },
 };
 use akaru_player::{
@@ -25,7 +25,7 @@ use akaru_player::{
 use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::{
-    navigation::PlayRequest,
+    navigation::{PlayRequest, StreamTarget},
     pages::Context,
     stream::{StreamError, StreamRelay},
 };
@@ -112,12 +112,146 @@ pub struct StreamPreview {
     pub segmented: bool,
 }
 
-pub struct StreamingPlayback {
+/// Continuation deliberately stores no URL, headers, magnet, selected file or
+/// permission to fetch an uncached release. Each episode is resolved afresh.
+#[derive(Clone)]
+enum StreamMode {
+    Manual,
+    Automatic,
+    Online {
+        provider: StreamingProvider,
+        dub: bool,
+    },
+}
+
+#[derive(Clone)]
+pub struct StreamItem {
     pub episode: EpisodeCard,
-    pub source: StreamingSource,
+    pub series: String,
+    pub target: StreamTarget,
+    mode: StreamMode,
+    // Discover may have no corresponding library item. Keep the immutable
+    // episode grid the user actually clicked, shared by every Next/Previous.
+    episodes: Arc<akaru_app::Vector<EpisodeCard>>,
+}
+
+impl StreamItem {
+    pub fn forget_failed_stream(&self, app: &App) {
+        if let StreamMode::Online { provider, dub } = &self.mode {
+            self.target.forget_online(app, provider, *dub);
+        }
+    }
+
+    pub fn requires_choice(&self) -> bool {
+        matches!(self.mode, StreamMode::Manual)
+    }
+
+    pub fn next_card(&self) -> Option<&EpisodeCard> {
+        let EpisodeRef::Main { number } = self.episode.reference else {
+            return None;
+        };
+        let number = number.checked_add(1)?;
+        self.episodes.iter().find(|candidate| {
+            candidate.title_key == self.episode.title_key
+                && candidate.reference == EpisodeRef::Main { number }
+        })
+    }
+
+    pub fn next_episode(&self) -> Option<Self> {
+        let episode = self.next_card()?;
+        let mut target = self.target.clone();
+        target.episode = episode.reference.clone();
+        Some(Self {
+            episode: episode.clone(),
+            series: self.series.clone(),
+            target,
+            mode: self.mode.clone(),
+            episodes: self.episodes.clone(),
+        })
+    }
+
+    pub async fn prepare(self, app: &App) -> Result<Prepared, PlayError> {
+        if !self.target.available(app) {
+            return Err(StreamingError::ProfileChanged.into());
+        }
+        let selection = match self.mode {
+            StreamMode::Manual => return Err(StreamingError::FileRequired.into()),
+            StreamMode::Automatic => {
+                if self.target.source == StreamingSource::Torrent
+                    && !app
+                        .settings()
+                        .is_ok_and(|settings| !settings.streaming.manual_torrent_selection)
+                {
+                    return Err(StreamingError::FileRequired.into());
+                }
+                StreamSelection::Automatic(self.target.source)
+            }
+            StreamMode::Online { provider, dub } => {
+                // Check the installed revision before asking an extension to run.
+                if !app
+                    .streaming_providers(StreamingSource::Online)?
+                    .contains(&provider)
+                {
+                    return Err(StreamingError::ProviderUnavailable.into());
+                }
+                let anime = app.streaming_episode(&self.series, &self.episode)?;
+                let streams = app
+                    .online_streams(
+                        &anime,
+                        OnlineQuery {
+                            provider: Some(provider.id.clone()),
+                            dub: Some(dub),
+                        },
+                    )
+                    .await?;
+                let stream = streams
+                    .into_iter()
+                    .find(|s| s.provider == provider && s.dub == dub)
+                    .ok_or(StreamingError::SourcesMissing)?;
+                StreamSelection::Online(stream)
+            }
+        };
+        if !self.target.available(app) {
+            return Err(StreamingError::ProfileChanged.into());
+        }
+        streaming(app, self.episode, self.series, selection, self.episodes).await
+    }
+}
+
+pub struct StreamingPlayback {
+    pub item: StreamItem,
     pub torrent: Option<(Arc<TorrentSession>, PreparedTorrent)>,
     pub preview: StreamPreview,
     _relay: Option<StreamRelay>,
+}
+
+#[cfg(test)]
+pub(crate) fn stream_fixture(
+    app: &App,
+    episode: EpisodeCard,
+    episodes: akaru_app::Vector<EpisodeCard>,
+    source: StreamingSource,
+    automatic: bool,
+) -> StreamingPlayback {
+    StreamingPlayback {
+        item: StreamItem {
+            target: StreamTarget::new(app, &episode, source).unwrap(),
+            episode,
+            episodes: Arc::new(episodes),
+            series: "Fixture".into(),
+            mode: if automatic {
+                StreamMode::Automatic
+            } else {
+                StreamMode::Manual
+            },
+        },
+        torrent: None,
+        preview: StreamPreview {
+            identity: "fixture".into(),
+            segmented: false,
+        },
+        _relay: None,
+    }
 }
 
 pub struct Part {
@@ -223,7 +357,16 @@ pub async fn prepare(
             episode,
             series,
             selection,
-        } => streaming(app, *episode, series, selection.0.as_ref().clone()).await,
+        } => {
+            streaming(
+                app,
+                *episode,
+                series,
+                selection.selection.as_ref().clone(),
+                selection.episodes,
+            )
+            .await
+        }
         PlayRequest::Local(path) => local(app, path, None, None, None).await,
         PlayRequest::Title {
             key: TitleKey::Server { server, item },
@@ -371,14 +514,56 @@ pub fn channel_label(channel: &akaru_app::live_tv::TvChannel) -> String {
     }
 }
 
-pub async fn streaming(
+async fn streaming(
     app: &App,
     episode: EpisodeCard,
     series: String,
     selection: StreamSelection,
+    episodes: Arc<akaru_app::Vector<EpisodeCard>>,
 ) -> Result<Prepared, PlayError> {
     let anime = app.streaming_episode(&series, &episode)?;
+    let owner = app
+        .active_profile()
+        .ok_or(StreamingError::ProfileChanged)?
+        .id;
+    let automatic = matches!(selection, StreamSelection::Automatic(_));
+    let preferred = match (&selection, &episode.title_key) {
+        (StreamSelection::Automatic(StreamingSource::Online), TitleKey::AniList(id)) => {
+            Some(app.title_streaming_settings(*id))
+        }
+        _ => None,
+    };
+    let selection = if let Some(preference) = preferred.filter(|p| !p.online_provider.is_empty()) {
+        let streams = app
+            .online_streams(
+                &anime,
+                OnlineQuery {
+                    provider: Some(preference.online_provider),
+                    dub: preference.dub,
+                },
+            )
+            .await?;
+        StreamSelection::Online(
+            streams
+                .into_iter()
+                .next()
+                .ok_or(StreamingError::SourcesMissing)?,
+        )
+    } else {
+        selection
+    };
+    if !app.active_profile().is_some_and(|p| p.id == owner) {
+        return Err(StreamingError::ProfileChanged.into());
+    }
     let resolved = app.resolve_stream(&anime, selection).await?;
+    let mode = match &resolved {
+        ResolvedStream::Online(stream) => StreamMode::Online {
+            provider: stream.provider.clone(),
+            dub: stream.dub,
+        },
+        _ if automatic => StreamMode::Automatic,
+        _ => StreamMode::Manual,
+    };
     let (mut media, source, torrent, relay, preview) = match resolved {
         ResolvedStream::Online(stream) => {
             let preview = StreamPreview {
@@ -437,6 +622,10 @@ pub async fn streaming(
             )
         }
     };
+    let target = StreamTarget::new(app, &episode, source).ok_or(StreamingError::EpisodeMismatch)?;
+    if !app.active_profile().is_some_and(|p| p.id == owner) {
+        return Err(StreamingError::ProfileChanged.into());
+    }
     let identity = PlaybackIdentity::new(episode.title_key.clone(), episode.reference.clone());
     let tracking = app.track_playback(identity).ok().map(Arc::new);
     let shader_preferences =
@@ -453,7 +642,7 @@ pub async fn streaming(
     }
 
     Ok(Prepared {
-        series,
+        series: series.clone(),
         episode: episode.title.clone(),
         parts: vec![Part {
             source: media,
@@ -466,8 +655,13 @@ pub async fn streaming(
         tracking,
         shader_preferences,
         streaming: Some(Box::new(StreamingPlayback {
-            episode,
-            source,
+            item: StreamItem {
+                episode,
+                series,
+                target,
+                mode,
+                episodes,
+            },
             torrent,
             preview,
             _relay: relay,

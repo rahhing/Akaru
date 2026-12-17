@@ -15,8 +15,72 @@ use uuid::Uuid;
 use super::{EpisodeKey, OnlineCache, StreamKey, best_series, mapped_episode};
 use crate::{
     ProfileId,
-    streaming::{AnimeMedia, StreamingEpisode, StreamingEpisodeMapping, StreamingProvider},
+    streaming::{
+        AnimeMedia, StreamingEpisode, StreamingEpisodeMapping, StreamingProvider,
+        TitleStreamingSettings,
+    },
 };
+
+#[test]
+fn failed_stream_eviction_targets_one_mapped_episode_provider_language_and_profile() {
+    let provider = StreamingProvider {
+        id: "fixture".into(),
+        name: "Fixture".into(),
+        revision: Uuid::new_v4(),
+    };
+    let settings = TitleStreamingSettings {
+        mappings: vec![StreamingEpisodeMapping {
+            provider: "fixture".into(),
+            dub: false,
+            series_id: "alternate".into(),
+            episode_offset: 12,
+        }],
+        ..Default::default()
+    };
+    let key = |profile: &str, number, dub| {
+        StreamKey::for_episode(
+            ProfileId::new(profile),
+            7,
+            number,
+            &provider,
+            dub,
+            &settings,
+        )
+        .unwrap()
+    };
+    let cache = OnlineCache::default();
+    let failed = key("profile", 2, false);
+    assert_eq!(failed.episode, 14);
+    assert_eq!(failed.series.series_override.as_deref(), Some("alternate"));
+    let other_revision = StreamingProvider {
+        revision: Uuid::new_v4(),
+        ..provider.clone()
+    };
+    let others = [
+        key("other", 2, false),
+        key("profile", 2, true),
+        key("profile", 3, false),
+        StreamKey::for_episode(
+            ProfileId::new("profile"),
+            7,
+            2,
+            &other_revision,
+            false,
+            &settings,
+        )
+        .unwrap(),
+    ];
+    for stream in others.iter().chain([&failed]) {
+        super::store(&cache.streams, stream.clone(), Vec::new());
+    }
+    cache.streams.lock().remove(&key("profile", 2, false));
+    assert!(!cache.streams.lock().contains_key(&failed));
+    assert!(
+        others
+            .iter()
+            .all(|other| cache.streams.lock().contains_key(other))
+    );
+}
 
 #[test]
 fn title_mapping_prefers_exact_language_and_never_uses_another_season() {

@@ -1,0 +1,333 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { SelectField } from "components/field.slint";
+import { ShellLayout } from "settings-data.slint";
+import { SourcePresentation, StreamingData, StreamRow, ReleaseFacts } from "streaming.slint";
+
+component ResultHeader inherits HorizontalLayout {
+    in property <bool> compact-sort;
+    property <[string]> sorts: ["Best match", "Seeders", "Resolution", "Size", "Date"];
+    property <string> direction: StreamingData.sort-descending ? "↓" : "↑";
+    property <bool> sortable: SourcePresentation.releases && StreamingData.rows.length > 1;
+    spacing: 4px;
+    height: Tokens.button-sm;
+
+    Text {
+        horizontal-stretch: 1;
+        min-width: 0px;
+        vertical-alignment: center;
+        overflow: elide;
+        text: StreamingData.busy ? "Working…" : StreamingData.rows.length + (StreamingData.file-picker
+            ? (StreamingData.rows.length == 1 ? " file" : " files")
+            : (StreamingData.rows.length == 1 ? " result" : " results"));
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+    }
+
+    if SourcePresentation.releases && ((StreamingData.tab == 2 && StreamingData.auto-select) || (StreamingData.tab == 3 && StreamingData.cached-debrid)): Button {
+        text: StreamingData.tab == 3 ? "Check & play" : "Quick play";
+        icon: @image-url("assets/icons/play.svg");
+        has-icon: true;
+        size: Tokens.button-sm;
+        intent: ButtonIntent.white;
+        enabled: !StreamingData.busy && StreamingData.rows.length > 0;
+        clicked => { StreamingData.auto-select-play(); }
+    }
+
+    if root.sortable && !root.compact-sort: HorizontalLayout {
+        spacing: 2px;
+        for sort[index] in root.sorts: Button {
+            text: sort + (StreamingData.release-sort == index && index != 0 ? " " + root.direction : "");
+            size: Tokens.button-sm;
+            intent: StreamingData.release-sort == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-basic;
+            enabled: !StreamingData.busy;
+            clicked => { StreamingData.sort-releases(index); }
+        }
+    }
+
+    if root.sortable && root.compact-sort: HorizontalLayout {
+        spacing: 6px;
+        SelectField {
+            width: 154px;
+            size: Tokens.button-sm;
+            model: root.sorts;
+            current-index: StreamingData.release-sort;
+            enabled: !StreamingData.busy;
+            selected(i) => { StreamingData.sort-releases(i); }
+        }
+        if StreamingData.release-sort != 0: Button {
+            text: root.direction;
+            size: Tokens.button-sm;
+            accessible-label: StreamingData.sort-descending ? "Sort ascending" : "Sort descending";
+            enabled: !StreamingData.busy;
+            clicked => { StreamingData.sort-releases(StreamingData.release-sort); }
+        }
+    }
+
+    if !StreamingData.file-picker: IconButton {
+        icon: @image-url("assets/icons/refresh.svg");
+        tip: "Refresh results";
+        size: Tokens.button-sm;
+        intent: ButtonIntent.gray-basic;
+        enabled: !StreamingData.busy;
+        clicked => { StreamingData.search(); }
+    }
+}
+
+component ReleaseThumbnail inherits Rectangle {
+    in property <ReleaseFacts> facts;
+    width: 106px;
+    border-radius: Tokens.radius;
+    clip: true;
+    background: Theme.subtle;
+
+    Image {
+        source: SourcePresentation.artwork;
+        width: parent.width;
+        height: parent.height;
+        image-fit: cover;
+    }
+    Rectangle {
+        background: @linear-gradient(0deg, #000000cc, #00000070 100%);
+    }
+    VerticalLayout {
+        padding: 6px;
+        alignment: center;
+        spacing: 5px;
+        Text {
+            text: root.facts.group != "" ? root.facts.group : root.facts.provider;
+            color: #fff;
+            overflow: elide;
+            font-size: Tokens.text-xs;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+        }
+        if root.facts.resolution != "": Text {
+            text: root.facts.resolution;
+            font-size: Tokens.text-xs;
+            font-weight: Tokens.weight-semibold;
+            color: #c9caff;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component SourceResult inherits Rectangle {
+    in property <StreamRow> stream;
+    in property <int> index;
+
+    property <bool> current: StreamingData.focused-result == root.index;
+    // Without an availability check the primary action starts a transfer.
+    // Only the explicit Add & play button may do that, never a body click.
+    property <bool> body-action: !StreamingData.busy && (StreamingData.tab != 3 || StreamingData.cached-debrid);
+    property <bool> has-facts: SourcePresentation.releases && root.index < StreamingData.release-facts.length;
+    property <ReleaseFacts> facts: root.has-facts ? StreamingData.release-facts[root.index] : {};
+    property <bool> show-art: root.has-facts && root.width >= 590px && SourcePresentation.artwork.width > 0;
+    property <string> label: !SourcePresentation.releases || root.index >= StreamingData.release-labels.length
+        ? "" : StreamingData.release-labels[root.index];
+    property <string> name: !SourcePresentation.hide-names || StreamingData.tab == 1 ? root.stream.title
+        : StreamingData.file-picker ? "File " + (root.index + 1) : "Release " + (root.index + 1);
+    property <string> heading: root.label != "" ? root.label : root.name;
+    property <string> format: join(join(join(root.show-art ? "" : root.facts.resolution, root.facts.codec), root.facts.audio), root.facts.subtitles);
+    property <string> source: root.show-art || root.facts.group == root.facts.provider
+        ? root.facts.provider : join(root.facts.provider, root.facts.group);
+    property <string> details: root.has-facts
+        ? join(join(join(root.facts.seeders, root.facts.size), root.facts.date), root.source)
+        : root.stream.detail;
+
+    pure function join(a: string, b: string) -> string {
+        return a == "" ? b : b == "" ? a : a + "  ·  " + b;
+    }
+
+    border-radius: Tokens.radius-lg;
+    border-width: 1px;
+    border-color: root.current ? Theme.ring.with-alpha(0.85) : Theme.ink.with-alpha(hit.has-hover ? 0.18 : 0.09);
+    background: Theme.ink.with-alpha(root.current || hit.has-hover ? 0.055 : 0.016);
+    animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+
+    accessible-role: list-item;
+    accessible-label: root.heading + " " + root.format + " " + root.details;
+
+    hit := TouchArea {
+        enabled: root.body-action;
+        mouse-cursor: pointer;
+        clicked => { StreamingData.choose(root.index, false); }
+    }
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 12px;
+        if root.show-art: ReleaseThumbnail { facts: root.facts; }
+
+        VerticalLayout {
+            min-width: 0px;
+            horizontal-stretch: 1;
+            spacing: 5px;
+            alignment: center;
+
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.heading;
+                    color: Theme.ink;
+                    min-width: 0px;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    font-size: Tokens.text-sm;
+                    font-weight: Tokens.weight-semibold;
+                }
+                if root.has-facts && root.facts.best: Text {
+                    text: "Top pick";
+                    color: Theme.brand-text;
+                    font-size: Tokens.text-xs;
+                }
+            }
+
+            if root.label != "" && !SourcePresentation.hide-names: Text {
+                text: root.name;
+                min-width: 0px;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-xs;
+                overflow: elide;
+            }
+            if root.format != "": Text {
+                text: root.format;
+                min-width: 0px;
+                color: Theme.foreground;
+                font-size: Tokens.text-xs;
+                overflow: elide;
+            }
+            if root.details != "": Text {
+                text: root.details;
+                min-width: 0px;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-xs;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: end;
+                spacing: 6px;
+                if root.stream.download != "": IconButton {
+                    icon: @image-url("assets/icons/downloads.svg");
+                    tip: root.stream.download;
+                    enabled: !StreamingData.busy;
+                    size: Tokens.button-sm;
+                    clicked => { StreamingData.download(root.index); }
+                }
+                Button {
+                    text: root.stream.action;
+                    icon: @image-url("assets/icons/play.svg");
+                    has-icon: true;
+                    size: Tokens.button-sm;
+                    intent: root.current ? ButtonIntent.white : ButtonIntent.gray-subtle;
+                    enabled: !StreamingData.busy;
+                    clicked => { StreamingData.choose(root.index, false); }
+                }
+            }
+            if root.stream.secondary != "": Button {
+                text: root.stream.secondary;
+                size: Tokens.button-xs;
+                intent: ButtonIntent.gray-outline;
+                enabled: !StreamingData.busy;
+                clicked => { StreamingData.choose(root.index, true); }
+            }
+        }
+    }
+}
+
+component ResultList inherits ListView {
+    horizontal-scrollbar-policy: always-off;
+    vertical-stretch: 1;
+    property <int> selected: StreamingData.focused-result;
+    property <int> ordering: StreamingData.release-sort * (StreamingData.sort-descending ? 1 : -1);
+    changed ordering => { self.content-y = 0px; }
+    changed selected => {
+        if self.selected >= 0 && self.selected < StreamingData.rows.length {
+            self.ensure-row-visible(self.selected, ScrollBehavior.instant);
+        } else {
+            self.content-y = 0px;
+        }
+    }
+
+    // Only materialise visible cards, not every result from every provider.
+    for row[index] in StreamingData.rows: Rectangle {
+        height: SourcePresentation.releases ? 116px : 96px;
+        SourceResult {
+            width: parent.width - 6px;
+            height: parent.height - 8px;
+            stream: row;
+            index: index;
+        }
+    }
+}
+
+component EmptyResults inherits VerticalLayout {
+    alignment: center;
+    spacing: 12px;
+
+    Text {
+        text: StreamingData.busy ? (StreamingData.message == "" ? "Finding sources…" : StreamingData.message)
+            : StreamingData.needs-account ? "Connect your account"
+            : StreamingData.needs-provider ? "Add a provider"
+            : StreamingData.file-picker ? "No files available" : "No results";
+        color: Theme.ink;
+        font-weight: Tokens.weight-semibold;
+        font-size: Tokens.text-lg;
+        horizontal-alignment: center;
+    }
+    if !StreamingData.busy && StreamingData.message != "": Text {
+        text: StreamingData.message;
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        overflow: elide;
+        max-height: 100px;
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if StreamingData.needs-provider: Button {
+            text: "Open Extensions";
+            intent: ButtonIntent.white;
+            clicked => { StreamingData.extensions(); }
+        }
+        if StreamingData.needs-account: Button {
+            text: "Streaming settings";
+            intent: ButtonIntent.gray-outline;
+            clicked => { StreamingData.settings(); }
+        }
+        if !SourcePresentation.setup && !StreamingData.file-picker && !StreamingData.busy: Button {
+            text: "Try again";
+            icon: @image-url("assets/icons/refresh.svg");
+            has-icon: true;
+            clicked => { StreamingData.search(); }
+        }
+    }
+}
+
+export component SourceResults inherits VerticalLayout {
+    in property <bool> compact-sort;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    spacing: 10px;
+    if StreamingData.rows.length == 0: EmptyResults { }
+    if StreamingData.rows.length > 0: ResultHeader { compact-sort: root.compact-sort; }
+    if StreamingData.rows.length > 0 && StreamingData.message != "": Text {
+        color: Theme.muted-highlight;
+        text: StreamingData.message;
+        font-size: Tokens.text-sm;
+        wrap: word-wrap;
+        max-height: 62px;
+        overflow: elide;
+    }
+    if StreamingData.rows.length > 0: ResultList { }
+}

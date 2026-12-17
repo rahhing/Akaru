@@ -87,6 +87,7 @@ component PlaybackButton inherits Rectangle {
 
 // One focus order and one hit surface whether or not a credits marker is active.
 component UpNextCard inherits Rectangle {
+    in property <bool> choose-source;
     in property <string> episode;
     in property <string> title;
     in property <string> detail;
@@ -186,7 +187,7 @@ component UpNextCard inherits Rectangle {
         y: parent.height - 48px;
         width: root.action-width;
         fluid: true;
-        label: "Play now";
+        label: root.choose-source ? (root.action-width < 126px ? "Sources" : "Choose source") : "Play now";
         primary: true;
         focused: root.focused-key == 10;
         clicked => { root.play-next(); }
@@ -365,6 +366,7 @@ export component PlayerPage inherits Rectangle {
     in property <string> diagnostics;
     in property <string> up-next;
     in property <string> next-title;
+    in property <bool> next-choose-source;
     in property <string> next-detail;
     in property <image> next-art;
     in property <int> countdown;
@@ -830,6 +832,7 @@ export component PlayerPage inherits Rectangle {
         width: max(0px, min(432px, parent.width - 16px));
         episode: root.up-next;
         title: root.next-title;
+        choose-source: root.next-choose-source;
         detail: root.next-detail;
         art: root.next-art;
         countdown: root.countdown;

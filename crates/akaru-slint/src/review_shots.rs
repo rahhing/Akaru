@@ -42,12 +42,21 @@ use crate::{
     },
 };
 
+#[cfg(target_os = "linux")]
+#[path = "review_shots/airing_next.rs"]
+mod airing_next;
+#[path = "review_shots/episode_playback.rs"]
+mod episode_playback;
 #[path = "review_shots/live_tv.rs"]
 mod live_tv_shots;
+#[path = "review_shots/player_continuation.rs"]
+mod player_continuation;
 #[path = "review_shots/reading.rs"]
 mod reading_shots;
 #[path = "smart_backdrop_review.rs"]
 mod smart_backdrop_review;
+#[path = "review_shots/source_browser.rs"]
+mod source_browser;
 #[path = "review_shots/spoilers.rs"]
 mod spoilers;
 #[path = "review_shots/up_next.rs"]
@@ -1778,6 +1787,8 @@ fn review_streaming_title(shots: &Shots) {
     title.set_source_episode("Episode 7".into());
     title.set_source_drawer(true);
     data.set_available(true);
+    data.set_episode_number(7);
+    data.set_episode_count(12);
     data.set_needs_provider(true);
 
     for (tab, message, name) in [
@@ -1820,45 +1831,27 @@ fn review_streaming_title(shots: &Shots) {
             title: "Sample Library · Main server".into(),
             detail: "1080p".into(),
             action: "Play".into(),
-            secondary: "Always use".into(),
+            secondary: "Play & prefer".into(),
             download: "".into(),
         },
         crate::StreamRow {
             title: "Sample Library · Backup".into(),
             detail: "720p".into(),
             action: "Play".into(),
-            secondary: "Always use".into(),
+            secondary: "Play & prefer".into(),
             download: "".into(),
         },
     ])));
     shots.take("63-streaming-online.png");
 
-    data.set_mapping_open(false);
-    data.set_tab(2);
     data.set_auto_select(true);
-    data.set_search_open(true);
-    data.set_provider_index(0);
-    data.set_query("Skyline Festival".into());
-    data.set_resolution("1080p".into());
-    data.set_rows(ModelRc::new(VecModel::from(vec![
-        crate::StreamRow {
-            title: "[North Star] Skyline Festival – 07 (1080p)".into(),
-            detail: "Sample Library · Episode 7 · North Star · 1080p · 240 seeders · 1.2 GiB"
-                .into(),
-            action: "Play".into(),
-            secondary: "Download via debrid".into(),
-            download: "Download torrent".into(),
-        },
-        crate::StreamRow {
-            title: "[North Star] Skyline Festival – 01–12 (1080p)".into(),
-            detail: "Sample Library · Batch · 1080p · 154 seeders · 12.6 GiB".into(),
-            action: "Play".into(),
-            secondary: "Download via debrid".into(),
-            download: "Download torrent".into(),
-        },
-    ])));
+    source_browser::set_releases(&shots.ui, 2);
     shots.take("64-streaming-torrent-search.png");
-
+    data.set_focused_result(15);
+    shots.take("64a-streaming-last-result.png");
+    data.set_focused_result(-1);
+    data.set_release_labels(ModelRc::default());
+    data.set_release_facts(ModelRc::default());
     data.set_file_picker(true);
     data.set_rows(ModelRc::new(VecModel::from(vec![
         crate::StreamRow {
@@ -1878,14 +1871,19 @@ fn review_streaming_title(shots: &Shots) {
     ])));
     shots.take("65-streaming-batch-picker.png");
 
-    data.set_file_picker(false);
-    data.set_search_open(false);
-    data.set_tab(3);
+    source_browser::set_releases(&shots.ui, 3);
     data.set_cached_debrid(true);
     shots.take("66-streaming-debrid.png");
 
     data.set_tab(0);
     data.set_available(false);
+    data.set_search_open(false);
+    data.set_smart_search(false);
+    data.set_episode_number(0);
+    data.set_episode_count(0);
+    data.set_release_labels(ModelRc::default());
+    data.set_release_facts(ModelRc::default());
+    data.set_additional_providers(ModelRc::default());
     data.set_rows(ModelRc::default());
     title.set_header(original);
 }
@@ -4155,11 +4153,7 @@ fn review_torrent_selector() {
     data.set_episode_caption("Episode 7 / 12".into());
     data.set_episode_name("The Night of the Festival".into());
     data.set_episode_length("24m".into());
-    data.set_episode_image(still(126));
-    data.set_release_labels(ModelRc::new(VecModel::from(vec![
-        "Episode 7".into(),
-        "Batch release".into(),
-    ])));
+    data.set_episode_image(music_art(0, false));
     review_streaming_title(&shots);
 }
 
@@ -4455,6 +4449,26 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
         "the featured movie thumbnail should play the exact item"
     );
 
+    let mut provider_movie = title.clone();
+    provider_movie.playable = false;
+    data.set_header(provider_movie);
+    ui.global::<crate::StreamingData>().set_available(true);
+    pump.step();
+    click(poster);
+    assert_eq!(
+        primary_played.get(),
+        2,
+        "an extension-only movie cover must open its playback options"
+    );
+    ui.global::<crate::StreamingData>().set_available(false);
+    pump.step();
+    click(poster);
+    assert_eq!(
+        primary_played.get(),
+        2,
+        "a movie with no playback route must not dispatch"
+    );
+
     let mut show = title;
     show.kind = "Show".into();
     data.set_header(show);
@@ -4566,20 +4580,46 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
         .iter()
         .find(|&&y| y > first + 70)
         .expect("second row is reachable");
-    let position = hover(x, first as f32 + 5.0);
-    for event in [
-        WindowEvent::PointerPressed {
-            position,
-            button: PointerEventButton::Left,
-        },
-        WindowEvent::PointerReleased {
-            position,
-            button: PointerEventButton::Left,
-        },
-    ] {
-        ui.window().dispatch_event(event);
+    // The three 16px glyphs sit in transparent 32px hit areas with a 2px gap.
+    // Check the empty padding, then click it (not the glyph) for each action.
+    hover(5.0, 60.0);
+    pump.run_for(Duration::from_millis(250));
+    let idle = pump.pixels.borrow().clone();
+    if let Some(output) = std::env::var_os("AKARU_REVIEW_SHOTS") {
+        save(
+            &PathBuf::from(output).join("episode-actions.png"),
+            &pump,
+            size,
+        )
+        .unwrap();
     }
-    pump.step();
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let log = actions.clone();
+    data.on_play_from(move |key| log.borrow_mut().push(("source", key)));
+    let log = actions.clone();
+    data.on_download_episode(move |key| log.borrow_mut().push(("download", key)));
+    for (offset, label) in [
+        (34, "Play from…"),
+        (68, "Download episode"),
+        (0, "Episode information"),
+    ] {
+        let y = first + 14 + offset;
+        let center = y * size.width as usize + x as usize;
+        assert_eq!(
+            idle[center - 11],
+            idle[center - 20],
+            "{label} must have no idle fill"
+        );
+        let position = hover(x - 11.0, y as f32);
+        assert!(tip.get_open() && tip.get_text() == label, "{label}");
+        let button = PointerEventButton::Left;
+        ui.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+        pump.step();
+    }
+    assert_eq!(&*actions.borrow(), &[("source", 1), ("download", 1)]);
     assert!(data.get_episode_info_open());
     assert_eq!(data.get_episode_info().key, 1);
     assert_eq!(data.get_episode_info().summary.as_str(), text.repeat(30));

@@ -4,7 +4,8 @@ import { SelectField } from "components/field.slint";
 import { ScrollView } from "std-widgets.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SpotlightCopy, SpotlightMotion } from "components/hero.slint";
-import { StreamingData, StreamingOptions, StreamingTabs, TorrentSearch } from "streaming.slint";
+import { StreamingData } from "streaming.slint";
+import { SourceBrowser } from "source-browser.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, TitleHeader, TitlePersonRow } from "data.slint";
@@ -301,18 +302,21 @@ component EpisodeItem inherits Rectangle {
             spacing: 2px;
             if root.item.summary != "": IconButton {
                 size: Tokens.button-sm;
+                intent: ButtonIntent.gray-basic;
                 icon: @image-url("assets/icons/notice-info.svg");
                 tip: "Episode information";
                 clicked => { root.info(); }
             }
             if root.has-choices: IconButton {
                 size: Tokens.button-sm;
+                intent: ButtonIntent.gray-basic;
                 icon: @image-url("assets/icons/ellipsis.svg");
                 tip: "Play from…";
                 clicked => { root.play-from(root.item.key); }
             }
             if root.can-download: IconButton {
                 size: Tokens.button-sm;
+                intent: ButtonIntent.gray-basic;
                 icon: root.item.downloaded ? @image-url("assets/icons/check.svg") : @image-url("assets/icons/downloads.svg");
                 tip: root.item.downloaded ? "Saved on this device" : "Download episode";
                 clicked => { root.download(root.item.key); }
@@ -409,6 +413,46 @@ component SourceRow inherits Rectangle {
                     root.pin();
                 }
             }
+        }
+    }
+}
+
+component SourceCopies inherits ScrollView {
+    in property <[EpisodeSourceRow]> source-rows;
+    in property <int> source-index;
+    callback choose-copy(int, bool);
+    out property <length> ideal-height: source-options.preferred-height;
+    horizontal-scrollbar-policy: always-off;
+    horizontal-stretch: 1;
+    min-width: 0px;
+
+    source-options := VerticalLayout {
+        width: parent.width;
+        spacing: 8px;
+
+        for source[index] in root.source-rows: SourceRow {
+            copy: source;
+            selected: index == root.source-index;
+            changed selected => {
+                if self.selected {
+                    let top = self.absolute-position.y - root.absolute-position.y;
+                    let bottom = top + self.height;
+                    if top < 0px {
+                        root.content-y = min(0px, root.content-y - top);
+                    } else if bottom > root.height {
+                        root.content-y = max(root.height - root.content-height, root.content-y + root.height - bottom);
+                    }
+                }
+            }
+            play => { root.choose-copy(index, false); }
+            pin => { root.choose-copy(index, true); }
+        }
+
+        if root.source-rows.length == 0: Text {
+            text: "No library or server copies are available.";
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
         }
     }
 }
@@ -695,7 +739,7 @@ export component TitlePage inherits Rectangle {
                 spacing: root.width >= 1024px ? 24px : 16px;
 
                 poster := Rectangle {
-                    property <bool> can-play: root.header.kind == "Movie" && root.header.playable;
+                    property <bool> can-play: root.header.kind == "Movie" && (root.header.playable || StreamingData.available);
                     property <bool> focused: self.can-play && FocusState.is(Ids.title, Ids.title-actions-row, 0);
                     width: root.cover-width;
                     height: root.cover-height;
@@ -721,7 +765,7 @@ export component TitlePage inherits Rectangle {
                             : poster-touch.has-hover ? Overlay.light.with-alpha(0.32) : transparent;
                         animate border-color { duration: Tokens.fade-fast; }
                         accessible-role: button;
-                        accessible-label: root.header.play-label + " " + root.header.title;
+                        accessible-label: (root.header.playable ? root.header.play-label : "Choose a source for") + " " + root.header.title;
                         accessible-action-default => { root.play(); }
                     }
                     poster-touch := TouchArea {
@@ -1238,7 +1282,7 @@ export component TitlePage inherits Rectangle {
         }
     }
 
-    if root.source-drawer: Modal {
+    if root.source-drawer && !StreamingData.available: Modal {
         title: "Play from";
         panel-width: 520px;
         backdrop-opacity: 0.48;
@@ -1252,49 +1296,21 @@ export component TitlePage inherits Rectangle {
             overflow: elide;
         }
 
-        if StreamingData.available: StreamingTabs { }
-
-        source-scroll := ScrollView {
-            height: min(source-options.preferred-height, max(96px, root.height - 222px));
-
-            source-options := VerticalLayout {
-                width: parent.width;
-                spacing: 8px;
-
-                if StreamingData.available && StreamingData.tab > 0: StreamingOptions {
-                    drawer-height: min(root.height, 720px);
-                }
-
-                for source[index] in (StreamingData.tab == 0 ? root.source-rows : []): SourceRow {
-                    copy: source;
-                    selected: index == root.source-index;
-                    changed selected => {
-                        if self.selected {
-                            let top = self.absolute-position.y - source-scroll.absolute-position.y;
-                            let bottom = top + self.height;
-                            if top < 0px {
-                                source-scroll.content-y = min(0px, source-scroll.content-y - top);
-                            } else if bottom > source-scroll.height {
-                                source-scroll.content-y = max(source-scroll.height - source-scroll.content-height, source-scroll.content-y + source-scroll.height - bottom);
-                            }
-                        }
-                    }
-                    play => { root.choose-copy(index, false); }
-                    pin => { root.choose-copy(index, true); }
-                }
-
-                if StreamingData.tab == 0 && root.source-rows.length == 0: Text {
-                    text: "No library or server copies are available.";
-                    color: Theme.muted;
-                    font-size: Tokens.text-sm;
-                    wrap: word-wrap;
-                }
-            }
+        SourceCopies {
+            height: min(self.ideal-height, max(96px, root.height - 222px));
+            source-rows: root.source-rows;
+            source-index: root.source-index;
+            choose-copy(index, pin) => { root.choose-copy(index, pin); }
         }
     }
 
-    if root.source-drawer && StreamingData.search-open: TorrentSearch {
+    if root.source-drawer && StreamingData.available: SourceBrowser {
         width: root.width;
         height: root.height;
+        if StreamingData.tab == 0: SourceCopies {
+            source-rows: root.source-rows;
+            source-index: root.source-index;
+            choose-copy(index, pin) => { root.choose-copy(index, pin); }
+        }
     }
 }

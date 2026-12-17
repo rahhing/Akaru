@@ -13,7 +13,7 @@ use std::{
 use akaru_app::{
     BingeCountdown, NextAction, PlaybackPreferences, ResolvedNext, automatic_skip,
     link::{DriftCorrection, LINK_SCHEME, LinkPlayback, PlaybackSample, RemoteCommand},
-    streaming::{StreamSelection, TorrentSession},
+    streaming::TorrentSession,
 };
 use akaru_focus::{Flow, Focus, ItemKey, Row, RowId, Target};
 use akaru_player::{
@@ -35,12 +35,12 @@ use slint::{
     TimerMode, VecModel,
 };
 
-use super::{Context, Controller};
+use super::{Command, Context, Controller};
 use crate::{
     AppWindow, FocusState, Ids, MenuRow, SeekSegment, VideoData, VideoFrostRect, VideoMenuKind,
     focus::{self, PageFocus},
     keys::Pressed,
-    playback::{self, Prepared, Remote, Timeline},
+    playback::{self, Prepared, Remote, StreamItem, Timeline},
 };
 
 mod chapters;
@@ -628,7 +628,37 @@ impl Default for PlaybackShaders {
     }
 }
 
+// The player borrows the main window. Keep both flags: a compositor may
+// report a fullscreen window as maximized too, or drop that flag entirely.
+#[derive(Clone, Copy)]
+struct WindowMode {
+    fullscreen: bool,
+    maximized: bool,
+}
+
+impl WindowMode {
+    fn capture(ui: &AppWindow) -> Self {
+        Self {
+            fullscreen: ui.window().is_fullscreen(),
+            maximized: ui.window().is_maximized(),
+        }
+    }
+
+    fn restore(self, ui: &AppWindow) {
+        let window = ui.window();
+        if window.is_fullscreen() != self.fullscreen {
+            window.set_fullscreen(self.fullscreen);
+        }
+        if window.is_maximized() != self.maximized {
+            window.set_maximized(self.maximized);
+        }
+        ui.global::<VideoData>().set_fullscreen(self.fullscreen);
+        ui.set_is_maximized(self.maximized);
+    }
+}
+
 pub struct PlayerController {
+    entry_mode: WindowMode,
     ctx: Rc<Context>,
     me: Weak<Self>,
     focus: RefCell<PageFocus>,
@@ -665,13 +695,24 @@ pub struct PlayerController {
     pip_restored: Cell<bool>,
 }
 
+enum NextItem {
+    Server(Box<(ResolvedNext, Prepared)>),
+    Stream(Box<StreamItem>),
+}
+
+impl NextItem {
+    fn choose_source(&self) -> bool {
+        matches!(self, Self::Stream(item) if item.requires_choice())
+    }
+}
+
 #[derive(Default)]
 struct Binge {
     ticket: Rc<()>,
     card: Option<up_next::Card>,
     art_task: Option<tokio::task::AbortHandle>,
     countdown: BingeCountdown,
-    ready: Option<(Option<ResolvedNext>, Prepared)>,
+    ready: Option<NextItem>,
     task: Option<tokio::task::AbortHandle>,
     queried: bool,
     play_when_ready: bool,
@@ -686,7 +727,11 @@ fn publish_kind(data: &VideoData<'_>, prepared: &Prepared) {
     data.set_live(live);
     data.set_trailer(prepared.trailer.is_some());
     data.set_can_seek(!live);
-    data.set_can_advance(live || prepared.remote.is_some() || prepared.streaming.is_some());
+    let stream_next = prepared
+        .streaming
+        .as_ref()
+        .is_some_and(|stream| stream.item.next_card().is_some());
+    data.set_can_advance(live || prepared.remote.is_some() || stream_next);
 }
 
 fn live_time_text(snapshot: &PlayerSnapshot) -> String {
@@ -892,6 +937,7 @@ impl PlayerController {
         let episode = playback.episode.as_str().into();
 
         let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
+            entry_mode: WindowMode::capture(ui),
             ctx: ctx.clone(),
             me: me.clone(),
             focus: RefCell::new(PageFocus::bare(focus::section(ids.get_player()))),
@@ -942,7 +988,7 @@ impl PlayerController {
         data.set_controls_visible(true);
         data.set_flash_visible(false);
         data.set_menu(VideoMenuKind::None);
-        data.set_fullscreen(ui.window().is_fullscreen());
+        data.set_fullscreen(controller.entry_mode.fullscreen);
         data.set_thumbnails_ready(false);
         data.set_still(Image::default());
         data.set_status("Loading".into());
@@ -1006,7 +1052,8 @@ impl PlayerController {
         if self.failure_shown.get() {
             self.ctx.failure.clear(&self.ctx);
         }
-        self.previous_entry.set(self.session.snapshot().playlist_entry_id);
+        self.previous_entry
+            .set(self.session.snapshot().playlist_entry_id);
         self.failure_shown.set(false);
         let playback = self.playback.borrow();
         let mut media = playback.parts[index].source.clone();
@@ -1160,10 +1207,13 @@ impl PlayerController {
     }
 
     fn resolve_next(&self, manual: bool) {
-        if self.playback.borrow().trailer.is_some() {
+        if !manual && self.binge.borrow().queried {
             return;
         }
         let playback = self.playback.borrow();
+        if playback.trailer.is_some() {
+            return;
+        }
         let session = playback
             .remote
             .as_ref()
@@ -1172,7 +1222,7 @@ impl PlayerController {
         let streaming = playback
             .streaming
             .as_ref()
-            .map(|streaming| (streaming.episode.clone(), streaming.source));
+            .map(|streaming| streaming.item.clone());
 
         drop(playback);
 
@@ -1184,7 +1234,7 @@ impl PlayerController {
         let mut binge = self.binge.borrow_mut();
 
         binge.play_when_ready |= manual;
-        if binge.task.is_some() || (binge.queried && !manual) {
+        if binge.task.is_some() {
             return;
         }
 
@@ -1200,35 +1250,17 @@ impl PlayerController {
                     return Ok(None);
                 };
 
-                if let Some((episode, source)) = streaming
-                    && let akaru_app::EpisodeRef::Main { number } = episode.reference
-                {
-                    let Some(number) = number.checked_add(1) else {
+                if let Some(item) = streaming {
+                    // The 80% prefetch is metadata only. In particular it must not
+                    // resolve signed URLs, contact a debrid account or join a swarm.
+                    if !item.target.available(&app)
+                        || !matches!(item.episode.reference, akaru_app::EpisodeRef::Main { .. })
+                    {
                         return Ok(None);
-                    };
-                    let title = app.catalog_title(episode.title_key).await?;
-
-                    let next = title
-                        .title
-                        .episodes
-                        .snapshot()
-                        .iter()
-                        .find(|episode| episode.reference == akaru_app::EpisodeRef::Main { number })
-                        .cloned();
-
-                    if let Some(next) = next {
-                        let prepared = playback::streaming(
-                            &app,
-                            next,
-                            series,
-                            StreamSelection::Automatic(source),
-                        )
-                        .await?;
-
-                        return Ok(Some((None, prepared)));
                     }
-
-                    return Ok(None);
+                    return Ok(item
+                        .next_episode()
+                        .map(|next| NextItem::Stream(Box::new(next))));
                 }
 
                 let next = match &session {
@@ -1246,7 +1278,7 @@ impl PlayerController {
                     .then_some(series);
                 let prepared = playback::remote(next.playback.clone(), series, None).await?;
 
-                Ok::<_, playback::PlayError>(Some((Some(next), prepared)))
+                Ok::<_, playback::PlayError>(Some(NextItem::Server(Box::new((next, prepared)))))
             },
             move |result| {
                 let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) else {
@@ -1260,15 +1292,24 @@ impl PlayerController {
                 binge.task.take();
                 match result {
                     Ok(Some(ready)) => {
+                        if let NextItem::Stream(item) = &ready
+                            && (!item.target.available(&controller.ctx.app)
+                                || controller.ctx.offline.get())
+                        {
+                            binge.play_when_ready = false;
+                            return;
+                        }
                         if !binge.play_when_ready {
-                            controller.prepare_card(&mut binge, &ready.1);
+                            controller.prepare_card(&mut binge, &ready);
                         }
                         binge.ready = Some(ready);
                     }
                     Ok(None) if binge.play_when_ready => {
                         controller.ctx.toast("No next episode is available");
                     }
-                    Err(_) if binge.play_when_ready => controller.ctx.toast("Could not start the next item."),
+                    Err(_) if binge.play_when_ready => {
+                        controller.ctx.toast("Could not start the next item.")
+                    }
                     _ => {}
                 }
 
@@ -1293,35 +1334,88 @@ impl PlayerController {
 
         let ready = self.binge.borrow_mut().ready.take();
 
-        let Some((next, prepared)) = ready else {
-            self.resolve_next(true);
-            return;
+        let (next, prepared) = match ready {
+            Some(NextItem::Server(ready)) => *ready,
+            Some(NextItem::Stream(item)) => {
+                self.play_stream_next(*item);
+                return;
+            }
+            None => {
+                self.resolve_next(true);
+                return;
+            }
         };
 
-        if let Some(next) = next {
-            match self.ctx.app.claim_up_next(&next) {
-                Ok(true) => {}
-                Ok(false) => {
-                    // The offered item was replaced in the queue. A new item
-                    // needs its own offer, not the previous item's approval.
-                    self.binge.replace(Binge::default()).invalidate();
-                    if let Some(ui) = self.ctx.ui.upgrade() {
-                        up_next::clear(&ui.global::<VideoData>());
-                    }
-                    self.rebuild(self.menu_open());
-                    self.resolve_next(false);
-                    return;
+        match self.ctx.app.claim_up_next(&next) {
+            Ok(true) => {}
+            Ok(false) => {
+                // The offered item was replaced in the queue. A new item
+                // needs its own offer, not the previous item's approval.
+                self.binge.replace(Binge::default()).invalidate();
+                if let Some(ui) = self.ctx.ui.upgrade() {
+                    up_next::clear(&ui.global::<VideoData>());
                 }
-                Err(error) => {
-                    self.ctx.toast(&error.to_string());
-                    return;
-                }
+                self.rebuild(self.menu_open());
+                self.resolve_next(false);
+                return;
+            }
+            Err(error) => {
+                self.ctx.toast(&error.to_string());
+                return;
             }
         }
 
         self.remember_previous();
 
         self.replace_playback(prepared);
+    }
+
+    fn play_stream_next(&self, item: StreamItem) {
+        self.cancel_next();
+        if self.ctx.offline.get() || !item.target.available(&self.ctx.app) {
+            self.ctx
+                .toast("Reopen the title to choose a playback source.");
+            return;
+        }
+        if item.requires_choice() {
+            self.ctx.command(Command::StreamSources(item.target));
+            return;
+        }
+        let target = item.target.clone();
+        let weak = self.me.clone();
+        let app = self.ctx.app.clone();
+        let mut binge = self.binge.borrow_mut();
+        let ticket = binge.ticket.clone();
+        binge.task = Some(
+            self.ctx
+                .spawn(async move { item.prepare(&app).await }, move |result| {
+                    let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) else {
+                        return;
+                    };
+                    let mut binge = controller.binge.borrow_mut();
+                    if !binge.current(&ticket) {
+                        return;
+                    }
+                    binge.task.take();
+                    binge.play_when_ready = false;
+                    drop(binge);
+                    if controller.ctx.offline.get() || !target.available(&controller.ctx.app) {
+                        return;
+                    }
+                    match result {
+                        Ok(prepared) => {
+                            controller.remember_previous();
+                            controller.replace_playback(prepared);
+                        }
+                        Err(_) => {
+                            controller
+                                .ctx
+                                .toast("Choose another source for the next episode.");
+                            controller.ctx.command(Command::StreamSources(target));
+                        }
+                    }
+                }),
+        );
     }
 
     fn replace_playback(&self, prepared: Prepared) {
@@ -1504,6 +1598,7 @@ impl PlayerController {
         let mut binge = self.binge.borrow_mut();
         let mut action = NextAction::Hidden;
 
+        let choose_source = binge.ready.as_ref().is_some_and(NextItem::choose_source);
         if binge.ready.is_some() && binge.card.is_some() {
             action = binge.countdown.update(
                 Instant::now(),
@@ -1511,7 +1606,7 @@ impl PlayerController {
                 duration,
                 credits,
                 (snapshot.paused || snapshot.buffering) && !ended,
-                preferences.auto_play_next,
+                preferences.auto_play_next && !choose_source,
             );
         }
 
@@ -1529,6 +1624,7 @@ impl PlayerController {
             let changed = shown == data.get_up_next().is_empty();
 
             if shown {
+                data.set_next_choose_source(choose_source);
                 if let Some(card) = &self.binge.borrow().card {
                     card.publish(&data, &ui.global::<crate::SettingsData>());
                 }
@@ -1876,7 +1972,7 @@ impl PlayerController {
                 self.set_fullscreen(&ui, !ui.window().is_fullscreen())
             }
             PlayerAction::Escape if self.pip_compact() => self.toggle_pip(),
-            PlayerAction::Escape if ui.window().is_fullscreen() => self.set_fullscreen(&ui, false),
+            PlayerAction::Escape if self.player_fullscreen(&ui) => self.set_fullscreen(&ui, false),
             PlayerAction::Escape => self.ctx.back(),
             PlayerAction::CycleSubtitle | PlayerAction::CycleAudio => self.show_controls(),
             PlayerAction::ToggleShader => self.toggle_shader(),
@@ -1894,9 +1990,19 @@ impl PlayerController {
         }
     }
 
+    // Escape dismisses only fullscreen entered during playback. If the
+    // app was already fullscreen, go straight back without shrinking it.
+    fn player_fullscreen(&self, ui: &AppWindow) -> bool {
+        !self.entry_mode.fullscreen && ui.window().is_fullscreen()
+    }
+
     fn set_fullscreen(&self, ui: &AppWindow, fullscreen: bool) {
-        ui.window().set_fullscreen(fullscreen);
-        ui.global::<VideoData>().set_fullscreen(fullscreen);
+        if !fullscreen && !self.entry_mode.fullscreen {
+            self.entry_mode.restore(ui);
+        } else {
+            ui.window().set_fullscreen(fullscreen);
+            ui.global::<VideoData>().set_fullscreen(fullscreen);
+        }
     }
 
     fn flash(&self, ui: &AppWindow) {
@@ -2441,8 +2547,9 @@ impl PlayerController {
         let current = snapshot.path.as_deref() == Some(&part.source.uri);
 
         if snapshot.phase == PlaybackPhase::Failed
-            && (current || (snapshot.playlist_entry_id.is_some()
-                && snapshot.playlist_entry_id != self.previous_entry.get()))
+            && (current
+                || (snapshot.playlist_entry_id.is_some()
+                    && snapshot.playlist_entry_id != self.previous_entry.get()))
             && !self.left.get()
             && !self.failure_shown.replace(true)
         {
@@ -2782,7 +2889,7 @@ impl Controller for PlayerController {
             return true;
         }
 
-        if ui.window().is_fullscreen() {
+        if self.player_fullscreen(&ui) {
             self.set_fullscreen(&ui, false);
             return true;
         }
@@ -2838,9 +2945,7 @@ impl Controller for PlayerController {
         }
 
         if let Some(ui) = self.ctx.ui.upgrade() {
-            if ui.window().is_fullscreen() {
-                ui.window().set_fullscreen(false);
-            }
+            self.entry_mode.restore(&ui);
 
             let video = ui.global::<VideoData>();
 

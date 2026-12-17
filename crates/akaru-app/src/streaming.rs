@@ -2,7 +2,7 @@ pub(crate) mod clients;
 mod online;
 mod torrents;
 
-use std::{collections::HashMap, fmt, sync::Arc, time::Instant};
+use std::{collections::HashMap, fmt, sync::Arc};
 
 pub use akaru_core::settings::{
     StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingMap,
@@ -24,7 +24,9 @@ use uuid::Uuid;
 
 pub use self::{
     online::{OnlineQuery, OnlineStream, OnlineSubtitle},
-    torrents::{BatchFilter, DebridStream, TorrentQuery, TorrentRelease},
+    torrents::{
+        BatchFilter, DebridStream, TorrentQuery, TorrentRelease, TorrentSearch, TorrentSort,
+    },
 };
 use crate::{
     AniListId, App, CatalogError, DownloadError, EpisodeCard, EpisodeRef, ProfileError, ProfileId,
@@ -40,6 +42,10 @@ pub enum StreamingError {
     Profile(#[from] ProfileError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Preferences(#[from] crate::ProfilePreferenceError),
+    #[error("a release provider took too long to respond")]
+    ProviderTimeout,
     #[error("the extension could not resolve this stream")]
     Provider(#[from] ProviderError),
     #[error("install and enable an online streaming provider in Extensions")]
@@ -52,6 +58,8 @@ pub enum StreamingError {
     TitleMissing,
     #[error("the provider has no matching episode")]
     EpisodeMissing,
+    #[error("this release is for a different episode; select that episode first")]
+    EpisodeMismatch,
     #[error("the provider returned no playable streams")]
     SourcesMissing,
     #[error("no matching torrent releases were found")]
@@ -194,7 +202,8 @@ pub enum ResolvedStream {
 pub(crate) struct StreamingState {
     pub(crate) secrets: Arc<dyn SecretStore>,
     online: online::OnlineCache,
-    torrent_results: Mutex<HashMap<torrents::SearchKey, (Instant, Vec<TorrentRelease>)>>,
+    torrent_results: Mutex<torrents::SearchCache>,
+    torrent_preferences: tokio::sync::Mutex<()>,
     torrent_session: OnceCell<Arc<TorrentSession>>,
     debrid: Mutex<HashMap<(ProfileId, ProviderKind), Arc<dyn DebridProvider>>>,
 }
@@ -205,6 +214,7 @@ impl StreamingState {
             secrets,
             online: online::OnlineCache::default(),
             torrent_results: Mutex::default(),
+            torrent_preferences: tokio::sync::Mutex::default(),
             torrent_session: OnceCell::new(),
             debrid: Mutex::default(),
         }
@@ -498,9 +508,7 @@ impl App {
                 ResolvedStream::Online(stream)
             }
             StreamSelection::Automatic(StreamingSource::Torrent) => {
-                let releases = self
-                    .search_torrent_releases(episode, TorrentQuery::default())
-                    .await?;
+                let releases = self.automatic_torrent_releases(episode, false).await?;
                 let release = releases
                     .into_iter()
                     .next()
@@ -531,10 +539,8 @@ impl App {
         }
 
         if !settings.manual_torrent_selection
-            && let Ok(releases) = self
-                .search_torrent_releases(episode, TorrentQuery::default())
-                .await
-            && let Some(release) = releases.iter().find(|release| release.seeders > 0)
+            && let Ok(releases) = self.automatic_torrent_releases(episode, false).await
+            && let Some(release) = releases.first()
             && let Ok(stream) = self.play_torrent(episode, release, None).await
         {
             return Ok(stream);
@@ -555,7 +561,7 @@ impl App {
             }
             StreamingSource::Torrent | StreamingSource::Debrid => {
                 let _ = self
-                    .search_torrent_releases(episode, TorrentQuery::default())
+                    .automatic_torrent_releases(episode, source == StreamingSource::Debrid)
                     .await;
             }
         }

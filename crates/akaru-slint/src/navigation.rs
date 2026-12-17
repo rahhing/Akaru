@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::Arc};
 use akaru_app::{
     AniListId, Availability, EpisodeCard, LibraryId, LibraryTab, MatchInboxTab, MusicKind,
     PlayLink, Route, SearchFilters, SearchScope, ServerId, SettingsTab, TitleKey, TitleTab,
-    streaming::StreamSelection,
+    streaming::{StreamSelection, StreamingSource},
 };
 
 use crate::{
@@ -13,16 +13,90 @@ use crate::{
 
 pub const SYNTHETIC_SERVER: &str = "synthetic";
 
-#[derive(Clone, Debug)]
-pub struct StreamingPlay(pub Arc<StreamSelection>);
+#[derive(Clone)]
+pub struct StreamingPlay {
+    pub selection: Arc<StreamSelection>,
+    pub episodes: Arc<akaru_app::Vector<EpisodeCard>>,
+}
+
+impl StreamingPlay {
+    pub fn new(selection: StreamSelection, episodes: akaru_app::Vector<EpisodeCard>) -> Self {
+        Self {
+            selection: Arc::new(selection),
+            episodes: Arc::new(episodes),
+        }
+    }
+}
+
+impl std::fmt::Debug for StreamingPlay {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StreamingPlay")
+            .field("selection", &self.selection)
+            .field("episode_count", &self.episodes.len())
+            .finish()
+    }
+}
 
 impl PartialEq for StreamingPlay {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
+        Arc::ptr_eq(&self.selection, &other.selection)
     }
 }
 
 impl Eq for StreamingPlay {}
+
+/// A fresh chooser destination, not a replayable URL, release or media-server item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StreamTarget {
+    owner: akaru_app::ProfileId,
+    pub title: AniListId,
+    pub episode: akaru_app::EpisodeRef,
+    pub source: StreamingSource,
+}
+
+impl StreamTarget {
+    pub fn new(
+        app: &akaru_app::App,
+        episode: &EpisodeCard,
+        source: StreamingSource,
+    ) -> Option<Self> {
+        let TitleKey::AniList(title) = episode.title_key else {
+            return None;
+        };
+        if !matches!(
+            episode.reference,
+            akaru_app::EpisodeRef::Main { number: 1.. } | akaru_app::EpisodeRef::Movie
+        ) {
+            return None;
+        }
+        Some(Self {
+            owner: app.active_profile()?.id,
+            title,
+            episode: episode.reference.clone(),
+            source,
+        })
+    }
+
+    pub fn forget_online(
+        &self,
+        app: &akaru_app::App,
+        provider: &akaru_app::streaming::StreamingProvider,
+        dub: bool,
+    ) {
+        if self.available(app) && self.source == StreamingSource::Online {
+            let number = match self.episode {
+                akaru_app::EpisodeRef::Main { number } => number,
+                akaru_app::EpisodeRef::Movie => 1,
+                _ => return,
+            };
+            app.forget_online_streams(self.title, number, provider, dub);
+        }
+    }
+
+    pub fn available(&self, app: &akaru_app::App) -> bool {
+        !app.is_offline_mode() && app.active_profile().is_some_and(|p| p.id == self.owner)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlayRequest {
@@ -426,10 +500,14 @@ impl<S: Default> History<S> {
             },
         );
 
-        self.back.push(Entry {
-            page: previous.page,
-            state: leaving,
-        });
+        // An online URL may expire; replaying a torrent also joins its swarm.
+        // Never keep a completed streaming request as navigable history.
+        if !matches!(previous.page, Page::Player(PlayRequest::Streaming { .. })) {
+            self.back.push(Entry {
+                page: previous.page,
+                state: leaving,
+            });
+        }
         self.forward.clear();
     }
 
@@ -438,6 +516,18 @@ impl<S: Default> History<S> {
             page,
             state: S::default(),
         };
+    }
+
+    /// Leave the player without duplicating the title or replaying the source on Forward.
+    pub fn return_to_title(&mut self, page: Page) -> Option<S> {
+        self.forward.clear();
+        let saved = if self.back.last().is_some_and(|entry| entry.page == page) {
+            self.back.pop().map(|entry| entry.state)
+        } else {
+            None
+        };
+        self.replace(page);
+        saved
     }
 
     pub fn back(&mut self, leaving: S) -> Option<S> {
@@ -460,6 +550,9 @@ impl<S: Default> History<S> {
                 state: S::default(),
             },
         );
+        if matches!(previous.page, Page::Player(PlayRequest::Streaming { .. })) {
+            return restored.state;
+        }
         let kept = Entry {
             page: previous.page,
             state: leaving,
@@ -490,6 +583,56 @@ mod tests {
             source: ExtensionId::new("akaru-synthetic"),
             item: CustomItemId::new(item),
         })
+    }
+
+    #[test]
+    fn streaming_requests_are_never_replayed_by_back_or_forward() {
+        let key = TitleKey::AniList(AniListId::new(72));
+        let episode = EpisodeCard {
+            title_key: key.clone(),
+            reference: akaru_app::EpisodeRef::Main { number: 2 },
+            title: "Fixture".into(),
+            overview: String::new(),
+            thumbnail: None,
+            duration: None,
+            availability: Vec::new(),
+        };
+        let request = Page::Player(PlayRequest::Streaming {
+            episode: Box::new(episode),
+            series: "Series".into(),
+            selection: StreamingPlay::new(
+                StreamSelection::Automatic(StreamingSource::Torrent),
+                Default::default(),
+            ),
+        });
+        let mut history = History::new(Page::Title(key.clone()));
+        history.push(request.clone(), 42);
+        assert_eq!(history.back(1), Some(42));
+        assert_eq!(history.forward(2), None);
+        history.push(request, 9);
+        history.push(Page::Home, 10);
+        assert_eq!(history.back(11), Some(9));
+        assert_eq!(history.current(), &Page::Title(key));
+        assert_eq!(history.forward(12), Some(11));
+    }
+
+    #[test]
+    fn stream_picker_restores_the_original_title_only_and_discards_forward() {
+        let mut history = History::new(Page::Discover);
+        history.push(title("show"), 1);
+        history.push(Page::Player(PlayRequest::Local("clip".into())), 42);
+        history.push(Page::Home, 3);
+        assert_eq!(history.back(4), Some(3));
+        assert_eq!(history.return_to_title(title("show")), Some(42));
+        assert_eq!(history.forward(5), None);
+        assert_eq!(history.back(6), Some(1));
+        assert_eq!(history.current(), &Page::Discover);
+
+        history.push(title("other"), 7);
+        history.push(Page::Player(PlayRequest::Local("clip".into())), 8);
+        assert_eq!(history.return_to_title(title("show")), None);
+        assert_eq!(history.back(9), Some(8));
+        assert_eq!(history.current(), &title("other"));
     }
 
     #[test]

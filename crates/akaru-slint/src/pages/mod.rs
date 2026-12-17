@@ -44,8 +44,12 @@ use slint::{ComponentHandle, Image, Timer};
 use tokio::runtime::Handle;
 
 use crate::{
-    AppWindow, Episode, cards::Cards, diff_model::DiffModel, focus::PageFocus, keys::Pressed,
-    navigation::Page,
+    AppWindow, Episode,
+    cards::Cards,
+    diff_model::DiffModel,
+    focus::PageFocus,
+    keys::Pressed,
+    navigation::{Page, StreamTarget},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -55,6 +59,14 @@ pub struct Saved {
 }
 
 pub trait Controller {
+    fn stream_sources(
+        &self,
+        _episode: &akaru_app::EpisodeRef,
+        _source: akaru_app::streaming::StreamingSource,
+    ) -> bool {
+        false
+    }
+
     fn current_season(&self) -> Option<akaru_app::TitleKey> {
         None
     }
@@ -114,6 +126,7 @@ pub trait Controller {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     Sources(Page),
+    StreamSources(StreamTarget),
     Open(Page),
     Back,
     BackOr(Page),

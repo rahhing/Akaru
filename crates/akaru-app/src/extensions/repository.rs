@@ -3,11 +3,13 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use akaru_ext_seanime::{ConfigFieldKind, MarketplaceEntry, SeanimeManifest, analyze, classify};
+use akaru_ext_seanime::{
+    ConfigFieldKind, ExtensionKind, MarketplaceEntry, SeanimeManifest, analyze, classify,
+};
 use akaru_market::{
     AKARU_EXTENSION_API, AkaruManifest, ConfigEntry, ConfigKind, ConfigOption, ExtensionTrust,
     MarketIndex, Permissions, RepositoryDocument, SignatureError, akaru_id_for_seanime, sha256_hex,
-    verify_payload, verify_signed,
+    valid_payload_pin, verify_payload, verify_signed,
 };
 use akaru_net::{
     ClientProfile, FetchRequest, FetchResponse, RedirectMode, ScopedClient, is_public_address,
@@ -33,6 +35,7 @@ pub(super) struct Offer {
 enum Payload {
     Pinned {
         url: String,
+        inline_manifest_id: Option<String>,
         hash: String,
         language: String,
     },
@@ -282,6 +285,7 @@ impl Catalogs {
         let (source, sha256, language) = match &mut offer.payload {
             Payload::Pinned {
                 url,
+                inline_manifest_id,
                 hash,
                 language,
             } => {
@@ -291,10 +295,28 @@ impl Catalogs {
 
                 let response = self.get(url).await?;
 
-                verify_payload(&response.body, hash)?;
-
-                let source = String::from_utf8(response.body.to_vec())
-                    .map_err(ExtensionError::PayloadEncoding)?;
+                let source = if let Some(id) = inline_manifest_id {
+                    // The pin covers the original, untrimmed script, not the JSON wrapper.
+                    // Never take permissions, config or a second URL from this response.
+                    let manifest = resolve_manifest(
+                        &response,
+                        id,
+                        &entry.version,
+                        provider_kind(&entry.kind),
+                    )?;
+                    if manifest.language.as_str() != language {
+                        return Err(ExtensionError::ManifestIdentity);
+                    }
+                    if manifest.payload.trim().is_empty() {
+                        return Err(ExtensionError::MissingPayload);
+                    }
+                    verify_payload(manifest.payload.as_bytes(), hash)?;
+                    manifest.payload
+                } else {
+                    verify_payload(&response.body, hash)?;
+                    String::from_utf8(response.body.to_vec())
+                        .map_err(ExtensionError::PayloadEncoding)?
+                };
 
                 (source, hash.clone(), language.clone())
             }
@@ -309,7 +331,12 @@ impl Catalogs {
 
                     if url != *base {
                         let response = self.get(url.as_str()).await?;
-                        let mut resolved = resolve_manifest(&response, manifest)?;
+                        let mut resolved = resolve_manifest(
+                            &response,
+                            &manifest.id,
+                            &manifest.version,
+                            manifest.kind,
+                        )?;
 
                         if resolved.payload.is_empty() && resolved.payload_uri.is_empty() {
                             resolved.payload.clone_from(&manifest.payload);
@@ -512,7 +539,9 @@ fn validate_identity(id: &str) -> Result<(), ExtensionError> {
 
 fn resolve_manifest(
     response: &FetchResponse,
-    expected: &SeanimeManifest,
+    expected_id: &str,
+    expected_version: &str,
+    expected_kind: ExtensionKind,
 ) -> Result<Box<SeanimeManifest>, ExtensionError> {
     let RepositoryDocument::SeanimeManifest(manifest) = RepositoryDocument::detect(&response.body)?
     else {
@@ -520,9 +549,9 @@ fn resolve_manifest(
     };
 
     let version = akaru_market::ExtensionVersion::parse(&manifest.version)?;
-    let expected_version = akaru_market::ExtensionVersion::parse(&expected.version)?;
+    let expected_version = akaru_market::ExtensionVersion::parse(expected_version)?;
 
-    if manifest.id != expected.id || version != expected_version || manifest.kind != expected.kind {
+    if manifest.id != expected_id || version != expected_version || manifest.kind != expected_kind {
         return Err(ExtensionError::ManifestIdentity);
     }
 
@@ -550,10 +579,23 @@ fn index_catalog(
         .map(|item| {
             let manifest = item.manifest();
             let language = item.upstream.language;
-            let url = source_url(&item.upstream.payload_uri, base)
+            let public_network = runnable(&item.kind, &language);
+            // The translator leaves payloadUri empty for scripts embedded in a
+            // Seanime manifest. Resolve those lazily, only on explicit review.
+            let inline_manifest_id = (item.upstream.payload_uri.trim().is_empty()
+                && item.upstream.ecosystem == "seanime"
+                && public_network
+                && validate_identity(&item.upstream.id).is_ok()
+                && item.upstream.version == item.version)
+                .then_some(item.upstream.id);
+            let uri = if inline_manifest_id.is_some() {
+                &item.upstream.manifest_uri
+            } else {
+                &item.upstream.payload_uri
+            };
+            let url = source_url(uri, base)
                 .map(|url| url.to_string())
                 .unwrap_or_default();
-            let public_network = runnable(&item.kind, &language);
             let broken = item.upstream_status.broken;
             let deprecated = item.upstream_status.deprecated;
 
@@ -561,6 +603,7 @@ fn index_catalog(
                 && supported_compatibility(&item.compat.level)
                 && !broken
                 && !deprecated
+                && valid_payload_pin(&item.upstream.payload_sha256)
                 && !url.is_empty();
             let entry = MarketplaceExtension {
                 id: item.id,
@@ -586,6 +629,7 @@ fn index_catalog(
             };
             let payload = Payload::Pinned {
                 url,
+                inline_manifest_id,
                 hash: item.upstream.payload_sha256,
                 language,
             };
@@ -620,7 +664,8 @@ fn akaru_offer(
     };
     let url = source_url(&manifest.entry, Some(base)).ok_or(ExtensionError::SourceUrl)?;
     let public_network = runnable(&manifest.kind, &language);
-    let available = public_network || manifest.kind == "palette";
+    let available = (public_network || manifest.kind == "palette")
+        && valid_payload_pin(&manifest.integrity.sha256);
 
     let entry = MarketplaceExtension {
         id: manifest.id,
@@ -649,6 +694,7 @@ fn akaru_offer(
     };
     let payload = Payload::Pinned {
         url: url.to_string(),
+        inline_manifest_id: None,
         hash: manifest.integrity.sha256,
         language,
     };

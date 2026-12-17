@@ -116,7 +116,8 @@ pub struct ExtensionsController {
     icon_cache: RefCell<BTreeMap<String, Option<Image>>>,
     consent: RefCell<Option<Box<ExtensionConsent>>>,
     updates: RefCell<VecDeque<String>>,
-    settings_generation: Cell<u64>,
+    detail_generation: Cell<u64>,
+    pending_review: RefCell<Option<tokio::task::AbortHandle>>,
     me: std::rc::Weak<Self>,
 }
 
@@ -222,7 +223,8 @@ impl ExtensionsController {
             icon_cache: RefCell::default(),
             consent: RefCell::default(),
             updates: RefCell::default(),
-            settings_generation: Cell::new(0),
+            detail_generation: Cell::new(0),
+            pending_review: RefCell::default(),
             me: me.clone(),
         });
         let data = ui.global::<ExtensionsData>();
@@ -542,6 +544,7 @@ impl ExtensionsController {
             choice = Choice::new(&item.entry, true);
         }
 
+        self.cancel_review(&ui);
         self.selected.replace(Some(choice));
 
         let data = ui.global::<ExtensionsData>();
@@ -593,9 +596,9 @@ impl ExtensionsController {
         };
         let data = ui.global::<ExtensionsData>();
 
-        let generation = self.settings_generation.get().wrapping_add(1);
+        let generation = self.detail_generation.get().wrapping_add(1);
 
-        self.settings_generation.set(generation);
+        self.detail_generation.set(generation);
         data.set_settings_loading(true);
 
         let profile = self.profile.clone();
@@ -610,7 +613,7 @@ impl ExtensionsController {
             },
             move |(preferences, settings)| {
                 if let Some(this) = weak.upgrade()
-                    && this.settings_generation.get() == generation
+                    && this.detail_generation.get() == generation
                     && let Some(ui) = this.ctx.ui.upgrade()
                 {
                     let data = ui.global::<ExtensionsData>();
@@ -642,12 +645,20 @@ impl ExtensionsController {
         );
     }
 
+    fn cancel_review(&self, ui: &AppWindow) {
+        self.detail_generation
+            .set(self.detail_generation.get().wrapping_add(1));
+        if let Some(task) = self.pending_review.take() {
+            task.abort();
+            ui.global::<ExtensionsData>().set_busy(false);
+        }
+    }
+
     fn close_detail(&self) {
         self.selected.replace(None);
-        self.settings_generation
-            .set(self.settings_generation.get().wrapping_add(1));
 
         if let Some(ui) = self.ctx.ui.upgrade() {
+            self.cancel_review(&ui);
             let data = ui.global::<ExtensionsData>();
 
             data.set_detail_open(false);
@@ -884,13 +895,35 @@ impl ExtensionsController {
         let weak = self.me.clone();
         let profile = self.profile.clone();
 
-        self.ctx.spawn(work.run(profile), move |result| {
+        // Update All is a queue independent of the detail drawer.
+        let detail_review = match &work {
+            Work::Install(_) | Work::Enable(_) => true,
+            Work::Update(id) => self
+                .selected
+                .borrow()
+                .as_ref()
+                .is_some_and(|item| item.id == *id),
+            _ => false,
+        };
+        let review = detail_review.then(|| self.detail_generation.get());
+        let task = self.ctx.spawn(work.run(profile), move |result| {
             if let Some(this) = weak.upgrade()
                 && let Some(ui) = this.ctx.ui.upgrade()
             {
+                // A download can finish just before cancellation. Never offer its
+                // permissions or show an error over a different extension.
+                if let Some(generation) = review {
+                    if this.detail_generation.get() != generation {
+                        return;
+                    }
+                    this.pending_review.take();
+                }
                 this.finished(&ui, result);
             }
         });
+        if review.is_some() {
+            self.pending_review.replace(Some(task));
+        }
     }
 
     fn finished(&self, ui: &AppWindow, result: Result<Done, ExtensionError>) {
@@ -983,6 +1016,14 @@ impl ExtensionsController {
                 self.render_detail(&ui);
             }
             Err(error) => self.show_error(&ui, &error.to_string()),
+        }
+    }
+}
+
+impl Drop for ExtensionsController {
+    fn drop(&mut self) {
+        if let Some(task) = self.pending_review.take() {
+            task.abort();
         }
     }
 }
@@ -1151,11 +1192,12 @@ fn card_status(
     }
 
     match entry.compatibility.as_str() {
+        "requires-browser" => ("Requires browser", ORANGE),
+        "unsupported" => ("Unsupported", ORANGE),
+        _ if !entry.available => ("Unavailable", ORANGE),
         "native" => ("Native", GREEN),
         "compatible" => ("Compatible", GREEN),
         "partial" => ("Partial", AMBER),
-        "requires-browser" => ("Requires browser", ORANGE),
-        "unsupported" => ("Unsupported", ORANGE),
         _ => ("Review on install", NEUTRAL),
     }
 }

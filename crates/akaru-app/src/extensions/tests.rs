@@ -15,11 +15,14 @@ use parking_lot::Mutex;
 use serde_json::json;
 
 use crate::{
-    App,
+    App, MangaMatch, MangaPage,
     extensions::{
         ExtensionChange, ExtensionError, ExtensionsProfile, PAYLOADS, repository::Catalogs,
     },
 };
+
+#[path = "episode_playback.rs"]
+mod episode_playback;
 
 const ID: &str = "example.archive";
 const PROVIDER: &str = r#"class Provider {
@@ -85,7 +88,11 @@ impl RepositoryServer {
     }
 
     fn publish(&self, pair: &KeyPair, version: &str, domain: &str, scope: &str) {
-        let index = index(version, domain, scope);
+        self.publish_index(pair, version, index(version, domain, scope));
+        self.set("/provider.js", PROVIDER, None);
+    }
+
+    fn publish_index(&self, pair: &KeyPair, version: &str, index: Vec<u8>) {
         let signature = sign(
             Some(&pair.pk),
             &pair.sk,
@@ -97,7 +104,6 @@ impl RepositoryServer {
 
         self.set("/index.json", index, Some(&format!("\"{version}\"")));
         self.set("/index.json.minisig", signature.into_string(), None);
-        self.set("/provider.js", PROVIDER, None);
     }
 }
 
@@ -228,6 +234,226 @@ async fn profile() -> (App, ExtensionsProfile) {
     let profile = app.extensions().unwrap();
 
     (app, profile)
+}
+
+// Include real TypeScript, escaped characters and surrounding whitespace: the
+// pin is over the decoded script bytes, not trimmed text or the JSON wrapper.
+const MANGA: &str = r#"
+class Provider {
+    getSettings() { return { supportsMultiLanguage: true }; }
+    search(opts: { query: string }) { return [{ id: "book", title: opts.query }]; }
+    findChapters(id: string) { return [{ id: id + "-one", chapter: "1" }]; }
+    findChapterPages(id: string) { return [{ url: "https://pages.example/" + id + ".png", index: 1 }]; }
+}
+"#;
+
+fn inline_index() -> serde_json::Value {
+    let mut index: serde_json::Value =
+        serde_json::from_slice(&index("1.0.0", "pages.example", "storage")).unwrap();
+    let entry = &mut index["entries"][0];
+    entry["kind"] = json!("manga-provider");
+    entry["runtime"] = json!("seanime-js");
+    entry["config"] = json!([]);
+    entry["upstream"]["language"] = json!("typescript");
+    entry["upstream"]["manifestUri"] = json!("inline.json");
+    entry["upstream"]["payloadUri"] = json!("");
+    entry["upstream"]["payloadSha256"] = json!(sha256_hex(MANGA.as_bytes()));
+    entry["upstream"]["payloadBytes"] = json!(MANGA.len());
+    index
+}
+
+fn inline_manifest() -> serde_json::Value {
+    json!({
+        "id": "archive", "version": "1.0.0", "type": "manga-provider",
+        "language": "TypeScript", "payload": MANGA,
+        "permissions": ["unexpected"], "payloadURI": "other.js",
+        "userConfig": {"fields": [{"name": "other", "type": "text", "label": "Other"}]}
+    })
+}
+
+#[tokio::test]
+async fn bundled_inline_providers_are_reviewable_without_installing() {
+    let (app, profile) = profile().await;
+    let snapshot = profile.snapshot().unwrap();
+    let mut found_mangapill = false;
+    for offer in &snapshot.marketplace {
+        assert_eq!(offer.trust, ExtensionTrust::Bundled);
+        if offer.broken || offer.deprecated {
+            assert!(!offer.available, "{}", offer.id);
+        } else if offer.public_network && offer.compatibility == "compatible" {
+            assert!(offer.available, "{}", offer.id);
+            assert!(offer.source_link.starts_with("https://"), "{}", offer.id);
+            found_mangapill |= offer.id == "seanime.mangapill";
+        }
+    }
+    assert!(found_mangapill);
+    assert!(snapshot.installed.is_empty());
+    assert!(app.manga_providers().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn inline_references_do_not_override_source_or_capability_restrictions() {
+    let fixture = RepositoryServer::new();
+    let signing = KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap();
+    let (_app, profile) = profile().await;
+    let mut index = inline_index();
+    let mut entries = Vec::new();
+    for (field, value) in [
+        ("/upstream/payloadSha256", json!("not-a-hash")),
+        ("/upstream/manifestUri", json!("file:///provider.json")),
+        ("/upstream/manifestUri", json!("")),
+        ("/upstream/payloadUri", json!("file:///provider.js")),
+        ("/upstream/language", json!("go")),
+        ("/upstream/ecosystem", json!("unknown")),
+        ("/upstream/version", json!("9.0.0")),
+        ("/upstream/id", json!("")),
+        ("/upstreamStatus/broken", json!(true)),
+        ("/upstreamStatus/deprecated", json!(true)),
+        ("/compat/level", json!("requires-browser")),
+        ("/kind", json!("plugin")),
+    ] {
+        let mut entry = index["entries"][0].clone();
+        entry["id"] = json!(format!("test.{}", entries.len()));
+        *entry.pointer_mut(field).unwrap() = value;
+        entries.push(entry);
+    }
+    let count = entries.len();
+    index["entries"] = json!(entries);
+    fixture.publish_index(&signing, "1.0.0", index.to_string().into_bytes());
+    let repo = profile
+        .add_repository(&fixture.url("/index.json"), Some(key(&signing)))
+        .await
+        .unwrap();
+    let snapshot = profile.snapshot().unwrap();
+    let blocked = snapshot
+        .marketplace
+        .iter()
+        .filter(|entry| entry.repository == repo.id)
+        .collect::<Vec<_>>();
+    assert_eq!(blocked.len(), count);
+    for offer in blocked {
+        assert!(!offer.available, "{}", offer.id);
+        assert!(matches!(
+            profile.prepare_install(&repo.id, &offer.id).await,
+            Err(ExtensionError::Unsupported)
+        ));
+    }
+    assert_eq!(fixture.requests.lock().len(), 2, "only index and signature");
+}
+
+#[tokio::test]
+async fn pinned_inline_manga_requires_consent_and_reaches_reader() {
+    let fixture = RepositoryServer::new();
+    let signing = KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap();
+    let (app, profile) = profile().await;
+    fixture.publish_index(&signing, "1.0.0", inline_index().to_string().into_bytes());
+    fixture.set("/inline.json", inline_manifest().to_string(), None);
+    let repo = profile
+        .add_repository(&fixture.url("/index.json"), Some(key(&signing)))
+        .await
+        .unwrap();
+    assert!(
+        !fixture
+            .requests
+            .lock()
+            .iter()
+            .any(|(path, _)| path == "/inline.json")
+    );
+
+    let consent = profile.prepare_install(&repo.id, ID).await.unwrap();
+    assert_eq!(consent.entry().source_link, fixture.url("/inline.json"));
+    assert_eq!(consent.permission_diff().added_domains, ["pages.example"]);
+    assert_eq!(consent.permission_diff().added_scopes, ["storage"]);
+    assert!(consent.entry().config.is_empty());
+    assert!(profile.snapshot().unwrap().installed.is_empty());
+    assert!(app.manga_providers().unwrap().is_empty());
+    profile.approve(consent).unwrap();
+    assert_eq!(app.manga_providers().unwrap()[0].id, ID);
+    assert!(matches!(profile.settings(ID).await.unwrap().provider,
+        Some(ProviderSettings::MangaProvider(settings)) if settings.supports_multi_language));
+
+    let hits = app
+        .manga_provider_search(ID, "Comet".into(), 2025)
+        .await
+        .unwrap();
+    assert_eq!(hits[0].title, "Comet");
+    let chapters = app
+        .manga_chapters(&MangaMatch {
+            provider: hits[0].provider.clone(),
+            title: hits[0].id.clone(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(chapters[0].number, "1");
+    let pages = app.manga_pages(chapters[0].source.clone()).await.unwrap();
+    assert!(
+        matches!(pages.as_slice(), [MangaPage::Remote(file)] if file.url.as_str() == "https://pages.example/book-one.png")
+    );
+
+    profile.disable(ID).unwrap();
+    let enable = profile.prepare_enable(ID).unwrap();
+    assert!(app.manga_providers().unwrap().is_empty());
+    profile.approve(enable).unwrap();
+    assert_eq!(app.manga_providers().unwrap()[0].id, ID);
+    assert_eq!(
+        fixture
+            .requests
+            .lock()
+            .iter()
+            .filter(|(path, _)| path == "/inline.json")
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn pinned_inline_rejects_replaced_scripts_metadata_and_secondary_urls() {
+    let fixture = RepositoryServer::new();
+    let signing = KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap();
+    let (_app, profile) = profile().await;
+    fixture.publish_index(&signing, "1.0.0", inline_index().to_string().into_bytes());
+    let repo = profile
+        .add_repository(&fixture.url("/index.json"), Some(key(&signing)))
+        .await
+        .unwrap();
+    for (field, value) in [
+        ("id", "other"),
+        ("version", "1.1.0"),
+        ("language", "JavaScript"),
+        ("type", "anime-torrent-provider"),
+    ] {
+        let mut manifest = inline_manifest();
+        manifest[field] = json!(value);
+        fixture.set("/inline.json", manifest.to_string(), None);
+        assert!(
+            matches!(
+                profile.prepare_install(&repo.id, ID).await,
+                Err(ExtensionError::ManifestIdentity)
+            ),
+            "{field}"
+        );
+    }
+    let mut manifest = inline_manifest();
+    manifest["payload"] = json!(MANGA.trim());
+    fixture.set("/inline.json", manifest.to_string(), None);
+    assert!(matches!(
+        profile.prepare_install(&repo.id, ID).await,
+        Err(ExtensionError::Integrity(_))
+    ));
+    manifest["payload"] = json!("");
+    fixture.set("/inline.json", manifest.to_string(), None);
+    assert!(matches!(
+        profile.prepare_install(&repo.id, ID).await,
+        Err(ExtensionError::MissingPayload)
+    ));
+    assert!(
+        !fixture
+            .requests
+            .lock()
+            .iter()
+            .any(|(path, _)| path == "/other.js")
+    );
+    assert!(profile.snapshot().unwrap().installed.is_empty());
 }
 
 #[tokio::test]
@@ -616,3 +842,6 @@ async fn marketplace_pointer_cannot_replace_a_signed_index() {
     ));
     assert_eq!(fixture.requests.lock().len(), 1);
 }
+
+#[path = "../streaming/torrents/provider_tests.rs"]
+mod release_search;

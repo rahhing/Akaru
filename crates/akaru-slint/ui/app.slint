@@ -62,9 +62,9 @@ export { MangaData, MangaImage, MangaReaderData, MangaRow, MangaShelf, MangaSpot
 export { BookParagraphData, BookReaderData, BookShelfRow, BooksData }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, BackdropSpotlightData, Theme, TitleData, TitleHeader, TitlePersonRow, Tip, VideoData, VideoMenuKind }
 
-import { StreamRow, StreamingData } from "streaming.slint";
+import { ReleaseFacts, StreamRow, StreamingData } from "streaming.slint";
 
-export { StreamRow, StreamingData }
+export { ReleaseFacts, StreamRow, StreamingData }
 
 import { SearchData, SearchPage, SearchRow, SpotlightData, SpotlightOverlay } from "search.slint";
 import { LiveTvData, LiveTvDialog, LiveTvPage, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel } from "live-tv.slint";
@@ -540,6 +540,7 @@ export component AppWindow inherits Window {
             diagnostics: VideoData.diagnostics;
             up-next: VideoData.up-next;
             next-title: VideoData.next-title;
+            next-choose-source: VideoData.next-choose-source;
             next-detail: VideoData.next-detail;
             next-art: VideoData.next-art;
             countdown: VideoData.countdown;

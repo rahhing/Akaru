@@ -86,7 +86,7 @@ pub enum ExtensionError {
     PayloadEncoding(#[source] std::string::FromUtf8Error),
     #[error(transparent)]
     Integrity(#[from] akaru_market::PayloadIntegrityError),
-    #[error("the manifest identifier is missing or does not match the marketplace entry")]
+    #[error("the extension manifest is missing details or does not match the marketplace entry")]
     ManifestIdentity,
     #[error("extension API {0} is unavailable in this build")]
     ManifestApi(u32),

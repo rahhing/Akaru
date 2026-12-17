@@ -1,7 +1,7 @@
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { BackdropSpotlight } from "components/hero.slint";
-import { BackdropSpotlightData } from "pages.slint";
+import { BackdropSpotlightData, HomeData } from "pages.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Episode, HomeRail, MenuRow } from "data.slint";
@@ -281,7 +281,7 @@ export component HomePage inherits Rectangle {
             }
 
             for rail in root.rails: RevealedRow {
-                current: root.content-row == rail.row && rail.kind != 2;
+                current: root.content-row == rail.row;
                 height: content.preferred-height;
                 reveal(top, height) => {
                     root.reveal(top, height);
@@ -319,10 +319,21 @@ export component HomePage inherits Rectangle {
                             scrolled(row, offset) => { root.scrolled(row, offset); }
                         }
 
-                        if rail.kind == 2 || rail.posters.length == 0: Text {
-                            text: rail.empty;
-                            color: Theme.muted;
-                            font-size: Tokens.text-sm;
+                        if rail.posters.length == 0: HorizontalLayout {
+                            alignment: start;
+                            spacing: 12px;
+                            Text {
+                                text: rail.empty;
+                                color: Theme.muted;
+                                font-size: Tokens.text-sm;
+                                vertical-alignment: center;
+                            }
+                            if rail.kind == 2: Button {
+                                text: "Try again";
+                                size: Tokens.button-sm;
+                                focused: FocusState.index-in(Ids.home, rail.row) == 0;
+                                clicked => { HomeData.retry-airing(); }
+                            }
                         }
                     }
                 }

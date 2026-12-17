@@ -1,7 +1,18 @@
+mod browse;
+mod preferences;
+
+pub use browse::{TorrentSearch, TorrentSort};
+
 #[cfg(test)]
 mod tests;
 
-use std::{cmp::Reverse, path::Path, sync::Arc, time::Duration};
+use std::{
+    cmp::Reverse,
+    collections::HashMap,
+    path::Path,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use akaru_debrid::{
     AddMode, CacheStatus, DebridError, DebridProvider, EpisodeFileSelector, FileId, FileSelector,
@@ -21,7 +32,8 @@ use akaru_net::{ClientProfile, ScopedClient};
 use akaru_parse::habari;
 use akaru_secrets::{SecretId, SecretValue};
 use akaru_torrent::{AddTorrent, TorrentFile};
-use futures_util::future::join_all;
+use futures_util::{StreamExt, stream};
+use tokio::time::Instant as Deadline;
 use uuid::Uuid;
 
 use crate::{
@@ -29,10 +41,13 @@ use crate::{
     streaming::{
         ResolvedStream, StreamingEpisode, StreamingError, StreamingProvider, StreamingSource,
         TorrentClient, debrid_kind, debrid_secret, debrid_slug, provider_kind, providers,
-        resolution, video_path,
+        video_path,
     },
 };
 
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(25);
+const SEARCH_TTL: Duration = Duration::from_secs(90);
+const MAX_SEARCH_PAGES: usize = 128;
 const METADATA_TIMEOUT: Duration = Duration::from_secs(30);
 const TORRENT_STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const CACHED_WAIT: Duration = Duration::from_secs(25);
@@ -46,14 +61,34 @@ pub enum BatchFilter {
     Batches,
 }
 
-#[derive(Clone, Debug, Default, Hash, PartialEq, Eq)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct TorrentQuery {
+    /// None searches all enabled providers. Otherwise only this explicit set is used.
     pub provider: Option<String>,
+    pub additional_providers: Vec<String>,
+    pub smart_search: bool,
+    pub best_only: bool,
     pub query: String,
     pub resolution: String,
     pub batch: BatchFilter,
     pub release_group: String,
     pub title_wide: bool,
+}
+
+impl Default for TorrentQuery {
+    fn default() -> Self {
+        Self {
+            provider: None,
+            additional_providers: Vec::new(),
+            smart_search: true,
+            best_only: false,
+            query: String::new(),
+            resolution: String::new(),
+            batch: BatchFilter::Any,
+            release_group: String::new(),
+            title_wide: false,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -68,7 +103,15 @@ pub struct TorrentRelease {
     pub size: String,
     pub date: String,
     pub best_release: bool,
-    torrent: AnimeTorrent,
+    /// Provider metadata only; this does not assert availability or playback readiness.
+    pub confirmed: bool,
+    pub codec: String,
+    pub audio: String,
+    pub subtitles: String,
+    resolution_height: u32,
+    size_bytes: Option<u64>,
+    published_at: Option<i64>,
+    torrent: Arc<AnimeTorrent>,
 }
 
 #[derive(Clone)]
@@ -82,14 +125,50 @@ pub struct DebridStream {
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]
-pub(super) struct SearchKey {
+struct SearchKey {
     profile: ProfileId,
     providers: Vec<Uuid>,
     anilist: u32,
+    movie: bool,
     episode: u32,
     query: TorrentQuery,
     preferred: String,
     resolution: String,
+}
+
+#[derive(Default)]
+pub(super) struct SearchCache {
+    generation: u64,
+    pages: HashMap<SearchKey, (Instant, Arc<[TorrentRelease]>)>,
+}
+
+impl SearchCache {
+    fn lookup(&mut self, key: &SearchKey, refresh: bool) -> (u64, Option<Arc<[TorrentRelease]>>) {
+        if refresh {
+            self.generation = self.generation.wrapping_add(1);
+            self.pages.remove(key);
+        }
+        let saved = self
+            .pages
+            .get(key)
+            .filter(|(created, _)| created.elapsed() < SEARCH_TTL)
+            .map(|(_, rows)| Arc::clone(rows));
+        (self.generation, saved)
+    }
+
+    fn save(&mut self, key: SearchKey, generation: u64, rows: Arc<[TorrentRelease]>) {
+        // Never allow an older, overlapping request to undo an explicit refresh.
+        if self.generation != generation {
+            return;
+        }
+        if self.pages.len() >= MAX_SEARCH_PAGES {
+            self.pages
+                .retain(|_, (time, _)| time.elapsed() < SEARCH_TTL);
+        }
+        if self.pages.len() < MAX_SEARCH_PAGES {
+            self.pages.insert(key, (Instant::now(), rows));
+        }
+    }
 }
 
 impl App {
@@ -98,6 +177,33 @@ impl App {
         episode: &StreamingEpisode,
         query: TorrentQuery,
     ) -> Result<Vec<TorrentRelease>, StreamingError> {
+        Ok(self.browse_torrent_releases(episode, query).await?.releases)
+    }
+
+    /// Keep successful results visible when an additional provider or batch search fails.
+    pub async fn browse_torrent_releases(
+        &self,
+        episode: &StreamingEpisode,
+        query: TorrentQuery,
+    ) -> Result<TorrentSearch, StreamingError> {
+        self.load_torrent_releases(episode, query, false).await
+    }
+
+    /// Explicit refresh bypasses only this search's saved results.
+    pub async fn refresh_torrent_releases(
+        &self,
+        episode: &StreamingEpisode,
+        query: TorrentQuery,
+    ) -> Result<TorrentSearch, StreamingError> {
+        self.load_torrent_releases(episode, query, true).await
+    }
+
+    async fn load_torrent_releases(
+        &self,
+        episode: &StreamingEpisode,
+        mut query: TorrentQuery,
+        refresh: bool,
+    ) -> Result<TorrentSearch, StreamingError> {
         self.ensure_streaming_online()?;
 
         let profile = self.streaming_profile()?;
@@ -105,82 +211,113 @@ impl App {
         let settings = self.settings()?.streaming;
         let extensions = self.extensions()?;
         let mut available = providers(&extensions, StreamingSource::Torrent)?;
-
-        if available.is_empty() {
-            return Err(StreamingError::NoTorrentProviders);
-        }
-        if let Some(selected) = &query.provider {
-            available.retain(|provider| provider.id == *selected);
-        }
-        if available.is_empty() {
-            return Err(StreamingError::ProviderUnavailable);
-        }
-
+        let mut failed_providers = query.select_providers(&mut available)?;
+        let searched = available.len() + failed_providers.len();
+        let preferred = query.provider.clone().unwrap_or(settings.torrent_provider);
         let key = SearchKey {
             profile: profile.clone(),
             providers: available.iter().map(|provider| provider.revision).collect(),
             anilist,
+            movie: episode.media.format.eq_ignore_ascii_case("MOVIE"),
             episode: episode.number,
-            query: query.clone(),
-            preferred: settings.torrent_provider,
+            query,
+            preferred,
             resolution: settings.torrent_resolution,
         };
 
-        if let Some((created, saved)) = self.streaming.torrent_results.lock().get(&key)
-            && created.elapsed() < Duration::from_secs(90)
-        {
-            return Ok(saved.clone());
+        let (generation, saved) = self.streaming.torrent_results.lock().lookup(&key, refresh);
+        if let Some(saved) = saved {
+            self.ensure_streaming_profile(&profile)?;
+            return Ok(TorrentSearch {
+                releases: saved.to_vec(),
+                failed_providers,
+                searched,
+            });
         }
 
-        let results = join_all(available.into_iter().map(|provider| {
-            let extensions = extensions.clone();
-            let query = &query;
-
-            async move {
-                let extension = extensions
-                    .streaming_provider(
-                        &provider.id,
-                        provider_kind(StreamingSource::Torrent),
-                        provider.revision,
-                    )
-                    .await?;
-                let torrents = searches(&extension, episode, query).await?;
-
-                Ok::<_, StreamingError>(
-                    torrents
-                        .into_iter()
-                        .map(move |torrent| release(&provider, torrent)),
-                )
-            }
-        }))
-        .await;
-        let mut releases = Vec::new();
-        let mut errors = Vec::new();
-
-        for result in results {
-            match result {
-                Ok(found) => releases.extend(found),
-                Err(error) => errors.push(error),
-            }
-        }
+        // Fill freed slots even if the first provider stalls. One deadline covers
+        // all selected providers; sort back into stable provider order for ties.
+        let deadline = Deadline::now() + SEARCH_TIMEOUT;
+        let mut results =
+            stream::iter(available.into_iter().enumerate().map(|(index, provider)| {
+                let extensions = &extensions;
+                let query = &key.query;
+                async move {
+                    let result = async {
+                        let extension = provider_call(
+                            deadline,
+                            extensions.streaming_provider(
+                                &provider.id,
+                                provider_kind(StreamingSource::Torrent),
+                                provider.revision,
+                            ),
+                        )
+                        .await?;
+                        searches(&extension, episode, query, deadline).await
+                    }
+                    .await;
+                    (index, provider, result)
+                }
+            }))
+            .buffer_unordered(4)
+            .collect::<Vec<_>>()
+            .await;
+        results.sort_unstable_by_key(|(index, _, _)| *index);
 
         self.ensure_streaming_profile(&profile)?;
+        let current = providers(&extensions, StreamingSource::Torrent)?;
+        let mut releases = Vec::new();
+        let mut failure = None;
+        let mut responded = false;
+        for (_, provider, result) in results {
+            if !current.contains(&provider) {
+                failed_providers.push(provider.name.clone());
+                failure.get_or_insert(StreamingError::ProviderUnavailable);
+                continue;
+            }
+            match result {
+                Ok(found) => {
+                    responded = true;
+                    if found.partial {
+                        failed_providers.push(provider.name.clone());
+                    }
+                    releases.extend(found.rows.into_iter().map(|item| {
+                        let mut row = release(&provider, item);
+                        // A number in a film title is not an episode identifier.
+                        if key.movie && row.torrent.episode_number <= 0 {
+                            row.episode = None;
+                        }
+                        row
+                    }));
+                }
+                Err(error) => {
+                    failed_providers.push(provider.name.clone());
+                    failure.get_or_insert(error);
+                }
+            }
+        }
+        if !responded {
+            return Err(failure.unwrap_or(StreamingError::ProviderUnavailable));
+        }
         filter_and_rank(&mut releases, &key);
 
-        if releases.is_empty() && errors.len() == key.providers.len() {
-            return Err(errors.remove(0));
+        // A retry must reach a failed source immediately, not replay an incomplete page.
+        self.ensure_streaming_profile(&profile)?;
+        if failed_providers.is_empty() && browse::cacheable(&releases) {
+            // Clone display fields outside the shared lock. The provider payloads
+            // are immutable and may contain large links, so share them with the UI.
+            let snapshot = Arc::from(releases.as_slice());
+            self.streaming
+                .torrent_results
+                .lock()
+                .save(key, generation, snapshot);
         }
 
-        let mut cache = self.streaming.torrent_results.lock();
-
-        if cache.len() >= 128 {
-            cache.retain(|_, (time, _)| time.elapsed() < Duration::from_secs(90));
-        }
-        if cache.len() < 128 {
-            cache.insert(key, (std::time::Instant::now(), releases.clone()));
-        }
-
-        Ok(releases)
+        Ok(TorrentSearch {
+            releases,
+            failed_providers,
+            searched,
+        })
     }
 
     pub async fn torrent_files(
@@ -214,12 +351,9 @@ impl App {
         release: &TorrentRelease,
         file: Option<usize>,
     ) -> Result<ResolvedStream, StreamingError> {
+        release.check_episode(episode.number)?;
         let files = self.torrent_files(release).await?;
-        let selected = match file {
-            Some(file) => files.iter().find(|candidate| candidate.index == file),
-            None => select_torrent_file(&files, episode.number),
-        }
-        .ok_or(StreamingError::FileRequired)?;
+        let selected = choose_file(&files, episode, file)?;
         let magnet = self.torrent_magnet(release).await?;
         let session = self.torrent_session().await?;
 
@@ -242,6 +376,7 @@ impl App {
         release: &TorrentRelease,
         allow_uncached: bool,
     ) -> Result<DebridStream, StreamingError> {
+        release.check_episode(episode.number)?;
         let profile = self.streaming_profile()?;
         let (account, provider) = self.debrid_provider(&profile)?;
         let magnet = self.torrent_magnet(release).await?;
@@ -258,7 +393,7 @@ impl App {
             provider.as_ref(),
             account,
             &magnet,
-            episode.number,
+            episode,
             allow_uncached,
             hit,
         )
@@ -275,9 +410,7 @@ impl App {
     ) -> Result<DebridStream, StreamingError> {
         let profile = self.streaming_profile()?;
         let (account, provider) = self.debrid_provider(&profile)?;
-        let releases = self
-            .search_torrent_releases(episode, TorrentQuery::default())
-            .await?;
+        let releases = self.automatic_torrent_releases(episode, true).await?;
 
         if releases.is_empty() {
             return Err(StreamingError::TorrentsMissing);
@@ -310,18 +443,13 @@ impl App {
 
         for (magnet, status) in magnets.iter().zip(statuses) {
             if let CacheStatus::Hit { .. } = status {
-                match convert(
-                    provider.as_ref(),
-                    account,
-                    magnet,
-                    episode.number,
-                    false,
-                    true,
-                )
-                .await
-                {
+                match convert(provider.as_ref(), account, magnet, episode, false, true).await {
                     Ok(stream) => return Ok(stream),
-                    Err(StreamingError::FilesMissing | StreamingError::FileRequired)
+                    Err(
+                        StreamingError::FilesMissing
+                        | StreamingError::FileRequired
+                        | StreamingError::EpisodeMismatch,
+                    )
                     | Err(StreamingError::Debrid(DebridError::NotCached { .. })) => continue,
                     Err(error) => return Err(error),
                 }
@@ -391,6 +519,8 @@ impl App {
         release: &TorrentRelease,
         file: Option<usize>,
     ) -> Result<(), StreamingError> {
+        let anime = self.streaming_episode(series, episode)?;
+        release.check_episode(anime.number)?;
         let client = self.settings()?.streaming.torrent_client;
 
         if client != TorrentClient::BuiltIn {
@@ -398,15 +528,10 @@ impl App {
         }
 
         let profile = self.streaming_profile()?;
-        let anime = self.streaming_episode(series, episode)?;
         let magnet = self.torrent_magnet(release).await?;
         let files = self.torrent_files(release).await?;
 
-        let selected = match file {
-            Some(index) => files.iter().find(|file| file.index == index),
-            None => select_torrent_file(&files, anime.number),
-        }
-        .ok_or(StreamingError::FileRequired)?;
+        let selected = choose_file(&files, &anime, file)?;
         let hash = magnet_hash(&magnet).ok_or(StreamingError::Magnet)?;
         let movie = episode.reference == EpisodeRef::Movie;
 
@@ -550,69 +675,114 @@ impl App {
     }
 }
 
+struct ProviderPage {
+    rows: Vec<AnimeTorrent>,
+    partial: bool,
+}
+
+impl From<Vec<AnimeTorrent>> for ProviderPage {
+    fn from(rows: Vec<AnimeTorrent>) -> Self {
+        Self {
+            rows,
+            partial: false,
+        }
+    }
+}
+
+impl ProviderPage {
+    fn merge(
+        episodes: Result<Vec<AnimeTorrent>, StreamingError>,
+        batches: Result<Vec<AnimeTorrent>, StreamingError>,
+    ) -> Result<Self, StreamingError> {
+        match (episodes, batches) {
+            (Ok(mut episodes), Ok(batches)) => {
+                episodes.extend(batches);
+                Ok(episodes.into())
+            }
+            (Ok(rows), Err(_)) | (Err(_), Ok(rows)) => Ok(Self {
+                rows,
+                partial: true,
+            }),
+            (Err(error), Err(_)) => Err(error),
+        }
+    }
+}
+
+async fn provider_call<T, E: Into<StreamingError>>(
+    deadline: Deadline,
+    call: impl Future<Output = Result<T, E>>,
+) -> Result<T, StreamingError> {
+    if Deadline::now() >= deadline {
+        return Err(StreamingError::ProviderTimeout);
+    }
+    tokio::time::timeout_at(deadline, call)
+        .await
+        .map_err(|_| StreamingError::ProviderTimeout)?
+        .map_err(Into::into)
+}
+
 async fn searches(
     extension: &SeanimeProvider,
     episode: &StreamingEpisode,
     query: &TorrentQuery,
-) -> Result<Vec<AnimeTorrent>, StreamingError> {
-    let title = if query.query.trim().is_empty() {
-        &episode.media.romaji_title
-    } else {
-        &query.query
-    };
-    let settings = extension.settings().await?;
-
-    if let ProviderSettings::AnimeTorrentProvider(settings) = settings
-        && settings.can_smart_search
+    deadline: Deadline,
+) -> Result<ProviderPage, StreamingError> {
+    if query.smart_search
         && !query.title_wide
+        && let ProviderSettings::AnimeTorrentProvider(settings) =
+            provider_call(deadline, extension.settings()).await?
+        && settings.can_smart_search
     {
-        let mut request = AnimeSmartSearchOptions {
+        let request = AnimeSmartSearchOptions {
             media: episode.media.clone(),
             query: query.query.clone(),
             episode_number: i64::from(episode.number),
             resolution: query.resolution.clone(),
+            best_releases: query.best_only,
+            batch: query.batch == BatchFilter::Batches,
             ..AnimeSmartSearchOptions::default()
         };
-
-        if query.batch == BatchFilter::Episodes {
-            return Ok(extension.smart_search_torrents(&request).await?);
+        if query.batch != BatchFilter::Any {
+            return Ok(
+                provider_call(deadline, extension.smart_search_torrents(&request))
+                    .await?
+                    .into(),
+            );
         }
-        if query.batch == BatchFilter::Batches {
-            request.batch = true;
-            return Ok(extension.smart_search_torrents(&request).await?);
-        }
-
-        let mut batch = request.clone();
-
-        batch.batch = true;
-
-        let (episodes, batches) = tokio::join!(
-            extension.smart_search_torrents(&request),
-            extension.smart_search_torrents(&batch),
-        );
-
-        return match (episodes, batches) {
-            (Ok(mut episodes), Ok(batches)) => {
-                episodes.extend(batches);
-
-                Ok(episodes)
-            }
-            (Ok(releases), Err(_)) | (Err(_), Ok(releases)) => Ok(releases),
-            (Err(error), Err(_)) => Err(error.into()),
+        let batch = AnimeSmartSearchOptions {
+            batch: true,
+            ..request.clone()
         };
+        // Isolate both calls: even a timed-out batch lookup must not discard
+        // successfully returned episode matches (or vice versa).
+        let (episodes, batches) = tokio::join!(
+            provider_call(deadline, extension.smart_search_torrents(&request)),
+            provider_call(deadline, extension.smart_search_torrents(&batch)),
+        );
+        return ProviderPage::merge(episodes, batches);
     }
 
-    Ok(extension
-        .search_torrents(&AnimeSearchOptions {
-            media: episode.media.clone(),
-            query: title.to_owned(),
-        })
-        .await?)
+    let request = AnimeSearchOptions {
+        media: episode.media.clone(),
+        query: if query.query.is_empty() {
+            episode.media.romaji_title.clone()
+        } else {
+            query.query.clone()
+        },
+    };
+    Ok(provider_call(deadline, extension.search_torrents(&request))
+        .await?
+        .into())
 }
 
 pub(super) fn release(provider: &StreamingProvider, torrent: AnimeTorrent) -> TorrentRelease {
     let parsed = habari::parse(&torrent.name);
-    let batch = torrent.is_batch || parsed.episode_number.len() > 1;
+    let batch = torrent.is_batch
+        || parsed.episode_number.len() > 1
+        || parsed
+            .release_information
+            .iter()
+            .any(|term| term.eq_ignore_ascii_case("batch"));
     let episode = u32::try_from(torrent.episode_number)
         .ok()
         .filter(|number| *number > 0)
@@ -623,51 +793,57 @@ pub(super) fn release(provider: &StreamingProvider, torrent: AnimeTorrent) -> To
                 .and_then(|number| number.parse().ok())
         });
 
+    let (codec, audio, subtitles) = browse::release_badges(&parsed);
+    let resolution = browse::first_label(&torrent.resolution, parsed.video_resolution);
+    let resolution_height = browse::resolution_height(&resolution);
+    let (size, size_bytes) = browse::release_size(&torrent);
+    let (date, published_at) = browse::release_date(&torrent.date);
     TorrentRelease {
         provider: provider.clone(),
-        name: torrent.name.clone(),
-        resolution: if torrent.resolution.is_empty() {
-            parsed.video_resolution
-        } else {
-            torrent.resolution.clone()
-        },
-        release_group: if torrent.release_group.is_empty() {
-            parsed.release_group
-        } else {
-            torrent.release_group.clone()
-        },
+        name: torrent.name.trim().to_owned(),
+        resolution,
+        resolution_height,
+        release_group: browse::first_label(&torrent.release_group, parsed.release_group),
         episode,
         batch,
         seeders: torrent.seeders,
-        size: torrent.formatted_size.clone(),
-        date: torrent.date.clone(),
+        size,
+        size_bytes,
+        date,
+        published_at,
         best_release: torrent.is_best_release,
-        torrent,
+        confirmed: torrent.confirmed,
+        codec,
+        audio,
+        subtitles,
+        torrent: Arc::new(torrent),
     }
 }
 
-pub(super) fn filter_and_rank(releases: &mut Vec<TorrentRelease>, key: &SearchKey) {
-    let requested = resolution(&key.query.resolution);
-    let preferred = resolution(&key.resolution);
+fn filter_and_rank(releases: &mut Vec<TorrentRelease>, key: &SearchKey) {
+    let requested = browse::resolution_height(&key.query.resolution);
+    let preferred = browse::resolution_height(&key.resolution);
     let group = key.query.release_group.trim();
     let mut duplicates = std::collections::HashSet::new();
 
     releases.retain(|release| {
-        (key.query.title_wide
-            || release.batch
-            || release.episode == Some(key.episode)
-            || (release.episode.is_none() && key.episode == 1))
+        !release.name.is_empty()
+            && (!key.query.best_only || release.best_release)
+            && (key.query.title_wide
+                || release.batch
+                || release.episode == Some(key.episode)
+                || (release.episode.is_none() && key.episode == 1))
             && match key.query.batch {
                 BatchFilter::Any => true,
                 BatchFilter::Episodes => !release.batch,
                 BatchFilter::Batches => release.batch,
             }
-            && (requested == 0 || resolution(&release.resolution) == requested)
+            && (requested == 0 || release.resolution_height == requested)
             && (group.is_empty() || release.release_group.eq_ignore_ascii_case(group))
-            && duplicates.insert((release.provider.id.clone(), release.name.clone()))
+            && duplicates.insert(release.identity())
     });
     releases.sort_by_key(|release| {
-        let size = resolution(&release.resolution);
+        let size = release.resolution_height;
 
         Reverse((
             release.seeders > 0,
@@ -681,11 +857,45 @@ pub(super) fn filter_and_rank(releases: &mut Vec<TorrentRelease>, key: &SearchKe
     });
 }
 
-pub(super) fn select_torrent_file(files: &[TorrentFile], episode: u32) -> Option<&TorrentFile> {
-    if files.len() == 1 {
-        return files.first();
+fn choose_file<'a>(
+    files: &'a [TorrentFile],
+    episode: &StreamingEpisode,
+    index: Option<usize>,
+) -> Result<&'a TorrentFile, StreamingError> {
+    let candidate = match index {
+        Some(index) => files.iter().find(|item| item.index == index),
+        None if files.len() == 1 => files.first(),
+        None => {
+            return select_torrent_file(files, episode.number).ok_or(StreamingError::FileRequired);
+        }
     }
+    .ok_or(StreamingError::FileRequired)?;
+    check_file_episode(&candidate.path.to_string_lossy(), episode)?;
+    Ok(candidate)
+}
 
+// Explicit and single-file selection bypass the multi-file selector. Refuse an
+// identified different episode before attributing progress to this one, but do
+// not guess an episode from a movie title, year, checksum or resolution.
+fn check_file_episode(path: &str, episode: &StreamingEpisode) -> Result<(), StreamingError> {
+    if episode.media.format.eq_ignore_ascii_case("MOVIE") {
+        return Ok(());
+    }
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let parsed = habari::parse(name);
+    let mut numbers = parsed
+        .episode_number
+        .iter()
+        .chain(&parsed.episode_number_alt)
+        .filter_map(|value| value.parse::<u32>().ok())
+        .peekable();
+    if numbers.peek().is_some() && !numbers.any(|n| n == episode.number) {
+        return Err(StreamingError::EpisodeMismatch);
+    }
+    Ok(())
+}
+
+pub(super) fn select_torrent_file(files: &[TorrentFile], episode: u32) -> Option<&TorrentFile> {
     let selector = EpisodeFileSelector {
         season: None,
         episode,
@@ -714,7 +924,7 @@ pub(super) async fn convert(
     provider: &dyn DebridProvider,
     account: akaru_types::DebridProvider,
     magnet: &str,
-    episode: u32,
+    episode: &StreamingEpisode,
     allow_uncached: bool,
     confirmed_cached: bool,
 ) -> Result<DebridStream, StreamingError> {
@@ -740,7 +950,7 @@ pub(super) async fn convert(
     let torrent = wait_for_torrent(provider, &id, WaitFor::Files, deadline).await?;
     let selector = EpisodeFileSelector {
         season: None,
-        episode,
+        episode: episode.number,
     };
     let files = torrent
         .files
@@ -750,7 +960,10 @@ pub(super) async fn convert(
         .collect::<Vec<_>>();
     let file = match files.as_slice() {
         [] => return Err(StreamingError::FilesMissing),
-        [file] => file,
+        [file] => {
+            check_file_episode(&file.path, episode)?;
+            file
+        }
         files => selector.select(files).ok_or(StreamingError::FileRequired)?,
     };
 

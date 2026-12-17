@@ -409,6 +409,9 @@ impl Shell {
 
             if let Some(shell) = weak.upgrade() {
                 shell.loading_discover.set(false);
+                if let Some(ui) = shell.ui.upgrade() {
+                    ui.global::<crate::HomeData>().invoke_schedule_updated();
+                }
             }
         });
     }
@@ -457,6 +460,15 @@ impl Shell {
         if let Some(ui) = self.ui.upgrade() {
             ui.set_status(status.into());
         }
+    }
+
+    pub(crate) fn public_airings(&self, now: i64) -> (bool, bool, Vec<Aired>) {
+        let catalog = self.catalog.borrow();
+        (
+            self.loading_discover.get(),
+            catalog.schedule_available,
+            catalog.upcoming(now),
+        )
     }
 
     pub fn install_catalog(self: &Rc<Self>, mut catalog: Catalog) {
@@ -592,6 +604,7 @@ impl Shell {
         if let Some(ui) = self.ui.upgrade() {
             ui.set_genre(genre);
             ui.global::<DiscoverControls>().set_manga_genre(manga_genre);
+            ui.global::<crate::HomeData>().invoke_schedule_updated();
             let last_slide = if ui.get_tab() == 2 {
                 self.manga_slides.row_count().saturating_sub(1) as i32
             } else {

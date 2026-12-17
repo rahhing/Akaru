@@ -31,6 +31,8 @@ export global HomeData {
     in-out property <string> playlist-title;
     callback open-panel(int);
     callback panel-action(int, int);
+    callback schedule-updated();
+    callback retry-airing();
     callback open-title(int);
     callback open-library(int);
     callback open-episode(int);
@@ -143,6 +145,7 @@ export global VideoData {
     in-out property <string> diagnostics;
     in-out property <string> up-next;
     in-out property <string> next-title;
+    in-out property <bool> next-choose-source;
     in-out property <string> next-detail;
     in-out property <image> next-art;
     in-out property <int> countdown;

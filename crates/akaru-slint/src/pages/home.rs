@@ -1,3 +1,4 @@
+mod airing;
 mod smart;
 
 use std::{
@@ -70,6 +71,7 @@ enum FolderError {
 }
 
 pub struct HomeController {
+    airing: airing::State,
     smart: smart::State,
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
@@ -90,7 +92,12 @@ pub struct HomeController {
 }
 
 impl HomeController {
-    pub fn open(ctx: &Rc<Context>, ui: &AppWindow, view: HomeView) -> Rc<Self> {
+    pub fn open(
+        ctx: &Rc<Context>,
+        ui: &AppWindow,
+        view: HomeView,
+        discover: &Rc<crate::shell::Shell>,
+    ) -> Rc<Self> {
         let ids = ui.global::<Ids>();
         let layout = ctx.app.home_page_layout().unwrap_or_default();
         let series: HashMap<TitleKey, _> = view
@@ -137,6 +144,7 @@ impl HomeController {
             .collect::<Vec<_>>();
 
         let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
+            airing: airing::State::new(ctx, discover),
             smart: smart::State::default(),
             ctx: ctx.clone(),
             focus: RefCell::new(PageFocus::with_chrome(
@@ -274,6 +282,7 @@ impl HomeController {
         *controller.bindings.borrow_mut() = bindings;
         controller.connect(ui);
         controller.connect_smart(ui);
+        controller.connect_airing(ui);
         controller.load_libraries();
         controller.display_layout(&data);
         controller.backdrop.refresh();
@@ -430,6 +439,7 @@ impl HomeController {
 
     fn rail_for(&self, section: &HomeSection) -> Option<&Rail> {
         let kind = match section {
+            HomeSection::Today(TodayRow::AiringNext) => return Some(&self.airing.rail),
             HomeSection::Today(TodayRow::NextUp) => RailKind::OnDeck,
             HomeSection::Today(TodayRow::RecentlyAdded) => RailKind::RecentlyAdded,
             HomeSection::Trending => RailKind::Trending,
@@ -459,7 +469,9 @@ impl HomeController {
                     if self.no_sources
                         && !matches!(
                             section,
-                            HomeSection::Library { .. } | HomeSection::AiredRecently
+                            HomeSection::Library { .. }
+                                | HomeSection::AiredRecently
+                                | HomeSection::Today(TodayRow::AiringNext)
                         )
                     {
                         return None;
@@ -479,10 +491,7 @@ impl HomeController {
                             episodes: ModelRc::from(self.resume.clone()),
                             ..Default::default()
                         }),
-                        HomeSection::Today(TodayRow::AiringNext) => Some(HomeRail {
-                            kind: 2,
-                            ..missing("No upcoming episodes. AniList schedule data is unavailable.")
-                        }),
+                        HomeSection::Today(TodayRow::AiringNext) => Some(self.airing_rail()),
                         HomeSection::AiredRecently => (!self.aired.is_empty()).then(|| HomeRail {
                             kind: 1,
                             row: i32::try_from(self.aired_row.0).unwrap_or_default(),
@@ -939,7 +948,9 @@ impl HomeController {
             if self.no_sources
                 && !matches!(
                     item.section,
-                    HomeSection::Library { .. } | HomeSection::AiredRecently
+                    HomeSection::Library { .. }
+                        | HomeSection::AiredRecently
+                        | HomeSection::Today(TodayRow::AiringNext)
                 )
             {
                 continue;
@@ -956,6 +967,13 @@ impl HomeController {
                     Flow::Horizontal,
                     focus::indexed(self.aired.len()),
                 )),
+                HomeSection::Today(TodayRow::AiringNext) if self.airing.retry.get() => {
+                    rows.push(Row::new(
+                        self.airing.rail.row,
+                        Flow::Horizontal,
+                        focus::indexed(1),
+                    ));
+                }
                 _ => rows.extend(self.rail_for(&item.section).map(focus_row)),
             }
         }
@@ -983,7 +1001,7 @@ impl HomeController {
 
         drop(focus);
 
-        let loaded = self.rails.iter().any(|rail| rail.len() > 0);
+        let loaded = self.airing.rail.len() > 0 || self.rails.iter().any(|rail| rail.len() > 0);
 
         if loaded && let Some(scroll) = self.pending_scroll.take() {
             ui.global::<HomeData>().set_scroll(scroll);
@@ -1004,6 +1022,7 @@ impl HomeController {
         self.rails
             .iter()
             .chain(self.smart.rails.borrow().iter())
+            .chain(std::iter::once(&self.airing.rail))
             .find(|rail| rail.row == focus.row)
             .and_then(|rail| rail.id_at(index))
     }
@@ -1060,7 +1079,15 @@ impl Controller for HomeController {
         &self.focus
     }
 
-    fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
+    fn title_preview(&self, id: akaru_app::AniListId) -> Option<akaru_app::Card> {
+        self.airing.preview(id)
+    }
+
+    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
+        if focus.row == self.airing.rail.row && self.airing.retry.get() {
+            ui.global::<HomeData>().invoke_retry_airing();
+            return true;
+        }
         match self.id_at(focus) {
             Some(id) => {
                 if self.plays(focus) {
@@ -1075,6 +1102,7 @@ impl Controller for HomeController {
     }
 
     fn leave(&self) {
+        self.airing.stop();
         if let Some(task) = self.libraries_task.borrow_mut().take() {
             task.abort();
         }
@@ -1083,6 +1111,7 @@ impl Controller for HomeController {
     fn artwork(&self, url: &str, image: &Image) {
         install_episode_art(&self.resume, url, image);
         install_episode_art(&self.aired, url, image);
+        install_poster_art(&self.airing.rail.model, url, image);
 
         for rail in self.rails.iter().chain(self.smart.rails.borrow().iter()) {
             install_poster_art(&rail.model, url, image);

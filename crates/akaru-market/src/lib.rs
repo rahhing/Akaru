@@ -16,7 +16,8 @@ pub use manifest::{
     PermissionSet, SeanimeProvenance, SeanimeProvenanceMode, akaru_id_for_seanime,
 };
 pub use permissions::{
-    ExtensionTrust, PayloadIntegrityError, PermissionDiff, sha256_hex, verify_payload,
+    ExtensionTrust, PayloadIntegrityError, PermissionDiff, sha256_hex, valid_payload_pin,
+    verify_payload,
 };
 pub use signature::{SignatureError, TrustedKey, verify_signed};
 pub use version::{ExtensionVersion, VersionError, is_upgrade};
