@@ -151,6 +151,7 @@ pub struct Context {
     pub presence: crate::presence::DiscordPresence,
     pub power: crate::power::Power,
     pub failure: crate::playback_failure::State,
+    pub rewatch: crate::rewatch::State,
     #[cfg(all(test, target_os = "linux"))]
     pub test_mpris_bus: RefCell<Option<zbus::Address>>,
     navigate: RefCell<Option<Navigate>>,
@@ -179,6 +180,7 @@ impl Context {
             presence: crate::presence::DiscordPresence::new(runtime.clone()),
             power: crate::power::Power::new(&runtime, offline),
             failure: Default::default(),
+            rewatch: Default::default(),
             runtime,
             #[cfg(all(test, target_os = "linux"))]
             test_mpris_bus: RefCell::default(),
@@ -186,7 +188,9 @@ impl Context {
             notices: crate::notifications::Notifications::new(ui),
             reporters: RefCell::new(Vec::new()),
         });
+
         crate::notifications::Notifications::bind(&ctx, ui, !offline);
+        crate::rewatch::bind(&ctx, ui);
         ctx
     }
 

@@ -296,8 +296,10 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
         }
         "/Videos/t1/stream" => {
             let query = request.uri().query().unwrap_or_default();
+
             assert!(query.contains("MediaSourceId=s1"));
             assert!(query.contains("Static=true"));
+
             if request.method() == "GET" {
                 fixture.trailer_requested.store(true, Ordering::SeqCst);
             }
@@ -305,6 +307,7 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
         }
         "/Items/movie" | "/Users/viewer/Items/movie" => {
             let mut film = fixture.films[0].clone();
+
             film["MediaSources"] = json!([{
                 "Id":"version-hd","SupportsDirectPlay":true,
                 "MediaStreams":[{"Type":"Video","Height":720}]
@@ -313,6 +316,7 @@ async fn handle_fixture(State(fixture): State<Fixture>, request: Request) -> Res
         },
         "/Items/movie/PlaybackInfo" => {
             let body = body_json(request).await;
+
             if body["MediaSourceId"] == "version-hd" {
                 fixture.retry_requested.store(true, Ordering::SeqCst);
             }
@@ -420,6 +424,198 @@ fn capture_page(pump: &Pump, session: &crate::Session, output: Option<&Path>, fi
 }
 
 #[test]
+fn desktop_rewatch_prompt_survives_navigation_and_requires_consent() {
+    use akaru_app::{
+        AniListEntryPatch, AniListId, AniListKey, AniListKind, AniListScope, AniListStatus,
+    };
+
+    const CHILD: &str = "AKARU_REWATCH_TEST_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "screenshot::skeleton_test::desktop_rewatch_prompt_survives_navigation_and_requires_consent", "--nocapture"])
+            .env(CHILD, "1").output().unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        return;
+    }
+
+    let directory = tempfile::tempdir().unwrap();
+    let clip = directory.path().join("rewatch.mp4");
+
+    make_clip(&clip);
+
+    let id = AniListId::new(20993);
+    let key = AniListKey::anime(id);
+    let runtime = ui_runtime().unwrap();
+
+    let (app, list) = runtime.block_on(async {
+        let app = App::start(
+            StartConfig {
+                database_path: directory.path().join("rewatch.redb"),
+                synthetic_catalog: false,
+            },
+            Arc::new(MemorySecretStore::default()),
+        )
+        .await
+        .unwrap();
+
+        prepare_profile(&app).await.unwrap();
+        app.finish_profile_setup().await.unwrap();
+
+        let profile = app.tracking().unwrap();
+
+        profile
+            .anilist_edit(
+                AniListScope::Local,
+                key,
+                AniListEntryPatch {
+                    status: Some(AniListStatus::Completed),
+                    progress: Some(1),
+                    repeat: Some(2),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let list = profile
+            .anilist_list(AniListScope::Local, AniListKind::Anime)
+            .unwrap();
+        (Arc::new(app), list)
+    });
+    let options = Options::parse(
+        [
+            "--offline".to_owned(),
+            "--clip".to_owned(),
+            clip.to_str().unwrap().to_owned(),
+        ]
+        .into_iter(),
+    )
+    .unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = bind_session(&ui, &options, Video::Headless, runtime, app.clone(), None).unwrap();
+
+    session.router.start(Page::Home);
+
+    let video = ui.global::<crate::VideoData>();
+    let prompt = ui.global::<crate::RewatchData>();
+    let repeats = || {
+        list.snapshot()
+            .iter()
+            .find(|entry| entry.key == key)
+            .unwrap()
+            .repeat
+    };
+
+    let finish = |label: &str| {
+        session.router.open(Page::Player(PlayRequest::Title {
+            key: TitleKey::AniList(id),
+            series: Some("Fixture rewatch".into()),
+            episode: Some(label.into()),
+        }));
+        wait_for(&pump, "the native player to advance", || {
+            ui.get_page() == PageKind::Player
+                && video.get_progress() > 0.01
+                && video.get_progress() < 0.8
+        });
+        video.invoke_toggle_pause();
+        wait_for(&pump, "paused movie", || video.get_paused());
+        video.invoke_seek_to(0.94);
+        wait_for(&pump, "rewatch threshold", || video.get_progress() > 0.9);
+
+        assert_eq!(
+            prompt.get_ticket(),
+            0,
+            "do not interrupt a still-playing title"
+        );
+
+        video.invoke_back();
+        wait_for(
+            &pump,
+            "the exact finished run's prompt off the player",
+            || ui.get_page() != PageKind::Player && prompt.get_ticket() != 0,
+        );
+
+        assert!(prompt.get_label().contains(label));
+        prompt.get_ticket()
+    };
+    let declined = finish("First run");
+
+    assert_eq!(repeats(), 2);
+
+    let press = |key: slint::platform::Key| {
+        assert!(ui.invoke_key(
+            char::from(key).to_string().into(),
+            false,
+            false,
+            false,
+            false,
+            false
+        ));
+    };
+
+    assert!(!prompt.get_online());
+
+    press(slint::platform::Key::Return);
+
+    assert_eq!(prompt.get_ticket(), 0);
+    assert_eq!(repeats(), 2);
+
+    let accepted = finish("Second run");
+
+    assert_ne!(declined, accepted);
+
+    prompt.invoke_answer(declined, true);
+
+    assert_eq!(
+        prompt.get_ticket(),
+        accepted,
+        "a stale click must not answer the next run"
+    );
+    assert_eq!(repeats(), 2);
+
+    press(slint::platform::Key::RightArrow);
+
+    assert!(prompt.get_record_selected());
+
+    press(slint::platform::Key::Return);
+    wait_for(&pump, "one recorded rewatch", || repeats() == 3);
+    prompt.invoke_answer(accepted, true);
+
+    assert_eq!(repeats(), 3);
+    assert_eq!(prompt.get_ticket(), 0);
+
+    let old = finish("Old profile");
+
+    session.runtime.block_on(async {
+        let other = app
+            .create_profile("Other fixture".into(), None)
+            .await
+            .unwrap();
+
+        app.switch_profile(other.id, None).await.unwrap();
+    });
+    prompt.invoke_answer(old, true);
+
+    assert_eq!(prompt.get_ticket(), 0);
+    assert!(
+        app.tracking()
+            .unwrap()
+            .anilist_list(AniListScope::Local, AniListKind::Anime)
+            .unwrap()
+            .snapshot()
+            .is_empty()
+    );
+}
+
+#[test]
 fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
     use slint::{LogicalPosition, platform::WindowEvent};
 
@@ -444,12 +640,14 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr),
         );
+
         return;
     }
 
     let runtime = ui_runtime().unwrap();
     let directory = tempfile::tempdir().unwrap();
     let mut fixtures: Vec<Value> = serde_json::from_str(AUTH).unwrap();
+
     fixtures.truncate(2);
     fixtures.extend([
         json!({"method":"GET", "path":"/LiveTv/Channels", "status":404, "response":{}}),
@@ -457,6 +655,7 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
             "Items":[{"Id":"news", "Name":"News", "ChannelNumber":"1"}]}}),
         json!({"method":"GET", "path":"/LiveTv/Programs", "status":404, "response":{}}),
     ]);
+
     let replay = replay::Replay::start(&serde_json::to_string(&fixtures).unwrap());
     let app = runtime.block_on(async {
         let app = App::start(
@@ -468,6 +667,7 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
         )
         .await
         .unwrap();
+
         prepare_profile(&app).await.unwrap();
         app.finish_profile_setup().await.unwrap();
         app.sign_in_with_password(
@@ -484,6 +684,7 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
 
     let options = Options::parse(std::iter::empty()).unwrap();
     let (pump, ui) = setup(&options).unwrap();
+
     let session = bind_session(&ui, &options, Video::Headless, runtime, app.clone(), None).unwrap();
     let guide = Page::LiveTv(akaru_app::LiveTvTab::Guide);
     let live_settings = Page::Settings(akaru_app::SettingsTab::LiveTv);
@@ -494,7 +695,9 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
             });
             pump.step();
         }
+
         let tip = ui.global::<Tip>();
+
         assert!(tip.get_open());
         tip.get_text()
     };
@@ -508,28 +711,36 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
             .hidden
     );
     assert!(ui.get_menu().row_data(2).unwrap().is_empty());
+
     session.router.start(guide.clone());
+
     assert_eq!(session.router.current(), live_settings);
     assert_eq!(hover_third_rail_slot(), "Music");
 
     let settings = ui.global::<SettingsData>();
+
     assert!(
         settings
             .get_rows()
             .iter()
             .any(|row| row.id == "live-tv.enabled" && !row.checked)
     );
+
     settings.invoke_change("live-tv.enabled".into(), "true".into());
     wait_for(&pump, "Live TV opt-in", || ui.get_live_tv_enabled());
+
     assert!(app.live_tv_enabled());
     assert_eq!(ui.get_menu().row_data(2).unwrap(), "Live TV");
     assert_eq!(hover_third_rail_slot(), "Live TV");
 
     ui.invoke_navigate(RAIL_LIVE_TV);
+
     let live = ui.global::<LiveTvData>();
+
     wait_for(&pump, "the missing channel list to be reported", || {
         !live.get_loading() && live.get_status().contains("404")
     });
+
     assert_eq!(session.router.current(), guide);
     assert_eq!(live.get_lineup().row_count(), 0);
 
@@ -537,37 +748,49 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
     wait_for(&pump, "the channel list after refreshing", || {
         !live.get_loading() && live.get_lineup().row_count() == 1
     });
+
     assert!(live.get_status().contains("404"));
+
     pump.step();
     live.invoke_jump_now();
     live.invoke_viewport(800.0, 0.0, 960.0, 480.0);
     for _ in 0..10 {
         pump.step();
     }
+
     assert_eq!(live.get_visible_channels().row_count(), 1);
     assert_eq!(live.get_visible_programmes().row_count(), 0);
 
     session.router.open(live_settings.clone());
     settings.invoke_change("live-tv.enabled".into(), "false".into());
     wait_for(&pump, "Live TV opt-out", || !ui.get_live_tv_enabled());
+
     assert!(!app.live_tv_enabled());
     assert_eq!(hover_third_rail_slot(), "Music");
+
     session.router.open(guide);
+
     assert_eq!(session.router.current(), live_settings);
 
     session
         .router
         .open(Page::Settings(akaru_app::SettingsTab::OnlineStreaming));
+
     let shows = |id: &str| settings.get_rows().iter().any(|row| row.id == id);
+
     for (group, child) in [
         ("streaming.show-online", "streaming.online-provider"),
         ("streaming.show-torrents", "streaming.torrent-provider"),
         ("streaming.show-debrid", "streaming.account:0"),
     ] {
         assert!(shows(group) && !shows(child));
+
         settings.invoke_change(group.into(), "true".into());
+
         assert!(shows(child));
+
         settings.invoke_change(group.into(), "false".into());
+
         assert!(!shows(child));
     }
     replay.finish();
@@ -668,8 +891,10 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     });
     capture_page(&pump, &session, output.as_deref(), "home.png");
     home.invoke_open_panel(1);
+
     let home_settings = Page::Settings(akaru_app::SettingsTab::Home);
     let settings = ui.global::<crate::SettingsData>();
+
     wait_for(&pump, "Home settings with server library choices", || {
         session.router.current() == home_settings
             && settings
@@ -684,6 +909,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         .iter()
         .find(|row| row.label == LIBRARY && row.id.starts_with("home.pin:"))
         .unwrap();
+
     settings.invoke_change(pin.id.clone(), "true".into());
     wait_for(&pump, "the pinned library setting", || {
         settings
@@ -726,7 +952,9 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     });
 
     assert_eq!(video.get_series_title(), TITLE);
+
     video.invoke_open_menu(crate::VideoMenuKind::Settings);
+
     let settings_keys = || {
         video
             .get_menu_rows()
@@ -734,8 +962,10 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
             .map(|row| row.key)
             .collect::<Vec<_>>()
     };
+
     assert!(!settings_keys().contains(&4));
     assert!(settings_keys().contains(&3));
+
     video.invoke_open_menu(crate::VideoMenuKind::None);
 
     video.invoke_back();
@@ -798,16 +1028,20 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     wait_for(&pump, "local trailer discovery", || {
         title.get_trailers().row_count() > 0
     });
+
     let trailers = title.get_trailers();
+
     assert_eq!(trailers.row_count(), 1);
     assert!(trailers.row_data(0).unwrap().starts_with("Signal preview"));
     assert!(!fixture.trailer_requested.load(Ordering::SeqCst));
+
     let original = session.router.current();
     let Page::Title(movie_key) = &original else {
         panic!("expected movie title");
     };
     let watched = app.server_item_watched(movie_key);
     let queued = app.queued_items().unwrap().len();
+
     capture_page(&pump, &session, output.as_deref(), "title-trailers.png");
 
     title.invoke_play_trailer(0);
@@ -824,12 +1058,14 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     wait_for(&pump, "trailer near the end", || {
         video.get_progress() > 0.85
     });
+
     assert!(video.get_skip_label().is_empty());
     assert!(video.get_up_next().is_empty());
     assert_eq!(video.get_countdown(), 0);
     assert!(!video.get_can_advance());
     assert!(video.get_trailer());
     assert_eq!(title.get_header().title, TITLE);
+
     capture_page(&pump, &session, output.as_deref(), "trailer-player.png");
     {
         use slint::{
@@ -851,6 +1087,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         session.router.current() == original && title.get_header().title == TITLE
     });
     session.runtime.block_on(session.router.flush_reports());
+
     assert!(fixture.reports.lock().is_empty());
     assert!(!fixture.trailer_playback_info.load(Ordering::SeqCst));
     assert_eq!(app.server_item_watched(movie_key), watched);
@@ -858,8 +1095,10 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     // A vanished explicit version must not silently fall back. The replacement
     // must target this exact item, retain resume, and wait for confirmation.
     fixture.retry_requested.store(false, Ordering::SeqCst);
+
     let recovery_server = app.servers().unwrap()[0].id.clone();
     let item = ServerItemId::new("movie");
+
     let key = TitleKey::Server {
         server: recovery_server.clone(),
         item: item.clone(),
@@ -875,6 +1114,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         version: Some(akaru_app::VersionId::new("vanished")),
     };
     let recovery = ui.global::<crate::PlaybackFailure>();
+
     session.router.open(Page::Player(PlayRequest::Catalog {
         episode: Box::new(akaru_app::EpisodeCard {
             title_key: key.clone(),
@@ -891,6 +1131,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     wait_for(&pump, "verified replacement edition", || {
         recovery.get_visible() && recovery.get_alternative().contains("720p")
     });
+
     assert_eq!(recovery.get_reason(), "This version can’t play");
     assert_eq!(session.router.current(), original);
     assert!(fixture.reports.lock().is_empty());
@@ -905,8 +1146,11 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
             ))
             .is_none()
     );
+
     capture_page(&pump, &session, output.as_deref(), "playback-recovery.png");
+
     assert!(!fixture.retry_requested.load(Ordering::SeqCst));
+
     recovery.invoke_retry();
     wait_for(&pump, "explicit alternate copy playback", || {
         matches!(
@@ -914,6 +1158,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
             Page::Player(PlayRequest::AnotherEdition(_))
         ) && !fixture.reports.lock().is_empty()
     });
+
     assert!(!recovery.get_visible());
     assert!(fixture.retry_requested.load(Ordering::SeqCst));
     assert!(
@@ -922,6 +1167,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
             .unwrap()
             >= 18_000_000
     );
+
     video.invoke_back();
     wait_for(&pump, "return after explicit alternate copy", || {
         session.router.current() == original
@@ -1123,9 +1369,12 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     });
     video.invoke_toggle_pause();
     wait_for(&pump, "paused episode", || video.get_paused());
+
     use slint::platform::{Key, WindowEvent};
+
     let press = |key: Key| {
         let text: slint::SharedString = key.into();
+
         ui.window()
             .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
         ui.window()
@@ -1133,13 +1382,17 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
     };
     let focus = ui.global::<crate::FocusState>();
     let ids = ui.global::<crate::Ids>();
+
     video.invoke_open_menu(crate::VideoMenuKind::Settings);
+
     assert!(
         video.get_menu_rows().iter().any(|row| {
             row.key == 4 && row.label == "Force OpenGL after restart" && row.selected
         })
     );
+
     let mut remaining = settings_keys();
+
     remaining.retain(|key| *key != 4);
     focus.set_visible(true);
     for _ in 0..10 {
@@ -1154,14 +1407,18 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
             },
         );
     }
+
     assert_eq!(focus.get_row(), ids.get_player_menu_row());
     assert_eq!(focus.get_item(), 4);
+
     press(Key::Return);
     wait_for(&pump, "OpenGL disabled in player and profile", || {
         settings_keys() == remaining && app.settings().unwrap().player.force_opengl == Some(false)
     });
+
     assert_eq!(focus.get_row(), ids.get_player_menu_row());
     assert!(remaining.contains(&focus.get_item()));
+
     video.invoke_open_menu(crate::VideoMenuKind::None);
     focus.set_visible(false);
     capture_page(&pump, &session, output.as_deref(), "skip-intro.png");
@@ -1194,10 +1451,14 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         }
         press(Key::RightArrow);
     }
+
     assert_eq!(focus.get_row(), ids.get_player_controls_row());
     assert_eq!(focus.get_item(), 10);
+
     press(Key::RightArrow);
+
     assert_eq!(focus.get_item(), 11);
+
     focus.set_visible(false);
     wait_for(&pump, "automatic playback of the second episode", || {
         video.get_episode_title() == "Second Signal" && video.get_progress() > 0.01

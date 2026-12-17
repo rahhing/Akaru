@@ -186,11 +186,13 @@ impl CollectionView {
                             session.is_watched(&card.key)
                         };
 
-                        if card.watched != watched {
+                        let clear_resume =
+                            server && watched && session.server_resume_cleared(&card.key);
+                        if card.watched != watched || (clear_resume && card.progress.is_some()) {
                             let mut next = card.clone();
 
                             next.watched = watched;
-                            if server && watched {
+                            if clear_resume {
                                 next.progress = None;
                             }
                             transaction.set(index, next);
@@ -406,7 +408,7 @@ pub(crate) fn apply_server_watch(profile: &ProfileSession, card: &mut Card) {
     if let Some(watched) = profile.watched_state(&card.key) {
         card.watched = watched;
 
-        if watched {
+        if watched && profile.server_resume_cleared(&card.key) {
             card.progress = None;
         }
     }

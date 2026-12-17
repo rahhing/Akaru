@@ -38,6 +38,90 @@ impl AniZipProvider {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+pub struct TvdbAnimeMap {
+    pub anime: AniListId,
+    pub series: TvdbId,
+    pub episodes: BTreeMap<u32, TvdbEpisode>,
+}
+
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+pub struct TvdbEpisode {
+    pub id: Option<u32>,
+    pub season: Option<u16>,
+    pub number: Option<u16>,
+}
+
+impl AniZipProvider {
+    pub async fn tvdb_episode_map(
+        &self,
+        series: TvdbId,
+        anime: Option<AniListId>,
+    ) -> Result<Option<TvdbAnimeMap>, MetadataError> {
+        let (key, value) = match anime {
+            Some(id) => ("anilist_id", id.get()),
+            None => ("thetvdb_id", series.get()),
+        };
+        let mut url = path(&self.base, &["mappings"])?;
+
+        url.query_pairs_mut().append_pair(key, &value.to_string());
+
+        let Some(raw): Option<ZipTitle> = optional_json(get(&self.client, url).await?)? else {
+            return Ok(None);
+        };
+        let id = |key| {
+            raw.mappings
+                .get(key)
+                .and_then(|v| {
+                    v.as_u64()
+                        .and_then(|v| u32::try_from(v).ok())
+                        .or_else(|| v.as_str()?.parse().ok())
+                })
+                .filter(|id| *id != 0)
+        };
+        let Some(found) = id("anilist_id").map(AniListId::new) else {
+            return Ok(None);
+        };
+
+        if raw.episodes.contains_key("0")
+            || anime.is_some_and(|expected| expected != found)
+            || id("thetvdb_id") != Some(series.get())
+            || !raw
+                .mappings
+                .get("type")
+                .and_then(|v| v.as_str())
+                .is_some_and(|v| matches!(v, "TV" | "TV Short" | "ONA"))
+        {
+            return Ok(None);
+        }
+
+        let episodes = raw
+            .episodes
+            .into_iter()
+            .filter_map(|(code, ep)| {
+                let anime_number = code.parse::<u32>().ok().filter(|n| *n > 0)?;
+
+                if ep.tvdb_show_id.is_some_and(|v| v != series.get()) {
+                    return None;
+                }
+                Some((
+                    anime_number,
+                    TvdbEpisode {
+                        id: ep.tvdb_id.filter(|n| *n > 0),
+                        season: ep.season_number,
+                        number: ep.episode_number,
+                    },
+                ))
+            })
+            .collect();
+        Ok(Some(TvdbAnimeMap {
+            anime: found,
+            series,
+            episodes,
+        }))
+    }
+}
+
 impl EpisodeMetadataProvider for AniZipProvider {
     fn name(&self) -> &str {
         "anizip"

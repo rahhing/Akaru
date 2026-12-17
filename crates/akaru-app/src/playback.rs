@@ -508,6 +508,13 @@ impl PlaybackSession {
 
                     report.report(&update).await?;
 
+                    if !matches!(event, PlaybackEvent::Started | PlaybackEvent::Completed)
+                        && !update.position.is_zero()
+                        && update.duration.is_none_or(|total| update.position < total)
+                    {
+                        owner.profile.record_server_rewatch_progress(&key);
+                    }
+
                     reporting.last = Some((state, Instant::now()));
 
                     if state == PlaybackState::Stopped {
@@ -687,7 +694,8 @@ impl MediaProfile {
             .map(|session| session.with_shader_preferences(Some(shader_preferences)));
         }
 
-        self.prepare_server_playback(media, key, options, None).await
+        self.prepare_server_playback(media, key, options, None)
+            .await
     }
 
     /// Explicit server offers must not be silently replaced by matching downloads.
@@ -705,9 +713,11 @@ impl MediaProfile {
         self.restore(media).await?;
 
         let (session, id) = self.target(&key)?;
+
         if expected.as_ref().is_some_and(|s| !Arc::ptr_eq(s, &session)) {
             return Err(MediaError::ConnectionChanged);
         }
+
         let init = session
             .source
             .playback_init()
@@ -717,14 +727,35 @@ impl MediaProfile {
             .playback_item(&session, &id, &key, options.start.is_none())
             .await?;
         let index = media.tracking.index.read().clone();
-        let show = self.playback_show(&session, &mut item).await;
+        let tracking = (item.kind != MediaKind::Track)
+            .then(|| media.tracking.activate(Some(self.profile.clone())))
+            .flatten();
+        let resolver = media.tracking.server_anime.read().clone();
 
-        let tracking = if item.kind != MediaKind::Track
-            && let Some(tracking) = media.tracking.activate(Some(self.profile.clone()))
-        {
+        let client = (item.kind == MediaKind::Episode && resolver.is_some())
+            .then(|| tracking.as_ref()?.anilist().ok())
+            .flatten()
+            .filter(|client| {
+                matches!(
+                    client.auth_state(),
+                    crate::AniListAuthState::SignedIn { .. }
+                )
+            });
+        let show = self
+            .playback_show(&session, &mut item, client.is_some())
+            .await;
+        let tracking = if let Some(tracking) = tracking {
             let identity = PlaybackIdentity::for_server(&item, show.as_ref(), index.as_deref());
-
-            tracking.playback(identity).ok().map(Arc::new)
+            let target = match (&identity.anilist, resolver, client, show.as_ref()) {
+                (None, Some(resolver), Some(client), Some(show)) => {
+                    resolver.target(&tracking, &client, show, &item).await
+                }
+                _ => None,
+            };
+            tracking
+                .playback_with_target(identity, target)
+                .ok()
+                .map(Arc::new)
         } else {
             None
         };
@@ -903,7 +934,12 @@ impl MediaProfile {
         })
     }
 
-    async fn playback_show(&self, session: &ServerSession, item: &mut Item) -> Option<Item> {
+    async fn playback_show(
+        &self,
+        session: &ServerSession,
+        item: &mut Item,
+        need_tvdb: bool,
+    ) -> Option<Item> {
         if item.kind != MediaKind::Episode {
             return None;
         }
@@ -942,7 +978,10 @@ impl MediaProfile {
         };
         let cached = self.items.read().get(&key).cloned();
 
-        if cached.is_some() {
+        if cached
+            .as_ref()
+            .is_some_and(|show| !need_tvdb || show.ids.tvdb.is_some() || show.ids.anilist.is_some())
+        {
             return cached;
         }
 
@@ -953,7 +992,8 @@ impl MediaProfile {
             .await
             .ok()
             .flatten()
-            .filter(|show| show.kind == MediaKind::Series)?;
+            .filter(|show| show.kind == MediaKind::Series)
+            .or(cached)?;
 
         self.items.write().insert(key, show.clone());
         Some(show)
@@ -993,7 +1033,7 @@ impl MediaProfile {
             return Err(MediaError::NotPlayable);
         }
 
-        if self.profile.watched_state(key) == Some(true) {
+        if self.profile.server_resume_cleared(key) {
             item.progress = Duration::ZERO;
         }
 

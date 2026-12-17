@@ -162,6 +162,7 @@ pub(crate) struct TrackingHub {
     secrets: Arc<dyn SecretStore>,
     active: Mutex<Option<Arc<TrackingProfile>>>,
     pub(crate) index: RwLock<Option<Arc<Index>>>,
+    pub(crate) server_anime: RwLock<Option<Arc<crate::server_anime::ServerAnime>>>,
     synthetic: bool,
 }
 
@@ -172,6 +173,7 @@ impl TrackingHub {
             secrets,
             active: Mutex::default(),
             index: RwLock::default(),
+            server_anime: RwLock::default(),
             synthetic,
         }
     }
@@ -365,20 +367,31 @@ impl TrackingProfile {
         self: &Arc<Self>,
         identity: PlaybackIdentity,
     ) -> Result<TrackingPlayback, TrackingError> {
+        self.playback_with_target(identity, None)
+    }
+
+    pub(crate) fn playback_with_target(
+        self: &Arc<Self>,
+        identity: PlaybackIdentity,
+        target: Option<ProgressTarget>,
+    ) -> Result<TrackingPlayback, TrackingError> {
         self.check_open()?;
 
         let settings = self.settings()?;
         let threshold = WatchThreshold::new(settings.watch_threshold_percent).ok_or(
             TrackingError::InvalidThreshold(settings.watch_threshold_percent),
         )?;
-        let anilist = identity.anilist.and_then(|id| {
-            ProgressTarget::from_episode(
-                crate::AniListKey::anime(id),
-                &identity.episode,
-                identity.episode_total,
-            )
-            .map(|target| PlaybackSession::new(target, threshold))
-        });
+        let anilist = target
+            .or_else(|| {
+                identity.anilist.and_then(|id| {
+                    ProgressTarget::from_episode(
+                        crate::AniListKey::anime(id),
+                        &identity.episode,
+                        identity.episode_total,
+                    )
+                })
+            })
+            .map(|target| PlaybackSession::new(target, threshold));
 
         Ok(TrackingPlayback::new(
             self.clone(),

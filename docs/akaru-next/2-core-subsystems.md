@@ -82,6 +82,12 @@ and Jellyfin, for linking server anime to AniList, and for library matching.
   series ID, and emits canonical order. The index covers AniList, MyAnimeList, AniDB, TVDB, TMDB,
   IMDb, Kitsu, Anime-Planet, Anime News Network, aniSearch, LiveChart, Simkl, AnimeCountdown and
   Notify. TMDB TV and movie IDs have distinct namespaces.
+- For a signed-in AniList account, online server playback can also resolve an episode when the
+  configured index and server have no AniList target. It asks ani.zip for the public TVDB series
+  ID and verifies the TVDB episode ID (or the exact series, season, and episode when no episode ID
+  is supplied). If a server combines cours, it follows a unique TV sequel/prequel and verifies
+  that part against the same TVDB show. Unknown, contradictory or ambiguous mappings leave
+  AniList untouched; playback and its local resume key are independent of this lookup.
 - The payload is ASCII `AKARUIDS`, a little-endian 16-bit format version (currently 1) and a
   postcard dataset. The detached `.minisig` uses prehashed Ed25519. The tool reads an unencrypted
   minisign signing key via `--key PATH` and writes the payload to `--output PATH`. Use

@@ -268,6 +268,21 @@ impl TrackingPlayback {
         self.run.lock().pending_rewatch.is_some()
     }
 
+    pub fn pending_rewatch_scope(&self) -> Option<AniListScope> {
+        let captured = self
+            .run
+            .lock()
+            .pending_rewatch
+            .as_ref()
+            .map(|r| (r.scope, r.account))?;
+        let profile = self.profile().ok()?;
+
+        profile.check_open().ok()?;
+
+        let client = profile.anilist().ok()?;
+        (binding(&client) == captured).then_some(captured.0)
+    }
+
     pub fn resolve_rewatch(&self, confirm: bool) -> Result<Option<PlaybackOutcome>, TrackingError> {
         self.profile()?.check_open()?;
 

@@ -6,7 +6,6 @@ mod artwork;
 mod artwork_store;
 mod backdrop_analysis;
 mod backdrop_geometry;
-mod smart_backdrop;
 mod bench;
 mod browser;
 mod cards;
@@ -31,10 +30,12 @@ mod playback_failure;
 mod power;
 mod presence;
 mod profiles;
+mod rewatch;
 mod router;
 mod screenshot;
 mod shell;
 mod shortcuts;
+mod smart_backdrop;
 mod stream;
 mod text;
 mod window_chrome;
@@ -431,6 +432,7 @@ fn bind_session(
     offline_data: Option<tempfile::TempDir>,
 ) -> Result<Session, LaunchError> {
     smart_backdrop::bind(ui);
+
     let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone())?;
     let frames = match &offline_data {
         Some(directory) => Frames::open(directory.path().join("frames")),
@@ -459,6 +461,7 @@ fn bind_session(
 
     if !options.offline() {
         shell.set_discover_app(&app);
+
         let _ = app.start_auto_downloader();
     }
 
@@ -533,6 +536,7 @@ fn run_window(
     ));
 
     let session = start_session(&ui, options, Video::Live)?;
+
     connect_window_controls(&ui);
     window_chrome::connect(&ui);
     session

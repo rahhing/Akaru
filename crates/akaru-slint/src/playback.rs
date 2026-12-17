@@ -279,6 +279,7 @@ pub async fn prepare(
         PlayRequest::Trailer(clip) => {
             let url = clip.stream_for(app).map_err(PlayLinkError::from)?.clone();
             let relay = StreamRelay::trailer((*clip).clone()).await?;
+
             let source =
                 MediaSource::new(relay.resource(url.as_str())?).with_title(clip.title.clone());
             Ok(Prepared {
@@ -972,10 +973,11 @@ pub struct Timeline {
 }
 
 impl Timeline {
-    pub fn new(ctx: &Context, prepared: &Prepared) -> Option<Self> {
+    pub fn new(ctx: &std::rc::Rc<Context>, prepared: &Prepared) -> Option<Self> {
         if prepared.trailer.is_some() {
             return None;
         }
+
         let category = if prepared.live.is_some() {
             Some(ActivityCategory::LiveTv)
         } else if prepared.link.is_some() && prepared.tracking.is_none() {
@@ -990,7 +992,18 @@ impl Timeline {
             None
         };
         let activity = ctx.app.tracking().ok().map(|profile| (profile, category));
-        let (timeline, task) = Self::start(&ctx.runtime, prepared, None, activity)?;
+        let rewatch = prepared.tracking.as_ref().and_then(|run| {
+            let (owner, _) = activity.as_ref()?;
+            let label = match (prepared.series.as_str(), prepared.episode.as_str()) {
+                ("", episode) => episode.to_owned(),
+                (series, "") => series.to_owned(),
+                (series, episode) if series == episode => series.to_owned(),
+                (series, episode) => format!("{series} · {episode}"),
+            };
+            Some(crate::rewatch::listen(ctx, owner, run.clone(), label))
+        });
+
+        let (timeline, task) = Self::start(&ctx.runtime, prepared, None, activity, rewatch)?;
 
         ctx.track_reporter(task);
         Some(timeline)
@@ -1001,10 +1014,12 @@ impl Timeline {
         prepared: &Prepared,
         previous: Option<tokio::task::JoinHandle<()>>,
         activity: Option<(Arc<TrackingProfile>, Option<ActivityCategory>)>,
+        mut rewatch: Option<tokio::sync::oneshot::Sender<()>>,
     ) -> Option<(Self, tokio::task::JoinHandle<()>)> {
         if prepared.trailer.is_some() {
             return None;
         }
+
         let playback = prepared
             .remote
             .as_ref()
@@ -1056,6 +1071,7 @@ impl Timeline {
 
         let task = runtime.spawn(async move {
             let mut measured = false;
+
             if let Some(previous) = previous {
                 let _ = previous.await;
             }
@@ -1073,11 +1089,13 @@ impl Timeline {
                     }
                 };
                 let terminal = matches!(event, PlaybackEvent::Stopped | PlaybackEvent::Completed);
+
                 if measured
                     && event == PlaybackEvent::Completed
                     && let (Some((profile, _)), Some((key, episode, title))) = (&activity, &video)
                 {
                     let _ = profile.record_video_completion(key.clone(), episode.clone(), title);
+
                     measured = false;
                 }
                 if let Some((profile, Some(kind))) = &activity {
@@ -1102,6 +1120,12 @@ impl Timeline {
                     if result.is_err() && terminal {
                         let _retry = tracking.report(event, progress);
                     }
+                }
+                if terminal
+                    && tracking.as_ref().is_some_and(|run| run.rewatch_pending())
+                    && let Some(prompt) = rewatch.take()
+                {
+                    let _ = prompt.send(());
                 }
             }
         });
@@ -1138,6 +1162,7 @@ impl Timeline {
         }
 
         let now = Instant::now();
+
         self.clock.sample(
             now,
             part.offset.saturating_add(snapshot.position),
@@ -1275,6 +1300,7 @@ mod playback_clock_tests {
     fn measured_time_ignores_pauses_seeks_and_position_jumps() {
         let start = Instant::now();
         let mut clock = PlaybackClock::default();
+
         for (elapsed, position, playing, seeked) in [
             (0, 0, true, false),
             (1, 2, true, false),
@@ -1293,6 +1319,7 @@ mod playback_clock_tests {
                 2.0,
             );
         }
+
         assert_eq!(clock.drain(), 2000);
         assert_eq!(clock.drain(), 0);
     }

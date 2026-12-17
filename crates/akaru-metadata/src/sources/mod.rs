@@ -8,7 +8,7 @@ use url::Url;
 
 use crate::MetadataError;
 pub use crate::sources::{
-    ani_zip::{AniZipProvider, AnimeListsProvider},
+    ani_zip::{AniZipProvider, AnimeListsProvider, TvdbAnimeMap, TvdbEpisode},
     enrichment::{AniSkipProvider, AnimeFillerListProvider},
     tmdb::{TmdbProvider, TmdbTitle},
 };

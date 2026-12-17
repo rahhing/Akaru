@@ -650,13 +650,19 @@ impl Profiles {
     }
 }
 
+#[derive(Clone, Copy)]
+struct ServerWatchOverride {
+    watched: bool,
+    clear_resume: bool,
+}
+
 pub struct ProfileSession {
     pub(crate) tasks: ScopeTasks,
     profile: Profile,
     summary: RwLock<Profile>,
     settings: RwLock<ProfileSettings>,
     watched: RwLock<HashSet<TitleKey>>,
-    server_watch: RwLock<HashMap<TitleKey, bool>>,
+    server_watch: RwLock<HashMap<TitleKey, ServerWatchOverride>>,
     events: EventBus,
 }
 
@@ -682,11 +688,33 @@ impl ProfileSession {
     }
 
     pub fn watched_state(&self, title: &TitleKey) -> Option<bool> {
-        self.server_watch.read().get(title).copied()
+        self.server_watch
+            .read()
+            .get(title)
+            .map(|state| state.watched)
+    }
+
+    pub fn server_resume_cleared(&self, title: &TitleKey) -> bool {
+        self.server_watch
+            .read()
+            .get(title)
+            .is_some_and(|state| state.clear_resume)
+    }
+
+    pub fn record_server_rewatch_progress(&self, title: &TitleKey) {
+        if let Some(state) = self.server_watch.write().get_mut(title) {
+            state.clear_resume = false;
+        }
     }
 
     pub fn record_server_watch(&self, title: TitleKey, watched: bool) -> DomainEvent {
-        self.server_watch.write().insert(title.clone(), watched);
+        self.server_watch.write().insert(
+            title.clone(),
+            ServerWatchOverride {
+                watched,
+                clear_resume: watched,
+            },
+        );
 
         let event = DomainEvent::WatchStateChanged {
             profile: self.profile.id.clone(),

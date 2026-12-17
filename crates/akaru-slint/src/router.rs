@@ -89,6 +89,7 @@ type RouteHistory = History<Rc<Checkpoint>>;
 impl Checkpoint {
     fn switch_provider(&mut self, next: i32) {
         let target = self.providers.remove(&next).unwrap_or_default();
+
         self.providers
             .insert(self.tab, std::mem::replace(&mut self.position, target));
         self.tab = next;
@@ -100,26 +101,40 @@ impl Checkpoint {
 fn history_restores_distinct_discover_providers_and_rail_offsets() {
     let mut history = RouteHistory::new(Page::Discover);
     let mut state = Checkpoint::default();
+
     state.position.y = -720.0;
     state.position.slide = 2;
     state.position.rails.insert((1, 2), -418.0);
     state.switch_provider(4);
+
     assert!(state.position.rails.is_empty());
+
     state.position.y = -210.0;
+
     let saved = Rc::new(state);
+
     history.push(Page::Home, saved.clone());
+
     let mut pending = history.clone();
+
     let snapshot = pending.back(Rc::default()).unwrap();
+
     assert!(Rc::ptr_eq(&snapshot, &saved));
+
     let mut restored = Rc::unwrap_or_clone(snapshot);
+
     assert_eq!(restored.tab, 4);
     assert_eq!(restored.position.y, -210.0);
+
     restored.switch_provider(0);
+
     assert_eq!(restored.position.y, -720.0);
     assert_eq!(restored.position.slide, 2);
     assert_eq!(restored.position.rails[&(1, 2)], -418.0);
     assert_eq!(history.back(Rc::default()).unwrap().tab, 4);
+
     restored.switch_provider(4);
+
     assert_eq!(restored.position.y, -210.0);
 }
 
@@ -273,6 +288,7 @@ impl Router {
                 if !self.on_discover.get() || id <= 0 {
                     return None;
                 }
+
                 let kind = self.discover.title_kind(id)?;
                 let key = AniListId::new(id as u32);
                 Some(match kind {
@@ -290,12 +306,15 @@ impl Router {
 
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let weak = Rc::downgrade(self);
+
         ui.global::<crate::PlaybackFailure>().on_dismiss(move || {
             if let Some(router) = weak.upgrade() {
                 router.ctx.failure.clear(&router.ctx);
             }
         });
+
         let weak = Rc::downgrade(self);
+
         ui.global::<crate::PlaybackFailure>().on_retry(move || {
             let Some(router) = weak.upgrade() else { return };
             if let Some(target) = router.ctx.failure.take_stream() {
@@ -304,7 +323,9 @@ impl Router {
                 return;
             }
             let offer = router.ctx.failure.take(&router.ctx);
+
             router.ctx.failure.clear(&router.ctx);
+
             let Some(offer) = offer else {
                 router
                     .ctx
@@ -314,13 +335,16 @@ impl Router {
             let page = Page::Player(PlayRequest::AnotherEdition(offer));
             if matches!(router.current(), Page::Player(_)) {
                 let mut history = router.history.borrow().clone();
+
                 history.replace(page);
                 router.navigate(history, None);
             } else {
                 router.open(page);
             }
         });
+
         let weak = Rc::downgrade(self);
+
         ui.global::<crate::TitleMenu>()
             .on_hidden(move |owner, id, title, _| {
                 weak.upgrade().is_some_and(|router| {
@@ -329,16 +353,20 @@ impl Router {
                     })
                 })
             });
+
         let weak = Rc::downgrade(self);
+
         ui.global::<crate::TitleMenu>().set_quick_enabled(true);
         ui.global::<crate::TitleMenu>()
             .on_quick(move |owner, id, title, x, y| {
                 let Some(router) = weak.upgrade() else { return };
                 let destination = router.card_destination(owner, id);
+
                 router
                     .metadata
                     .quick(owner, id, title.as_str(), (x, y), destination);
             });
+
         let artwork = Rc::downgrade(&self.ctx.cards.artwork);
         let hover_ui = ui.as_weak();
 
@@ -434,7 +462,9 @@ impl Router {
                     })
                     .unwrap_or_default()
             });
+
         let weak = Rc::downgrade(self);
+
         ui.global::<crate::BrowseMemory>()
             .on_remember(move |section, row, x| {
                 if let Some(r) = weak.upgrade() {
@@ -445,7 +475,9 @@ impl Router {
                         .insert((section, row), x);
                 }
             });
+
         let weak = Rc::downgrade(self);
+
         ui.on_tab_selected(move |index| {
             if let Some(router) = weak.upgrade()
                 && let Some(ui) = router.ctx.ui.upgrade()
@@ -453,7 +485,9 @@ impl Router {
                 if index < 0 || index == ui.get_tab() {
                     return;
                 }
+
                 let mut checkpoint = router.save();
+
                 checkpoint.switch_provider(index);
                 router.install_position(&ui, checkpoint, true);
                 match index {
@@ -747,6 +781,7 @@ impl Router {
             history.replace(Page::Settings(akaru_app::SettingsTab::LiveTv));
             saved = None;
         }
+
         let page = history.current().clone();
         let preview = match &page {
             Page::Title(TitleKey::AniList(id)) => self
@@ -764,6 +799,7 @@ impl Router {
                 }),
             _ => None,
         };
+
         let requires_load = match &page {
             Page::Home | Page::Libraries => !self.ctx.offline.get(),
             Page::Library { server, .. } => server.as_str() != SYNTHETIC_SERVER,
@@ -875,11 +911,14 @@ impl Router {
 
     fn install_position(&self, ui: &AppWindow, state: Checkpoint, discover: bool) {
         let tab = state.tab;
+
         *self.browse.borrow_mut() = state;
         if discover {
             ui.set_tab(tab);
         }
+
         let memory = ui.global::<crate::BrowseMemory>();
+
         memory.set_revision(memory.get_revision().wrapping_add(1));
     }
 
@@ -888,6 +927,7 @@ impl Router {
             let state = self.browse.borrow();
             (state.position.focus, state.position.slide, state.position.y)
         };
+
         if let Some(focus) = focus {
             self.discover.restore_browse_focus(ui, focus);
         }
@@ -897,6 +937,7 @@ impl Router {
 
     fn save(&self) -> Checkpoint {
         let mut state = self.browse.borrow().clone();
+
         if let Some(ui) = self.ctx.ui.upgrade() {
             state.visible = ui.global::<FocusState>().get_visible();
             if self.on_discover.get() {
@@ -949,6 +990,7 @@ impl Router {
             && id > 0
         {
             let id = AniListId::new(id);
+
             self.open(match kind {
                 AniListKind::Anime => Page::Title(TitleKey::AniList(id)),
                 AniListKind::Manga => Page::MangaTitle(id),
@@ -1164,14 +1206,18 @@ impl Router {
 
         ui.global::<HoverCard>().set_open(false);
         ui.invoke_reclaim_keys();
+
         let page_state = saved.as_ref().map(|s| s.page);
+
         if let Some(s) = &saved {
             ui.global::<FocusState>().set_visible(s.visible);
         }
+
         let checkpoint = saved.unwrap_or_else(|| Checkpoint {
             tab: ui.get_tab(),
             ..Default::default()
         });
+
         self.install_position(&ui, checkpoint, controller.is_none());
         ui.set_page(page.kind());
         if matches!(page, Page::Search { .. }) {
@@ -1208,7 +1254,9 @@ impl Router {
         }
 
         *self.active.borrow_mut() = controller;
+
         let menu = ui.global::<crate::TitleMenu>();
+
         menu.set_revision(menu.get_revision().wrapping_add(1));
         let destination = self.source_destination.borrow_mut().take();
         if let Some((expected, target)) = destination
@@ -1228,9 +1276,15 @@ impl Router {
             return false;
         };
 
+        if crate::rewatch::key(&ui, pressed) {
+            return true;
+        }
+
         let failure = ui.global::<crate::PlaybackFailure>();
+
         if failure.get_visible() {
             use akaru_focus::Intent;
+
             if !pressed.repeat {
                 match pressed.routed().intent {
                     Some(Intent::Back | Intent::Dismiss) => failure.invoke_dismiss(),
@@ -1245,8 +1299,10 @@ impl Router {
             }
             return true;
         }
+
         let notices = ui.global::<crate::NoticeData>();
         let m = pressed.modifiers;
+
         if ui.get_chrome()
             && !pressed.repeat
             && m.alt
@@ -1454,12 +1510,16 @@ impl Router {
 
 fn show_hover_art(ui: &AppWindow, url: &str, image: &Image) {
     let hover = ui.global::<HoverCard>();
+
     if !hover.get_open() || url.is_empty() {
         return;
     }
+
     let mut poster = hover.get_poster();
+
     let banner = poster.banner_url == url;
     let cover = poster.cover_url == url;
+
     if banner {
         poster.banner = image.clone();
     }

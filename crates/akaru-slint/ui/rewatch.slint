@@ -1,0 +1,48 @@
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { Modal } from "components/overlay.slint";
+
+export global RewatchData {
+    in-out property <int> ticket;
+    in-out property <string> label;
+    in-out property <bool> record-selected;
+    in-out property <bool> online;
+    callback answer(int, bool);
+    callback scope-changed();
+}
+
+export component RewatchSheet inherits Modal {
+    title: "Record this rewatch?";
+    panel-width: 460px;
+    dismiss-outside: true;
+    close => { RewatchData.answer(RewatchData.ticket, false); }
+    VerticalLayout {
+        spacing: 6px;
+        Text { text: RewatchData.label; color: Theme.ink; font-weight: Tokens.weight-semibold; wrap: word-wrap; }
+        Text {
+            text: RewatchData.online
+                ? "This title is already marked completed on AniList. Skipping leaves your AniList entry unchanged."
+                : "This title is already marked completed in your local list. Skipping leaves that entry unchanged.";
+            color: Theme.muted;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button {
+            text: "Skip";
+            intent: ButtonIntent.gray-outline;
+            focused: !RewatchData.record-selected;
+            clicked => { RewatchData.answer(RewatchData.ticket, false); }
+        }
+        Button {
+            text: "Record rewatch";
+            intent: ButtonIntent.white;
+            focused: RewatchData.record-selected;
+            clicked => { RewatchData.answer(RewatchData.ticket, true); }
+        }
+    }
+}

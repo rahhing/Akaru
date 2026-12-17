@@ -83,9 +83,15 @@ impl App {
         };
         let mut metadata = MetadataPipeline::new(scope.store(), DEFAULT_TTL);
 
+        let mut server_anime = None;
+
         if options.online_metadata {
             let client = ScopedClient::new(ClientProfile::default())?;
 
+            server_anime = Some(Arc::new(crate::server_anime::ServerAnime::new(
+                AniZipProvider::new(client.clone(), MetadataEndpoints::default().ani_zip),
+                scope.store(),
+            )));
             metadata.add_provider(
                 ProviderStage::Episodes,
                 ProviderRequirement::Required,
@@ -119,6 +125,7 @@ impl App {
         );
         let mut app = Self::from_scope(scope, config, secrets, MediaOptions::default(), local)?;
 
+        *app.tracking.server_anime.write() = server_anime;
         app.metadata_online = metadata_online;
 
         app.diagnostics = diagnostics;

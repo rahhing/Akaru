@@ -20,7 +20,7 @@ pub use crate::{
     },
     sources::{
         AniSkipProvider, AniZipProvider, AnimeFillerListProvider, AnimeListsProvider,
-        MetadataEndpoints, TmdbProvider, TmdbTitle,
+        MetadataEndpoints, TmdbProvider, TmdbTitle, TvdbAnimeMap, TvdbEpisode,
     },
 };
 

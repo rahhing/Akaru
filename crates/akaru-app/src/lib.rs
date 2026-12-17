@@ -26,6 +26,7 @@ mod music;
 mod playback;
 mod playback_recovery;
 pub use playback_recovery::CopyRetry;
+mod card_preferences;
 mod playback_tracking;
 mod playlists;
 mod presence;
@@ -33,13 +34,13 @@ mod reading;
 mod routes;
 mod search;
 pub mod seerr;
+mod server_anime;
 mod server_catalog;
 mod settings_transfer;
 mod shader_preferences;
 mod startup;
 pub mod streaming;
 mod title_metadata;
-mod card_preferences;
 pub use card_preferences::{CardPreferences, SavedCardKey};
 mod today;
 mod tracking;
@@ -47,8 +48,6 @@ mod trailers;
 pub use trailers::Trailer;
 mod views;
 mod watch_order;
-pub use watch_order::{LibrarySpan, ListProgress, WatchEntry, WatchOrder, WatchState};
-
 use std::{path::PathBuf, sync::Arc};
 
 pub use actions::{ActionError, ActionOutcome, ActionUnavailable, ItemAction, MediaAction};
@@ -107,14 +106,14 @@ pub use connected_stats::{
     stats_duration,
 };
 pub use continuity::{Continuity, ContinuityError, EpisodeWatchState, ResumePoint};
-pub use downloads::trip;
 pub use downloads::{
     DebridDownloadRequest, DownloadError, FileSetDownloadFile, FileSetDownloadRequest,
     OnlineStreamDownloadRequest, OnlineSubtitleSpec, SyncReport, SyncRulesReport,
-    format_download_state,
+    format_download_state, trip,
 };
 pub use local_library::{
-    InboxGroup, LibraryIssue, LocalLibraryError, MatchDecision, MatchInboxSnapshot, ScanProgress, ScanSummary,
+    InboxGroup, LibraryIssue, LocalLibraryError, MatchDecision, MatchInboxSnapshot, ScanProgress,
+    ScanSummary,
 };
 pub use media::{
     ConnectionStatus, MediaBrowserKind, MediaError, ServerResource, ServerSummary, SignInId,
@@ -150,7 +149,7 @@ pub use title_metadata::{
 };
 pub use today::{
     HomeLibrary, HomePageLayout, HomeSection, HomeSectionItem, PlaybackPreferences,
-    SmartShelf, ShelfPick, ProfilePreferenceError, TodayItem, TodayLayout, TodayRow,
+    ProfilePreferenceError, ShelfPick, SmartShelf, TodayItem, TodayLayout, TodayRow,
 };
 pub use tracking::{
     DeviceAuthorization, DevicePoll, MalAuthorization, MalListEntry, MalListPatch, MalListStatus,
@@ -158,6 +157,7 @@ pub use tracking::{
     TrackingError, TrackingProfile, TrackingSettings,
 };
 pub use views::{Subscription, Vector, VectorDiff, View, ViewSubscription, ViewUpdate};
+pub use watch_order::{LibrarySpan, ListProgress, WatchEntry, WatchOrder, WatchState};
 
 use crate::{
     catalog::Catalog,
@@ -553,8 +553,10 @@ impl App {
                         .is_some_and(|url| !url.is_empty())
             })
             .collect::<Vec<_>>();
+
         if !sample.is_empty() {
             let start = (seed as usize) % sample.len();
+
             sample.rotate_left(start);
             sample.truncate(24);
         }

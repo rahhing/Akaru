@@ -74,6 +74,7 @@ impl crate::App {
         let (_, profile) = self.media_profile().ok()?;
         let items = profile.items.read();
         let item = items.get(key)?;
+
         let item = if item.kind == MediaKind::Episode {
             let TitleKey::Server { server, .. } = key else {
                 return None;
@@ -103,19 +104,24 @@ impl crate::App {
         if let Some(title) = self.cached_spotlight_title(&key) {
             return Some(title);
         }
+
         let TitleKey::Server { server, .. } = &key else {
             return None;
         };
         let (_, profile) = self.media_profile().ok()?;
         let episode = profile.items.read().get(&key).cloned()?;
+
         if episode.kind != MediaKind::Episode {
             return None;
         }
+
         let session = profile.session(server).ok()?;
         let series = episode_series(session.source.browse()?, &episode)
             .await
             .ok()??;
+
         profile.ensure_current(&session).ok()?;
+
         let overview = series.overview.clone().unwrap_or_default();
         Some((profile.remember(series), overview))
     }
@@ -165,7 +171,14 @@ impl MediaProfile {
         rails: Vec<CatalogRail>,
     ) -> Result<(), MediaError> {
         let mixed = server.is_none();
-        let hubs = self.home_hubs(media, server).await?;
+        let mut hubs = self.home_hubs(media, server).await?;
+
+        for hub in &mut hubs {
+            if matches!(hub.kind, HubKind::ContinueWatching | HubKind::NextUp) {
+                hub.items.retain(|item| self.can_continue(item));
+            }
+        }
+
         let mut hero_cards = Vec::new();
         let continuing = continue_items(&hubs);
 
@@ -179,6 +192,7 @@ impl MediaProfile {
 
             let mut cards = Vec::<Card>::new();
             let mut winners = std::collections::BTreeMap::<TitleKey, usize>::new();
+
             for item in items {
                 let card = self.remember(item.clone());
                 // Leave on-deck and continue-watching rows source-specific:
@@ -188,6 +202,7 @@ impl MediaProfile {
                     && matches!(item.kind, MediaKind::Movie | MediaKind::Series)
                 {
                     let key = identity(item, &item.ids, None);
+
                     if let Some(&first) = winners.get(&key) {
                         crate::catalog_graph::extend_sources(
                             &mut cards[first].playable_sources,
@@ -238,7 +253,9 @@ impl MediaProfile {
             if media.downloads.is_offline_mode() {
                 return Ok(Vec::new());
             }
+
             let rows = hubs.hubs(None, HUB_LIMIT).await?;
+
             self.ensure_current(&session)?;
             Ok::<_, MediaError>(rows)
         }))
@@ -403,11 +420,13 @@ impl MediaProfile {
     }
 
     fn in_progress(&self, item: &Item) -> bool {
-        !item.progress.is_zero()
-            && item
-                .duration
-                .is_none_or(|duration| duration.is_zero() || item.progress < duration)
-            && self.profile.watched_state(&item.key) != Some(true)
+        !item.progress.is_zero() && self.can_continue(item)
+    }
+
+    fn can_continue(&self, item: &Item) -> bool {
+        item.duration
+            .is_none_or(|duration| duration.is_zero() || item.progress < duration)
+            && !self.profile.server_resume_cleared(&item.key)
     }
 
     pub(crate) async fn libraries(
@@ -446,6 +465,7 @@ impl MediaProfile {
         library: LibraryId,
     ) -> Result<(Vec<Card>, Option<usize>), MediaError> {
         self.restore(media).await?;
+
         let session = self.session(&server)?;
         let query = BrowseQuery {
             page: PageRequest {
@@ -455,7 +475,9 @@ impl MediaProfile {
             sort: Some(SortBy::Random),
             ..Default::default()
         };
+
         let page = self.library_page(&session, &library, query).await?;
+
         self.ensure_current(&session)?;
         Ok((
             page.cards,
@@ -566,6 +588,7 @@ impl MediaProfile {
         let (key, item) = if resolve_episode && item.kind == MediaKind::Episode {
             self.enrich_episode_parent(&mut item);
             self.remember(item.clone());
+
             let series = episode_series(browse, &item)
                 .await?
                 .ok_or(MediaError::EpisodeSeriesUnavailable)?;
@@ -694,6 +717,7 @@ impl MediaProfile {
         if item.kind != MediaKind::Episode {
             return;
         }
+
         let items = self.items.read();
         if let Some(cached) = items
             .get(&item.key)
@@ -710,6 +734,7 @@ impl MediaProfile {
 
     pub(crate) fn remember(&self, mut item: Item) -> Card {
         self.enrich_episode_parent(&mut item);
+
         let mut card = item_card(&item);
 
         apply_server_watch(&self.profile, &mut card);
@@ -734,6 +759,7 @@ impl MediaProfile {
                 item.parent = Some(container_id.clone());
             }
         }
+
         let card = EpisodeCard {
             title_key: title.clone(),
             reference: episode_ref(&item),
@@ -774,10 +800,12 @@ async fn episode_series(
     episode: &Item,
 ) -> Result<Option<Item>, MediaError> {
     let mut seen = BTreeSet::new();
+
     for parent in episode_parent_ids(episode, &episode.id) {
         if !seen.insert(parent.clone()) {
             continue;
         }
+
         let Some(item) = browse.item(parent).await? else {
             continue;
         };
@@ -829,6 +857,15 @@ fn continue_items(hubs: &[Hub]) -> Vec<&Item> {
             .into_iter()
             .filter(|item| !item.progress.is_zero() && seen.insert(item.key.clone())),
     );
+
+    let mut series = BTreeSet::new();
+
+    items.retain(|item| match (&item.key, &item.series, item.kind) {
+        (TitleKey::Server { server, .. }, Some(show), MediaKind::Episode) => {
+            series.insert((server, show))
+        }
+        _ => true,
+    });
     items.sort_by_cached_key(|item| {
         std::cmp::Reverse(item.last_played.as_deref().and_then(last_watched))
     });
@@ -882,7 +919,9 @@ fn same_continue_title(item: &Item, other: &&Item) -> bool {
     fn agrees<T: PartialEq>(a: &Option<T>, b: &Option<T>) -> Option<bool> {
         Some(a.as_ref()? == b.as_ref()?)
     }
+
     let mut matched = false;
+
     for equal in [
         agrees(&a.imdb, &b.imdb),
         agrees(&a.tmdb, &b.tmdb),
@@ -1098,9 +1137,32 @@ mod tests {
     }
 
     #[test]
+    fn an_explicit_lower_episode_rewatch_beats_a_dated_on_deck_fallback() {
+        let mut current = episode("9", "show", 900, None);
+
+        current.episode = Some(9);
+        current.played = true;
+
+        let mut old = episode("24", "show", 600, Some("1700000200"));
+
+        old.episode = Some(24);
+        old.played = true;
+
+        let hubs = [
+            hub(HubKind::NextUp, vec![old]),
+            hub(HubKind::ContinueWatching, vec![current]),
+        ];
+        let continuing = continue_items(&hubs);
+
+        assert_eq!(continuing.len(), 1);
+        assert_eq!(continuing[0].episode, Some(9));
+    }
+
+    #[test]
     fn conflicting_cross_provider_ids_preserve_both_resumes() {
         let mut a = episode("a1", "a", 80, None);
         let mut b = episode("b1", "b", 90, None);
+
         b.key = TitleKey::Server {
             server: ServerId::new("other"),
             item: b.id.clone(),
@@ -1109,8 +1171,11 @@ mod tests {
         b.ids.tvdb = a.ids.tvdb;
         a.ids.anilist = Some(akaru_types::AniListId::new(1));
         b.ids.anilist = Some(akaru_types::AniListId::new(2));
+
         assert!(!super::same_continue_title(&a, &&b));
+
         b.ids.anilist = a.ids.anilist;
+
         assert!(super::same_continue_title(&a, &&b));
     }
 

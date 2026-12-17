@@ -759,6 +759,7 @@ impl Transport {
                     .tracking()
                     .ok()
                     .map(|profile| (profile, Some(ActivityCategory::Music))),
+                None,
             ) {
                 self.reporter = Some(reporter);
                 self.timeline = Some(timeline);

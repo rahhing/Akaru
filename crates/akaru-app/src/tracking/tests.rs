@@ -211,6 +211,33 @@ async fn graphql(State(state): State<Arc<GraphQl>>, Json(request): Json<Value>) 
         "MangaCollection" => json!({"data":{"MediaListCollection":{
             "hasNextChunk":false,"lists":[]
         }}}),
+        "WatchRelationsById" => {
+            let id = request["variables"]["id"].as_u64().unwrap();
+            let template: Value = serde_json::from_str(include_str!(
+                "../../../akaru-anilist/tests/fixtures/public-anime.json"
+            ))
+            .unwrap();
+            let node = |id, format| {
+                let mut node = template["data"]["Media"].clone();
+
+                node["id"] = json!(id);
+                node["episodes"] = json!(12);
+                node["format"] = json!(format);
+                node
+            };
+
+            let mut media = node(id, "TV");
+
+            media["relations"] = if id == 20829 {
+                json!({"edges":[
+                    {"relationType":"SEQUEL","node":node(20993, "TV")},
+                    {"relationType":"SEQUEL","node":node(999, "OVA")}
+                ]})
+            } else {
+                json!({"edges":[]})
+            };
+            json!({"data":{"Media":media}})
+        }
         "EntryByMedia" => json!({"data":{"MediaList":state.entry.lock().clone()}}),
         "UpdateMediaListEntryProgress" | "SaveMediaListEntry" => {
             let variables = &request["variables"];
@@ -792,5 +819,215 @@ async fn a_live_playback_session_does_not_hold_the_database_after_shutdown() {
     ));
 
     drop(reopened);
+    server.finish();
+}
+
+#[tokio::test]
+async fn plex_absolute_episode_24_updates_only_the_verified_second_cour() {
+    check_plex_second_cour(false, true).await;
+}
+
+#[tokio::test]
+async fn plex_absolute_episode_24_asks_before_updating_a_completed_second_cour() {
+    check_plex_second_cour(true, true).await;
+}
+
+#[tokio::test]
+async fn plex_absolute_episode_24_with_mismatched_guids_still_plays_without_list_changes() {
+    check_plex_second_cour(false, false).await;
+}
+
+async fn check_plex_second_cour(rewatch: bool, matching_episode_id: bool) {
+    use akaru_metadata::AniZipProvider;
+    use akaru_servers::Endpoint;
+
+    use crate::{SignInState, media::MediaOptions, server_anime::ServerAnime};
+
+    let dir = tempfile::tempdir().unwrap();
+    let record = |text| serde_json::from_str::<Vec<Value>>(text).unwrap();
+    let parts = record(include_str!(
+        "../../../../fixtures/servers/plex/playback.json"
+    ));
+    let mut transport = parts[1].clone();
+    let episode_guid = if matching_episode_id {
+        "tvdb://5452569"
+    } else {
+        "tvdb://8888888"
+    };
+    let episode = json!({"ratingKey":"42","grandparentRatingKey":"show","grandparentTitle":"Seraph of the End","parentIndex":1,"index":24,"type":"episode","title":"Episode 24","duration":100000,"Guid":[{"id":episode_guid}]});
+    let show = json!({"ratingKey":"show","type":"show","title":"Seraph of the End","Guid":[{"id":"tvdb://289906"}]});
+
+    transport["response"]["MediaContainer"]["Metadata"][0]
+        .as_object_mut()
+        .unwrap()
+        .extend(episode.as_object().unwrap().clone());
+
+    let row = |id, value| json!({"method":"GET","path":format!("/library/metadata/{id}"),"query":{"includeGuids":"1"},"response":{"MediaContainer":{"Metadata":[value]}}});
+    let server = Replay::start(&serde_json::to_string(&[
+        parts[0].clone(), json!({"method":"GET","path":"/","response":{"MediaContainer":{"machineIdentifier":"plex-server"}}}),
+        json!({"method":"GET","path":"/hubs","response":{"MediaContainer":{"Hub":[{
+            "hubIdentifier":"home.shows.recent","Metadata":[{"ratingKey":"show","type":"show","title":"Seraph of the End"}]
+        }]}}}),
+        row("42", episode),row("show", show),
+        transport,parts[2].clone(),parts[3].clone(),
+        json!({"method":"POST","path":"/:/timeline","query":{"state":"stopped"},"status":200}),
+        json!({"method":"GET","path":"/:/scrobble","query":{"key":"42"},"status":200})
+    ]).unwrap());
+    let mut pin = record(include_str!(
+        "../../../../fixtures/servers/plex/sign-in.json"
+    ));
+
+    pin[3]["response"][1]["connections"] =
+        json!([{"uri":server.base.as_str(),"address":"127.0.0.1","local":true,"relay":false}]);
+
+    let plex = Replay::start(&serde_json::to_string(&pin).unwrap());
+    let endpoint = Endpoint::lan_http(plex.base.join("/api/v2").unwrap());
+
+    let app = App::start_internal(
+        config(dir.path()),
+        Arc::new(MemorySecretStore::default()),
+        MediaOptions {
+            plex: Some((endpoint.clone(), endpoint, plex.base.join("/auth").unwrap())),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let SignInState::PlexPin { id, .. } = app.start_plex_sign_in().await.unwrap() else {
+        panic!("expected PIN");
+    };
+
+    let _ = app.poll_sign_in(id.clone()).await.unwrap();
+    let SignInState::ChoosePlexServer { resources, .. } =
+        app.poll_sign_in(id.clone()).await.unwrap()
+    else {
+        panic!("expected server");
+    };
+    let connected = app
+        .select_plex_server(id, resources[0].id.clone(), true)
+        .await
+        .unwrap();
+    let _home = app.server_home(Some(connected.id.clone())).await.unwrap();
+    let show_key = TitleKey::Server {
+        server: connected.id.clone(),
+        item: ServerItemId::new("show"),
+    };
+
+    assert!(
+        app.media_profile()
+            .unwrap()
+            .1
+            .items
+            .read()
+            .get(&show_key)
+            .is_some_and(|s| s.ids.tvdb.is_none())
+    );
+
+    let zip_part = |anime: u32, offset: u32| {
+        let episodes = (1..=12_u32).map(|local| {
+            let n = offset + local;
+            (local.to_string(),json!({"tvdbId":if n==24 {5452569} else {5000000+n},"tvdbShowId":289906,"seasonNumber":1,"episodeNumber":n}))
+        }).collect::<serde_json::Map<_,_>>();
+        json!({"mappings":{"anilist_id":anime,"thetvdb_id":289906,"type":"TV"},"episodes":episodes})
+    };
+    let zip = Replay::start(&serde_json::to_string(&[
+        json!({"method":"GET","path":"/mappings","query":{"thetvdb_id":"289906"},"response":zip_part(20829,0)}),
+        json!({"method":"GET","path":"/mappings","query":{"anilist_id":"20993"},"response":zip_part(20993,12)})
+    ]).unwrap());
+
+    *app.tracking.server_anime.write() = Some(Arc::new(ServerAnime::new(
+        AniZipProvider::new(http(), zip.base.to_string()),
+        app.scope.store(),
+    )));
+
+    let profile = manual_tracking(&app).await;
+    let fake = if rewatch {
+        AniListFixture::start(12, "COMPLETED", 2).await
+    } else {
+        AniListFixture::start(11, "CURRENT", 0).await
+    };
+
+    {
+        let mut entry = fake.state.entry.lock();
+
+        entry["mediaId"] = json!(20993);
+        entry["media"]["id"] = json!(20993);
+        entry["media"]["episodes"] = json!(12);
+    }
+
+    let client = fake.sign_in(&profile).await;
+
+    client
+        .refresh_if_due(AniListKind::Anime, RefreshReason::Launch)
+        .await
+        .unwrap();
+
+    let key = TitleKey::Server {
+        server: connected.id,
+        item: ServerItemId::new("42"),
+    };
+    let session = app
+        .prepare_playback(
+            key,
+            PlayOptions {
+                max_bitrate: Some(2_000_000),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let tracking = session.tracking().unwrap();
+
+    assert_eq!(tracking.identity().episode, EpisodeRef::Main { number: 24 });
+
+    session
+        .report(PlaybackEvent::Completed, progress(100_000))
+        .await
+        .unwrap();
+    if matching_episode_id {
+        if rewatch {
+            assert!(tracking.rewatch_pending());
+            assert!(
+                client
+                    .maintain()
+                    .await
+                    .unwrap()
+                    .replay
+                    .operations
+                    .is_empty()
+            );
+            assert!(fake.state.mutations.lock().is_empty());
+            assert!(matches!(
+                tracking.resolve_rewatch(true).unwrap(),
+                Some(AniListPlaybackOutcome::Recorded { .. })
+            ));
+        }
+        assert_applied(&client).await;
+
+        let written = fake.state.mutations.lock().clone();
+
+        assert_eq!(written.len(), 1);
+        assert_eq!(written[0]["mediaId"], 20993);
+        assert_eq!(written[0]["progress"], 12);
+        assert_eq!(written[0]["status"], "COMPLETED");
+        if rewatch {
+            assert_eq!(written[0]["repeat"], 3);
+        }
+    } else {
+        assert!(!tracking.rewatch_pending());
+        assert!(
+            client
+                .maintain()
+                .await
+                .unwrap()
+                .replay
+                .operations
+                .is_empty()
+        );
+        assert!(fake.state.mutations.lock().is_empty());
+    }
+    app.shutdown().await;
+    zip.finish();
+    plex.finish();
     server.finish();
 }

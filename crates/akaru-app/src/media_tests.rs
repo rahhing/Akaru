@@ -81,6 +81,30 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
         json!({"hubIdentifier":"home.continueWatching","title":"Continue Watching","Metadata":[{"ratingKey":"42","title":"Fixture Movie","type":"movie","viewOffset":30000,"duration":60000}]}),
         json!({"hubIdentifier":"home.onDeck","title":"On Deck","Metadata":[{"ratingKey":"43","title":"Fixture Sequel","type":"movie"}]}),
     ]);
+
+    let resume_episode = |id: &str, series: &str, number: u32| {
+        json!({
+            "ratingKey":id,"grandparentRatingKey":series,"grandparentTitle":series,"parentIndex":1,
+            "index":number,"type":"episode","title":format!("Episode {number}"),
+            "viewCount":1,"viewOffset":900000,"duration":1500000
+        })
+    };
+    let mut stale = resume_episode("ep9", "show", 9);
+
+    stale["lastViewedAt"] = json!(100);
+
+    let mut completed = resume_episode("completed9", "other-show", 9);
+
+    completed["lastViewedAt"] = json!(110);
+    hub["response"]["MediaContainer"]["Hub"][1]["Metadata"]
+        .as_array_mut()
+        .unwrap()
+        .extend([
+            resume_episode("ep24", "show", 24),
+            stale,
+            completed,
+            resume_episode("other24", "other-show", 24),
+        ]);
     section["query"]["count"] = json!("24");
 
     let mut global = hub.clone();
@@ -115,6 +139,11 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
     });
     let started = json!({"method":"POST","path":"/:/timeline","query":{"state":"playing","time":"30000","duration":"60000"},"status":200});
 
+    let replay_seek = json!({"method":"POST","path":"/:/timeline","query":{"state":"playing","time":"40000","duration":"60000"},"status":200});
+    let replay_hub = json!({"method":"GET","path":"/hubs","response":{"MediaContainer":{"Hub":[{
+        "hubIdentifier":"home.continueWatching","Metadata":[{"ratingKey":"42","title":"Fixture Movie","type":"movie","viewOffset":40000,"duration":60000}]
+    }]}}});
+
     let steps = [
         playback[0].clone(),
         root.clone(),
@@ -132,6 +161,8 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
         playback[3].clone(),
         started,
         pause,
+        replay_seek,
+        replay_hub,
         timeline[2].clone(),
         scrobble,
         playback[0].clone(),
@@ -181,12 +212,23 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
     assert_eq!(selected.status, ConnectionStatus::Online);
     assert_eq!(selected.version.as_deref(), Some("1.43.0"));
 
+    app.media_profile()
+        .unwrap()
+        .1
+        .record_watch(key(&server_id, "completed9"), true);
+
     let home = app.server_home(Some(server_id.clone())).await.unwrap();
 
+    let resume = home.continue_watching.view().snapshot();
+
     assert_eq!(
-        home.continue_watching.view().snapshot()[0].title,
-        "Fixture Movie"
+        resume
+            .iter()
+            .map(|card| card.key.clone())
+            .collect::<Vec<_>>(),
+        ["42", "ep24", "other24"].map(|id| key(&server_id, id))
     );
+    assert!(resume[1].watched && resume[1].progress.is_some());
     assert_eq!(home.rails[1].kind, RailKind::OnDeck);
     assert_eq!(
         home.rails[1].cards.view().snapshot()[0].title,
@@ -250,6 +292,10 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
     assert!(!collection.load_more());
 
     let movie = key(&server_id, "42");
+    let media_profile = app.media_profile().unwrap().1;
+
+    media_profile.record_watch(movie.clone(), true);
+
     let mut events = app.subscribe_events();
     let title = app.server_title(movie.clone()).await.unwrap();
 
@@ -324,6 +370,29 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
         }))
     ));
 
+    assert!(media_profile.profile.server_resume_cleared(&movie));
+
+    playback
+        .report(PlaybackEvent::Seeked, progress(40_000))
+        .await
+        .unwrap();
+
+    let replay_home = app.server_home(Some(server_id.clone())).await.unwrap();
+    let replay_cards = replay_home.continue_watching.view().snapshot();
+
+    assert_eq!(replay_cards.len(), 1);
+    assert_eq!(replay_cards[0].key, movie);
+    assert!(replay_cards[0].watched);
+    assert_eq!(
+        replay_cards[0]
+            .progress
+            .as_ref()
+            .unwrap()
+            .position
+            .as_millis(),
+        40_000
+    );
+
     playback
         .report(PlaybackEvent::Completed, progress(60_000))
         .await
@@ -333,6 +402,7 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
         .await
         .unwrap();
 
+    assert!(media_profile.profile.server_resume_cleared(&movie));
     assert!(
         app.actions(&movie)
             .unwrap()
@@ -724,8 +794,11 @@ async fn emby_password_home_transcode_and_progress_replay() {
     );
 
     let episode = home.rails[1].cards.view().snapshot()[0].key.clone();
+
     assert!(app.cached_spotlight_title(&episode).is_none());
+
     let (show, synopsis) = app.load_spotlight_title(episode.clone()).await.unwrap();
+
     assert_eq!(show.title, "The Actual Show");
     assert_eq!(show.key, key(&connected.id, "series"));
     assert_eq!(synopsis, "The series synopsis.");
@@ -738,6 +811,7 @@ async fn emby_password_home_transcode_and_progress_replay() {
         home.continue_watching.view().snapshot()[0].title,
         "In progress"
     );
+
     let scoped = app
         .server_library_continue(connected.id.clone(), LibraryId::new("library"))
         .await
@@ -952,6 +1026,7 @@ async fn today_merges_plex_and_emby_by_last_watched_and_plays_server_playlists()
 async fn connected_jellyfin_stats_keep_server_plays_and_measured_client_time_separate() {
     let directory = tempfile::tempdir().unwrap();
     let mut fixtures = recording(JELLYFIN_SIGN_IN);
+
     fixtures.truncate(2);
     fixtures.push(json!({
         "method": "GET", "path": "/Items",
@@ -970,6 +1045,7 @@ async fn connected_jellyfin_stats_keep_server_plays_and_measured_client_time_sep
             {"Id":"episode","Type":"Episode"}
         ]}
     }));
+
     let replay = Replay::start(&serde_json::to_string(&fixtures).unwrap());
     let app = start(
         directory.path(),
@@ -977,6 +1053,7 @@ async fn connected_jellyfin_stats_keep_server_plays_and_measured_client_time_sep
         MediaOptions::default(),
     )
     .await;
+
     let summary = app
         .sign_in_with_password(
             MediaBrowserKind::Jellyfin,
@@ -988,6 +1065,7 @@ async fn connected_jellyfin_stats_keep_server_plays_and_measured_client_time_sep
         .await
         .unwrap();
     let profile = app.tracking().unwrap();
+
     profile
         .record_playback_time(Some(&summary.id), false, true, 80_000)
         .unwrap();
@@ -997,7 +1075,9 @@ async fn connected_jellyfin_stats_keep_server_plays_and_measured_client_time_sep
     profile
         .record_playback_time(None, false, false, 20_000)
         .unwrap();
+
     let usage = profile.activity_stats().unwrap().usage;
+
     assert_eq!(usage.watched_ms, 100_000);
     assert_eq!(usage.listened_ms, 40_000);
     assert_eq!(usage.anilist_linked_ms, 80_000);
@@ -1008,6 +1088,7 @@ async fn connected_jellyfin_stats_keep_server_plays_and_measured_client_time_sep
         .iter()
         .find(|row| row.name.contains("Jellyfin"))
         .unwrap();
+
     assert!(
         server
             .values
@@ -1031,9 +1112,11 @@ async fn connected_jellyfin_stats_keep_server_plays_and_measured_client_time_sep
         )
         .await
         .unwrap();
+
     assert_eq!(inventory.items(), 3);
     assert_eq!(inventory.sized_items, 2);
     assert_eq!(inventory.known_bytes, 3072);
+
     replay.finish();
 }
 
@@ -1064,6 +1147,7 @@ async fn episode_detail_opens_verified_series_but_direct_item_remains_the_episod
         "method":"GET", "path":"/Items", "query":{"ParentId":"season-a"},
         "response":{"TotalRecordCount":1, "Items":[episode.clone()]}
     });
+
     let steps = [
         auth[0].clone(),
         auth[1].clone(),
@@ -1086,6 +1170,7 @@ async fn episode_detail_opens_verified_series_but_direct_item_remains_the_episod
         MediaOptions::default(),
     )
     .await;
+
     let connected = app
         .sign_in_with_password(
             MediaBrowserKind::Jellyfin,
@@ -1101,6 +1186,7 @@ async fn episode_detail_opens_verified_series_but_direct_item_remains_the_episod
 
     for input in [episode.clone(), key(&connected.id, "episode-2")] {
         let detail = app.catalog_title(input.clone()).await.unwrap();
+
         assert_eq!(detail.title.card.key, parent);
         assert!(detail.title.card.episode.is_none());
         assert_eq!(detail.title.card.title, "The Parent Show");
@@ -1111,6 +1197,7 @@ async fn episode_detail_opens_verified_series_but_direct_item_remains_the_episod
 
     // The raw item API is used by playback/link paths and retains the exact key.
     let direct = app.server_title(episode.clone()).await.unwrap();
+
     assert_eq!(direct.title.card.key, episode);
     assert_eq!(direct.title.card.title, "Loud Night");
     assert!(matches!(
@@ -1119,6 +1206,7 @@ async fn episode_detail_opens_verified_series_but_direct_item_remains_the_episod
     ));
 
     let orphan = key(&connected.id, "orphan");
+
     assert!(matches!(
         app.catalog_title(orphan.clone()).await,
         Err(crate::CatalogError::Media(
@@ -1126,6 +1214,7 @@ async fn episode_detail_opens_verified_series_but_direct_item_remains_the_episod
         ))
     ));
     assert_eq!(app.server_episode_has_parent(&orphan), Some(false));
+
     server.finish();
 }
 
@@ -1134,8 +1223,10 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
     let directory = tempfile::tempdir().unwrap();
     let mut origin = recording(JELLYFIN_SIGN_IN);
     let mut target = recording(EMBY_SIGN_IN);
+
     origin.truncate(2);
     target.truncate(2);
+
     let source = json!({"Id":"hd","SupportsDirectPlay":true,"RunTimeTicks":600000000,
         "MediaStreams":[{"Type":"Video","Height":1080}]});
     let metadata = |tmdb: &str, position: u64| {
@@ -1165,6 +1256,7 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
         "body":{"MediaSourceId":"hd","StartTimeTicks":40000000},
         "response":{"MediaSources":[source]}}),
     ));
+
     let jelly = Replay::start(&serde_json::to_string(&origin).unwrap());
     let emby = Replay::start(&serde_json::to_string(&target).unwrap());
     let app = start(
@@ -1174,6 +1266,7 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
     )
     .await;
     let mut keys = Vec::new();
+
     for (kind, base) in [
         (MediaBrowserKind::Jellyfin, jelly.base.clone()),
         (MediaBrowserKind::Emby, emby.base.join("/emby").unwrap()),
@@ -1188,11 +1281,15 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
             )
             .await
             .unwrap();
+
         keys.push(key(&server.id, "movie"));
     }
+
     let (_, profile) = app.media_profile().unwrap();
+
     for key in &keys {
         let (session, id) = profile.target(key).unwrap();
+
         let item = session
             .source
             .browse()
@@ -1201,13 +1298,16 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
             .await
             .unwrap()
             .unwrap();
+
         profile.remember(item);
     }
+
     let failed = crate::VersionId::new("hd");
     let offer = app
         .another_edition(&keys[0], &failed, Some(Duration::from_secs(10)), None)
         .await
         .unwrap();
+
     assert_eq!(offer.other_provider(), Some("Emby"));
     assert!(matches!(
         offer.prepare(&app).await,
@@ -1216,12 +1316,15 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
     // A matching completed download should still win ordinary playback,
     // but must not replace the explicitly approved server copy.
     let mut settings = app.download_settings();
+
     settings.custom_root = Some(directory.path().join("offline"));
     settings.min_free_bytes = 0;
     app.set_download_settings(settings).unwrap();
+
     let TitleKey::Server { server, item } = &keys[1] else {
         unreachable!()
     };
+
     app.enqueue_download(akaru_downloads::EnqueueRequest {
         profile_id: app.active_profile().unwrap().id,
         global_key: "movie-recovery".into(),
@@ -1258,6 +1361,7 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
     })
     .await
     .unwrap();
+
     let local = app
         .prepare_playback(
             keys[1].clone(),
@@ -1268,19 +1372,24 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
         )
         .await
         .unwrap();
+
     assert!(local.is_local_copy());
+
     drop(local);
+
     let fresh = app
         .another_edition(&keys[0], &failed, Some(Duration::from_secs(10)), None)
         .await
         .unwrap();
     let playback = fresh.prepare(&app).await.unwrap();
+
     assert!(!playback.is_local_copy());
     assert_eq!(playback.key(), &keys[1]);
     assert_eq!(
         playback.source.start_in_part,
         MediaDuration::from_millis(4000)
     );
+
     jelly.finish();
     emby.finish();
 }
