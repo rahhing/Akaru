@@ -1,3 +1,5 @@
+mod package;
+pub use package::PackageError;
 mod repository;
 #[cfg(test)]
 mod tests;
@@ -9,8 +11,8 @@ use std::{
 
 use akaru_core::ProfileSession;
 use akaru_ext_seanime::{
-    ExtensionKind, LoadError, ProviderError, SeanimeManifest, SeanimeProvider, SeanimeProviderSpec,
-    types::ProviderSettings,
+    ExtensionKind, LoadError, NovelKind, ProviderError, SeanimeManifest, SeanimeProvider,
+    SeanimeProviderSpec, types::ProviderSettings,
 };
 pub use akaru_market::{
     ConfigEntry, ConfigKind, ConfigOption, ExtensionTrust, PermissionDiff, Permissions, TrustedKey,
@@ -28,10 +30,13 @@ use crate::{
 
 const PROFILES: TableSpec<&str, ExtensionRecord> = TableSpec::new("marketplace-profiles");
 const PAYLOADS: TableSpec<&str, ExtensionPayload> = TableSpec::new("marketplace-payloads");
+const LOCAL: &str = "local";
 const BUNDLED: &str = "bundled";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExtensionError {
+    #[error(transparent)]
+    Package(#[from] PackageError),
     #[error("select a profile to manage extensions")]
     NoProfile,
     #[error("the extension profile has changed")]
@@ -133,6 +138,8 @@ pub struct MarketplaceExtension {
     pub name: String,
     pub version: String,
     pub kind: String,
+    #[serde(default)]
+    pub novel_kind: NovelKind,
     pub authors: Vec<String>,
     pub description: String,
     pub icon: String,
@@ -226,6 +233,7 @@ pub struct ExtensionConsent {
     previous_version: Option<String>,
     diff: PermissionDiff,
     payload: Option<ExtensionPayload>,
+    assets: package::Assets,
 }
 
 impl ExtensionConsent {
@@ -318,6 +326,8 @@ struct Installation {
     enabled: bool,
     broken: bool,
     revision: Uuid,
+    #[serde(default)]
+    assets: Option<Uuid>,
     preferences: BTreeMap<String, String>,
     #[serde(default)]
     secret_keys: BTreeSet<String>,
@@ -372,21 +382,20 @@ impl ExtensionsProfile {
         &self,
         change: impl FnOnce(
             &mut ProfileExtensions,
-            &mut akaru_store::WriteTable<'_, &str, ExtensionPayload>,
+            &akaru_store::WriteTransaction,
         ) -> Result<T, ExtensionError>,
     ) -> Result<T, ExtensionError> {
         self.ensure_active()?;
 
         let write = self.store.database.write()?;
         let mut table = write.open(&PROFILES)?;
-        let mut payloads = write.open(&PAYLOADS)?;
+
         let mut state = decode_profile(table.get(self.id().as_str())?)?;
 
-        let result = change(&mut state, &mut payloads)?;
+        let result = change(&mut state, &write)?;
         let bytes = serde_json::to_vec(&state).map_err(ExtensionError::EncodeProfile)?;
 
         table.insert(self.id().as_str(), &ExtensionRecord(bytes))?;
-        drop(payloads);
         drop(table);
         self.ensure_active()?;
         write.commit()?;
@@ -462,7 +471,7 @@ impl ExtensionsProfile {
                 let update = newest
                     .filter(|entry| can_update(&item.entry, entry))
                     .cloned();
-                let repository_removed = item.entry.repository != BUNDLED
+                let repository_removed = !matches!(item.entry.repository.as_str(), BUNDLED | LOCAL)
                     && !state.repositories.contains_key(&item.entry.repository);
 
                 InstalledExtension {
@@ -663,6 +672,7 @@ impl ExtensionsProfile {
             previous_version: installed.map(|item| item.entry.version.clone()),
             diff,
             payload: Some(payload),
+            assets: Default::default(),
         })
     }
 
@@ -689,6 +699,7 @@ impl ExtensionsProfile {
             previous_version: None,
             diff: PermissionDiff::default(),
             payload: None,
+            assets: Default::default(),
         })
     }
 
@@ -698,6 +709,7 @@ impl ExtensionsProfile {
             entry,
             previous,
             payload,
+            assets,
             ..
         } = consent;
 
@@ -707,7 +719,7 @@ impl ExtensionsProfile {
 
         let key = self.payload_key(&entry.id);
 
-        self.write(move |state, payloads| {
+        self.write(move |state, write| {
             let current = state.installed.get(&entry.id);
 
             if previous != current.map(|item| item.revision) {
@@ -715,7 +727,7 @@ impl ExtensionsProfile {
             }
 
             if let Some(payload) = payload {
-                if entry.repository != BUNDLED
+                if !matches!(entry.repository.as_str(), BUNDLED | LOCAL)
                     && !state.repositories.contains_key(&entry.repository)
                 {
                     return Err(ExtensionError::ConsentExpired);
@@ -723,7 +735,9 @@ impl ExtensionsProfile {
 
                 let enabled = current.is_none_or(|item| item.enabled);
 
-                if entry.repository != BUNDLED && !self.store.catalogs.contains(&entry) {
+                if !matches!(entry.repository.as_str(), BUNDLED | LOCAL)
+                    && !self.store.catalogs.contains(&entry)
+                {
                     return Err(ExtensionError::ConsentExpired);
                 }
 
@@ -747,7 +761,7 @@ impl ExtensionsProfile {
                         .filter(|field| field.kind == ConfigKind::Secret)
                         .map(|field| field.key.clone()),
                 );
-                payloads.insert(key.as_str(), &payload)?;
+                write.open(&PAYLOADS)?.insert(key.as_str(), &payload)?;
                 state.installed.insert(
                     entry.id.clone(),
                     Installation {
@@ -755,6 +769,7 @@ impl ExtensionsProfile {
                         enabled,
                         broken: false,
                         revision: Uuid::new_v4(),
+                        assets: package::save(write, assets)?,
                         preferences,
                         secret_keys,
                     },
@@ -790,7 +805,7 @@ impl ExtensionsProfile {
     pub fn uninstall(&self, id: &str) -> Result<(), ExtensionError> {
         let key = self.payload_key(id);
 
-        self.write(|state, payloads| {
+        self.write(|state, write| {
             let installed = state
                 .installed
                 .remove(id)
@@ -800,7 +815,10 @@ impl ExtensionsProfile {
                 self.store.secrets.delete(&self.secret_id(id, key)?)?;
             }
 
-            payloads.remove(key.as_str())?;
+            write.open(&PAYLOADS)?.remove(key.as_str())?;
+            if let Some(store) = installed.assets {
+                package::remove(write, store)?;
+            }
 
             Ok(())
         })
@@ -953,6 +971,27 @@ impl ExtensionsProfile {
         Ok(settings)
     }
 
+    pub(crate) fn novel_sources(
+        &self,
+        kind: NovelKind,
+    ) -> Result<Vec<crate::ReadingProvider>, ExtensionError> {
+        Ok(self
+            .read()?
+            .installed
+            .into_iter()
+            .filter(|(_, item)| {
+                item.enabled
+                    && item.entry.public_network
+                    && item.entry.kind == ExtensionKind::NovelProvider.as_str()
+                    && item.entry.novel_kind == kind
+            })
+            .map(|(id, item)| crate::ReadingProvider {
+                id,
+                name: item.entry.name,
+            })
+            .collect())
+    }
+
     pub(crate) fn streaming_providers(
         &self,
         kind: ExtensionKind,
@@ -1020,6 +1059,12 @@ impl ExtensionsProfile {
         akaru_market::verify_payload(spec.payload.as_bytes(), &payload.sha256)?;
 
         spec.network = ClientProfile::default();
+        if let Some(store) = installation.assets {
+            spec.assets = Some(Arc::new(package::InstalledAssets::new(
+                self.store.database.clone(),
+                store,
+            )));
+        }
         spec.saved_preferences = installation
             .entry
             .config

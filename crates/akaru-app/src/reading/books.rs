@@ -1,12 +1,13 @@
 use std::{
+    collections::BTreeSet,
     io::{Cursor, Write},
     path::PathBuf,
 };
 
-use akaru_anilist::{BrowseFilter, MediaFormat, MediaKind, Page, ReadingUnit};
+use akaru_anilist::{BrowseFilter, MediaFormat, MediaKind, MediaSort, Page, ReadingUnit};
 use akaru_downloads::SourceAuth;
 use akaru_ext_seanime::{
-    ExtensionKind,
+    ExtensionKind, NovelKind,
     types::{NovelChapter, NovelDetails, NovelSearchOptions, NovelSearchResult},
 };
 use akaru_images::LoadError;
@@ -159,6 +160,21 @@ impl App {
             .collect())
     }
 
+    pub fn novel_sources(&self, kind: NovelKind) -> Result<Vec<ReadingProvider>, ReadingError> {
+        Ok(self.extensions()?.novel_sources(kind)?)
+    }
+
+    pub async fn list_novels(
+        &self,
+        provider: &str,
+    ) -> Result<Vec<NovelSearchResult>, ReadingError> {
+        Ok(self
+            .reading_provider(provider, ExtensionKind::NovelProvider)
+            .await?
+            .list_novels()
+            .await?)
+    }
+
     pub async fn search_novels(
         &self,
         provider: &str,
@@ -180,10 +196,13 @@ impl App {
             .reading_provider(provider, ExtensionKind::NovelProvider)
             .await?;
 
-        Ok(tokio::try_join!(
-            provider.find_novel(id),
-            provider.find_novel_chapters(id)
-        )?)
+        let (mut novel, chapters) =
+            tokio::try_join!(provider.find_novel(id), provider.find_novel_chapters(id))?;
+
+        novel
+            .categories
+            .sort_by_key(|category| category.order.unwrap_or(i64::MAX));
+        Ok((novel, chapters))
     }
 
     pub async fn open_book(&self, item: &BookItem) -> Result<Book, ReadingError> {
@@ -482,6 +501,45 @@ impl App {
 }
 
 impl ReadingProfile {
+    pub async fn light_novel_list(&self) -> Result<Vec<crate::AniListEntry>, ReadingError> {
+        let entries = self.manga_list()?;
+        let ids = entries.iter().map(|entry| entry.key.id).collect::<Vec<_>>();
+        let novels = self
+            .profile
+            .anilist_card_media(&ids, MediaKind::Manga)
+            .await?
+            .into_iter()
+            .filter(|item| {
+                item.format == Some(MediaFormat::Novel)
+                    && (item.is_adult != Some(true) || self.profile.allows_adult_content())
+            })
+            .map(|item| AniListId::new(item.id as u32))
+            .collect::<BTreeSet<_>>();
+
+        Ok(entries
+            .into_iter()
+            .filter(|entry| novels.contains(&entry.key.id))
+            .collect())
+    }
+
+    pub async fn trending_light_novels(&self) -> Result<Vec<MangaTitle>, ReadingError> {
+        let results = self
+            .profile
+            .anilist()?
+            .browse(
+                BrowseFilter {
+                    kind: MediaKind::Manga,
+                    formats: vec![MediaFormat::Novel],
+                    sort: vec![MediaSort::TrendingDesc, MediaSort::PopularityDesc],
+                    ..BrowseFilter::default()
+                },
+                Page::default(),
+            )
+            .await?;
+
+        Ok(results.media.iter().map(MangaTitle::from_summary).collect())
+    }
+
     pub async fn light_novel_matches(
         &self,
         query: String,
@@ -662,6 +720,7 @@ pub(super) fn completed_books(
     end: &str,
 ) -> Result<u32, akaru_store::StoreError> {
     let mut count = 0u32;
+
     if let Some(table) = read.open_if_exists(&BOOK_POSITIONS)? {
         for row in table.range(prefix..end)? {
             if row?.1.complete {

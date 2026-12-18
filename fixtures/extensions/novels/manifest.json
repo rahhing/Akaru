@@ -1,0 +1,9 @@
+{
+  "id": "lighthouse",
+  "name": "Lighthouse Editions",
+  "version": "1.0.0",
+  "language": "javascript",
+  "type": "novel-provider",
+  "novelKind": "web-novel",
+  "payloadURI": "provider.js"
+}

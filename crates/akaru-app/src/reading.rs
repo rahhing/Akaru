@@ -12,10 +12,14 @@ use std::{
 pub use akaru_anilist::ReadingUnit;
 use akaru_anilist::{ListMedia, MediaFormat, MediaKind, MediaSummary, ReadingProgress};
 use akaru_downloads::{EnqueueOutcome, SourceAuth, extension_from_url};
-pub use akaru_ext_seanime::types::{
-    ChapterDetails, MangaSearchResult, NovelChapter, NovelDetails, NovelSearchResult,
-};
 use akaru_ext_seanime::{ExtensionKind, SeanimeProvider, types::MangaSearchOptions};
+pub use akaru_ext_seanime::{
+    NovelKind,
+    types::{
+        ChapterDetails, MangaSearchResult, NovelCategory, NovelChapter, NovelDetails,
+        NovelSearchResult,
+    },
+};
 use akaru_images::LoadError;
 use akaru_net::{ClientProfile, FetchRequest, FetchResponse, ScopedClient};
 use akaru_secrets::{SecretId, SecretValue};

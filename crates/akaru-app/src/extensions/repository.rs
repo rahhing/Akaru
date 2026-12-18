@@ -194,14 +194,16 @@ impl Catalogs {
             if repository.key.is_some() {
                 return Err(SignatureError::Untrusted.into());
             }
+
             let source = pointer_url(&pointer.source)?;
             let client = ScopedClient::public_uncredentialed(self.profile.clone())
                 .map_err(ExtensionError::Client)?;
+
             let (entries, base) = fetch_pointer_list(source, |request| async move {
                 client.fetch(request).await.map_err(ExtensionError::Fetch)
             })
             .await?;
-            // The pointer's ETag does not cover the upstream list. Refresh must fetch both.
+
             return Ok(RepositoryCatalog {
                 name: pointer.name,
                 trust: ExtensionTrust::Unverified,
@@ -209,6 +211,7 @@ impl Catalogs {
                 offers: seanime_list_offers(entries, &repository.details.id, &base),
             });
         }
+
         let id = &repository.details.id;
 
         if let RepositoryDocument::AkaruIndex(index) = document {
@@ -296,14 +299,14 @@ impl Catalogs {
                 let response = self.get(url).await?;
 
                 let source = if let Some(id) = inline_manifest_id {
-                    // The pin covers the original, untrimmed script, not the JSON wrapper.
-                    // Never take permissions, config or a second URL from this response.
                     let manifest = resolve_manifest(
                         &response,
                         id,
                         &entry.version,
                         provider_kind(&entry.kind),
                     )?;
+
+                    entry.novel_kind = manifest.novel_kind;
                     if manifest.language.as_str() != language {
                         return Err(ExtensionError::ManifestIdentity);
                     }
@@ -372,6 +375,7 @@ impl Catalogs {
 
                 entry.available = entry.available && supported_compatibility(&compatibility);
                 entry.compatibility = compatibility;
+                entry.novel_kind = manifest.novel_kind;
                 entry.config = manifest_config(manifest);
                 entry.source_link = public_link(&manifest.payload_uri, Some(base));
                 entry
@@ -477,10 +481,13 @@ where
     F: std::future::Future<Output = Result<FetchResponse, ExtensionError>>,
 {
     let mut request = FetchRequest::get(source.as_str());
-    // Do not allow the upstream to redirect to credentialed or lower-trust endpoints.
+
     request.redirect = RedirectMode::Error;
+
     let response = fetch(request).await?;
+
     ensure_success(&response)?;
+
     let base = pointer_url(&response.url)?;
     if let RepositoryDocument::SeanimeMarketplace { entries, .. } =
         RepositoryDocument::detect(&response.body)?
@@ -580,8 +587,6 @@ fn index_catalog(
             let manifest = item.manifest();
             let language = item.upstream.language;
             let public_network = runnable(&item.kind, &language);
-            // The translator leaves payloadUri empty for scripts embedded in a
-            // Seanime manifest. Resolve those lazily, only on explicit review.
             let inline_manifest_id = (item.upstream.payload_uri.trim().is_empty()
                 && item.upstream.ecosystem == "seanime"
                 && public_network
@@ -611,6 +616,7 @@ fn index_catalog(
                 name: item.name,
                 version: item.version,
                 kind: item.kind,
+                novel_kind: Default::default(),
                 authors: item.authors,
                 description: item.description,
                 icon: public_link(&item.icon, base),
@@ -673,6 +679,7 @@ fn akaru_offer(
         name: manifest.name,
         version: manifest.version,
         kind: manifest.kind,
+        novel_kind: Default::default(),
         authors: manifest.authors,
         description: manifest.description,
         icon: public_link(&manifest.icon, Some(base)),
@@ -702,7 +709,7 @@ fn akaru_offer(
     Ok(Offer { entry, payload })
 }
 
-fn seanime_offer(
+pub(super) fn seanime_offer(
     manifest: SeanimeManifest,
     repository: &str,
     base: &Url,
@@ -744,6 +751,7 @@ fn seanime_offer(
         },
         version: manifest.version.clone(),
         kind,
+        novel_kind: manifest.novel_kind,
         authors: if manifest.author.is_empty() {
             Vec::new()
         } else {
@@ -884,6 +892,7 @@ mod pointer_tests {
             })
             .await
             .unwrap();
+
         assert_eq!(entries.len(), 1);
         assert_eq!(
             source_url("a.js", Some(&base)).unwrap().as_str(),
@@ -908,7 +917,9 @@ mod pointer_tests {
                 Err(ExtensionError::PointerUrl)
             ));
         }
+
         let nested = br#"{"akaruMarketplacePointer":1,"name":"Nested","source":"https://example.org/list.json"}"#;
+
         assert!(matches!(
             fetch_pointer_list(pointer_url(LIST).unwrap(), |_| async {
                 Ok(response(nested))

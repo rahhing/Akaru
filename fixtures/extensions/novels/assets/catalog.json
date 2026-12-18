@@ -1,0 +1,9 @@
+[
+  { "id": "atlas", "title": "The Midnight Atlas", "synopsis": "A map of the islands that rise after sunset.", "cover": "asset:0.png", "banner": "asset:sky.png" },
+  { "id": "garden", "title": "A Garden in Winter", "cover": "asset:1.png" },
+  { "id": "letters", "title": "Letters to the Moon", "cover": "asset:2.png" },
+  { "id": "watch", "title": "The Last Watch", "cover": "asset:3.png" },
+  { "id": "sea", "title": "Beyond the Grey Sea", "cover": "asset:4.png" },
+  { "id": "paper", "title": "Paper Constellations", "cover": "asset:5.png" },
+  { "id": "cloud", "title": "Cloud Country", "cover": "asset:6.png" }
+]
