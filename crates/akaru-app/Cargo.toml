@@ -38,6 +38,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 natord = { version = "1.0.9", default-features = false }
 parking_lot = { version = "0.13.0", default-features = false }
 percent-encoding = { version = "2.3.2", default-features = false, features = ["alloc"] }
+rayon = { version = "1.12.0", default-features = false }
 roxmltree = { version = "0.21.2", default-features = false, features = ["std"] }
 postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
@@ -48,7 +49,7 @@ time = { version = "0.3.55", default-features = false, features = ["parsing"] }
 tokio = {
     version = "1.54.1",
     default-features = false,
-    features = ["sync", "time", "macros", "rt"]
+    features = ["fs", "io-util", "sync", "time", "macros", "rt"]
 }
 url = { version = "2.5.9", default-features = false, features = ["serde"] }
 uuid = { version = "1.29.3", default-features = false, features = ["serde", "v4"] }

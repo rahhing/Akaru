@@ -1,11 +1,31 @@
+mod download;
+mod engine;
+
+use std::{io, sync::Arc};
+
+use akaru_downloads::{DiskSpaceProbe, StatvfsProbe, StorageError};
+use akaru_net::FetchError;
 use akaru_store::{Record, TableSpec};
 use akaru_tts::{
-    Fit, HardwareProfile, InstallState, ModelId, ModelSpec, RequirementCheck, SpeechChunk,
-    SpeechRequest, TtsError,
+    Fit, HardwareProfile, InstallState, ModelId, ModelSpec, ModelStore, RequirementCheck,
+    SpeechChunk, SpeechRequest, TtsError,
 };
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
-use crate::{App, ProfileId, ProfilePreferenceError};
+use crate::{App, DataDirectoryError, ProfileId, ProfilePreferenceError, data_directory};
+
+#[derive(Default)]
+pub(crate) struct ReadAloud {
+    downloads: download::Downloads,
+    engine: Arc<Mutex<Option<engine::Engine>>>,
+}
+
+fn store() -> Result<ModelStore, DataDirectoryError> {
+    Ok(ModelStore::new(
+        data_directory()?.join("tts").join("models"),
+    ))
+}
 
 const TTS_SETTINGS: TableSpec<&str, TtsSettings> = TableSpec::new("tts_settings");
 
@@ -81,6 +101,51 @@ pub enum TtsServiceError {
     Speech(#[from] TtsError),
     #[error("read-aloud models are not available in this build yet")]
     Unavailable,
+    #[error("select a read-aloud model first")]
+    NoModel,
+    #[error(transparent)]
+    Directory(#[from] DataDirectoryError),
+    #[error("a read-aloud worker failed")]
+    Worker(#[from] tokio::task::JoinError),
+    #[error("could not create the speech thread pool")]
+    ThreadPool(#[from] rayon::ThreadPoolBuildError),
+    #[error("{0:?} is in use")]
+    Busy(ModelId),
+    #[error("model download cancelled")]
+    Cancelled,
+    #[error("model download failed")]
+    Network(#[from] FetchError),
+    #[error("model server stopped responding")]
+    Timeout,
+    #[error("model server returned HTTP {0}")]
+    Http(u16),
+    #[error("model download redirected outside Hugging Face or exceeded the redirect limit")]
+    Redirect,
+    #[error("unexpected byte range for {file} at {offset}")]
+    Range { file: &'static str, offset: u64 },
+    #[error("expected {expected} bytes for {file}, received {received}")]
+    Length {
+        file: &'static str,
+        expected: u64,
+        received: u64,
+    },
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+    #[error("the model needs {needed} more bytes, only {available} are free")]
+    InsufficientSpace { needed: u64, available: u64 },
+    #[error("the disk is full")]
+    DiskFull(#[source] io::Error),
+    #[error("could not access read-aloud files")]
+    File(#[source] io::Error),
+}
+
+impl From<io::Error> for TtsServiceError {
+    fn from(error: io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::StorageFull => Self::DiskFull(error),
+            _ => Self::File(error),
+        }
+    }
 }
 
 impl App {
@@ -99,10 +164,21 @@ impl App {
     }
 
     pub async fn tts_hardware(&self) -> HardwareProfile {
-        HardwareProfile::default()
+        tokio::task::spawn_blocking(|| {
+            let disk_free = store()
+                .ok()
+                .and_then(|store| StatvfsProbe.available_bytes(store.root()).ok())
+                .unwrap_or_default();
+
+            HardwareProfile::detect(disk_free)
+        })
+        .await
+        .unwrap_or_default()
     }
 
     pub fn tts_models(&self, hardware: &HardwareProfile) -> Vec<TtsModelView> {
+        let store = store().ok();
+
         akaru_tts::catalog()
             .iter()
             .map(|spec| {
@@ -110,7 +186,9 @@ impl App {
 
                 TtsModelView {
                     spec,
-                    state: InstallState::Missing,
+                    state: store
+                        .as_ref()
+                        .map_or(InstallState::Missing, |store| store.state(spec)),
                     fit,
                     checks,
                 }
@@ -120,19 +198,57 @@ impl App {
 
     pub async fn download_tts_model(
         &self,
-        _id: ModelId,
-        _progress: impl Fn(u64, u64) + Send + Sync + 'static,
+        id: ModelId,
+        progress: impl Fn(u64, u64) + Send + Sync + 'static,
     ) -> Result<(), TtsServiceError> {
-        Err(TtsServiceError::Unavailable)
+        self.tts
+            .downloads
+            .install(&store()?, akaru_tts::model(id), &progress)
+            .await
     }
 
-    pub fn cancel_tts_download(&self, _id: ModelId) {}
-
-    pub fn delete_tts_model(&self, _id: ModelId) -> Result<(), TtsServiceError> {
-        Err(TtsServiceError::Unavailable)
+    pub fn cancel_tts_download(&self, id: ModelId) {
+        self.tts.downloads.cancel(id);
     }
 
-    pub async fn speak(&self, _request: SpeechRequest) -> Result<SpeechChunk, TtsServiceError> {
-        Err(TtsServiceError::Unavailable)
+    pub fn delete_tts_model(&self, id: ModelId) -> Result<(), TtsServiceError> {
+        let _lease = self.tts.downloads.reserve(id)?;
+        let mut engine = self
+            .tts
+            .engine
+            .try_lock()
+            .ok_or(TtsServiceError::Busy(id))?;
+
+        if engine.as_ref().is_some_and(|loaded| loaded.id() == id) {
+            *engine = None;
+        }
+
+        Ok(store()?.delete(id)?)
+    }
+
+    pub async fn speak(&self, request: SpeechRequest) -> Result<SpeechChunk, TtsServiceError> {
+        let settings = self.tts_settings()?;
+        let id = settings.model.ok_or(TtsServiceError::NoModel)?;
+        let engine = Arc::clone(&self.tts.engine);
+        let store = store()?;
+
+        tokio::task::spawn_blocking(move || {
+            let spec = akaru_tts::model(id);
+            let mut slot = engine.lock();
+
+            if store.state(spec) != InstallState::Installed {
+                return Err(TtsError::NotInstalled(id).into());
+            }
+
+            engine::synthesize(
+                &mut slot,
+                spec,
+                &store.directory(id),
+                settings.advanced.threads,
+                &request,
+                akaru_tts::load_synthesizer,
+            )
+        })
+        .await?
     }
 }

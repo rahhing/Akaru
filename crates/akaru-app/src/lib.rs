@@ -201,6 +201,7 @@ pub struct App {
     link: link::LinkHub,
     reading: reading::Reading,
     lookups: title_metadata::Lookups,
+    tts: tts::ReadAloud,
 }
 
 impl App {
@@ -357,6 +358,7 @@ impl App {
             link,
             reading,
             lookups: title_metadata::Lookups::default(),
+            tts: tts::ReadAloud::default(),
         })
     }
 
@@ -409,6 +411,7 @@ impl App {
             link,
             reading: reading::Reading::new(),
             lookups: title_metadata::Lookups::default(),
+            tts: tts::ReadAloud::default(),
         })
     }
 
