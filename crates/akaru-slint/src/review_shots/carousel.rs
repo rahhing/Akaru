@@ -1,0 +1,442 @@
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    path::PathBuf,
+    rc::Rc,
+    time::Duration,
+};
+
+use slint::{
+    ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel,
+    platform::{Key, PointerEventButton, WindowEvent},
+    private_unstable_api::re_exports::SlintContext,
+};
+
+use super::{Pump, rail, reading_art, review_window, save, wide};
+use crate::{
+    AppWindow, BrowseMemory, FocusState, HomeData, HomeRail, HoverCard, Ids, PageKind, Poster,
+    ShellLayout,
+};
+
+const EPISODES: f32 = 270.;
+const POSTERS: f32 = 580.;
+
+struct Shelves {
+    pump: Pump,
+    ui: AppWindow,
+    _context: SlintContext,
+    offsets: Rc<RefCell<HashMap<i32, f32>>>,
+    opened: Rc<Cell<i32>>,
+}
+
+impl Shelves {
+    fn new(width: u32, height: u32) -> Self {
+        let (pump, ui, context) = review_window(width, height);
+        let ids = ui.global::<Ids>();
+        let home = ui.global::<HomeData>();
+        let shows = [
+            "Lost Signal",
+            "Night Train",
+            "The Last Gate",
+            "Skyward",
+            "Low Tide",
+            "After Dark",
+            "Glass Forest",
+            "Midsummer",
+            "Sea of Stars",
+            "Embers",
+            "Outpost",
+            "Wind Chimes",
+        ];
+        let episodes = shows
+            .iter()
+            .enumerate()
+            .map(|(index, series)| {
+                wide(
+                    index as i32 + 1,
+                    series,
+                    1,
+                    index as i32 + 2,
+                    "The Crossing",
+                    0.3 + (index % 5) as f32 * 0.12,
+                )
+            })
+            .collect::<Vec<_>>();
+        let posters = shows
+            .iter()
+            .enumerate()
+            .map(|(index, title)| Poster {
+                id: index as i32 + 1,
+                title: (*title).into(),
+                season: "Series".into(),
+                format_line: "Series".into(),
+                action: "Play".into(),
+                cover: reading_art((index * 67 % 255) as u8),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        let offsets = Rc::new(RefCell::new(HashMap::new()));
+        let opened = Rc::new(Cell::new(0));
+
+        home.set_rails(ModelRc::new(VecModel::from(vec![
+            rail(
+                1,
+                ids.get_home_continue_row(),
+                "Continue Watching",
+                episodes.clone(),
+            ),
+            HomeRail {
+                row: ids.get_home_rail_row(),
+                title: "Popular".into(),
+                posters: ModelRc::new(VecModel::from(posters)),
+                ..Default::default()
+            },
+            rail(1, ids.get_home_aired_row(), "Aired Recently", episodes),
+        ])));
+        ui.set_page(PageKind::Home);
+        ui.global::<BrowseMemory>().on_remember({
+            let offsets = offsets.clone();
+            move |_, row, x| {
+                offsets.borrow_mut().insert(row, x);
+            }
+        });
+        home.on_open_episode({
+            let opened = opened.clone();
+            move |id| opened.set(id)
+        });
+        home.on_open_title({
+            let opened = opened.clone();
+            move |id| opened.set(id)
+        });
+        ui.on_open_title({
+            let opened = opened.clone();
+            move |id| opened.set(id)
+        });
+        pump.step();
+        pump.step();
+        Self {
+            pump,
+            ui,
+            _context: context,
+            offsets,
+            opened,
+        }
+    }
+
+    fn send(&self, event: WindowEvent) {
+        self.ui.window().dispatch_event(event);
+        self.pump.step();
+    }
+
+    fn move_to(&self, x: f32, y: f32) {
+        self.send(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        });
+    }
+
+    fn press(&self, x: f32, y: f32) {
+        self.move_to(x, y);
+        self.send(WindowEvent::PointerPressed {
+            position: LogicalPosition::new(x, y),
+            button: PointerEventButton::Left,
+        });
+    }
+
+    fn release(&self, x: f32, y: f32) {
+        self.send(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(x, y),
+            button: PointerEventButton::Left,
+        });
+    }
+
+    fn wheel(&self, y: f32, dx: f32, dy: f32) {
+        self.send(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(490., y),
+            delta_x: dx,
+            delta_y: dy,
+        });
+    }
+
+    fn advance(&self, ms: u64) {
+        self.pump
+            .clock
+            .set(self.pump.clock.get() + Duration::from_millis(ms));
+        self.pump.step();
+    }
+
+    fn x(&self, y: f32) -> f32 {
+        let ids = self.ui.global::<Ids>();
+        let row = if y == EPISODES {
+            ids.get_home_continue_row()
+        } else {
+            ids.get_home_rail_row()
+        };
+        self.offsets.borrow().get(&row).copied().unwrap_or_default()
+    }
+
+    fn check_x(&self, y: f32, expected: f32) {
+        let x = self.x(y);
+
+        assert!(
+            (x - expected).abs() < 0.1,
+            "rail at {y} moved to {x}, expected {expected}"
+        );
+    }
+}
+
+#[test]
+fn quick_drags_track_immediately_and_lock_the_axis() {
+    let s = Shelves::new(1440, 900);
+
+    s.ui.global::<ShellLayout>().set_reduced_motion(true);
+    for y in [EPISODES, POSTERS] {
+        s.press(490., y);
+        s.move_to(488., y);
+        s.check_x(y, 0.);
+        s.move_to(485., y);
+        s.check_x(y, -1.);
+        s.move_to(430., y - 12.);
+        s.check_x(y, -56.);
+        s.move_to(380., y - 26.);
+        s.check_x(y, -106.);
+        s.release(380., y - 26.);
+        s.advance(400);
+        s.check_x(y, -106.);
+
+        assert_eq!(s.ui.global::<HomeData>().get_scroll(), 0.);
+        assert_eq!(s.opened.get(), 0);
+    }
+}
+
+#[test]
+fn short_pulls_do_not_open_cards_but_clicks_do() {
+    let s = Shelves::new(1440, 900);
+    for y in [EPISODES, POSTERS] {
+        s.press(490., y);
+        s.move_to(483., y);
+        s.release(483., y);
+
+        assert_eq!(s.opened.get(), 0);
+
+        s.press(490., y);
+        s.move_to(491., y + 2.);
+        s.release(491., y + 2.);
+
+        assert_eq!(s.opened.replace(0), 2);
+
+        s.press(490., y);
+        s.release(467., y);
+
+        assert_eq!(s.opened.get(), 0);
+    }
+}
+
+#[test]
+fn preview_yields_to_drag_and_returns_over_the_new_poster() {
+    let s = Shelves::new(1440, 900);
+    let hover = s.ui.global::<HoverCard>();
+
+    s.press(490., POSTERS);
+
+    assert!(hover.get_open());
+    assert_eq!(hover.get_poster().id, 2);
+
+    s.move_to(481., POSTERS);
+
+    assert!(!hover.get_open());
+
+    s.check_x(POSTERS, -5.);
+    s.move_to(224., POSTERS);
+
+    assert!(!hover.get_open());
+
+    s.check_x(POSTERS, -262.);
+    s.release(224., POSTERS);
+
+    let released = s.x(POSTERS);
+
+    s.advance(100);
+
+    assert!(s.x(POSTERS) < released);
+    assert!(!hover.get_open());
+
+    s.advance(600);
+
+    let settled = s.x(POSTERS);
+
+    assert!((-520.0..-262.).contains(&settled));
+
+    s.move_to(490., POSTERS);
+
+    assert!(hover.get_open());
+    assert!(hover.get_poster().id >= 3);
+    assert_eq!(s.opened.get(), 0);
+}
+
+#[test]
+fn vertical_pulls_over_preview_and_episode_move_only_the_page() {
+    let s = Shelves::new(1440, 900);
+    let page = s.ui.global::<HomeData>();
+    for y in [POSTERS, EPISODES] {
+        page.set_scroll(0.);
+        s.advance(300);
+        s.press(490., y);
+        s.move_to(476., y - 40.);
+        s.move_to(450., y - 90.);
+
+        assert!(page.get_scroll() < -70.);
+        assert!(!s.ui.global::<HoverCard>().get_open());
+
+        s.release(450., y - 90.);
+        s.check_x(y, 0.);
+
+        assert_eq!(s.opened.get(), 0);
+    }
+}
+
+#[test]
+fn wheel_uses_dominant_direction_and_shift_and_keeps_fractional_motion() {
+    let s = Shelves::new(1440, 900);
+    let page = s.ui.global::<HomeData>();
+    for y in [EPISODES, POSTERS] {
+        page.set_scroll(0.);
+        s.advance(350);
+        s.move_to(490., y);
+        for _ in 0..4 {
+            s.wheel(y, -7.25, -0.5);
+        }
+        s.advance(350);
+        s.check_x(y, -29.);
+
+        assert_eq!(page.get_scroll(), 0.);
+
+        s.send(WindowEvent::KeyPressed {
+            text: Key::Shift.into(),
+        });
+        s.wheel(y, 0., -27.5);
+        s.send(WindowEvent::KeyReleased {
+            text: Key::Shift.into(),
+        });
+        s.advance(350);
+        s.check_x(y, -56.5);
+
+        assert_eq!(page.get_scroll(), 0.);
+
+        s.wheel(y, -2., -50.);
+        s.advance(350);
+        s.check_x(y, -56.5);
+
+        assert!(page.get_scroll() < -25.);
+    }
+}
+
+#[test]
+fn edges_reverse_immediately_and_release_outside_cancels_the_drag() {
+    let s = Shelves::new(1440, 900);
+    let end = s.ui.get_browsing_content_width()
+        - 11. * s.ui.get_browse_episode_pitch()
+        - s.ui.get_browse_episode_size();
+
+    s.press(490., EPISODES);
+    s.move_to(690., EPISODES);
+    s.check_x(EPISODES, 0.);
+    s.move_to(670., EPISODES);
+    s.check_x(EPISODES, -20.);
+    s.move_to(-3000., EPISODES);
+    s.check_x(EPISODES, end);
+    s.move_to(-2990., EPISODES);
+    s.check_x(EPISODES, end + 10.);
+    s.send(WindowEvent::PointerExited);
+    s.release(-2990., EPISODES);
+    s.advance(400);
+    s.check_x(EPISODES, end + 10.);
+
+    assert_eq!(s.opened.get(), 0);
+
+    s.press(490., EPISODES);
+    s.release(490., EPISODES);
+
+    assert!(s.opened.get() > 0);
+}
+
+#[test]
+fn held_drag_respects_reduced_motion_memory_and_focus() {
+    let s = Shelves::new(1440, 900);
+    let ids = s.ui.global::<Ids>();
+    let memory = s.ui.global::<BrowseMemory>();
+    let focus = s.ui.global::<FocusState>();
+
+    s.ui.global::<ShellLayout>().set_reduced_motion(true);
+    s.press(490., EPISODES);
+    s.advance(600);
+    s.move_to(460., EPISODES);
+    s.move_to(415., EPISODES);
+
+    let x = s.x(EPISODES);
+
+    s.release(415., EPISODES);
+    s.advance(500);
+
+    assert!(x < -65.);
+
+    s.check_x(EPISODES, x);
+
+    assert_eq!(s.opened.get(), 0);
+
+    focus.set_section(ids.get_home());
+    focus.set_row(ids.get_home_continue_row());
+    focus.set_index(11);
+    focus.set_visible(true);
+    s.pump.step();
+
+    assert!(s.x(EPISODES) < -1000.);
+
+    focus.set_visible(false);
+
+    let row = ids.get_home_continue_row();
+
+    memory.on_recall(move |_, r| if r == row { x } else { 0. });
+    memory.set_revision(1);
+    s.pump.step();
+    s.check_x(EPISODES, x);
+}
+
+#[test]
+#[ignore = "renders the episode and poster drag sequences into AKARU_REVIEW_SHOTS"]
+fn review_carousel_drag() {
+    let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").unwrap());
+    let size = match std::env::var("AKARU_REVIEW_SIZE").as_deref() {
+        Ok("1024x640") => PhysicalSize::new(1024, 640),
+        _ => PhysicalSize::new(1440, 900),
+    };
+    let s = Shelves::new(size.width, size.height);
+    for (name, y) in [("continue-watching", EPISODES), ("posters", POSTERS)] {
+        let scroll = if y == POSTERS {
+            if size.height == 640 { -370. } else { -170. }
+        } else {
+            0.
+        };
+        let at = y + scroll;
+
+        s.ui.global::<HomeData>().set_scroll(scroll);
+        s.advance(500);
+        s.press(755., at);
+        for (frame, x) in [755., 683., 571., 439., 323.].into_iter().enumerate() {
+            s.move_to(x, at);
+            save(
+                &output.join(format!("{name}-{}x{}-{frame}.png", size.width, size.height)),
+                &s.pump,
+                size,
+            )
+            .unwrap();
+        }
+        s.release(323., at);
+        s.advance(450);
+        save(
+            &output.join(format!("{name}-{}x{}-5.png", size.width, size.height)),
+            &s.pump,
+            size,
+        )
+        .unwrap();
+    }
+}

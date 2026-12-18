@@ -45,6 +45,8 @@ use crate::{
 #[cfg(target_os = "linux")]
 #[path = "review_shots/airing_next.rs"]
 mod airing_next;
+#[path = "review_shots/carousel.rs"]
+mod carousel;
 #[path = "review_shots/episode_playback.rs"]
 mod episode_playback;
 #[path = "review_shots/live_tv.rs"]
