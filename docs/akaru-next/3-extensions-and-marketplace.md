@@ -103,19 +103,64 @@ they pass the same conformance tests as extensions.
 
 ### Native novel providers
 
-A JavaScript or TypeScript `novel-provider` declares its kind in the manifest and defines a
-`Provider` class for the runtime. Akaru checks that all four methods are present before reading.
+A novel provider defines a JavaScript or TypeScript `Provider` class. Set `novelKind` on the
+Seanime manifest to `light-novel` or `web-novel`. Providers without this field appear under
+**Web Novels**. The four reading and search methods are required. The optional `listNovels`
+method populates a shelf when the reader opens the tab or clears a search.
 
 | Method | Argument | Result |
 |---|---|---|
-| `search` | `{ query: string }` | Array of `{ id, title, synopsis? }` |
-| `findNovel` | Novel ID | `{ id, title, author?, synopsis? }` |
-| `findChapters` | Novel ID | Array of `{ id, title, number? }` in reading order |
+| `listNovels` | None | Array of `{ id, title, synopsis?, cover?, banner? }` |
+| `search` | `{ query: string }` | Same result shape as `listNovels` |
+| `findNovel` | Novel ID | `{ id, title, author?, synopsis?, cover?, banner?, anilistId?, genres?, status?, categories? }` |
+| `findChapters` | Novel ID | Array of `{ id, title, number?, category? }` in reading order |
 | `findChapterContent` | Chapter ID | HTML string or `{ html, baseUrl? }` |
 
-IDs are opaque strings returned to the provider. The reader parses the HTML into reflowable
-blocks. The extension runtime supplies networking and preference access according to the
-extension's installation permissions.
+IDs are stable opaque strings. Use unique chapter IDs across the provider. A chapter's
+`category` is the ID of an item in the novel's `categories` array. Each category has
+`{ id, title, description?, cover?, banner?, anilistId?, order?, parent? }`. An integer
+`order` sorts ascending, with unspecified items last in provider order. `parent` can name
+another category ID. The picker presents a flat list. Chapters with missing or unknown category
+IDs are grouped under **Other chapters** when categories exist. The reader accepts unsigned
+integer chapter numbers, a list of strings for `genres` and a string for `status`.
+
+Use HTTP or HTTPS image URLs or a bundled image such as `asset:covers/first.jpg`. For a missing
+cover or banner the app can look up the numeric `anilistId` of the selected category or novel
+through the public AniList manga title query. A category inherits missing art and description
+from the novel. The reader parses chapter HTML into reflowable blocks.
+
+#### Installing a local novel package
+
+Choose **Extensions → Install from folder**, select the directory containing `manifest.json`
+and review the requested permissions. Select **Install** to copy the package into the current
+profile. Local packages are unverified. For a new development build, uninstall the old copy
+and install the folder again.
+
+```json
+{
+  "id": "sample-library",
+  "name": "Sample Library",
+  "version": "1.0.0",
+  "type": "novel-provider",
+  "novelKind": "web-novel",
+  "language": "javascript",
+  "payloadURI": "provider.js"
+}
+```
+
+Place the script named by `payloadURI` beside the manifest. An inline `payload` is also
+accepted. The optional `assets/` directory holds text, JSON and images. Akaru snapshots
+the files for permission review and commits them with the script on approval. Each installation
+has an independent read-only store. Uninstalling removes its files.
+
+- `$akaru.assets.readText("chapters/first.html")` returns UTF-8 text synchronously.
+- `$akaru.assets.readJson("catalog.json")` parses the text as JSON and returns its value.
+  Invalid paths, missing assets, invalid UTF-8 and malformed JSON throw errors.
+- Use paths relative to `assets/` with forward slashes. Empty segments, `.`, `..`, absolute paths,
+  backslashes, colons, control characters, symlinks and special files are rejected.
+- The manifest and script each have an 8 MiB limit. Assets are limited to 64 MiB per file,
+  128 MiB total, 16,384 files and directories, 32 path components and 1,024 UTF-8 bytes per path.
+  The artwork decoder accepts up to 32 MiB and 8,192 pixels per edge.
 
 LNReader uses a bundled TypeScript class with a default export. An adapter could map
 `searchNovels` to search, split `parseNovel` into details and chapters, and use `parseChapter`
@@ -397,7 +442,7 @@ pub enum UiNode {
 |---|---|---|
 | Bundled | Default index shipped with Akaru | Payloads must match the hashes in the bundled index |
 | Trusted repository | Remote Akaru index verified with the key entered for that repository | Payloads must match the hashes in the signed index |
-| Unverified | Seanime arrays and standalone manifests | The consent dialog identifies the trust level. The app records the downloaded payload hash |
+| Unverified | Seanime arrays, standalone manifests and local novel packages | The consent dialog identifies the trust level. The app records the downloaded payload hash |
 
 The client uses ETags for conditional refreshes of configured URLs. Updates require a newer
 semantic version from the repository that supplied the installation. Broken and deprecated entries
@@ -406,7 +451,7 @@ repository stops update checks for its installations. Repository URL queries liv
 `SecretStore` and are hidden from the configured repository list.
 
 The Slint page provides search, kind filters, compatibility and trust badges, author links, a
-detail drawer, and repository management. JavaScript and TypeScript torrent, streaming, manga and
+detail drawer, and repository management. JavaScript and TypeScript torrent, streaming, manga, novel and
 catalog providers are installable. Data-only palettes can be installed from supported manifests.
 The catalog can display additional kinds with their compatibility status.
 
@@ -501,8 +546,7 @@ providers; users can add any repository they choose.
 - `akaru-ext test` runs methods in the headless runtime against live or recorded HTTP and checks
   result schemas.
 - `akaru-ext pack` and `akaru-ext sign` produce a signed `.satx`.
-- In the app, developer mode loads an extension from a folder with live reload, shows its console,
-  and offers a playground to call any method with inputs (Seanime's playground, natively).
+- **Extensions → Install from folder** accepts a [local novel package](#installing-a-local-novel-package).
 - `akaru-ext port <seanime-manifest-url>` runs the translation pipeline locally and prints the
   compatibility report, so Seanime authors can see what to change for a native release.
 

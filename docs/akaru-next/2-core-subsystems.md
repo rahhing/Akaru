@@ -845,8 +845,10 @@ the same authenticated keys.
 - **Books and novels** use a native reflowable EPUB reader. The library collects local files, EPUBs
   from Jellyfin and Emby Books libraries, and EPUB or CBZ acquisitions from OPDS catalogs. OPDS
   Basic authentication uses per-profile credentials held in SecretStore. Linked AniList light
-  novels advance chapter or volume progress through the reading queue. Native novel extensions
-  supply HTML chapters, which the reader can also save as EPUBs through Downloads.
+  novels advance chapter or volume progress through the reading queue. The Novels catalog combines
+  AniList entries of format `NOVEL`, trending titles, local EPUBs and provider shelves. Native novel
+  extensions supply categorized HTML chapters, which the reader can also save as EPUBs through
+  Downloads. Reading positions are keyed by provider, work and chapter in the active profile.
 
 ### Read-aloud for books and novels
 

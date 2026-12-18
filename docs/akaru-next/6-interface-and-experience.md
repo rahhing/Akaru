@@ -81,6 +81,7 @@ The rail is one column, with a top group and a bottom group pushed to opposite e
 | Music (Akaru) | Lucide `music` | always in Slint | — |
 | Schedule | `LuCalendar` | always | missing episodes, red |
 | Manga | `LuBookOpen` | manga is enabled (Akaru.1, decision D10) | — |
+| Novels | Lucide `scroll-text` | always in Slint | — |
 | My lists | `RiListCheck3` | a tracker is linked | — |
 | Discover | `LuCompass` | always | — |
 | Search | `FiSearch` | always | — |
@@ -128,14 +129,13 @@ no notification centre, and neither does Akaru. Notices arrive as:
 ### 6.2.2 Top navigation
 
 The text menu over the banner lists the rail's browsing destinations from Home through Discover,
-in rail order: **Home · Libraries · Live TV · Music · Schedule · Manga · My lists · Discover**.
-Each item appears only when its rail item does. With only anime sources it reads exactly like
-Seanime's: Home · Schedule · Manga · My lists · Discover.
+in rail order. **Home · Libraries · Live TV · Music · Schedule · Manga · Novels · My lists · Stats · Discover**
+appear when their corresponding rail items are visible.
 
 Two matching rules come from `features/navigation/top-menu.tsx`:
 
 - Discover is also highlighted on Search.
-- Schedule, Manga and My lists are highlighted on any page under them.
+- Schedule, Manga, Novels and My lists are highlighted on any page under them.
 
 ### 6.2.3 Inside pages
 
@@ -147,6 +147,7 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 |---|---|
 | Discover | Anime, Schedule, Manga; plus Movies & TV when the profile has a Seerr account |
 | Title page | Library, Torrent streaming, Debrid streaming, Online streaming, plugin tabs; a season row when the title has server seasons |
+| Novels | Light Novels, Web Novels |
 | My lists | Anime, Manga, Stats; plus Movies & TV when Trakt or Simkl is linked |
 | A server library | Library, Collections, Playlists, Folders |
 | Live TV | Guide, Channels, Recordings, Rules |
@@ -179,6 +180,7 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 | `Album { .. }`, `Artist { .. }` | — | Music |
 | `Schedule` | `/schedule` | Schedule |
 | `Manga` | `/manga` | Manga home |
+| `Novels` | — | Novels home |
 | `MyLists { tab }` | `/lists` | My lists |
 | `Discover { tab }` | `/discover?type=` | Discover |
 | `Search { filters }` | `/search?…` | Advanced search |
@@ -2009,8 +2011,21 @@ and advances chapter progress on the last page or when you press U. Escape close
 drawer first, then returns to the page that opened the reader.
 
 
+**Novels** sits beside Manga in the top menu and rail. **Light Novels** groups AniList novels
+by reading status and includes trending novels, local EPUBs and installed light novel providers.
+Opening an AniList card shows title details and searches local and provider editions.
+**Web Novels** shows featured titles from web novel providers. Both tabs offer search, including
+for providers without featured titles. The Extensions button opens the installed providers page.
+
+A provider title shows the cover, backdrop, author, publication status, genres and synopsis.
+The horizontal category picker changes the artwork, description and chapter table together.
+The header and backdrop transitions respect reduced motion. Readers can search by chapter
+title or number, show unread chapters, page through ten rows at a time, download a chapter
+or open it in the book reader. Continue reading resumes a chapter in progress or opens the
+first unread chapter in the selected category. Each chapter uses its own saved reading position.
+
 **Book reader.** Open **Books** from Manga to browse library folders, Jellyfin and Emby Books
-libraries, OPDS catalogs and installed novel providers. Find EPUBs and CBZ comics in the library,
+libraries and OPDS catalogs. Find EPUBs and CBZ comics in the library,
 or add an OPDS catalog by URL with optional Basic credentials. The app opens CBZ comics in
 the manga reader. Downloaded books and chapters appear in Downloads → Saved.
 
@@ -2018,7 +2033,7 @@ The EPUB reader reflows headings, paragraphs, emphasis, quotations, lists and im
 offers page turns or scrolling, a table of contents, reading percentage and a saved position
 at a block within the current spine item. Left/Right and Page Up/Page Down turn pages, Space
 advances, the brackets change sections, and Escape closes the reader. **Link AniList** on a
-book or novel chapter associates a volume or chapter number with an AniList light novel.
+book in Books associates a volume or chapter number with an AniList light novel.
 Finishing it queues progress that only advances the associated number.
 
 **Settings → Reading** keeps manga layout defaults and book font size, line height, margins,
