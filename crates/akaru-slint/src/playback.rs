@@ -31,7 +31,7 @@ use crate::{
 };
 
 const UPDATE_INTERVAL: Duration = Duration::from_secs(10);
-const COMPLETION_FRACTION: f64 = 0.9;
+const COMPLETION_PERCENT: u8 = 90;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayError {
@@ -322,7 +322,7 @@ pub async fn prepare(
                         Some(&episode.reference),
                     );
                     let part = source.parts.first().ok_or(PlayError::NoParts)?;
-                    let media = MediaSource::new(part.url.clone())
+                    let media = MediaSource::new(path.display().to_string())
                         .with_title(source.title)
                         .starting_at(source.start_in_part.into());
 
@@ -755,6 +755,13 @@ async fn local(
     })
 }
 
+fn player_file_path(url: &str) -> Result<PathBuf, PlayError> {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|url| url.to_file_path().ok())
+        .ok_or(PlayError::NoParts)
+}
+
 pub(crate) async fn remote(
     app: &App,
     playback: impl Into<Arc<PlaybackSession>>,
@@ -832,7 +839,7 @@ pub(crate) async fn remote(
             })
             .collect();
         let part_uri = if part.url.starts_with("file://") {
-            part.url.clone()
+            player_file_path(&part.url)?.display().to_string()
         } else if let Some(relay) = &relay {
             relay.resource(&part.url)?
         } else {
@@ -865,9 +872,7 @@ pub(crate) async fn remote(
         parts,
         initial_part,
         local: if playback.is_local_copy() && planned.parts.len() == 1 {
-            url::Url::parse(&planned.parts[0].url)
-                .ok()
-                .and_then(|url| url.to_file_path().ok())
+            Some(player_file_path(&planned.parts[0].url)?)
         } else {
             None
         },
@@ -997,6 +1002,8 @@ pub struct Timeline {
     started: bool,
     ended: bool,
     state: Option<(bool, Instant)>,
+    plex_threshold: Option<u8>,
+    reached: bool,
 }
 
 impl Timeline {
@@ -1058,6 +1065,9 @@ impl Timeline {
         }
 
         let duration = playback.as_ref().and_then(|playback| playback.duration());
+        let plex_threshold = playback
+            .as_ref()
+            .and_then(|playback| playback.plex_watch_threshold());
         let server = playback.as_ref().and_then(|session| match session.key() {
             TitleKey::Server { server, .. } if !session.is_local_copy() => Some(server.clone()),
             _ => None,
@@ -1154,6 +1164,9 @@ impl Timeline {
                 {
                     let _ = prompt.send(());
                 }
+                if terminal {
+                    break;
+                }
             }
         });
 
@@ -1168,6 +1181,8 @@ impl Timeline {
                 started: false,
                 ended: false,
                 state: None,
+                plex_threshold,
+                reached: false,
             },
             task,
         ))
@@ -1239,6 +1254,9 @@ impl Timeline {
         };
 
         let paused = snapshot.paused;
+        let crossing = self.plex_threshold.is_some() && !self.reached && self.at_threshold();
+
+        self.reached |= crossing;
 
         if !self.started {
             self.send(PlaybackEvent::Started);
@@ -1253,9 +1271,10 @@ impl Timeline {
             return;
         }
 
-        if self
-            .state
-            .is_none_or(|(was_paused, _)| was_paused != paused)
+        if (crossing && !seeked && snapshot.phase == PlaybackPhase::Ready)
+            || self
+                .state
+                .is_none_or(|(was_paused, _)| was_paused != paused)
         {
             self.send_state(paused);
         }
@@ -1270,6 +1289,19 @@ impl Timeline {
         }
     }
 
+    fn at_threshold(&self) -> bool {
+        let percent = self.plex_threshold.unwrap_or(COMPLETION_PERCENT);
+        self.latest.duration.is_some_and(|duration| {
+            duration.as_millis() > 0
+                && u128::from(self.latest.position.as_millis()) * 100
+                    >= u128::from(duration.as_millis()) * u128::from(percent)
+        })
+    }
+
+    pub fn finish_replacement(&mut self, offered: bool) {
+        self.finish(offered && self.plex_threshold.is_some());
+    }
+
     pub fn finish(&mut self, eof: bool) {
         if !self.started || std::mem::replace(&mut self.ended, true) {
             return;
@@ -1279,12 +1311,7 @@ impl Timeline {
             self.latest.position = duration;
         }
 
-        let complete = eof
-            || self.latest.duration.is_some_and(|duration| {
-                duration.as_millis() > 0
-                    && self.latest.position.as_millis() as f64
-                        >= duration.as_millis() as f64 * COMPLETION_FRACTION
-            });
+        let complete = eof || self.reached || self.at_threshold();
 
         self.flush_clock();
         self.send(if complete {
@@ -1349,5 +1376,84 @@ mod playback_clock_tests {
 
         assert_eq!(clock.drain(), 2000);
         assert_eq!(clock.drain(), 0);
+    }
+}
+
+#[cfg(test)]
+mod timeline_tests {
+    use super::*;
+
+    fn finish(
+        plex_threshold: Option<u8>,
+        position: u64,
+        replacement: Option<bool>,
+    ) -> (PlaybackEvent, u64) {
+        let (send, mut receive) = mpsc::unbounded_channel();
+        let mut timeline = Timeline {
+            send,
+            clock: PlaybackClock::default(),
+            latest: PlaybackProgress {
+                position: MediaDuration::from_millis(position),
+                duration: Some(MediaDuration::from_millis(100000)),
+                ..Default::default()
+            },
+            started: true,
+            ended: false,
+            state: None,
+            plex_threshold,
+            reached: false,
+        };
+
+        if let Some(offered) = replacement {
+            timeline.finish_replacement(offered);
+        } else {
+            timeline.finish(false);
+        }
+        timeline.finish(true);
+
+        let TimelineMessage::Report(event, progress) = receive.try_recv().unwrap() else {
+            panic!()
+        };
+
+        assert!(receive.try_recv().is_err());
+        (event, progress.position.as_millis())
+    }
+
+    #[test]
+    fn accepting_up_next_or_autoplay_at_credits_finishes_plex_but_an_early_skip_preserves_resume() {
+        assert_eq!(
+            finish(Some(95), 82000, Some(true)),
+            (PlaybackEvent::Completed, 100000)
+        );
+        assert_eq!(
+            finish(Some(95), 82000, Some(false)),
+            (PlaybackEvent::Stopped, 82000)
+        );
+        assert_eq!(
+            finish(None, 82000, Some(true)),
+            (PlaybackEvent::Stopped, 82000)
+        );
+    }
+
+    #[test]
+    fn close_respects_the_server_threshold_and_keeps_the_actual_position() {
+        assert_eq!(
+            finish(Some(95), 93000, None),
+            (PlaybackEvent::Stopped, 93000)
+        );
+        assert_eq!(
+            finish(Some(80), 80000, None),
+            (PlaybackEvent::Completed, 80000)
+        );
+        assert_eq!(finish(None, 90000, None), (PlaybackEvent::Completed, 90000));
+    }
+
+    #[test]
+    fn downloaded_file_matches_the_decoded_path_mpv_reports() {
+        let path = std::env::temp_dir().join("episode #1.mkv");
+        let url = url::Url::from_file_path(&path).unwrap();
+
+        assert_eq!(player_file_path(url.as_str()).unwrap(), path);
+        assert!(player_file_path("https://example.invalid/episode.mkv").is_err());
     }
 }

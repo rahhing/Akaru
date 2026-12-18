@@ -629,8 +629,6 @@ impl Default for PlaybackShaders {
     }
 }
 
-// The player borrows the main window. Keep both flags: a compositor may
-// report a fullscreen window as maximized too, or drop that flag entirely.
 #[derive(Clone, Copy)]
 struct WindowMode {
     fullscreen: bool,
@@ -718,6 +716,7 @@ struct Binge {
     task: Option<tokio::task::AbortHandle>,
     queried: bool,
     play_when_ready: bool,
+    offered: bool,
     last_auto_skip: Option<Duration>,
 }
 
@@ -1024,7 +1023,6 @@ impl PlayerController {
             };
 
             if controller.playback.borrow().trailer.is_some() {
-                // Render inside the Slint sheet without changing the persistent movie presenter.
                 let software = DesktopPresenter::attach_software(ui, &host.session)?;
 
                 host.install_presenter(ui, software);
@@ -1263,8 +1261,6 @@ impl PlayerController {
                 };
 
                 if let Some(item) = streaming {
-                    // The 80% prefetch is metadata only. In particular it must not
-                    // resolve signed URLs, contact a debrid account or join a swarm.
                     if !item.target.available(&app)
                         || !matches!(item.episode.reference, akaru_app::EpisodeRef::Main { .. })
                     {
@@ -1361,8 +1357,6 @@ impl PlayerController {
         match self.ctx.app.claim_up_next(&next) {
             Ok(true) => {}
             Ok(false) => {
-                // The offered item was replaced in the queue. A new item
-                // needs its own offer, not the previous item's approval.
                 self.binge.replace(Binge::default()).invalidate();
                 if let Some(ui) = self.ctx.ui.upgrade() {
                     up_next::clear(&ui.global::<VideoData>());
@@ -1447,7 +1441,15 @@ impl PlayerController {
         }
 
         if let Some(timeline) = self.timeline.borrow_mut().as_mut() {
-            timeline.finish(false);
+            let playback = self.playback.borrow();
+            let index = self.part.get();
+            let snapshot = self.session.snapshot();
+
+            let part = &playback.parts[index];
+            let offered = self.binge.borrow().offered && index + 1 == playback.parts.len();
+
+            timeline.observe(playback.remote.as_ref(), part, &snapshot, false);
+            timeline.finish_replacement(offered);
         }
 
         let part = prepared.initial_part;
@@ -1548,6 +1550,7 @@ impl PlayerController {
         let mut binge = self.binge.borrow_mut();
 
         binge.countdown.cancel();
+        binge.offered = false;
         binge.play_when_ready = false;
         binge.invalidate();
         drop(binge);
@@ -1627,6 +1630,7 @@ impl PlayerController {
             );
         }
 
+        binge.offered = action != NextAction::Hidden;
         drop(binge);
 
         if action == NextAction::Advance {
@@ -1692,8 +1696,6 @@ impl PlayerController {
         let mut rows = values
             .into_iter()
             .enumerate()
-            // Enabling this renderer override belongs to Settings. Preserve the
-            // stable action keys, including the shader and track-memory rows.
             .filter(|(index, _)| *index != 4 || preferences.force_opengl)
             .map(|(index, (label, selected))| MenuRow {
                 key: i32::try_from(index).unwrap_or_default(),
@@ -2020,8 +2022,6 @@ impl PlayerController {
         }
     }
 
-    // Escape dismisses only fullscreen entered during playback. If the
-    // app was already fullscreen, go straight back without shrinking it.
     fn player_fullscreen(&self, ui: &AppWindow) -> bool {
         !self.entry_mode.fullscreen && ui.window().is_fullscreen()
     }
