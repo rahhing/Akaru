@@ -35,6 +35,8 @@ pub enum TtsError {
     Checksum { file: String },
     #[error("model files could not be read")]
     Io(#[from] std::io::Error),
+    #[error("Kokoro could not speak")]
+    Kokoro(#[from] crate::kokoro::Error),
 }
 
 pub trait Synthesizer: Send + Sync {

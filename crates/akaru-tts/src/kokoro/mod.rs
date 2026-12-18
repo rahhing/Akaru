@@ -29,7 +29,7 @@ const SAMPLES_PER_FRAME: usize = SAMPLE_RATE as usize / FRAMES_PER_SECOND;
 const MAX_PHONEMES: usize = 510;
 
 #[derive(Debug, thiserror::Error)]
-enum Error {
+pub enum Error {
     #[error("Kokoro speed must be positive and finite, got {speed}")]
     Speed { speed: f32 },
     #[error("Kokoro predicted more than one minute of speech in one segment")]
@@ -94,17 +94,6 @@ fn infer(
         });
     }
     Ok((samples, durations))
-}
-
-impl From<Error> for TtsError {
-    fn from(error: Error) -> Self {
-        let kind = match error {
-            Error::Read(err) => return Self::Io(err),
-            Error::Speed { .. } | Error::FrameLimit => io::ErrorKind::InvalidInput,
-            _ => io::ErrorKind::InvalidData,
-        };
-        Self::Io(io::Error::new(kind, error))
-    }
 }
 
 struct Kokoro {

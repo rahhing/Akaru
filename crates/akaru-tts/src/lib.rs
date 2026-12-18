@@ -14,10 +14,6 @@ pub use hardware::{Fit, Gpu, HardwareProfile, RequirementCheck, RequirementKind,
 pub use speech::{SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming};
 pub use store::{InstallState, ModelStore};
 
-mod kokoro {
-    pub(super) use super::unavailable as load;
-}
-
 mod qwen {
     pub(super) use super::unavailable as load;
 }
