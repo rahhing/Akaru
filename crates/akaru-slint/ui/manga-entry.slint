@@ -11,53 +11,8 @@ import { Modal } from "components/overlay.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
 import { CharacterTile, TitleMetrics } from "title.slint";
-import { MangaChapterRow, MangaData, ReadingRow } from "reading.slint";
-
-component TickBox inherits Rectangle {
-    in property <string> text;
-    in property <bool> checked;
-    callback toggled();
-
-    height: 22px;
-    width: row.preferred-width;
-    accessible-role: checkbox;
-    accessible-label: root.text;
-    accessible-checked: root.checked;
-    accessible-action-default => { root.toggled(); }
-
-    row := HorizontalLayout {
-        spacing: 10px;
-
-        Rectangle {
-            width: 20px;
-            height: 20px;
-            cross-axis-self-alignment: center;
-            border-width: 1px;
-            border-radius: 6px;
-            border-color: root.checked ? Theme.ink : hit.has-hover ? Theme.gray-500 : Theme.gray-600;
-            background: root.checked ? Theme.ink : Theme.gray-900;
-            animate background, border-color { duration: Tokens.fade-fast; }
-
-            if root.checked: Icon {
-                source: @image-url("assets/icons/check.svg");
-                size: 13px;
-                tint: Theme.background;
-            }
-        }
-
-        if root.text != "": Text {
-            text: root.text;
-            color: Theme.foreground;
-            font-size: Tokens.text-sm;
-            vertical-alignment: center;
-        }
-    }
-
-    hit := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.toggled(); }
-    }
-}
+import { ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
+import { MangaData, ReadingRow } from "reading.slint";
 
 component AddonSelect inherits Rectangle {
     in property <string> label;
@@ -111,164 +66,6 @@ component AddonSelect inherits Rectangle {
     }
 }
 
-component ChapterLine inherits Rectangle {
-    in property <MangaChapterRow> chapter;
-    in property <bool> focused;
-    in property <bool> show-scanlator;
-    in property <bool> show-language;
-    in property <bool> show-number;
-    in property <length> scanlator-width;
-    in property <length> language-width;
-    in property <length> number-width;
-    callback read();
-    callback download();
-    callback toggle();
-
-    height: 48px;
-    background: line-hit.has-hover || root.focused ? Theme.ink.with-alpha(0.03) : transparent;
-
-    line-hit := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.read(); }
-    }
-
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.ink.with-alpha(0.05);
-    }
-
-    if root.focused: Rectangle {
-        border-radius: Tokens.radius;
-        border-width: 2px;
-        border-color: Theme.ring;
-    }
-
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 16px;
-
-        Rectangle {
-            width: 28px;
-
-            if root.chapter.selectable: TickBox {
-                checked: root.chapter.selected;
-                y: (parent.height - self.height) / 2;
-                toggled => { root.toggle(); }
-            }
-        }
-
-        Text {
-            text: root.chapter.name;
-            color: root.chapter.read ? Theme.muted-highlight : Theme.ink;
-            font-size: Tokens.text-sm;
-            vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
-
-        if root.show-scanlator: Text {
-            width: root.scanlator-width;
-            text: root.chapter.scanlator;
-            color: Theme.muted;
-            font-size: Tokens.text-sm;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        if root.show-language: Text {
-            width: root.language-width;
-            text: root.chapter.language;
-            color: Theme.muted;
-            font-size: Tokens.text-sm;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        if root.show-number: Text {
-            width: root.number-width;
-            text: root.chapter.number;
-            color: Theme.foreground;
-            font-size: Tokens.text-sm;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        HorizontalLayout {
-            width: 104px;
-            spacing: 8px;
-            alignment: end;
-
-            if root.chapter.queued: Text {
-                text: "Queued";
-                color: Theme.muted;
-                font-size: Tokens.text-sm;
-                vertical-alignment: center;
-            }
-
-            if root.chapter.saved: Icon {
-                source: @image-url("assets/icons/circle-check.svg");
-                size: 22px;
-                tint: Hues.green-400;
-                cross-axis-self-alignment: center;
-            }
-
-            if root.chapter.selectable: IconButton {
-                size: Tokens.button-sm;
-                icon: @image-url("assets/icons/downloads.svg");
-                tip: "Download";
-                intent: ButtonIntent.gray-basic;
-                opacity: line-hit.has-hover || root.focused ? 1 : 0.5;
-                cross-axis-self-alignment: center;
-                clicked => { root.download(); }
-            }
-
-            IconButton {
-                size: Tokens.button-md;
-                icon: @image-url("assets/icons/book-open.svg");
-                tip: "Read";
-                intent: ButtonIntent.gray-subtle;
-                cross-axis-self-alignment: center;
-                clicked => { root.read(); }
-            }
-        }
-    }
-}
-
-component PagerButton inherits Rectangle {
-    in property <string> text;
-    in property <image> icon;
-    in property <bool> current;
-    in property <bool> enabled: true;
-    callback clicked();
-
-    width: max(32px, label.preferred-width + 16px);
-    height: 32px;
-    border-radius: Tokens.radius-md;
-    background: root.current ? Theme.gray-800 : hit.has-hover && root.enabled ? Theme.gray-900 : transparent;
-    opacity: root.enabled ? 1 : 0.4;
-
-    label := Text {
-        text: root.text;
-        color: root.current ? Theme.ink : Theme.muted-highlight;
-        font-size: Tokens.text-sm;
-        font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-regular;
-    }
-
-    if root.text == "": Icon {
-        source: root.icon;
-        size: 15px;
-        tint: Theme.muted-highlight;
-    }
-
-    hit := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 component ChapterTable inherits Rectangle {
     in property <length> available;
     property <bool> wide: root.available >= 640px;
@@ -278,7 +75,6 @@ component ChapterTable inherits Rectangle {
     property <length> language-width: 110px;
     property <length> number-width: 90px;
     property <int> focused-row: FocusState.row-in(Ids.manga);
-    property <int> first-page: clamp(MangaData.chapter-page - 2, 0, max(0, MangaData.chapter-pages - 5));
 
     border-radius: Tokens.radius-2xl;
     border-width: 1px;
@@ -444,34 +240,11 @@ component ChapterTable inherits Rectangle {
             }
         }
 
-        if MangaData.chapter-pages > 1: HorizontalLayout {
-            spacing: 4px;
-            alignment: center;
-
-            PagerButton {
-                icon: @image-url("assets/icons/chevron-left.svg");
-                enabled: MangaData.chapter-page > 0;
-                clicked => { MangaData.chapter-page-to(MangaData.chapter-page - 1); }
-            }
-
-            for offset in min(5, MangaData.chapter-pages): PagerButton {
-                text: root.first-page + offset + 1;
-                current: root.first-page + offset == MangaData.chapter-page;
-                clicked => { MangaData.chapter-page-to(root.first-page + offset); }
-            }
-
-            PagerButton {
-                icon: @image-url("assets/icons/chevron-right.svg");
-                enabled: MangaData.chapter-page + 1 < MangaData.chapter-pages;
-                clicked => { MangaData.chapter-page-to(MangaData.chapter-page + 1); }
-            }
-
-            Text {
-                text: MangaData.chapter-total == 1 ? "1 chapter" : MangaData.chapter-total + " chapters";
-                color: Theme.muted;
-                font-size: Tokens.text-sm;
-                vertical-alignment: center;
-            }
+        if MangaData.chapter-pages > 1: ChapterPager {
+            page: MangaData.chapter-page;
+            pages: MangaData.chapter-pages;
+            total: MangaData.chapter-total;
+            change(index) => { MangaData.chapter-page-to(index); }
         }
     }
 }
