@@ -841,12 +841,23 @@ the same authenticated keys.
   `CLIENT_ID` in `akaru-discord`, which is the Akaru application (1583620186580189247). Reading novels and books shows as *Playing* with *Reading <work>*, and the state line
   names the arc (with its parent arc), the chapter or section and progress in steps of 10 %, with
   the time since the reader opened. The kind (Light novel, Web novel or Book) captions the cover.
+  Manga shows *Reading <work>* with the chapter, current page or spread and page count. A public
+  cover and a *View on AniList* button accompany the manga when available.
   While read-aloud plays the activity becomes *Listening* and starts with *Read aloud by <voice>*.
   The novel page hands each chapter its work, kind, arc, cover and AniList id, preferring the
   arc's own cover, then its parent's, then the novel's, each falling back to its AniList cover;
-  a chapter with an AniList id gets a *View on AniList* button. A second switch, *Show what I'm
-  reading* (on by default, shown while Discord is on), keeps reading private while video and music
-  are still shared. Video or music playing within the last 15 s takes precedence over reading.
+  a chapter with an AniList id gets a *View on AniList* button. Turning off *Show what I'm
+  reading* keeps all reading and narration private while video and music are still shared.
+  Video or music playing within the last 15 s takes precedence over reading.
+  Each profile stores hidden titles separately in `discord_private_media` (version 1). A video
+  matches by its catalog identity and linked AniList, TMDB, TVDB, IMDb and server series or
+  movie keys. Catalog playback, downloads, matched local files and streaming extensions carry
+  these keys into the player. Manga and novels match by provider and work id or linked AniList
+  id. Books use their item key and any AniList link. A downloaded novel chapter retains its work
+  identity when opened from Downloads. A match clears the current activity immediately, skips
+  Discord poster lookups and suppresses reading links. Private playback keeps its precedence so
+  an open reader cannot replace the cleared activity. Sharing resumes on the next update after
+  the title is unhidden.
   Artwork is sent only when it is an `https` URL on AniList, TMDB or Kitsu without credentials or
   a query string, and buttons only link to `anilist.co`; private server artwork and extension
   assets are never sent, and nothing passes through a relay.
