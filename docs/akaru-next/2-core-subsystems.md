@@ -762,7 +762,8 @@ UI thread. UniFFI returns a file path and dimensions for the native image loader
 
 A Plex download or matched file queues its latest position if playback is offline or
 reporting fails. A new checkpoint atomically replaces that session's earlier progress.
-Once online, Sync Now sends the stopped timeline with `offline=1`, the original recording
+Once online, Sync Now opens a fresh session for a partial resume point on a best-effort
+basis. It sends the stopped timeline with `offline=1`, the original recording
 time in Unix seconds as `updated`, and `continuing=0`. A queued completion also sends
 one explicit watch mark unless Plex already observed the crossing during online playback.
 A manual watch toggle uses its own watch endpoint and stays separate from playback.

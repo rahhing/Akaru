@@ -33,6 +33,7 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use tokio::sync::broadcast;
 use url::Url;
+use uuid::Uuid;
 
 use crate::{
     App, Availability, EpisodeCard, MediaError, ServerError, ServerSeason,
@@ -829,7 +830,14 @@ impl App {
             && !self.is_offline_mode()
             && let Ok((media, media_profile)) = self.media_profile()
         {
-            let _ = media_profile.restore(&media).await;
+            if pending
+                .iter()
+                .filter_map(|op| op.server_id.as_ref())
+                .any(|id| media_profile.session(id).is_err())
+            {
+                let _ = media_profile.restore_saved(&media).await;
+            }
+
             let mut resolved_revisions = Vec::new();
 
             for op in pending {
@@ -1473,6 +1481,17 @@ async fn replay_op_to_server(
                     position
                 };
                 update.duration = duration;
+                update.play_session = Some(Uuid::new_v4().to_string());
+                if !completed
+                    && !position.is_zero()
+                    && duration.is_none_or(|total| position < total)
+                {
+                    update.state = PlaybackState::Started;
+
+                    let _ = report.report(&update).await;
+
+                    update.state = PlaybackState::Stopped;
+                }
                 report.report_offline(&update, recorded_at).await?;
 
                 if completed {
