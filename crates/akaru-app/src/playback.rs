@@ -394,7 +394,7 @@ impl PlaybackSession {
     pub fn stream_headers(&self, url: &url::Url) -> Result<Vec<RequestHeader>, MediaError> {
         let (_, session) = self.connection()?;
 
-        Ok(headers(&session, url)?)
+        Ok(headers(&session, url, self.update.play_session.as_deref())?)
     }
 
     pub async fn seek_previews(&self, part: u32) -> Result<Option<PreviewIndex>, MediaError> {
@@ -698,7 +698,6 @@ impl MediaProfile {
             .await
     }
 
-    /// Explicit server offers must not be silently replaced by matching downloads.
     pub(crate) async fn prepare_server_playback(
         self: &Arc<Self>,
         media: &Media,
@@ -847,7 +846,7 @@ impl MediaProfile {
 
                 Ok(PlaybackPart {
                     url: part.stream.to_string(),
-                    headers: headers(&session, &part.stream)?,
+                    headers: headers(&session, &part.stream, playback.play_session.as_deref())?,
                     duration: part.duration.map(media_time),
                     timeline_offset: media_time(timeline_offset),
                 })
@@ -860,7 +859,7 @@ impl MediaProfile {
                 let headers = subtitle
                     .external_url
                     .as_ref()
-                    .map(|url| headers(&session, url))
+                    .map(|url| headers(&session, url, None))
                     .transpose()?
                     .unwrap_or_default();
 
@@ -1041,11 +1040,26 @@ impl MediaProfile {
     }
 }
 
-fn headers(session: &ServerSession, url: &url::Url) -> Result<Vec<RequestHeader>, ServerError> {
-    Ok(session
+fn headers(
+    session: &ServerSession,
+    url: &url::Url,
+    play_session: Option<&str>,
+) -> Result<Vec<RequestHeader>, ServerError> {
+    let mut headers: Vec<_> = session
         .source
         .stream_headers(url)?
         .into_iter()
         .map(|(name, value)| RequestHeader { name, value })
-        .collect())
+        .collect();
+
+    if session.source.profile().backend == ServerBackend::Plex
+        && let Some(id) = play_session
+    {
+        headers.push(RequestHeader {
+            name: "X-Plex-Session-Identifier".to_owned(),
+            value: id.to_owned(),
+        });
+    }
+
+    Ok(headers)
 }

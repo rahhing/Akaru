@@ -7,11 +7,13 @@ use akaru_servers::{
 use akaru_types::VersionId;
 use async_trait::async_trait;
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::{PlexClient, rows, subtitles::subtitles};
 
 fn trailer_part<'a>(row: &'a Value, parent: &str) -> Option<(String, &'a str)> {
     let id = scalar(&row["ratingKey"])?;
+
     if id == parent
         || !id.bytes().all(|b| b.is_ascii_digit())
         || row["type"] != "clip"
@@ -21,13 +23,16 @@ fn trailer_part<'a>(row: &'a Value, parent: &str) -> Option<(String, &'a str)> {
     {
         return None;
     }
+
     let path = rows(&row["Media"]).iter().find_map(|source| {
         let [part] = rows(&source["Part"]) else {
             return None;
         };
+
         if !available_parts(source) {
             return None;
         }
+
         let key = part["key"].as_str()?;
         let rest = key.strip_prefix("/library/parts/")?;
         let (part_id, file) = rest.split_once('/')?;
@@ -46,10 +51,14 @@ fn trailer_part<'a>(row: &'a Value, parent: &str) -> Option<(String, &'a str)> {
 #[test]
 fn plex_trailers_only_accept_server_library_parts() {
     let mut row = serde_json::json!({"ratingKey":"123","type":"clip","subtype":"trailer","Media":[{"Part":[{"key":"/library/parts/5/99/file.mp4"}]}]});
+
     assert!(trailer_part(&row, "42").is_some());
     assert!(trailer_part(&row, "123").is_none());
+
     row["extraType"] = 2.into();
+
     assert!(trailer_part(&row, "42").is_none());
+
     row["extraType"] = 1.into();
     for key in [
         "https://example.invalid/file.mp4",
@@ -57,11 +66,11 @@ fn plex_trailers_only_accept_server_library_parts() {
         "/library/parts/5/file.mp4?token=bad",
     ] {
         row["Media"][0]["Part"][0]["key"] = key.into();
+
         assert!(trailer_part(&row, "42").is_none());
     }
 }
 
-// A prior play does not clear an in-progress rewatch.
 fn movie_resume(item: &Value) -> Duration {
     let offset = number(&item["viewOffset"]).unwrap_or(0);
     if number(&item["duration"]).is_some_and(|d| d > 0 && offset >= d) {
@@ -74,8 +83,11 @@ fn movie_resume(item: &Value) -> Duration {
 #[test]
 fn movie_resume_keeps_rewatch_progress_but_not_end_of_file() {
     let mut movie = serde_json::json!({"viewCount":2,"viewOffset":4200,"duration":60000});
+
     assert_eq!(movie_resume(&movie), Duration::from_millis(4200));
+
     movie["viewOffset"] = 60000.into();
+
     assert_eq!(movie_resume(&movie), Duration::ZERO);
 }
 
@@ -97,12 +109,15 @@ fn available_parts(source: &Value) -> bool {
 #[test]
 fn unavailable_parts_disqualify_whole_editions() {
     use serde_json::json;
+
     assert!(!available_parts(&json!({"Part":[]})));
+
     for flag in [json!(false), json!("0"), json!(0)] {
         assert!(!available_parts(
             &json!({"Part":[{"key":"a"},{"key":"b","accessible":flag}]})
         ));
     }
+
     assert!(available_parts(
         &json!({"Part":[{"key":"a","exists":true}]})
     ));
@@ -138,6 +153,7 @@ impl PlaybackInit for PlexClient {
             .iter()
             .filter_map(|row| {
                 let (id, path) = trailer_part(row, parent.as_str())?;
+
                 if !seen.insert(id.clone()) {
                     return None;
                 }
@@ -170,12 +186,14 @@ impl PlaybackInit for PlexClient {
         else {
             return Ok(Vec::new());
         };
-        let movie = (item["type"] == "movie" && rows(&container["Metadata"]).len() == 1).then(|| {
-            (
-                crate::lookup::ids_from(item, akaru_servers::MediaKind::Movie),
-                movie_resume(item),
-            )
-        });
+
+        let movie =
+            (item["type"] == "movie" && rows(&container["Metadata"]).len() == 1).then(|| {
+                (
+                    crate::lookup::ids_from(item, akaru_servers::MediaKind::Movie),
+                    movie_resume(item),
+                )
+            });
         let library = scalar(&item["librarySectionID"])
             .or_else(|| scalar(&container["librarySectionID"]))
             .map(akaru_types::LibraryId::new);
@@ -272,6 +290,10 @@ impl PlaybackInit for PlexClient {
         if version.parts.is_empty() {
             return Err(ServerError::NoPlayableStream);
         }
+
+        playback
+            .play_session
+            .get_or_insert_with(|| Uuid::new_v4().to_string());
 
         Ok(playback)
     }
