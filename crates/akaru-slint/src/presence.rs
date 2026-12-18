@@ -3,7 +3,9 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use akaru_discord::{Activity, ActivityKind, Button, CLIENT_ID, Endpoint, Presence, PublicImage};
+use akaru_discord::{
+    Activity, ActivityKind, Button, CLIENT_ID, Endpoint, Presence, PublicImage, StatusDisplay,
+};
 use tokio::runtime::Handle;
 
 const TIMESTAMP_TOLERANCE: i64 = 3;
@@ -117,6 +119,24 @@ impl DiscordPresence {
         );
     }
 
+    pub fn attach_artwork(&self, address: &str) {
+        let Some(image) = PublicImage::new(address) else {
+            return;
+        };
+        let Source::Playback(at) = self.source.get() else {
+            return;
+        };
+        let updated = self.shown.borrow().clone().map(|mut activity| {
+            activity.image_text = Some(activity.details.clone());
+            activity.image = Some(image);
+            activity
+        });
+
+        if updated.is_some() {
+            self.publish(updated, Source::Playback(at));
+        }
+    }
+
     pub fn show_reading(&self, reading: Option<NowReading<'_>>) {
         let playback_recent = matches!(
             self.source.get(),
@@ -169,6 +189,8 @@ impl DiscordPresence {
 fn activity(playing: &NowPlaying<'_>, now: i64) -> Activity {
     let mut activity = Activity::new(playing.kind, playing.title);
 
+    activity.status_display = StatusDisplay::Details;
+
     activity.state = match (playing.paused, playing.subtitle) {
         (true, Some(subtitle)) => Some(format!("Paused · {subtitle}")),
         (true, None) => Some("Paused".into()),
@@ -210,6 +232,10 @@ fn reading_activity(reading: &NowReading<'_>) -> Activity {
         _ => format!("Reading {work}"),
     };
     let mut activity = Activity::new(kind, details);
+
+    if kind == ActivityKind::Listening {
+        activity.status_display = StatusDisplay::Details;
+    }
 
     let chapter = (context.work.is_some() && reading.title != work).then_some(reading.title);
     let section = reading
@@ -260,6 +286,7 @@ fn same(shown: Option<&Activity>, next: Option<&Activity>) -> bool {
                 && shown.image == next.image
                 && shown.image_text == next.image_text
                 && shown.buttons == next.buttons
+                && shown.status_display == next.status_display
                 && close(shown.started_at, next.started_at)
                 && close(shown.ends_at, next.ends_at)
         }

@@ -39,6 +39,24 @@ fn public_url(address: &str, hosts: &[&str]) -> Option<Url> {
     .then_some(url)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StatusDisplay {
+    #[default]
+    Name,
+    State,
+    Details,
+}
+
+impl StatusDisplay {
+    fn code(self) -> u8 {
+        match self {
+            Self::Name => 0,
+            Self::State => 1,
+            Self::Details => 2,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublicImage(Url);
 
@@ -79,6 +97,7 @@ pub struct Activity {
     pub image: Option<PublicImage>,
     pub image_text: Option<String>,
     pub buttons: Vec<Button>,
+    pub status_display: StatusDisplay,
 }
 
 impl Activity {
@@ -92,6 +111,7 @@ impl Activity {
             image: None,
             image_text: None,
             buttons: Vec::new(),
+            status_display: StatusDisplay::Name,
         }
     }
 
@@ -100,6 +120,13 @@ impl Activity {
 
         activity.insert("type".into(), json!(self.kind.code()));
         activity.insert("details".into(), json!(text(&self.details)));
+
+        if self.status_display != StatusDisplay::Name {
+            activity.insert(
+                "status_display_type".into(),
+                json!(self.status_display.code()),
+            );
+        }
 
         if let Some(state) = &self.state {
             activity.insert("state".into(), json!(text(state)));
@@ -160,7 +187,7 @@ fn text(value: &str) -> String {
 mod tests {
     use serde_json::json;
 
-    use super::{Activity, ActivityKind, Button, PublicImage};
+    use super::{Activity, ActivityKind, Button, PublicImage, StatusDisplay};
 
     #[test]
     fn only_public_catalogue_artwork_is_accepted() {
@@ -187,6 +214,7 @@ mod tests {
         let mut activity = Activity::new(ActivityKind::Watching, "Frieren");
 
         activity.state = Some("Episode 9".into());
+        activity.status_display = StatusDisplay::Details;
         activity.started_at = Some(1_000);
         activity.ends_at = Some(2_440);
         activity.image = PublicImage::new("https://s4.anilist.co/cover.jpg");
@@ -197,6 +225,7 @@ mod tests {
             json!({
                 "type": 3,
                 "details": "Frieren",
+                "status_display_type": 2,
                 "state": "Episode 9",
                 "timestamps": { "start": 1000, "end": 2440 },
                 "assets": { "large_image": "https://s4.anilist.co/cover.jpg", "large_text": "Frieren" },

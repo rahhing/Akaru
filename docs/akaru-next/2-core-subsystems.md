@@ -830,10 +830,15 @@ the same authenticated keys.
   `\\.\pipe\discord-ipc-N` pipe on Windows). It is off by default and switched on per profile
   in Settings → App. A single actor task owns the connection: it hands Discord the wanted
   activity, retries every 20 s while Discord is closed, bounds every read and write by 5 s, and
-  clears the activity when Akaru exits. Video shows as *Watching* and music as *Listening*, with
-  the title, the episode or artist, and start and end timestamps; while paused the timestamps are
-  dropped and the line reads *Paused*. The poster comes from the tracked AniList or TMDB title
-  first. Reading novels and books shows as *Playing* with *Reading <work>*, and the state line
+  clears the activity when Akaru exits. Video shows as *Watching* and music as *Listening*. The
+  activity's `status_display_type` is *details*, so the member list reads *Watching <series>*
+  rather than the application's name. Video puts the series on the first line and the episode
+  code with its title (*S02E02 · Golden Light*) on the second, with start and end timestamps;
+  while paused the timestamps are dropped and the line reads *Paused*. The poster comes from the
+  tracked AniList or TMDB title first; when neither is public, the AniList cover of the
+  catalog's linked AniList entry is fetched once per item and attached to the running activity.
+  Discord names and badges the activity with the registered application behind
+  `CLIENT_ID` in `akaru-discord`, so that application must be Akaru's own. Reading novels and books shows as *Playing* with *Reading <work>*, and the state line
   names the arc (with its parent arc), the chapter or section and progress in steps of 10 %, with
   the time since the reader opened. The kind (Light novel, Web novel or Book) captions the cover.
   While read-aloud plays the activity becomes *Listening* and starts with *Read aloud by <voice>*.

@@ -1,5 +1,5 @@
 use akaru_app::TitleKey;
-use akaru_discord::ActivityKind;
+use akaru_discord::{ActivityKind, PublicImage};
 use akaru_player::{PlaybackPhase, PlayerSnapshot};
 
 use super::labels::{audio, track_labels};
@@ -19,7 +19,25 @@ impl PlayerController {
         }
 
         let audio = audio(playback, snapshot);
-        let (title, subtitle, _) = track_labels(playback, snapshot, audio);
+        let (title, subtitle, series) = track_labels(playback, snapshot, audio);
+
+        let (details, state) = match series {
+            Some(series) if !audio && series != title => {
+                let episode = subtitle
+                    .as_deref()
+                    .and_then(|line| line.strip_prefix(series.as_str()))
+                    .map(|rest| rest.trim_start_matches(" · ").trim())
+                    .filter(|number| !number.is_empty());
+                let state = match episode {
+                    Some(number) if !title.is_empty() => format!("{number} · {title}"),
+                    Some(number) => number.to_owned(),
+                    None => title,
+                };
+
+                (series, Some(state))
+            }
+            _ => (title, subtitle),
+        };
         let artwork = self.public_artwork(playback);
 
         self.ctx.presence.show(Some(NowPlaying {
@@ -28,8 +46,8 @@ impl PlayerController {
             } else {
                 ActivityKind::Watching
             },
-            title: &title,
-            subtitle: subtitle.as_deref(),
+            title: &details,
+            subtitle: state.as_deref(),
             position: snapshot.position,
             duration: snapshot.duration,
             paused: snapshot.paused,
@@ -38,11 +56,14 @@ impl PlayerController {
     }
 
     fn public_artwork(&self, playback: &Prepared) -> Option<String> {
-        let key = playback
+        let identity = playback
             .tracking
             .as_ref()
-            .map(|tracking| &tracking.identity().title)
+            .map(|tracking| tracking.identity());
+        let key = identity
+            .map(|identity| &identity.title)
             .or_else(|| playback.remote.as_ref().map(Remote::key))?;
+        let anilist = identity.and_then(|identity| identity.anilist);
 
         if let Some((cached, artwork)) = self.presence_artwork.borrow().as_ref()
             && cached == key
@@ -50,16 +71,51 @@ impl PlayerController {
             return artwork.clone();
         }
 
-        let artwork = match key {
-            TitleKey::Server { .. } => None,
-            _ => self
-                .ctx
-                .app
-                .title(key)
-                .and_then(|view| view.card.artwork.poster),
-        };
+        let candidates = [anilist.map(TitleKey::AniList), Some(key.clone())];
+        let artwork = candidates
+            .into_iter()
+            .flatten()
+            .filter(|candidate| !matches!(candidate, TitleKey::Server { .. }))
+            .filter_map(|candidate| self.ctx.app.title(&candidate))
+            .filter_map(|view| view.card.artwork.poster)
+            .find(|poster| PublicImage::new(poster).is_some());
 
         *self.presence_artwork.borrow_mut() = Some((key.clone(), artwork.clone()));
+
+        if artwork.is_none() {
+            self.fetch_public_artwork(key.clone(), anilist);
+        }
+
         artwork
+    }
+
+    fn fetch_public_artwork(&self, key: TitleKey, anilist: Option<akaru_app::AniListId>) {
+        let app = self.ctx.app.clone();
+        let weak = self.me.clone();
+        let wanted = key.clone();
+
+        self.ctx.spawn(
+            async move { app.public_poster(&key, anilist).await },
+            move |poster| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+                let Some(poster) = poster.filter(|poster| PublicImage::new(poster).is_some())
+                else {
+                    return;
+                };
+                let current = controller
+                    .presence_artwork
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(cached, _)| *cached == wanted);
+
+                if current {
+                    *controller.presence_artwork.borrow_mut() =
+                        Some((wanted, Some(poster.clone())));
+                    controller.ctx.presence.attach_artwork(&poster);
+                }
+            },
+        );
     }
 }

@@ -406,6 +406,37 @@ impl App {
         Ok(BrowseSearchPage { hits, has_more })
     }
 
+    pub async fn public_poster(
+        &self,
+        key: &TitleKey,
+        anilist: Option<AniListId>,
+    ) -> Option<String> {
+        if self.synthetic_catalog || self.is_offline_mode() {
+            return None;
+        }
+
+        let id = anilist.or_else(|| self.catalog_links(key).anilist)?;
+        let tracking = self.tracking().ok()?;
+        let anilist = tracking.anilist().ok()?;
+
+        let info = tokio::time::timeout(
+            SOURCE_TIMEOUT,
+            anilist.public_title_info(id, AniListKind::Anime),
+        )
+        .await
+        .ok()?
+        .ok()??;
+        let (summary, _, _) = info.into_parts(AniListKind::Anime);
+
+        if summary.is_adult == Some(true) && !tracking.allows_adult_content() {
+            return None;
+        }
+
+        let cover = summary.cover_image?;
+
+        cover.extra_large.or(cover.large).or(cover.medium)
+    }
+
     pub async fn title_presentation(&self, key: &TitleKey) -> Option<TitlePresentation> {
         if self.synthetic_catalog || self.is_offline_mode() {
             return None;
