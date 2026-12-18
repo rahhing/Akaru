@@ -1,3 +1,5 @@
+mod plex_watch;
+
 #[path = "../../../fixtures/servers/replay.rs"]
 pub(super) mod replay;
 
@@ -1204,7 +1206,6 @@ async fn episode_detail_opens_verified_series_but_direct_item_remains_the_episod
         assert_eq!(app.server_episode_has_parent(&input), Some(true));
     }
 
-    // The raw item API is used by playback/link paths and retains the exact key.
     let direct = app.server_title(episode.clone()).await.unwrap();
 
     assert_eq!(direct.title.card.key, episode);
@@ -1247,7 +1248,7 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
                 "MediaSources":[source.clone()]}
         })
     };
-    // Seed both catalogs, offer, reject a remapped title at confirmation, then retry.
+
     for _ in 0..5 {
         origin.push(metadata("42", 100000000));
     }
@@ -1322,8 +1323,7 @@ async fn movie_retry_checks_both_servers_again_and_uses_target_progress() {
         offer.prepare(&app).await,
         Err(MediaError::ConnectionChanged)
     ));
-    // A matching completed download should still win ordinary playback,
-    // but must not replace the explicitly approved server copy.
+
     let mut settings = app.download_settings();
 
     settings.custom_root = Some(directory.path().join("offline"));
