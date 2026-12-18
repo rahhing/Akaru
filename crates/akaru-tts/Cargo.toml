@@ -6,8 +6,16 @@ publish.workspace = true
 version.workspace = true
 
 [dependencies]
+candle-core = { version = "0.11.1", default-features = false }
+candle-nn = { version = "0.11.1", default-features = false }
+rayon = { version = "1.12.0", default-features = false }
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+zip = { version = "9.10.0", default-features = false }
 
 [dev-dependencies]
+akaru-net.workspace = true
+sha2 = { version = "0.11.3", default-features = false }
 tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
+tokio = { version = "1.54.2", default-features = false, features = ["macros", "rt"] }
