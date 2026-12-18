@@ -701,10 +701,26 @@ prefix. The platform player adapter must enforce that credential boundary throug
 subtitle redirects. The facade accepts lifecycle events and whole-title progress, including
 the negotiated play session, selected media version and stream indices. It serializes reports,
 limits steady reports to one per ten seconds and sends state transitions and seeks immediately.
-On completion Plex sends a stopped timeline followed by an explicit scrobble. Jellyfin and
-Emby report the stop through their normal session endpoint. MediaBrowser notification adapters
-scope their token parameter to the verified WebSocket handshake. Emby sends its capabilities
-POST before subscribing.
+Jellyfin and Emby report the stop through their normal session endpoint. MediaBrowser
+notification adapters scope their token parameter to the verified WebSocket handshake.
+Emby sends its capabilities POST before subscribing.
+
+**Plex video history.** One playback session owns a fresh `X-Plex-Session-Identifier` across
+stream requests, relay requests and timeline reports for every part. The player reports the
+first ready position, pause and seek changes, the watched threshold and the final position.
+Plex's `LibraryVideoPlayedThreshold` is cached per profile and server for offline use. The
+fallback is 90%. Only a successful report at a positive position below that threshold arms
+a crossing. If a later report in the session reaches the threshold, including on the stop,
+Plex records the play. A completed session without that crossing gets one explicit
+`/:/scrobble` after the stop. This covers a seek straight from zero and a resume that
+stays above the threshold.
+
+The last part ending, accepting the Up Next offer and automatic advance finish the title at
+its full duration. Closing or skipping earlier keeps the actual position for resume.
+When the catalog selects a library file, it retains local playback and catalog tracking
+and reports to the first matching connected Plex copy in source preference order.
+The player passes native paths to mpv for both library files and downloads so its current
+file check matches the path returned by mpv.
 
 Replay tests compose the loopback HTTP recordings in `fixtures/servers` to cover Plex PIN
 and resource selection, Jellyfin and Emby password sign-in, Jellyfin Quick Connect, restart
@@ -743,6 +759,13 @@ UI thread. UniFFI returns a file path and dimensions for the native image loader
 **Ownership, deduplication, and offline bridge (`akaru-app`).** Multiple profiles share downloads through `DownloadOwner` links keyed by `global_key` (unlinking deletes files on disk only when no owners remain). Canonical matching over `TitleKey` + `EpisodeRef` deduplicates across sources and ranks copies to pick the best available source. Local completed copies are surfaced first everywhere (`"This device"`, `Home`, `Title`, binge queues, and `PlaybackSession::from_local_copy`). Satra 2 v25 bridge tables (`items`, owner links, sync rules, offline play history, and offline progress ops) are preserved directly ([Bridge format](satra2-bridge-format.md)).
 
 **Offline progress log and sync rules.** Offline playback and manual watch toggles append `(item, profile, scope, revision, occurred_at)` entries to the offline progress op log. `App::sync_now` pushes local operations before pulling server state (comparing `occurred_at` against server `last_played`, replaying via Plex or MediaBrowser session APIs) and evaluates enabled sync rules (`Keep N unwatched` or `All`, with or without specials) to enqueue missing episodes and clean up watched ones when enabled.
+
+A Plex download or matched file queues its latest position if playback is offline or
+reporting fails. A new checkpoint atomically replaces that session's earlier progress.
+Once online, Sync Now sends the stopped timeline with `offline=1`, the original recording
+time in Unix seconds as `updated`, and `continuing=0`. A queued completion also sends
+one explicit watch mark unless Plex already observed the crossing during online playback.
+A manual watch toggle uses its own watch endpoint and stays separate from playback.
 
 ## 2.10 Social and remote
 
