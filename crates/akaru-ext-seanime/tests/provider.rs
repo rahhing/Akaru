@@ -1,10 +1,11 @@
 #[path = "../../../fixtures/extensions/http_server.rs"]
 mod common;
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use akaru_ext_seanime::{
-    ExtensionKind, NovelKind, ProviderError, SeanimeManifest, SeanimeProvider, SeanimeProviderSpec,
+    AssetStore, ExtensionKind, NovelKind, ProviderError, SeanimeManifest, SeanimeProvider,
+    SeanimeProviderSpec,
     types::{
         AnimeSearchOptions, EpisodeDetails, Media, NovelSearchOptions, OnlinestreamSearchOptions,
         ProviderSettings,
@@ -424,4 +425,45 @@ async fn novel_provider_manifest_and_runtime_calls() {
     assert_eq!(details.author, "A. Doe");
     assert_eq!(chapters[0].number, Some(1));
     assert!(content.into_html().contains("<em>turned</em>"));
+}
+
+#[tokio::test]
+async fn script_asset_reads_are_confined_before_reaching_the_store() {
+    #[derive(Debug)]
+    struct Echo;
+
+    impl AssetStore for Echo {
+        fn read(&self, path: &str) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+            Ok(path.as_bytes().to_vec())
+        }
+    }
+
+    let manifest = manifest("asset-test", "novel-provider", "javascript");
+    let script = "class Provider { findChapterContent(path) { return { html: $akaru.assets.readText(path) }; } }";
+
+    let mut spec = SeanimeProviderSpec::new(manifest, script.into());
+
+    spec.assets = Some(Arc::new(Echo));
+
+    let provider = SeanimeProvider::load(spec, tokio::runtime::Handle::current())
+        .await
+        .unwrap();
+    let chapter = provider
+        .find_chapter_content("volumes/one.html")
+        .await
+        .unwrap();
+
+    assert_eq!(chapter.into_html(), "volumes/one.html");
+    for path in [
+        "../secret",
+        "a/../secret",
+        "/etc/data",
+        "C:/file",
+        "a\\file",
+    ] {
+        assert!(matches!(
+            provider.find_chapter_content(path).await,
+            Err(ProviderError::Call { .. })
+        ));
+    }
 }
