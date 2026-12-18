@@ -1,0 +1,161 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+pub enum ModelId {
+    Kokoro82m,
+    Qwen3Tts06b,
+    Qwen3Tts17b,
+}
+
+impl ModelId {
+    pub const ALL: [Self; 3] = [Self::Kokoro82m, Self::Qwen3Tts06b, Self::Qwen3Tts17b];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Kokoro82m => "kokoro-82m",
+            Self::Qwen3Tts06b => "qwen3-tts-0.6b",
+            Self::Qwen3Tts17b => "qwen3-tts-1.7b",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelFamily {
+    Kokoro,
+    Qwen3Tts,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelFile {
+    pub path: &'static str,
+    pub bytes: u64,
+    pub sha256: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Requirements {
+    pub memory_minimum: u64,
+    pub memory_recommended: u64,
+    pub threads_minimum: u32,
+    pub threads_recommended: u32,
+    pub gpu_memory_recommended: Option<u64>,
+    pub disk: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VoiceSpec {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub language: &'static str,
+    pub accent: &'static str,
+    pub gender: &'static str,
+    pub file: Option<&'static str>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ModelSpec {
+    pub id: ModelId,
+    pub family: ModelFamily,
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub parameters: u64,
+    pub license: &'static str,
+    pub repository: &'static str,
+    pub revision: &'static str,
+    pub files: &'static [ModelFile],
+    pub voices: &'static [VoiceSpec],
+    pub requirements: Requirements,
+}
+
+impl ModelSpec {
+    pub fn download_bytes(&self) -> u64 {
+        self.files.iter().map(|file| file.bytes).sum()
+    }
+
+    pub fn file_url(&self, file: &ModelFile) -> String {
+        format!(
+            "https://huggingface.co/{}/resolve/{}/{}",
+            self.repository, self.revision, file.path
+        )
+    }
+
+    pub fn voice(&self, id: &str) -> Option<&'static VoiceSpec> {
+        self.voices.iter().find(|voice| voice.id == id)
+    }
+}
+
+const GIB: u64 = 1024 * 1024 * 1024;
+
+static CATALOG: [ModelSpec; 3] = [
+    ModelSpec {
+        id: ModelId::Kokoro82m,
+        family: ModelFamily::Kokoro,
+        name: "Kokoro 82M",
+        summary: "Small and fast. Runs comfortably on most computers without a graphics card.",
+        parameters: 82_000_000,
+        license: "Apache-2.0",
+        repository: "hexgrad/Kokoro-82M",
+        revision: "",
+        files: &[],
+        voices: &[],
+        requirements: Requirements {
+            memory_minimum: 2 * GIB,
+            memory_recommended: 4 * GIB,
+            threads_minimum: 2,
+            threads_recommended: 4,
+            gpu_memory_recommended: None,
+            disk: GIB / 2,
+        },
+    },
+    ModelSpec {
+        id: ModelId::Qwen3Tts06b,
+        family: ModelFamily::Qwen3Tts,
+        name: "Qwen3-TTS 0.6B",
+        summary: "More expressive narration. Best with a graphics card; slower on a processor alone.",
+        parameters: 600_000_000,
+        license: "Apache-2.0",
+        repository: "",
+        revision: "",
+        files: &[],
+        voices: &[],
+        requirements: Requirements {
+            memory_minimum: 4 * GIB,
+            memory_recommended: 8 * GIB,
+            threads_minimum: 4,
+            threads_recommended: 8,
+            gpu_memory_recommended: Some(4 * GIB),
+            disk: 2 * GIB,
+        },
+    },
+    ModelSpec {
+        id: ModelId::Qwen3Tts17b,
+        family: ModelFamily::Qwen3Tts,
+        name: "Qwen3-TTS 1.7B",
+        summary: "The most natural voices. Needs a capable graphics card for real-time reading.",
+        parameters: 1_700_000_000,
+        license: "Apache-2.0",
+        repository: "",
+        revision: "",
+        files: &[],
+        voices: &[],
+        requirements: Requirements {
+            memory_minimum: 8 * GIB,
+            memory_recommended: 16 * GIB,
+            threads_minimum: 6,
+            threads_recommended: 12,
+            gpu_memory_recommended: Some(8 * GIB),
+            disk: 5 * GIB,
+        },
+    },
+];
+
+pub fn catalog() -> &'static [ModelSpec] {
+    &CATALOG
+}
+
+pub fn model(id: ModelId) -> &'static ModelSpec {
+    CATALOG
+        .iter()
+        .find(|spec| spec.id == id)
+        .unwrap_or(&CATALOG[0])
+}

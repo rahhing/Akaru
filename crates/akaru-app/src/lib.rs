@@ -44,6 +44,7 @@ mod title_metadata;
 pub use card_preferences::{CardPreferences, SavedCardKey};
 mod today;
 mod tracking;
+mod tts;
 mod trailers;
 pub use trailers::Trailer;
 mod views;
@@ -131,6 +132,7 @@ pub use playback_tracking::{PlaybackIdentity, TrackingPlayback};
 pub use playlists::ServerPlaylist;
 pub use presence::PresencePreferences;
 pub use reading::*;
+pub use tts::{TtsAdvanced, TtsDevice, TtsModelView, TtsServiceError, TtsSettings};
 pub use routes::*;
 pub use search::{
     BrowseSearchHit, BrowseSearchPage, SearchError, SearchFailure, SearchGroup, SearchHit,

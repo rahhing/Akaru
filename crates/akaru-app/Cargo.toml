@@ -13,6 +13,7 @@ akaru-core.workspace = true
 akaru-debrid.workspace = true
 akaru-parse.workspace = true
 akaru-torrent.path = "../akaru-torrent"
+akaru-tts.workspace = true
 akaru-downloads.workspace = true
 akaru-ext-seanime.workspace = true
 akaru-html.workspace = true

@@ -36,6 +36,7 @@ members = [
     "crates/akaru-torrent",
     "crates/akaru-torrent/sha1-wrapper",
     "crates/akaru-trackers",
+    "crates/akaru-tts",
     "crates/akaru-types",
     "tools/akaru-ext",
     "tools/akaru-i18n",
@@ -58,6 +59,7 @@ akaru-debrid.path = "crates/akaru-debrid"
 akaru-discord.path = "crates/akaru-discord"
 akaru-downloads.path = "crates/akaru-downloads"
 akaru-ext-runtime.path = "crates/akaru-ext-runtime"
+akaru-tts.path = "crates/akaru-tts"
 akaru-ext-seanime.path = "crates/akaru-ext-seanime"
 akaru-focus.path = "crates/akaru-focus"
 akaru-html.path = "crates/akaru-html"
