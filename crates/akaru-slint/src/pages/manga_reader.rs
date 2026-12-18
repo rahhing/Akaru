@@ -6,8 +6,8 @@ use std::{
 };
 
 use akaru_app::{
-    AniListId, MangaChapter, MangaFit, MangaMode, MangaPage, MangaReaderSettings, ReadingError,
-    ReadingProfile,
+    AniListId, MangaChapter, MangaFit, MangaMode, MangaPage, MangaReaderSettings, MangaSource,
+    ReadingError, ReadingProfile,
 };
 use akaru_focus::Focus;
 use futures_util::{StreamExt, stream};
@@ -171,22 +171,6 @@ impl MangaReader {
 
         let weak = self.me.clone();
 
-        data.on_preview_image(move |page| {
-            let Some(reader) = weak.upgrade() else {
-                return Image::default();
-            };
-            usize::try_from(page)
-                .ok()
-                .and_then(|i| {
-                    reader
-                        .page_images
-                        .borrow()
-                        .get(&i)
-                        .map(|p| p.artwork.clone())
-                })
-                .unwrap_or_default()
-        });
-        let weak = self.me.clone();
         data.on_seek(move |page| {
             if let Some(reader) = weak.upgrade() {
                 reader.seek(page.max(0) as usize, true);
@@ -241,9 +225,10 @@ impl MangaReader {
         self.page_images.borrow_mut().clear();
         self.ratios.borrow_mut().clear();
         self.cancel_pages();
-        data.set_preview(-1);
         data.set_adjustment(0.0);
         data.set_chapter(chapter_label(&chapter).into());
+        data.set_chapter_number(chapter_number(&chapter).into());
+        data.set_provider(chapter_provider(&chapter).into());
         data.set_status("Loading chapter…".into());
         data.set_has_previous(index > 0);
         data.set_has_next(index + 1 < self.request.chapters.len());
@@ -334,11 +319,13 @@ impl MangaReader {
         // Fast scrubbing must not leave the whole chapter queued for decoding.
         self.pending.borrow_mut().retain(|index, task| {
             let keep = (first..last).contains(index);
+
             if !keep {
                 task.abort();
             }
             keep
         });
+
         let mut order: Vec<_> = (first..last).collect();
 
         order.sort_by_key(|index| (index.abs_diff(page), *index));
@@ -401,6 +388,7 @@ impl MangaReader {
                                 .unwrap_or(0.69);
                             let delta =
                                 strip_adjustment(index, reader.page.get(), previous, width_ratio);
+
                             reader.page_images.borrow_mut().insert(
                                 index,
                                 MangaImage {
@@ -432,6 +420,7 @@ impl MangaReader {
                     }
                 },
             );
+
             self.pending.borrow_mut().insert(index, task);
         }
     }
@@ -446,13 +435,16 @@ impl MangaReader {
         images.retain(|index, _| index.abs_diff(page) <= 10);
 
         let page_at = |index| images.get(&index).cloned().unwrap_or_default();
+
         data.set_page(page as i32);
         data.set_page_count(total as i32);
+        data.set_page_label(page_label(page, total, settings).into());
 
         // Slint still instantiates repeaters in hidden ScrollViews. Only build
         // the active model; a page turn must not rebuild every page in a strip.
         if settings.mode != MangaMode::Strip {
             let mut spread: Vec<_> = visible_pages(page, total, settings).map(page_at).collect();
+
             if settings.rtl {
                 spread.reverse();
             }
@@ -594,10 +586,7 @@ impl MangaReader {
                 self.record(true);
                 self.change_chapter(1);
             }
-            "b" => {
-                data.set_preview(-1);
-                data.set_chrome(!data.get_chrome());
-            }
+            "b" => data.set_chrome(!data.get_chrome()),
             "controls" => data.set_controls(!data.get_controls()),
             "m" => {
                 settings.mode = match settings.mode {
@@ -617,11 +606,36 @@ impl MangaReader {
             }
             "s" => settings.stretch = !settings.stretch,
             "gap" => settings.gap = !settings.gap,
+            "gap-shadow" => settings.gap_shadow = !settings.gap_shadow,
+            "progress" => settings.progress_bar = !settings.progress_bar,
             "offset" => settings.offset = !settings.offset,
+            "defaults" => {
+                settings.fit = MangaFit::Contain;
+                settings.stretch = false;
+            }
             "+" => settings.zoom = (settings.zoom + 10).min(300),
             "-" => settings.zoom = settings.zoom.saturating_sub(10).max(50),
             "0" => settings.zoom = 100,
-            _ => return false,
+            choice => match choice.split_once(':') {
+                Some(("mode", value)) => {
+                    settings.mode = match value {
+                        "1" => MangaMode::Single,
+                        "2" => MangaMode::Double,
+                        _ => MangaMode::Strip,
+                    }
+                }
+                Some(("fit", value)) => {
+                    settings.fit = match value {
+                        "1" => MangaFit::Larger,
+                        "2" => MangaFit::Cover,
+                        "3" => MangaFit::TrueSize,
+                        _ => MangaFit::Contain,
+                    }
+                }
+                Some(("stretch", value)) => settings.stretch = value == "1",
+                Some(("rtl", value)) => settings.rtl = value == "1",
+                _ => return false,
+            },
         }
 
         if self.settings.replace(settings) != settings {
@@ -642,6 +656,9 @@ impl MangaReader {
         data.set_fit(settings.fit as i32);
         data.set_stretch(settings.stretch);
         data.set_gap(settings.gap);
+        data.set_gap_shadow(settings.gap_shadow);
+        data.set_offset(settings.offset);
+        data.set_progress_bar(settings.progress_bar);
         data.set_rtl(settings.rtl);
         data.set_zoom(f32::from(settings.zoom) / 100.0);
     }
@@ -708,14 +725,43 @@ impl Controller for MangaReader {
 }
 
 pub(crate) fn dismiss_overlay(data: &MangaReaderData<'_>) -> bool {
-    if data.get_preview() >= 0 {
-        data.set_preview(-1);
-    } else if data.get_controls() {
-        data.set_controls(false);
+    let open = data.get_controls();
+
+    data.set_controls(false);
+    open
+}
+
+fn chapter_number(chapter: &MangaChapter) -> String {
+    if chapter.number.is_empty() {
+        chapter_label(chapter)
     } else {
-        return false;
+        chapter.number.clone()
     }
-    true
+}
+
+fn chapter_provider(chapter: &MangaChapter) -> String {
+    match &chapter.source {
+        MangaSource::Provider { provider, .. } => provider.clone(),
+        MangaSource::Saved(_) => "Downloaded".to_owned(),
+        MangaSource::Local(_) | MangaSource::Book(_) => "Local library".to_owned(),
+    }
+}
+
+fn page_label(page: usize, total: usize, settings: MangaReaderSettings) -> String {
+    if total == 0 {
+        return String::new();
+    }
+
+    let first = spread_start(page, settings);
+    let last = spread_end(page, total, settings)
+        .saturating_sub(1)
+        .max(first);
+
+    if last > first {
+        format!("{}-{}", first + 1, last + 1)
+    } else {
+        (first + 1).to_string()
+    }
 }
 
 // A single boundary for each pair avoids overlapping or missing "current"
@@ -730,14 +776,18 @@ fn strip_page(
     bottom: bool,
 ) -> Option<usize> {
     let mut high = pages.row_count().checked_sub(1)?;
+
     if bottom {
         return Some(high);
     }
+
     let mut low = 0;
+
     while low < high {
         let mid = low + (high - low).div_ceil(2);
         let row = pages.row_data(mid)?;
         let previous = pages.row_data(mid - 1)?;
+
         let inset = (row.strip_height.min(previous.strip_height) * width * 0.5).min(viewport * 0.2);
         let boundary = row.strip_offset * width + mid as f32 * gap - inset;
         if top >= boundary {
@@ -804,7 +854,7 @@ fn spread_end(page: usize, total: usize, settings: MangaReaderSettings) -> usize
 mod tests {
     use akaru_app::{MangaMode, MangaReaderSettings};
 
-    use super::{image_affects_view, spread_end, spread_start, visible_pages};
+    use super::{image_affects_view, page_label, spread_end, spread_start, visible_pages};
 
     #[test]
     fn mixed_height_strip_has_one_reversible_boundary_per_page() {
@@ -818,6 +868,7 @@ mod tests {
                 .to_vec(),
         );
         let at = |y| super::strip_page(&pages, y, 100., 0., 514., false).unwrap();
+
         assert_eq!(
             [659., 660., 700., 739., 740., 700., 659.].map(at),
             [0, 1, 1, 1, 2, 1, 0]
@@ -847,16 +898,23 @@ mod tests {
     #[test]
     fn paged_reader_only_renders_the_visible_spread_even_in_long_chapters() {
         let mut settings = MangaReaderSettings::default();
+
         assert_eq!(visible_pages(50, 10_000, settings), 0..10_000);
+
         settings.mode = MangaMode::Single;
+
         assert_eq!(visible_pages(50, 10_000, settings), 50..51);
         assert!(!image_affects_view(51, 50, 10_000, settings));
+
         settings.mode = MangaMode::Double;
         settings.rtl = true;
+
         assert_eq!(visible_pages(51, 10_000, settings), 50..52);
         assert!(image_affects_view(50, 51, 10_000, settings));
         assert!(!image_affects_view(52, 51, 10_000, settings));
+
         settings.offset = true;
+
         assert_eq!(visible_pages(51, 10_000, settings), 51..53);
         assert_eq!(visible_pages(9999, 10_000, settings), 9999..10_000);
         assert_eq!(visible_pages(0, 0, settings), 0..0);
@@ -874,5 +932,20 @@ mod tests {
         assert_eq!(spread_start(2, settings), 1);
         assert_eq!(spread_end(2, 6, settings), 3);
         assert_eq!(spread_end(5, 6, settings), 6);
+    }
+
+    #[test]
+    fn page_badges_name_both_pages_of_a_spread() {
+        let double = MangaReaderSettings {
+            mode: MangaMode::Double,
+            ..MangaReaderSettings::default()
+        };
+        let strip = MangaReaderSettings::default();
+
+        assert_eq!(page_label(2, 30, double), "3-4");
+        assert_eq!(page_label(3, 30, double), "3-4");
+        assert_eq!(page_label(29, 29, double), "29");
+        assert_eq!(page_label(4, 30, strip), "5");
+        assert_eq!(page_label(0, 0, strip), "");
     }
 }

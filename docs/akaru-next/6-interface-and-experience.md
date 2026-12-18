@@ -1985,15 +1985,28 @@ else is Seanime's.
 | Ctrl or ⌘ with + / − / 0 | Zoom |
 
 Manga home shows Continue reading, local manga, AniList lists grouped by status and trending
-manga. Manga title pages show AniList details, remembered provider matches, manual searching,
-and sort and filter controls for chapter lists. Select Download on a provider chapter to save
-its ordered page files. Saved chapters open in the reader from Downloads.
+manga. Manga title pages follow Seanime's entry page: the banner header with cover, AniList
+progress and list status, release month, score, genres, rankings and synopsis, a ⋮ menu (Open on
+AniList, Manual match, Refresh source), and a Characters column beside the chapters on windows
+1280 px and wider (below them on narrower windows). Above the chapters sit the Source picker,
+Refresh source and Manual match, which opens a dialog to search the source and pick the right
+title; Scanlator and Language filters appear when a source offers more than one. The chapter card
+has Show unread (on when unread chapters exist, oldest first) and Show downloaded, a chapter search,
+a table of ten chapters a page with Name, Scanlator, Language and Number columns, a download
+button per provider chapter, Queued and downloaded marks, and checkboxes for Download selected
+chapters. Continue reading (Start reading with no progress) sits beside the Chapters heading.
 
 The full-window reader opens in long strip, left to right, with contain fit, stretch off, page gap
-on and 100% zoom. It also offers single and double pages. The bottom bar shows the current page,
-a page slider and chapter navigation. The reader saves the current page and settings to the active
-profile and advances chapter progress on the last page or when you press U. Escape returns to
-the page that opened the reader.
+and page gap shadow on, the progress bar off and 100% zoom. It also offers single and double
+pages. Pages fill the window above Seanime's bottom bar: close, title, previous and next chapter
+around the chapter number, a page badge (3-4 / 30 on a spread) that opens a page picker, the
+current layout as icons (select it for the mode, fit, zoom, stretch and direction), and the
+settings button. Settings opens Seanime's drawer: Reading Mode, Offset (double page), Page Fit,
+Zoom, Page Stretch, Reset defaults, Page Gap, Page Gap Shadow, Reading Direction, Progress Bar
+and the keyboard shortcuts. The progress bar is a row of page segments above the bottom bar on
+windows 1024 px and wider. The reader saves the current page and settings to the active profile
+and advances chapter progress on the last page or when you press U. Escape closes the settings
+drawer first, then returns to the page that opened the reader.
 
 
 **Book reader.** Open **Books** from Manga to browse library folders, Jellyfin and Emby Books

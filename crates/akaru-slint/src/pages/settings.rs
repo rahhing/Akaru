@@ -33,7 +33,6 @@ mod layout;
 mod sections;
 
 use layout::{appearance_rows, home_choices, home_rows};
-
 pub(crate) use sections::heading;
 use sections::{SECTION_ORDER, matches, section_keywords};
 pub use sections::{panel, parse_tab, tab};
@@ -520,6 +519,7 @@ impl SettingsHub {
         });
 
         let enabled = self.state.borrow().settings.interface.content.hide_spoilers;
+
         if matches!(
             ui.get_page(),
             crate::PageKind::Home | crate::PageKind::Library
@@ -563,6 +563,7 @@ impl SettingsHub {
         if let Some(task) = self.home_lookup.borrow_mut().take() {
             task.abort();
         }
+
         let app = self.ctx.app.clone();
         let profile = app.active_profile().map(|profile| profile.id);
         let remote =
@@ -581,6 +582,7 @@ impl SettingsHub {
 
         {
             let mut state = self.state.borrow_mut();
+
             state.home = layout;
             state.home_libraries = local_choices;
             state.home_loading = remote;
@@ -588,7 +590,9 @@ impl SettingsHub {
         if !remote {
             return;
         }
+
         let weak = Rc::downgrade(self);
+
         *self.home_lookup.borrow_mut() = Some(self.ctx.spawn(
             async move {
                 let servers = app.restore_servers().await.unwrap_or_default();
@@ -624,6 +628,7 @@ impl SettingsHub {
             },
             move |mut libraries| {
                 let Some(hub) = weak.upgrade() else { return };
+
                 if hub.ctx.app.active_profile().map(|profile| profile.id) != profile {
                     return;
                 }
@@ -632,6 +637,7 @@ impl SettingsHub {
                 });
                 {
                     let mut state = hub.state.borrow_mut();
+
                     state.home_libraries.extend(libraries);
                     state.home_loading = false;
                 }
@@ -696,6 +702,7 @@ impl SettingsHub {
         let Some(profile) = app.active_profile().map(|profile| profile.id) else {
             return;
         };
+
         if self.home_save_busy.replace(true) {
             self.render(ui);
             return;
@@ -704,10 +711,12 @@ impl SettingsHub {
         let persisted = layout.clone();
         let owner = profile.clone();
         let weak = Rc::downgrade(self);
+
         self.ctx.spawn(
             async move { app.set_home_page_layout(owner, persisted).await },
             move |result| {
                 let Some(hub) = weak.upgrade() else { return };
+
                 hub.home_save_busy.set(false);
                 if hub.ctx.app.active_profile().map(|profile| profile.id) != Some(profile) {
                     return;
@@ -983,6 +992,7 @@ impl SettingsHub {
                     _ => return,
                 };
                 let resume = id == "appearance.continue-card-size";
+
                 self.update(ui, move |settings| {
                     if resume {
                         settings.appearance.continue_watching_card_size = size;
@@ -1358,11 +1368,13 @@ impl SettingsHub {
         if ui.global::<SettingsData>().get_working() {
             return;
         }
+
         let app = self.ctx.app.clone();
         let Some(profile) = app.active_profile() else {
             return;
         };
         let weak = Rc::downgrade(self);
+
         self.working(ui, true, "");
         self.ctx.spawn(
             async move { app.set_live_tv_enabled(profile.id, enabled).await },
@@ -1371,11 +1383,14 @@ impl SettingsHub {
                 let Some(ui) = hub.ctx.ui.upgrade() else {
                     return;
                 };
+
                 ui.set_live_tv_enabled(hub.ctx.app.live_tv_enabled());
+
                 let message = result
                     .err()
                     .map(|error| error.to_string())
                     .unwrap_or_default();
+
                 hub.working(&ui, false, &message);
                 hub.render(&ui);
             },
@@ -1462,6 +1477,8 @@ impl SettingsHub {
             "manga.rtl" => settings.rtl = value == "true",
             "manga.stretch" => settings.stretch = value == "true",
             "manga.gap" => settings.gap = value == "true",
+            "manga.gap-shadow" => settings.gap_shadow = value == "true",
+            "manga.progress" => settings.progress_bar = value == "true",
             "manga.offset" => settings.offset = value == "true",
             "manga.zoom" => settings.zoom = value.trim_end_matches('%').parse().unwrap_or(100),
             _ => return,
@@ -1523,17 +1540,20 @@ impl SettingsHub {
 
     fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
         let mut settings = self.ctx.app.download_settings();
+
         match id {
             "downloads.concurrency" => {
                 let Ok(number) = value.parse::<usize>() else {
                     return;
                 };
+
                 settings.global_concurrency = number;
             }
             "downloads.per-server" => {
                 let Ok(number) = value.parse::<usize>() else {
                     return;
                 };
+
                 settings.server_concurrency = number;
                 settings.plex_concurrency = settings.plex_concurrency.min(number);
             }
@@ -1541,6 +1561,7 @@ impl SettingsHub {
                 let Some(bytes) = parse_free_space(value) else {
                     return;
                 };
+
                 settings.min_free_bytes = bytes;
             }
             _ => return,
@@ -1987,6 +2008,7 @@ fn live_tv_rows(enabled: bool) -> Vec<SettingRow> {
         "Show Live TV in navigation for this profile. Off by default.",
         enabled,
     )];
+
     if enabled {
         rows.extend([
             button(
@@ -2041,6 +2063,7 @@ pub(crate) fn streaming_rows(
         )
     };
     let mut rows = vec![expand(0)];
+
     if visible[0] {
         rows.extend([
             provider(
@@ -2271,6 +2294,20 @@ fn manga_rows(settings: MangaReaderSettings) -> Vec<SettingRow> {
         toggle("manga.rtl", "", "Read right to left", "", settings.rtl),
         toggle("manga.stretch", "", "Stretch pages", "", settings.stretch),
         toggle("manga.gap", "", "Show page gaps", "", settings.gap),
+        toggle(
+            "manga.gap-shadow",
+            "",
+            "Shadow between pages",
+            "",
+            settings.gap_shadow,
+        ),
+        toggle(
+            "manga.progress",
+            "",
+            "Show the page progress bar",
+            "",
+            settings.progress_bar,
+        ),
         toggle(
             "manga.offset",
             "",
@@ -2513,8 +2550,10 @@ pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
             .map(ToString::to_string)
             .collect(),
     ));
+
     let default_reserve = EngineSettings::default().min_free_bytes;
     let mut reserves = vec![default_reserve, settings.min_free_bytes];
+
     reserves.extend(FREE_SPACE_CHOICES_GIB.map(|size| size * GIBIBYTE));
     reserves.sort_unstable();
     reserves.dedup();
@@ -2706,6 +2745,7 @@ mod tests {
     #[test]
     fn download_disk_reserve_shows_and_preserves_exact_values() {
         let defaults = EngineSettings::default();
+
         for (bytes, label) in [
             (defaults.min_free_bytes, "64 MiB"),
             (3 * GIBIBYTE, "3 GiB"),
@@ -2725,6 +2765,7 @@ mod tests {
             assert!(row.options.iter().any(|option| option == row.value));
             assert_eq!(parse_free_space(label), Some(bytes));
         }
+
         assert_eq!(parse_free_space("18446744073709551615 GiB"), None);
         assert_eq!(parse_free_space("1 invalid"), None);
     }

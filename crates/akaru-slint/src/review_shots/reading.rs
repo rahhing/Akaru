@@ -35,7 +35,9 @@ pub(super) fn reading_art(tone: u8) -> Image {
 }
 
 pub(super) fn review_manga(shots: &Shots) {
-    use crate::{MangaData, MangaImage, MangaReaderData, MangaRow};
+    use crate::{
+        MangaChapterRow, MangaData, MangaImage, MangaReaderData, MangaRow, TitlePersonRow,
+    };
 
     let data = shots.ui.global::<MangaData>();
     let title = "The Star Cartographer";
@@ -56,9 +58,12 @@ pub(super) fn review_manga(shots: &Shots) {
     shots.ui.set_rail_current(9);
     shots.ui.set_menu_current(5);
     data.set_title("Manga".into());
+
     let mut banner = SharedPixelBuffer::<Rgba8Pixel>::new(1200, 560);
+
     for (index, pixel) in banner.make_mut_slice().iter_mut().enumerate() {
         let x = index % 1200;
+
         *pixel = Rgba8Pixel::new((x / 8) as u8, 41, 100 + (x / 10) as u8, 255);
     }
     data.set_spotlight(crate::MangaSpotlight {
@@ -72,6 +77,7 @@ pub(super) fn review_manga(shots: &Shots) {
         banner: Image::from_rgba8(banner),
         from_list: true,
     });
+
     let rows = vec![
         section("Continue reading"),
         item(title, "Chapter 7 · Reading", 90),
@@ -81,6 +87,7 @@ pub(super) fn review_manga(shots: &Shots) {
         section("Trending manga"),
         item("The Brass Observatory", "AniList", 120),
     ];
+
     data.set_banner(reading_art(90));
     crate::pages::manga::publish_rows(
         &data,
@@ -88,7 +95,6 @@ pub(super) fn review_manga(shots: &Shots) {
             .into_iter()
             .map(|row| (row, String::new()))
             .collect::<Vec<_>>(),
-        false,
     );
     shots.take("50-manga-home.png");
 
@@ -101,6 +107,32 @@ pub(super) fn review_manga(shots: &Shots) {
         "An apprentice mapmaker charts a route through islands that only appear after dark.".into(),
     );
     data.set_can_read(true);
+    data.set_banner(reading_art(150));
+    data.set_alt_title("Hoshi no Chizushi".into());
+    data.set_progress_text("7".into());
+    data.set_total_text("12".into());
+    data.set_list_status("Reading".into());
+    data.set_release("Mar 2024".into());
+    data.set_score(84);
+    data.set_score_text("8.4".into());
+    data.set_genres(ModelRc::new(VecModel::from(vec![
+        "Adventure".into(),
+        "Fantasy".into(),
+        "Mystery".into(),
+    ])));
+    data.set_rankings(ModelRc::new(VecModel::from(vec!["#5 in 2024".into()])));
+    data.set_characters(ModelRc::new(VecModel::from(
+        ["Mara Vell", "Captain Ines", "The Lamplighter", "Oren"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| TitlePersonRow {
+                name: name.into(),
+                detail: if index < 2 { "Main" } else { "Supporting" }.into(),
+                portrait: reading_art(index as u8 * 50),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
     data.set_providers(ModelRc::new(VecModel::from(vec!["Example Manga".into()])));
     data.set_languages(ModelRc::new(VecModel::from(vec![
         "All languages".into(),
@@ -110,14 +142,26 @@ pub(super) fn review_manga(shots: &Shots) {
         "All scanlators".into(),
         "Harbor Press".into(),
     ])));
-    data.set_rows(ModelRc::new(VecModel::from(
-        (5..=9)
-            .rev()
-            .map(|number| MangaRow {
-                label: format!("Chapter {number}").into(),
-                detail: "English · Harbor Press".into(),
-                downloadable: true,
-                completed: number <= 7,
+    data.set_has_source(true);
+    data.set_read_label("Continue reading".into());
+    data.set_show_unread(true);
+    data.set_descending(false);
+    data.set_chapter_page(0);
+    data.set_chapter_pages(2);
+    data.set_chapter_total(12);
+    data.set_selected_count(2);
+    data.set_chapter_rows(ModelRc::new(VecModel::from(
+        (8..=12)
+            .map(|number| MangaChapterRow {
+                index: number,
+                name: format!("Chapter {number}").into(),
+                number: number.to_string().into(),
+                scanlator: "Harbor Press".into(),
+                language: "English".into(),
+                saved: number == 8,
+                queued: number == 9,
+                selectable: number > 9,
+                selected: number > 10,
                 ..Default::default()
             })
             .collect::<Vec<_>>(),
@@ -142,6 +186,9 @@ pub(super) fn review_manga(shots: &Shots) {
     data.set_zoom(1.0);
     data.set_title(title.into());
     data.set_chapter("Chapter 8 · Uncharted waters".into());
+    data.set_chapter_number("8".into());
+    data.set_page_label("1".into());
+    data.set_gap_shadow(true);
     data.set_page_count(pages.len() as i32);
     data.set_has_previous(true);
     data.set_has_next(true);
@@ -161,8 +208,19 @@ pub(super) fn review_manga(shots: &Shots) {
                 .cloned()
                 .collect::<Vec<_>>(),
         )));
+        data.set_page_label(if mode == 2 { "1-2" } else { "1" }.into());
         shots.take(file);
     }
+
+    data.set_mode(2);
+    data.set_progress_bar(true);
+    data.set_page(1);
+    shots.take("54b-manga-progress-bar.png");
+
+    data.set_controls(true);
+    shots.take("54c-manga-reader-settings.png");
+    data.set_controls(false);
+    data.set_progress_bar(false);
 }
 
 pub(super) fn review_books(shots: &Shots) {
@@ -238,12 +296,14 @@ pub(super) fn review_books(shots: &Shots) {
 
 #[test]
 fn compact_reader_headers_keep_settings_reachable_with_long_metadata() {
-    use crate::{BookReaderData, MangaReaderData};
+    use std::{cell::RefCell, rc::Rc};
+
     use slint::{
         LogicalPosition, PhysicalSize,
         platform::{PointerEventButton, WindowEvent},
     };
-    use std::{cell::RefCell, rc::Rc};
+
+    use crate::{BookReaderData, MangaReaderData};
 
     let (pump, ui, _context) = super::review_window(1024, 640);
     let long = "An unusually long chapter name with a subtitle and translation credits ".repeat(5);
@@ -251,8 +311,11 @@ fn compact_reader_headers_keep_settings_reachable_with_long_metadata() {
     let manga = ui.global::<MangaReaderData>();
     let books = ui.global::<BookReaderData>();
     let log = actions.clone();
+
     manga.on_command(move |command| log.borrow_mut().push(command.to_string()));
+
     let log = actions.clone();
+
     books.on_action(move |command| log.borrow_mut().push(command.to_string()));
     manga.set_chrome(true);
     manga.set_mode(1);
@@ -265,9 +328,14 @@ fn compact_reader_headers_keep_settings_reachable_with_long_metadata() {
     books.set_contents(ModelRc::new(VecModel::from(vec![
         slint::SharedString::from("Part I"),
     ])));
-    for (page, x, expected) in [
-        (PageKind::MangaReader, 812., "controls"),
-        (PageKind::BookReader, 944., "options"),
+    for (page, x, y, expected) in [
+        (
+            PageKind::MangaReader,
+            1024. - 16. - 18.,
+            640. - 24.,
+            "controls",
+        ),
+        (PageKind::BookReader, 944., 28., "options"),
     ] {
         ui.set_page(page);
         pump.step();
@@ -280,8 +348,10 @@ fn compact_reader_headers_keep_settings_reachable_with_long_metadata() {
             )
             .unwrap();
         }
-        let position = LogicalPosition::new(x, 28.);
+
+        let position = LogicalPosition::new(x, y);
         let button = PointerEventButton::Left;
+
         for event in [
             WindowEvent::PointerMoved { position },
             WindowEvent::PointerPressed { position, button },
@@ -290,103 +360,138 @@ fn compact_reader_headers_keep_settings_reachable_with_long_metadata() {
             ui.window().dispatch_event(event);
         }
         pump.step();
+
         assert_eq!(actions.borrow_mut().pop().as_deref(), Some(expected));
     }
 }
 
 #[test]
-fn reader_scrubbers_only_commit_on_release_and_respect_cancellation() {
-    use crate::{BookReaderData, MangaReaderData};
+fn book_scrubber_only_commits_on_release_and_respects_cancellation() {
+    use std::{cell::RefCell, rc::Rc};
+
     use slint::{
         LogicalPosition,
         platform::{PointerEventButton, WindowEvent},
     };
-    use std::{cell::RefCell, rc::Rc};
+
+    use crate::BookReaderData;
 
     let (pump, ui, _context) = super::review_window(1440, 900);
     let commits = Rc::new(RefCell::new(Vec::new()));
-    let manga = ui.global::<MangaReaderData>();
     let books = ui.global::<BookReaderData>();
-    manga.set_chrome(true);
-    manga.set_mode(1);
-    manga.set_zoom(1.0);
-    manga.set_page_count(20);
+    let jumps = commits.clone();
+
     books.set_contents(ModelRc::new(VecModel::from(
         (0..20)
             .map(|i| format!("Section {i}").into())
             .collect::<Vec<slint::SharedString>>(),
     )));
-    let seeks = commits.clone();
-    manga.on_seek(move |page| seeks.borrow_mut().push(page));
-    let jumps = commits.clone();
     books.on_contents_selected(move |index| jumps.borrow_mut().push(index));
     crate::pages::book_reader::set_book_appearance(&books, Default::default());
-    for (page, y) in [
-        (PageKind::MangaReader, 865.0),
-        (PageKind::BookReader, 870.0),
-    ] {
-        ui.set_page(page);
+    ui.set_page(PageKind::BookReader);
+    pump.step();
+    pump.step();
+
+    for cancel in [true, false] {
+        commits.borrow_mut().clear();
+
+        let start = LogicalPosition::new(520.0, 870.0);
+        let end = LogicalPosition::new(920.0, 870.0);
+        let button = PointerEventButton::Left;
+
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position: start });
+        ui.window().dispatch_event(WindowEvent::PointerPressed {
+            position: start,
+            button,
+        });
         pump.step();
+
+        let first = books.get_preview();
+
+        assert!(first >= 0, "scrubber should show a preview");
+
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position: end });
         pump.step();
-        let preview = || {
-            if page == PageKind::MangaReader {
-                manga.get_preview()
-            } else {
-                books.get_preview()
-            }
-        };
-        for cancel in [true, false] {
-            commits.borrow_mut().clear();
-            let start = LogicalPosition::new(520.0, y);
-            let end = LogicalPosition::new(920.0, y);
-            let button = PointerEventButton::Left;
-            ui.window()
-                .dispatch_event(WindowEvent::PointerMoved { position: start });
-            ui.window().dispatch_event(WindowEvent::PointerPressed {
-                position: start,
-                button,
-            });
-            pump.step();
-            let first = preview();
-            assert!(first >= 0, "scrubber should show a preview on {page:?}");
-            ui.window()
-                .dispatch_event(WindowEvent::PointerMoved { position: end });
-            pump.step();
-            let target = preview();
-            assert!(target > first, "preview follows drag on {page:?}");
+
+        let target = books.get_preview();
+
+        assert!(target > first, "preview follows drag");
+        assert!(commits.borrow().is_empty());
+
+        if cancel {
+            use crate::pages::book_reader::dismiss_overlay;
+
+            books.set_options(true);
+
+            assert!(dismiss_overlay(&books));
+            assert!(books.get_options());
+            assert!(dismiss_overlay(&books));
+            assert!(!books.get_options());
+            assert!(!dismiss_overlay(&books));
+        }
+
+        ui.window().dispatch_event(WindowEvent::PointerReleased {
+            position: end,
+            button,
+        });
+        pump.step();
+
+        assert_eq!(books.get_preview(), -1);
+        if cancel {
             assert!(commits.borrow().is_empty());
-            if cancel {
-                // Escape cancels a preview first, then closes settings. Only
-                // a subsequent Escape reaches the reader exit path.
-                if page == PageKind::MangaReader {
-                    use crate::pages::manga_reader::dismiss_overlay;
-                    manga.set_controls(true);
-                    assert!(dismiss_overlay(&manga));
-                    assert!(manga.get_controls());
-                    assert!(dismiss_overlay(&manga));
-                    assert!(!manga.get_controls());
-                    assert!(!dismiss_overlay(&manga));
-                } else {
-                    use crate::pages::book_reader::dismiss_overlay;
-                    books.set_options(true);
-                    assert!(dismiss_overlay(&books));
-                    assert!(books.get_options());
-                    assert!(dismiss_overlay(&books));
-                    assert!(!books.get_options());
-                    assert!(!dismiss_overlay(&books));
-                }
-            }
-            ui.window().dispatch_event(WindowEvent::PointerReleased {
-                position: end,
-                button,
-            });
-            pump.step();
-            assert_eq!(preview(), -1);
-            if cancel {
-                assert!(commits.borrow().is_empty());
-            } else {
-                assert_eq!(&*commits.borrow(), &[target]);
-            }
+        } else {
+            assert_eq!(&*commits.borrow(), &[target]);
         }
     }
+}
+
+#[test]
+fn manga_progress_bar_seeks_and_escape_closes_settings_first() {
+    use std::{cell::RefCell, rc::Rc};
+
+    use slint::{
+        LogicalPosition,
+        platform::{PointerEventButton, WindowEvent},
+    };
+
+    use crate::{MangaReaderData, pages::manga_reader::dismiss_overlay};
+
+    let (pump, ui, _context) = super::review_window(1440, 900);
+    let seeks = Rc::new(RefCell::new(Vec::new()));
+    let manga = ui.global::<MangaReaderData>();
+    let log = seeks.clone();
+
+    manga.on_seek(move |page| log.borrow_mut().push(page));
+    manga.set_chrome(true);
+    manga.set_mode(1);
+    manga.set_zoom(1.0);
+    manga.set_page_count(20);
+    manga.set_progress_bar(true);
+    ui.set_page(PageKind::MangaReader);
+    pump.step();
+    pump.step();
+
+    let pitch = 1440.0 / 20.0;
+    let position = LogicalPosition::new(pitch * 12.5, 900.0 - 48.0 - 12.0);
+    let button = PointerEventButton::Left;
+
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    pump.step();
+
+    assert_eq!(&*seeks.borrow(), &[12]);
+
+    manga.set_controls(true);
+    pump.step();
+
+    assert!(dismiss_overlay(&manga));
+    assert!(!manga.get_controls());
+    assert!(!dismiss_overlay(&manga));
 }
