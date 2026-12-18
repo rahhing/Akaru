@@ -264,3 +264,84 @@ fn allows_only_credential_free_https_redirects_to_the_host_or_cdn() {
         assert!(matches!(redirect(&url, target), Err(Error::Redirect)));
     }
 }
+
+#[tokio::test]
+async fn interrupted_response_keeps_the_prefix_without_installing() {
+    let root = tempdir().unwrap();
+    let store = ModelStore::new(root.path());
+    let spec = spec();
+    let (origin, task) = server(vec!["HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nabc"]).await;
+
+    let result = install(&store, &spec, &Downloads::default(), origin, 6, |_, _| {}).await;
+
+    task.await.unwrap();
+
+    assert!(matches!(result, Err(Error::Network(_))));
+    assert_eq!(fs::read(store.partial(spec.id, &MODEL)).unwrap(), b"abc");
+    assert!(!store.directory(spec.id).join(".verified").exists());
+}
+
+#[tokio::test]
+async fn cancellation_interrupts_a_stalled_request_and_excludes_concurrent_writers() {
+    let root = tempdir().unwrap();
+    let store = ModelStore::new(root.path());
+    let spec = spec();
+    let downloads = Downloads::default();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+
+    let request = install(&store, &spec, &downloads, origin, 6, |_, _| {});
+    let cancel = async {
+        let (_socket, _) = listener.accept().await.unwrap();
+
+        assert!(matches!(downloads.reserve(spec.id), Err(Error::Busy(_))));
+
+        downloads.cancel(spec.id);
+    };
+
+    let (result, ()) = timeout(Duration::from_secs(5), async {
+        tokio::join!(request, cancel)
+    })
+    .await
+    .unwrap();
+
+    assert!(matches!(result, Err(Error::Cancelled)));
+    assert!(downloads.reserve(spec.id).is_ok());
+}
+
+#[tokio::test]
+async fn rechecks_completed_files_and_full_parts_before_publishing_a_new_revision() {
+    let root = tempdir().unwrap();
+    let store = ModelStore::new(root.path());
+    let spec = ModelSpec {
+        files: &[MODEL, VOICE],
+        ..spec()
+    };
+
+    let dir = store.directory(spec.id);
+    let downloads = Downloads::default();
+    let origin = "http://127.0.0.1:1";
+
+    fs::create_dir_all(dir.join("voices")).unwrap();
+    fs::write(dir.join(".verified"), "previous").unwrap();
+    fs::write(dir.join(MODEL.path), b"abcdef").unwrap();
+    fs::write(store.partial(spec.id, &VOICE), b"123").unwrap();
+    install(&store, &spec, &downloads, origin.into(), 0, |_, _| {})
+        .await
+        .unwrap();
+
+    assert_eq!(store.state(&spec), InstallState::Installed);
+    assert_eq!(fs::read(dir.join(VOICE.path)).unwrap(), b"123");
+
+    fs::write(dir.join(".verified"), "previous").unwrap();
+    fs::write(dir.join(MODEL.path), b"badpin").unwrap();
+
+    let result = install(&store, &spec, &downloads, origin.into(), 0, |_, _| {}).await;
+
+    assert!(matches!(
+        result,
+        Err(Error::Speech(TtsError::Checksum { .. }))
+    ));
+    assert!(!dir.join(MODEL.path).exists());
+    assert!(!dir.join(".verified").exists());
+}

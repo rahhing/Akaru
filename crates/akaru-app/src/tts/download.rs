@@ -162,7 +162,14 @@ impl Download<'_> {
         }
 
         self.check_cancelled()?;
-        fs::write(&pending, self.spec.revision).await?;
+        remove_if_present(&pending).await?;
+
+        let mut stamp = File::create_new(&pending).await?;
+
+        stamp.write_all(self.spec.revision.as_bytes()).await?;
+        stamp.flush().await?;
+        drop(stamp);
+        self.check_cancelled()?;
         fs::rename(pending, marker).await?;
 
         Ok(())
