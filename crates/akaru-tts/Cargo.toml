@@ -8,3 +8,6 @@ version.workspace = true
 [dependencies]
 serde.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }

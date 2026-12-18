@@ -25,6 +25,8 @@ pub struct SpeechChunk {
 
 #[derive(Debug, thiserror::Error)]
 pub enum TtsError {
+    #[error("{0:?} has no synthesis engine in this build")]
+    Unavailable(ModelId),
     #[error("{0:?} is not installed")]
     NotInstalled(ModelId),
     #[error("{model:?} has no voice named {voice}")]
