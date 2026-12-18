@@ -233,6 +233,7 @@ dependencies = [
  "akaru-metadata",
  "akaru-net",
  "akaru-parse",
+ "akaru-player",
  "akaru-plex",
  "akaru-secrets",
  "akaru-seerr",

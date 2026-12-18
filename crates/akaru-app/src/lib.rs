@@ -44,8 +44,8 @@ mod title_metadata;
 pub use card_preferences::{CardPreferences, SavedCardKey};
 mod today;
 mod tracking;
-mod tts;
 mod trailers;
+mod tts;
 pub use trailers::Trailer;
 mod views;
 mod watch_order;
@@ -132,7 +132,6 @@ pub use playback_tracking::{PlaybackIdentity, TrackingPlayback};
 pub use playlists::ServerPlaylist;
 pub use presence::PresencePreferences;
 pub use reading::*;
-pub use tts::{TtsAdvanced, TtsDevice, TtsModelView, TtsServiceError, TtsSettings};
 pub use routes::*;
 pub use search::{
     BrowseSearchHit, BrowseSearchPage, SearchError, SearchFailure, SearchGroup, SearchHit,
@@ -157,6 +156,9 @@ pub use tracking::{
     DeviceAuthorization, DevicePoll, MalAuthorization, MalListEntry, MalListPatch, MalListStatus,
     MediaIds, MediaTarget, OAuthTokens, TrackerConnection, TrackerService, TrackerSettings,
     TrackingError, TrackingProfile, TrackingSettings,
+};
+pub use tts::{
+    SpeechPlayback, SpeechWav, TtsAdvanced, TtsDevice, TtsModelView, TtsServiceError, TtsSettings,
 };
 pub use views::{Subscription, Vector, VectorDiff, View, ViewSubscription, ViewUpdate};
 pub use watch_order::{LibrarySpan, ListProgress, WatchEntry, WatchOrder, WatchState};

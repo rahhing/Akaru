@@ -1,16 +1,19 @@
 mod download;
 mod engine;
+mod playback;
 
 use std::{io, sync::Arc};
 
 use akaru_downloads::{DiskSpaceProbe, StatvfsProbe, StorageError};
 use akaru_net::FetchError;
+use akaru_player::PlayerError;
 use akaru_store::{Record, TableSpec};
 use akaru_tts::{
     Fit, HardwareProfile, InstallState, ModelId, ModelSpec, ModelStore, RequirementCheck,
     SpeechChunk, SpeechRequest, TtsError,
 };
 use parking_lot::Mutex;
+pub use playback::{SpeechPlayback, SpeechWav};
 use serde::{Deserialize, Serialize};
 
 use crate::{App, DataDirectoryError, ProfileId, ProfilePreferenceError, data_directory};
@@ -137,6 +140,14 @@ pub enum TtsServiceError {
     DiskFull(#[source] io::Error),
     #[error("could not access read-aloud files")]
     File(#[source] io::Error),
+    #[error("invalid speech sample rate {0}")]
+    SampleRate(u32),
+    #[error("speech audio exceeds the WAV size limit")]
+    WaveLength,
+    #[error("the speech audio path cannot be represented as UTF-8")]
+    WavePath,
+    #[error(transparent)]
+    Player(#[from] PlayerError),
 }
 
 impl From<io::Error> for TtsServiceError {

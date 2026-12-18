@@ -25,6 +25,7 @@ akaru-market.workspace = true
 akaru-mediabrowser.path = "../akaru-mediabrowser"
 akaru-metadata.workspace = true
 akaru-net.workspace = true
+akaru-player.workspace = true
 akaru-plex.path = "../akaru-plex"
 akaru-secrets.workspace = true
 akaru-seerr.workspace = true
