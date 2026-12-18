@@ -6,6 +6,8 @@ mod english;
 mod layers;
 mod numbers;
 mod signal;
+#[cfg(test)]
+mod tests;
 mod weights;
 
 use std::{
