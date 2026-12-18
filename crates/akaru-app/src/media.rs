@@ -372,6 +372,7 @@ pub(crate) struct Media {
     services: OnceCell<Services>,
     options: MediaOptions,
     pub(crate) images: ImageCache,
+    pub(crate) offline_sync: Mutex<()>,
     watch_thresholds: Arc<ReadCache>,
     plex_discover_cache: ReadCache,
     plex_discover_fetch: Mutex<()>,
@@ -433,6 +434,7 @@ impl Media {
         let images = ImageCache::new(CacheConfig::new(database.with_extension("artwork")));
 
         Arc::new(Self {
+            offline_sync: Mutex::default(),
             watch_thresholds: Arc::new(ReadCache::new(
                 store.clone(),
                 "server_watch_thresholds_v1",

@@ -1,4 +1,4 @@
-use akaru_types::{LibraryId, ServerItemId, VersionId};
+use akaru_types::{LibraryId, ServerItemId, Timestamp, VersionId};
 use async_trait::async_trait;
 use tokio::sync::broadcast;
 use url::Url;
@@ -123,6 +123,14 @@ pub trait PlaybackReport: Send + Sync {
     }
 
     async fn report(&self, update: &PlaybackUpdate) -> ServerResult<()>;
+
+    async fn report_offline(
+        &self,
+        update: &PlaybackUpdate,
+        _recorded_at: Timestamp,
+    ) -> ServerResult<()> {
+        self.report(update).await
+    }
 }
 
 #[async_trait]

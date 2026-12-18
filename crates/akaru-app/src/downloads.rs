@@ -815,6 +815,10 @@ impl App {
     }
 
     pub async fn sync_now(&self) -> Result<SyncReport, DownloadError> {
+        let _sync = match &self.media {
+            Some(media) => Some(media.offline_sync.lock().await),
+            None => None,
+        };
         let profile = self
             .active_profile()
             .ok_or(DownloadError::ProfileRequired)?;
@@ -822,6 +826,7 @@ impl App {
         let mut report = SyncReport::default();
 
         if !pending.is_empty()
+            && !self.is_offline_mode()
             && let Ok((media, media_profile)) = self.media_profile()
         {
             let _ = media_profile.restore(&media).await;
@@ -851,7 +856,7 @@ impl App {
                     continue;
                 }
 
-                match replay_op_to_server(&session, item_id, &op.action).await {
+                match replay_op_to_server(&session, item_id, &op.action, op.occurred_at).await {
                     Ok(()) => {
                         report.replayed_ops += 1;
                         resolved_revisions.push(op.revision);
@@ -1233,6 +1238,13 @@ async fn prepare_server_item(
         .map(|summary| summary.name)
         .unwrap_or_else(|| session.id.to_string());
     let backend = session.source.profile().backend;
+
+    if backend == ServerBackend::Plex {
+        media_profile
+            .plex_watch_threshold(&session.id, Some(session))
+            .await;
+    }
+
     let first_ext = extension_from_url(parts[0].stream.as_ref(), "mkv");
 
     let primary_rel = match item.kind {
@@ -1421,6 +1433,7 @@ async fn replay_op_to_server(
     session: &ServerSession,
     item_id: &ServerItemId,
     action: &OfflineOpAction,
+    recorded_at: Timestamp,
 ) -> Result<(), DownloadError> {
     let backend = session.source.profile().backend;
 
@@ -1438,21 +1451,38 @@ async fn replay_op_to_server(
         OfflineOpAction::Progress {
             position_ms,
             duration_ms,
+        }
+        | OfflineOpAction::Completed {
+            position_ms,
+            duration_ms,
         } => {
             let position = std::time::Duration::from_millis(*position_ms);
             let duration = duration_ms.map(std::time::Duration::from_millis);
 
             if backend == ServerBackend::Plex {
-                let watch = session
+                let report = session
                     .source
-                    .watch_state()
+                    .playback_report()
                     .ok_or(DownloadError::NotDownloadable)?;
+                let completed = matches!(action, OfflineOpAction::Completed { .. });
                 let mut update = PlaybackUpdate::new(item_id.clone(), PlaybackState::Stopped);
 
-                update.position = position;
+                update.position = if completed {
+                    duration.unwrap_or(position)
+                } else {
+                    position
+                };
                 update.duration = duration;
-                update.method = PlayMethod::DirectPlay;
-                watch.save_progress(&update).await?;
+                report.report_offline(&update, recorded_at).await?;
+
+                if completed {
+                    session
+                        .source
+                        .watch_state()
+                        .ok_or(DownloadError::NotDownloadable)?
+                        .set_watched(item_id, true)
+                        .await?;
+                }
             } else {
                 let report = session
                     .source

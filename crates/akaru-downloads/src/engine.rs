@@ -39,8 +39,8 @@ use crate::{
         DownloadItemMetadata, DownloadJob, DownloadMediaKind, DownloadOwnerRecord,
         DownloadProgress, DownloadState, EngineSettings, EnqueueOutcome, EnqueueRequest,
         FileSetPayload, HlsVodPayload, HttpFilePayload, HttpSource, LocalAttachment, LocalCopy,
-        NewOfflineOp, OfflineProgressOp, Payload, QueueHaltReason, SourceAuth, SourceKind,
-        SyncRuleLink, SyncRuleRecord, TorrentFilePayload, WaitReason,
+        NewOfflineOp, OfflineOpAction, OfflineProgressOp, Payload, QueueHaltReason, SourceAuth,
+        SourceKind, SyncRuleLink, SyncRuleRecord, TorrentFilePayload, WaitReason,
     },
     storage::{
         DiskSpaceProbe, StatvfsProbe, default_downloads_root, download_tag, hls_state_path,
@@ -239,6 +239,7 @@ impl DownloadEngine {
         if self.is_offline_mode() || !matches!(source.auth, SourceAuth::Server(_)) {
             return None;
         }
+
         let url = Url::parse(&source.url).ok()?;
         let response = self
             .inner
@@ -253,6 +254,7 @@ impl DownloadEngine {
             })
             .await
             .ok()?;
+
         if response.status != 200 {
             return None;
         }
@@ -762,6 +764,14 @@ impl DownloadEngine {
         &self,
         input: NewOfflineOp,
     ) -> Result<OfflineProgressOp, DownloadEngineError> {
+        Ok(self.replace_offline_progress(input, None)?)
+    }
+
+    pub fn replace_offline_progress(
+        &self,
+        input: NewOfflineOp,
+        previous: Option<u64>,
+    ) -> Result<OfflineProgressOp, akaru_store::StoreError> {
         let write = self.inner.store.write()?;
         let mut meta_table = write.open(&META)?;
         let mut ops_table = write.open(&OFFLINE_OPS)?;
@@ -783,6 +793,17 @@ impl DownloadEngine {
         };
 
         meta_table.insert(META_KEY, &*meta)?;
+        if let Some(previous) = previous
+            && let Some(old) = ops_table.get(previous)?
+            && matches!(old.action, OfflineOpAction::Progress { .. })
+            && old.profile_id == op.profile_id
+            && old.server_id == op.server_id
+            && old.server_item_id == op.server_item_id
+            && old.item == op.item
+            && old.scope == op.scope
+        {
+            ops_table.remove(previous)?;
+        }
         ops_table.insert(revision, &op)?;
         drop(ops_table);
         drop(meta_table);
@@ -1344,6 +1365,7 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
 
     // Drop the read guard before attempting to clear the halt with a write lock.
     let halt = inner.queue_halted.read().clone();
+
     if let Some(QueueHaltReason::DiskFull {
         required_bytes,
         available_bytes,
@@ -1358,10 +1380,12 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
             Some(bytes) => available >= bytes.saturating_add(meta.settings.min_free_bytes),
             None => available > available_bytes && available >= meta.settings.min_free_bytes,
         };
+
         if !recovered || transition_disk_full_to_queued(inner).is_err() {
             return Some(Duration::from_secs(5));
         }
         *inner.queue_halted.write() = None;
+
         let _ = inner.events.send(DownloadEvent::QueueResumed);
     }
 
@@ -1447,6 +1471,7 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
             // A worker finishing will wake the scheduler. Leave a due retry in
             // Failed until then so a concurrency limit cannot reset its budget.
             let waiting = DownloadState::Waiting { reason };
+
             if previous_attempts == 0
                 && job.state != waiting
                 && let Ok(Some(updated)) = schedule_transition(&inner.store, &job, waiting, now)
@@ -1483,10 +1508,12 @@ fn schedule_pass(inner: &Arc<EngineInner>) -> Option<Duration> {
             } else {
                 None
             };
+
             *inner.queue_halted.write() = Some(halt.clone());
             if let Some(updated) = updated {
                 let _ = inner.events.send(DownloadEvent::Updated(Box::new(updated)));
             }
+
             let _ = inner.events.send(DownloadEvent::QueueHalted(halt));
 
             return Some(Duration::from_secs(5));
@@ -2220,6 +2247,7 @@ where
                     .map(|total| total.saturating_sub(written))
                     .unwrap_or_default()
                     .max(chunk.len() as u64);
+
                 return Err(WorkerStop::disk_full(remaining));
             }
 
@@ -2236,6 +2264,7 @@ where
                         .map_err(|err| map_io_error(&err))?,
                 ),
             };
+
             output
                 .write_all(&chunk)
                 .await
@@ -2250,6 +2279,7 @@ where
         let Some(mut file) = file else {
             return Err(DownloadErrorClass::Transport.into());
         };
+
         file.flush().await.map_err(|err| map_io_error(&err))?;
         drop(file);
 
@@ -2526,9 +2556,11 @@ fn schedule_transition(
     let write = store.write()?;
     let mut table = write.open(&JOBS)?;
     let key = snapshot.global_key.as_str();
+
     let Some(mut job) = table.get(key)? else {
         return Ok(None);
     };
+
     if job.state != snapshot.state || job.created_at != snapshot.created_at {
         return Ok(None);
     }

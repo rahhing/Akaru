@@ -477,6 +477,10 @@ pub enum OfflineOpAction {
     },
     Watched,
     Unwatched,
+    Completed {
+        position_ms: u64,
+        duration_ms: Option<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

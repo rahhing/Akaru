@@ -2,7 +2,7 @@ use akaru_servers::{
     MediaRequest, PlaybackReport, PlaybackState, PlaybackUpdate, RequestMode, ServerError,
     ServerResult, WatchState, decode_json, duration_millis, number, scalar,
 };
-use akaru_types::ServerItemId;
+use akaru_types::{ServerItemId, Timestamp};
 use async_trait::async_trait;
 
 use crate::{PlexClient, container};
@@ -29,6 +29,24 @@ impl PlaybackReport for PlexClient {
     }
 
     async fn report(&self, update: &PlaybackUpdate) -> ServerResult<()> {
+        self.timeline(update, None).await
+    }
+
+    async fn report_offline(
+        &self,
+        update: &PlaybackUpdate,
+        recorded_at: Timestamp,
+    ) -> ServerResult<()> {
+        self.timeline(update, Some(recorded_at)).await
+    }
+}
+
+impl PlexClient {
+    async fn timeline(
+        &self,
+        update: &PlaybackUpdate,
+        recorded_at: Option<Timestamp>,
+    ) -> ServerResult<()> {
         let state = match update.state {
             PlaybackState::Started | PlaybackState::Playing => "playing",
             PlaybackState::Paused => "paused",
@@ -52,6 +70,13 @@ impl PlaybackReport for PlexClient {
         }
         if let Some(session) = &update.play_session {
             request = request.header("X-Plex-Session-Identifier", session);
+        }
+
+        if let Some(recorded_at) = recorded_at {
+            request = request
+                .param("offline", 1)
+                .param("updated", recorded_at.unix_millis() / 1000)
+                .param("continuing", 0);
         }
 
         let response = self.connection.request(request).await?;

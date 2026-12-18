@@ -543,3 +543,49 @@ async fn up_next_during_credits_finishes_even_before_the_server_threshold() {
     send(&playback, &[(Started, 1), (Playing, 82), (Completed, 100)]).await;
     pms.check(1, 0, 100000);
 }
+
+#[tokio::test]
+async fn concurrent_sync_and_repeated_stop_do_not_replay_a_download_twice() {
+    let pms = Pms::new(90).await;
+    let playback = pms.download().await;
+
+    send(&playback, &[(Started, 0), (Stopped, 92), (Stopped, 92)]).await;
+
+    assert_eq!(pms.app.sync_now().await.unwrap().replayed_ops, 0);
+    assert!(pms.history.lock().reports.is_empty());
+
+    pms.app.set_offline_mode(false).unwrap();
+
+    let (a, b) = tokio::join!(pms.app.sync_now(), pms.app.sync_now());
+
+    assert_eq!(a.unwrap().replayed_ops + b.unwrap().replayed_ops, 1);
+
+    pms.check(1, 1, 100000);
+}
+
+#[tokio::test]
+async fn downloaded_playback_keeps_a_delivered_crossing_when_the_stop_fails() {
+    let pms = Pms::new(90).await;
+    let playback = pms.download().await;
+
+    pms.app.set_offline_mode(false).unwrap();
+    send(&playback, &[(Started, 5), (Seeked, 98)]).await;
+    pms.history.lock().fail_next = true;
+    send(&playback, &[(Completed, 100)]).await;
+    pms.app.sync_now().await.unwrap();
+    pms.check(1, 0, 100000);
+}
+
+#[tokio::test]
+async fn offline_progress_is_superseded_when_online_reporting_recovers() {
+    let pms = Pms::new(90).await;
+    let playback = pms.download().await;
+
+    send(&playback, &[(Started, 0), (Playing, 42)]).await;
+    pms.app.set_offline_mode(false).unwrap();
+    send(&playback, &[(Playing, 49), (Completed, 100)]).await;
+
+    assert_eq!(pms.app.sync_now().await.unwrap().replayed_ops, 0);
+
+    pms.check(1, 0, 100000);
+}
