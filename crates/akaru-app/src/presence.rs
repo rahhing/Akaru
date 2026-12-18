@@ -161,6 +161,10 @@ impl App {
     }
 
     pub fn server_presence(&self, session: &PlaybackSession) -> PresenceMedia {
+        if session.is_audio() {
+            return PresenceMedia::default();
+        }
+
         let location = session.episode_location();
         let key = match (session.key(), &location.series) {
             (TitleKey::Server { server, .. }, Some(series)) => TitleKey::Server {
@@ -206,7 +210,10 @@ mod tests {
     use akaru_store::Record;
 
     use super::{PresenceMedia, PresencePreferences, PrivateMedia};
-    use crate::{App, MangaMatch, MemorySecretStore, ProfilePreferenceError, StartConfig};
+    use crate::{
+        AniListId, App, BookFormat, BookItem, BookSource, MangaMatch, MemorySecretStore,
+        ProfilePreferenceError, StartConfig,
+    };
 
     #[test]
     fn reading_keys_distinguish_providers_and_share_links_and_saved_books() {
@@ -233,6 +240,37 @@ mod tests {
 
         assert!(!private.contains(&novel));
         assert!(private.contains(&manga));
+    }
+
+    #[tokio::test]
+    async fn anilist_editions_and_downloaded_chapters_keep_their_work_identity() {
+        let app = App::synthetic().unwrap();
+        let profile = app.create_profile("Fixture".into(), None).await.unwrap();
+
+        app.switch_profile(profile.id, None).await.unwrap();
+
+        let reading = app.reading_profile().unwrap();
+        let mut private = PrivateMedia::default();
+        let chapter = BookItem {
+            key: "chapter".into(),
+            title: "Chapter one".into(),
+            detail: "Offline".into(),
+            format: BookFormat::Epub,
+            source: BookSource::Saved("chapter".into()),
+            target: None,
+        };
+
+        reading
+            .remember_novel_edition("provider", "work", AniListId::new(7))
+            .unwrap();
+
+        let edition = reading.novel_presence("provider", "work").unwrap();
+
+        reading.remember_book_work(&chapter.key, &edition).unwrap();
+        private.toggle(&PresenceMedia::reading(7));
+
+        assert!(private.contains(&reading.book_presence(&chapter).unwrap()));
+        assert!(!private.contains(&reading.novel_presence("other", "work").unwrap()));
     }
 
     #[tokio::test]

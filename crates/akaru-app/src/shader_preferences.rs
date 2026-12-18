@@ -16,15 +16,7 @@ impl App {
         title: &TitleKey,
         reference: Option<&EpisodeRef>,
     ) -> Option<TitleShaderPreferences> {
-        let profile = self.scope.current_profile()?;
-        let (primary, aliases) = self.title_scopes(title, reference);
-
-        Some(TitleShaderPreferences::new(
-            &self.scope.store(),
-            profile.profile().id.clone(),
-            primary,
-            aliases,
-        ))
+        self.playback_preferences_for_title(title, reference).0
     }
 
     pub(crate) fn title_scopes(

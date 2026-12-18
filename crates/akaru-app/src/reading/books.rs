@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeSet,
     io::{Cursor, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use akaru_anilist::{BrowseFilter, MediaFormat, MediaKind, MediaSort, Page, ReadingUnit};
@@ -601,6 +601,32 @@ impl ReadingProfile {
         Ok(())
     }
 
+    pub fn remember_novel_edition(
+        &self,
+        provider: &str,
+        work: &str,
+        id: AniListId,
+    ) -> Result<(), ReadingError> {
+        self.remember_book_work(
+            &book_id(&["edition", provider, work]),
+            &PresenceMedia::reading(id.get()),
+        )
+    }
+
+    pub fn novel_presence(
+        &self,
+        provider: &str,
+        work: &str,
+    ) -> Result<PresenceMedia, ReadingError> {
+        let key = book_id(&["edition", provider, work]);
+        let mut media = PresenceMedia::novel(provider, work, []);
+
+        if let Some(edition) = self.read(&BOOK_WORKS, &format!("{}:{key}", self.profile_id()))? {
+            media.include(edition);
+        }
+        Ok(media)
+    }
+
     pub fn remember_book_work(&self, key: &str, media: &PresenceMedia) -> Result<(), ReadingError> {
         self.write(&BOOK_WORKS, &format!("{}:{key}", self.profile_id()), media)
     }
@@ -625,6 +651,12 @@ impl ReadingProfile {
             &format!("{}:{key}", self.profile_id()),
             &target,
         )
+    }
+}
+
+impl PresenceMedia {
+    pub fn add_local_book(&mut self, path: &Path) {
+        self.add_book(&book_id(&["local", &path.to_string_lossy()]), None);
     }
 }
 
