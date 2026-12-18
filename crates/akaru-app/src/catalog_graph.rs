@@ -89,7 +89,6 @@ pub enum CatalogError {
 }
 
 impl App {
-    /// A known item only. Do not fetch a title or infer a runtime from its name.
     pub fn known_server_runtime(&self, key: &TitleKey) -> Option<std::time::Duration> {
         let (_, profile) = self.media_profile().ok()?;
         profile
@@ -127,7 +126,9 @@ impl App {
             .as_ref()
             .and_then(|profile| profile.visible_files(None).ok())
             .unwrap_or_default();
+
         observe(&files);
+
         let mut cards = BTreeMap::new();
 
         if let Some(server) = &server {
@@ -616,8 +617,7 @@ impl App {
 
         for root in roots {
             let source_seasons = root.seasons.snapshot();
-            // Keep a single mapped anime/cour on its normal episode view, but
-            // don't flatten a genuine multi-season server show into that cour.
+
             if anime && source_seasons.len() < 2 {
                 continue;
             }
@@ -837,8 +837,10 @@ impl App {
                             .filter(|s| !s.trim().is_empty() && s != "und")
                             .map(|s| s.to_uppercase())
                             .collect::<Vec<_>>();
+
                         languages.sort();
                         languages.dedup();
+
                         let name = version.name.filter(|s| {
                             !s.is_empty()
                                 && Some(s) != resolution.as_ref()
@@ -851,6 +853,7 @@ impl App {
                             .quality
                             .split_once(" · Resume ")
                             .map(|(_, pos)| format!("Resume {pos}"));
+
                         let quality = [edition, resolution, name, audio, resume]
                             .into_iter()
                             .flatten()
@@ -975,7 +978,8 @@ impl App {
                         server_item_id: copy.metadata.server_item_id.clone(),
                     },
                     tracking,
-                )?
+                )
+                .await?
                 .with_shader_preferences(
                     self.title_shader_preferences(&episode.title_key, Some(&episode.reference)),
                 );
@@ -1012,6 +1016,53 @@ impl App {
                 }
 
                 let source = PlaybackSource::local(episode.title.clone(), url, &file.id, options);
+
+                if let Ok((_, profile)) = self.media_profile()
+                    && let Some((server, item)) =
+                        self.episode_copies(episode).into_iter().find_map(|copy| {
+                            let Availability::ServerItem { server, item, .. } = copy.availability
+                            else {
+                                return None;
+                            };
+                            profile
+                                .session(&server)
+                                .ok()
+                                .filter(|session| {
+                                    session.source.profile().backend == crate::ServerBackend::Plex
+                                })
+                                .map(|session| (session, item))
+                        })
+                {
+                    let location = crate::binge::EpisodeLocation {
+                        kind: if episode.reference == EpisodeRef::Movie {
+                            MediaKind::Movie
+                        } else {
+                            MediaKind::Episode
+                        },
+                        parent: None,
+                        series: None,
+                        season: None,
+                        episode: None,
+                    };
+                    let mut playback = PlaybackSession::from_local_source(
+                        source,
+                        episode.title_key.clone(),
+                        Arc::downgrade(&profile),
+                        Arc::downgrade(&server),
+                        crate::playback::LocalPlaybackTarget {
+                            downloads: self.downloads.clone(),
+                            profile_id: profile.profile.profile().id.clone(),
+                            server_id: Some(server.id.clone()),
+                            server_item_id: Some(item),
+                        },
+                        tracking,
+                        location,
+                    );
+
+                    playback.attach_plex().await;
+
+                    return Ok(CatalogPlayback::Server(Box::new(playback)));
+                }
 
                 Ok(CatalogPlayback::Local {
                     path,
