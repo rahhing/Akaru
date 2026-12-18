@@ -411,6 +411,13 @@ impl NovelsController {
         if download {
             super::super::books::download(&self.ctx, item);
         } else {
+            let order = entry
+                .chapters
+                .iter()
+                .map(|chapter| chapter.book.clone())
+                .collect();
+
+            super::super::read_aloud::set_chapters(&self.ctx, order);
             self.ctx.open(book_page(item));
         }
     }

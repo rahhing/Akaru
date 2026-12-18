@@ -1,0 +1,218 @@
+use akaru_app::{TtsDevice, TtsModelView, TtsSettings};
+use akaru_tts::{Fit, HardwareProfile, InstallState, RequirementCheck, RequirementKind};
+use slint::{Color, ModelRc, SharedString, VecModel};
+
+use crate::{StatsPlot, StatsPlotKind, StatsPoint, TtsData, TtsModelRow, TtsVoiceRow};
+
+const GIB: u64 = 1 << 30;
+
+fn size(bytes: u64) -> String {
+    if bytes >= GIB {
+        format!("{:.1} GB", bytes as f64 / GIB as f64)
+    } else {
+        format!("{} MB", bytes.div_ceil(1 << 20))
+    }
+}
+
+fn chart(
+    kind: RequirementKind,
+    checks: &[RequirementCheck],
+    hardware: &HardwareProfile,
+) -> StatsPlot {
+    let title = match kind {
+        RequirementKind::Memory => "Memory",
+        RequirementKind::Threads => "Processor threads",
+        RequirementKind::GpuMemory => "Graphics memory",
+        RequirementKind::Disk => "Disk space",
+    };
+    let check = checks.iter().find(|c| c.kind == kind);
+    let recommended = check.map_or(0, |check| check.recommended);
+    let available = check.map_or_else(
+        || {
+            hardware
+                .gpus
+                .iter()
+                .filter_map(|gpu| gpu.memory)
+                .max()
+                .unwrap_or_default()
+        },
+        |check| check.available,
+    );
+
+    let max = recommended.max(available).max(1) as f32;
+    let format = |amount: u64| match kind {
+        RequirementKind::Threads => amount.to_string(),
+        _ => size(amount),
+    };
+    let subtitle = match check {
+        None => "Not required".to_owned(),
+        Some(_) if kind == RequirementKind::GpuMemory => "Optional acceleration".to_owned(),
+        Some(c) => format!("Minimum of {}", format(c.minimum)),
+    };
+
+    let point = |label: &str, value, color| StatsPoint {
+        label: label.into(),
+        value: if check.is_none() && value == 0 {
+            "—".into()
+        } else {
+            format(value).into()
+        },
+        fraction: value as f32 / max,
+        color,
+        ..Default::default()
+    };
+    let points = vec![
+        point(
+            if kind == RequirementKind::Disk {
+                "Required"
+            } else {
+                "Recommended"
+            },
+            recommended,
+            Color::from_rgb_u8(148, 135, 250),
+        ),
+        point(
+            if kind == RequirementKind::Disk {
+                "Free"
+            } else {
+                "This computer"
+            },
+            available,
+            Color::from_rgb_u8(52, 184, 155),
+        ),
+    ];
+    StatsPlot {
+        title: title.into(),
+        subtitle: subtitle.into(),
+        kind: StatsPlotKind::Bars,
+        points: ModelRc::new(VecModel::from(points)),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsModelRow {
+    let spec = view.spec;
+    let bytes = spec.download_bytes();
+    let (fit, tone) = match view.fit {
+        Fit::Comfortable => (
+            "Runs well on this computer",
+            Color::from_rgb_u8(77, 210, 169),
+        ),
+        Fit::Workable | Fit::Slow => ("Works, a little slower", Color::from_rgb_u8(235, 179, 84)),
+        Fit::Unsupported => (
+            "Too heavy for this computer",
+            Color::from_rgb_u8(249, 112, 121),
+        ),
+    };
+    let mut issue = "";
+
+    if bytes == 0 || spec.voices.is_empty() {
+        issue = "This model is unavailable in this build.";
+    } else if let Some(check) = view.checks.iter().find(|check| {
+        check.fit() == Fit::Unsupported
+            && !(check.kind == RequirementKind::Disk && view.state == InstallState::Installed)
+    }) {
+        issue = match check.kind {
+            RequirementKind::Memory => "Not enough memory. Try a smaller model.",
+            RequirementKind::Threads => "Too few processor threads. Try a smaller model.",
+            RequirementKind::Disk => "Free up disk space to download this model.",
+            RequirementKind::GpuMemory => "Not enough graphics memory.",
+        };
+    }
+
+    let voices: Vec<_> = spec
+        .voices
+        .iter()
+        .map(|voice| TtsVoiceRow {
+            name: voice.name.into(),
+            detail: [voice.language, voice.accent, voice.gender]
+                .into_iter()
+                .filter(|value| !value.is_empty())
+                .collect::<Vec<_>>()
+                .join("  ·  ")
+                .into(),
+        })
+        .collect();
+    let charts: Vec<_> = [
+        RequirementKind::Memory,
+        RequirementKind::Threads,
+        RequirementKind::GpuMemory,
+        RequirementKind::Disk,
+    ]
+    .into_iter()
+    .map(|kind| chart(kind, &view.checks, hardware))
+    .collect();
+    let details = if bytes == 0 {
+        spec.license.to_owned()
+    } else {
+        format!("{}  ·  {}", size(bytes), spec.license)
+    };
+
+    let mut row = TtsModelRow {
+        name: spec.name.into(),
+        summary: spec.summary.into(),
+        details: details.into(),
+        voices: ModelRc::new(VecModel::from(voices)),
+        charts: ModelRc::new(VecModel::from(charts)),
+        installed: view.state == InstallState::Installed,
+        fit: fit.into(),
+        tone,
+        issue: issue.into(),
+        ..Default::default()
+    };
+
+    match view.state {
+        InstallState::Missing => {
+            row.status = if issue.is_empty() {
+                "Not downloaded".into()
+            } else {
+                issue.into()
+            }
+        }
+        InstallState::Installed => row.status = format!("Installed  ·  {}", size(bytes)).into(),
+        InstallState::Partial { downloaded, total } => progress(&mut row, downloaded, total, false),
+    }
+    row
+}
+
+pub(crate) fn progress(row: &mut TtsModelRow, done: u64, total: u64, running: bool) {
+    row.downloading = running;
+    row.partial = !running;
+    row.progress = (done as f32 / total.max(1) as f32).min(1.0);
+    row.status = format!(
+        "{}  ·  {} of {}  ·  {:.0}%",
+        if running { "Downloading" } else { "Paused" },
+        size(done),
+        size(total),
+        row.progress * 100.0
+    )
+    .into();
+}
+
+pub(crate) fn preferences(data: &TtsData<'_>, settings: &TtsSettings) {
+    let advanced = &settings.advanced;
+    let device = match advanced.device {
+        TtsDevice::Automatic => "Automatic",
+        TtsDevice::Processor => "Processor",
+        TtsDevice::GraphicsCard => "Graphics card",
+    };
+
+    let tuning: Vec<SharedString> = vec![
+        device.into(),
+        advanced
+            .threads
+            .map_or_else(|| "Automatic".into(), |n| n.to_string().into()),
+        format!("{} ms", advanced.sentence_pause_ms).into(),
+        format!("{} ms", advanced.paragraph_pause_ms).into(),
+        advanced.lookahead_sentences.to_string().into(),
+    ];
+
+    data.set_tuning(ModelRc::new(VecModel::from(tuning)));
+    data.set_speed(format!("{:.1}×", settings.speed).into());
+    data.set_follow(settings.follow_text);
+    data.set_highlight(settings.highlight);
+    data.set_custom(settings.highlight_color.is_some());
+    if let Some(rgb) = settings.highlight_color {
+        data.set_chosen(Color::from_argb_encoded(rgb | 0xff000000));
+    }
+}

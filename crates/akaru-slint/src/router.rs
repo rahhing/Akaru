@@ -1281,6 +1281,20 @@ impl Router {
             return false;
         };
 
+        let speech = ui.global::<crate::TtsData>();
+
+        if speech.get_panel() != crate::TtsPanel::Closed {
+            if !pressed.repeat
+                && matches!(
+                    pressed.routed().intent,
+                    Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
+                )
+            {
+                speech.invoke_dismiss();
+            }
+            return true;
+        }
+
         if crate::rewatch::key(&ui, pressed) {
             return true;
         }

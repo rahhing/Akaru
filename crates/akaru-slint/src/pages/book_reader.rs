@@ -6,8 +6,8 @@ use std::{
 };
 
 use akaru_app::{
-    Book, BookBlock, BookBlockKind, BookItem, BookMode, BookPosition, BookSettings, BookTheme,
-    ReadingError,
+    Book, BookBlock, BookBlockKind, BookFormat, BookItem, BookMode, BookPosition, BookSettings,
+    BookTheme, ReadingError,
 };
 use akaru_focus::Focus;
 use slint::{
@@ -21,7 +21,7 @@ use crate::{
     focus::{self, PageFocus},
     keys::Pressed,
     navigation::Page,
-    pages::{Context, Controller},
+    pages::{Context, Controller, read_aloud},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,8 +34,6 @@ enum Write {
     Settings(BookSettings),
 }
 
-// Books are immutable while open. Build prefix sums once rather than walking
-// earlier sections again for every table-of-contents entry on each scroll.
 #[derive(Default)]
 struct ProgressIndex {
     starts: Vec<usize>,
@@ -47,15 +45,18 @@ impl ProgressIndex {
     fn new(book: &Book) -> Self {
         let mut starts = Vec::with_capacity(book.spine.len() + 1);
         let mut total = 0;
+
         for section in &book.spine {
             starts.push(total);
             total += section.blocks.len();
         }
         starts.push(total);
+
         let mut index = Self {
             starts,
             ..Self::default()
         };
+
         index.toc = book
             .toc
             .iter()
@@ -69,8 +70,10 @@ impl ProgressIndex {
         if self.starts.len() < 2 {
             return 0;
         }
+
         let section = (position.spine as usize).min(self.starts.len() - 2);
         let start = self.starts[section];
+
         let count = self.starts[section + 1] - start;
         start + (position.block as usize).min(count.saturating_sub(1))
     }
@@ -83,7 +86,6 @@ impl ProgressIndex {
                 .partition_point(|entry| *entry <= offset)
                 .saturating_sub(1)
         } else {
-            // Some EPUBs interleave references and chapters. Keep their display order.
             self.toc
                 .iter()
                 .rposition(|entry| *entry <= offset)
@@ -117,8 +119,10 @@ impl BookReader {
         let profile = ctx.app.reading_profile()?;
         let settings = ctx.app.book_settings()?;
         let initial = profile.book_position(&request.item.key)?;
+        let autoplay = read_aloud::autoplay(ctx, &request.item.key);
+
         let position = initial
-            .filter(|saved| !saved.complete)
+            .filter(|saved| !autoplay && !saved.complete)
             .map_or(BookPosition::default(), |saved| saved.position);
         let (writes, mut events) = mpsc::unbounded_channel();
         let writer = profile.clone();
@@ -179,6 +183,7 @@ impl BookReader {
         });
         let data = ui.global::<BookReaderData>();
 
+        data.set_can_narrate(false);
         data.set_title(reader.item.title.as_str().into());
         data.set_preview(-1);
         data.set_author("".into());
@@ -190,7 +195,7 @@ impl BookReader {
         data.set_status("Opening book…".into());
         set_book_appearance(&data, settings);
         reader.connect(&data);
-        reader.load();
+        reader.load(autoplay);
 
         Ok(reader)
     }
@@ -241,7 +246,7 @@ impl BookReader {
         });
     }
 
-    fn load(&self) {
+    fn load(&self, autoplay: bool) {
         let app = self.ctx.app.clone();
         let item = self.item.clone();
         let weak = self.me.clone();
@@ -268,12 +273,23 @@ impl BookReader {
                             data.set_title(book.title.as_str().into());
                         }
 
+                        data.set_can_narrate(
+                            reader.item.format == BookFormat::Epub
+                                && book.blocks().any(|block| {
+                                    block.kind != BookBlockKind::Image
+                                        && !block.text.trim().is_empty()
+                                }),
+                        );
                         data.set_author(book.author.as_str().into());
                         data.set_contents(ModelRc::new(VecModel::from(contents)));
                         data.set_status("".into());
                         *reader.progress.borrow_mut() = ProgressIndex::new(&book);
                         *reader.book.borrow_mut() = Some(Arc::new(book));
                         reader.jump(position);
+                        if autoplay && data.get_can_narrate() {
+                            ui.global::<crate::TtsData>()
+                                .invoke_command("open".into(), 0);
+                        }
                     }
                     Err(error) => data.set_status(error.to_string().into()),
                 }
@@ -289,6 +305,7 @@ impl BookReader {
         let data = ui.global::<BookReaderData>();
 
         let previous = self.position.replace(position);
+
         if previous.spine != position.spine || data.get_blocks().row_count() == 0 {
             self.render_section(&data);
             self.load_images(position.spine);
@@ -298,14 +315,14 @@ impl BookReader {
     }
 
     fn schedule_jump(&self, ui: &AppWindow, position: BookPosition) {
-        // Wait for the paragraph repeater to settle. Replace any earlier jump
-        // rather than letting it move a new section or a subsequently opened book.
         let weak = ui.as_weak();
+
         self.jump_timer.start(
             slint::TimerMode::SingleShot,
             std::time::Duration::ZERO,
             move || {
                 let Some(ui) = weak.upgrade() else { return };
+
                 if ui.get_page() != crate::PageKind::BookReader {
                     return;
                 }
@@ -355,9 +372,8 @@ impl BookReader {
         let Some(book) = self.book.borrow().clone() else {
             return;
         };
-        // Repeated illustrations share one request. Preserve the current model
-        // and its scroll position as each image arrives.
         let mut rows = BTreeMap::<String, Vec<usize>>::new();
+
         for (index, block) in book.spine[section as usize].blocks.iter().enumerate() {
             if let Some(name) = &block.image
                 && !self.images.borrow().contains_key(name)
@@ -391,7 +407,9 @@ impl BookReader {
 
                     if let Ok((name, buffer)) = result {
                         let image = Image::from_rgba8(buffer);
+
                         reader.images.borrow_mut().insert(name, image.clone());
+
                         let data = ui.global::<BookReaderData>();
                         let position = reader.position.get();
                         if position.spine == section
@@ -420,6 +438,7 @@ impl BookReader {
         };
         let data = ui.global::<BookReaderData>();
         let (percent, toc) = self.progress.borrow().progress(position);
+
         data.set_block(position.block as i32);
         data.set_percent(if complete { 100 } else { percent });
         data.set_toc_index(toc);
@@ -458,6 +477,34 @@ impl BookReader {
 
         match action {
             "close" => self.ctx.back_or(Page::Books),
+            "narrate" | "advance-speech" | "rewind-speech" if data.get_can_narrate() => {
+                let step = match action {
+                    "advance-speech" => 1,
+                    "rewind-speech" => -1,
+                    _ => 0,
+                };
+                if let Some(book) = self.book.borrow().clone() {
+                    read_aloud::start(&self.ctx, &ui, book, self.position.get(), step);
+                }
+            }
+            "speech-complete" => {
+                if matches!(self.item.source, akaru_app::BookSource::Chapter { .. }) {
+                    self.update_position(self.position.get(), true);
+                    read_aloud::continue_chapter(&self.ctx, &self.item.key);
+                }
+            }
+            "follow-speech" => {
+                let speech = ui.global::<crate::TtsData>();
+                let position = BookPosition {
+                    spine: speech.get_section() as u32,
+                    block: speech.get_paragraph() as u32,
+                };
+                if self.position.get().spine != position.spine {
+                    self.jump(position);
+                } else if self.position.replace(position) != position {
+                    self.update_position(position, false);
+                }
+            }
             "options" => data.set_options(!data.get_options()),
             "previous" | "next" => {
                 data.set_direction(if action == "next" { 1 } else { -1 });
@@ -517,6 +564,7 @@ impl Controller for BookReader {
         if key(Key::Escape) && dismiss_overlay(&ui.global::<BookReaderData>()) {
             return Some(true);
         }
+
         let action = if key(Key::Escape) {
             "close"
         } else if key(Key::PageDown) || key(Key::RightArrow) || character == ' ' {
@@ -535,6 +583,7 @@ impl Controller for BookReader {
     }
 
     fn leave(&self) {
+        read_aloud::leave(&self.ctx);
         self.jump_timer.stop();
         if let Some(task) = self.load.borrow_mut().take() {
             task.abort();
@@ -553,7 +602,6 @@ pub(crate) fn dismiss_overlay(data: &BookReaderData<'_>) -> bool {
     true
 }
 
-// Only a row above the reading anchor can displace the current paragraph.
 fn install_illustration(
     model: &ModelRc<BookParagraphData>,
     indices: &[usize],
@@ -561,10 +609,12 @@ fn install_illustration(
     anchor: usize,
 ) -> bool {
     let mut displaced = false;
+
     for &index in indices {
         let Some(mut row) = model.row_data(index) else {
             continue;
         };
+
         if row.has_picture {
             continue;
         }
@@ -643,12 +693,14 @@ pub(crate) fn set_book_appearance(data: &BookReaderData<'_>, settings: BookSetti
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use akaru_app::BookTocEntry;
+
+    use super::*;
 
     #[test]
     fn only_a_new_illustration_above_the_anchor_requests_repositioning() {
         let model = ModelRc::new(VecModel::from(vec![BookParagraphData::default(); 5]));
+
         assert!(!install_illustration(&model, &[3, 4], Image::default(), 2));
         assert!(install_illustration(&model, &[0, 1], Image::default(), 2));
         assert!(!install_illustration(&model, &[0, 1], Image::default(), 2));
@@ -659,6 +711,7 @@ mod tests {
     #[test]
     fn indexed_progress_matches_original_order_duplicates_and_clamping() {
         let mut book = Book::from_html("Test".into(), "<p>A</p><p>B</p><p>C</p>").unwrap();
+
         book.spine.push(book.spine[0].clone());
         book.spine[1].blocks.pop();
         book.spine.push(book.spine[0].clone());
@@ -670,6 +723,7 @@ mod tests {
                     title: String::new(),
                 })
                 .collect();
+
             let index = ProgressIndex::new(&book);
             for spine in [0, 1, 2, u32::MAX] {
                 for block in [0, 1, 2, u32::MAX] {
@@ -680,6 +734,7 @@ mod tests {
                         .iter()
                         .rposition(|item| book.offset(item.position) <= offset)
                         .unwrap_or_default();
+
                     assert_eq!(
                         index.progress(position),
                         (

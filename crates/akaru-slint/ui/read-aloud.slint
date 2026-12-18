@@ -1,0 +1,435 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
+import { Icon } from "components/basics.slint";
+import { ColorPicker } from "components/color-picker.slint";
+import { ChartCard, StatsPlot } from "stats.slint";
+
+export enum TtsPanel { closed, models, voices, settings }
+
+export struct TtsVoiceRow {
+    name: string,
+    detail: string,
+}
+
+export struct TtsModelRow {
+    name: string,
+    summary: string,
+    details: string,
+    fit: string,
+    tone: color,
+    issue: string,
+    charts: [StatsPlot],
+    voices: [TtsVoiceRow],
+    installed: bool,
+    partial: bool,
+    downloading: bool,
+    progress: float,
+    status: string,
+    retry: bool,
+}
+
+export global TtsData {
+    in-out property <TtsPanel> panel;
+    in-out property <bool> reader;
+    in-out property <[TtsModelRow]> models;
+    in-out property <int> selected;
+    in-out property <int> active: -1;
+    in-out property <int> voice: -1;
+    in-out property <int> preview: -1;
+    in-out property <string> voice-name;
+    in-out property <string> message;
+    in-out property <bool> advanced;
+    in-out property <bool> picker;
+    in-out property <int> deleting: -1;
+    in-out property <bool> follow;
+    in-out property <bool> highlight;
+    in-out property <bool> custom;
+    in-out property <color> chosen;
+    out property <color> accent: custom ? chosen : Theme.brand-500;
+    pure function linear(channel: float) -> float {
+        let c = channel / 255;
+        return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+    }
+    public pure function luminance(tone: color) -> float {
+        return linear(tone.red) * 0.2126 + linear(tone.green) * 0.7152 + linear(tone.blue) * 0.0722;
+    }
+    in-out property <string> speed;
+    in-out property <[string]> tuning;
+    out property <bool> ready: active >= 0 && voice >= 0 && models[active].issue == "";
+    in-out property <bool> controls;
+    in-out property <bool> playing;
+    in-out property <bool> preparing;
+    in-out property <int> section: -1;
+    in-out property <int> paragraph: -1;
+    in-out property <int> start;
+    in-out property <int> end;
+    out property <TtsModelRow> model: models[selected];
+    callback command(string, int);
+    callback color-picked(string);
+
+    public function dismiss() {
+        if picker {
+            picker = false;
+        } else if deleting >= 0 {
+            deleting = -1;
+        } else {
+            command("close", 0);
+        }
+    }
+
+    public function choose(index: int) {
+        selected = index;
+        deleting = -1;
+        message = "";
+    }
+}
+
+component Title inherits Text {
+    color: Theme.ink;
+    font-size: Tokens.text-base;
+    font-weight: Tokens.weight-semibold;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component Detail inherits Text {
+    color: Theme.muted-highlight;
+    font-size: Tokens.text-sm;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component Progress inherits Rectangle {
+    in property <TtsModelRow> model;
+    height: 5px;
+    background: Theme.subtle-highlight;
+    border-radius: 3px;
+    Rectangle {
+        x: 0px;
+        height: parent.height;
+        width: parent.width * root.model.progress;
+        border-radius: 3px;
+        background: Theme.brand-400;
+    }
+}
+
+component Choice inherits Rectangle {
+    in property <bool> chosen;
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    border-width: 1.5px;
+    border-color: chosen ? Theme.brand-400 : Theme.muted;
+    if root.chosen: Rectangle { width: 10px; height: 10px; border-radius: 5px; background: Theme.brand-400; }
+}
+
+component ModelCard inherits Rectangle {
+    in property <TtsModelRow> model;
+    in property <int> index;
+    property <bool> chosen: TtsData.selected == index;
+    border-radius: Tokens.radius-lg;
+    border-width: 1.5px;
+    border-color: chosen ? Theme.brand-400 : touch.has-hover ? Theme.muted : Theme.border;
+    background: chosen ? Theme.brand-500.with-alpha(0.13) : Theme.paper;
+    height: 166px;
+    accessible-role: radio-button;
+    accessible-label: model.name;
+    accessible-checked: chosen;
+    accessible-action-default => { TtsData.choose(root.index); }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { TtsData.choose(root.index); } }
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        HorizontalLayout {
+            height: 22px;
+            spacing: 8px;
+            Title { text: root.model.name; horizontal-stretch: 1; }
+            Choice { chosen: root.chosen; y: (parent.height - self.height) / 2; }
+        }
+        Detail { text: root.model.details; height: 18px; font-size: 13px; }
+        Text {
+            text: root.model.summary;
+            color: Theme.foreground;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+            vertical-stretch: 1;
+        }
+        Rectangle {
+            height: 24px;
+            width: badge.preferred-width + 18px;
+            background: root.model.tone.with-alpha(0.13);
+            border-radius: 12px;
+            badge := Text {
+                text: root.model.fit;
+                font-size: Tokens.text-xs;
+                color: Theme.ink.red < 128 ? root.model.tone.darker(0.65) : root.model.tone;
+                font-weight: Tokens.weight-medium;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+component Models inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+    HorizontalLayout {
+        spacing: 10px;
+        for model[index] in TtsData.models: ModelCard {
+            width: (root.width - 20px) / 3;
+            model: model;
+            index: index;
+        }
+    }
+    Title { text: "How " + TtsData.model.name + " fits this computer"; height: 26px; }
+    HorizontalLayout {
+        spacing: 10px;
+        for plot in TtsData.model.charts: ChartCard {
+            comparison: true;
+            plot: plot;
+            width: (root.width - 30px) / 4;
+        }
+    }
+}
+
+component Adjust inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> key;
+    height: 32px;
+    spacing: 6px;
+    Detail { text: root.label; color: Theme.foreground; horizontal-stretch: 1; }
+    Button { text: "−"; size: Tokens.button-sm; clicked => { TtsData.command(root.key, -1); } }
+    Title { width: 114px; text: root.value; font-size: Tokens.text-sm; horizontal-alignment: center; }
+    Button { text: "+"; size: Tokens.button-sm; clicked => { TtsData.command(root.key, 1); } }
+}
+
+component Voices inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Adjust { label: "Reading speed"; value: TtsData.speed; key: "speed"; }
+    for voice[index] in TtsData.model.voices: Rectangle {
+        height: 62px;
+        background: TtsData.voice == index ? Theme.brand-500.with-alpha(0.13) : hit.has-hover ? Theme.subtle-highlight : Theme.paper;
+        border-radius: Tokens.radius;
+        border-width: 1px;
+        border-color: TtsData.voice == index ? Theme.brand-400 : Theme.border;
+        hit := TouchArea { mouse-cursor: pointer; clicked => { TtsData.command("voice", index); } }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 12px;
+            Choice { chosen: TtsData.voice == index; y: (parent.height - self.height) / 2; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Title { text: voice.name; }
+                Detail { text: voice.detail; }
+            }
+            Button {
+                y: (parent.height - self.height) / 2;
+                text: TtsData.preview == index ? "Stop" : "Preview";
+                has-icon: true;
+                icon: TtsData.preview == index ? @image-url("assets/icons/pause.svg") : @image-url("assets/icons/play.svg");
+                clicked => { TtsData.command("preview", index); }
+            }
+        }
+    }
+    if TtsData.model.voices.length == 0: Detail { text: "No voices are available in this build. Choose another model."; }
+}
+
+component Manage inherits VerticalLayout {
+    in property <bool> compact;
+    spacing: 10px;
+    alignment: start;
+    HorizontalLayout {
+        height: 32px;
+        Title { text: root.compact && TtsData.advanced ? "Listening preferences" : "Local models"; horizontal-stretch: 1; }
+        Button { text: "Compare models"; size: Tokens.button-sm; clicked => { TtsData.command("models", TtsData.selected); } }
+    }
+    for model[index] in (root.compact && TtsData.advanced ? [] : TtsData.models): Rectangle {
+        height: 56px;
+        background: Theme.paper;
+        border-radius: Tokens.radius;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 10px;
+            Title { width: 162px; font-size: Tokens.text-sm; text: model.name; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 5px;
+                Detail { text: TtsData.deleting == index ? "Delete this model from disk?" : model.status; }
+                if model.downloading || model.partial: Progress { model: model; }
+            }
+            if TtsData.deleting != index: Button {
+                y: (parent.height - self.height) / 2;
+                text: model.installed ? (TtsData.active == index ? "Change voice" : "Use model") : model.downloading ? "Cancel" : "View model";
+                size: Tokens.button-sm;
+                clicked => { TtsData.command(model.installed ? "voices" : model.downloading ? "cancel" : "models", index); }
+            }
+            if TtsData.deleting == index: Button {
+                y: (parent.height - self.height) / 2;
+                text: "Keep";
+                size: Tokens.button-sm;
+                clicked => { TtsData.deleting = -1; }
+            }
+            if !model.downloading && (model.installed || model.partial): Button {
+                y: (parent.height - self.height) / 2;
+                text: "Delete";
+                size: Tokens.button-sm;
+                intent: TtsData.deleting == index ? ButtonIntent.danger : ButtonIntent.gray-subtle;
+                clicked => {
+                    if TtsData.deleting == index { TtsData.command("delete", index); }
+                    else { TtsData.deleting = index; }
+                }
+            }
+        }
+    }
+    Adjust { label: "Reading speed"; value: TtsData.speed; key: "speed"; }
+    HorizontalLayout {
+        spacing: 8px;
+        height: 32px;
+        Detail { text: "Highlight spoken words"; color: Theme.foreground; horizontal-stretch: 1; }
+        if TtsData.custom: Button { text: "Use theme"; size: Tokens.button-sm; clicked => { TtsData.color-picked(""); } }
+        if TtsData.highlight: Rectangle {
+            width: 102px;
+            height: 32px;
+            border-radius: Tokens.radius;
+            background: Theme.subtle-highlight;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                Rectangle { y: 7px; width: 18px; height: 18px; border-radius: 9px; background: TtsData.accent; }
+                Detail { text: "Colour"; color: Theme.ink; }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { TtsData.picker = true; } }
+        }
+        Button { text: TtsData.highlight ? "On" : "Off"; size: Tokens.button-sm; clicked => { TtsData.command("highlight", 0); } }
+    }
+    HorizontalLayout {
+        height: 32px;
+        Detail { text: "Follow text automatically"; color: Theme.foreground; horizontal-stretch: 1; }
+        Button { text: TtsData.follow ? "On" : "Off"; size: Tokens.button-sm; clicked => { TtsData.command("follow", 0); } }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Advanced";
+            size: Tokens.button-sm;
+            has-icon: true;
+            icon: TtsData.advanced ? @image-url("assets/icons/chevron-down.svg") : @image-url("assets/icons/chevron-right.svg");
+            clicked => { TtsData.advanced = !TtsData.advanced; }
+        }
+    }
+    if TtsData.advanced: VerticalLayout {
+        spacing: 6px;
+        for label[index] in ["Device", "Processor threads", "Sentence pause", "Paragraph pause", "Look-ahead sentences"]: Adjust {
+            label: label;
+            key: ["device", "threads", "sentence", "paragraph", "ahead"][index];
+            value: TtsData.tuning[index];
+        }
+    }
+}
+
+export component TtsSheet inherits Rectangle {
+    background: #000000a8;
+    property <bool> models: TtsData.panel == TtsPanel.models;
+    property <bool> voices: TtsData.panel == TtsPanel.voices;
+    property <bool> manage: TtsData.panel == TtsPanel.settings;
+    TouchArea { clicked => { TtsData.dismiss(); } }
+    panel := Rectangle {
+        width: min(root.width - 36px, root.models ? 954px : 732px);
+        height: min(root.height - 32px, 162px + body.preferred-height);
+        background: Theme.background;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: Tokens.radius-xl;
+        TouchArea { }
+        VerticalLayout {
+            padding-left: 22px;
+            padding-right: 22px;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                height: 50px;
+                Icon { source: @image-url("assets/icons/audio-lines.svg"); size: 28px; tint: Theme.brand-400; y: 11px; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    Title { text: root.models ? "Choose a model" : root.voices ? "Choose a voice" : "Read aloud"; font-size: Tokens.text-2xl; }
+                    Detail { text: root.models ? "Download once to read novels aloud on this computer." : root.voices ? TtsData.model.name + "  ·  Preview a voice before you start." : "Manage voices and listening preferences for novels."; }
+                }
+                Button { text: "Close"; y: 7px; clicked => { TtsData.dismiss(); } }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                property <TtsPanel> current: TtsData.panel;
+                changed current => { self.content-y = 0px; }
+                content-width: self.width;
+                content-height: body.preferred-height;
+                body := VerticalLayout {
+                    width: parent.width;
+                    height: self.preferred-height;
+                    alignment: start;
+                    if root.models: Models { }
+                    if root.voices: Voices { }
+                    if root.manage: Manage { compact: root.height < 800px; }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                height: 36px;
+                spacing: 10px;
+                if root.voices: Button { text: "Models"; clicked => { TtsData.command("models", TtsData.selected); } }
+                if !root.manage: Button { text: "Settings"; clicked => { TtsData.command("settings", 0); } }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+                    Detail {
+                        text: TtsData.message != "" ? TtsData.message : root.models ? (TtsData.model.issue != "" ? TtsData.model.issue : TtsData.model.status)
+                            : TtsData.active < 0 ? "Choose a model to get started." : TtsData.models[TtsData.active].name + "  ·  " + TtsData.voice-name;
+                        color: TtsData.message != "" ? Theme.status-error : Theme.muted-highlight;
+                        wrap: word-wrap;
+                    }
+                    if root.models && TtsData.model.downloading: Progress { model: TtsData.model; }
+                }
+                if root.models: Button {
+                    text: TtsData.model.downloading ? "Cancel" : TtsData.model.installed ? "Choose voice" : TtsData.model.retry ? "Retry" : TtsData.model.partial ? "Resume" : "Download";
+                    intent: ButtonIntent.white;
+                    enabled: TtsData.model.issue == "" || TtsData.model.downloading;
+                    clicked => { TtsData.command(TtsData.model.downloading ? "cancel" : TtsData.model.installed ? "voices" : "download", TtsData.selected); }
+                }
+                if !root.models: Button {
+                    text: TtsData.reader && TtsData.ready ? "Start listening" : "Done";
+                    intent: ButtonIntent.white;
+                    enabled: !root.voices || TtsData.voice >= 0;
+                    clicked => { TtsData.command(TtsData.reader && TtsData.ready ? "start" : "close", 0); }
+                }
+            }
+        }
+    }
+    if TtsData.picker: Rectangle {
+        background: #00000099;
+        TouchArea { clicked => { TtsData.picker = false; } }
+        Rectangle {
+            width: picker.width;
+            height: picker.height;
+            background: Theme.popup;
+            border-radius: Tokens.radius-lg;
+            TouchArea { }
+            picker := ColorPicker {
+                initial: TtsData.accent;
+                picked(value) => { TtsData.color-picked(value); TtsData.picker = false; }
+            }
+        }
+    }
+}

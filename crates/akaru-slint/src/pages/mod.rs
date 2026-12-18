@@ -21,6 +21,7 @@ pub mod onboarding;
 pub mod player;
 pub mod plex_discover;
 pub mod profiles;
+pub(crate) mod read_aloud;
 pub mod schedule;
 pub mod search;
 pub mod seerr;
@@ -153,6 +154,7 @@ pub struct Context {
     pub power: crate::power::Power,
     pub failure: crate::playback_failure::State,
     pub rewatch: crate::rewatch::State,
+    read_aloud: read_aloud::State,
     pub video_fit: Cell<akaru_player::VideoFit>,
     #[cfg(all(test, target_os = "linux"))]
     pub test_mpris_bus: RefCell<Option<zbus::Address>>,
@@ -183,6 +185,7 @@ impl Context {
             power: crate::power::Power::new(&runtime, offline),
             failure: Default::default(),
             rewatch: Default::default(),
+            read_aloud: Default::default(),
             video_fit: Cell::default(),
             runtime,
             #[cfg(all(test, target_os = "linux"))]
@@ -194,6 +197,7 @@ impl Context {
 
         crate::notifications::Notifications::bind(&ctx, ui, !offline);
         crate::rewatch::bind(&ctx, ui);
+        read_aloud::bind(&ctx, ui);
         ctx
     }
 

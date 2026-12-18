@@ -871,12 +871,10 @@ impl SettingsHub {
             ),
             SettingsPanel::Library => library_rows(&state.roots),
             SettingsPanel::Downloads => download_rows(&self.ctx.app.download_settings()),
-            SettingsPanel::Reading => {
-                let mut rows = manga_rows(self.ctx.app.manga_reader_settings().unwrap_or_default());
-
-                rows.extend(book_rows(self.ctx.app.book_settings().unwrap_or_default()));
-                rows
-            }
+            SettingsPanel::Reading => reading_rows(
+                self.ctx.app.manga_reader_settings().unwrap_or_default(),
+                self.ctx.app.book_settings().unwrap_or_default(),
+            ),
             SettingsPanel::Streaming => streaming_rows(
                 &self.ctx.app,
                 &state.settings.streaming,
@@ -1021,6 +1019,9 @@ impl SettingsHub {
                     MotionPreference::System
                 };
             }),
+            "read-aloud" => ui
+                .global::<crate::TtsData>()
+                .invoke_command("manage".into(), 0),
             "discord" => self.set_discord(ui, on),
             id if id.starts_with("manga.") => self.change_manga(id, value),
             id if id.starts_with("books.") => self.change_books(id, value),
@@ -2270,6 +2271,20 @@ pub(crate) fn app_rows(
     rows
 }
 
+pub(crate) fn reading_rows(manga: MangaReaderSettings, book: BookSettings) -> Vec<SettingRow> {
+    let mut rows = vec![button(
+        "read-aloud",
+        "Novels",
+        "Read aloud",
+        "Download speech models, choose a voice and change word highlighting.",
+        "Manage",
+    )];
+
+    rows.extend(manga_rows(manga));
+    rows.extend(book_rows(book));
+    rows
+}
+
 fn manga_rows(settings: MangaReaderSettings) -> Vec<SettingRow> {
     let modes = ["Long strip", "Single page", "Double page"];
     let fits = ["Contain", "Fit larger edge", "Cover", "True size"];
@@ -2675,6 +2690,7 @@ impl Controller for SettingsController {
     }
 
     fn leave(&self) {
+        super::read_aloud::leave(&self.hub.ctx);
         if let Some(ui) = self.hub.ctx.ui.upgrade() {
             self.hub.stop_recording(&ui);
         }

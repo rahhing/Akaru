@@ -1,5 +1,7 @@
 import { PlaybackFailure, PlaybackFailureSheet } from "playback-failure.slint";
 export { PlaybackFailure }
+import { TtsData, TtsSheet, TtsModelRow, TtsVoiceRow, TtsPanel } from "read-aloud.slint";
+export { TtsData, TtsModelRow, TtsVoiceRow, TtsPanel }
 import { RewatchData, RewatchSheet } from "rewatch.slint";
 export { RewatchData }
 import { ArtworkAccent } from "components/artwork-accent.slint";
@@ -1068,6 +1070,7 @@ export component AppWindow inherits Window {
                 vertical-alignment: center;
             }
         }
+        if TtsData.panel != TtsPanel.closed && (root.page == PageKind.book-reader || root.page == PageKind.settings): TtsSheet { }
         if PlaybackFailure.visible: PlaybackFailureSheet { }
         if RewatchData.ticket != 0: RewatchSheet { }
         if root.route-loading: Rectangle {

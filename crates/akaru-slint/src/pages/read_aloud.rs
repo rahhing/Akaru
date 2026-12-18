@@ -1,0 +1,846 @@
+mod playback;
+pub(crate) mod view;
+
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    rc::Rc,
+    sync::Arc,
+};
+
+use akaru_app::{
+    Book, BookItem, BookPosition, BookSource, ProfileId, TtsDevice, TtsModelView, TtsServiceError,
+    TtsSettings,
+};
+use akaru_tts::{HardwareProfile, InstallState, ModelId, TtsError};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use tokio::{
+    sync::{mpsc, watch},
+    task::AbortHandle,
+};
+
+use self::playback::{Cursor, Mark};
+use crate::{AppWindow, BookReaderData, TtsData, TtsPanel, pages::Context};
+
+struct Playback {
+    abort: AbortHandle,
+    pause: watch::Sender<bool>,
+}
+
+impl Drop for Playback {
+    fn drop(&mut self) {
+        self.abort.abort();
+    }
+}
+
+#[derive(Default)]
+struct Download {
+    done: u64,
+    total: u64,
+    cancelling: bool,
+}
+
+#[derive(Default)]
+pub(super) struct State {
+    owner: RefCell<Option<ProfileId>>,
+    settings: RefCell<TtsSettings>,
+    writing: RefCell<Option<watch::Receiver<Option<bool>>>>,
+    models: RefCell<Vec<TtsModelView>>,
+    hardware: RefCell<HardwareProfile>,
+    downloads: RefCell<BTreeMap<ModelId, Download>>,
+    failed: Cell<Option<ModelId>>,
+    cursor: Cell<Option<Cursor>>,
+    playback: RefCell<Option<Playback>>,
+    generation: Cell<u64>,
+    opening: Cell<u64>,
+    chapters: RefCell<Option<(ProfileId, Vec<BookItem>)>>,
+    pending_chapter: RefCell<Option<String>>,
+}
+
+pub(crate) fn set_chapters(ctx: &Context, chapters: Vec<BookItem>) {
+    ctx.read_aloud.chapters.replace(
+        ctx.app
+            .active_profile()
+            .map(|profile| (profile.id, chapters)),
+    );
+}
+
+fn successor<'a>(chapters: &'a [BookItem], key: &str) -> Option<&'a BookItem> {
+    let index = chapters.iter().position(|item| item.key == key)?;
+    let next = chapters.get(index + 1)?;
+    match (&chapters[index].source, &next.source) {
+        (
+            BookSource::Chapter { provider, .. },
+            BookSource::Chapter {
+                provider: other, ..
+            },
+        ) if provider == other && next.key != key => Some(next),
+        _ => None,
+    }
+}
+
+pub(super) fn continue_chapter(ctx: &Context, key: &str) {
+    let state = &ctx.read_aloud;
+    let chapters = state.chapters.borrow();
+    let Some((profile, items)) = chapters.as_ref() else {
+        return;
+    };
+    if ctx
+        .app
+        .active_profile()
+        .is_some_and(|active| active.id == *profile)
+        && let Some(next) = successor(items, key)
+    {
+        state.pending_chapter.replace(Some(next.key.clone()));
+        ctx.open(super::books::book_page(next.clone()));
+    }
+}
+
+pub(super) fn autoplay(ctx: &Context, key: &str) -> bool {
+    ctx.read_aloud.pending_chapter.take().as_deref() == Some(key)
+        && ctx
+            .app
+            .active_profile()
+            .is_some_and(|active| Some(&active.id) == ctx.read_aloud.owner.borrow().as_ref())
+}
+
+pub(super) fn bind(ctx: &Rc<Context>, ui: &AppWindow) {
+    let weak = Rc::downgrade(ctx);
+    let data = ui.global::<TtsData>();
+
+    data.on_command(move |command, index| {
+        if let Some(ctx) = weak.upgrade()
+            && let Some(ui) = ctx.ui.upgrade()
+        {
+            command_for(&ctx, &ui, command.as_str(), index);
+        }
+    });
+
+    let weak = Rc::downgrade(ctx);
+
+    data.on_color_picked(move |hex| {
+        if let Some(ctx) = weak.upgrade()
+            && let Some(ui) = ctx.ui.upgrade()
+        {
+            let color = u32::from_str_radix(hex.trim_start_matches('#'), 16).ok();
+
+            ctx.read_aloud.settings.borrow_mut().highlight_color = color;
+            save(&ctx, &ui);
+        }
+    });
+}
+
+fn render(state: &State, data: &TtsData<'_>) {
+    let models = state.models.borrow();
+    let downloads = state.downloads.borrow();
+
+    let rows = models
+        .iter()
+        .map(|model| {
+            let mut row = view::model_row(model, &state.hardware.borrow());
+
+            if let Some(download) = downloads.get(&model.spec.id) {
+                view::progress(&mut row, download.done, download.total, true);
+                if download.cancelling {
+                    row.status = "Cancelling…".into();
+                }
+            } else if state.failed.get() == Some(model.spec.id) {
+                row.retry = true;
+                row.status = "Download failed. Try again.".into();
+            }
+            row
+        })
+        .collect::<Vec<_>>();
+
+    data.set_models(ModelRc::new(VecModel::from(rows)));
+    sync_preferences(state, data);
+}
+
+fn sync_preferences(state: &State, data: &TtsData<'_>) {
+    let models = state.models.borrow();
+    let settings = state.settings.borrow();
+
+    view::preferences(data, &settings);
+
+    let active = models
+        .iter()
+        .position(|m| Some(m.spec.id) == settings.model && m.state == InstallState::Installed);
+    let voice = active.and_then(|index| {
+        models[index]
+            .spec
+            .voices
+            .iter()
+            .enumerate()
+            .find(|(_, v)| v.id == settings.voice)
+    });
+
+    data.set_active(active.map_or(-1, |index| index as i32));
+    data.set_voice(voice.map_or(-1, |(index, _)| index as i32));
+    data.set_voice_name(voice.map_or("Choose voice", |(_, voice)| voice.name).into());
+}
+
+async fn saved(pending: Option<watch::Receiver<Option<bool>>>) -> bool {
+    let Some(mut pending) = pending else {
+        return true;
+    };
+    pending
+        .wait_for(Option::is_some)
+        .await
+        .is_ok_and(|value| *value == Some(true))
+}
+
+fn save(ctx: &Rc<Context>, ui: &AppWindow) {
+    let state = &ctx.read_aloud;
+    let data = ui.global::<TtsData>();
+
+    sync_preferences(state, &data);
+
+    let Some(profile) = state.owner.borrow().clone() else {
+        return;
+    };
+    let settings = state.settings.borrow().clone();
+    let app = ctx.app.clone();
+    let weak = ctx.ui.clone();
+    let (result, pending) = watch::channel(None);
+    let previous = state.writing.replace(Some(pending));
+
+    ctx.track_reporter(ctx.runtime.spawn(async move {
+        saved(previous).await;
+
+        let success = app.set_tts_settings(profile, settings).await.is_ok();
+
+        result.send_replace(Some(success));
+        if !success {
+            let _notice = weak.upgrade_in_event_loop(|ui| {
+                ui.global::<TtsData>()
+                    .set_message("Could not save reading preferences.".into());
+            });
+        }
+    }));
+}
+
+fn open(ctx: &Rc<Context>, ui: &AppWindow, reader: bool) {
+    let state = &ctx.read_aloud;
+    let data = ui.global::<TtsData>();
+    let profile = ctx.app.active_profile().map(|p| p.id);
+
+    if profile.is_none() {
+        ctx.toast("Choose a profile to use Read aloud.");
+        return;
+    }
+    if *state.owner.borrow() != profile
+        || state
+            .writing
+            .borrow()
+            .as_ref()
+            .is_none_or(|last| last.borrow().is_some())
+    {
+        let Ok(settings) = ctx.app.tts_settings() else {
+            ctx.toast("Could not load reading preferences.");
+            return;
+        };
+
+        state.settings.replace(settings);
+        state.owner.replace(profile);
+        state.writing.take();
+    }
+    data.set_reader(reader);
+    data.set_message("".into());
+    data.set_advanced(false);
+    data.set_deleting(-1);
+    data.set_picker(false);
+
+    let generation = state.opening.get().wrapping_add(1);
+
+    state.opening.set(generation);
+
+    let app = ctx.app.clone();
+    let weak = Rc::downgrade(ctx);
+
+    ctx.spawn(
+        async move {
+            let hardware = app.tts_hardware().await;
+            let models = app.tts_models(&hardware);
+            (hardware, models)
+        },
+        move |(hardware, models)| {
+            let Some(ctx) = weak.upgrade() else { return };
+            let Some(ui) = ctx.ui.upgrade() else { return };
+            let state = &ctx.read_aloud;
+
+            if generation != state.opening.get() {
+                return;
+            }
+
+            let data = ui.global::<TtsData>();
+
+            state.hardware.replace(hardware);
+            state.models.replace(models);
+            render(state, &data);
+            data.set_selected(data.get_active().max(0));
+            if !reader {
+                data.set_panel(TtsPanel::Settings);
+            } else if data.get_active() < 0 || !data.get_model().issue.is_empty() {
+                data.set_panel(TtsPanel::Models);
+            } else if data.get_voice() < 0 {
+                choose_voice(&ctx, &ui, data.get_active(), 0);
+            } else {
+                ui.global::<BookReaderData>()
+                    .invoke_action("narrate".into());
+            }
+        },
+    );
+}
+
+fn choose_voice(ctx: &Rc<Context>, ui: &AppWindow, model: i32, index: i32) {
+    let state = &ctx.read_aloud;
+    let data = ui.global::<TtsData>();
+
+    data.set_selected(model);
+    if !data.get_model().issue.is_empty() {
+        data.set_panel(TtsPanel::Models);
+        return;
+    }
+
+    let models = state.models.borrow();
+    let Some(view) = models.get(model as usize) else {
+        return;
+    };
+    let Some(voice) = view.spec.voices.get(index as usize) else {
+        return;
+    };
+
+    if view.state != InstallState::Installed {
+        return;
+    }
+
+    let mut settings = state.settings.borrow_mut();
+
+    settings.model = Some(view.spec.id);
+    settings.voice = voice.id.to_owned();
+    drop(settings);
+    save(ctx, ui);
+    data.set_panel(TtsPanel::Voices);
+}
+
+fn change(settings: &mut TtsSettings, command: &str, step: i32, threads: u32) {
+    let advanced = &mut settings.advanced;
+    let adjust = |value: u16| (i32::from(value) + step * 10).clamp(0, 5000) as u16;
+    match command {
+        "speed" => {
+            settings.speed = ((settings.speed * 10.).round() + step as f32).clamp(5., 20.) / 10.
+        }
+        "follow" => settings.follow_text = !settings.follow_text,
+        "highlight" => settings.highlight = !settings.highlight,
+        "device" => {
+            let devices = [
+                TtsDevice::Automatic,
+                TtsDevice::Processor,
+                TtsDevice::GraphicsCard,
+            ];
+            let index = devices
+                .iter()
+                .position(|device| *device == advanced.device)
+                .unwrap_or_default();
+
+            advanced.device = devices[(index as i32 + step).rem_euclid(3) as usize];
+        }
+        "threads" => {
+            let count = advanced
+                .threads
+                .unwrap_or_default()
+                .saturating_add_signed(step)
+                .min(threads.max(1));
+
+            advanced.threads = (count > 0).then_some(count);
+        }
+        "sentence" => advanced.sentence_pause_ms = adjust(advanced.sentence_pause_ms),
+        "paragraph" => advanced.paragraph_pause_ms = adjust(advanced.paragraph_pause_ms),
+        "ahead" => {
+            advanced.lookahead_sentences =
+                (i32::from(advanced.lookahead_sentences) + step).clamp(1, 8) as u8
+        }
+        _ => {}
+    }
+}
+
+fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
+    let data = ui.global::<TtsData>();
+    let state = &ctx.read_aloud;
+
+    data.set_message("".into());
+    match command {
+        "open" => open(ctx, ui, true),
+        "manage" => open(ctx, ui, false),
+        "stop" => leave(ctx),
+        "close" | "start" => {
+            if data.get_preview() >= 0 {
+                stop(state, &data);
+            }
+            data.set_panel(TtsPanel::Closed);
+            if command == "start" {
+                ui.global::<BookReaderData>()
+                    .invoke_action("narrate".into());
+            }
+        }
+        "settings" | "models" | "voices" => {
+            stop(state, &data);
+            data.set_deleting(-1);
+            match command {
+                "settings" => data.set_panel(TtsPanel::Settings),
+                "models" => {
+                    data.set_selected(index.max(0));
+                    data.set_panel(TtsPanel::Models);
+                }
+                _ => choose_voice(
+                    ctx,
+                    ui,
+                    index,
+                    if data.get_active() == index {
+                        data.get_voice().max(0)
+                    } else {
+                        0
+                    },
+                ),
+            }
+        }
+        "preview" | "voice" => {
+            let stop_preview = data.get_preview() == index;
+
+            stop(state, &data);
+            if command == "voice" {
+                choose_voice(ctx, ui, data.get_selected(), index);
+            } else if !stop_preview {
+                data.set_preview(index);
+                run(ctx, ui, None);
+            }
+        }
+        "download" | "cancel" | "delete" => manage_model(ctx, ui, command, index),
+        "play" => {
+            if let Some(player) = state.playback.borrow().as_ref() {
+                let paused = data.get_playing();
+
+                player.pause.send_replace(paused);
+                data.set_playing(!paused);
+                return;
+            }
+            ui.global::<BookReaderData>()
+                .invoke_action("narrate".into());
+        }
+        "skip" => {
+            ui.global::<BookReaderData>().invoke_action(
+                if index < 0 {
+                    "rewind-speech"
+                } else {
+                    "advance-speech"
+                }
+                .into(),
+            );
+        }
+        _ => {
+            let restart = data.get_playing() && data.get_panel() == TtsPanel::Closed;
+
+            stop(state, &data);
+            change(
+                &mut state.settings.borrow_mut(),
+                command,
+                index,
+                state.hardware.borrow().threads,
+            );
+            save(ctx, ui);
+            if restart {
+                ui.global::<BookReaderData>()
+                    .invoke_action("narrate".into());
+            }
+        }
+    }
+}
+
+fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
+    let state = &ctx.read_aloud;
+    let data = ui.global::<TtsData>();
+    let Some(view) = state.models.borrow().get(index as usize).cloned() else {
+        return;
+    };
+    let id = view.spec.id;
+    let app = ctx.app.clone();
+    let weak = Rc::downgrade(ctx);
+    let opening = state.opening.get();
+
+    if command == "cancel" {
+        if let Some(download) = state.downloads.borrow_mut().get_mut(&id) {
+            download.cancelling = true;
+        }
+        app.cancel_tts_download(id);
+        render(state, &data);
+        return;
+    }
+    if state.downloads.borrow().contains_key(&id) {
+        return;
+    }
+    if command == "delete" {
+        if data.get_deleting() != index {
+            return;
+        }
+        data.set_deleting(-1);
+        ctx.spawn(
+            async move {
+                let result = app.delete_tts_model(id);
+                let hardware = app.tts_hardware().await;
+                (result, app.tts_models(&hardware), hardware)
+            },
+            move |(result, models, hardware)| {
+                let Some(ctx) = weak.upgrade() else { return };
+                let Some(ui) = ctx.ui.upgrade() else { return };
+                let data = ui.global::<TtsData>();
+                let state = &ctx.read_aloud;
+
+                state.hardware.replace(hardware);
+                state.models.replace(models);
+                if state.failed.get() == Some(id) {
+                    state.failed.set(None);
+                }
+                if result.is_err() {
+                    data.set_message("Could not delete the model. Check file permissions.".into());
+                } else if state.settings.borrow().model == Some(id) {
+                    state.settings.borrow_mut().model = None;
+                    state.settings.borrow_mut().voice.clear();
+                    state.cursor.set(None);
+                    data.set_controls(false);
+                    save(&ctx, &ui);
+                }
+                render(state, &data);
+            },
+        );
+        return;
+    }
+    state.failed.set(None);
+
+    let done = match view.state {
+        InstallState::Partial { downloaded, .. } => downloaded,
+        _ => 0,
+    };
+
+    state.downloads.borrow_mut().insert(
+        id,
+        Download {
+            done,
+            total: view.spec.download_bytes(),
+            ..Default::default()
+        },
+    );
+    render(state, &data);
+
+    let (tx, mut rx) = watch::channel((0, 0));
+    let progress = weak.clone();
+
+    let _local = slint::spawn_local(async move {
+        while rx.changed().await.is_ok() {
+            let Some(ctx) = progress.upgrade() else {
+                return;
+            };
+            let Some(ui) = ctx.ui.upgrade() else { return };
+            let mut downloads = ctx.read_aloud.downloads.borrow_mut();
+
+            let Some(download) = downloads.get_mut(&id) else {
+                return;
+            };
+
+            (download.done, download.total) = *rx.borrow_and_update();
+
+            let rows = ui.global::<TtsData>().get_models();
+            if let Some(mut row) = rows.row_data(index as usize) {
+                view::progress(&mut row, download.done, download.total, true);
+                rows.set_row_data(index as usize, row);
+            }
+        }
+    });
+
+    ctx.spawn(
+        async move {
+            let result = app
+                .download_tts_model(id, move |done, total| {
+                    tx.send_replace((done, total));
+                })
+                .await;
+            let hardware = app.tts_hardware().await;
+            (result, app.tts_models(&hardware), hardware)
+        },
+        move |(result, models, hardware)| {
+            let Some(ctx) = weak.upgrade() else { return };
+            let Some(ui) = ctx.ui.upgrade() else { return };
+            let data = ui.global::<TtsData>();
+            let state = &ctx.read_aloud;
+            let cancelled = state
+                .downloads
+                .borrow_mut()
+                .remove(&id)
+                .is_some_and(|d| d.cancelling);
+
+            state.hardware.replace(hardware);
+            state.models.replace(models);
+            if result.is_err() && !cancelled {
+                state.failed.set(Some(id));
+                if data.get_selected() == index {
+                    let message = match result {
+                        Err(TtsServiceError::Unavailable) => {
+                            "This model is unavailable in this build."
+                        }
+                        Err(
+                            TtsServiceError::InsufficientSpace { .. }
+                            | TtsServiceError::DiskFull(_),
+                        ) => "Not enough disk space. Free some space, then retry.",
+                        Err(TtsServiceError::Speech(TtsError::Checksum { .. })) => {
+                            "The files did not pass verification. Retry the download."
+                        }
+                        _ => "Download failed. Check your connection and retry.",
+                    };
+
+                    data.set_message(message.into());
+                }
+            }
+            render(state, &data);
+            if result.is_ok()
+                && opening == state.opening.get()
+                && data.get_selected() == index
+                && data.get_panel() == TtsPanel::Models
+            {
+                choose_voice(&ctx, &ui, index, 0);
+            }
+        },
+    );
+}
+
+fn stop(state: &State, data: &TtsData<'_>) {
+    state.generation.set(state.generation.get().wrapping_add(1));
+    state.playback.take();
+    data.set_playing(false);
+    data.set_preparing(false);
+    data.set_preview(-1);
+    data.set_paragraph(-1);
+    data.set_end(0);
+}
+
+pub(super) fn leave(ctx: &Context) {
+    let state = &ctx.read_aloud;
+
+    state.opening.set(state.opening.get().wrapping_add(1));
+    state.cursor.set(None);
+    if let Some(ui) = ctx.ui.upgrade() {
+        let data = ui.global::<TtsData>();
+
+        stop(state, &data);
+        data.set_panel(TtsPanel::Closed);
+        data.set_controls(false);
+        data.set_reader(false);
+    }
+}
+
+pub(super) fn start(
+    ctx: &Rc<Context>,
+    ui: &AppWindow,
+    book: Arc<Book>,
+    position: BookPosition,
+    step: i32,
+) {
+    let state = &ctx.read_aloud;
+    let data = ui.global::<TtsData>();
+    let cursor = state.cursor.get().unwrap_or(Cursor { position, byte: 0 });
+    let Some(cursor) = playback::adjacent(book.clone(), cursor, step) else {
+        ctx.toast(if step < 0 {
+            "Already at the first sentence."
+        } else {
+            "There is no more text to read."
+        });
+        return;
+    };
+
+    stop(state, &data);
+    state.cursor.set(Some(cursor));
+    data.set_controls(true);
+    data.set_playing(true);
+    data.set_preparing(true);
+    run(ctx, ui, Some((book, cursor)));
+}
+
+fn run(ctx: &Rc<Context>, ui: &AppWindow, source: Option<(Arc<Book>, Cursor)>) {
+    let state = &ctx.read_aloud;
+    let data = ui.global::<TtsData>();
+    let app = ctx.app.clone();
+    let mut settings = state.settings.borrow().clone();
+    let preview = source.is_none();
+
+    if preview {
+        let models = state.models.borrow();
+        let Some(voice) = models
+            .get(data.get_selected() as usize)
+            .and_then(|model| model.spec.voices.get(data.get_preview() as usize))
+        else {
+            return;
+        };
+
+        settings.voice = voice.id.to_owned();
+    }
+
+    let generation = state.generation.get();
+    let weak = Rc::downgrade(ctx);
+    let (events, mut updates) = mpsc::unbounded_channel::<Mark>();
+    let (pause, paused) = watch::channel(false);
+    let writing = state.writing.borrow().clone();
+
+    let task = ctx.runtime.spawn(async move {
+        if !saved(writing).await {
+            return Err(playback::Error::Save);
+        }
+        playback::narrate(app, settings, source, paused, events).await
+    });
+
+    state.playback.replace(Some(Playback {
+        abort: task.abort_handle(),
+        pause,
+    }));
+
+    let _local = slint::spawn_local(async move {
+        while let Some(mark) = updates.recv().await {
+            let Some(ctx) = weak.upgrade() else { return };
+
+            if ctx.read_aloud.generation.get() != generation {
+                return;
+            }
+            if !preview && let Some(ui) = ctx.ui.upgrade() {
+                ctx.read_aloud.cursor.set(Some(mark.cursor));
+                mark_word(&ui, mark);
+            }
+        }
+
+        let result = task.await;
+        let Some(ctx) = weak.upgrade() else { return };
+        let Some(ui) = ctx.ui.upgrade() else { return };
+        let state = &ctx.read_aloud;
+
+        if state.generation.get() != generation {
+            return;
+        }
+
+        let data = ui.global::<TtsData>();
+
+        stop(state, &data);
+        match result {
+            Ok(Ok(())) => {
+                if !preview {
+                    state.cursor.set(None);
+                    data.set_controls(false);
+                    ui.global::<BookReaderData>()
+                        .invoke_action("speech-complete".into());
+                }
+            }
+            error => {
+                let message = match error {
+                    Ok(Err(playback::Error::Save)) => "Could not save reading preferences.",
+                    Ok(Err(playback::Error::Service(
+                        TtsServiceError::Unavailable
+                        | TtsServiceError::Speech(TtsError::Unavailable(_)),
+                    ))) => "Read aloud is unavailable in this build.",
+                    Ok(Err(
+                        playback::Error::Playback
+                        | playback::Error::Service(TtsServiceError::Player(_)),
+                    )) => "Audio playback stopped. Check your sound output and retry.",
+                    Ok(Err(playback::Error::Service(TtsServiceError::Speech(
+                        TtsError::NotInstalled(_),
+                    )))) => "Download this model before reading aloud.",
+                    _ => "Could not read this text. Try another voice or a smaller model.",
+                };
+
+                data.set_message(message.into());
+                if !preview {
+                    data.set_panel(TtsPanel::Settings);
+                }
+            }
+        }
+    });
+}
+
+fn mark_word(ui: &AppWindow, mark: Mark) {
+    let data = ui.global::<TtsData>();
+
+    data.set_preparing(false);
+
+    let position = mark.cursor.position;
+    let changed = data.get_section() != position.spine as i32
+        || data.get_paragraph() != position.block as i32;
+
+    data.set_section(position.spine as i32);
+    data.set_paragraph(position.block as i32);
+
+    let word = mark.word.unwrap_or_default();
+
+    data.set_start(word.start as i32);
+    data.set_end(word.end as i32);
+    if changed && data.get_follow() {
+        ui.global::<BookReaderData>()
+            .invoke_action("follow-speech".into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use akaru_app::{App, BookFormat, BookItem, BookSource, TtsDevice, TtsSettings};
+    use akaru_tts::ModelId;
+
+    use super::{change, successor};
+
+    #[test]
+    fn provider_chapters_follow_reading_order_without_crossing_sources() {
+        let chapter = |id: &str, provider: &str| BookItem {
+            key: id.into(),
+            title: id.into(),
+            detail: String::new(),
+            format: BookFormat::Epub,
+            source: BookSource::Chapter {
+                provider: provider.into(),
+                chapter: id.into(),
+            },
+            target: None,
+        };
+        let items = [chapter("9", "a"), chapter("10", "a"), chapter("11", "b")];
+
+        assert_eq!(successor(&items, "9"), Some(&items[1]));
+        assert!(successor(&items, "10").is_none());
+        assert!(successor(&items, "11").is_none());
+        assert!(successor(&items, "missing").is_none());
+    }
+
+    #[tokio::test]
+    async fn reader_preferences_round_trip_in_an_isolated_profile() {
+        let app = App::synthetic().unwrap();
+        let profile = app.active_profile().unwrap();
+        let mut settings = TtsSettings {
+            model: Some(ModelId::Kokoro82m),
+            voice: "test".into(),
+            highlight_color: Some(0x66cc99),
+            ..Default::default()
+        };
+
+        for key in [
+            "device",
+            "speed",
+            "threads",
+            "sentence",
+            "paragraph",
+            "ahead",
+            "follow",
+            "highlight",
+        ] {
+            change(&mut settings, key, 1, 8);
+        }
+        app.set_tts_settings(profile.id, settings.clone())
+            .await
+            .unwrap();
+
+        assert_eq!(settings.advanced.device, TtsDevice::Processor);
+        assert_eq!(settings.advanced.threads, Some(1));
+        assert_eq!(app.tts_settings().unwrap(), settings);
+
+        app.shutdown().await;
+    }
+}

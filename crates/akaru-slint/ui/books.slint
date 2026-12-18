@@ -1,3 +1,5 @@
+import { TtsData } from "read-aloud.slint";
+import { Icon } from "components/basics.slint";
 import { ReaderScrubber } from "components/reader-scrubber.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
@@ -40,6 +42,7 @@ export global BooksData {
 }
 
 export global BookReaderData {
+    in-out property <bool> can-narrate;
     in-out property <int> preview: -1;
     in-out property <string> title;
     in-out property <string> author;
@@ -196,9 +199,21 @@ export component BooksPage inherits Rectangle {
     }
 }
 
+global BookAccent {
+    property <float> light: TtsData.luminance(TtsData.accent);
+    property <float> paper: TtsData.luminance(BookReaderData.canvas);
+    out property <color> fill: TtsData.custom || (max(light, paper) + 0.05) / (min(light, paper) + 0.05) >= 1.7
+        ? TtsData.accent : paper > 0.5 ? Theme.brand-800 : Theme.brand-300;
+    out property <color> ink: TtsData.luminance(fill) > 0.179 ? #000000 : #ffffff;
+}
+
 component BookParagraph inherits VerticalLayout {
     in property <BookParagraphData> value;
-    property <length> type-size: BookReaderData.font-size * (value.kind == 1 ? 1.65 : 1);
+    in property <bool> speaking;
+    property <int> mark: speaking ? TtsData.end : 0;
+    callback follow(length);
+    changed speaking => { if speaking { root.follow(0px); } }
+    out property <length> type-size: BookReaderData.font-size * (value.kind == 1 ? 1.65 : 1);
     property <bool> quote: value.kind == 2;
     property <bool> list: value.kind == 3;
     spacing: BookReaderData.font-size * max(0.35, (BookReaderData.line-height - 1) * 0.6);
@@ -210,12 +225,30 @@ component BookParagraph inherits VerticalLayout {
         if root.list: Text { text: "•"; color: BookReaderData.muted; font-size: BookReaderData.font-size; }
         if value.emphasis && value.kind != 1: StyledText {
             text: value.styled;
+            selection-background-color: BookAccent.fill;
+            selection-foreground-color: BookAccent.ink;
+            property <int> word: root.mark;
+            changed word => {
+                self.set-selection-offsets(TtsData.highlight && self.word > 0 ? TtsData.start : self.word, self.word);
+                if root.speaking { root.follow(0px); }
+            }
             default-color: root.quote ? BookReaderData.muted : BookReaderData.ink;
             default-font-family: "serif";
             default-font-size: root.type-size;
             horizontal-stretch: 1;
         }
-        if !value.emphasis || value.kind == 1: Text {
+        if !value.emphasis || value.kind == 1: TextInput {
+            enabled: false;
+            read-only: true;
+            single-line: false;
+            text-cursor-width: 0px;
+            selection-background-color: BookAccent.fill;
+            selection-foreground-color: BookAccent.ink;
+            property <int> word: root.mark;
+            changed word => {
+                self.set-selection-offsets(TtsData.highlight && self.word > 0 ? TtsData.start : self.word, self.word);
+            }
+            cursor-position-changed(point) => { if root.speaking && self.word > 0 { root.follow(point.y); } }
             text: value.text;
             color: root.quote ? BookReaderData.muted : BookReaderData.ink;
             font-family: "serif";
@@ -246,12 +279,66 @@ component BookReaderButton inherits Button {
     background: BookReaderData.ink.with-alpha(self.hovered ? 0.16 : 0.09);
 }
 
+component ListenButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> primary;
+    callback clicked();
+    width: primary ? 40px : 34px;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: primary ? BookAccent.fill : hit.has-hover ? BookReaderData.ink.with-alpha(0.13) : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+    Icon { source: root.icon; tint: root.primary ? BookAccent.ink : BookReaderData.ink; size: 19px; }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component ListeningBar inherits Rectangle {
+    background: BookReaderData.toolbar;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 10px;
+        height: 40px;
+        ListenButton {
+            label: "Previous sentence";
+            icon: @image-url("assets/icons/skip-back.svg");
+            y: 3px;
+            clicked => { TtsData.command("skip", -1); }
+        }
+        ListenButton {
+            primary: true;
+            label: TtsData.playing ? "Pause" : "Play";
+            icon: TtsData.playing ? @image-url("assets/icons/pause.svg") : @image-url("assets/icons/play.svg");
+            clicked => { TtsData.command("play", 0); }
+        }
+        ListenButton {
+            label: "Next sentence";
+            icon: @image-url("assets/icons/skip-forward.svg");
+            y: 3px;
+            clicked => { TtsData.command("skip", 1); }
+        }
+        BookReaderButton {
+            text: TtsData.preparing ? "Preparing…" : TtsData.voice-name;
+            y: 2px;
+            clicked => { TtsData.command("voices", TtsData.active); }
+        }
+        BookReaderButton { text: "−"; y: 2px; clicked => { TtsData.command("speed", -1); } }
+        Text { text: TtsData.speed; color: BookReaderData.ink; font-size: Tokens.text-sm; vertical-alignment: center; }
+        BookReaderButton { text: "+"; y: 2px; clicked => { TtsData.command("speed", 1); } }
+        ListenButton { label: "Read aloud settings"; icon: @image-url("assets/icons/settings.svg"); y: 3px; clicked => { TtsData.command("settings", 0); } }
+        ListenButton { label: "Stop reading"; icon: @image-url("assets/icons/close.svg"); y: 3px; clicked => { TtsData.command("stop", 0); } }
+    }
+}
+
 export component BookReaderPage inherits Rectangle {
     background: BookReaderData.canvas;
 
     property <int> page-turn: BookReaderData.turn-serial;
     property <length> column-width: max(80px, min(BookReaderData.measure, root.width - min(root.width / 4, BookReaderData.margin * 2)));
     property <length> bar-height: 60px;
+    property <length> listen-height: TtsData.controls ? 52px : 0px;
 
     changed column-width => {
         BookReaderData.jump-serial += 1;
@@ -270,7 +357,7 @@ export component BookReaderPage inherits Rectangle {
         x: 0px;
         y: root.bar-height;
         width: root.width;
-        height: max(0px, root.height - root.bar-height * 2);
+        height: max(0px, root.height - root.bar-height * 2 - root.listen-height);
         content-height: column.preferred-height;
 
         column := VerticalLayout {
@@ -283,6 +370,13 @@ export component BookReaderPage inherits Rectangle {
 
             for paragraph[index] in BookReaderData.blocks: BookParagraph {
                 value: paragraph;
+                speaking: TtsData.section == BookReaderData.section && TtsData.paragraph == index;
+                follow(line) => {
+                    let top = self.y + line;
+                    if TtsData.follow && (top + reader.content-y < 0px || top + reader.content-y + self.type-size * 2.5 > reader.height) {
+                        reader.content-y = clamp(BookReaderData.margin - top, min(0px, reader.height - reader.content-height), 0px);
+                    }
+                }
                 property <int> jump: BookReaderData.jump-serial;
                 property <bool> first-visible: self.y <= -reader.content-y + BookReaderData.margin + 1px && self.y + self.height > -reader.content-y + BookReaderData.margin + 1px;
                 changed first-visible => {
@@ -343,9 +437,19 @@ export component BookReaderPage inherits Rectangle {
                         selected(value) => { BookReaderData.contents-selected(self.current-index); }
                     }
                 }
+                if BookReaderData.can-narrate && !TtsData.controls: BookReaderButton {
+                    text: "Read aloud";
+                    clicked => { BookReaderData.options = false; TtsData.command("open", 0); }
+                }
                 BookReaderButton { text: "Reader settings"; clicked => { BookReaderData.action("options"); } }
             }
         }
+    }
+
+    if TtsData.controls: ListeningBar {
+        y: root.height - root.bar-height - root.listen-height;
+        height: root.listen-height;
+        width: root.width;
     }
 
     if BookReaderData.status != "": Text {
