@@ -870,6 +870,7 @@ async fn check_plex_second_cour(rewatch: bool, matching_episode_id: bool) {
         }]}}}),
         row("42", episode),row("show", show),
         transport,parts[2].clone(),parts[3].clone(),
+        json!({"method":"GET","path":"/:/prefs","response":{"MediaContainer":{"Setting":{"id":"LibraryVideoPlayedThreshold","value":90}}}}),
         json!({"method":"POST","path":"/:/timeline","query":{"state":"stopped"},"status":200}),
         json!({"method":"GET","path":"/:/scrobble","query":{"key":"42"},"status":200})
     ]).unwrap());

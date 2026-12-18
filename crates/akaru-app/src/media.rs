@@ -3,7 +3,7 @@ use std::{
     fmt,
     future::Future,
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, Weak},
     time::{Duration, Instant},
 };
 
@@ -372,6 +372,7 @@ pub(crate) struct Media {
     services: OnceCell<Services>,
     options: MediaOptions,
     pub(crate) images: ImageCache,
+    watch_thresholds: Arc<ReadCache>,
     plex_discover_cache: ReadCache,
     plex_discover_fetch: Mutex<()>,
     pub(crate) tracking: Arc<crate::tracking::TrackingHub>,
@@ -390,6 +391,7 @@ fn plex_discover_secret(profile: &ProfileId) -> Result<SecretId, MediaError> {
 impl Media {
     fn plex_discover_token(&self, profile: &ProfileId) -> Result<Option<Token>, MediaError> {
         let fallback = self.plex_token(profile)?;
+
         if fallback.is_none() {
             return Ok(None);
         }
@@ -431,6 +433,13 @@ impl Media {
         let images = ImageCache::new(CacheConfig::new(database.with_extension("artwork")));
 
         Arc::new(Self {
+            watch_thresholds: Arc::new(ReadCache::new(
+                store.clone(),
+                "server_watch_thresholds_v1",
+                "server_watch_thresholds_index_v1",
+                Duration::from_secs(365 * 86400),
+                64 * 1024,
+            )),
             plex_discover_cache: ReadCache::new(
                 store.clone(),
                 "plex_discover_cache_v1",
@@ -470,7 +479,11 @@ impl Media {
             return Some(active.clone());
         }
 
-        let connected = Arc::new(MediaProfile::new(profile, self.publish.clone()));
+        let connected = Arc::new(MediaProfile::new(
+            profile,
+            self.publish.clone(),
+            Arc::downgrade(&self.watch_thresholds),
+        ));
         let owner = connected.clone();
         let media = self.clone();
 
@@ -568,6 +581,7 @@ impl SignIns {
 pub(crate) struct MediaProfile {
     pub(crate) profile: Arc<ProfileSession>,
     pub(crate) scope: ViewScope,
+    pub(crate) watch_thresholds: Weak<ReadCache>,
     registry: ServerRegistry,
     restored: OnceCell<()>,
     summaries: RwLock<BTreeMap<ServerId, ServerSummary>>,
@@ -578,10 +592,15 @@ pub(crate) struct MediaProfile {
 }
 
 impl MediaProfile {
-    fn new(profile: Arc<ProfileSession>, publish: EventSink) -> Self {
+    fn new(
+        profile: Arc<ProfileSession>,
+        publish: EventSink,
+        watch_thresholds: Weak<ReadCache>,
+    ) -> Self {
         Self {
             scope: profile.view_scope(),
             profile,
+            watch_thresholds,
             registry: ServerRegistry::default(),
             restored: OnceCell::new(),
             summaries: RwLock::new(BTreeMap::new()),
@@ -953,6 +972,7 @@ impl MediaProfile {
             .await?;
         let reference = plex_discover_secret(&self.profile.profile().id)?;
         let value = SecretValue::new(account_token.reveal().as_bytes().to_vec());
+
         let _ = media.vault.secrets.set(&reference, &value);
 
         flows.0.remove(&id);
@@ -1134,7 +1154,6 @@ impl crate::App {
             .map(|result| result.map(|(hubs, _)| hubs))
     }
 
-    /// The boolean in the result indicates that we served an older saved feed.
     pub async fn load_plex_discover(
         &self,
         refresh: bool,
@@ -1143,9 +1162,11 @@ impl crate::App {
         let (media, profile) = self.media_profile()?;
         let id = &profile.profile.profile().id;
         let _fetch = media.plex_discover_fetch.lock().await;
+
         if profile.profile.cancellation().is_cancelled() {
             return Err(MediaError::ConnectionChanged);
         }
+
         let Some(token) = media.plex_discover_token(id)? else {
             return Ok(None);
         };
@@ -1163,7 +1184,7 @@ impl crate::App {
                 )
                 .await
                 .unwrap_or(Err(ServerError::Timeout));
-                // Reject results from a profile or account that changed mid-fetch.
+
                 if profile.profile.cancellation().is_cancelled()
                     || media
                         .plex_discover_token(id)?
@@ -1179,6 +1200,7 @@ impl crate::App {
 
     pub async fn plex_discover_artwork(&self, path: &str) -> Result<Option<Vec<u8>>, MediaError> {
         let (media, profile) = self.media_profile()?;
+
         let Some(token) = media.plex_discover_token(&profile.profile.profile().id)? else {
             return Ok(None);
         };
@@ -1194,16 +1216,19 @@ impl crate::App {
     ) -> Result<Option<CachedImage>, MediaError> {
         let (media, profile) = self.media_profile()?;
         let id = &profile.profile.profile().id;
+
         let Some(token) = media.plex_discover_token(id)? else {
             return Ok(None);
         };
         let namespace = plex_discover_cache_key(id, &token);
+
         let image = media
             .images
             .load(&["plex-discover-v1", &namespace], path, size, || async {
                 if offline {
                     return Err(MediaError::Server(ServerError::Connect));
                 }
+
                 let services = media.services(&profile.scope).await?;
                 Ok::<_, MediaError>(services.plex.fetch_discover_artwork(&token, path).await?)
             })
@@ -1218,8 +1243,6 @@ impl crate::App {
 }
 
 fn plex_discover_cache_key(profile: &ProfileId, token: &Token) -> String {
-    // The local profile and account token both scope private recommendations.
-    // The token itself is kept only in the credential store, never in the cache.
     let fingerprint = Sha256::digest(token.reveal().as_bytes());
     format!(
         "{}:{}",
@@ -1248,6 +1271,7 @@ where
     F: Future<Output = Result<Vec<akaru_plex::DiscoverHub>, MediaError>>,
 {
     let cached = |age| cached_plex_feed(cache, key, age);
+
     if offline {
         return Ok(cached(PLEX_DISCOVER_STALE).map(|hubs| (hubs, true)));
     }
@@ -1283,8 +1307,9 @@ where
 
 #[cfg(test)]
 mod plex_cache_tests {
-    use super::*;
     use akaru_plex::DiscoverHub;
+
+    use super::*;
 
     #[tokio::test]
     async fn plex_discover_reuses_saved_feeds_and_refreshes_only_the_selected_account() {
@@ -1304,6 +1329,7 @@ mod plex_cache_tests {
         let new_account = plex_discover_cache_key(&profile, &Token::new("test-token-two"));
         let different_profile =
             plex_discover_cache_key(&ProfileId::new("two"), &Token::new("test-token-one"));
+
         assert!(!old_account.contains("test-token-one"));
 
         let fetch = |name: &str| {
@@ -1313,19 +1339,24 @@ mod plex_cache_tests {
             }]))
         };
         let unexpected = || async { panic!("saved or offline Plex feed must not make a request") };
+
         {
             let cache = open();
+
             read_plex_feed(&cache, &old_account, false, false, || fetch("saved"))
                 .await
                 .unwrap();
         }
+
         let cache = open();
         let saved = read_plex_feed(&cache, &old_account, false, false, unexpected)
             .await
             .unwrap()
             .unwrap();
+
         assert_eq!(saved.0[0].name, "saved");
         assert!(!saved.1);
+
         for key in [&new_account, &different_profile] {
             assert!(
                 read_plex_feed(&cache, key, false, true, unexpected)
@@ -1334,23 +1365,29 @@ mod plex_cache_tests {
                     .is_none()
             );
         }
+
         let refreshed = read_plex_feed(&cache, &old_account, true, false, || fetch("updated"))
             .await
             .unwrap()
             .unwrap();
+
         assert_eq!(refreshed.0[0].name, "updated");
+
         let error = read_plex_feed(&cache, &old_account, true, false, || async {
             Err(MediaError::from(ServerError::Timeout))
         })
         .await;
+
         assert!(matches!(
             error,
             Err(MediaError::Server(ServerError::Timeout))
         ));
+
         let offline = read_plex_feed(&cache, &old_account, false, true, unexpected)
             .await
             .unwrap()
             .unwrap();
+
         assert_eq!(offline.0[0].name, "updated");
         assert!(offline.1);
     }

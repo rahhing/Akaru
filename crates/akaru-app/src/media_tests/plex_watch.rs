@@ -502,3 +502,44 @@ async fn offline_resume_syncs_only_the_latest_position() {
 
     assert_eq!(pms.history.lock().offline.len(), 1);
 }
+
+#[tokio::test]
+async fn late_completion_after_a_partial_stop_marks_once_without_reopening_the_timeline() {
+    let pms = Pms::new(90).await;
+    let playback = pms.play().await;
+
+    send(
+        &playback,
+        &[
+            (Started, 1),
+            (Stopped, 84),
+            (Completed, 100),
+            (Completed, 100),
+        ],
+    )
+    .await;
+    pms.check(1, 1, 84000);
+
+    assert!(matches!(
+        playback.report(Playing, progress(1)).await,
+        Err(crate::MediaError::PlaybackStopped)
+    ));
+}
+
+#[tokio::test]
+async fn resuming_above_then_rewinding_gives_the_server_a_chance_to_mark_the_watch() {
+    let pms = Pms::new(90).await;
+    let playback = pms.play().await;
+
+    send(&playback, &[(Started, 98), (Seeked, 30), (Completed, 100)]).await;
+    pms.check(1, 0, 100000);
+}
+
+#[tokio::test]
+async fn up_next_during_credits_finishes_even_before_the_server_threshold() {
+    let pms = Pms::new(95).await;
+    let playback = pms.play().await;
+
+    send(&playback, &[(Started, 1), (Playing, 82), (Completed, 100)]).await;
+    pms.check(1, 0, 100000);
+}

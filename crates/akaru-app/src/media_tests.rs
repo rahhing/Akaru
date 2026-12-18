@@ -75,7 +75,6 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
     let mut first = browse[3].clone();
     let mut second = browse[4].clone();
     let mut pause = timeline[1].clone();
-    let mut scrobble = timeline[3].clone();
 
     hub["path"] = json!("/hubs");
     hub["query"]["count"] = json!("24");
@@ -125,7 +124,6 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
     pause["headers"]["x-plex-token"] = json!("test-server-token");
     pause["query"]["duration"] = json!("60000");
     pause["query"]["time"] = json!("40000");
-    scrobble["headers"]["x-plex-token"] = json!("test-server-token");
 
     let mut denied = second.clone();
 
@@ -170,12 +168,12 @@ async fn plex_sign_in_home_paging_playback_and_restore_replay() {
         playback[1].clone(),
         playback[2].clone(),
         playback[3].clone(),
+        json!({"method":"GET","path":"/:/prefs","status":403}),
         started,
         pause,
         replay_seek,
         replay_hub,
         timeline[2].clone(),
-        scrobble,
         playback[0].clone(),
         root,
     ];

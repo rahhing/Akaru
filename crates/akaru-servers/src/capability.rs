@@ -69,10 +69,8 @@ pub trait WatchState: Send + Sync {
     async fn remove_from_continue_watching(&self, item: &ServerItemId) -> ServerResult<()>;
 }
 
-/// A metadata-only observation. No session creation, stream URLs, or playback reports.
 #[derive(Clone, Debug)]
 pub struct AvailableEdition {
-    /// Only populated from an explicit Movie row in this same authenticated response.
     pub movie: Option<(IdLinks, std::time::Duration)>,
     pub version: Option<akaru_types::VersionId>,
     pub library: Option<LibraryId>,
@@ -80,7 +78,6 @@ pub struct AvailableEdition {
     pub height: Option<u32>,
 }
 
-/// The stream is for the authenticated relay only, never a UI property.
 #[derive(Clone)]
 pub struct LocalTrailer {
     pub item: ServerItemId,
@@ -121,6 +118,10 @@ pub trait PlaybackInit: Send + Sync {
 
 #[async_trait]
 pub trait PlaybackReport: Send + Sync {
+    async fn watched_threshold_percent(&self) -> Option<u8> {
+        None
+    }
+
     async fn report(&self, update: &PlaybackUpdate) -> ServerResult<()>;
 }
 

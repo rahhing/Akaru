@@ -1,6 +1,6 @@
 use akaru_servers::{
     MediaRequest, PlaybackReport, PlaybackState, PlaybackUpdate, RequestMode, ServerError,
-    ServerResult, WatchState, decode_json, duration_millis, scalar,
+    ServerResult, WatchState, decode_json, duration_millis, number, scalar,
 };
 use akaru_types::ServerItemId;
 use async_trait::async_trait;
@@ -9,6 +9,25 @@ use crate::{PlexClient, container};
 
 #[async_trait]
 impl PlaybackReport for PlexClient {
+    async fn watched_threshold_percent(&self) -> Option<u8> {
+        let request = MediaRequest::get("/:/prefs").mode(RequestMode::Report);
+        let body = self
+            .connection
+            .json(request, "Plex preferences")
+            .await
+            .ok()?;
+        let settings = &container(&body)["Setting"];
+        let settings = settings
+            .as_array()
+            .map_or_else(|| std::slice::from_ref(settings), Vec::as_slice);
+        let setting = settings
+            .iter()
+            .find(|row| row["id"] == "LibraryVideoPlayedThreshold")?;
+        let percent = u8::try_from(number(&setting["value"])?).ok()?;
+
+        (1..=100).contains(&percent).then_some(percent)
+    }
+
     async fn report(&self, update: &PlaybackUpdate) -> ServerResult<()> {
         let state = match update.state {
             PlaybackState::Started | PlaybackState::Playing => "playing",

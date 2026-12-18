@@ -160,6 +160,7 @@ pub struct PlaybackSession {
     artwork: ArtworkSet,
     audio_artist: Option<String>,
     update: PlaybackUpdate,
+    plex_threshold: Option<u8>,
     reporting: Arc<Mutex<Reporting>>,
     tracking: Option<Arc<TrackingPlayback>>,
     shader_preferences: Option<TitleShaderPreferences>,
@@ -170,7 +171,10 @@ pub struct PlaybackSession {
 struct Reporting {
     last: Option<(PlaybackState, Instant)>,
     end: Option<PlaybackEvent>,
-    scrobbled: bool,
+    delivered_below: bool,
+    crossed: bool,
+    watched: bool,
+    settled: bool,
 }
 
 impl PlaybackSession {
@@ -308,6 +312,7 @@ impl PlaybackSession {
                 audio_stream: options.audio_stream,
                 subtitle_stream: options.subtitle_stream,
             },
+            plex_threshold: None,
             reporting: Arc::new(Mutex::new(Reporting::default())),
             tracking,
             episode: None,
@@ -316,6 +321,10 @@ impl PlaybackSession {
             shader_preferences: None,
             local_target: Some(local_target),
         })
+    }
+
+    pub fn plex_watch_threshold(&self) -> Option<u8> {
+        self.plex_threshold
     }
 
     pub fn is_local_copy(&self) -> bool {
@@ -440,6 +449,7 @@ impl PlaybackSession {
         let tracking = self.tracking.clone();
         let owner = profile.clone();
         let fallback_target = self.local_target.clone();
+        let plex_threshold = self.plex_threshold;
 
         update.duration = progress.duration.map(Duration::from).or(update.duration);
         update.position = update.duration.map_or(progress.position.into(), |total| {
@@ -453,6 +463,31 @@ impl PlaybackSession {
                 let mut reporting = reporting.lock().await;
 
                 owner.ensure_current(&session)?;
+
+                let terminal = matches!(event, PlaybackEvent::Stopped | PlaybackEvent::Completed);
+                let reached =
+                    plex_threshold
+                        .zip(update.duration)
+                        .and_then(|(percent, duration)| {
+                            let total = duration.as_millis();
+                            (total > 0).then(|| {
+                                update.position.as_millis() * 100 >= total * u128::from(percent)
+                            })
+                        });
+
+                if let Some(end) = reporting.end {
+                    if end != event
+                        && !(end == PlaybackEvent::Stopped
+                            && event == PlaybackEvent::Completed
+                            && plex_threshold.is_some())
+                    {
+                        return Err(MediaError::PlaybackStopped);
+                    }
+                    if reporting.settled {
+                        return Ok(());
+                    }
+                }
+                reporting.watched |= reached == Some(true) || event == PlaybackEvent::Completed;
 
                 if let Some(tracking) = &tracking {
                     let _outcome = tracking.report(
@@ -470,11 +505,7 @@ impl PlaybackSession {
                     .playback_report()
                     .ok_or_else(|| capability(&session, "playback reporting"))?;
 
-                if let Some(end) = reporting.end {
-                    if event != end {
-                        return Err(MediaError::PlaybackStopped);
-                    }
-                } else {
+                if reporting.end.is_none() {
                     let state = match event {
                         PlaybackEvent::Started => PlaybackState::Started,
                         PlaybackEvent::Playing => PlaybackState::Playing,
@@ -496,7 +527,13 @@ impl PlaybackSession {
                         (
                             PlaybackEvent::Playing | PlaybackEvent::Paused,
                             Some((previous, last)),
-                        ) => state != previous || last.elapsed() >= REPORT_INTERVAL,
+                        ) => {
+                            state != previous
+                                || last.elapsed() >= REPORT_INTERVAL
+                                || reached == Some(true)
+                                    && !reporting.crossed
+                                    && reporting.delivered_below
+                        }
                         _ => true,
                     };
 
@@ -506,7 +543,22 @@ impl PlaybackSession {
 
                     update.state = state;
 
-                    report.report(&update).await?;
+                    let sent = Instant::now();
+
+                    if let Err(error) = report.report(&update).await {
+                        if matches!(error, ServerError::PlaybackTerminated { .. }) {
+                            reporting.delivered_below = false;
+                        }
+                        return Err(error.into());
+                    }
+
+                    match reached {
+                        Some(true) => reporting.crossed |= reporting.delivered_below,
+                        Some(false) if update.position_millis() > 0 && !terminal => {
+                            reporting.delivered_below = true
+                        }
+                        _ => {}
+                    }
 
                     if !matches!(event, PlaybackEvent::Started | PlaybackEvent::Completed)
                         && !update.position.is_zero()
@@ -515,18 +567,19 @@ impl PlaybackSession {
                         owner.profile.record_server_rewatch_progress(&key);
                     }
 
-                    reporting.last = Some((state, Instant::now()));
+                    reporting.last = Some((state, sent));
 
                     if state == PlaybackState::Stopped {
                         reporting.end = Some(event);
                     }
                 }
 
-                if event == PlaybackEvent::Completed && !reporting.scrobbled {
-                    if session
-                        .source
-                        .profile()
-                        .supports(ServerFeature::WatchMarkOnStop)
+                if terminal && reporting.watched && !reporting.settled {
+                    if reporting.crossed
+                        || session
+                            .source
+                            .profile()
+                            .supports(ServerFeature::WatchMarkOnStop)
                     {
                         owner.ensure_current(&session)?;
                         owner.record_watch(key, true);
@@ -536,7 +589,7 @@ impl PlaybackSession {
                             .await?;
                     }
 
-                    reporting.scrobbled = true;
+                    reporting.settled = true;
                 }
 
                 Ok(())
@@ -623,6 +676,39 @@ fn now_timestamp() -> Timestamp {
 }
 
 impl MediaProfile {
+    pub(crate) async fn plex_watch_threshold(
+        &self,
+        server: &ServerId,
+        session: Option<&ServerSession>,
+    ) -> u8 {
+        let key = format!("{}:{}", self.profile.profile().id, server);
+        let Some(cache) = self.watch_thresholds.upgrade() else {
+            return 90;
+        };
+
+        let cached = |age| {
+            cache
+                .get(&key, age)
+                .and_then(|bytes| bytes.first().copied())
+        };
+
+        if let Some(percent) = cached(Duration::from_secs(900)) {
+            return percent;
+        }
+        if let Some(report) = session.and_then(|session| session.source.playback_report())
+            && let Ok(Some(percent)) = tokio::time::timeout(
+                Duration::from_millis(1500),
+                report.watched_threshold_percent(),
+            )
+            .await
+        {
+            cache.put(&key, vec![percent]);
+            return percent;
+        }
+
+        cached(Duration::MAX).unwrap_or(90)
+    }
+
     pub(crate) async fn prepare_playback(
         self: &Arc<Self>,
         media: &Media,
@@ -889,7 +975,16 @@ impl MediaProfile {
             .then_some(item.series_title)
             .flatten();
 
+        let plex_threshold = if session.source.profile().backend == ServerBackend::Plex
+            && item.kind != MediaKind::Track
+        {
+            Some(self.plex_watch_threshold(&session.id, Some(&session)).await)
+        } else {
+            None
+        };
+
         Ok(PlaybackSession {
+            plex_threshold,
             source: PlaybackSource {
                 title: item.title,
                 parts,
