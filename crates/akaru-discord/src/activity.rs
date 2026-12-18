@@ -2,10 +2,14 @@ use serde_json::{Map, Value, json};
 use url::Url;
 
 const PUBLIC_IMAGE_HOSTS: [&str; 3] = ["anilist.co", "image.tmdb.org", "media.kitsu.app"];
+const PUBLIC_LINK_HOSTS: [&str; 1] = ["anilist.co"];
 const TEXT_LIMIT: usize = 128;
+const BUTTON_LABEL_LIMIT: usize = 32;
+const BUTTON_LIMIT: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActivityKind {
+    Playing,
     Listening,
     Watching,
 }
@@ -13,10 +17,26 @@ pub enum ActivityKind {
 impl ActivityKind {
     fn code(self) -> u8 {
         match self {
+            Self::Playing => 0,
             Self::Listening => 2,
             Self::Watching => 3,
         }
     }
+}
+
+fn public_url(address: &str, hosts: &[&str]) -> Option<Url> {
+    let url = Url::parse(address).ok()?;
+    let host = url.host_str()?;
+    let public = hosts
+        .iter()
+        .any(|allowed| host == *allowed || host.ends_with(&format!(".{allowed}")));
+
+    (url.scheme() == "https"
+        && public
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none())
+    .then_some(url)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,18 +44,28 @@ pub struct PublicImage(Url);
 
 impl PublicImage {
     pub fn new(address: &str) -> Option<Self> {
-        let url = Url::parse(address).ok()?;
-        let host = url.host_str()?;
-        let public = PUBLIC_IMAGE_HOSTS
-            .iter()
-            .any(|allowed| host == *allowed || host.ends_with(&format!(".{allowed}")));
-
-        (url.scheme() == "https" && public && url.username().is_empty() && url.query().is_none())
-            .then_some(Self(url))
+        public_url(address, &PUBLIC_IMAGE_HOSTS).map(Self)
     }
 
     pub fn as_str(&self) -> &str {
         self.0.as_str()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Button {
+    label: String,
+    url: Url,
+}
+
+impl Button {
+    pub fn new(label: &str, address: &str) -> Option<Self> {
+        let label: String = label.trim().chars().take(BUTTON_LABEL_LIMIT).collect();
+
+        (!label.is_empty())
+            .then(|| public_url(address, &PUBLIC_LINK_HOSTS))
+            .flatten()
+            .map(|url| Self { label, url })
     }
 }
 
@@ -48,6 +78,7 @@ pub struct Activity {
     pub ends_at: Option<i64>,
     pub image: Option<PublicImage>,
     pub image_text: Option<String>,
+    pub buttons: Vec<Button>,
 }
 
 impl Activity {
@@ -60,6 +91,7 @@ impl Activity {
             ends_at: None,
             image: None,
             image_text: None,
+            buttons: Vec::new(),
         }
     }
 
@@ -99,6 +131,17 @@ impl Activity {
             activity.insert("assets".into(), Value::Object(assets));
         }
 
+        let buttons: Vec<Value> = self
+            .buttons
+            .iter()
+            .take(BUTTON_LIMIT)
+            .map(|button| json!({ "label": button.label, "url": button.url.as_str() }))
+            .collect();
+
+        if !buttons.is_empty() {
+            activity.insert("buttons".into(), Value::Array(buttons));
+        }
+
         Value::Object(activity)
     }
 }
@@ -117,7 +160,7 @@ fn text(value: &str) -> String {
 mod tests {
     use serde_json::json;
 
-    use super::{Activity, ActivityKind, PublicImage};
+    use super::{Activity, ActivityKind, Button, PublicImage};
 
     #[test]
     fn only_public_catalogue_artwork_is_accepted() {
@@ -157,6 +200,30 @@ mod tests {
                 "state": "Episode 9",
                 "timestamps": { "start": 1000, "end": 2440 },
                 "assets": { "large_image": "https://s4.anilist.co/cover.jpg", "large_text": "Frieren" },
+            })
+        );
+    }
+
+    #[test]
+    fn a_reading_activity_links_only_to_anilist() {
+        let mut activity = Activity::new(ActivityKind::Playing, "Reading Re:ZERO");
+
+        activity.buttons = [
+            Button::new("View on AniList", "https://anilist.co/manga/85737"),
+            Button::new("Private", "https://example.org/novel"),
+            Button::new("Tracked", "https://anilist.co/manga/1?token=secret"),
+            Button::new("  ", "https://anilist.co/manga/2"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+
+        assert_eq!(
+            activity.payload(),
+            json!({
+                "type": 0,
+                "details": "Reading Re:ZERO",
+                "buttons": [{ "label": "View on AniList", "url": "https://anilist.co/manga/85737" }],
             })
         );
     }
