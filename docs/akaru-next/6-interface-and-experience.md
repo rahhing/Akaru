@@ -937,9 +937,18 @@ Built on Seanime's carousel (`components/ui/carousel/carousel.tsx`).
 - Above 30 positions, round gray-outline arrow buttons replace the dots.
 
 **Input**
-- Horizontal wheel or trackpad movement (or Alt with the wheel) steps one position, with an 80 ms
-  cooldown.
-- ← and → step when the rail has focus.
+- On desktop, a scrollable media rail shows a grab cursor. A click opens the card. Moving more
+  than 4 logical pixels selects the dominant axis and cancels the click for the rest of the gesture.
+- A horizontal pull shows a grabbing cursor and moves the strip one pixel for every pixel of
+  movement beyond the threshold. Dragging works across the artwork, captions, gaps and open
+  poster previews. The preview closes during movement and the poster stays in its place.
+- The strip stops at either end and responds immediately when the pointer reverses. A quick
+  release coasts for up to 220 ms. Reduced motion, a pause before release, or a cancelled drag
+  stops the strip immediately.
+- A mostly vertical pull or wheel gesture scrolls the page. Horizontal wheel and trackpad
+  gestures and Shift + wheel scroll the rail by the reported distance, including fractional pixels.
+- Keyboard and TV focus reveal the selected card. Episode and poster rows remember their
+  offsets independently in browsing history.
 
 **Windowing.** Rails are windowed in both frontends ([part 1, section 1.9.2](1-architecture-and-ffi.md#192-slint-linux-windows-android-android-tv)).
 
