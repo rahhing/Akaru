@@ -838,7 +838,7 @@ the same authenticated keys.
   tracked AniList or TMDB title first; when neither is public, the AniList cover of the
   catalog's linked AniList entry is fetched once per item and attached to the running activity.
   Discord names and badges the activity with the registered application behind
-  `CLIENT_ID` in `akaru-discord`, so that application must be Akaru's own. Reading novels and books shows as *Playing* with *Reading <work>*, and the state line
+  `CLIENT_ID` in `akaru-discord`, which is the Akaru application (1583620186580189247). Reading novels and books shows as *Playing* with *Reading <work>*, and the state line
   names the arc (with its parent arc), the chapter or section and progress in steps of 10 %, with
   the time since the reader opened. The kind (Light novel, Web novel or Book) captions the cover.
   While read-aloud plays the activity becomes *Listening* and starts with *Read aloud by <voice>*.

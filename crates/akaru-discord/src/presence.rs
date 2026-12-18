@@ -4,7 +4,7 @@ use tokio::{runtime::Handle, sync::watch, task::JoinHandle, time};
 
 use crate::{Activity, Connection, Endpoint};
 
-pub const CLIENT_ID: &str = "1453773470306402439";
+pub const CLIENT_ID: &str = "1583620186580189247";
 
 const RETRY_AFTER: Duration = Duration::from_secs(20);
 
