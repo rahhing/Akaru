@@ -1,3 +1,6 @@
+#[path = "novels.rs"]
+mod novels;
+
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
 use super::Shots;

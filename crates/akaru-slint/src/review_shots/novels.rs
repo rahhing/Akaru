@@ -1,0 +1,281 @@
+use std::{
+    cell::RefCell,
+    fs,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use akaru_app::{App, BookPosition, BookSource, novel_chapter_item};
+use akaru_player::StoryboardStore;
+use image::{Rgb, RgbImage};
+use slint::{ComponentHandle, Model, PhysicalSize};
+use tokio::runtime::Runtime;
+
+use super::super::{Shots, review_window};
+use crate::{
+    NovelsData, PageKind,
+    artwork_store::ArtworkStore,
+    cards::Cards,
+    frames::Frames,
+    navigation::Page,
+    pages::{Command, Context, novels::NovelsController},
+};
+
+fn landscape(path: &Path, tone: usize, wide: bool) {
+    let (width, height) = if wide { (1120, 440) } else { (240, 360) };
+    let colors = [
+        [65, 138, 197],
+        [201, 88, 85],
+        [108, 80, 175],
+        [52, 145, 137],
+        [100, 121, 160],
+        [204, 129, 83],
+        [100, 161, 197],
+    ];
+    let sky = colors[tone % colors.len()];
+
+    let image = RgbImage::from_fn(width, height, |x, y| {
+        let u = x as f32 / width as f32;
+        let v = y as f32 / height as f32;
+        let phase = tone as f32 * 1.7;
+        let sun = if wide {
+            0.78
+        } else {
+            0.32 + (phase * 2.).sin().abs() * 0.4
+        };
+        let mut color = sky.map(|c| (c as f32 * (0.50 + v) + 60. * v) as u8);
+
+        if ((u - sun) * width as f32 / height as f32).powi(2) + (v - 0.36).powi(2) < 0.014 {
+            color = [255, 227, 181];
+        } else if (x * 743 + y * 307 + x * y) % 941 == 7 {
+            color = [238, 230, 211];
+        }
+        for layer in 0..4 {
+            let t = layer as f32;
+            let h = 0.46
+                + t * 0.12
+                + ((u + phase) * (8. + t) + t * 1.7).sin() * 0.08
+                + (u * 24. + t + phase).sin() * 0.025;
+
+            if v > h {
+                color = sky.map(|c| (c as f32 * (0.80 - t * 0.20)) as u8);
+            }
+        }
+        Rgb(color)
+    });
+
+    image.save(path).unwrap();
+}
+
+async fn install(app: &App, root: &Path, light: bool) -> String {
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/extensions/novels");
+    let assets = root.join("assets");
+
+    fs::create_dir_all(&assets).unwrap();
+
+    let mut manifest = fs::read_to_string(fixture.join("manifest.json")).unwrap();
+
+    if light {
+        manifest = manifest
+            .replace("web-novel", "light-novel")
+            .replace("lighthouse", "paper")
+            .replace("Lighthouse Editions", "Paper Lantern Press");
+    }
+    fs::write(root.join("manifest.json"), manifest).unwrap();
+    fs::copy(fixture.join("provider.js"), root.join("provider.js")).unwrap();
+    for file in ["catalog.json", "chapter.html"] {
+        fs::copy(fixture.join("assets").join(file), assets.join(file)).unwrap();
+    }
+    for i in 0..7 {
+        landscape(
+            &assets.join(format!("{i}.png")),
+            i + if light { 3 } else { 0 },
+            false,
+        );
+    }
+    landscape(&assets.join("sky.png"), if light { 3 } else { 0 }, true);
+    landscape(&assets.join("storm.png"), 1, true);
+
+    let extensions = app.extensions().unwrap();
+    let consent = extensions.prepare_folder(root.to_owned()).await.unwrap();
+    let id = consent.entry().id.clone();
+
+    extensions.approve(consent).unwrap();
+    id
+}
+
+#[test]
+fn review_novels() {
+    let output = std::env::var_os("AKARU_REVIEW_SHOTS").map(PathBuf::from);
+    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1024x640".into());
+    let (w, h) = dimensions.split_once('x').unwrap();
+
+    let size = PhysicalSize::new(w.parse().unwrap(), h.parse().unwrap());
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    let runtime = Runtime::new().unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let app = Arc::new(App::synthetic().unwrap());
+
+    runtime.block_on(async {
+        let profile = app.create_profile("Fixture".into(), None).await.unwrap();
+
+        app.switch_profile(profile.id, None).await.unwrap();
+        install(&app, &root.join("light"), true).await;
+
+        let id = install(&app, &root.join("web"), false).await;
+        let (novel, chapters) = app.novel(&id, "atlas").await.unwrap();
+        let reading = app.reading_profile().unwrap();
+
+        for (index, chapter) in chapters.iter().take(2).enumerate() {
+            let key = novel_chapter_item(&id, &novel, chapter).key;
+
+            reading
+                .save_book_position(&key, BookPosition::default(), index == 0)
+                .unwrap();
+        }
+    });
+
+    let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+    let ctx = Context::new(
+        &ui,
+        app,
+        runtime.handle().clone(),
+        Cards::new(artwork, Frames::open(root.join("frames"))),
+        StoryboardStore::new(root.join("storyboards"), 0),
+        None,
+        true,
+    );
+    let command = Rc::new(RefCell::new(None));
+    let next = command.clone();
+    let shots = Shots {
+        pump,
+        ui,
+        output: output.clone().unwrap_or_else(|| root.to_owned()),
+        size,
+    };
+    let ui = &shots.ui;
+    let data = ui.global::<NovelsData>();
+
+    let wait = |ready: &dyn Fn() -> bool| {
+        let start = Instant::now();
+
+        while !ready() {
+            shots.pump.run_for(Duration::from_millis(16));
+
+            assert!(
+                start.elapsed() < Duration::from_secs(12),
+                "{}",
+                data.get_message()
+            );
+        }
+    };
+    let capture = |name| {
+        if output.is_some() {
+            fs::create_dir_all(&shots.output).unwrap();
+            shots.advance(Duration::from_millis(1100));
+            shots.take(&format!("novels-{name}-{dimensions}.png"));
+        }
+    };
+
+    ctx.set_navigator(move |action| {
+        next.replace(Some(action));
+    });
+    ui.set_page(PageKind::Novels);
+    ui.set_rail_current(Page::Novels.rail_key());
+    ui.set_menu_current(Page::Novels.menu_index());
+
+    let home = NovelsController::open(&ctx, ui, Default::default()).unwrap();
+    let loaded = || {
+        data.get_banner().size().width > 0
+            && data.get_shelves().row_data(0).is_some_and(|shelf| {
+                shelf.entries.row_count() == 7
+                    && shelf
+                        .entries
+                        .iter()
+                        .take(5)
+                        .all(|poster| poster.cover.size().width > 0)
+            })
+    };
+
+    wait(&loaded);
+
+    assert_eq!(
+        data.get_shelves().row_data(0).unwrap().title,
+        "Paper Lantern Press"
+    );
+
+    capture("light");
+    ui.set_live_tv_enabled(true);
+    data.invoke_browse(1, "".into());
+    wait(&loaded);
+
+    assert_eq!(
+        data.get_shelves().row_data(0).unwrap().title,
+        "Lighthouse Editions"
+    );
+
+    capture("web");
+    data.invoke_select(0);
+    wait(&|| command.borrow().is_some());
+    drop(home);
+
+    let Some(Command::Open(Page::Novel(request))) = command.take() else {
+        panic!("Expected a novel")
+    };
+    let _entry = NovelsController::open(&ctx, ui, *request).unwrap();
+
+    wait(&|| {
+        data.get_chapters().row_count() == 10
+            && data.get_banner().size().width > 0
+            && data.get_cover().size().width > 0
+    });
+
+    assert_eq!(data.get_categories().row_count(), 3);
+    assert_eq!(data.get_read_label(), "Continue reading");
+    assert_eq!(data.get_states().row_data(0).unwrap(), "Read");
+    assert_eq!(data.get_states().row_data(1).unwrap(), "In progress");
+    assert_eq!(data.get_pages(), 2);
+
+    capture("departure");
+    data.invoke_read(-1);
+    wait(&|| command.borrow().is_some());
+
+    let Some(Command::Open(Page::BookReader(request))) = command.take() else {
+        panic!("Expected a reader")
+    };
+
+    assert!(
+        matches!(request.item.source, BookSource::Chapter { chapter, .. } if chapter == "atlas-2")
+    );
+
+    data.invoke_search("".into(), true);
+
+    assert_eq!(data.get_total(), 11);
+
+    data.invoke_paginate(1);
+
+    assert_eq!(data.get_chapters().row_count(), 1);
+
+    data.invoke_search("last light".into(), true);
+
+    assert_eq!(data.get_chapters().row_count(), 1);
+    assert_eq!(data.get_page(), 0);
+
+    let first = data.get_banner();
+
+    data.invoke_choose(1);
+    wait(&|| {
+        data.get_banner().size().width > 0
+            && data.get_cover().size().width > 0
+            && data.get_banner() != first
+    });
+
+    assert_eq!(data.get_chapters().row_data(0).unwrap().number, "13");
+    assert!(data.get_description().contains("storm"));
+
+    capture("storm");
+}
