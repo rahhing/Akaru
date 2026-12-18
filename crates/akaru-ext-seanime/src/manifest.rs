@@ -192,6 +192,14 @@ pub struct UserConfig {
     pub fields: Vec<ConfigField>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NovelKind {
+    LightNovel,
+    #[default]
+    WebNovel,
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SeanimeManifest {
@@ -211,6 +219,8 @@ pub struct SeanimeManifest {
     pub language: Language,
     #[serde(rename = "type", default = "unknown_kind")]
     pub kind: ExtensionKind,
+    #[serde(default)]
+    pub novel_kind: NovelKind,
     #[serde(default, deserialize_with = "crate::lenient::string")]
     pub description: String,
     #[serde(default, deserialize_with = "crate::lenient::string")]

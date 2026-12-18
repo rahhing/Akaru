@@ -192,6 +192,7 @@ const KNOWN_GLOBALS: &[&str] = &[
     "$clone",
     "$Context",
     "$getUserPreference",
+    "$akaru",
     "$habari",
     "$isOffline",
     "$replace",

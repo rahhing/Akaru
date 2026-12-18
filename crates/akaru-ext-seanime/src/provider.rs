@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::{
     lenient::canonicalize_keys,
     manifest::{ExtensionKind, SeanimeManifest},
-    ops::seanime_ops,
+    ops::{AssetStore, provider_ops},
     source::{SourceError, prepare_source},
     types::{
         AnimeProviderSettings, AnimeSearchOptions, AnimeSmartSearchOptions, AnimeTorrent,
@@ -121,6 +121,7 @@ pub struct SeanimeProviderSpec {
     pub limits: Limits,
     pub pool_size: NonZeroUsize,
     pub store: SharedStore,
+    pub assets: Option<Arc<dyn AssetStore>>,
 }
 
 impl SeanimeProviderSpec {
@@ -136,6 +137,7 @@ impl SeanimeProviderSpec {
             },
             pool_size: PROVIDER_POOL_SIZE,
             store: SharedStore::default(),
+            assets: None,
         }
     }
 
@@ -185,7 +187,7 @@ impl SeanimeProvider {
             http,
             store: spec.store.clone(),
             preferences: Arc::new(preferences),
-            json_ops: seanime_ops(),
+            json_ops: provider_ops(spec.assets),
             runtime,
         };
         let isolate = IsolateSpec {
@@ -477,6 +479,13 @@ impl SeanimeProvider {
 
         self.tag(&mut pages, |page| &mut page.provider);
         Ok(pages)
+    }
+
+    pub async fn list_novels(&self) -> Result<Vec<NovelSearchResult>, ProviderError> {
+        const METHOD: &str = "listNovels";
+
+        self.require(ExtensionKind::NovelProvider, METHOD)?;
+        self.call_typed(METHOD, Vec::new()).await
     }
 
     pub async fn search_novels(

@@ -13,6 +13,7 @@ macro_rules! canonical_names {
 const FIELD_NAMES: &[&str] = canonical_names!(
     "id",
     "idMal",
+    "anilistId",
     "status",
     "format",
     "englishTitle",
@@ -482,9 +483,14 @@ pub struct NovelSearchResult {
     pub title: String,
     #[serde(default)]
     pub synopsis: String,
+    #[serde(default)]
+    pub cover: String,
+    #[serde(default)]
+    pub banner: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NovelDetails {
     pub id: String,
     pub title: String,
@@ -492,6 +498,33 @@ pub struct NovelDetails {
     pub author: String,
     #[serde(default)]
     pub synopsis: String,
+    #[serde(default)]
+    pub cover: String,
+    #[serde(default)]
+    pub banner: String,
+    pub anilist_id: Option<u32>,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub categories: Vec<NovelCategory>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelCategory {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub cover: String,
+    #[serde(default)]
+    pub banner: String,
+    pub anilist_id: Option<u32>,
+    pub order: Option<i64>,
+    pub parent: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -500,6 +533,7 @@ pub struct NovelChapter {
     pub title: String,
     #[serde(default)]
     pub number: Option<u32>,
+    pub category: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

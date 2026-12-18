@@ -4,9 +4,10 @@ mod common;
 use std::collections::BTreeMap;
 
 use akaru_ext_seanime::{
-    ExtensionKind, ProviderError, SeanimeManifest, SeanimeProvider, SeanimeProviderSpec,
+    ExtensionKind, NovelKind, ProviderError, SeanimeManifest, SeanimeProvider, SeanimeProviderSpec,
     types::{
-        AnimeSearchOptions, EpisodeDetails, Media, OnlinestreamSearchOptions, ProviderSettings,
+        AnimeSearchOptions, EpisodeDetails, Media, NovelSearchOptions, OnlinestreamSearchOptions,
+        ProviderSettings,
     },
 };
 use akaru_net::AddressPolicy;
@@ -363,8 +364,6 @@ async fn nested_arrows_see_the_method_this() {
 
 #[tokio::test]
 async fn novel_provider_manifest_and_runtime_calls() {
-    use akaru_ext_seanime::types::NovelSearchOptions;
-
     let manifest: SeanimeManifest = serde_json::from_value(json!({
         "id": "novels-fixture", "type": "novel-provider", "language": "javascript"
     }))
@@ -401,6 +400,11 @@ async fn novel_provider_manifest_and_runtime_calls() {
         .unwrap();
 
     assert_eq!(manifest.kind, ExtensionKind::NovelProvider);
+    assert_eq!(manifest.novel_kind, NovelKind::WebNovel);
+    assert!(provider.list_novels().await.unwrap().is_empty());
+    assert!(details.categories.is_empty());
+    assert!(chapters[0].category.is_none());
+    assert!(hits[0].cover.is_empty());
     assert!(
         provider
             .probe()

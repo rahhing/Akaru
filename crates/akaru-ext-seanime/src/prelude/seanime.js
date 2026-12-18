@@ -402,6 +402,9 @@
     return utf8(JSON.stringify(raw === undefined ? null : raw) ?? "null");
   });
 
+  const readText = (path) => host.op("assets.readText", path);
+  define("$akaru", { assets: { readText, readJson: (path) => JSON.parse(readText(path)) } });
+
   define("$habari", { parse: (filename) => host.op("habari.parse", String(filename)) });
 
   const scannerUtils = {};
@@ -724,6 +727,7 @@
     if (typeof Provider !== "function") throw new Error("the extension defines no Provider class");
     const instance = new Provider();
     const target = instance[method];
+    if (method === "listNovels" && target == null) return [];
     if (typeof target !== "function") throw new Error("Provider has no method " + method);
     return toPlain(await target.apply(instance, args));
   });
