@@ -81,7 +81,7 @@ The rail is one column, with a top group and a bottom group pushed to opposite e
 | Music (Akaru) | Lucide `music` | always in Slint | — |
 | Schedule | `LuCalendar` | always | missing episodes, red |
 | Manga | `LuBookOpen` | manga is enabled (Akaru.1, decision D10) | — |
-| Novels | Lucide `scroll-text` | always in Slint | — |
+| Novels | Book with a bookmark | always in Slint | — |
 | My lists | `RiListCheck3` | a tracker is linked | — |
 | Discover | `LuCompass` | always | — |
 | Search | `FiSearch` | always | — |

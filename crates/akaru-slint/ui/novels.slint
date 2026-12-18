@@ -348,7 +348,7 @@ export component NovelsPage inherits Rectangle {
                 SectionHeader { text: shelf.title; }
                 PosterRail {
                     property <int> columns: max(1, floor(self.width / (PosterMetrics.scaled-width(128px) + 2 * Tokens.poster-margin)));
-                    card-width: max(1px, floor(self.width / self.columns / 1px) * 1px - 2 * Tokens.poster-margin);
+                    card-width: max(1px, self.width / self.columns - 2 * Tokens.poster-margin);
                     posters: shelf.entries;
                     section-id: Ids.novels;
                     row-id: index + 3;
