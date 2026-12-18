@@ -1,5 +1,6 @@
 mod catalog;
 mod hardware;
+mod kokoro;
 mod speech;
 mod store;
 mod validation;

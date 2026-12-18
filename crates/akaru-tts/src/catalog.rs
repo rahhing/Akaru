@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::kokoro;
+
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 pub enum ModelId {
     Kokoro82m,
@@ -30,6 +32,21 @@ pub struct ModelFile {
     pub path: &'static str,
     pub bytes: u64,
     pub sha256: &'static str,
+}
+
+enum ModelFileUrl {
+    HuggingFace,
+    Misaki,
+}
+
+impl ModelFile {
+    fn source(&self) -> ModelFileUrl {
+        if kokoro::DICTIONARIES.contains(self) {
+            ModelFileUrl::Misaki
+        } else {
+            ModelFileUrl::HuggingFace
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,10 +90,17 @@ impl ModelSpec {
     }
 
     pub fn file_url(&self, file: &ModelFile) -> String {
-        format!(
-            "https://huggingface.co/{}/resolve/{}/{}",
-            self.repository, self.revision, file.path
-        )
+        match file.source() {
+            ModelFileUrl::HuggingFace => format!(
+                "https://huggingface.co/{}/resolve/{}/{}",
+                self.repository, self.revision, file.path
+            ),
+            ModelFileUrl::Misaki => format!(
+                "https://raw.githubusercontent.com/hexgrad/misaki/{}/{}",
+                kokoro::MISAKI_REVISION,
+                file.path
+            ),
+        }
     }
 
     pub fn voice(&self, id: &str) -> Option<&'static VoiceSpec> {
@@ -95,9 +119,9 @@ static CATALOG: [ModelSpec; 3] = [
         parameters: 82_000_000,
         license: "Apache-2.0",
         repository: "hexgrad/Kokoro-82M",
-        revision: "",
-        files: &[],
-        voices: &[],
+        revision: "f3ff3571791e39611d31c381e3a41a3af07b4987",
+        files: kokoro::FILES,
+        voices: kokoro::VOICES,
         requirements: Requirements {
             memory_minimum: 2 * GIB,
             memory_recommended: 4 * GIB,
