@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use akaru_app::{
     App, BookItem, MangaTitle, NovelCategory, NovelDetails, NovelKind, NovelSearchResult,
-    ReadingError, ReadingProfile, novel_chapter_item,
+    PresenceMedia, ReadingError, ReadingProfile, novel_chapter_item,
 };
 use slint::{ComponentHandle, ModelRc, SharedString};
 
@@ -33,6 +33,7 @@ struct Chapter {
 }
 
 pub(super) struct Entry {
+    media: PresenceMedia,
     provider: String,
     kind: ReadingKind,
     novel: NovelDetails,
@@ -131,7 +132,18 @@ impl Entry {
                 .and_then(|chapter| chapter.category.clone())
                 .or_else(|| novel.categories.first().map(|category| category.id.clone()));
         }
+
+        let mut media = profile.novel_presence(&provider, &item.id)?;
+        let ids = novel.anilist_id.into_iter().chain(
+            novel
+                .categories
+                .iter()
+                .filter_map(|category| category.anilist_id),
+        );
+
+        media.include(PresenceMedia::novel(&provider, &novel.id, ids));
         Ok(Self {
+            media,
             provider,
             kind,
             novel,
@@ -176,6 +188,7 @@ impl Entry {
             .or(self.novel.anilist_id);
 
         ReadingContext {
+            media: self.media.clone(),
             kind: self.kind,
             work: Some(self.novel.title.clone()).filter(|title| !title.is_empty()),
             part: Some(part).filter(|part| !part.is_empty()),
@@ -269,6 +282,14 @@ impl NovelsController {
         let profile = self.profile.clone();
         let weak = self.me.clone();
 
+        match profile.novel_presence(&provider, &item.id) {
+            Ok(media) => self.ctx.bind_privacy(&ui, media),
+            Err(error) => {
+                data.set_message(error.to_string().into());
+                return;
+            }
+        }
+        self.sync_focus(&ui);
         data.set_title(item.title.as_str().into());
         data.set_message("Loading chapters…".into());
         self.set_images(
@@ -307,6 +328,7 @@ impl NovelsController {
                                 .map(|c| SharedString::from(c.title.as_str()))
                                 .collect(),
                         ));
+                        this.ctx.bind_privacy(&ui, entry.media.clone());
                         this.entry.replace(Some(entry));
                         this.show_category();
                         this.restore_scroll();
@@ -472,6 +494,10 @@ impl NovelsController {
         let item = chapter.book.clone();
 
         if download {
+            if let Err(error) = self.profile.remember_book_work(&item.key, &entry.media) {
+                self.ctx.toast(&error.to_string());
+                return;
+            }
             super::super::books::download(&self.ctx, item);
         } else {
             let art = self.metadata.borrow();

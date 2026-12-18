@@ -3,11 +3,12 @@ use std::{
     collections::HashMap,
     rc::Rc,
     sync::Arc,
+    time::Duration,
 };
 
 use akaru_app::{
     AniListId, MangaChapter, MangaFit, MangaMode, MangaPage, MangaReaderSettings, MangaSource,
-    ReadingError, ReadingProfile,
+    PresenceMedia, ReadingError, ReadingProfile,
 };
 use akaru_focus::Focus;
 use futures_util::{StreamExt, stream};
@@ -22,11 +23,13 @@ use crate::{
     keys::Pressed,
     navigation::Page,
     pages::{Context, Controller, manga::chapter_label},
+    presence::{NowReading, ReadingContext, ReadingKind, unix_now},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReaderRequest {
     pub title: String,
+    pub cover: Option<String>,
     pub target: Option<(AniListId, Option<u32>)>,
     pub chapters: Arc<[MangaChapter]>,
     pub index: usize,
@@ -46,6 +49,9 @@ pub struct MangaReader {
     ctx: Rc<Context>,
     profile: ReadingProfile,
     request: ReaderRequest,
+    reading: ReadingContext,
+    started_at: i64,
+    presence_timer: slint::Timer,
     focus: RefCell<PageFocus>,
     load: RefCell<Option<tokio::task::AbortHandle>>,
     next: RefCell<Option<tokio::task::AbortHandle>>,
@@ -75,6 +81,39 @@ impl MangaReader {
         let app = ctx.app.clone();
         let chapter_list = request.chapters.clone();
         let target = request.target;
+
+        let mut media = match target {
+            Some((id, _)) => PresenceMedia::manga(id.get(), profile.manga_match(id)?.as_ref()),
+            None => PresenceMedia::default(),
+        };
+        let mut anilist = target.map(|(id, _)| id.get());
+
+        if let Some(MangaChapter {
+            source: MangaSource::Book(book),
+            ..
+        }) = request.chapters.get(request.index)
+        {
+            media.include(profile.book_presence(book)?);
+            anilist = book
+                .target
+                .or(profile.book_target(&book.key)?)
+                .map(|target| target.id.get());
+        }
+
+        for chapter in request.chapters.iter() {
+            if let MangaSource::Local(path) = &chapter.source {
+                media.add_local_book(path);
+            }
+        }
+
+        let reading = ReadingContext {
+            media,
+            kind: ReadingKind::Manga,
+            work: Some(request.title.clone()),
+            artwork: request.cover.clone(),
+            anilist,
+            part: None,
+        };
         let weak_ui = ctx.ui.clone();
 
         ctx.track_reporter(ctx.runtime.spawn(async move {
@@ -119,6 +158,9 @@ impl MangaReader {
             ))),
             index: Cell::new(request.index),
             request,
+            reading,
+            started_at: unix_now(),
+            presence_timer: slint::Timer::default(),
             page: Cell::default(),
             load: RefCell::default(),
             next: RefCell::default(),
@@ -141,6 +183,17 @@ impl MangaReader {
         reader.connect(&data);
         reader.load_chapter(reader.request.index, reader.request.resume);
 
+        let weak = reader.me.clone();
+
+        reader.presence_timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(5),
+            move || {
+                if let Some(reader) = weak.upgrade() {
+                    reader.share_presence();
+                }
+            },
+        );
         Ok(reader)
     }
 
@@ -217,6 +270,7 @@ impl MangaReader {
             task.abort();
         }
 
+        self.ctx.presence.show_reading(None);
         self.generation.set(generation);
         self.index.set(index);
         self.page.set(0);
@@ -270,6 +324,7 @@ impl MangaReader {
                         *reader.chapter_pages.borrow_mut() = pages;
                         data.set_status("".into());
                         reader.render(&data);
+                        reader.share_presence();
                         data.set_adjustment(0.0);
                         data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
                         reader.prefetch();
@@ -498,6 +553,7 @@ impl MangaReader {
 
         data.set_status("".into());
         self.render(&data);
+        self.share_presence();
 
         if jump {
             data.set_adjustment(0.0);
@@ -506,6 +562,31 @@ impl MangaReader {
 
         self.prefetch();
         self.record(spread_end(page, total, self.settings.get()) == total);
+    }
+
+    fn share_presence(&self) {
+        let total = self.chapter_pages.borrow().len();
+
+        if total == 0 {
+            return;
+        }
+
+        let chapter = &self.request.chapters[self.index.get()];
+        let name = if chapter.number.is_empty() {
+            chapter_label(chapter)
+        } else {
+            format!("Chapter {}", chapter.number)
+        };
+        let page = page_label(self.page.get(), total, self.settings.get());
+
+        self.ctx.presence.show_reading(Some(NowReading {
+            context: &self.reading,
+            title: &name,
+            section: Some(&format!("Page {page} of {total}")),
+            percent: 0,
+            started_at: self.started_at,
+            narrator: None,
+        }));
     }
 
     fn record(&self, complete: bool) {
@@ -710,6 +791,8 @@ impl Controller for MangaReader {
     }
 
     fn leave(&self) {
+        self.presence_timer.stop();
+        self.ctx.presence.show_reading(None);
         self.cancel_pages();
         self.record(false);
         self.writes.borrow_mut().take();

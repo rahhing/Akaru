@@ -172,6 +172,14 @@ impl BooksController {
         };
 
         match (action, item) {
+            ("privacy", Item::Book(book)) => match self.profile.book_presence(book) {
+                Ok(media) => {
+                    drop(rows);
+                    self.ctx.toggle_privacy(&media);
+                    self.set_rows(self.rows.take());
+                }
+                Err(error) => self.status(&error.to_string()),
+            },
             ("open", Item::Book(book)) => self.ctx.open(book_page(book.clone())),
             ("open", Item::Catalog(catalog)) => {
                 let id = catalog.id;
@@ -457,6 +465,7 @@ impl BooksController {
                     ui.global::<BooksData>().set_link_book(false);
                 }
 
+                self.set_rows(self.rows.take());
                 self.status("AniList match saved.");
             }
             Err(error) => self.status(&error.to_string()),
@@ -482,14 +491,29 @@ impl BooksController {
             return;
         };
 
-        for (index, (row, _)) in rows.iter_mut().enumerate() {
+        let discord = ui.global::<crate::DiscordData>().get_enabled();
+
+        for (index, (row, item)) in rows.iter_mut().enumerate() {
             row.index = index as i32;
+            if discord && let Some(Item::Book(book)) = item {
+                row.book = true;
+                row.hidden = self
+                    .profile
+                    .book_presence(book)
+                    .is_ok_and(|media| self.ctx.presence.hidden(&media));
+            }
         }
 
         let focus_rows = rows
             .iter()
             .filter(|(_, item)| item.is_some())
-            .map(|(row, _)| Row::new(focus::row(row.index + 1), Flow::Vertical, focus::indexed(1)));
+            .map(|(row, _)| {
+                Row::new(
+                    focus::row(row.index + 1),
+                    Flow::Horizontal,
+                    focus::indexed(if row.book { 2 } else { 1 }),
+                )
+            });
 
         self.focus.borrow_mut().set_rows(focus_rows);
         self.focus.borrow().sync(&ui);
@@ -512,8 +536,14 @@ impl Controller for BooksController {
             return false;
         }
 
+        let action = if focus::item_index(focus) == 1 {
+            "privacy"
+        } else {
+            "open"
+        };
+
         ui.global::<BooksData>()
-            .invoke_action("open".into(), focus.row.0 as i32 - 1);
+            .invoke_action(action.into(), focus.row.0 as i32 - 1);
 
         true
     }
@@ -556,6 +586,7 @@ pub(super) fn reading_page(item: BookItem, reading: ReadingContext) -> Page {
 
     Page::MangaReader(ReaderRequest {
         title,
+        cover: None,
         target: None,
         chapters: vec![chapter].into(),
         index: 0,

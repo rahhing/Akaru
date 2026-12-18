@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use akaru_app::{App, BookPosition, BookSource, novel_chapter_item};
+use akaru_app::{App, BookPosition, BookSource, PresenceMedia, novel_chapter_item};
 use akaru_player::StoryboardStore;
 use image::{Rgb, RgbImage};
 use slint::{ComponentHandle, Model, PhysicalSize};
@@ -227,6 +227,18 @@ fn review_novels() {
     let Some(Command::Open(Page::Novel(request))) = command.take() else {
         panic!("Expected a novel")
     };
+    let crate::pages::novels::NovelRequest::Provider { provider, item, .. } = request.as_ref()
+    else {
+        panic!("Expected a provider entry")
+    };
+
+    let media = PresenceMedia::novel(provider, &item.id, [42]);
+    let discord = ui.global::<crate::DiscordData>();
+
+    assert!(!discord.get_enabled());
+
+    discord.set_enabled(true);
+
     let _entry = NovelsController::open(&ctx, ui, *request).unwrap();
 
     wait(&|| {
@@ -241,6 +253,23 @@ fn review_novels() {
     assert_eq!(data.get_states().row_data(1).unwrap(), "In progress");
     assert_eq!(data.get_pages(), 2);
 
+    assert!(!discord.get_hidden());
+
+    capture("incognito-shared");
+    discord.invoke_toggle();
+    wait(&|| !discord.get_saving());
+
+    assert!(discord.get_hidden());
+    assert!(ctx.app.private_media().unwrap().contains(&media));
+
+    capture("incognito-hidden");
+    discord.invoke_toggle();
+    wait(&|| !discord.get_saving());
+
+    assert!(!discord.get_hidden());
+    assert!(!ctx.app.private_media().unwrap().contains(&media));
+
+    discord.set_enabled(false);
     capture("departure");
     data.invoke_read(-1);
     wait(&|| command.borrow().is_some());
@@ -255,6 +284,7 @@ fn review_novels() {
     assert_eq!(
         request.reading,
         ReadingContext {
+            media,
             kind: ReadingKind::WebNovel,
             work: Some("The Midnight Atlas".into()),
             part: Some("Departure".into()),

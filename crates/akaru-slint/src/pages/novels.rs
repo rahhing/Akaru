@@ -9,7 +9,7 @@ use std::{
 
 use akaru_app::{
     AniListEntry, AniListId, AniListStatus, BookFormat, MangaTitle, NovelKind, NovelSearchResult,
-    ReadingError, ReadingProfile, reading_status,
+    PresenceMedia, ReadingError, ReadingProfile, reading_status,
 };
 use akaru_focus::{Flow, Focus, Row, Target};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
@@ -250,6 +250,7 @@ impl NovelsController {
                 cover,
                 banner,
             } => {
+                ctx.bind_privacy(ui, PresenceMedia::reading(id.get()));
                 data.set_title(title.as_str().into());
                 controller.set_images(ImageSource::new("", &cover), ImageSource::new("", &banner));
                 controller.browse(0, title);
@@ -548,9 +549,30 @@ impl NovelsController {
     }
 
     fn select(&self, id: i32) {
-        if let Some(page) = self.card(id, |card| card.page.clone()) {
-            self.ctx.open(page);
+        let Some(page) = self.card(id, |card| card.page.clone()) else {
+            return;
+        };
+
+        if let NovelRequest::AniList { id, .. } = &*self.request.borrow() {
+            let result = match &page {
+                Page::Novel(request) => match request.as_ref() {
+                    NovelRequest::Provider { provider, item, .. } => {
+                        self.profile.remember_novel_edition(provider, &item.id, *id)
+                    }
+                    _ => Ok(()),
+                },
+                Page::BookReader(request) => self
+                    .profile
+                    .remember_book_work(&request.item.key, &PresenceMedia::reading(id.get())),
+                _ => Ok(()),
+            };
+
+            if let Err(error) = result {
+                self.ctx.toast(&error.to_string());
+                return;
+            }
         }
+        self.ctx.open(page);
     }
 
     fn cached(&self, source: &ImageSource) -> Image {
@@ -666,10 +688,19 @@ impl NovelsController {
         if !data.get_entry() {
             rows.push(Row::new(focus::row(1), Flow::Horizontal, focus::indexed(2)));
             rows.push(Row::new(focus::row(2), Flow::Horizontal, focus::indexed(3)));
-        } else if !data.get_editions() {
-            if !data.get_read_label().is_empty() {
-                rows.push(Row::new(focus::row(1), Flow::Horizontal, focus::indexed(1)));
-            }
+        } else {
+            let actions = (!data.get_read_label().is_empty())
+                .then_some(0)
+                .into_iter()
+                .chain(ui.global::<crate::DiscordData>().get_enabled().then_some(1));
+
+            rows.push(Row::new(
+                focus::row(1),
+                Flow::Horizontal,
+                focus::keyed(actions),
+            ));
+        }
+        if data.get_entry() && !data.get_editions() {
             if data.get_categories().row_count() > 0 {
                 rows.push(Row::new(
                     focus::row(2),
@@ -724,6 +755,7 @@ impl Controller for NovelsController {
         let item = focus::item_value(focus);
 
         match focus.row.0 {
+            1 if data.get_entry() && item == 1 => ui.global::<crate::DiscordData>().invoke_toggle(),
             1 if data.get_entry() => self.read(-1, false),
             1 => self.browse(item, String::new()),
             2 if data.get_entry() => self.choose(item),

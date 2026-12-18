@@ -121,9 +121,15 @@ impl BookReader {
     pub fn open(
         ctx: &Rc<Context>,
         ui: &AppWindow,
-        request: BookRequest,
+        mut request: BookRequest,
     ) -> Result<Rc<Self>, ReadingError> {
         let profile = ctx.app.reading_profile()?;
+
+        request
+            .reading
+            .media
+            .include(profile.book_presence(&request.item)?);
+
         let settings = ctx.app.book_settings()?;
         let initial = profile.book_position(&request.item.key)?;
         let autoplay = read_aloud::autoplay(ctx, &request.item.key);

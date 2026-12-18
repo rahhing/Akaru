@@ -1,3 +1,4 @@
+import { DiscordData, IncognitoButton } from "components/incognito.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
@@ -454,7 +455,9 @@ export component MangaEntryPage inherits Rectangle {
     background: Theme.background;
 
     changed focused-row => {
-        if self.focused-row > 0 {
+        if self.focused-row == 0 {
+            page.content-y = 0px;
+        } else if self.focused-row > 0 {
             let top = body.y + chapters.y + 260px + (self.focused-row - 1) * 48px;
             if top < -page.content-y + 80px || top > -page.content-y + page.height - 140px {
                 page.content-y = -max(0px, top - page.height / 2);
@@ -588,6 +591,11 @@ export component MangaEntryPage inherits Rectangle {
                             tip: "Books";
                             intent: ButtonIntent.gray-subtle;
                             clicked => { MangaData.books(); }
+                        }
+
+                        if DiscordData.enabled: IncognitoButton {
+                            clicked => { DiscordData.toggle(); }
+                            focused: FocusState.is(Ids.manga, 0, 0);
                         }
                     }
                 }

@@ -315,6 +315,7 @@ impl DownloadsController {
                 controller.ctx.open(Page::MangaReader(
                     crate::pages::manga_reader::ReaderRequest {
                         title,
+                        cover: None,
                         target: target.map(|id| (id, None)),
                         chapters: vec![chapter].into(),
                         index: 0,

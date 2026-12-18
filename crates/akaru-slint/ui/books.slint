@@ -1,3 +1,5 @@
+import { DiscordData, IncognitoButton } from "components/incognito.slint";
+import { FocusState, Ids } from "state.slint";
 import { Icon } from "components/basics.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
@@ -12,6 +14,8 @@ export struct BookShelfRow {
     heading: bool,
     downloadable: bool,
     linkable: bool,
+    book: bool,
+    hidden: bool,
     catalog: bool,
 }
 
@@ -192,6 +196,11 @@ export component BooksPage inherits Rectangle {
                         if entry.detail != "": Text { text: entry.detail; color: Theme.muted-highlight; font-size: Tokens.text-sm; overflow: elide; }
                     }
 
+                    if DiscordData.enabled && entry.book: IncognitoButton {
+                        hidden: entry.hidden;
+                        focused: FocusState.is(Ids.manga, entry.index + 1, 1);
+                        clicked => { BooksData.action("privacy", entry.index); }
+                    }
                     if entry.linkable: Button { text: "Link AniList"; clicked => { BooksData.action("link", entry.index); } }
                     if entry.downloadable: Button { text: "Download"; clicked => { BooksData.action("download", entry.index); } }
                     if entry.catalog: Button { text: "Remove"; clicked => { BooksData.action("remove-catalog", entry.index); } }

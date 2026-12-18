@@ -8,8 +8,8 @@ use std::{
 
 use akaru_app::{
     AniListEntry, AniListId, AniListStatus, LocalReadingItem, MangaChapter, MangaMatch,
-    MangaSearchResult, MangaSource, MangaTitle, ReadingError, ReadingProfile, ReadingProvider,
-    best_manga_match, reading_status, reading_title_key,
+    MangaSearchResult, MangaSource, MangaTitle, PresenceMedia, ReadingError, ReadingProfile,
+    ReadingProvider, best_manga_match, reading_status, reading_title_key,
 };
 use akaru_focus::{Flow, Focus, Row};
 use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
@@ -187,6 +187,14 @@ impl MangaController {
         data.set_language_index(0);
         data.set_scanlator_index(0);
 
+        if let Some(id) = id
+            && ui.global::<crate::DiscordData>().get_enabled()
+        {
+            let saved = controller.profile.manga_match(id)?;
+
+            ctx.bind_privacy(ui, PresenceMedia::manga(id.get(), saved.as_ref()));
+            controller.sync_chapter_focus(ui, 0);
+        }
         controller.connect(ui);
         controller.load();
 
@@ -801,6 +809,10 @@ impl MangaController {
         if let Some(ui) = self.ctx.ui.upgrade() {
             ui.global::<MangaData>().set_matches(ModelRc::default());
             ui.global::<MangaData>().set_refreshing(true);
+            if let Some(id) = self.id {
+                self.ctx
+                    .bind_privacy(&ui, PresenceMedia::manga(id.get(), Some(&matched)));
+            }
         }
 
         *self.current_match.borrow_mut() = Some(matched.clone());
@@ -978,6 +990,20 @@ impl MangaController {
         };
         let data = ui.global::<MangaData>();
         let chapters = self.chapters();
+
+        if let Some(id) = self.id
+            && ui.global::<crate::DiscordData>().get_enabled()
+        {
+            let mut media = PresenceMedia::manga(id.get(), self.current_match.borrow().as_ref());
+
+            for chapter in &chapters {
+                if let MangaSource::Local(path) = &chapter.source {
+                    media.add_local_book(path);
+                }
+            }
+            self.ctx.bind_privacy(&ui, media);
+        }
+
         let languages = choices(&chapters, |chapter| &chapter.language);
         let scanlators = choices(&chapters, |chapter| &chapter.scanlator);
 
@@ -1089,7 +1115,16 @@ impl MangaController {
         data.set_can_read(!chapters.is_empty());
         data.set_chapter_rows(ModelRc::new(VecModel::from(models)));
 
-        let focus_rows = (0..visible.len()).map(|row| {
+        self.sync_chapter_focus(&ui, visible.len());
+        *self.visible.borrow_mut() = visible.into_iter().map(|(index, _)| index).collect();
+    }
+
+    fn sync_chapter_focus(&self, ui: &AppWindow, count: usize) {
+        let privacy = ui
+            .global::<crate::DiscordData>()
+            .get_enabled()
+            .then(|| Row::new(focus::row(0), Flow::Horizontal, focus::indexed(1)));
+        let focus_rows = (0..count).map(|row| {
             Row::new(
                 focus::row(row as i32 + 1),
                 Flow::Vertical,
@@ -1097,9 +1132,10 @@ impl MangaController {
             )
         });
 
-        self.focus.borrow_mut().set_rows(focus_rows);
-        self.focus.borrow().sync(&ui);
-        *self.visible.borrow_mut() = visible.into_iter().map(|(index, _)| index).collect();
+        self.focus
+            .borrow_mut()
+            .set_rows(privacy.into_iter().chain(focus_rows));
+        self.focus.borrow().sync(ui);
     }
 
     fn selectable(&self, chapters: &[MangaChapter], index: usize) -> bool {
@@ -1407,6 +1443,7 @@ impl MangaController {
                     Some((title, number))
                 });
 
+                let cover = matched.as_ref().map(|(title, _)| title.cover.clone());
                 let target = matched.map(|(title, number)| {
                     name = title.title;
                     chapter.number = number;
@@ -1416,6 +1453,7 @@ impl MangaController {
 
                 self.ctx.open(Page::MangaReader(ReaderRequest {
                     title: name,
+                    cover,
                     target,
                     chapters: vec![chapter].into(),
                     index: 0,
@@ -1474,6 +1512,7 @@ impl MangaController {
 
         self.ctx.open(Page::MangaReader(ReaderRequest {
             title: name,
+            cover: title.as_ref().map(|title| title.cover.clone()),
             target,
             chapters: chapters.into(),
             index,
@@ -1590,7 +1629,9 @@ impl Controller for MangaController {
 
         let row = focus.row.0 as usize;
 
-        if self.id.is_some() {
+        if self.id.is_some() && row == 0 {
+            _ui.global::<crate::DiscordData>().invoke_toggle();
+        } else if self.id.is_some() {
             let chapter = self.visible.borrow().get(row.wrapping_sub(1)).copied();
 
             if let Some(chapter) = chapter {

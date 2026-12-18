@@ -1,3 +1,4 @@
+import { DiscordData, IncognitoButton } from "components/incognito.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -160,10 +161,11 @@ component NovelHeader inherits SpotlightMotion {
                 max-width: min(680px, root.available * 0.46);
                 max-text-height: 82px;
             }
-            if NovelsData.read-label != "": HorizontalLayout {
+            if NovelsData.read-label != "" || DiscordData.enabled: HorizontalLayout {
                 alignment: start;
+                spacing: 8px;
                 padding-top: 6px;
-                Button {
+                if NovelsData.read-label != "": Button {
                     text: NovelsData.read-label;
                     has-icon: true;
                     icon: @image-url("assets/icons/book-open.svg");
@@ -171,6 +173,11 @@ component NovelHeader inherits SpotlightMotion {
                     rounded: true;
                     focused: FocusState.is(Ids.novels, 1, 0);
                     clicked => { NovelsData.read(-1); }
+                }
+                if DiscordData.enabled: IncognitoButton {
+                    clicked => { DiscordData.toggle(); }
+                    focused: FocusState.is(Ids.novels, 1, 1);
+                    changed focused => { if self.focused { NovelsData.scroll = 0px; } }
                 }
             }
         }
