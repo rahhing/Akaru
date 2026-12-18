@@ -18,7 +18,7 @@ use self::{decoder::Decoder, talker::Talker, text::Tokenizer};
 use crate::{ModelSpec, SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming};
 
 #[derive(Debug, thiserror::Error)]
-enum Error {
+pub enum Error {
     #[error("Qwen model file could not be read")]
     File(#[from] io::Error),
     #[error("invalid Qwen configuration in {file}")]
@@ -42,16 +42,6 @@ enum Error {
     GenerationLimit(usize),
     #[error("invalid Qwen playback speed {0}")]
     Speed(f32),
-}
-
-impl From<Error> for TtsError {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::File(source) => Self::Io(source),
-            Error::Speed(_) => Self::Io(io::Error::new(io::ErrorKind::InvalidInput, error)),
-            _ => Self::Io(io::Error::new(io::ErrorKind::InvalidData, error)),
-        }
-    }
 }
 
 fn read_config<T: DeserializeOwned>(directory: &Path, file: &'static str) -> Result<T, Error> {

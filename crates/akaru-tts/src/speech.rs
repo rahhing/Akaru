@@ -37,6 +37,8 @@ pub enum TtsError {
     Io(#[from] std::io::Error),
     #[error("Kokoro could not speak")]
     Kokoro(#[from] crate::kokoro::Error),
+    #[error("Qwen3-TTS could not speak")]
+    Qwen(#[from] crate::qwen::Error),
 }
 
 pub trait Synthesizer: Send + Sync {

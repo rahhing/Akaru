@@ -15,10 +15,6 @@ pub use hardware::{Fit, Gpu, HardwareProfile, RequirementCheck, RequirementKind,
 pub use speech::{SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming};
 pub use store::{InstallState, ModelStore};
 
-fn unavailable(spec: &'static ModelSpec, _: &Path) -> Result<Box<dyn Synthesizer>, TtsError> {
-    Err(TtsError::Unavailable(spec.id))
-}
-
 pub fn load_synthesizer(
     spec: &'static ModelSpec,
     directory: &Path,

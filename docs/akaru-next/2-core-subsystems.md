@@ -859,7 +859,9 @@ estimate conservative.
 Akaru shares model files across profiles in `tts/models/<model slug>` under the platform data
 directory. Each file has an exact byte count and a SHA-256 digest. The installer requests
 `https://huggingface.co/<owner>/<model>/resolve/<commit>/<path>` with the full 40-digit hexadecimal
-commit ID from the catalog. Only the official `hexgrad` and `Qwen` owners are eligible. Requests
+commit ID from the catalog. Only the official `hexgrad` and `Qwen` owners are eligible. Kokoro's
+four English pronunciation dictionaries are not published on Hugging Face, so they come from
+`https://raw.githubusercontent.com/hexgrad/misaki/<commit>/<path>`, pinned and hashed the same way. Requests
 carry no cookies or account credentials. HTTPS redirects stay on Hugging Face or its CDN.
 
 Before downloading, Akaru checks free space for the remaining bytes across all files. It writes
@@ -879,6 +881,24 @@ Loading and synthesis run off the interface thread in a dedicated Rayon pool. Ea
 can be written as a temporary mono 16-bit PCM WAV under `tts` in the platform cache. An audio-only
 mpv session exposes its playback position for matching word timings. Dropping the playback handle
 closes the session and removes the WAV.
+
+Both engines run on candle in pure Rust, on the processor by default; `cuda` and `metal` are
+optional build features. Kokoro-82M ports StyleTTS2 with an iSTFT decoder at 24 kHz. English text
+goes through Misaki's gold and silver dictionaries, number and abbreviation expansion and
+inflection rules, and unknown words are spelled out; context-dependent pronunciation of
+heteronyms is not modelled. Its predicted phoneme durations map back to words, so word timings
+are exact. Every English voice of the pinned revision is offered.
+
+Qwen3-TTS 0.6B and 1.7B use Qwen's CustomVoice checkpoints, which carry nine preset speakers and
+need no reference recording, with the matching 12 Hz speech tokenizer. Text goes through NFC,
+Qwen2 token splitting and byte-level BPE. The talker samples the first code of each frame and its
+code predictor the other fifteen; the decoder rebuilds 24 kHz audio, 1,920 samples a frame.
+Passages are cut at 320 characters, preferring sentence and word boundaries. The model gives no
+alignment, so word timings are estimates that share each passage's duration among its words by
+character count and can drift through pauses. Speed changes the output sample rate, so pitch moves
+with it. Loading briefly holds two copies of the checkpoint; the catalog's memory figures budget
+for that peak. On the processor, Qwen3-TTS runs slower than real time on six threads (about 1.8×
+for 0.6B and 2.1× for 1.7B), while Kokoro runs about four times faster than real time.
 
 ## 2.12 MPV integration
 
