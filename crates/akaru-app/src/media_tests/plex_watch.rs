@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use akaru_secrets::MemorySecretStore;
 use akaru_servers::Endpoint;
@@ -14,7 +18,7 @@ use url::Url;
 
 use super::{PLEX_SIGN_IN, Replay, key, recording, start};
 use crate::{
-    App, MediaDuration, PlayOptions,
+    App, BingeCountdown, MediaDuration, NextAction, PlayOptions,
     PlaybackEvent::{self, *},
     PlaybackProgress, PlaybackSession, ServerId, SignInState,
     media::MediaOptions,
@@ -27,6 +31,7 @@ struct History {
     plays: usize,
     scrobbles: usize,
     fail_next: bool,
+    fail_mark: bool,
     offline: Vec<(u64, String)>,
 }
 
@@ -102,6 +107,10 @@ async fn serve(
             assert_eq!(method, Method::GET);
             assert_eq!(query["key"], "42");
             assert_eq!(query["identifier"], "com.plexapp.plugins.library");
+
+            if std::mem::take(&mut history.fail_mark) {
+                return (StatusCode::BAD_REQUEST, Json(json!({})));
+            }
 
             history.plays += 1;
             history.scrobbles += 1;
@@ -500,7 +509,44 @@ async fn offline_resume_syncs_only_the_latest_position() {
 
     pms.check(0, 0, 38000);
 
-    assert_eq!(pms.history.lock().offline.len(), 1);
+    let history = pms.history.lock();
+
+    assert_eq!(history.offline.len(), 1);
+    assert_eq!(history.reports.len(), 2);
+    assert_eq!(history.reports[0].0, "playing");
+    assert_eq!(history.reports[0].1, 38000);
+    assert!(!history.reports[0].2.is_empty());
+    assert_eq!(history.reports[0].2, history.reports[1].2);
+}
+
+#[tokio::test]
+async fn offline_close_uses_the_threshold_cached_before_disconnect() {
+    let pms = Pms::new(80).await;
+
+    assert_eq!(pms.play().await.plex_watch_threshold(), Some(80));
+
+    let playback = pms.download().await;
+
+    assert_eq!(playback.plex_watch_threshold(), Some(80));
+
+    send(&playback, &[(Started, 0), (Stopped, 83)]).await;
+    pms.app.set_offline_mode(false).unwrap();
+    pms.app.sync_now().await.unwrap();
+    pms.check(1, 1, 100000);
+}
+
+#[tokio::test]
+async fn retry_after_an_explicit_mark_fails_does_not_repeat_the_stop() {
+    let pms = Pms::new(90).await;
+    let playback = pms.play().await;
+
+    send(&playback, &[(Started, 96)]).await;
+    pms.history.lock().fail_mark = true;
+
+    assert!(playback.report(Completed, progress(100)).await.is_err());
+
+    send(&playback, &[(Completed, 100), (Completed, 100)]).await;
+    pms.check(1, 1, 100000);
 }
 
 #[tokio::test]
@@ -542,6 +588,36 @@ async fn up_next_during_credits_finishes_even_before_the_server_threshold() {
 
     send(&playback, &[(Started, 1), (Playing, 82), (Completed, 100)]).await;
     pms.check(1, 0, 100000);
+}
+
+#[tokio::test]
+async fn autoplay_during_credits_finishes_an_above_threshold_resume_once() {
+    let pms = Pms::new(80).await;
+    let playback = pms.play().await;
+    let mut countdown = BingeCountdown::default();
+    let now = Instant::now();
+    let seconds = Duration::from_secs;
+
+    for (elapsed, expected) in [(0, NextAction::Countdown(10)), (10, NextAction::Advance)] {
+        let action = countdown.update(
+            now + seconds(elapsed),
+            seconds(82 + elapsed),
+            seconds(100),
+            Some(seconds(82)),
+            false,
+            true,
+        );
+
+        assert_eq!(action, expected);
+
+        if action == NextAction::Advance {
+            send(&playback, &[(Completed, 100)]).await;
+        } else {
+            send(&playback, &[(Started, 82)]).await;
+        }
+    }
+
+    pms.check(1, 1, 100000);
 }
 
 #[tokio::test]
