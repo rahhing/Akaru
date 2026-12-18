@@ -833,9 +833,18 @@ the same authenticated keys.
   clears the activity when Akaru exits. Video shows as *Watching* and music as *Listening*, with
   the title, the episode or artist, and start and end timestamps; while paused the timestamps are
   dropped and the line reads *Paused*. The poster comes from the tracked AniList or TMDB title
-  first. Artwork
-  is sent only when it is an `https` URL on AniList, TMDB or Kitsu without credentials or a query
-  string; private server artwork is never sent, and nothing passes through a relay.
+  first. Reading novels and books shows as *Playing* with *Reading <work>*, and the state line
+  names the arc (with its parent arc), the chapter or section and progress in steps of 10 %, with
+  the time since the reader opened. The kind (Light novel, Web novel or Book) captions the cover.
+  While read-aloud plays the activity becomes *Listening* and starts with *Read aloud by <voice>*.
+  The novel page hands each chapter its work, kind, arc, cover and AniList id, preferring the
+  arc's own cover, then its parent's, then the novel's, each falling back to its AniList cover;
+  a chapter with an AniList id gets a *View on AniList* button. A second switch, *Show what I'm
+  reading* (on by default, shown while Discord is on), keeps reading private while video and music
+  are still shared. Video or music playing within the last 15 s takes precedence over reading.
+  Artwork is sent only when it is an `https` URL on AniList, TMDB or Kitsu without credentials or
+  a query string, and buttons only link to `anilist.co`; private server artwork and extension
+  assets are never sent, and nothing passes through a relay.
 - **Manga** (decision D10, 3.1) uses installed providers, local CBZ archives and image folders.
   The native reader supports long strip, single pages and two-page spreads with prefetch. A
   profile keeps its provider matches, reader settings and page positions. Chapter completion stages

@@ -1,13 +1,58 @@
 use std::{
-    cell::RefCell,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    cell::{Cell, RefCell},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use akaru_discord::{Activity, ActivityKind, CLIENT_ID, Endpoint, Presence, PublicImage};
+use akaru_discord::{Activity, ActivityKind, Button, CLIENT_ID, Endpoint, Presence, PublicImage};
 use tokio::runtime::Handle;
 
 const TIMESTAMP_TOLERANCE: i64 = 3;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
+const PLAYBACK_PRECEDENCE: Duration = Duration::from_secs(15);
+const PROGRESS_STEP: i32 = 10;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReadingKind {
+    #[default]
+    Book,
+    LightNovel,
+    WebNovel,
+}
+
+impl ReadingKind {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Book => "Book",
+            Self::LightNovel => "Light novel",
+            Self::WebNovel => "Web novel",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReadingContext {
+    pub kind: ReadingKind,
+    pub work: Option<String>,
+    pub part: Option<String>,
+    pub artwork: Option<String>,
+    pub anilist: Option<u32>,
+}
+
+pub struct NowReading<'a> {
+    pub context: &'a ReadingContext,
+    pub title: &'a str,
+    pub section: Option<&'a str>,
+    pub percent: i32,
+    pub started_at: i64,
+    pub narrator: Option<&'a str>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Nothing,
+    Playback(Instant),
+    Reading,
+}
 
 pub struct NowPlaying<'a> {
     pub kind: ActivityKind,
@@ -23,6 +68,8 @@ pub struct DiscordPresence {
     runtime: Handle,
     presence: RefCell<Option<Presence>>,
     shown: RefCell<Option<Activity>>,
+    source: Cell<Source>,
+    reading: Cell<bool>,
 }
 
 impl DiscordPresence {
@@ -31,6 +78,16 @@ impl DiscordPresence {
             runtime,
             presence: RefCell::new(None),
             shown: RefCell::new(None),
+            source: Cell::new(Source::Nothing),
+            reading: Cell::new(true),
+        }
+    }
+
+    pub fn share_reading(&self, shared: bool) {
+        self.reading.set(shared);
+
+        if !shared && self.source.get() == Source::Reading {
+            self.publish(None, Source::Nothing);
         }
     }
 
@@ -48,7 +105,37 @@ impl DiscordPresence {
     }
 
     pub fn show(&self, playing: Option<NowPlaying<'_>>) {
-        let activity = playing.map(|playing| activity(&playing, unix_now()));
+        let source = if playing.is_some() {
+            Source::Playback(Instant::now())
+        } else {
+            Source::Nothing
+        };
+
+        self.publish(
+            playing.map(|playing| activity(&playing, unix_now())),
+            source,
+        );
+    }
+
+    pub fn show_reading(&self, reading: Option<NowReading<'_>>) {
+        let playback_recent = matches!(
+            self.source.get(),
+            Source::Playback(at) if at.elapsed() < PLAYBACK_PRECEDENCE
+        );
+
+        match reading {
+            Some(_) if playback_recent => {}
+            Some(reading) if self.reading.get() => {
+                self.publish(Some(reading_activity(&reading)), Source::Reading);
+            }
+            _ if self.source.get() == Source::Reading => self.publish(None, Source::Nothing),
+            _ => {}
+        }
+    }
+
+    fn publish(&self, activity: Option<Activity>, source: Source) {
+        self.source.set(source);
+
         let mut shown = self.shown.borrow_mut();
 
         if same(shown.as_ref(), activity.as_ref()) {
@@ -79,12 +166,6 @@ impl DiscordPresence {
     }
 }
 
-fn unix_now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
-}
-
 fn activity(playing: &NowPlaying<'_>, now: i64) -> Activity {
     let mut activity = Activity::new(playing.kind, playing.title);
 
@@ -109,6 +190,61 @@ fn activity(playing: &NowPlaying<'_>, now: i64) -> Activity {
     activity
 }
 
+pub fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs() as i64)
+}
+
+fn reading_activity(reading: &NowReading<'_>) -> Activity {
+    let context = reading.context;
+    let work = context.work.as_deref().unwrap_or(reading.title);
+    let kind = if reading.narrator.is_some() {
+        ActivityKind::Listening
+    } else {
+        ActivityKind::Playing
+    };
+
+    let details = match kind {
+        ActivityKind::Listening => work.to_owned(),
+        _ => format!("Reading {work}"),
+    };
+    let mut activity = Activity::new(kind, details);
+
+    let chapter = (context.work.is_some() && reading.title != work).then_some(reading.title);
+    let section = reading
+        .section
+        .filter(|section| !section.is_empty() && Some(*section) != chapter && *section != work);
+    let progress = (reading.percent >= PROGRESS_STEP)
+        .then(|| format!("{}%", reading.percent / PROGRESS_STEP * PROGRESS_STEP));
+    let narration = reading
+        .narrator
+        .map(|voice| format!("Read aloud by {voice}"));
+
+    let parts: Vec<String> = [
+        narration,
+        context.part.clone(),
+        chapter.map(ToOwned::to_owned),
+        section.map(ToOwned::to_owned),
+        progress,
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|part| !part.trim().is_empty())
+    .collect();
+
+    activity.state = (!parts.is_empty()).then(|| parts.join(" · "));
+    activity.started_at = Some(reading.started_at);
+    activity.image = context.artwork.as_deref().and_then(PublicImage::new);
+    activity.image_text = Some(format!("{} · {work}", context.kind.label()));
+    activity.buttons = context
+        .anilist
+        .and_then(|id| Button::new("View on AniList", &format!("https://anilist.co/manga/{id}")))
+        .into_iter()
+        .collect();
+    activity
+}
+
 fn same(shown: Option<&Activity>, next: Option<&Activity>) -> bool {
     match (shown, next) {
         (None, None) => true,
@@ -122,6 +258,8 @@ fn same(shown: Option<&Activity>, next: Option<&Activity>) -> bool {
                 && shown.details == next.details
                 && shown.state == next.state
                 && shown.image == next.image
+                && shown.image_text == next.image_text
+                && shown.buttons == next.buttons
                 && close(shown.started_at, next.started_at)
                 && close(shown.ends_at, next.ends_at)
         }
@@ -134,8 +272,11 @@ mod tests {
     use std::time::Duration;
 
     use akaru_discord::ActivityKind;
+    use serde_json::json;
 
-    use super::{NowPlaying, activity, same};
+    use super::{
+        NowPlaying, NowReading, ReadingContext, ReadingKind, activity, reading_activity, same,
+    };
 
     fn playing(position: u64, paused: bool) -> NowPlaying<'static> {
         NowPlaying {
@@ -168,5 +309,91 @@ mod tests {
         assert_eq!(paused.state.as_deref(), Some("Paused · Episode 9"));
         assert_eq!(paused.started_at, None);
         assert_eq!(paused.image, None);
+    }
+
+    fn web_novel() -> ReadingContext {
+        ReadingContext {
+            kind: ReadingKind::WebNovel,
+            work: Some("Re:ZERO Web Novel".into()),
+            part: Some("Arc 4 · Phase 2".into()),
+            artwork: Some(
+                "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx108632.jpg".into(),
+            ),
+            anilist: Some(108632),
+        }
+    }
+
+    #[test]
+    fn a_web_novel_chapter_shows_its_arc_chapter_progress_and_anilist_link() {
+        let context = web_novel();
+        let reading = reading_activity(&NowReading {
+            context: &context,
+            title: "Chapter 12",
+            section: Some("Chapter 12"),
+            percent: 47,
+            started_at: 5_000,
+            narrator: None,
+        });
+
+        assert_eq!(
+            reading.payload(),
+            json!({
+                "type": 0,
+                "details": "Reading Re:ZERO Web Novel",
+                "state": "Arc 4 · Phase 2 · Chapter 12 · 40%",
+                "timestamps": { "start": 5000 },
+                "assets": {
+                    "large_image": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx108632.jpg",
+                    "large_text": "Web novel · Re:ZERO Web Novel",
+                },
+                "buttons": [{ "label": "View on AniList", "url": "https://anilist.co/manga/108632" }],
+            })
+        );
+    }
+
+    #[test]
+    fn narration_switches_to_listening_and_private_covers_stay_home() {
+        let mut context = web_novel();
+
+        context.artwork = Some("asset:covers/arc-4.jpg".into());
+        context.anilist = None;
+
+        let reading = reading_activity(&NowReading {
+            context: &context,
+            title: "Chapter 12",
+            section: None,
+            percent: 5,
+            started_at: 5_000,
+            narrator: Some("Heart"),
+        });
+
+        assert_eq!(reading.kind, ActivityKind::Listening);
+        assert_eq!(reading.details, "Re:ZERO Web Novel");
+        assert_eq!(
+            reading.state.as_deref(),
+            Some("Read aloud by Heart · Arc 4 · Phase 2 · Chapter 12")
+        );
+        assert_eq!(reading.image, None);
+        assert!(reading.buttons.is_empty());
+    }
+
+    #[test]
+    fn a_standalone_book_names_itself_and_its_section_once() {
+        let context = ReadingContext::default();
+        let reading = reading_activity(&NowReading {
+            context: &context,
+            title: "The Midnight Atlas",
+            section: Some("The compass"),
+            percent: 0,
+            started_at: 5_000,
+            narrator: None,
+        });
+
+        assert_eq!(reading.details, "Reading The Midnight Atlas");
+        assert_eq!(reading.state.as_deref(), Some("The compass"));
+        assert_eq!(
+            reading.image_text.as_deref(),
+            Some("Book · The Midnight Atlas")
+        );
     }
 }

@@ -18,6 +18,7 @@ use crate::{
     focus::{self, Exit, PageFocus},
     navigation::Page,
     pages::{Context, Controller, book_reader::BookRequest, manga_reader::ReaderRequest},
+    presence::ReadingContext,
 };
 
 enum Item {
@@ -536,8 +537,12 @@ pub(super) fn download(context: &Rc<Context>, book: BookItem) {
 }
 
 pub(super) fn book_page(item: BookItem) -> Page {
+    reading_page(item, ReadingContext::default())
+}
+
+pub(super) fn reading_page(item: BookItem, reading: ReadingContext) -> Page {
     if item.format == BookFormat::Epub {
-        return Page::BookReader(BookRequest { item });
+        return Page::BookReader(Box::new(BookRequest { item, reading }));
     }
 
     let title = item.title.clone();

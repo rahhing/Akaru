@@ -175,7 +175,7 @@ pub enum Page {
     Novel(Box<NovelRequest>),
     MangaReader(ReaderRequest),
     Books,
-    BookReader(BookRequest),
+    BookReader(Box<BookRequest>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

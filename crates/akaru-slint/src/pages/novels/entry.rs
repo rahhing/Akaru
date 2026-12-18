@@ -1,11 +1,19 @@
+use std::collections::BTreeMap;
+
 use akaru_app::{
-    App, BookItem, MangaTitle, NovelCategory, NovelDetails, NovelSearchResult, ReadingError,
-    ReadingProfile, novel_chapter_item,
+    App, BookItem, MangaTitle, NovelCategory, NovelDetails, NovelKind, NovelSearchResult,
+    ReadingError, ReadingProfile, novel_chapter_item,
 };
 use slint::{ComponentHandle, ModelRc, SharedString};
 
 use super::{ImageSource, NovelsController, model};
-use crate::{MangaChapterRow, NovelsData, artwork::Kind, pages::books::book_page, text};
+use crate::{
+    MangaChapterRow, NovelsData,
+    artwork::Kind,
+    pages::books::reading_page,
+    presence::{ReadingContext, ReadingKind},
+    text,
+};
 
 const PAGE_SIZE: usize = 10;
 
@@ -26,6 +34,7 @@ struct Chapter {
 
 pub(super) struct Entry {
     provider: String,
+    kind: ReadingKind,
     novel: NovelDetails,
     chapters: Vec<Chapter>,
     view: ChapterView,
@@ -44,6 +53,15 @@ impl Entry {
         mut view: ChapterView,
     ) -> Result<Self, ReadingError> {
         let (mut novel, rows) = app.novel(&provider, &item.id).await?;
+        let kind = if app
+            .novel_sources(NovelKind::LightNovel)?
+            .iter()
+            .any(|source| source.id == provider)
+        {
+            ReadingKind::LightNovel
+        } else {
+            ReadingKind::WebNovel
+        };
         let mut chapters = Vec::with_capacity(rows.len());
 
         novel.cover = fallback(&novel.cover, &item.cover).to_owned();
@@ -115,10 +133,55 @@ impl Entry {
         }
         Ok(Self {
             provider,
+            kind,
             novel,
             chapters,
             view,
         })
+    }
+
+    fn reading(&self, chapter: &Chapter, art: &BTreeMap<u32, MangaTitle>) -> ReadingContext {
+        let find =
+            |id: Option<&str>| id.and_then(|id| self.novel.categories.iter().find(|c| c.id == id));
+        let category = find(chapter.category.as_deref());
+        let parent = category.and_then(|category| find(category.parent.as_deref()));
+
+        let lineage = [category, parent];
+        let groups = lineage.iter().rev().flatten();
+
+        let part = groups
+            .map(|category| category.title.trim())
+            .filter(|title| !title.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let sources = lineage
+            .iter()
+            .flatten()
+            .map(|category| (category.cover.as_str(), category.anilist_id))
+            .chain([(self.novel.cover.as_str(), self.novel.anilist_id)]);
+        let artwork = sources
+            .flat_map(|(cover, id)| {
+                [
+                    Some(cover.to_owned()),
+                    id.and_then(|id| art.get(&id))
+                        .map(|title| title.cover.clone()),
+                ]
+            })
+            .flatten()
+            .find(|cover| cover.starts_with("https://"));
+        let anilist = lineage
+            .iter()
+            .flatten()
+            .find_map(|category| category.anilist_id)
+            .or(self.novel.anilist_id);
+
+        ReadingContext {
+            kind: self.kind,
+            work: Some(self.novel.title.clone()).filter(|title| !title.is_empty()),
+            part: Some(part).filter(|part| !part.is_empty()),
+            artwork,
+            anilist,
+        }
     }
 
     fn category(&self) -> Option<(usize, &NovelCategory)> {
@@ -411,14 +474,17 @@ impl NovelsController {
         if download {
             super::super::books::download(&self.ctx, item);
         } else {
+            let art = self.metadata.borrow();
             let order = entry
                 .chapters
                 .iter()
-                .map(|chapter| chapter.book.clone())
+                .map(|chapter| (chapter.book.clone(), entry.reading(chapter, &art)))
                 .collect();
+            let reading = entry.reading(chapter, &art);
 
+            drop(art);
             super::super::read_aloud::set_chapters(&self.ctx, order);
-            self.ctx.open(book_page(item));
+            self.ctx.open(reading_page(item, reading));
         }
     }
 

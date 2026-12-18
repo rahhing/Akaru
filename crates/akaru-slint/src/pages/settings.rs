@@ -189,6 +189,7 @@ impl SettingsHub {
         }
 
         ui.set_live_tv_enabled(self.ctx.app.live_tv_enabled());
+        self.ctx.presence.share_reading(presence.reading);
         self.ctx.presence.enable(presence.discord);
         self.apply(ui);
     }
@@ -1022,7 +1023,8 @@ impl SettingsHub {
             "read-aloud" => ui
                 .global::<crate::TtsData>()
                 .invoke_command("manage".into(), 0),
-            "discord" => self.set_discord(ui, on),
+            "discord" => self.set_presence(ui, |preferences| preferences.discord = on),
+            "discord.reading" => self.set_presence(ui, |preferences| preferences.reading = on),
             id if id.starts_with("manga.") => self.change_manga(id, value),
             id if id.starts_with("books.") => self.change_books(id, value),
             "player.opengl" => self.update(ui, move |settings| {
@@ -1108,16 +1110,16 @@ impl SettingsHub {
         }
     }
 
-    fn set_discord(&self, ui: &AppWindow, enabled: bool) {
-        let preferences = PresencePreferences { discord: enabled };
-        let profile = {
+    fn set_presence(&self, ui: &AppWindow, change: impl FnOnce(&mut PresencePreferences)) {
+        let (preferences, profile) = {
             let mut state = self.state.borrow_mut();
 
-            state.presence = preferences;
-            state.profile.clone()
+            change(&mut state.presence);
+            (state.presence, state.profile.clone())
         };
 
-        self.ctx.presence.enable(enabled);
+        self.ctx.presence.share_reading(preferences.reading);
+        self.ctx.presence.enable(preferences.discord);
         self.render(ui);
 
         let Some(profile) = profile else {
@@ -2259,14 +2261,25 @@ pub(crate) fn app_rows(
             "Shares the title, episode and time with the Discord app on this computer. Artwork is only shown when it comes from AniList or TMDB.",
             presence.discord,
         ),
-        button(
-            "open.appearance",
-            "Look and layout",
-            "Themes, accent colour and navigation position",
-            "Choose them with live previews in Appearance.",
-            "Open Appearance",
-        ),
     ]);
+
+    if presence.discord {
+        rows.push(toggle(
+            "discord.reading",
+            "",
+            "Show what I'm reading",
+            "Shares the novel or book, its arc and chapter, how far you are and whether it is being read aloud, with a link to AniList when there is one.",
+            presence.reading,
+        ));
+    }
+
+    rows.push(button(
+        "open.appearance",
+        "Look and layout",
+        "Themes, accent colour and navigation position",
+        "Choose them with live previews in Appearance.",
+        "Open Appearance",
+    ));
 
     rows
 }

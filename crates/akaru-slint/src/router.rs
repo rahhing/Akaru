@@ -1095,7 +1095,7 @@ impl Router {
             (Page::Books, _) => {
                 BooksController::open(&self.ctx, ui).map_err(|error| error.to_string())?
             }
-            (Page::BookReader(request), _) => BookReader::open(&self.ctx, ui, request.clone())
+            (Page::BookReader(request), _) => BookReader::open(&self.ctx, ui, (**request).clone())
                 .map_err(|error| error.to_string())?,
             (Page::MyLists(tab), _) => {
                 MyListsController::open(&self.ctx, ui, *tab).map_err(|error| error.to_string())?

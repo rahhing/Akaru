@@ -22,11 +22,15 @@ use crate::{
     keys::Pressed,
     navigation::Page,
     pages::{Context, Controller, read_aloud},
+    presence::{NowReading, ReadingContext, unix_now},
 };
+
+const PRESENCE_REFRESH: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BookRequest {
     pub item: BookItem,
+    pub reading: ReadingContext,
 }
 
 enum Write {
@@ -107,6 +111,9 @@ pub struct BookReader {
     load: RefCell<Option<tokio::task::AbortHandle>>,
     jump_timer: slint::Timer,
     writes: mpsc::UnboundedSender<Write>,
+    reading: ReadingContext,
+    started_at: i64,
+    presence_timer: slint::Timer,
     me: std::rc::Weak<Self>,
 }
 
@@ -179,6 +186,9 @@ impl BookReader {
             load: RefCell::default(),
             jump_timer: slint::Timer::default(),
             writes,
+            reading: request.reading,
+            started_at: unix_now(),
+            presence_timer: slint::Timer::default(),
             me: me.clone(),
         });
         let data = ui.global::<BookReaderData>();
@@ -196,6 +206,7 @@ impl BookReader {
         set_book_appearance(&data, settings);
         reader.connect(&data);
         reader.load(autoplay);
+        reader.watch_presence();
 
         Ok(reader)
     }
@@ -286,6 +297,7 @@ impl BookReader {
                         *reader.progress.borrow_mut() = ProgressIndex::new(&book);
                         *reader.book.borrow_mut() = Some(Arc::new(book));
                         reader.jump(position);
+                        reader.share_presence();
                         if autoplay && data.get_can_narrate() {
                             ui.global::<crate::TtsData>()
                                 .invoke_command("open".into(), 0);
@@ -427,6 +439,42 @@ impl BookReader {
                 },
             );
         }
+    }
+
+    fn watch_presence(&self) {
+        let weak = self.me.clone();
+
+        self.presence_timer
+            .start(slint::TimerMode::Repeated, PRESENCE_REFRESH, move || {
+                if let Some(reader) = weak.upgrade() {
+                    reader.share_presence();
+                }
+            });
+    }
+
+    fn share_presence(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+
+        if self.book.borrow().is_none() {
+            return;
+        }
+
+        let data = ui.global::<BookReaderData>();
+        let narration = ui.global::<crate::TtsData>();
+        let title = data.get_title();
+        let section = data.get_chapter();
+        let voice = narration.get_voice_name();
+
+        self.ctx.presence.show_reading(Some(NowReading {
+            context: &self.reading,
+            title: title.as_str(),
+            section: Some(section.as_str()),
+            percent: data.get_percent(),
+            started_at: self.started_at,
+            narrator: (narration.get_playing() && !voice.is_empty()).then_some(voice.as_str()),
+        }));
     }
 
     fn update_position(&self, position: BookPosition, complete: bool) {
@@ -585,6 +633,8 @@ impl Controller for BookReader {
     fn leave(&self) {
         read_aloud::leave(&self.ctx);
         self.jump_timer.stop();
+        self.presence_timer.stop();
+        self.ctx.presence.show_reading(None);
         if let Some(task) = self.load.borrow_mut().take() {
             task.abort();
         }

@@ -20,7 +20,8 @@ use crate::{
     artwork::{self, Kind},
     focus::{self, Exit, PageFocus},
     navigation::Page,
-    pages::{Context, Controller, Saved, books::book_page},
+    pages::{Context, Controller, Saved, books::reading_page},
+    presence::{ReadingContext, ReadingKind},
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -346,7 +347,13 @@ impl NovelsController {
                         detail: "EPUB".to_owned(),
                         cover: Default::default(),
                         banner: Default::default(),
-                        page: book_page(book),
+                        page: reading_page(
+                            book,
+                            ReadingContext {
+                                kind: ReadingKind::LightNovel,
+                                ..ReadingContext::default()
+                            },
+                        ),
                     })
                     .collect();
 

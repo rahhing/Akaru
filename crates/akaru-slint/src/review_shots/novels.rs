@@ -21,6 +21,7 @@ use crate::{
     frames::Frames,
     navigation::Page,
     pages::{Command, Context, novels::NovelsController},
+    presence::{ReadingContext, ReadingKind},
 };
 
 fn landscape(path: &Path, tone: usize, wide: bool) {
@@ -250,6 +251,16 @@ fn review_novels() {
 
     assert!(
         matches!(request.item.source, BookSource::Chapter { chapter, .. } if chapter == "atlas-2")
+    );
+    assert_eq!(
+        request.reading,
+        ReadingContext {
+            kind: ReadingKind::WebNovel,
+            work: Some("The Midnight Atlas".into()),
+            part: Some("Departure".into()),
+            artwork: None,
+            anilist: None,
+        }
     );
 
     data.invoke_search("".into(), true);

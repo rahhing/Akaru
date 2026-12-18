@@ -20,7 +20,9 @@ use tokio::{
 };
 
 use self::playback::{Cursor, Mark};
-use crate::{AppWindow, BookReaderData, TtsData, TtsPanel, pages::Context};
+use crate::{
+    AppWindow, BookReaderData, TtsData, TtsPanel, pages::Context, presence::ReadingContext,
+};
 
 struct Playback {
     abort: AbortHandle,
@@ -53,16 +55,26 @@ pub(super) struct State {
     playback: RefCell<Option<Playback>>,
     generation: Cell<u64>,
     opening: Cell<u64>,
-    chapters: RefCell<Option<(ProfileId, Vec<BookItem>)>>,
+    chapters: RefCell<Option<ChapterOrder>>,
     pending_chapter: RefCell<Option<String>>,
 }
 
-pub(crate) fn set_chapters(ctx: &Context, chapters: Vec<BookItem>) {
-    ctx.read_aloud.chapters.replace(
-        ctx.app
-            .active_profile()
-            .map(|profile| (profile.id, chapters)),
-    );
+struct ChapterOrder {
+    profile: ProfileId,
+    items: Vec<BookItem>,
+    contexts: Vec<ReadingContext>,
+}
+
+pub(crate) fn set_chapters(ctx: &Context, chapters: Vec<(BookItem, ReadingContext)>) {
+    let (items, contexts) = chapters.into_iter().unzip();
+
+    ctx.read_aloud
+        .chapters
+        .replace(ctx.app.active_profile().map(|profile| ChapterOrder {
+            profile: profile.id,
+            items,
+            contexts,
+        }));
 }
 
 fn successor<'a>(chapters: &'a [BookItem], key: &str) -> Option<&'a BookItem> {
@@ -82,7 +94,12 @@ fn successor<'a>(chapters: &'a [BookItem], key: &str) -> Option<&'a BookItem> {
 pub(super) fn continue_chapter(ctx: &Context, key: &str) {
     let state = &ctx.read_aloud;
     let chapters = state.chapters.borrow();
-    let Some((profile, items)) = chapters.as_ref() else {
+    let Some(ChapterOrder {
+        profile,
+        items,
+        contexts,
+    }) = chapters.as_ref()
+    else {
         return;
     };
     if ctx
@@ -91,8 +108,15 @@ pub(super) fn continue_chapter(ctx: &Context, key: &str) {
         .is_some_and(|active| active.id == *profile)
         && let Some(next) = successor(items, key)
     {
+        let reading = items
+            .iter()
+            .position(|item| item.key == next.key)
+            .and_then(|index| contexts.get(index))
+            .cloned()
+            .unwrap_or_default();
+
         state.pending_chapter.replace(Some(next.key.clone()));
-        ctx.open(super::books::book_page(next.clone()));
+        ctx.open(super::books::reading_page(next.clone(), reading));
     }
 }
 
