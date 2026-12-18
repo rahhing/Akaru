@@ -28,6 +28,7 @@ export global PlexDiscoverData {
 
 export component PlexDiscoverPane inherits VerticalLayout {
     callback reveal(length, length);
+    callback pan-page(length);
     in property <bool> shown;
     in property <length> viewport-top;
     in property <length> viewport-height;
@@ -48,6 +49,7 @@ export component PlexDiscoverPane inherits VerticalLayout {
     }
     if PlexDiscoverData.status != "": Text { text: PlexDiscoverData.status; color: Theme.muted-highlight; wrap: word-wrap; }
     for rail[row] in root.shown ? PlexDiscoverData.rails : []: ProviderPosterShelf {
+        pan-page(delta) => { root.pan-page(delta); }
         heading: rail.name;
         posters: rail.entries;
         owner: 4;

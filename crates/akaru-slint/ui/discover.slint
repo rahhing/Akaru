@@ -1,3 +1,4 @@
+import { RailPage } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
@@ -291,7 +292,7 @@ export component DiscoverPage inherits Rectangle {
         }
     }
 
-    page := Flickable {
+    page := RailPage {
         content-y <=> BrowseMemory.discover-y;
         content-width: root.width;
         content-height: (root.plex ? plex-pane.y + plex-pane.preferred-height : root.movies ? seerr.y + seerr.preferred-height : root.schedule ? schedule-pane.y + schedule-pane.preferred-height : column.y + column.preferred-height) + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
@@ -361,6 +362,7 @@ export component DiscoverPage inherits Rectangle {
         }
 
         seerr := SeerrRails {
+            pan-page(delta) => { page.pan(delta); }
             x: root.column-x;
             y: (root.seerr-featured ? root.featured-controls-y + 72px : 145px) + root.controls-extra;
             width: root.column-width;
@@ -374,6 +376,7 @@ export component DiscoverPage inherits Rectangle {
         }
 
         plex-pane := PlexDiscoverPane {
+            pan-page(delta) => { page.pan(delta); }
             x: root.column-x;
             y: (root.plex-featured ? root.featured-controls-y + 72px : 145px) + root.controls-extra;
             width: root.column-width;
@@ -422,6 +425,7 @@ export component DiscoverPage inherits Rectangle {
                 }
 
                 PosterRail {
+                    pan-page(delta) => { page.pan(delta); }
                     posters: root.trending;
                     section-id: Ids.content;
                     row-id: Ids.trending-row;
@@ -446,6 +450,7 @@ export component DiscoverPage inherits Rectangle {
                 }
 
                 EpisodeRail {
+                    pan-page(delta) => { page.pan(delta); }
                     episodes: root.aired;
                     section-id: Ids.content;
                     row-id: Ids.aired-row;
@@ -500,6 +505,7 @@ export component DiscoverPage inherits Rectangle {
                     font-size: Tokens.text-sm;
                 }
                 if shelf.cards.length > 0: PosterRail {
+                    pan-page(delta) => { page.pan(delta); }
                     posters: shelf.cards;
                     section-id: Ids.content;
                     row-id: shelf.row-id;

@@ -1,10 +1,11 @@
+import { RailState, RailTouch, RailViewport } from "carousel.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Button, ButtonIntent, IconButton } from "buttons.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Poster } from "../data.slint";
-import { BrowseMemory, FocusState, HoverCard, Ids, PageBackdrop, TitleMenu } from "../state.slint";
+import { FocusState, HoverCard, Ids, PageBackdrop, TitleMenu } from "../state.slint";
 import { AudienceScore, FocusRing, Icon, PillButton, SectionHeader } from "basics.slint";
 
 export global PosterMetrics {
@@ -79,7 +80,9 @@ export component PosterCard inherits Rectangle {
     in property <bool> show-empty-icon;
     callback open(int);
     callback menu(int, string, length, length);
-    in property <bool> rail-can-drag;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
+    property <bool> hovered: touch.hovered;
     in property <length> rail-left;
     in property <length> rail-width;
     in property <bool> preview-editable;
@@ -91,13 +94,11 @@ export component PosterCard inherits Rectangle {
 
     property <length> poster-height: PosterMetrics.body-height(root.width);
     property <bool> replaced-by-preview: root.popups && HoverCard.open
-        && !HoverCard.rail-dragging && HoverCard.owner == root.owner
+        && HoverCard.owner == root.owner
         && HoverCard.poster.id == root.poster.id
         && abs(root.absolute-position.x - HoverCard.x) < 0.5px
         && abs(root.absolute-position.y - HoverCard.y) < 0.5px;
 
-    // Mount only one visual face. Keep the tile and its input target in
-    // place so the portal cannot shift the grid or break carousel dragging.
     property <bool> concealed: TitleMenu.hidden(root.owner, root.poster.id, root.poster.title, TitleMenu.revision);
     if root.concealed: ConcealedCard { }
     if !root.concealed && !root.replaced-by-preview: Rectangle {
@@ -118,7 +119,7 @@ export component PosterCard inherits Rectangle {
             }
 
             Image {
-                property <float> zoom: touch.has-hover ? Tokens.poster-zoom : 1;
+                property <float> zoom: root.hovered ? Tokens.poster-zoom : 1;
 
                 source: root.poster.cover;
                 width: parent.width * self.zoom;
@@ -221,48 +222,49 @@ export component PosterCard inherits Rectangle {
     accessible-label: root.poster.title;
     accessible-description: root.poster.status-label;
     accessible-action-default => { root.open(root.poster.id); }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
+    touch := RailTouch {
+        rail: root.rail;
+        activate => {
             if HoverCard.open && HoverCard.owner == root.owner && HoverCard.poster.id == root.poster.id {
                 HoverCard.dismiss-for-click();
             }
             root.open(root.poster.id);
         }
-        pointer-event(event) => {
+        input(event, x, y) => {
+            root.input(event, x, y);
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
                 HoverCard.open = false;
                 if TitleMenu.quick-enabled {
-                    TitleMenu.quick(root.owner, root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                    TitleMenu.quick(root.owner, root.poster.id, root.poster.title, x, y);
                 } else if root.owner == 0 {
-                    TitleMenu.request(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                    TitleMenu.request(root.poster.id, root.poster.title, x, y);
                 } else {
-                    root.menu(root.poster.id, root.poster.title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                    root.menu(root.poster.id, root.poster.title, x, y);
                 }
             }
         }
-        changed has-hover => {
-            if !self.has-hover { HoverCard.pointer-left(root.owner, root.poster.id); }
-            if self.has-hover && root.popups && !root.concealed {
-                HoverCard.show-for(root.poster, root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.owner);
-                HoverCard.pointer-entered(root.owner, root.poster.id);
-                if HoverCard.open && HoverCard.owner == root.owner && HoverCard.poster.id == root.poster.id {
-                    HoverCard.rail-can-drag = root.rail-can-drag;
-                    HoverCard.rail-left = root.rail-left;
-                    HoverCard.rail-width = root.rail-width;
-                    HoverCard.editable = root.preview-editable;
-                    HoverCard.date-icon = root.preview-date-icon;
-                }
-                FocusState.visible = false;
+    }
+    changed hovered => {
+        if !root.hovered { HoverCard.pointer-left(root.owner, root.poster.id); }
+        if root.hovered && root.popups && !root.concealed {
+            HoverCard.show-for(root.poster, root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.owner);
+            HoverCard.pointer-entered(root.owner, root.poster.id);
+            if HoverCard.open && HoverCard.owner == root.owner && HoverCard.poster.id == root.poster.id {
+                HoverCard.rail-can-drag = root.rail.scrollable;
+                HoverCard.rail-left = root.rail-left;
+                HoverCard.rail-width = root.rail-width;
+                HoverCard.editable = root.preview-editable;
+                HoverCard.date-icon = root.preview-date-icon;
             }
-            if root.owner == 0 {
-                if self.has-hover { PageBackdrop.hover(root.poster.banner-url); }
-                else { PageBackdrop.leave(); }
-            } else if self.has-hover {
-                root.pointer-preview(root.poster.id);
-            } else if !HoverCard.open || HoverCard.owner != root.owner {
-                root.pointer-preview(-1);
-            }
+            FocusState.visible = false;
+        }
+        if root.owner == 0 {
+            if root.hovered { PageBackdrop.hover(root.poster.banner-url); }
+            else { PageBackdrop.leave(); }
+        } else if root.hovered {
+            root.pointer-preview(root.poster.id);
+        } else if !HoverCard.open || HoverCard.owner != root.owner {
+            root.pointer-preview(-1);
         }
     }
 }
@@ -314,65 +316,25 @@ export component PosterRail inherits Rectangle {
     callback pointer-preview(int);
     callback open(int);
     callback scrolled(int, length);
+    callback pan-page(length);
 
     property <length> pitch: root.card-width + 2 * Tokens.poster-margin;
     property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
     property <length> strip-width: max(0px, root.posters.length * root.pitch - 2 * Tokens.poster-margin);
     property <int> visible-count: max(1, floor(root.width / root.pitch));
     property <int> positions: max(1, root.posters.length - root.visible-count + 1);
-    property <int> position: clamp(round(-flick.content-x / root.pitch), 0, root.positions - 1);
-    property <bool> hovered: flick-touch.has-hover || HoverCard.open;
-
-    property <length> preview-drag: HoverCard.rail-dragging && HoverCard.owner == root.owner
-        && HoverCard.drag-start-x >= flick.absolute-position.x
-        && HoverCard.drag-start-x < flick.absolute-position.x + flick.width
-        && HoverCard.drag-start-y >= flick.absolute-position.y
-        && HoverCard.drag-start-y < flick.absolute-position.y + flick.height
-        ? HoverCard.drag-delta : 0px;
-    property <length> applied-preview-drag;
-
-    changed preview-drag => {
-        if HoverCard.rail-dragging {
-            root.scroll-to(flick.content-x + root.preview-drag - root.applied-preview-drag);
-        }
-        root.applied-preview-drag = root.preview-drag;
-    }
-
-    property <int> history-revision: BrowseMemory.revision;
-    property <bool> scrollable-strip: root.width > 0px && root.strip-width > root.width;
-    function restore-strip() {
-        if self.scrollable-strip {
-            self.scroll-to(BrowseMemory.recall(self.section-id, self.row-id));
-        }
-    }
-    init => { root.restore-strip(); }
-    changed history-revision => { root.restore-strip(); }
-    changed scrollable-strip => { root.restore-strip(); }
-
-    function scroll-to(target: length) {
-        flick.content-x = clamp(target, min(0px, root.width - root.strip-width), 0px);
-    }
+    property <int> position: clamp(round(-strip.content-x / root.pitch), 0, root.positions - 1);
+    property <bool> hovered: strip.hovered || strip.interaction.moving || HoverCard.open;
 
     height: Tokens.poster-top + PosterMetrics.card-height(root.card-width);
 
-    changed reset-scroll-key => { self.scroll-to(0px); }
-
-    changed focused-index => {
-        if self.focused-index >= 0 {
-            let left = self.focused-index * self.pitch;
-            if left < -flick.content-x {
-                self.scroll-to(-left);
-            } else if left + self.card-width > -flick.content-x + self.width {
-                self.scroll-to(self.width - left - self.card-width);
-            }
-        }
-    }
+    changed reset-scroll-key => { strip.scroll-to(0px); }
 
     Timer {
         interval: Tokens.carousel-interval;
         running: root.auto-advance && root.positions > 1 && !root.hovered && root.focused-index < 0;
         triggered => {
-            root.scroll-to(-mod(root.position + 1, root.positions) * root.pitch);
+            strip.scroll-to(-mod(root.position + 1, root.positions) * root.pitch);
         }
     }
 
@@ -384,32 +346,31 @@ export component PosterRail inherits Rectangle {
         count: root.positions;
         current: root.position;
         picked(index) => {
-            root.scroll-to(-index * root.pitch);
+            strip.scroll-to(-index * root.pitch);
         }
     }
 
-    flick := Flickable {
+    strip := RailViewport {
         y: Tokens.poster-top;
+        width: root.width;
         height: PosterMetrics.card-height(root.card-width);
         content-width: root.strip-width;
-        content-height: self.height;
-        mouse-drag-pan-enabled: true;
-
-        changed content-x => {
-            if !HoverCard.rail-dragging { HoverCard.open = false; }
-            if root.scrollable-strip {
-                BrowseMemory.remember(root.section-id, root.row-id, self.content-x);
-            }
-            root.scrolled(root.row-id, self.content-x);
+        section-id: root.section-id;
+        row-id: root.row-id;
+        pitch: root.pitch;
+        card-width: root.card-width;
+        focused-index: root.focus-by-id ? -1 : root.focused-index;
+        pan-page(delta) => { root.pan-page(delta); }
+        scrolled(row, offset) => {
+            HoverCard.open = false;
+            root.scrolled(row, offset);
         }
-
-        flick-touch := TouchArea { }
 
         for poster[index] in root.posters: PosterCard {
             x: index * root.pitch;
             width: root.card-width;
             property <length> y-in-view: self.absolute-position.y - root.viewport-top;
-            property <length> x-in-rail: self.x + flick.content-x;
+            property <length> x-in-rail: self.x + strip.content-x;
             property <bool> near-view: root.lazy-art
                 && self.y-in-view > -self.height * 1.65 && self.y-in-view < root.viewport-height + self.height * 0.6
                 && self.x-in-rail > -2 * self.width && self.x-in-rail < root.width + self.width;
@@ -417,21 +378,16 @@ export component PosterRail inherits Rectangle {
             changed near-view => { if self.near-view { root.need-art(index); } }
             changed poster => { if self.near-view && self.poster.cover.width == 0 { root.need-art(index); } }
             poster: poster;
-            rail-can-drag: root.strip-width > root.width;
-            rail-left: flick.absolute-position.x;
-            rail-width: flick.width;
+            rail: strip.interaction;
+            input(event, x, y) => { strip.input(event, x, y); }
+            rail-left: strip.absolute-position.x;
+            rail-width: strip.width;
             show-date-icon: root.show-date-icon;
             owner: root.owner;
             focused: root.focus-by-id ? FocusState.is(root.section-id, poster.id + 1, 0) : index == root.focused-index;
             pointer-preview(id) => { root.pointer-preview(id); }
             changed focused => {
-                if self.focused && root.focus-by-id {
-                    let left = index * root.pitch;
-                    if left < -flick.content-x { root.scroll-to(-left); }
-                    else if left + root.card-width > -flick.content-x + root.width {
-                        root.scroll-to(root.width - left - root.card-width);
-                    }
-                }
+                if self.focused && root.focus-by-id { strip.reveal(index); }
             }
             open(id) => {
                 root.open(id);
@@ -440,7 +396,6 @@ export component PosterRail inherits Rectangle {
     }
 }
 
-// Provider feeds share the exact same cards and carousel as AniList Discover.
 export component ProviderPosterShelf inherits VerticalLayout {
     in property <string> heading;
     in property <[Poster]> posters;
@@ -449,6 +404,7 @@ export component ProviderPosterShelf inherits VerticalLayout {
     in property <length> viewport-top;
     in property <length> viewport-height;
     callback reveal(length, length);
+    callback pan-page(length);
     callback need-art(int);
     callback preview(int);
     callback open(int);
@@ -464,6 +420,7 @@ export component ProviderPosterShelf inherits VerticalLayout {
         section-id: Ids.content;
         row-id: root.row-id;
         lazy-art: true;
+        pan-page(delta) => { root.pan-page(delta); }
         viewport-top: root.viewport-top;
         viewport-height: root.viewport-height;
         need-art(index) => { root.need-art(index); }
@@ -482,7 +439,6 @@ export component HoverPopup inherits Rectangle {
     callback menu(int, string, length, length);
     callback hover-changed(bool);
 
-    property <bool> dragged;
     property <bool> narrow: root.width < 170px;
     property <length> preview-padding: root.narrow ? 8px : 10px;
     property <length> thumbnail-height: (root.width - 2 * root.preview-padding) / 2.15;
@@ -496,47 +452,22 @@ export component HoverPopup inherits Rectangle {
     changed art-key => { root.use-cover = false; }
 
     Timer {
-        // Keep the landscape area stable while loading; do not flash the
-        // portrait just to replace it a fraction of a second later.
         interval: 850ms;
         running: root.waiting-for-banner;
         triggered => { root.use-cover = root.poster.cover.width > 0; }
     }
 
-    // Keep the entire surface opaque from frame one. Fading the panel
-    // lets the card underneath bleed through behind the new title's art.
     background: Theme.popup.with-alpha(1.0);
     border-radius: Tokens.radius-popup;
     border-width: 1px;
     border-color: #ffffff0d;
     clip: true;
-    opacity: root.dragged ? 0 : 1;
 
     touch := TouchArea {
-        mouse-cursor: root.dragged ? grabbing : pointer;
-        clicked => {
-            if !root.dragged { root.open(root.poster.id); }
-        }
-        moved => {
-            if !self.pressed || !HoverCard.rail-can-drag { return; }
-            let dx = root.absolute-position.x + self.mouse-x - HoverCard.drag-start-x;
-            let dy = root.absolute-position.y + self.mouse-y - HoverCard.drag-start-y;
-            if root.dragged || (abs(dx) > 8px && abs(dx) > abs(dy) * 1.15) {
-                root.dragged = true;
-                HoverCard.rail-dragging = true;
-                HoverCard.drag-delta = dx;
-            }
-        }
+        enabled: HoverCard.rail-width == 0px;
+        mouse-cursor: pointer;
+        clicked => { root.open(root.poster.id); }
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                root.dragged = false;
-                HoverCard.drag-start-x = root.absolute-position.x + self.mouse-x;
-                HoverCard.drag-start-y = root.absolute-position.y + self.mouse-y;
-            }
-            if root.dragged && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
-                HoverCard.rail-dragging = false;
-                HoverCard.dismiss-for-click();
-            }
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
                 HoverCard.dismiss-for-click();
                 if TitleMenu.quick-enabled {
@@ -549,7 +480,7 @@ export component HoverPopup inherits Rectangle {
             }
         }
         changed has-hover => {
-            if !root.dragged { root.hover-changed(self.has-hover); }
+            root.hover-changed(self.has-hover);
         }
 
         VerticalLayout {
@@ -667,6 +598,8 @@ export component HoverPopup inherits Rectangle {
                     clip: true;
                     Button {
                         width: parent.width;
+                        enabled: touch.enabled;
+                        opacity: 1;
                         size: root.action-height;
                         text: root.poster.action;
                         has-icon: !root.narrow;
@@ -699,8 +632,6 @@ export component HoverPopup inherits Rectangle {
     }
 }
 
-// A portal for preview cards, clipped to usable content rather than
-// the whole window. Anchor measurements are in window coordinates.
 export component HoverViewport inherits Rectangle {
     callback open(int);
     callback edit(int, length, length);
@@ -708,8 +639,6 @@ export component HoverViewport inherits Rectangle {
     callback hover-changed(bool);
     clip: true;
 
-    // Use one poster margin on each side so the panel extends into
-    // the gutter without moving the card or reaching the next poster.
     property <length> outset: Tokens.poster-margin;
     property <length> anchor-x: HoverCard.x - self.absolute-position.x;
     property <length> anchor-y: HoverCard.y - self.absolute-position.y;
@@ -725,8 +654,6 @@ export component HoverViewport inherits Rectangle {
     property <length> top: max(0px, root.panel-y);
     property <length> bottom: min(root.height, root.panel-y + root.panel-height);
 
-    // Every preview replaces the original tile, including its caption.
-    // Mask what's outside the viewport or shelf without resizing the panel.
     if root.bottom > root.top && root.right > root.left
         && root.anchor-x < root.clip-right && root.anchor-x + HoverCard.width > root.clip-left
         && root.anchor-y < root.height && root.anchor-y + HoverCard.height > 0px: Rectangle {

@@ -1,3 +1,4 @@
+import { RailPage } from "components/carousel.slint";
 import { TitleData } from "pages.slint";
 import { WatchOrderData } from "watch-order.slint";
 import { SelectField } from "components/field.slint";
@@ -693,7 +694,7 @@ export component TitlePage inherits Rectangle {
         scroll: -page.content-y;
     }
 
-    page := Flickable {
+    page := RailPage {
         content-y <=> root.scroll;
         content-height: body.y + body.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
@@ -1114,6 +1115,7 @@ export component TitlePage inherits Rectangle {
                 }
 
                 EpisodeRail {
+                    pan-page(delta) => { page.pan(delta); }
                     episodes: root.up-next;
                     section-id: Ids.title;
                     row-id: Ids.title-up-next-row;

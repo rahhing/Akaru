@@ -1,3 +1,4 @@
+import { RailPage } from "components/carousel.slint";
 import { Button } from "components/buttons.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SettingsData, ShellLayout } from "settings-data.slint";
@@ -323,7 +324,7 @@ export component LibraryPage inherits Rectangle {
         scroll: -page.content-y;
     }
 
-    page := Flickable {
+    page := RailPage {
         content-y <=> root.scroll;
         content-height: grid.y + grid.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
@@ -445,6 +446,7 @@ export component LibraryPage inherits Rectangle {
         }
 
         resume := EpisodeRailSection {
+            pan-page(delta) => { page.pan(delta); }
             x: root.column-x;
             y: controls.y + controls.preferred-height + 22px;
             width: root.column-width;

@@ -103,10 +103,6 @@ export global HoverCard {
     in-out property <length> rail-width;
     in-out property <bool> editable;
     in-out property <bool> date-icon;
-    in-out property <bool> rail-dragging;
-    in-out property <length> drag-start-x;
-    in-out property <length> drag-start-y;
-    in-out property <length> drag-delta;
     callback load-banner(string);
     property <string> backdrop-target: self.open && self.owner == 0 ? self.poster.banner-url : "";
 
@@ -154,8 +150,6 @@ export global HoverCard {
         self.rail-width = 0px;
         self.editable = false;
         self.date-icon = false;
-        self.rail-dragging = false;
-        self.drag-delta = 0px;
         if !self.open || self.owner != owner || self.poster.id != poster.id {
             self.anchor-hovered = false;
             self.popup-hovered = false;

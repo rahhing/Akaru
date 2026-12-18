@@ -229,7 +229,7 @@ export component MangaPage inherits Rectangle {
         scroll: -MangaData.scroll;
     }
 
-    ScrollView {
+    page := ScrollView {
         x: 0px;
         y: Tokens.top-bar-height;
         content-width: self.width;
@@ -298,6 +298,7 @@ export component MangaPage inherits Rectangle {
                     SectionHeader { text: shelf.title; }
 
                     PosterRail {
+                        pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
                         card-width: PosterMetrics.scaled-width(clamp(self.width / 7.6, 125px, Tokens.poster-width-wide));
                         posters: shelf.entries;
                         section-id: Ids.manga;

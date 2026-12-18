@@ -148,6 +148,7 @@ export component SeerrRails inherits VerticalLayout {
     in property <length> viewport-top;
     in property <length> viewport-height;
     callback reveal(length, length);
+    callback pan-page(length);
 
     spacing: Tokens.section-gap;
     alignment: start;
@@ -158,6 +159,7 @@ export component SeerrRails inherits VerticalLayout {
     }
 
     for rail[rail-index] in root.shown ? SeerrData.rails : []: ProviderPosterShelf {
+        pan-page(delta) => { root.pan-page(delta); }
         heading: rail.title;
         posters: rail.cards;
         owner: 5;

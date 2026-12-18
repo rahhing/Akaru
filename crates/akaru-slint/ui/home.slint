@@ -1,3 +1,4 @@
+import { RailPage } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { BackdropSpotlight } from "components/hero.slint";
@@ -127,7 +128,7 @@ export component HomePage inherits Rectangle {
         scroll: -page.content-y;
     }
 
-    page := Flickable {
+    page := RailPage {
         content-y <=> root.scroll;
         content-width: root.width;
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
@@ -289,6 +290,7 @@ export component HomePage inherits Rectangle {
 
                 content := VerticalLayout {
                     if rail.kind == 1: EpisodeRailSection {
+                        pan-page(delta) => { page.pan(delta); }
                         rail: rail;
                         section-id: Ids.home;
                         viewport-width: root.column-width;
@@ -312,6 +314,7 @@ export component HomePage inherits Rectangle {
                         }
 
                         if (rail.kind == 0 || rail.kind == 3) && rail.posters.length > 0: PosterRail {
+                            pan-page(delta) => { page.pan(delta); }
                             posters: rail.posters;
                             section-id: Ids.home;
                             row-id: rail.row;
@@ -353,6 +356,7 @@ export component HomePage inherits Rectangle {
                     }
 
                     EpisodeRail {
+                        pan-page(delta) => { page.pan(delta); }
                         episodes: root.aired;
                         section-id: Ids.home;
                         row-id: Ids.home-aired-row;

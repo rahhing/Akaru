@@ -1,3 +1,4 @@
+import { RailState, RailTouch, RailViewport } from "carousel.slint";
 import { ConcealedCard } from "poster.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { Theme } from "../generated/theme.slint";
@@ -5,7 +6,7 @@ import { Hues, Tokens } from "../generated/tokens.slint";
 import { Episode, HomeRail } from "../data.slint";
 import { SettingsData, ShellLayout } from "../settings-data.slint";
 import { TitleData } from "../pages.slint";
-import { BrowseMemory, FocusState, PageBackdrop, TitleMenu } from "../state.slint";
+import { FocusState, PageBackdrop, TitleMenu } from "../state.slint";
 import { FocusRing, Icon, SectionHeader } from "basics.slint";
 
 export global EpisodeMetrics {
@@ -25,7 +26,6 @@ export global EpisodeMetrics {
     }
 }
 
-// Keep the still recognizable; the status belongs with the episode metadata.
 export component WatchedEpisodeTreatment inherits Rectangle {
     in property <bool> highlighted;
     background: #3e3e3e.with-alpha(root.highlighted ? 0.04 : 0.22);
@@ -46,7 +46,10 @@ export component EpisodeCard inherits Rectangle {
     in property <bool> focused;
     in property <bool> title-episode;
     in property <bool> dim-watched;
-    property <bool> highlighted: touch.has-hover || root.focused;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
+    property <bool> hovered: touch.hovered;
+    property <bool> highlighted: root.hovered || root.focused;
     property <bool> masked: root.episode.unseen && !root.dim-watched && (!root.title-episode || TitleData.revealed-episode != root.episode.key);
     property <bool> hide-art: root.masked && SettingsData.hide-spoiler-thumbnails;
     property <bool> hide-name: root.masked && SettingsData.hide-spoiler-titles;
@@ -71,7 +74,7 @@ export component EpisodeCard inherits Rectangle {
         clip: true;
         background: Theme.gray-900;
         Image {
-            property <float> zoom: touch.has-hover ? 1.02 : 1;
+            property <float> zoom: root.hovered ? 1.02 : 1;
 
             source: root.hide-art ? @image-url("") : root.episode.thumbnail;
             width: parent.width * self.zoom;
@@ -89,7 +92,7 @@ export component EpisodeCard inherits Rectangle {
                 source: @image-url("../assets/icons/lock.svg");
                 size: 23px;
                 tint: Theme.foreground;
-                visible: !touch.has-hover;
+                visible: !root.hovered;
             }
         }
 
@@ -101,7 +104,7 @@ export component EpisodeCard inherits Rectangle {
 
         Rectangle {
             background: Theme.gray-950.with-alpha(root.dim-watched ? 0.12 : 0.6);
-            opacity: touch.has-hover ? 1 : 0;
+            opacity: root.hovered ? 1 : 0;
 
             animate opacity { duration: Tokens.fade-fast; }
 
@@ -238,25 +241,26 @@ export component EpisodeCard inherits Rectangle {
     property <string> menu-title: root.hide-name ? root.safe-series + " " + root.identity : root.title-episode ? root.episode.title : root.episode.series;
     property <bool> concealed: TitleMenu.hidden(root.title-episode ? 6 : 0, root.title-episode ? root.episode.key : root.episode.id, root.menu-title, TitleMenu.revision);
     if root.concealed: ConcealedCard { }
-    touch := TouchArea {
+    touch := RailTouch {
         y: 0px;
         height: root.title-episode ? image.height : parent.height;
-        mouse-cursor: pointer;
-        clicked => {
+        rail: root.rail;
+        activate => {
             root.open(root.title-episode ? root.episode.key : root.episode.id);
         }
-        pointer-event(event) => {
+        input(event, x, y) => {
+            root.input(event, x, y);
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                TitleMenu.quick(root.title-episode ? 6 : 0, root.title-episode ? root.episode.key : root.episode.id, root.menu-title, root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                TitleMenu.quick(root.title-episode ? 6 : 0, root.title-episode ? root.episode.key : root.episode.id, root.menu-title, x, y);
             }
         }
-        changed has-hover => {
-            if root.title-episode || root.concealed { return; }
-            if self.has-hover && !(root.masked && SettingsData.protecting) {
-                PageBackdrop.hover(root.episode.backdrop-url);
-            } else {
-                PageBackdrop.leave();
-            }
+    }
+    changed hovered => {
+        if root.title-episode || root.concealed { return; }
+        if root.hovered && !(root.masked && SettingsData.protecting) {
+            PageBackdrop.hover(root.episode.backdrop-url);
+        } else {
+            PageBackdrop.leave();
         }
     }
 }
@@ -272,6 +276,7 @@ export component EpisodeRail inherits Rectangle {
     in property <float> scale: 1;
     callback open(int);
     callback scrolled(int, length);
+    callback pan-page(length);
 
     property <length> default-card-width: (root.width - (root.per-view - 1) * Tokens.episode-gap) / root.per-view;
     property <length> card-width: min(root.width, root.default-card-width * root.scale);
@@ -279,50 +284,26 @@ export component EpisodeRail inherits Rectangle {
     property <length> strip-width: max(0px, root.episodes.length * root.pitch - Tokens.episode-gap);
     property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
 
-    property <int> history-revision: BrowseMemory.revision;
-    property <bool> scrollable-strip: root.width > 0px && root.strip-width > root.width;
-    function restore-strip() {
-        if self.scrollable-strip {
-            self.scroll-to(BrowseMemory.recall(self.section-id, self.row-id));
-        }
-    }
-    init => { root.restore-strip(); }
-    changed history-revision => { root.restore-strip(); }
-    changed scrollable-strip => { root.restore-strip(); }
-
-    function scroll-to(target: length) {
-        flick.content-x = clamp(target, min(0px, root.width - root.strip-width), 0px);
-    }
-
     height: EpisodeMetrics.card-height(root.card-width);
 
-    changed focused-index => {
-        if self.focused-index >= 0 {
-            let left = self.focused-index * self.pitch;
-            if left < -flick.content-x {
-                self.scroll-to(-left);
-            } else if left + self.card-width > -flick.content-x + self.width {
-                self.scroll-to(self.width - left - self.card-width);
-            }
-        }
-    }
-
-    flick := Flickable {
+    strip := RailViewport {
+        width: root.width;
+        height: root.height;
         content-width: root.strip-width;
-        content-height: self.height;
-        mouse-drag-pan-enabled: true;
-
-        changed content-x => {
-            if root.scrollable-strip {
-                BrowseMemory.remember(root.section-id, root.row-id, self.content-x);
-            }
-            root.scrolled(root.row-id, self.content-x);
-        }
+        section-id: root.section-id;
+        row-id: root.row-id;
+        pitch: root.pitch;
+        card-width: root.card-width;
+        focused-index: root.focused-index;
+        pan-page(delta) => { root.pan-page(delta); }
+        scrolled(row, offset) => { root.scrolled(row, offset); }
 
         for episode[index] in root.episodes: EpisodeCard {
             x: index * root.pitch;
             width: root.card-width;
             episode: episode;
+            rail: strip.interaction;
+            input(event, x, y) => { strip.input(event, x, y); }
             title-episode: root.title-episodes;
             dim-watched: root.dim-watched;
             focused: index == root.focused-index;
@@ -339,6 +320,7 @@ export component EpisodeRailSection inherits VerticalLayout {
     in property <length> viewport-width;
     callback open(int);
     callback scrolled(int, length);
+    callback pan-page(length);
 
     spacing: 8px;
 
@@ -352,6 +334,7 @@ export component EpisodeRailSection inherits VerticalLayout {
         row-id: root.rail.row;
         viewport-width: root.viewport-width;
         scale: ShellLayout.continue-card-scale;
+        pan-page(delta) => { root.pan-page(delta); }
         open(id) => { root.open(id); }
         scrolled(row, offset) => { root.scrolled(row, offset); }
     }

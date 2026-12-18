@@ -265,11 +265,73 @@ fn preview_yields_to_drag_and_returns_over_the_new_poster() {
     let settled = s.x(POSTERS);
 
     assert!((-520.0..-262.).contains(&settled));
+    assert!(
+        !hover.get_open() || (hover.get_x()..hover.get_x() + hover.get_width()).contains(&224.)
+    );
 
     s.move_to(490., POSTERS);
 
     assert!(hover.get_open());
     assert!(hover.get_poster().id >= 3);
+    assert_eq!(s.opened.get(), 0);
+}
+
+#[test]
+fn dragging_a_preview_action_or_a_gap_never_plays_a_title() {
+    let s = Shelves::new(1440, 900);
+    let hover = s.ui.global::<HoverCard>();
+    let action_y = 720.;
+
+    s.ui.global::<ShellLayout>().set_reduced_motion(true);
+    s.press(490., action_y);
+
+    assert!(hover.get_open());
+
+    s.move_to(390., action_y);
+    s.release(390., action_y);
+    s.check_x(POSTERS, -96.);
+
+    assert_eq!(s.opened.get(), 0);
+
+    s.advance(200);
+    s.press(286., POSTERS);
+    s.move_to(232., POSTERS);
+    s.release(232., POSTERS);
+    s.check_x(POSTERS, -146.);
+
+    assert_eq!(s.opened.get(), 0);
+
+    s.advance(200);
+    s.press(390., action_y);
+    s.release(390., action_y);
+
+    assert_eq!(s.opened.get(), 2);
+}
+
+#[test]
+fn grabbing_a_coasting_row_stops_it_and_a_paused_release_stays_put() {
+    let s = Shelves::new(1440, 900);
+
+    s.press(755., EPISODES);
+    s.move_to(683., EPISODES);
+    s.move_to(571., EPISODES);
+    s.release(571., EPISODES);
+    s.advance(32);
+
+    assert!(s.x(EPISODES) < -180.);
+
+    s.press(500., EPISODES);
+
+    let stopped = s.x(EPISODES);
+
+    s.advance(400);
+    s.check_x(EPISODES, stopped);
+    s.move_to(426., EPISODES);
+    s.advance(100);
+    s.release(426., EPISODES);
+    s.advance(400);
+    s.check_x(EPISODES, stopped - 70.);
+
     assert_eq!(s.opened.get(), 0);
 }
 
