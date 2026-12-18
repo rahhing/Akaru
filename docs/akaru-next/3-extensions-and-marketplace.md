@@ -123,6 +123,15 @@ for HTML. To support existing plugins it would also need LNReader's fetch and Ch
 compatibility APIs, optional `parsePage`, filters, and a way to expose `popularNovels` for source
 browsing. Those host APIs and the module loader would need their own compatibility tests.
 
+**Local Re:ZERO web novel**
+
+The [Re:ZERO provider](../../extensions/rezero-web-novel/README.md) builds a private package
+from a local PDF and ZIP collection with `scripts/build-rezero-extension.sh`. Its catalogue
+groups chapters by arc, with phases and side stories under their parent arcs. Alternate routes,
+short story collections and extras follow the main story. AniList supplies artwork for each
+group. The provider searches a chapter index and reads the selected chapter’s HTML on demand.
+The archive and generated assets stay outside the published source.
+
 **Manifest** (`akaru-ext.toml`)
 
 ```toml
