@@ -1,22 +1,43 @@
+mod alignment;
 mod assets;
-
-pub(crate) use assets::{DICTIONARIES, FILES, MISAKI_REVISION, VOICES};
-
 mod decoder;
 mod encoder;
+mod english;
 mod layers;
+mod numbers;
 mod signal;
 mod weights;
 
-use std::io;
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use candle_core::{Device, Tensor};
 use candle_nn::VarBuilder;
 
+pub(crate) use self::assets::{DICTIONARIES, FILES, MISAKI_REVISION, VOICES};
+use self::{alignment::Config, english::Lexicon};
+use crate::{ModelSpec, SpeechChunk, SpeechRequest, Synthesizer, TtsError};
+
 const SAMPLE_RATE: u32 = 24_000;
+const FRAMES_PER_SECOND: usize = 40;
+const SAMPLES_PER_FRAME: usize = SAMPLE_RATE as usize / FRAMES_PER_SECOND;
+const MAX_PHONEMES: usize = 510;
 
 #[derive(Debug, thiserror::Error)]
 enum Error {
+    #[error("Kokoro speed must be positive and finite, got {speed}")]
+    Speed { speed: f32 },
+    #[error("Kokoro predicted more than one minute of speech in one segment")]
+    FrameLimit,
+    #[error("Kokoro has no token for {phone}")]
+    Phoneme { phone: char },
+    #[error("Kokoro returned invalid audio for {frames} frames")]
+    Audio { frames: usize },
+    #[error("invalid Kokoro vocabulary or pronunciation data")]
+    Dictionary(#[from] serde_json::Error),
     #[error("cannot read Kokoro data")]
     Read(#[from] io::Error),
     #[error("invalid Kokoro tensor archive")]
@@ -42,6 +63,15 @@ fn infer(
     let style = voice.narrow(1, 128, 128)?;
 
     let (encoded, durations) = encoder::durations(weights.clone(), &ids, &style, speed)?;
+    let frames_total = durations
+        .iter()
+        .copied()
+        .fold(0usize, usize::saturating_add);
+
+    if frames_total > 60 * FRAMES_PER_SECOND {
+        return Err(Error::FrameLimit);
+    }
+
     let repeats: Vec<_> = durations
         .iter()
         .enumerate()
@@ -53,5 +83,95 @@ fn infer(
     let text = encoder::text(weights.clone(), &ids, &frames)?;
 
     let samples = decoder::decode(weights.clone(), &text, &prosody, &voice)?;
+
+    if samples.len() != SAMPLES_PER_FRAME * frames_total
+        || !samples.iter().all(|sample| sample.is_finite())
+    {
+        return Err(Error::Audio {
+            frames: frames_total,
+        });
+    }
     Ok((samples, durations))
+}
+
+impl From<Error> for TtsError {
+    fn from(error: Error) -> Self {
+        let kind = match error {
+            Error::Read(err) => return Self::Io(err),
+            Error::Speed { .. } | Error::FrameLimit => io::ErrorKind::InvalidInput,
+            _ => io::ErrorKind::InvalidData,
+        };
+        Self::Io(io::Error::new(kind, error))
+    }
+}
+
+struct Kokoro {
+    spec: &'static ModelSpec,
+    directory: PathBuf,
+    config: Config,
+    american: Lexicon,
+    british: Lexicon,
+    weights: VarBuilder<'static>,
+}
+
+pub fn load(spec: &'static ModelSpec, directory: &Path) -> Result<Box<dyn Synthesizer>, TtsError> {
+    let config = serde_json::from_slice(&fs::read(directory.join("config.json"))?)
+        .map_err(Error::Dictionary)?;
+    let american = Lexicon::load(directory, false)?;
+    let british = Lexicon::load(directory, true)?;
+    let weights = weights::model(directory)?;
+
+    Ok(Box::new(Kokoro {
+        spec,
+        directory: directory.to_owned(),
+        config,
+        american,
+        british,
+        weights,
+    }))
+}
+
+impl Synthesizer for Kokoro {
+    fn model(&self) -> &'static ModelSpec {
+        self.spec
+    }
+
+    fn synthesize(&self, request: &SpeechRequest) -> Result<SpeechChunk, TtsError> {
+        let voice = self
+            .spec
+            .voice(&request.voice)
+            .and_then(|voice| voice.file)
+            .ok_or_else(|| TtsError::UnknownVoice {
+                model: self.spec.id,
+                voice: request.voice.clone(),
+            })?;
+        let speed = request.speed;
+
+        if !speed.is_finite() || speed <= 0.0 {
+            return Err(Error::Speed { speed }.into());
+        }
+
+        let lexicon = if request.voice.starts_with('b') {
+            &self.british
+        } else {
+            &self.american
+        };
+        let segments = self.config.segments(lexicon.units(&request.text), speed)?;
+        let speaker = weights::voice(&self.directory, voice)?;
+        let mut chunk = SpeechChunk {
+            sample_rate: SAMPLE_RATE,
+            ..Default::default()
+        };
+
+        for segment in segments {
+            let (samples, durations) = infer(&self.weights, &segment.ids, &speaker, speed)?;
+            let offset =
+                Duration::from_secs_f64(chunk.samples.len() as f64 / f64::from(SAMPLE_RATE));
+
+            segment.align(&durations, offset, &mut chunk.words);
+            chunk.samples.extend(samples);
+        }
+
+        Ok(chunk)
+    }
 }

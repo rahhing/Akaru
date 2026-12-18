@@ -124,7 +124,7 @@ pub(super) fn source(weights: VarBuilder<'_>, pitch: &Tensor) -> Result<Tensor> 
     let noise = Tensor::randn(0f32, 1f32, length * OVERTONES, &Device::Cpu)?.to_vec1::<f32>()?;
     let mut samples = Vec::with_capacity(length);
 
-    for (i, random) in noise.chunks_exact(OVERTONES).enumerate() {
+    for (i, random) in noise.as_chunks::<OVERTONES>().0.iter().enumerate() {
         let position = ((i as f32 + 0.5) / PERIOD as f32 - 0.5).max(0.0);
         let lower = position as usize;
         let upper = (lower + 1).min(phases.len() - 1);

@@ -12,7 +12,7 @@ use candle_core::{
 use candle_nn::VarBuilder;
 use zip::ZipArchive;
 
-use super::{Error, assets::WEIGHTS};
+use super::{Error, MAX_PHONEMES, assets::WEIGHTS};
 
 fn parameter_name(module: &str, name: &str) -> String {
     format!("{module}.{}", name.strip_prefix("module.").unwrap_or(name))
@@ -92,17 +92,17 @@ pub(super) fn voice(directory: &Path, file: &str) -> Result<Tensor, Error> {
         .into_owned();
     let mut reader = archive.by_name(&entry)?;
 
-    if reader.size() != 510 * 256 * 4 {
+    if reader.size() != (MAX_PHONEMES * 256 * 4) as u64 {
         return Err(Error::VoiceShape);
     }
 
-    let mut bytes = Vec::with_capacity(510 * 256 * 4);
+    let mut bytes = Vec::with_capacity(MAX_PHONEMES * 256 * 4);
 
     reader.read_to_end(&mut bytes)?;
     Ok(Tensor::from_raw_buffer(
         &bytes,
         DType::F32,
-        &[510, 256],
+        &[MAX_PHONEMES, 256],
         &Device::Cpu,
     )?)
 }
