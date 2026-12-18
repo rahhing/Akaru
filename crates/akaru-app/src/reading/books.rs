@@ -25,11 +25,12 @@ use super::{
 };
 use crate::{
     AniListId, App, CachedImage, ExtensionId, FileSetDownloadRequest, ImageFit, ImageSize,
-    ProfileId, ServerId, ServerItemId, TitleKey,
+    PresenceMedia, ProfileId, ServerId, ServerItemId, TitleKey,
 };
 
 const BOOK_SETTINGS: TableSpec<&str, BookSettings> = TableSpec::new("book_reader_settings");
 const BOOK_POSITIONS: TableSpec<&str, SavedBookPosition> = TableSpec::new("book_reader_positions");
+const BOOK_WORKS: TableSpec<&str, PresenceMedia> = TableSpec::new("book_reader_works");
 const BOOK_MATCHES: TableSpec<&str, BookTarget> = TableSpec::new("book_reader_matches");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -598,6 +599,20 @@ impl ReadingProfile {
         }
 
         Ok(())
+    }
+
+    pub fn remember_book_work(&self, key: &str, media: &PresenceMedia) -> Result<(), ReadingError> {
+        self.write(&BOOK_WORKS, &format!("{}:{key}", self.profile_id()), media)
+    }
+
+    pub fn book_presence(&self, item: &BookItem) -> Result<PresenceMedia, ReadingError> {
+        let mut media = self
+            .read(&BOOK_WORKS, &format!("{}:{}", self.profile_id(), item.key))?
+            .unwrap_or_default();
+        let target = item.target.or(self.book_target(&item.key)?);
+
+        media.add_book(&item.key, target.map(|target| target.id.get()));
+        Ok(media)
     }
 
     pub fn book_target(&self, key: &str) -> Result<Option<BookTarget>, ReadingError> {

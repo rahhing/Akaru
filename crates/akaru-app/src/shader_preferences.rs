@@ -6,7 +6,7 @@ use akaru_servers::{Item, MediaKind};
 use akaru_types::{EpisodeRef, IdLinks, ServerId, TitleKey, TmdbKind};
 
 use crate::{
-    App, TitleKind,
+    App, PresenceMedia, TitleKind,
     catalog_graph::{cached_roots, identity},
 };
 
@@ -17,6 +17,21 @@ impl App {
         reference: Option<&EpisodeRef>,
     ) -> Option<TitleShaderPreferences> {
         let profile = self.scope.current_profile()?;
+        let (primary, aliases) = self.title_scopes(title, reference);
+
+        Some(TitleShaderPreferences::new(
+            &self.scope.store(),
+            profile.profile().id.clone(),
+            primary,
+            aliases,
+        ))
+    }
+
+    pub(crate) fn title_scopes(
+        &self,
+        title: &TitleKey,
+        reference: Option<&EpisodeRef>,
+    ) -> (String, Vec<String>) {
         let kind = match title {
             TitleKey::Tmdb(id) => id.kind,
             _ if reference == Some(&EpisodeRef::Movie)
@@ -35,15 +50,35 @@ impl App {
             .ok()
             .map_or_else(Vec::new, |(_, media)| cached_roots(&media));
 
-        let (primary, aliases) =
-            scope_keys(title, kind, &links, &roots, self.local.mappings.as_deref());
+        scope_keys(title, kind, &links, &roots, self.local.mappings.as_deref())
+    }
 
-        Some(TitleShaderPreferences::new(
-            &self.scope.store(),
-            profile.profile().id.clone(),
-            primary,
-            aliases,
-        ))
+    pub fn playback_preferences_for_title(
+        &self,
+        title: &TitleKey,
+        reference: Option<&EpisodeRef>,
+    ) -> (Option<TitleShaderPreferences>, PresenceMedia) {
+        let scopes = self.title_scopes(title, reference);
+        let settings = self.scope.current_profile().map(|profile| {
+            TitleShaderPreferences::new(
+                &self.scope.store(),
+                profile.profile().id.clone(),
+                scopes.0.clone(),
+                scopes.1.clone(),
+            )
+        });
+
+        (settings, PresenceMedia::video(scopes))
+    }
+
+    async fn matched_local_title(&self, path: &Path) -> Option<(TitleKey, bool)> {
+        let profile = self.local_profile().ok()?;
+        let path = path.to_owned();
+        profile
+            .run(move |profile| profile.matched_title_at(&path))
+            .await
+            .ok()
+            .flatten()
     }
 
     pub async fn local_shader_preferences(
@@ -51,19 +86,19 @@ impl App {
         path: &Path,
         standalone: &TitleKey,
     ) -> Option<TitleShaderPreferences> {
-        let profile = self.local_profile().ok()?;
-        let path = path.to_owned();
-        let title = profile
-            .run(move |profile| profile.matched_title_at(&path))
-            .await
-            .ok()
-            .flatten();
+        self.local_playback_preferences(path, standalone).await.0
+    }
 
-        match title {
+    pub async fn local_playback_preferences(
+        &self,
+        path: &Path,
+        standalone: &TitleKey,
+    ) -> (Option<TitleShaderPreferences>, PresenceMedia) {
+        match self.matched_local_title(path).await {
             Some((title, movie)) => {
-                self.title_shader_preferences(&title, movie.then_some(&EpisodeRef::Movie))
+                self.playback_preferences_for_title(&title, movie.then_some(&EpisodeRef::Movie))
             }
-            None => self.title_shader_preferences(standalone, None),
+            None => self.playback_preferences_for_title(standalone, None),
         }
     }
 }
@@ -198,7 +233,7 @@ fn linked_keys(title: &TitleKey, kind: TmdbKind, links: &IdLinks) -> BTreeSet<St
     keys
 }
 
-fn title_scope(title: &TitleKey) -> String {
+pub(crate) fn title_scope(title: &TitleKey) -> String {
     match title {
         TitleKey::AniList(id) => format!("title-anilist:{id}"),
         TitleKey::Tmdb(id) => format!("title-tmdb:{id}"),
@@ -221,6 +256,7 @@ mod tests {
     };
 
     use super::{scope_keys, server_title};
+    use crate::{PresenceMedia, PrivateMedia};
 
     fn item(server: &ServerId, id: &str, kind: MediaKind, series: Option<&str>) -> Item {
         let id = ServerItemId::new(id);
@@ -317,6 +353,56 @@ mod tests {
 
         assert_eq!(preference(&store, &profile, &first).get().unwrap(), None);
         assert_eq!(film.get().unwrap().as_deref(), Some("nvscaler"));
+    }
+
+    #[test]
+    fn discord_privacy_follows_linked_series_across_copies_and_offline_keys() {
+        let anime = TitleKey::AniList(AniListId::new(8));
+        let tmdb = TmdbKey {
+            kind: TmdbKind::Tv,
+            id: 9,
+        };
+        let mut plex = item(&ServerId::new("plex"), "show", MediaKind::Series, None);
+        let mut jellyfin = item(
+            &ServerId::new("jellyfin"),
+            "series",
+            MediaKind::Series,
+            None,
+        );
+
+        plex.ids.anilist = Some(AniListId::new(8));
+        plex.ids.tmdb = Some(tmdb);
+        jellyfin.ids.tmdb = Some(tmdb);
+
+        let roots = [plex, jellyfin];
+        let media = |key: &TitleKey, roots: &[Item]| {
+            PresenceMedia::video(scope_keys(
+                key,
+                TmdbKind::Tv,
+                &IdLinks::default(),
+                roots,
+                None,
+            ))
+        };
+        let mut private = PrivateMedia::default();
+
+        private.toggle(&media(&anime, &roots));
+
+        for key in [&anime, &TitleKey::Tmdb(tmdb), &roots[0].key, &roots[1].key] {
+            assert!(private.contains(&media(key, &[])));
+        }
+
+        assert!(!private.contains(&media(
+            &TitleKey::Tmdb(TmdbKey {
+                kind: TmdbKind::Movie,
+                id: 9
+            }),
+            &[]
+        )));
+
+        private.toggle(&media(&roots[1].key, &[]));
+
+        assert!(!private.contains(&media(&anime, &roots)));
     }
 
     #[test]

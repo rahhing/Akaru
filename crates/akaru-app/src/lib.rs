@@ -130,7 +130,7 @@ pub use playback::{
 };
 pub use playback_tracking::{PlaybackIdentity, TrackingPlayback};
 pub use playlists::ServerPlaylist;
-pub use presence::PresencePreferences;
+pub use presence::{PresenceMedia, PresencePreferences, PrivateMedia};
 pub use reading::*;
 pub use routes::*;
 pub use search::{
