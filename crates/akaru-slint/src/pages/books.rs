@@ -5,8 +5,7 @@ use std::{
 
 use akaru_app::{
     BookFormat, BookItem, BookSource, BookTarget, MangaChapter, MangaSource, MangaTitle,
-    NovelSearchResult, OpdsCatalog, OpdsLink, ReadingProfile, ReadingProvider, ReadingUnit,
-    novel_chapter_item,
+    OpdsCatalog, OpdsLink, ReadingProfile, ReadingUnit,
 };
 use akaru_focus::{Flow, Focus, Row};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -25,14 +24,12 @@ enum Item {
     Book(BookItem),
     Catalog(OpdsCatalog),
     CatalogLink(Uuid, Url),
-    Novel(ReadingProvider, NovelSearchResult),
 }
 
 pub struct BooksController {
     ctx: Rc<Context>,
     profile: ReadingProfile,
     focus: RefCell<PageFocus>,
-    providers: Vec<ReadingProvider>,
     local: RefCell<Vec<BookItem>>,
     remote: RefCell<Vec<BookItem>>,
     rows: RefCell<Vec<(BookShelfRow, Option<Item>)>>,
@@ -44,17 +41,10 @@ pub struct BooksController {
 impl BooksController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow) -> Result<Rc<Self>, akaru_app::ReadingError> {
         let profile = ctx.app.reading_profile()?;
-        let providers = ctx.app.novel_providers().unwrap_or_default();
         let data = ui.global::<BooksData>();
-        let provider_names = providers
-            .iter()
-            .map(|provider| SharedString::from(provider.name.as_str()))
-            .collect::<Vec<_>>();
-
         let controller = Rc::new(Self {
             ctx: ctx.clone(),
             profile,
-            providers,
             focus: RefCell::new(PageFocus::with_chrome(
                 ui,
                 focus::section(ui.global::<Ids>().get_manga()),
@@ -68,11 +58,8 @@ impl BooksController {
             request: Cell::default(),
         });
 
-        data.set_providers(ModelRc::new(VecModel::from(provider_names)));
-        data.set_provider_index(0);
         data.set_add_catalog(false);
         data.set_link_book(false);
-        data.set_query("".into());
         controller.connect(&data);
         controller.home();
         controller.load_libraries();
@@ -86,14 +73,6 @@ impl BooksController {
         data.on_action(move |action, index| {
             if let Some(this) = weak.upgrade() {
                 this.action(action.as_str(), index);
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
-        data.on_search(move |query| {
-            if let Some(this) = weak.upgrade() {
-                this.search(query.to_string());
             }
         });
 
@@ -205,13 +184,7 @@ impl BooksController {
                 drop(rows);
                 self.catalog(id, Some(url));
             }
-            ("open", Item::Novel(provider, novel)) => {
-                let (provider, id) = (provider.clone(), novel.id.clone());
-
-                drop(rows);
-                self.novel(provider, id);
-            }
-            ("download", Item::Book(book)) => self.download(book.clone()),
+            ("download", Item::Book(book)) => download(&self.ctx, book.clone()),
             ("link", Item::Book(book)) => self.link(book.clone()),
             ("remove-catalog", Item::Catalog(catalog)) => self.remove_catalog(catalog.id),
             _ => {}
@@ -386,130 +359,6 @@ impl BooksController {
         );
     }
 
-    fn search(self: &Rc<Self>, query: String) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-        let data = ui.global::<BooksData>();
-        let index = data.get_provider_index().max(0) as usize;
-        let Some(provider) = self.providers.get(index).cloned() else {
-            return;
-        };
-        let weak = Rc::downgrade(self);
-        let app = self.ctx.app.clone();
-        let request = self.next_request();
-
-        if query.trim().is_empty() {
-            return;
-        }
-
-        self.status("Searching web novels…");
-
-        self.ctx.spawn(
-            async move {
-                let results = app.search_novels(&provider.id, query).await;
-
-                (provider, results)
-            },
-            move |(provider, result)| {
-                let Some(this) = weak.upgrade().filter(|this| this.request.get() == request) else {
-                    return;
-                };
-
-                match result {
-                    Ok(results) => {
-                        let Some(ui) = this.ctx.ui.upgrade() else {
-                            return;
-                        };
-                        let rows = results
-                            .into_iter()
-                            .map(|novel| {
-                                let row = BookShelfRow {
-                                    title: novel.title.as_str().into(),
-                                    detail: novel.synopsis.as_str().into(),
-                                    ..Default::default()
-                                };
-
-                                (row, Some(Item::Novel(provider.clone(), novel)))
-                            })
-                            .collect::<Vec<_>>();
-
-                        ui.global::<BooksData>().set_source_page(true);
-                        ui.global::<BooksData>().set_heading("Web novels".into());
-                        this.status(if rows.is_empty() {
-                            "No web novels found."
-                        } else {
-                            ""
-                        });
-                        this.set_rows(rows);
-                    }
-                    Err(error) => this.status(&error.to_string()),
-                }
-            },
-        );
-    }
-
-    fn novel(self: &Rc<Self>, provider: ReadingProvider, id: String) {
-        let weak = Rc::downgrade(self);
-        let app = self.ctx.app.clone();
-        let request = self.next_request();
-
-        self.status("Loading chapters…");
-
-        self.ctx.spawn(
-            async move {
-                let novel = app.novel(&provider.id, &id).await;
-
-                (provider, novel)
-            },
-            move |(provider, result)| {
-                let Some(this) = weak.upgrade().filter(|this| this.request.get() == request) else {
-                    return;
-                };
-
-                match result {
-                    Ok((novel, chapters)) => {
-                        let Some(ui) = this.ctx.ui.upgrade() else {
-                            return;
-                        };
-                        let books: Vec<_> = chapters
-                            .iter()
-                            .map(|chapter| novel_chapter_item(&provider.id, &novel, chapter))
-                            .collect();
-                        let mut rows = Vec::new();
-
-                        ui.global::<BooksData>().set_heading(novel.title.into());
-                        book_section(&mut rows, "Chapters", &books);
-                        this.status(if rows.is_empty() {
-                            "No chapters available."
-                        } else {
-                            &novel.synopsis
-                        });
-                        this.set_rows(rows);
-                    }
-                    Err(error) => this.status(&error.to_string()),
-                }
-            },
-        );
-    }
-
-    fn download(&self, book: BookItem) {
-        let app = self.ctx.app.clone();
-        let ctx = self.ctx.clone();
-
-        self.ctx.spawn(
-            async move {
-                let request = app.book_download_request(book).await?;
-
-                app.request_reading_download(request).await
-            },
-            move |result| match result {
-                Ok(_) => ctx.toast("Book added to Downloads"),
-                Err(error) => ctx.toast(&error.to_string()),
-            },
-        );
-    }
-
     fn link(self: &Rc<Self>, book: BookItem) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
@@ -667,6 +516,23 @@ impl Controller for BooksController {
 
         true
     }
+}
+
+pub(super) fn download(context: &Rc<Context>, book: BookItem) {
+    let app = context.app.clone();
+    let ctx = context.clone();
+
+    context.spawn(
+        async move {
+            let request = app.book_download_request(book).await?;
+
+            app.request_reading_download(request).await
+        },
+        move |result| match result {
+            Ok(_) => ctx.toast("Book added to Downloads"),
+            Err(error) => ctx.toast(&error.to_string()),
+        },
+    );
 }
 
 pub(super) fn book_page(item: BookItem) -> Page {

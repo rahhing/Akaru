@@ -5,6 +5,7 @@ import { FocusState, Ids } from "../state.slint";
 
 component MenuItem inherits Rectangle {
     in property <string> text;
+    in property <bool> compact;
     in property <int> index;
     in property <bool> current;
     callback activated(int);
@@ -15,7 +16,7 @@ component MenuItem inherits Rectangle {
 
     property <bool> focused: FocusState.is(Ids.top, Ids.menu-row, root.index);
 
-    width: label.preferred-width + 2 * Tokens.top-menu-item-padding;
+    width: label.preferred-width + 2 * (root.compact ? 5px : Tokens.top-menu-item-padding);
     height: 40px;
     border-radius: Tokens.radius;
     background: root.focused ? Theme.subtle : transparent;
@@ -119,6 +120,7 @@ export component TopBar inherits Rectangle {
 
                 if label != "": MenuItem {
                     text: label;
+                    compact: root.width < 1024px;
                     index: index;
                     current: index == root.current;
                     activated(index) => {

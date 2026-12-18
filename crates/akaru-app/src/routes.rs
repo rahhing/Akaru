@@ -173,6 +173,7 @@ pub enum Route {
     },
     Schedule,
     Manga,
+    Novels,
     MyLists {
         tab: MyListsTab,
     },

@@ -16,6 +16,7 @@ pub mod match_inbox;
 pub mod metadata;
 pub mod music;
 pub mod my_lists;
+pub mod novels;
 pub mod onboarding;
 pub mod player;
 pub mod plex_discover;

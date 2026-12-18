@@ -8,7 +8,7 @@ use akaru_app::{
 
 use crate::{
     PageKind,
-    pages::{book_reader::BookRequest, manga_reader::ReaderRequest},
+    pages::{book_reader::BookRequest, manga_reader::ReaderRequest, novels::NovelRequest},
 };
 
 pub const SYNTHETIC_SERVER: &str = "synthetic";
@@ -45,7 +45,6 @@ impl PartialEq for StreamingPlay {
 
 impl Eq for StreamingPlay {}
 
-/// A fresh chooser destination, not a replayable URL, release or media-server item.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StreamTarget {
     owner: akaru_app::ProfileId,
@@ -63,6 +62,7 @@ impl StreamTarget {
         let TitleKey::AniList(title) = episode.title_key else {
             return None;
         };
+
         if !matches!(
             episode.reference,
             akaru_app::EpisodeRef::Main { number: 1.. } | akaru_app::EpisodeRef::Movie
@@ -89,6 +89,7 @@ impl StreamTarget {
                 akaru_app::EpisodeRef::Movie => 1,
                 _ => return,
             };
+
             app.forget_online_streams(self.title, number, provider, dub);
         }
     }
@@ -170,6 +171,8 @@ pub enum Page {
     LiveTv(akaru_app::LiveTvTab),
     Manga,
     MangaTitle(AniListId),
+    Novels,
+    Novel(Box<NovelRequest>),
     MangaReader(ReaderRequest),
     Books,
     BookReader(BookRequest),
@@ -181,6 +184,7 @@ pub enum Destination {
     Music,
     Schedule,
     Manga,
+    Novels,
     MyLists,
     Search,
     Person,
@@ -212,6 +216,7 @@ pub const RAIL_DISCOVER: i32 = 6;
 pub const RAIL_SEARCH: i32 = 7;
 pub const RAIL_REFRESH: i32 = 8;
 pub const RAIL_MANGA: i32 = 9;
+pub const RAIL_NOVELS: i32 = 10;
 pub const RAIL_EXTENSIONS: i32 = 20;
 pub const RAIL_DOWNLOADS: i32 = 21;
 pub const RAIL_SETTINGS: i32 = 22;
@@ -220,13 +225,14 @@ pub const RAIL_AUTO_DOWNLOADER: i32 = 31;
 pub const RAIL_LINK: i32 = 34;
 pub const RAIL_STATS: i32 = 35;
 
-const MENU_RAIL_KEYS: [i32; 9] = [
+const MENU_RAIL_KEYS: [i32; 10] = [
     RAIL_HOME,
     RAIL_LIBRARIES,
     RAIL_LIVE_TV,
     RAIL_MUSIC,
     RAIL_SCHEDULE,
     RAIL_MANGA,
+    RAIL_NOVELS,
     RAIL_LISTS,
     RAIL_STATS,
     RAIL_DISCOVER,
@@ -245,6 +251,7 @@ impl Page {
             } => Ok(Self::Manga),
             Route::Discover { .. } => Ok(Self::Discover),
             Route::Manga => Ok(Self::Manga),
+            Route::Novels => Ok(Self::Novels),
             Route::MangaTitle { id } => Ok(Self::MangaTitle(id)),
             Route::Title { key, .. } => Ok(Self::Title(key)),
             Route::MatchInbox { tab } => Ok(Self::MatchInbox(tab)),
@@ -300,6 +307,7 @@ impl Page {
             },
             RAIL_SCHEDULE => Route::Schedule,
             RAIL_MANGA => Route::Manga,
+            RAIL_NOVELS => Route::Novels,
             RAIL_LISTS => Route::MyLists {
                 tab: Default::default(),
             },
@@ -387,6 +395,7 @@ impl Page {
             Self::Search { .. } => PageKind::Search,
             Self::InstalledExtension(_) => PageKind::Extensions,
             Self::Manga => PageKind::Manga,
+            Self::Novels | Self::Novel(_) => PageKind::Novels,
             Self::MangaTitle(_) => PageKind::MangaTitle,
             Self::MangaReader(_) => PageKind::MangaReader,
             Self::Books => PageKind::Books,
@@ -412,6 +421,7 @@ impl Page {
             Self::Search { .. } => RAIL_SEARCH,
             Self::InstalledExtension(_) => RAIL_EXTENSIONS,
             Self::Manga | Self::MangaTitle(_) | Self::Books => RAIL_MANGA,
+            Self::Novels | Self::Novel(_) => RAIL_NOVELS,
             Self::MangaReader(_) | Self::BookReader(_) => -1,
             Self::Title(_)
             | Self::ServerTitle(_)
@@ -447,6 +457,7 @@ impl Destination {
             Route::Album { .. } | Route::Artist { .. } => Self::Music,
             Route::Schedule => Self::Schedule,
             Route::Manga | Route::MangaTitle { .. } => Self::Manga,
+            Route::Novels => Self::Novels,
             Route::MyLists { .. } => Self::MyLists,
             Route::Search { .. } => Self::Search,
             Route::Person { .. } => Self::Person,
@@ -500,8 +511,6 @@ impl<S: Default> History<S> {
             },
         );
 
-        // An online URL may expire; replaying a torrent also joins its swarm.
-        // Never keep a completed streaming request as navigable history.
         if !matches!(previous.page, Page::Player(PlayRequest::Streaming { .. })) {
             self.back.push(Entry {
                 page: previous.page,
@@ -518,14 +527,15 @@ impl<S: Default> History<S> {
         };
     }
 
-    /// Leave the player without duplicating the title or replaying the source on Forward.
     pub fn return_to_title(&mut self, page: Page) -> Option<S> {
         self.forward.clear();
+
         let saved = if self.back.last().is_some_and(|entry| entry.page == page) {
             self.back.pop().map(|entry| entry.state)
         } else {
             None
         };
+
         self.replace(page);
         saved
     }
@@ -550,9 +560,11 @@ impl<S: Default> History<S> {
                 state: S::default(),
             },
         );
+
         if matches!(previous.page, Page::Player(PlayRequest::Streaming { .. })) {
             return restored.state;
         }
+
         let kept = Entry {
             page: previous.page,
             state: leaving,
@@ -606,11 +618,15 @@ mod tests {
             ),
         });
         let mut history = History::new(Page::Title(key.clone()));
+
         history.push(request.clone(), 42);
+
         assert_eq!(history.back(1), Some(42));
         assert_eq!(history.forward(2), None);
+
         history.push(request, 9);
         history.push(Page::Home, 10);
+
         assert_eq!(history.back(11), Some(9));
         assert_eq!(history.current(), &Page::Title(key));
         assert_eq!(history.forward(12), Some(11));
@@ -619,9 +635,11 @@ mod tests {
     #[test]
     fn stream_picker_restores_the_original_title_only_and_discards_forward() {
         let mut history = History::new(Page::Discover);
+
         history.push(title("show"), 1);
         history.push(Page::Player(PlayRequest::Local("clip".into())), 42);
         history.push(Page::Home, 3);
+
         assert_eq!(history.back(4), Some(3));
         assert_eq!(history.return_to_title(title("show")), Some(42));
         assert_eq!(history.forward(5), None);
@@ -630,6 +648,7 @@ mod tests {
 
         history.push(title("other"), 7);
         history.push(Page::Player(PlayRequest::Local("clip".into())), 8);
+
         assert_eq!(history.return_to_title(title("show")), None);
         assert_eq!(history.back(9), Some(8));
         assert_eq!(history.current(), &title("other"));
@@ -661,11 +680,17 @@ mod tests {
         assert_eq!(Page::from_menu(0), Ok(Page::Home));
         assert_eq!(Page::from_menu(1), Ok(Page::Libraries));
         assert_eq!(Page::from_menu(5), Ok(Page::Manga));
-        assert_eq!(Page::from_menu(7), Ok(Page::Stats));
-        assert_eq!(Page::from_menu(8), Ok(Page::Discover));
+        assert_eq!(Page::from_menu(6), Ok(Page::Novels));
+        assert_eq!(Page::from_rail(RAIL_NOVELS), Ok(Page::Novels));
+        assert_eq!(Page::from_route(Route::Novels), Ok(Page::Novels));
+        assert_eq!(Page::Novels.kind(), PageKind::Novels);
+        assert_eq!(Page::Novels.menu_index(), 6);
+        assert_eq!(Page::from_menu(7), Ok(Page::MyLists(Default::default())));
+        assert_eq!(Page::from_menu(8), Ok(Page::Stats));
+        assert_eq!(Page::from_menu(9), Ok(Page::Discover));
         assert_eq!(Page::from_rail(RAIL_STATS), Ok(Page::Stats));
-        assert_eq!(Page::Stats.menu_index(), 7);
-        assert_eq!(Page::Discover.menu_index(), 8);
+        assert_eq!(Page::Stats.menu_index(), 8);
+        assert_eq!(Page::Discover.menu_index(), 9);
         assert_eq!(title("1").menu_index(), -1);
     }
 

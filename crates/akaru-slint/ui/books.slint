@@ -26,18 +26,14 @@ export struct BookParagraphData {
 
 export global BooksData {
     in-out property <[BookShelfRow]> rows;
-    in-out property <[string]> providers;
-    in-out property <int> provider-index;
     in-out property <string> heading;
     in-out property <string> status;
-    in-out property <string> query;
     in-out property <bool> source-page;
     in-out property <bool> add-catalog;
     in-out property <bool> link-book;
     in-out property <[string]> matches;
     in-out property <string> match-query;
     callback action(string, int);
-    callback search(string);
     callback add(string, string, string, string);
     callback match-search(string);
     callback match-save(int, bool, string);
@@ -129,21 +125,6 @@ export component BooksPage inherits Rectangle {
                         }
                     }
                 }
-            }
-
-            if !BooksData.source-page && BooksData.providers.length > 0: HorizontalLayout {
-                spacing: 8px;
-                ComboBox {
-                    model: BooksData.providers;
-                    current-index <=> BooksData.provider-index;
-                }
-                query := LineEdit {
-                    placeholder-text: "Search web novels";
-                    text <=> BooksData.query;
-                    horizontal-stretch: 2;
-                    accepted => { BooksData.search(self.text); }
-                }
-                Button { text: "Search"; clicked => { BooksData.search(query.text); } }
             }
 
             if BooksData.link-book: Rectangle {

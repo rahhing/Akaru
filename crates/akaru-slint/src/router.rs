@@ -37,6 +37,7 @@ use crate::{
         metadata::MetadataUi,
         music::{MusicController, MusicPlayback},
         my_lists::MyListsController,
+        novels::NovelsController,
         onboarding::OnboardingController,
         player::{PlayerController, PlayerHost, Surface},
         plex_discover::PlexDiscoverUi,
@@ -82,8 +83,6 @@ struct Checkpoint {
     providers: std::collections::HashMap<i32, BrowsePosition>,
 }
 
-// Pending navigation clones the history so a failed load can roll back. Keep
-// older visits immutable instead of copying every shelf map on every click.
 type RouteHistory = History<Rc<Checkpoint>>;
 
 impl Checkpoint {
@@ -317,11 +316,13 @@ impl Router {
 
         ui.global::<crate::PlaybackFailure>().on_retry(move || {
             let Some(router) = weak.upgrade() else { return };
+
             if let Some(target) = router.ctx.failure.take_stream() {
                 router.ctx.failure.clear(&router.ctx);
                 router.stream_sources(target);
                 return;
             }
+
             let offer = router.ctx.failure.take(&router.ctx);
 
             router.ctx.failure.clear(&router.ctx);
@@ -520,12 +521,11 @@ impl Router {
         });
     }
 
-    /// Inject an already-prepared local clip for player flow tests without
-    /// connecting to a provider. Navigation and the player itself remain real.
     #[cfg(test)]
     pub(crate) fn open_prepared(&self, request: PlayRequest, prepared: Prepared) {
         let page = Page::Player(request);
         let mut history = self.history.borrow().clone();
+
         history.push(page.clone(), Rc::new(self.save()));
         self.finish_navigation(history, None, page, Content::Player(prepared));
     }
@@ -550,10 +550,11 @@ impl Router {
         if self.loading() || self.ctx.offline.get() || !target.available(&self.ctx.app) {
             return;
         }
+
         let page = Page::Title(TitleKey::AniList(target.title));
         let mut history = self.history.borrow().clone();
+
         if history.current() != &page {
-            // A delayed player callback must not take over a different title.
             if !matches!(
                 history.current(),
                 Page::Player(PlayRequest::Streaming { episode, .. })
@@ -561,9 +562,11 @@ impl Router {
             ) {
                 return;
             }
+
             let saved = history
                 .return_to_title(page.clone())
                 .map(Rc::unwrap_or_clone);
+
             self.navigate(history, saved);
             if self.loading() {
                 self.source_destination.replace(Some((page, Some(target))));
@@ -713,8 +716,6 @@ impl Router {
     }
 
     fn reload(&self) {
-        // The current navigation request belongs to the first stream, not
-        // necessarily the episode now playing after Next/Previous.
         if self.loading() || matches!(self.current(), Page::Player(PlayRequest::Streaming { .. })) {
             return;
         }
@@ -982,8 +983,6 @@ impl Router {
     }
 
     fn open_title(&self, id: i32) {
-        // Public Discover cards carry actual AniList IDs, not the
-        // ephemeral art/catalog handles issued by the server card registry.
         if self.on_discover.get()
             && let Some(kind) = self.discover.title_kind(id)
             && let Ok(id) = u32::try_from(id)
@@ -1088,6 +1087,10 @@ impl Router {
             (Page::MangaTitle(id), _) => MangaController::open(&self.ctx, ui, Some(*id))
                 .map_err(|error| error.to_string())?,
             (Page::MangaReader(request), _) => MangaReader::open(&self.ctx, ui, request.clone())
+                .map_err(|error| error.to_string())?,
+            (Page::Novels, _) => NovelsController::open(&self.ctx, ui, Default::default())
+                .map_err(|error| error.to_string())?,
+            (Page::Novel(request), _) => NovelsController::open(&self.ctx, ui, *request.clone())
                 .map_err(|error| error.to_string())?,
             (Page::Books, _) => {
                 BooksController::open(&self.ctx, ui).map_err(|error| error.to_string())?
@@ -1258,7 +1261,9 @@ impl Router {
         let menu = ui.global::<crate::TitleMenu>();
 
         menu.set_revision(menu.get_revision().wrapping_add(1));
+
         let destination = self.source_destination.borrow_mut().take();
+
         if let Some((expected, target)) = destination
             && &expected == page
         {

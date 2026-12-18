@@ -7,6 +7,7 @@ export { ArtworkAccent }
 import { BackdropFeatures, BackdropFrame, BackdropFraming } from "components/banner.slint";
 export { BackdropFeatures, BackdropFrame, BackdropFraming }
 import { MangaChapterRow, MangaData, MangaImage, MangaPage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight } from "reading.slint";
+import { NovelsData, NovelsPage } from "novels.slint";
 import { MangaEntryPage } from "manga-entry.slint";
 import { MangaReaderPage } from "manga-reader.slint";
 import { BookParagraphData, BookReaderData, BookReaderPage, BookShelfRow, BooksData, BooksPage } from "books.slint";
@@ -62,6 +63,7 @@ import { SettingsContent, SettingsLicense, SettingsSidebar } from "settings.slin
 export { AccentOption, AppearancePreview, NavigationEdge, NavigationLook, NavigationStyleOption, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsDay, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
+export { NovelsData }
 export { MangaChapterRow, MangaData, MangaImage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight }
 export { BookParagraphData, BookReaderData, BookShelfRow, BooksData }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, BackdropSpotlightData, Theme, TitleData, TitleHeader, TitlePersonRow, Tip, VideoData, VideoMenuKind }
@@ -100,6 +102,7 @@ export component AppWindow inherits Window {
         { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
         { key: 4, label: "Schedule", icon: @image-url("assets/icons/schedule.svg") },
         { key: 9, label: "Manga", icon: @image-url("assets/icons/book-open.svg") },
+        { key: 10, label: "Novels", icon: @image-url("assets/icons/scroll-text.svg") },
         { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
         { key: 35, label: "Stats", icon: @image-url("assets/icons/stats.svg") },
         { key: 6, label: "Discover", icon: @image-url("assets/icons/discover.svg") },
@@ -118,8 +121,7 @@ export component AppWindow inherits Window {
         { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
         { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
     ];
-    // The keyboard focus graph and TopBar must see the same visible destinations.
-    out property <[string]> menu: ShellLayout.hide-top-menu ? [] : ["Home", "Libraries", root.live-tv-enabled ? "Live TV" : "", "Music", "Schedule", "Manga", "My lists", "Stats", "Discover"];
+    out property <[string]> menu: ShellLayout.hide-top-menu ? [] : ["Home", "Libraries", root.live-tv-enabled ? "Live TV" : "", "Music", "Schedule", "Manga", "Novels", "My lists", "Stats", "Discover"];
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
     in property <[Slide]> slides;
     in property <[string]> genres;
@@ -235,12 +237,10 @@ export component AppWindow inherits Window {
             return EventResult.reject;
         }
 
-        // These scroll surfaces have trailing clearance. Let their content
-        // paint under the overlay while preserving the navigation hit targets.
         property <bool> under-bottom-nav: root.page == PageKind.home || root.page == PageKind.libraries
             || root.page == PageKind.library || root.page == PageKind.discover || root.page == PageKind.title
             || root.page == PageKind.my-lists || root.page == PageKind.search || root.page == PageKind.manga
-            || root.page == PageKind.manga-title || root.page == PageKind.stats || root.page == PageKind.schedule
+            || root.page == PageKind.novels || root.page == PageKind.manga-title || root.page == PageKind.stats || root.page == PageKind.schedule
             || root.page == PageKind.downloads || root.page == PageKind.auto-downloader || root.page == PageKind.music
             || (root.page == PageKind.settings && SettingsData.panel != SettingsPanel.accounts && SettingsData.panel != SettingsPanel.requests);
 
@@ -800,6 +800,12 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
+        if root.page == PageKind.novels: NovelsPage {
+            width: parent.width;
+            height: parent.height;
+            menu-end: shared-top-menu.backdrop-menu-end;
+        }
+
         if root.page == PageKind.books: BooksPage {
             width: parent.width;
             height: parent.height;
@@ -811,7 +817,7 @@ export component AppWindow inherits Window {
         }
 
         shared-top-menu := TopBar {
-            visible: root.page == PageKind.books || root.page == PageKind.manga || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.stats || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in;
+            visible: root.page == PageKind.books || root.page == PageKind.manga || root.page == PageKind.novels || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.stats || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in;
             x: 0;
             y: 0;
             width: parent.width;
@@ -921,6 +927,7 @@ export component AppWindow inherits Window {
                 HoverCard.dismiss-for-click();
                 if HoverCard.owner == 1 { MyListsData.open-row(id); }
                 else if HoverCard.owner == 2 { MangaData.select(id); }
+                else if HoverCard.owner == 6 { NovelsData.select(id); }
                 else if HoverCard.owner == 3 { SearchData.open-row(id); }
                 else if HoverCard.owner == 4 { PlexDiscoverData.select(id); }
                 else if HoverCard.owner == 5 { SeerrData.open-preview(id); }

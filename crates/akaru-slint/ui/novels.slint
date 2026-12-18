@@ -1,0 +1,367 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { FocusState, HoverCard, Ids } from "state.slint";
+import { ShellLayout } from "settings-data.slint";
+import { TitleMetrics } from "title.slint";
+import { MangaChapterRow, MangaShelf } from "reading.slint";
+import { PageLayout } from "components/page-layout.slint";
+import { MediaBackdrop } from "components/banner.slint";
+import { SpotlightCopy, SpotlightMotion } from "components/hero.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Icon, SectionHeader } from "components/basics.slint";
+import { ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
+import { TextField } from "components/field.slint";
+import { PosterMetrics, PosterRail } from "components/poster.slint";
+import { Segmented } from "components/tabs.slint";
+
+export global NovelsData {
+    in-out property <bool> entry;
+    in-out property <bool> editions;
+    in-out property <int> tab;
+    in-out property <string> query;
+    in-out property <[MangaShelf]> shelves;
+    in-out property <length> scroll;
+    in-out property <string> message;
+    in-out property <string> title;
+    in-out property <string> byline;
+    in-out property <string> genres;
+    in-out property <string> description;
+    in-out property <image> cover;
+    in-out property <image> banner;
+    in-out property <[string]> categories;
+    in-out property <int> category;
+    in-out property <bool> unread;
+    in-out property <string> filter;
+    in-out property <[MangaChapterRow]> chapters;
+    in-out property <[string]> states;
+    in-out property <int> page;
+    in-out property <int> pages;
+    in-out property <int> total;
+    in-out property <string> read-label;
+    callback browse(int, string);
+    callback select(int);
+    callback artwork(int);
+    callback choose(int);
+    callback search(string, bool);
+    callback paginate(int);
+    callback read(int);
+    callback download(int);
+    callback extensions();
+}
+
+component BrowseHeader inherits HorizontalLayout {
+    spacing: 12px;
+
+    Text {
+        text: "Novels";
+        font-size: Tokens.text-3xl;
+        font-weight: Tokens.weight-bold;
+        color: Theme.ink;
+        vertical-alignment: center;
+    }
+    Segmented {
+        items: ["Light Novels", "Web Novels"];
+        current <=> NovelsData.tab;
+        section-id: Ids.novels;
+        row-id: 1;
+        cross-axis-self-alignment: center;
+        selected(index) => { NovelsData.browse(index, ""); }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    TextField {
+        width: clamp(root.width * 0.26, 176px, 330px);
+        placeholder: "Search novels";
+        has-icon: true;
+        icon: @image-url("assets/icons/search.svg");
+        quiet: true;
+        text <=> NovelsData.query;
+        focused: FocusState.is(Ids.novels, 2, 0);
+        accepted => { NovelsData.browse(NovelsData.tab, self.text); }
+        edited(text) => { if text == "" { NovelsData.browse(NovelsData.tab, ""); } }
+    }
+    Button {
+        text: "Search";
+        size: Tokens.button-lg;
+        intent: ButtonIntent.white;
+        focused: FocusState.is(Ids.novels, 2, 1);
+        clicked => { NovelsData.browse(NovelsData.tab, NovelsData.query); }
+    }
+    IconButton {
+        icon: @image-url("assets/icons/extensions.svg");
+        tip: "Manage novel providers";
+        size: Tokens.button-lg;
+        intent: ButtonIntent.gray-subtle;
+        focused: FocusState.is(Ids.novels, 2, 2);
+        clicked => { NovelsData.extensions(); }
+    }
+}
+
+component NovelHeader inherits SpotlightMotion {
+    in property <length> available;
+    property <length> cover-width: TitleMetrics.cover-width(root.available);
+    property <length> heading-size: TitleMetrics.title-size(root.available);
+    height: header.preferred-height;
+    identity: NovelsData.title + "-" + NovelsData.category;
+
+    header := HorizontalLayout {
+        spacing: 24px;
+        Rectangle {
+            width: root.cover-width;
+            height: root.cover-width / Tokens.poster-aspect;
+            border-radius: Tokens.radius;
+            background: Theme.gray-900;
+            clip: true;
+            if NovelsData.cover.width == 0: Icon {
+                source: @image-url("assets/icons/book-open.svg");
+                size: 42px;
+                tint: Theme.muted;
+            }
+            Image {
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+                source: NovelsData.cover;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 10px;
+            alignment: center;
+
+            Text {
+                text: NovelsData.title;
+                color: Theme.ink;
+                font-size: root.heading-size;
+                letter-spacing: Tokens.tracking-tight * root.heading-size;
+                font-weight: Tokens.weight-bold;
+                wrap: word-wrap;
+                max-height: 2.4 * root.heading-size;
+                overflow: elide;
+            }
+            if NovelsData.byline != "": Text {
+                text: NovelsData.byline;
+                color: Theme.foreground;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-medium;
+                overflow: elide;
+            }
+            if NovelsData.genres != "": Text {
+                text: NovelsData.genres;
+                font-size: Tokens.text-sm;
+                font-weight: Tokens.weight-semibold;
+                color: Theme.muted-highlight;
+                overflow: elide;
+            }
+            if NovelsData.description != "": SpotlightCopy {
+                text: NovelsData.description;
+                ink-color: Theme.ink.with-alpha(0.88);
+                max-width: min(680px, root.available * 0.46);
+                max-text-height: 82px;
+            }
+            if NovelsData.read-label != "": HorizontalLayout {
+                alignment: start;
+                padding-top: 6px;
+                Button {
+                    text: NovelsData.read-label;
+                    has-icon: true;
+                    icon: @image-url("assets/icons/book-open.svg");
+                    intent: ButtonIntent.white;
+                    rounded: true;
+                    focused: FocusState.is(Ids.novels, 1, 0);
+                    clicked => { NovelsData.read(-1); }
+                }
+            }
+        }
+    }
+}
+
+component CategoryStrip inherits Flickable {
+    height: Tokens.chip-height + 2px;
+    content-width: max(self.width, picker.width);
+    content-height: self.height;
+    mouse-drag-pan-enabled: true;
+
+    picker := Segmented {
+        items: NovelsData.categories;
+        section-id: Ids.novels;
+        row-id: 2;
+        current <=> NovelsData.category;
+        x: 0px;
+        selected(index) => { NovelsData.choose(index); }
+        reveal(left, span) => {
+            if left < -root.content-x { root.content-x = -left; }
+            else if left + span > -root.content-x + root.width { root.content-x = min(0px, root.width - left - span); }
+        }
+    }
+}
+
+component ChapterHeading inherits Text {
+    color: Theme.foreground;
+    font-size: Tokens.text-sm;
+    font-weight: Tokens.weight-semibold;
+    vertical-alignment: center;
+}
+
+component NovelTable inherits Rectangle {
+    border-radius: Tokens.radius-2xl;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.paper;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 16px;
+            TextField {
+                width: min(390px, root.width * 0.55);
+                placeholder: "Search chapters";
+                icon: @image-url("assets/icons/search.svg");
+                has-icon: true;
+                quiet: true;
+                text: NovelsData.filter;
+                edited(value) => { NovelsData.search(value, NovelsData.unread); }
+            }
+            TickBox {
+                text: "Show unread";
+                checked: NovelsData.unread;
+                cross-axis-self-alignment: center;
+                toggled => { NovelsData.search(NovelsData.filter, !NovelsData.unread); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: NovelsData.total == 1 ? "1 chapter" : NovelsData.total + " chapters";
+                color: Theme.muted-highlight;
+                vertical-alignment: center;
+                font-size: Tokens.text-sm;
+            }
+        }
+        VerticalLayout {
+            HorizontalLayout {
+                height: 36px;
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 16px;
+                ChapterHeading { text: "Name"; horizontal-stretch: 1; }
+                ChapterHeading { text: "Status"; width: 120px; }
+                ChapterHeading { text: "Number"; width: 90px; }
+                Rectangle { width: 104px; }
+            }
+            Rectangle { height: 1px; background: Theme.ink.with-alpha(0.08); }
+            for chapter[index] in NovelsData.chapters: ChapterLine {
+                chapter: chapter;
+                reading-state: NovelsData.states[index];
+                show-number: true;
+                number-width: 90px;
+                focused: FocusState.is(Ids.novels, 3, index);
+                read => { NovelsData.read(chapter.index); }
+                download => { NovelsData.download(chapter.index); }
+            }
+            if NovelsData.chapters.length == 0: Text {
+                text: NovelsData.unread || NovelsData.filter != "" ? "No chapters match these filters." : "No chapters available.";
+                color: Theme.muted-highlight;
+                height: 72px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        if NovelsData.pages > 1: ChapterPager {
+            page: NovelsData.page;
+            pages: NovelsData.pages;
+            total: NovelsData.total;
+            change(index) => { NovelsData.paginate(index); }
+        }
+    }
+}
+
+export component NovelsPage inherits Rectangle {
+    in property <length> menu-end;
+    property <int> focused: FocusState.index-in(Ids.novels, 3);
+    background: Theme.background;
+
+    MediaBackdrop {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        viewport-height: root.height;
+        menu-end: root.menu-end;
+        source: NovelsData.banner;
+        scroll: -NovelsData.scroll;
+        fixed-menu: true;
+    }
+
+    if !NovelsData.entry: Rectangle {
+        height: 230px;
+        y: 0px;
+        background: @linear-gradient(180deg, Theme.background.with-alpha(0.12) 0%, Theme.background.with-alpha(0.56) 60%, transparent 100%);
+    }
+
+    page := ScrollView {
+        x: 0px;
+        y: Tokens.top-bar-height;
+        width: root.width;
+        height: root.height - self.y;
+        content-width: self.width;
+        content-y <=> NovelsData.scroll;
+        changed content-y => { if HoverCard.owner == 6 { HoverCard.open = false; } }
+
+        body := VerticalLayout {
+            width: page.width;
+            alignment: start;
+            padding-left: PageLayout.gutter(root.width);
+            padding-right: PageLayout.gutter(root.width);
+            padding-top: root.width >= 1024px ? 32px : 20px;
+            padding-bottom: Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+            spacing: 22px;
+
+            if !NovelsData.entry: BrowseHeader {}
+            if NovelsData.entry: NovelHeader { available: root.width; }
+            if NovelsData.categories.length > 0: CategoryStrip {}
+            if NovelsData.message != "": Text {
+                text: NovelsData.message;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-base;
+                wrap: word-wrap;
+            }
+
+            if NovelsData.entry && !NovelsData.editions && NovelsData.message == "": NovelTable {
+                property <int> active: root.focused;
+                changed active => {
+                    if self.active >= 0 {
+                        let top = self.y + 110px + self.active * 48px;
+                        if top < -page.content-y || top + 60px > -page.content-y + page.height {
+                            page.content-y = clamp(page.height / 2 - top, min(0px, page.height - page.content-height), 0px);
+                        }
+                    }
+                }
+            }
+
+            for shelf[index] in NovelsData.shelves: VerticalLayout {
+                property <bool> focused: FocusState.row-in(Ids.novels) == index + 3;
+                changed focused => {
+                    if self.focused {
+                        page.content-y = clamp(16px - self.y, min(0px, page.height - page.content-height), 0px);
+                    }
+                }
+                SectionHeader { text: shelf.title; }
+                PosterRail {
+                    property <int> columns: max(1, floor(self.width / (PosterMetrics.scaled-width(128px) + 2 * Tokens.poster-margin)));
+                    card-width: max(1px, floor(self.width / self.columns / 1px) * 1px - 2 * Tokens.poster-margin);
+                    posters: shelf.entries;
+                    section-id: Ids.novels;
+                    row-id: index + 3;
+                    owner: 6;
+                    auto-advance: false;
+                    show-date-icon: false;
+                    lazy-art: true;
+                    viewport-top: Tokens.top-bar-height;
+                    viewport-height: page.height;
+                    need-art(i) => { NovelsData.artwork(shelf.entries[i].id); }
+                    open(id) => { NovelsData.select(id); }
+                }
+            }
+        }
+    }
+}
