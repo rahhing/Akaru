@@ -848,6 +848,38 @@ the same authenticated keys.
   novels advance chapter or volume progress through the reading queue. Native novel extensions
   supply HTML chapters, which the reader can also save as EPUBs through Downloads.
 
+### Read-aloud for books and novels
+
+The reader synthesizes speech locally. Each profile selects its own model, voice, speed,
+highlighting and advanced settings. The hardware check compares the catalog requirements with
+logical processor count, physical memory, detected graphics memory and free space on the model
+volume. It reports available memory separately. Missing graphics memory information can make the
+estimate conservative.
+
+Akaru shares model files across profiles in `tts/models/<model slug>` under the platform data
+directory. Each file has an exact byte count and a SHA-256 digest. The installer requests
+`https://huggingface.co/<owner>/<model>/resolve/<commit>/<path>` with the full 40-digit hexadecimal
+commit ID from the catalog. Only the official `hexgrad` and `Qwen` owners are eligible. Requests
+carry no cookies or account credentials. HTTPS redirects stay on Hugging Face or its CDN.
+
+Before downloading, Akaru checks free space for the remaining bytes across all files. It writes
+each response to a sibling `.part` file and reports progress for the whole model. Cancellation or
+a dropped connection leaves the partial data available for retry. A retry hashes the saved prefix,
+requests the remaining byte range and checks the server's range before appending. A full response
+replaces the prefix. Akaru checks size and SHA-256 as it streams, removes files that fail the
+checksum and atomically renames each verified file into place.
+
+The installer publishes `.verified` last. The marker contains the pinned revision. The model
+appears installed only when the marker matches and all final files have their declared sizes.
+A changed revision or an interrupted installation triggers verification of any completed files
+on retry. Deleting a model removes the entire directory, including partial files.
+
+The app loads one synthesizer on demand and replaces it when the model or thread count changes.
+Loading and synthesis run off the interface thread in a dedicated Rayon pool. Each speech chunk
+can be written as a temporary mono 16-bit PCM WAV under `tts` in the platform cache. An audio-only
+mpv session exposes its playback position for matching word timings. Dropping the playback handle
+closes the session and removes the WAV.
+
 ## 2.12 MPV integration
 
 The mpv integration is Akaru's strongest asset and the most expensive part of Satra 2 to
