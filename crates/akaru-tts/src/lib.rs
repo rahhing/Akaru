@@ -1,6 +1,7 @@
 mod catalog;
 mod hardware;
 pub mod kokoro;
+pub mod qwen;
 mod speech;
 mod store;
 mod validation;
@@ -13,10 +14,6 @@ pub use catalog::{
 pub use hardware::{Fit, Gpu, HardwareProfile, RequirementCheck, RequirementKind, assess};
 pub use speech::{SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming};
 pub use store::{InstallState, ModelStore};
-
-mod qwen {
-    pub(super) use super::unavailable as load;
-}
 
 fn unavailable(spec: &'static ModelSpec, _: &Path) -> Result<Box<dyn Synthesizer>, TtsError> {
     Err(TtsError::Unavailable(spec.id))

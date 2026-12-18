@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::kokoro;
+use crate::{kokoro, qwen::catalog as qwen};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 pub enum ModelId {
@@ -135,40 +135,40 @@ static CATALOG: [ModelSpec; 3] = [
         id: ModelId::Qwen3Tts06b,
         family: ModelFamily::Qwen3Tts,
         name: "Qwen3-TTS 0.6B",
-        summary: "More expressive narration. Best with a graphics card; slower on a processor alone.",
+        summary: "Nine multilingual preset voices. CPU synthesis may take longer than playback.",
         parameters: 600_000_000,
         license: "Apache-2.0",
-        repository: "",
-        revision: "",
-        files: &[],
-        voices: &[],
+        repository: "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+        revision: "85e237c12c027371202489a0ec509ded67b5e4b5",
+        files: qwen::SMALL,
+        voices: qwen::VOICES,
         requirements: Requirements {
-            memory_minimum: 4 * GIB,
+            memory_minimum: 6 * GIB,
             memory_recommended: 8 * GIB,
-            threads_minimum: 4,
+            threads_minimum: 1,
             threads_recommended: 8,
             gpu_memory_recommended: Some(4 * GIB),
-            disk: 2 * GIB,
+            disk: qwen::bytes(qwen::SMALL),
         },
     },
     ModelSpec {
         id: ModelId::Qwen3Tts17b,
         family: ModelFamily::Qwen3Tts,
         name: "Qwen3-TTS 1.7B",
-        summary: "The most natural voices. Needs a capable graphics card for real-time reading.",
+        summary: "Nine expressive multilingual voices. Higher memory and processing requirements.",
         parameters: 1_700_000_000,
         license: "Apache-2.0",
-        repository: "",
-        revision: "",
-        files: &[],
-        voices: &[],
+        repository: "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        revision: "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+        files: qwen::LARGE,
+        voices: qwen::VOICES,
         requirements: Requirements {
-            memory_minimum: 8 * GIB,
+            memory_minimum: 10 * GIB,
             memory_recommended: 16 * GIB,
-            threads_minimum: 6,
-            threads_recommended: 12,
+            threads_minimum: 1,
+            threads_recommended: 8,
             gpu_memory_recommended: Some(8 * GIB),
-            disk: 5 * GIB,
+            disk: qwen::bytes(qwen::LARGE),
         },
     },
 ];
