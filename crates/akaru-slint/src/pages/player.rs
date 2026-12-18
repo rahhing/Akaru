@@ -1288,7 +1288,7 @@ impl PlayerController {
                 let series = session
                     .is_some_and(|session| session.shares_series(&next.playback))
                     .then_some(series);
-                let prepared = playback::remote(next.playback.clone(), series, None).await?;
+                let prepared = playback::remote(&app, next.playback.clone(), series, None).await?;
 
                 Ok::<_, playback::PlayError>(Some(NextItem::Server(Box::new((next, prepared)))))
             },

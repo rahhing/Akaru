@@ -38,9 +38,14 @@ impl PlayerController {
             }
             _ => (title, subtitle),
         };
-        let artwork = self.public_artwork(playback);
+        let artwork = if !self.ctx.presence.allows_artwork(&playback.presence) {
+            None
+        } else {
+            self.public_artwork(playback)
+        };
 
         self.ctx.presence.show(Some(NowPlaying {
+            media: &playback.presence,
             kind: if audio {
                 ActivityKind::Listening
             } else {
@@ -83,13 +88,18 @@ impl PlayerController {
         *self.presence_artwork.borrow_mut() = Some((key.clone(), artwork.clone()));
 
         if artwork.is_none() {
-            self.fetch_public_artwork(key.clone(), anilist);
+            self.fetch_public_artwork(key.clone(), anilist, playback.presence.as_ref().clone());
         }
 
         artwork
     }
 
-    fn fetch_public_artwork(&self, key: TitleKey, anilist: Option<akaru_app::AniListId>) {
+    fn fetch_public_artwork(
+        &self,
+        key: TitleKey,
+        anilist: Option<akaru_app::AniListId>,
+        media: akaru_app::PresenceMedia,
+    ) {
         let app = self.ctx.app.clone();
         let weak = self.me.clone();
         let wanted = key.clone();
@@ -110,10 +120,10 @@ impl PlayerController {
                     .as_ref()
                     .is_some_and(|(cached, _)| *cached == wanted);
 
-                if current {
+                if current && !controller.ctx.presence.hidden(&media) {
                     *controller.presence_artwork.borrow_mut() =
                         Some((wanted, Some(poster.clone())));
-                    controller.ctx.presence.attach_artwork(&poster);
+                    controller.ctx.presence.attach_artwork(&media, &poster);
                 }
             },
         );

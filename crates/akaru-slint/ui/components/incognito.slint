@@ -1,0 +1,20 @@
+import { ButtonIntent, IconButton } from "buttons.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Tip } from "../state.slint";
+
+export global DiscordData {
+    in-out property <bool> enabled;
+    in-out property <bool> hidden;
+    in-out property <bool> saving;
+    callback toggle();
+}
+
+export component IncognitoButton inherits IconButton {
+    in property <bool> hidden: DiscordData.hidden;
+    size: Tokens.button-md;
+    icon: @image-url("../assets/icons/hat-glasses.svg");
+    tip: self.hidden ? "Hidden from Discord" : "Hide from Discord";
+    intent: self.hidden ? ButtonIntent.white : ButtonIntent.gray-subtle;
+    enabled: !DiscordData.saving;
+    changed hidden => { Tip.open = false; }
+}

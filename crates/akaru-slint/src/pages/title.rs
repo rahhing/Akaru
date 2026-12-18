@@ -37,6 +37,7 @@ const AUTO_DOWNLOADER_KEY: i32 = 31;
 const TRAILER_KEY: i32 = 32;
 const WATCH_ORDER_KEY: i32 = 33;
 const ALERT_KEY: i32 = 34;
+const PRIVACY_KEY: i32 = 35;
 const UP_NEXT: usize = 4;
 
 // Follow the visual order of the title toolbar, including its dynamic actions.
@@ -132,8 +133,19 @@ impl TitleController {
 
         let mut header = ctx.cards.header(&card, &view.overview);
 
-        // A metadata match is not a playable copy. Streaming options expose
-        // their own availability separately when the user has enabled them.
+        if ui.global::<crate::DiscordData>().get_enabled() {
+            let media = match (&key, card.kind) {
+                (TitleKey::AniList(id), TitleKind::Manga) => {
+                    akaru_app::PresenceMedia::reading(id.get())
+                }
+                _ => ctx.app.title_presence(
+                    &key,
+                    (card.kind == TitleKind::Movie).then_some(&EpisodeRef::Movie),
+                ),
+            };
+
+            ctx.bind_privacy(ui, media);
+        }
         header.playable = !card.playable_sources.is_empty()
             || view
                 .episodes
@@ -1313,7 +1325,12 @@ impl TitleController {
                 self.action_items
                     .iter()
                     .filter(|item| item.enabled)
-                    .map(|item| item.key),
+                    .map(|item| item.key)
+                    .chain(
+                        ui.global::<crate::DiscordData>()
+                            .get_enabled()
+                            .then_some(PRIVACY_KEY),
+                    ),
                 ui.global::<crate::WatchOrderData>().get_enabled(),
                 ui.global::<TitleData>().get_can_alert(),
                 sources,
@@ -1377,6 +1394,8 @@ impl Controller for TitleController {
                 self.play(None);
             } else if key == TRAILER_KEY {
                 self.open_trailer();
+            } else if key == PRIVACY_KEY {
+                _ui.global::<crate::DiscordData>().invoke_toggle();
             } else if key == ALERT_KEY {
                 _ui.global::<TitleData>().invoke_edit_alert();
             } else if key == SOURCES_KEY {

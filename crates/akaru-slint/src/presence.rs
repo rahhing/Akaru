@@ -3,10 +3,13 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use akaru_app::{PresenceMedia, PrivateMedia};
 use akaru_discord::{
     Activity, ActivityKind, Button, CLIENT_ID, Endpoint, Presence, PublicImage, StatusDisplay,
 };
 use tokio::runtime::Handle;
+
+mod privacy;
 
 const TIMESTAMP_TOLERANCE: i64 = 3;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
@@ -19,6 +22,7 @@ pub enum ReadingKind {
     Book,
     LightNovel,
     WebNovel,
+    Manga,
 }
 
 impl ReadingKind {
@@ -27,12 +31,14 @@ impl ReadingKind {
             Self::Book => "Book",
             Self::LightNovel => "Light novel",
             Self::WebNovel => "Web novel",
+            Self::Manga => "Manga",
         }
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReadingContext {
+    pub media: PresenceMedia,
     pub kind: ReadingKind,
     pub work: Option<String>,
     pub part: Option<String>,
@@ -57,6 +63,7 @@ enum Source {
 }
 
 pub struct NowPlaying<'a> {
+    pub media: &'a PresenceMedia,
     pub kind: ActivityKind,
     pub title: &'a str,
     pub subtitle: Option<&'a str>,
@@ -72,6 +79,8 @@ pub struct DiscordPresence {
     shown: RefCell<Option<Activity>>,
     source: Cell<Source>,
     reading: Cell<bool>,
+    private: RefCell<Option<PrivateMedia>>,
+    active: RefCell<PresenceMedia>,
 }
 
 impl DiscordPresence {
@@ -82,6 +91,8 @@ impl DiscordPresence {
             shown: RefCell::new(None),
             source: Cell::new(Source::Nothing),
             reading: Cell::new(true),
+            private: RefCell::new(Some(PrivateMedia::default())),
+            active: RefCell::default(),
         }
     }
 
@@ -93,7 +104,25 @@ impl DiscordPresence {
         }
     }
 
-    pub fn enable(&self, enabled: bool) {
+    pub fn hidden(&self, media: &PresenceMedia) -> bool {
+        self.private
+            .borrow()
+            .as_ref()
+            .is_none_or(|private| private.contains(media))
+    }
+
+    pub fn allows_artwork(&self, media: &PresenceMedia) -> bool {
+        self.presence.borrow().is_some() && !self.hidden(media)
+    }
+
+    fn set_private(&self, private: Option<PrivateMedia>) {
+        self.private.replace(private);
+        if self.hidden(&self.active.borrow()) {
+            self.publish(None, self.source.get());
+        }
+    }
+
+    fn enable(&self, enabled: bool) {
         let mut presence = self.presence.borrow_mut();
 
         if enabled && presence.is_none() {
@@ -114,12 +143,21 @@ impl DiscordPresence {
         };
 
         self.publish(
-            playing.map(|playing| activity(&playing, unix_now())),
+            playing.and_then(|playing| {
+                if *self.active.borrow() != *playing.media {
+                    self.active.borrow_mut().clone_from(playing.media);
+                }
+                (!self.hidden(playing.media)).then(|| activity(&playing, unix_now()))
+            }),
             source,
         );
     }
 
-    pub fn attach_artwork(&self, address: &str) {
+    pub fn attach_artwork(&self, media: &PresenceMedia, address: &str) {
+        if self.hidden(media) || *self.active.borrow() != *media {
+            return;
+        }
+
         let Some(image) = PublicImage::new(address) else {
             return;
         };
@@ -146,7 +184,13 @@ impl DiscordPresence {
         match reading {
             Some(_) if playback_recent => {}
             Some(reading) if self.reading.get() => {
-                self.publish(Some(reading_activity(&reading)), Source::Reading);
+                let media = &reading.context.media;
+
+                self.active.borrow_mut().clone_from(media);
+                self.publish(
+                    (!self.hidden(media)).then(|| reading_activity(&reading)),
+                    Source::Reading,
+                );
             }
             _ if self.source.get() == Source::Reading => self.publish(None, Source::Nothing),
             _ => {}
@@ -298,15 +342,19 @@ fn same(shown: Option<&Activity>, next: Option<&Activity>) -> bool {
 mod tests {
     use std::time::Duration;
 
+    use akaru_app::{PresenceMedia, PrivateMedia};
     use akaru_discord::ActivityKind;
     use serde_json::json;
+    use tokio::runtime::Handle;
 
     use super::{
-        NowPlaying, NowReading, ReadingContext, ReadingKind, activity, reading_activity, same,
+        DiscordPresence, NowPlaying, NowReading, ReadingContext, ReadingKind, activity,
+        reading_activity, same,
     };
 
-    fn playing(position: u64, paused: bool) -> NowPlaying<'static> {
+    fn playing(media: &PresenceMedia, position: u64, paused: bool) -> NowPlaying<'_> {
         NowPlaying {
+            media,
             kind: ActivityKind::Watching,
             title: "Frieren",
             subtitle: Some("Episode 9"),
@@ -319,9 +367,9 @@ mod tests {
 
     #[test]
     fn playback_ticks_do_not_resend_the_activity_but_a_seek_does() {
-        let first = activity(&playing(100, false), 10_000);
-        let tick = activity(&playing(101, false), 10_001);
-        let seek = activity(&playing(600, false), 10_002);
+        let first = activity(&playing(&PresenceMedia::default(), 100, false), 10_000);
+        let tick = activity(&playing(&PresenceMedia::default(), 101, false), 10_001);
+        let seek = activity(&playing(&PresenceMedia::default(), 600, false), 10_002);
 
         assert!(same(Some(&first), Some(&tick)));
         assert!(!same(Some(&first), Some(&seek)));
@@ -331,7 +379,7 @@ mod tests {
 
     #[test]
     fn a_paused_activity_has_no_clock_and_private_artwork_never_leaves() {
-        let paused = activity(&playing(100, true), 10_000);
+        let paused = activity(&playing(&PresenceMedia::default(), 100, true), 10_000);
 
         assert_eq!(paused.state.as_deref(), Some("Paused · Episode 9"));
         assert_eq!(paused.started_at, None);
@@ -340,6 +388,7 @@ mod tests {
 
     fn web_novel() -> ReadingContext {
         ReadingContext {
+            media: PresenceMedia::reading(108632),
             kind: ReadingKind::WebNovel,
             work: Some("Re:ZERO Web Novel".into()),
             part: Some("Arc 4 · Phase 2".into()),
@@ -348,6 +397,119 @@ mod tests {
             ),
             anilist: Some(108632),
         }
+    }
+
+    #[tokio::test]
+    async fn private_playback_clears_immediately_and_blocks_artwork_and_reading_fallback() {
+        let presence = DiscordPresence::new(Handle::current());
+        let video = PresenceMedia::reading(1);
+        let mut private = PrivateMedia::default();
+        let novel = web_novel();
+        let poster = novel.artwork.as_deref().unwrap();
+
+        presence.show(Some(playing(&video, 0, false)));
+
+        assert!(presence.shown.borrow().is_some());
+
+        private.toggle(&video);
+        presence.set_private(Some(private.clone()));
+
+        assert!(presence.shown.borrow().is_none());
+
+        presence.show(Some(playing(&video, 1, true)));
+        presence.attach_artwork(&video, poster);
+        presence.show_reading(Some(NowReading {
+            context: &novel,
+            title: "Chapter 2",
+            section: None,
+            percent: 10,
+            started_at: 5_000,
+            narrator: None,
+        }));
+
+        assert!(presence.shown.borrow().is_none());
+
+        private.toggle(&video);
+        presence.set_private(Some(private));
+
+        assert!(presence.shown.borrow().is_none());
+
+        presence.show(Some(playing(&video, 2, false)));
+        presence.attach_artwork(&novel.media, poster);
+
+        assert!(presence.shown.borrow().as_ref().unwrap().image.is_none());
+
+        presence.attach_artwork(&video, poster);
+
+        assert!(presence.shown.borrow().as_ref().unwrap().image.is_some());
+    }
+
+    #[tokio::test]
+    async fn manga_shares_page_progress_and_public_links_only_when_allowed() {
+        let presence = DiscordPresence::new(Handle::current());
+        let manga = ReadingContext {
+            media: PresenceMedia::manga(15, None),
+            kind: ReadingKind::Manga,
+            work: Some("Moonrise".into()),
+            artwork: Some("https://s4.anilist.co/cover.jpg".into()),
+            anilist: Some(15),
+            part: None,
+        };
+
+        let update = || {
+            presence.show_reading(Some(NowReading {
+                context: &manga,
+                title: "Chapter 8",
+                section: Some("Page 6-7 of 32"),
+                percent: 0,
+                started_at: 5_000,
+                narrator: None,
+            }))
+        };
+        let mut private = PrivateMedia::default();
+
+        update();
+
+        assert_eq!(
+            presence.shown.borrow().as_ref().unwrap().payload(),
+            json!({
+                "type": 0,
+                "details": "Reading Moonrise",
+                "state": "Chapter 8 · Page 6-7 of 32",
+                "timestamps": { "start": 5000 },
+                "assets": {
+                    "large_image": "https://s4.anilist.co/cover.jpg",
+                    "large_text": "Manga · Moonrise",
+                },
+                "buttons": [{ "label": "View on AniList", "url": "https://anilist.co/manga/15" }],
+            })
+        );
+
+        presence.share_reading(false);
+        update();
+
+        assert!(presence.shown.borrow().is_none());
+
+        presence.share_reading(true);
+        update();
+        private.toggle(&manga.media);
+        presence.set_private(Some(private.clone()));
+
+        assert!(presence.shown.borrow().is_none());
+
+        update();
+
+        assert!(presence.shown.borrow().is_none());
+
+        private.toggle(&manga.media);
+        presence.set_private(Some(private));
+        update();
+
+        assert!(presence.shown.borrow().is_some());
+
+        presence.show_reading(None);
+
+        assert!(presence.shown.borrow().is_none());
     }
 
     #[test]

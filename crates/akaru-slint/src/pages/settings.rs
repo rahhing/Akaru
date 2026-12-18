@@ -189,8 +189,7 @@ impl SettingsHub {
         }
 
         ui.set_live_tv_enabled(self.ctx.app.live_tv_enabled());
-        self.ctx.presence.share_reading(presence.reading);
-        self.ctx.presence.enable(presence.discord);
+        self.ctx.load_presence(ui, presence);
         self.apply(ui);
     }
 
@@ -1118,8 +1117,7 @@ impl SettingsHub {
             (state.presence, state.profile.clone())
         };
 
-        self.ctx.presence.share_reading(preferences.reading);
-        self.ctx.presence.enable(preferences.discord);
+        self.ctx.configure_presence(ui, preferences);
         self.render(ui);
 
         let Some(profile) = profile else {
@@ -2268,7 +2266,7 @@ pub(crate) fn app_rows(
             "discord.reading",
             "",
             "Show what I'm reading",
-            "Shares the novel or book, its arc and chapter, how far you are and whether it is being read aloud, with a link to AniList when there is one.",
+            "Shares your manga, novel or book, reading progress and narration, with a link to AniList when available. You can hide individual titles on their pages.",
             presence.reading,
         ));
     }

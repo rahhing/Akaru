@@ -307,6 +307,7 @@ impl MusicPlayback {
 
         match listening {
             Some(track) => self.ctx.presence.show(Some(NowPlaying {
+                media: &akaru_app::PresenceMedia::default(),
                 kind: ActivityKind::Listening,
                 title: &track.title,
                 subtitle: track.artist.as_deref(),

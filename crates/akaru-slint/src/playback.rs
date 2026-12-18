@@ -7,8 +7,8 @@ use std::{
 use akaru_app::{
     ActivityCategory, App, CatalogError, CatalogPlayback, CustomItemId, EpisodeCard, EpisodeRef,
     ExtensionId, LiveLink, MediaDuration, PlayLink, PlayLinkError, PlayMethod, PlayOptions,
-    PlayTarget, PlaybackEvent, PlaybackIdentity, PlaybackProgress, PlaybackSession, TitleKey,
-    TitleShaderPreferences, TrackingPlayback, TrackingProfile,
+    PlayTarget, PlaybackEvent, PlaybackIdentity, PlaybackProgress, PlaybackSession, PresenceMedia,
+    TitleKey, TitleShaderPreferences, TrackingPlayback, TrackingProfile,
     link::{LinkAppError, LinkPlayback},
     live_tv::{ChannelEntry, LiveTvError, TunedChannel},
     streaming::{
@@ -81,6 +81,7 @@ pub struct Prepared {
     pub local: Option<PathBuf>,
     pub remote: Option<Remote>,
     pub tracking: Option<Arc<TrackingPlayback>>,
+    pub presence: Box<PresenceMedia>,
     pub shader_preferences: Option<TitleShaderPreferences>,
     pub streaming: Option<Box<StreamingPlayback>>,
     pub live: Option<Box<LivePlayback>>,
@@ -274,7 +275,7 @@ pub async fn prepare(
     match request {
         PlayRequest::AnotherEdition(offer) => {
             let playback = offer.prepare(app).await.map_err(PlayLinkError::from)?;
-            remote(playback, None, None).await
+            remote(app, playback, None, None).await
         }
         PlayRequest::Trailer(clip) => {
             let url = clip.stream_for(app).map_err(PlayLinkError::from)?.clone();
@@ -294,6 +295,7 @@ pub async fn prepare(
                 local: None,
                 remote: None,
                 tracking: None,
+                presence: Box::default(),
                 shader_preferences: None,
                 streaming: None,
                 live: None,
@@ -316,8 +318,10 @@ pub async fn prepare(
                     source,
                     tracking,
                 } => {
-                    let shader_preferences =
-                        app.title_shader_preferences(&episode.title_key, Some(&episode.reference));
+                    let (shader_preferences, presence) = app.playback_preferences_for_title(
+                        &episode.title_key,
+                        Some(&episode.reference),
+                    );
                     let part = source.parts.first().ok_or(PlayError::NoParts)?;
                     let media = MediaSource::new(part.url.clone())
                         .with_title(source.title)
@@ -335,6 +339,7 @@ pub async fn prepare(
                         local: Some(path),
                         remote: None,
                         tracking,
+                        presence: Box::new(presence),
                         shader_preferences,
                         streaming: None,
                         live: None,
@@ -343,11 +348,17 @@ pub async fn prepare(
                     })
                 }
                 CatalogPlayback::Server(playback) => {
-                    let mut prepared = remote(*playback, Some(series), Some(episode.title)).await?;
+                    let mut prepared =
+                        remote(app, *playback, Some(series), Some(episode.title)).await?;
 
+                    let (preferences, media) = app.playback_preferences_for_title(
+                        &episode.title_key,
+                        Some(&episode.reference),
+                    );
+
+                    prepared.presence.include(media);
                     if prepared.shader_preferences().is_none() {
-                        prepared.shader_preferences = app
-                            .title_shader_preferences(&episode.title_key, Some(&episode.reference));
+                        prepared.shader_preferences = preferences;
                     }
 
                     Ok(prepared)
@@ -381,7 +392,7 @@ pub async fn prepare(
             };
             let playback = app.prepare_play_link(link, PlayOptions::default()).await?;
 
-            remote(playback, series, episode).await
+            remote(app, playback, series, episode).await
         }
         PlayRequest::Title {
             key,
@@ -400,7 +411,7 @@ pub async fn prepare(
         PlayRequest::Link(link) => {
             let playback = app.prepare_play_link(link, PlayOptions::default()).await?;
 
-            remote(playback, None, None).await
+            remote(app, playback, None, None).await
         }
         PlayRequest::Live(link) => live(app, link).await,
         PlayRequest::PeerFile { peer, file, .. } => {
@@ -421,6 +432,7 @@ pub async fn prepare(
                 local: None,
                 remote: None,
                 tracking: None,
+                presence: Box::default(),
                 shader_preferences: None,
                 streaming: None,
                 live: None,
@@ -497,6 +509,7 @@ async fn live_prepared(tuned: TunedChannel) -> Result<Prepared, PlayError> {
         local: None,
         remote: None,
         tracking: None,
+        presence: Box::default(),
         shader_preferences: None,
         streaming: None,
         live: Some(Box::new(LivePlayback {
@@ -629,8 +642,8 @@ async fn streaming(
     }
     let identity = PlaybackIdentity::new(episode.title_key.clone(), episode.reference.clone());
     let tracking = app.track_playback(identity).ok().map(Arc::new);
-    let shader_preferences =
-        app.title_shader_preferences(&episode.title_key, Some(&episode.reference));
+    let (shader_preferences, presence) =
+        app.playback_preferences_for_title(&episode.title_key, Some(&episode.reference));
     let resume = tracking
         .as_ref()
         .and_then(|tracking| tracking.resume().ok())
@@ -654,6 +667,7 @@ async fn streaming(
         local: None,
         remote: None,
         tracking,
+        presence: Box::new(presence),
         shader_preferences,
         streaming: Some(Box::new(StreamingPlayback {
             item: StreamItem {
@@ -698,10 +712,10 @@ async fn local(
         ),
     });
 
-    let shader_preferences = if catalog_title {
-        app.title_shader_preferences(&key, None)
+    let (shader_preferences, presence) = if catalog_title {
+        app.playback_preferences_for_title(&key, None)
     } else {
-        app.local_shader_preferences(&path, &key).await
+        app.local_playback_preferences(&path, &key).await
     };
     let tracking = app
         .track_playback(PlaybackIdentity::new(key, EpisodeRef::Movie))
@@ -728,6 +742,7 @@ async fn local(
         local: Some(path),
         remote: None,
         tracking,
+        presence: Box::new(presence),
         shader_preferences,
         streaming: None,
         live: None,
@@ -737,6 +752,7 @@ async fn local(
 }
 
 pub(crate) async fn remote(
+    app: &App,
     playback: impl Into<Arc<PlaybackSession>>,
     series: Option<String>,
     episode: Option<String>,
@@ -846,6 +862,7 @@ pub(crate) async fn remote(
         initial_part,
         local: None,
         tracking: playback.tracking().cloned(),
+        presence: Box::new(app.server_presence(&playback)),
         shader_preferences: None,
         streaming: None,
         live: None,

@@ -1,3 +1,4 @@
+import { DiscordData, IncognitoButton } from "components/incognito.slint";
 import { RailPage } from "components/carousel.slint";
 import { TitleData } from "pages.slint";
 import { WatchOrderData } from "watch-order.slint";
@@ -946,6 +947,11 @@ export component TitlePage inherits Rectangle {
                     }
                 }
 
+                if DiscordData.enabled: IncognitoButton {
+                    clicked => { DiscordData.toggle(); }
+                    focused: FocusState.is(Ids.title, Ids.title-actions-row, 35);
+                }
+
                 Rectangle { horizontal-stretch: 1; }
 
                 if WatchOrderData.enabled && root.width >= 880px: Button {
@@ -974,7 +980,6 @@ export component TitlePage inherits Rectangle {
                     focused: FocusState.is(Ids.title, Ids.title-actions-row, 34);
                     clicked => { Tip.open = false; TitleData.edit-alert(); }
 
-                    // Mark an active alert without replacing the frosted surface.
                     if TitleData.alert-on: Rectangle {
                         width: 8px;
                         height: 8px;

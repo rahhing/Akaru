@@ -855,7 +855,7 @@ async fn prepare_track(app: &App, track: MusicItem) -> Result<Track, PlayError> 
         .prepare_playback(track.key.clone(), options)
         .await
         .map_err(akaru_app::PlayLinkError::from)?;
-    let playback = playback::remote(playback, None, None).await?;
+    let playback = playback::remote(app, playback, None, None).await?;
 
     Ok(Track {
         item: Arc::new(track),
