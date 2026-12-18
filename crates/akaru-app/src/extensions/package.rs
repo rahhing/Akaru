@@ -407,4 +407,53 @@ mod tests {
                 .is_none()
         );
     }
+
+    #[tokio::test]
+    #[ignore = "needs a locally built package named by AKARU_NOVEL_PACKAGE"]
+    async fn a_built_novel_package_lists_categories_and_opens_every_chapter() {
+        let Some(package) = std::env::var_os("AKARU_NOVEL_PACKAGE").map(PathBuf::from) else {
+            return;
+        };
+        let app = App::synthetic().unwrap();
+        let user = app.create_profile("Package".into(), None).await.unwrap();
+
+        app.switch_profile(user.id, None).await.unwrap();
+
+        let profile = app.extensions().unwrap();
+        let consent = profile.prepare_folder(package).await.unwrap();
+        let id = consent.entry().id.clone();
+
+        profile.approve(consent).unwrap();
+
+        let listed = app.list_novels(&id).await.unwrap();
+        let (novel, chapters) = app.novel(&id, &listed[0].id).await.unwrap();
+        let known = |category: &Option<String>| {
+            category
+                .as_deref()
+                .is_some_and(|id| novel.categories.iter().any(|known| known.id == id))
+        };
+
+        assert!(!novel.categories.is_empty());
+        assert!(chapters.iter().all(|chapter| known(&chapter.category)));
+
+        for chapter in &chapters {
+            let book = app
+                .open_book(&novel_chapter_item(&id, &novel, chapter))
+                .await
+                .unwrap();
+            let words = book
+                .blocks()
+                .map(|block| block.text.split_whitespace().count())
+                .sum::<usize>();
+
+            assert!(words > 0, "{} has no text", chapter.title);
+        }
+
+        println!(
+            "{}: {} categories, {} chapters",
+            novel.title,
+            novel.categories.len(),
+            chapters.len()
+        );
+    }
 }
