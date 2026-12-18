@@ -38,9 +38,7 @@ pub(super) fn reading_art(tone: u8) -> Image {
 }
 
 pub(super) fn review_manga(shots: &Shots) {
-    use crate::{
-        MangaChapterRow, MangaData, MangaImage, MangaReaderData, MangaRow, TitlePersonRow,
-    };
+    use crate::{MangaData, MangaRow};
 
     let data = shots.ui.global::<MangaData>();
     let title = "The Star Cartographer";
@@ -100,6 +98,17 @@ pub(super) fn review_manga(shots: &Shots) {
             .collect::<Vec<_>>(),
     );
     shots.take("50-manga-home.png");
+
+    manga_entry(shots, title, cover);
+    shots.take("51-manga-title.png");
+
+    manga_reader(shots, title);
+}
+
+pub(super) fn manga_entry(shots: &Shots, title: &str, cover: Image) {
+    use crate::{MangaChapterRow, MangaData, TitlePersonRow};
+
+    let data = shots.ui.global::<MangaData>();
 
     shots.ui.set_page(PageKind::MangaTitle);
     data.set_title_page(true);
@@ -169,7 +178,10 @@ pub(super) fn review_manga(shots: &Shots) {
             })
             .collect::<Vec<_>>(),
     )));
-    shots.take("51-manga-title.png");
+}
+
+fn manga_reader(shots: &Shots, title: &str) {
+    use crate::{MangaImage, MangaReaderData};
 
     shots.ui.set_page(PageKind::MangaReader);
 
