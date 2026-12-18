@@ -14,12 +14,14 @@ reqwest = {
     features = ["rustls-no-provider", "stream"]
 }
 tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
+unicode-segmentation = { version = "1.14.0", default-features = false }
 url = { version = "2.5.9", default-features = false }
 uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
 akaru-app.workspace = true
+akaru-tts.workspace = true
 arboard = { version = "3.7.0", default-features = false }
 akaru-discord.workspace = true
 akaru-focus.workspace = true

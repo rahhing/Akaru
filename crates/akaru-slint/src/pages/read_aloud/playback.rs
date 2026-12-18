@@ -1,0 +1,463 @@
+use std::{future::Future, ops::Range, sync::Arc, time::Duration};
+
+use akaru_app::{
+    App, Book, BookBlockKind, BookPosition, SpeechPlayback, TtsServiceError, TtsSettings,
+};
+use akaru_player::{PlaybackPhase, PlayerCommand};
+use akaru_tts::{SpeechChunk, SpeechRequest, WordTiming};
+use tokio::{
+    sync::{mpsc, watch},
+    time::sleep,
+};
+use unicode_segmentation::UnicodeSegmentation;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Cursor {
+    pub position: BookPosition,
+    pub byte: usize,
+}
+
+#[derive(Clone, Debug)]
+struct Sentence {
+    cursor: Cursor,
+    text: String,
+    paragraph_end: bool,
+}
+
+impl Sentence {
+    fn request(&self, settings: &TtsSettings) -> SpeechRequest {
+        SpeechRequest {
+            text: self.text.clone(),
+            voice: settings.voice.clone(),
+            speed: settings.speed,
+        }
+    }
+}
+
+fn first_sentence(text: &str) -> Option<&str> {
+    let text = text.trim_start();
+
+    for (offset, part) in text.split_sentence_bound_indices() {
+        let end = offset + part.len();
+        let sentence = text[..end].trim_end();
+        let last = sentence.split_whitespace().next_back()?;
+        if end == text.len()
+            || !matches!(
+                last,
+                "Mr." | "Mrs." | "Ms." | "Dr." | "Prof." | "e.g." | "i.e."
+            )
+        {
+            return Some(sentence);
+        }
+    }
+    None
+}
+
+struct Sentences {
+    book: Arc<Book>,
+    cursor: Cursor,
+}
+
+impl Iterator for Sentences {
+    type Item = Sentence;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let position = self.cursor.position;
+            let section = self.book.spine.get(position.spine as usize)?;
+
+            let Some(block) = section.blocks.get(position.block as usize) else {
+                self.cursor.position.spine += 1;
+                self.cursor.position.block = 0;
+                self.cursor.byte = 0;
+                continue;
+            };
+            let remaining = block.text.get(self.cursor.byte..).unwrap_or_default();
+
+            if block.kind != BookBlockKind::Image
+                && let Some(text) = first_sentence(remaining)
+            {
+                let byte = self.cursor.byte + remaining.len() - remaining.trim_start().len();
+
+                self.cursor.byte = byte + text.len();
+                return Some(Sentence {
+                    cursor: Cursor { position, byte },
+                    text: text.to_owned(),
+                    paragraph_end: block.text[self.cursor.byte..].trim().is_empty(),
+                });
+            }
+            self.cursor.position.block += 1;
+            self.cursor.byte = 0;
+        }
+    }
+}
+
+pub(super) fn adjacent(book: Arc<Book>, cursor: Cursor, direction: i32) -> Option<Cursor> {
+    if direction >= 0 {
+        return Sentences { book, cursor }
+            .nth(direction as usize)
+            .map(|s| s.cursor);
+    }
+
+    let mut position = cursor.position;
+    loop {
+        let section = book.spine.get(position.spine as usize)?;
+
+        if let Some(block) = section.blocks.get(position.block as usize)
+            && block.kind != BookBlockKind::Image
+        {
+            let end = if position == cursor.position {
+                cursor.byte
+            } else {
+                block.text.len()
+            };
+            let mut remaining = block.text.get(..end)?;
+            let mut previous = None;
+
+            while let Some(sentence) = first_sentence(remaining) {
+                let byte = end - remaining.trim_start().len();
+
+                previous = Some(Cursor { position, byte });
+                remaining = &block.text[byte + sentence.len()..end];
+            }
+            if previous.is_some() {
+                return previous;
+            }
+        }
+        if position.block > 0 {
+            position.block -= 1;
+        } else {
+            position.spine = position.spine.checked_sub(1)?;
+            position.block = book.spine[position.spine as usize]
+                .blocks
+                .len()
+                .saturating_sub(1) as u32;
+        }
+    }
+}
+
+fn word_at(words: &[WordTiming], position: Duration) -> Option<Range<usize>> {
+    let next = words.partition_point(|word| word.start <= position);
+    let word = words.get(next.checked_sub(1)?)?;
+    (position < word.end).then(|| word.text.clone())
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(super) enum Error {
+    #[error(transparent)]
+    Service(#[from] TtsServiceError),
+    #[error("Could not save reading preferences.")]
+    Save,
+    #[error("The audio player stopped unexpectedly.")]
+    Playback,
+    #[error("There is no more text to read.")]
+    Empty,
+}
+
+async fn open_audio(
+    app: Arc<App>,
+    chunk: SpeechChunk,
+) -> Result<(SpeechPlayback, Vec<WordTiming>), Error> {
+    let writer = app.clone();
+    let (wav, words) = tokio::task::spawn_blocking(move || {
+        writer
+            .write_speech_wav(&chunk)
+            .map(|wav| (wav, chunk.words))
+    })
+    .await
+    .map_err(TtsServiceError::from)??;
+    let playback = app.play_speech_wav(wav).await?;
+    Ok((playback, words))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Mark {
+    pub cursor: Cursor,
+    pub word: Option<Range<usize>>,
+}
+
+async fn play(
+    audio: SpeechPlayback,
+    sentence: &Sentence,
+    words: &[WordTiming],
+    pause: &mut watch::Receiver<bool>,
+    events: &mpsc::UnboundedSender<Mark>,
+) -> Result<(), Error> {
+    let mut paused = false;
+    let mut last = None;
+
+    loop {
+        let requested = *pause.borrow_and_update();
+
+        if requested != paused {
+            let command = if requested {
+                PlayerCommand::Pause
+            } else {
+                PlayerCommand::Play
+            };
+
+            audio
+                .session()
+                .send(command)
+                .await
+                .map_err(TtsServiceError::from)?;
+            paused = requested;
+        }
+        if paused {
+            if pause.changed().await.is_err() {
+                break;
+            }
+            continue;
+        }
+
+        let snapshot = audio.session().snapshot();
+
+        match snapshot.phase {
+            PlaybackPhase::Ended | PlaybackPhase::Idle => break,
+            PlaybackPhase::Closed | PlaybackPhase::Failed | PlaybackPhase::Condemned => {
+                return Err(Error::Playback);
+            }
+            PlaybackPhase::Ready | PlaybackPhase::Loading => {}
+        }
+
+        let byte = sentence.cursor.byte;
+
+        let word = word_at(words, snapshot.position)
+            .filter(|range| !range.is_empty() && sentence.text.get(range.clone()).is_some())
+            .map(|range| byte + range.start..byte + range.end);
+        let mark = Mark {
+            cursor: sentence.cursor,
+            word,
+        };
+
+        if last.as_ref() != Some(&mark) {
+            if events.send(mark.clone()).is_err() {
+                break;
+            }
+            last = Some(mark);
+        }
+        sleep(Duration::from_millis(25)).await;
+    }
+    Ok(())
+}
+
+type Prepared = Result<(Sentence, SpeechChunk), Error>;
+
+async fn prepare<F: Future<Output = Result<SpeechChunk, TtsServiceError>>>(
+    sentences: impl Iterator<Item = Sentence>,
+    settings: &TtsSettings,
+    queue: mpsc::Sender<Prepared>,
+    synthesize: impl Fn(SpeechRequest) -> F,
+) {
+    for sentence in sentences {
+        let Ok(slot) = queue.reserve().await else {
+            break;
+        };
+        match synthesize(sentence.request(settings)).await {
+            Ok(chunk) => slot.send(Ok((sentence, chunk))),
+            Err(error) => {
+                slot.send(Err(error.into()));
+                break;
+            }
+        }
+    }
+}
+
+pub(super) async fn narrate(
+    app: Arc<App>,
+    settings: TtsSettings,
+    source: Option<(Arc<Book>, Cursor)>,
+    mut pause: watch::Receiver<bool>,
+    events: mpsc::UnboundedSender<Mark>,
+) -> Result<(), Error> {
+    let sentences: Box<dyn Iterator<Item = Sentence> + Send> = match source {
+        Some((book, cursor)) => Box::new(Sentences { book, cursor }),
+        None => Box::new(std::iter::once(Sentence {
+            cursor: Cursor::default(),
+            text: "The sea was calm, and the last of the sunlight danced across the water.".into(),
+            paragraph_end: false,
+        })),
+    };
+    let (queue, mut ready) = mpsc::channel(usize::from(
+        settings.advanced.lookahead_sentences.clamp(1, 8),
+    ));
+    let engine = app.clone();
+
+    let producer = prepare(sentences, &settings, queue, |request| engine.speak(request));
+    let consumer = async move {
+        let mut next = ready.recv().await.ok_or(Error::Empty)??;
+        loop {
+            let (sentence, chunk) = next;
+
+            if pause.wait_for(|paused| !paused).await.is_err() {
+                return Ok(());
+            }
+
+            let (audio, words) = open_audio(app.clone(), chunk).await?;
+
+            play(audio, &sentence, &words, &mut pause, &events).await?;
+
+            let millis = if sentence.paragraph_end {
+                settings.advanced.paragraph_pause_ms
+            } else {
+                settings.advanced.sentence_pause_ms
+            };
+            let delay = sleep(Duration::from_millis(u64::from(millis)));
+            let Some(result) = ready.recv().await else {
+                return Ok(());
+            };
+
+            next = result?;
+            delay.await;
+        }
+    };
+
+    tokio::try_join!(
+        async {
+            producer.await;
+            Ok::<(), Error>(())
+        },
+        consumer
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::Cell, time::Duration};
+
+    use akaru_app::{Book, TtsSettings};
+    use akaru_tts::{SpeechChunk, WordTiming};
+    use tokio::sync::mpsc;
+
+    use super::{Cursor, Sentences, adjacent, prepare, word_at};
+
+    #[test]
+    fn unicode_sentences_keep_byte_anchors_and_cross_sections_in_both_directions() {
+        let mut book =
+            Book::from_html("Test".into(), "<p>“Über 3.5?” Yes!</p><p>雨。風！</p>").unwrap();
+
+        book.spine.push(book.spine[0].clone());
+
+        let source = Sentences {
+            book: book.into(),
+            cursor: Cursor::default(),
+        };
+        let book = source.book.clone();
+        let lines: Vec<_> = source.take(5).collect();
+
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| line.text.as_str())
+                .collect::<Vec<_>>(),
+            ["“Über 3.5?”", "Yes!", "雨。", "風！", "“Über 3.5?”"]
+        );
+        assert_eq!(lines[1].cursor.byte, "“Über 3.5?” ".len());
+        assert!(!lines[0].paragraph_end);
+        assert!(lines[1].paragraph_end);
+        assert_eq!(lines[4].cursor.position.spine, 1);
+        for pair in lines.windows(2) {
+            assert_eq!(
+                adjacent(book.clone(), pair[0].cursor, 1),
+                Some(pair[1].cursor)
+            );
+            assert_eq!(
+                adjacent(book.clone(), pair[1].cursor, -1),
+                Some(pair[0].cursor)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn lookahead_reserves_capacity_before_generating_audio() {
+        let book = Book::from_html("Test".into(), "<p>One. Two. Three. Four.</p>").unwrap();
+        let source = Sentences {
+            book: book.into(),
+            cursor: Cursor::default(),
+        };
+        let (sender, mut receiver) = mpsc::channel(2);
+        let count = Cell::new(0);
+        let settings = TtsSettings::default();
+
+        let mut producer = std::pin::pin!(prepare(source, &settings, sender, |_| {
+            count.set(count.get() + 1);
+            async { Ok(SpeechChunk::default()) }
+        }));
+
+        assert!(futures_util::poll!(&mut producer).is_pending());
+        assert_eq!(count.get(), 2);
+        assert_eq!(receiver.recv().await.unwrap().unwrap().0.text, "One.");
+        assert!(futures_util::poll!(&mut producer).is_pending());
+        assert_eq!(count.get(), 3);
+
+        drop(receiver);
+        producer.await;
+
+        assert_eq!(count.get(), 3);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn speech_wav_has_pcm_samples_and_is_removed_when_stopped() {
+        const CHILD: &str = "AKARU_TTS_TEST_CACHE";
+
+        if std::env::var_os(CHILD).is_none() {
+            let cache = tempfile::tempdir().unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("speech_wav_has_pcm_samples_and_is_removed_when_stopped")
+                .env(CHILD, "1")
+                .env("XDG_CACHE_HOME", cache.path())
+                .status()
+                .unwrap();
+
+            assert!(status.success());
+
+            return;
+        }
+
+        let app = akaru_app::App::synthetic().unwrap();
+        let chunk = SpeechChunk {
+            samples: vec![-0.5, 0.0, 0.5],
+            sample_rate: 24000,
+            words: vec![],
+        };
+
+        let wav = app.write_speech_wav(&chunk).unwrap();
+        let path = wav.path().to_owned();
+        let bytes = std::fs::read(&path).unwrap();
+
+        assert_eq!(&bytes[..4], b"RIFF");
+        assert_eq!(&bytes[24..28], &24000_u32.to_le_bytes());
+        assert_eq!(&bytes[44..], &[0, 192, 0, 0, 0, 64]);
+
+        drop(wav);
+
+        assert!(!path.exists());
+
+        app.shutdown().await;
+    }
+
+    #[test]
+    fn playback_uses_half_open_intervals_and_clears_silent_gaps() {
+        let ms = Duration::from_millis;
+        let words = [
+            WordTiming {
+                text: 0..4,
+                start: ms(10),
+                end: ms(90),
+            },
+            WordTiming {
+                text: 5..10,
+                start: ms(110),
+                end: ms(200),
+            },
+        ];
+
+        assert_eq!(word_at(&words, ms(9)), None);
+        assert_eq!(word_at(&words, ms(10)), Some(0..4));
+        assert_eq!(word_at(&words, ms(90)), None);
+        assert_eq!(word_at(&words, ms(155)), Some(5..10));
+        assert_eq!(word_at(&words, ms(200)), None);
+    }
+}
