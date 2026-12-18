@@ -1,0 +1,12 @@
+{
+  "id": "rezero-web-novel",
+  "name": "Re:ZERO Web Novel",
+  "description": "Read the English web novel, alternate routes and short stories from a local collection.",
+  "version": "1.0.0",
+  "type": "novel-provider",
+  "novelKind": "web-novel",
+  "language": "javascript",
+  "lang": "en",
+  "payloadURI": "provider.js",
+  "permissions": []
+}
