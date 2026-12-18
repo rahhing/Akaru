@@ -101,3 +101,26 @@ pub fn assess(spec: &ModelSpec, hardware: &HardwareProfile) -> (Fit, Vec<Require
 
     (fit, checks)
 }
+
+#[cfg(any(test, target_os = "linux"))]
+mod linux;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+mod platform;
+
+impl HardwareProfile {
+    pub fn detect(disk_free: u64) -> Self {
+        let mut profile = Self {
+            threads: std::thread::available_parallelism().map_or(1, |count| count.get() as u32),
+            cpu: std::env::consts::ARCH.to_owned(),
+            disk_free,
+            ..Self::default()
+        };
+
+        #[cfg(target_os = "linux")]
+        linux::populate(&mut profile, std::path::Path::new("/"));
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        platform::populate(&mut profile);
+
+        profile
+    }
+}
