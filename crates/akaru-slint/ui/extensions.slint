@@ -100,6 +100,7 @@ export global ExtensionsData {
     callback open-detail(int, bool);
     callback close-detail();
     callback install();
+    callback install-folder();
     callback update();
     callback toggle();
     callback uninstall();
@@ -333,6 +334,15 @@ export component ExtensionsPage inherits Rectangle {
                 }
 
                 Button {
+                    text: "Install from folder";
+                    intent: ButtonIntent.gray-subtle;
+                    enabled: !ExtensionsData.busy;
+                    focused: FocusState.is(Ids.extensions, 2, 4);
+                    y: (parent.height - self.height) / 2;
+                    clicked => { ExtensionsData.install-folder(); }
+                }
+
+                Button {
                     text: "Add repository";
                     has-icon: true;
                     icon: @image-url("assets/icons/plus.svg");
@@ -371,7 +381,7 @@ export component ExtensionsPage inherits Rectangle {
                 ComboBox {
                     width: 166px;
                     height: Tokens.button-lg;
-                    model: ["All kinds", "Anime torrent", "Online streaming", "Manga", "Catalog sources", "Metadata providers", "Trackers", "Release feeds", "Plugins", "Palettes", "Other"];
+                    model: ["All kinds", "Anime torrent", "Online streaming", "Manga", "Catalog sources", "Metadata providers", "Trackers", "Release feeds", "Plugins", "Palettes", "Novels", "Other"];
                     current-index: ExtensionsData.kind;
                     selected => { ExtensionsData.kind-selected(self.current-index); }
                 }

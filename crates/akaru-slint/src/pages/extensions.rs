@@ -2,6 +2,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, VecDeque},
     io::Cursor,
+    path::PathBuf,
     rc::Rc,
 };
 
@@ -27,7 +28,7 @@ use crate::{
     pages::{Context, Controller, Saved},
 };
 
-const KINDS: [(&str, &str); 10] = [
+const KINDS: [(&str, &str); 11] = [
     ("anime-torrent-provider", "Anime torrent"),
     ("onlinestream-provider", "Online streaming"),
     ("manga-provider", "Manga"),
@@ -37,9 +38,10 @@ const KINDS: [(&str, &str); 10] = [
     ("release-feed", "Release feeds"),
     ("plugin", "Plugins"),
     ("palette", "Palettes"),
+    ("novel-provider", "Novels"),
     ("", "Other"),
 ];
-const GROUPS: [&str; 13] = [
+const GROUPS: [&str; 14] = [
     "Needs permissions",
     "Invalid",
     "Disabled",
@@ -52,6 +54,7 @@ const GROUPS: [&str; 13] = [
     "Trackers",
     "Release feeds",
     "Palettes",
+    "Novels",
     "Other",
 ];
 const NEUTRAL: u32 = 0xffb7b7bf;
@@ -141,6 +144,7 @@ impl Choice {
 enum Work {
     Refresh,
     Install(Choice),
+    Folder(PathBuf),
     Update(String),
     Enable(String),
     Disable(String),
@@ -166,6 +170,10 @@ impl Work {
     async fn run(self, profile: ExtensionsProfile) -> Result<Done, ExtensionError> {
         match self {
             Self::Refresh => profile.refresh().await.map(Done::Refreshed),
+            Self::Folder(path) => profile
+                .prepare_folder(path)
+                .await
+                .map(|consent| Done::Consent(Box::new(consent))),
             Self::Install(choice) => profile
                 .prepare_install(&choice.repository, &choice.id)
                 .await
@@ -299,6 +307,7 @@ impl ExtensionsController {
         callback!(on_open_detail, |this, index, preferences| this
             .open_detail(index, preferences));
         callback!(on_close_detail, |this| this.close_detail());
+        callback!(on_install_folder, |this| this.install_folder());
         callback!(on_install, |this| this.install());
         callback!(on_update, |this| this.update());
         callback!(on_toggle, |this| this.toggle());
@@ -398,7 +407,7 @@ impl ExtensionsController {
             .collect();
 
         let update_count = catalog.update_count();
-        let mut controls = vec![0, 2, 3];
+        let mut controls = vec![0, 4, 2, 3];
 
         if tab == 0 && update_count > 0 {
             controls.insert(1, 1);
@@ -659,12 +668,29 @@ impl ExtensionsController {
 
         if let Some(ui) = self.ctx.ui.upgrade() {
             self.cancel_review(&ui);
+
             let data = ui.global::<ExtensionsData>();
 
             data.set_detail_open(false);
             data.set_focus_preferences(false);
             ui.invoke_reclaim_keys();
         }
+    }
+
+    fn install_folder(&self) {
+        let weak = self.me.clone();
+
+        self.ctx.spawn(
+            crate::picker::choose_folder("Choose a novel extension folder"),
+            move |result| {
+                let Some(this) = weak.upgrade() else { return };
+                match result {
+                    Ok(Some(path)) => this.run(Work::Folder(path)),
+                    Ok(None) => {}
+                    Err(error) => this.ctx.toast(&error.to_string()),
+                }
+            },
+        );
     }
 
     fn install(&self) {
@@ -887,6 +913,10 @@ impl ExtensionsController {
         data.set_modal_notice("".into());
         data.set_detail_notice("".into());
 
+        if matches!(work, Work::Folder(_)) {
+            data.set_message("".into());
+            data.set_failed(false);
+        }
         if matches!(work, Work::Refresh) {
             data.set_message("Checking repositories…".into());
             data.set_failed(false);
@@ -895,7 +925,6 @@ impl ExtensionsController {
         let weak = self.me.clone();
         let profile = self.profile.clone();
 
-        // Update All is a queue independent of the detail drawer.
         let detail_review = match &work {
             Work::Install(_) | Work::Enable(_) => true,
             Work::Update(id) => self
@@ -910,8 +939,6 @@ impl ExtensionsController {
             if let Some(this) = weak.upgrade()
                 && let Some(ui) = this.ctx.ui.upgrade()
             {
-                // A download can finish just before cancellation. Never offer its
-                // permissions or show an error over a different extension.
                 if let Some(generation) = review {
                     if this.detail_generation.get() != generation {
                         return;
@@ -1043,6 +1070,7 @@ impl Controller for ExtensionsController {
                 1 => self.update_all(),
                 2 => self.open_repositories(),
                 3 => self.run(Work::Refresh),
+                4 => self.install_folder(),
                 _ => return false,
             },
             3 => self.open_detail(item, false),
@@ -1134,7 +1162,8 @@ fn group(item: &InstalledExtension) -> usize {
         "tracker" => 9,
         "release-feed" => 10,
         "palette" => 11,
-        _ => 12,
+        "novel-provider" => 12,
+        _ => 13,
     }
 }
 
@@ -1142,7 +1171,7 @@ fn kind_index(kind: &str) -> i32 {
     KINDS
         .iter()
         .position(|(id, _)| *id == kind)
-        .map_or(10, |index| index as i32 + 1)
+        .map_or(KINDS.len() as i32, |index| index as i32 + 1)
 }
 
 fn kind_label(kind: &str) -> &str {

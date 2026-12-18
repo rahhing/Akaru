@@ -23,10 +23,14 @@ pub async fn picture() -> Result<Option<PathBuf>, PickerError> {
         .map(|file| file.path().to_owned()))
 }
 
-#[cfg(not(target_os = "linux"))]
 pub async fn folder() -> Result<Option<PathBuf>, PickerError> {
+    choose_folder("Choose a media folder").await
+}
+
+#[cfg(not(target_os = "linux"))]
+pub async fn choose_folder(title: &str) -> Result<Option<PathBuf>, PickerError> {
     Ok(rfd::AsyncFileDialog::new()
-        .set_title("Choose a media folder")
+        .set_title(title)
         .pick_folder()
         .await
         .map(|folder| folder.path().to_owned()))
@@ -72,9 +76,9 @@ pub async fn picture() -> Result<Option<PathBuf>, PickerError> {
 }
 
 #[cfg(target_os = "linux")]
-pub async fn folder() -> Result<Option<PathBuf>, PickerError> {
+pub async fn choose_folder(title: &str) -> Result<Option<PathBuf>, PickerError> {
     let request = SelectedFiles::open_file()
-        .title("Choose a media folder")
+        .title(title)
         .accept_label("Add folder")
         .modal(true)
         .multiple(false)
