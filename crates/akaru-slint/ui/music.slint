@@ -1,3 +1,4 @@
+import { RailState, RailTouch, RailViewport } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SpotlightMotion } from "components/hero.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -109,6 +110,8 @@ component SquareCard inherits Rectangle {
     in property <MusicCardData> entry;
     in property <bool> focused;
     in property <image> placeholder;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
     callback clicked();
 
     height: self.width + 47px;
@@ -148,41 +151,38 @@ component SquareCard inherits Rectangle {
         y: -3px;
         width: root.width + 6px;
         height: root.width + 6px;
-        shown: root.focused || touch.has-hover;
+        shown: root.focused || touch.hovered;
     }
 
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+    touch := RailTouch {
+        rail: root.rail;
+        input(event, x, y) => { root.input(event, x, y); }
+        activate => { root.clicked(); }
     }
 }
 
 component RecentShelf inherits Rectangle {
     in property <[MusicCardData]> entries;
     in property <int> group;
+    callback pan-page(length);
     out property <int> selected: FocusState.index-in(Ids.music, root.group);
     property <length> card-width: 134px;
     property <length> pitch: root.card-width + 16px;
 
     min-height: root.card-width + 47px;
 
-    changed selected => {
-        if self.selected >= 0 {
-            if self.selected * root.pitch + shelf.content-x < 0px {
-                shelf.content-x = -self.selected * root.pitch;
-            } else if self.selected * root.pitch + shelf.content-x + root.card-width > shelf.width {
-                shelf.content-x = shelf.width - self.selected * root.pitch - root.card-width;
-            }
-        }
-    }
-
-    shelf := Flickable {
+    shelf := RailViewport {
         width: root.width;
         height: root.height;
         content-width: max(self.width, root.entries.length * root.pitch - 16px);
-        content-height: self.height;
+        focused-index: root.selected;
+        card-width: root.card-width;
+        pitch: root.pitch;
+        pan-page(delta) => { root.pan-page(delta); }
 
         for entry[index] in root.entries: SquareCard {
+            rail: shelf.interaction;
+            input(event, x, y) => { shelf.input(event, x, y); }
             entry: entry;
             x: index * root.pitch;
             width: root.card-width;
@@ -480,12 +480,14 @@ export component MusicPage inherits Rectangle {
 
             if root.show-recent && MusicData.played.length > 0: SectionTitle { text: "Recently played"; }
             if root.show-recent && MusicData.played.length > 0: RecentShelf {
+                pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
                 entries: MusicData.played;
                 group: 2;
             }
 
             if root.show-recent && MusicData.added.length > 0: SectionTitle { text: "Recently added"; }
             if root.show-recent && MusicData.added.length > 0: RecentShelf {
+                pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
                 entries: MusicData.added;
                 group: 3;
             }

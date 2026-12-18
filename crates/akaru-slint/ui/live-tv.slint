@@ -1,3 +1,4 @@
+import { RailState, RailTouch, RailViewport } from "components/carousel.slint";
 import { ComboBox, ListView, ScrollView } from "std-widgets.slint";
 import { Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
@@ -183,13 +184,15 @@ component Favourite inherits IconButton {
 
 component NowCard inherits Rectangle {
     in property <TvChannelRow> channel-data;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
 
     width: 240px;
     height: 88px;
     border-radius: Tokens.radius;
     border-width: 1px;
     border-color: Theme.border;
-    background: card-touch.has-hover ? Theme.hover-from : Theme.paper-lighter;
+    background: card-touch.hovered ? Theme.hover-from : Theme.paper-lighter;
     clip: true;
 
     VerticalLayout {
@@ -223,8 +226,10 @@ component NowCard inherits Rectangle {
         }
     }
 
-    card-touch := TouchArea {
-        clicked => {
+    card-touch := RailTouch {
+        rail: root.rail;
+        input(event, x, y) => { root.input(event, x, y); }
+        activate => {
             if root.channel-data.programme >= 0 {
                 LiveTvData.programme(root.channel-data.programme);
             } else {
@@ -623,16 +628,16 @@ export component LiveTvPage inherits Rectangle {
                 font-weight: Tokens.weight-semibold;
             }
 
-            Flickable {
+            shelf := RailViewport {
                 height: 88px;
+                horizontal-stretch: 1;
                 content-width: LiveTvData.shelf.length * 248px - 8px;
-                content-height: self.height;
 
-                HorizontalLayout {
-                    width: parent.content-width;
-                    spacing: 8px;
-
-                    for row in LiveTvData.shelf: NowCard { channel-data: row; }
+                for row[index] in LiveTvData.shelf: NowCard {
+                    x: index * 248px;
+                    channel-data: row;
+                    rail: shelf.interaction;
+                    input(event, x, y) => { shelf.input(event, x, y); }
                 }
             }
         }
