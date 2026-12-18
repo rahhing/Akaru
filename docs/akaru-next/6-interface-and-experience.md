@@ -2039,6 +2039,23 @@ Finishing it queues progress that only advances the associated number.
 **Settings → Reading** keeps manga layout defaults and book font size, line height, margins,
 width, mode and theme per profile. Book themes are Dark, Sepia and Light.
 
+**Read aloud** appears in EPUBs and text chapters with readable content. Choose a local
+model in the reader or in **Settings → Reading → Novels → Read aloud**. The first setup
+shows the size, license and computer fit of Kokoro 82M and both Qwen3-TTS sizes. The
+Stats charts compare memory, processor threads, graphics memory and free disk space with
+the selected model’s requirements. Download progress includes a cancel action. Partial
+downloads can resume, failed transfers can retry and deleting files requires confirmation.
+
+Choose a voice by language, accent and gender, or preview a sample sentence. Listening
+starts at the current paragraph. The reader offers pause, resume, sentence navigation,
+voice selection and speed. Narration skips illustrations and continues through the book’s
+sections and the provider’s chapter list. Follow text keeps the spoken line visible. The current word uses the theme’s
+brand accent with contrasting text. Each profile can disable highlighting, pick a colour
+or restore the theme colour.
+
+**Advanced** starts collapsed. It groups the device preference, processor thread limit,
+sentence and paragraph pauses, and the number of sentences to prepare during playback.
+
 **Rebinding**
 - Every binding can be changed in Settings → App → Keyboard shortcuts.
 - The key router scopes bindings by surface: player, reader, page and global.
