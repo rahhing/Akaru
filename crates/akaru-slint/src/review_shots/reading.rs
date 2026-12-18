@@ -276,6 +276,9 @@ pub(super) fn review_books(shots: &Shots) {
     data.set_title("The Star Cartographer".into());
     data.set_author("A. Doe".into());
     data.set_chapter("In the wake".into());
+    data.set_place("In the wake".into());
+    data.set_has_previous(true);
+    data.set_has_next(true);
     data.set_percent(34);
     data.set_contents(ModelRc::new(VecModel::from(contents)));
     data.set_toc_index(1);
@@ -295,6 +298,11 @@ pub(super) fn review_books(shots: &Shots) {
         );
         shots.take(name);
     }
+
+    set_book_appearance(&data, BookSettings::default());
+    data.set_options(true);
+    shots.take("58-book-settings.png");
+    data.set_options(false);
 }
 
 #[test]
@@ -328,6 +336,8 @@ fn compact_reader_headers_keep_settings_reachable_with_long_metadata() {
     crate::pages::book_reader::set_book_appearance(&books, Default::default());
     books.set_title(long.as_str().into());
     books.set_author(long.as_str().into());
+    books.set_place(long.as_str().into());
+    books.set_can_narrate(true);
     books.set_contents(ModelRc::new(VecModel::from(vec![
         slint::SharedString::from("Part I"),
     ])));
@@ -338,7 +348,12 @@ fn compact_reader_headers_keep_settings_reachable_with_long_metadata() {
             640. - 24.,
             "controls",
         ),
-        (PageKind::BookReader, 944., 28., "options"),
+        (
+            PageKind::BookReader,
+            1024. - 16. - 18.,
+            640. - 24.,
+            "options",
+        ),
     ] {
         ui.set_page(page);
         pump.step();

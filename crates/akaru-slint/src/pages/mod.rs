@@ -133,6 +133,7 @@ pub enum Command {
     Back,
     BackOr(Page),
     Reset(Page),
+    Replace(Page),
     Reload,
     ToggleSpoilers,
     #[cfg(target_os = "linux")]
@@ -232,6 +233,10 @@ impl Context {
 
     pub fn back(&self) {
         self.command(Command::Back);
+    }
+
+    pub fn replace(&self, page: Page) {
+        self.command(Command::Replace(page));
     }
 
     pub fn back_or(&self, page: Page) {

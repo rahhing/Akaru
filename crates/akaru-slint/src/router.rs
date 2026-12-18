@@ -250,6 +250,7 @@ impl Router {
                         }
                     }
                     Command::Reset(page) => router.reset(page),
+                    Command::Replace(page) => router.start(page),
                     Command::Reload => router.reload(),
                     Command::ToggleSpoilers => {
                         if let Some(ui) = router.ctx.ui.upgrade() {

@@ -194,7 +194,8 @@ impl BookReader {
         let data = ui.global::<BookReaderData>();
 
         data.set_can_narrate(false);
-        data.set_title(reader.item.title.as_str().into());
+        data.set_title(reader.heading(&reader.item.title).into());
+        data.set_place(reader.item.title.as_str().into());
         data.set_preview(-1);
         data.set_author("".into());
         data.set_chapter("".into());
@@ -281,7 +282,7 @@ impl BookReader {
                         let position = book.position(book.offset(reader.position.get()));
 
                         if !book.title.is_empty() {
-                            data.set_title(book.title.as_str().into());
+                            data.set_title(reader.heading(&book.title).into());
                         }
 
                         data.set_can_narrate(
@@ -377,6 +378,8 @@ impl BookReader {
         data.set_block(position.block as i32);
         data.set_section(position.spine as i32);
         data.set_chapter(section.title.as_str().into());
+        drop(book);
+        self.show_navigation(data);
         data.set_blocks(ModelRc::new(VecModel::from(blocks)));
     }
 
@@ -463,13 +466,19 @@ impl BookReader {
 
         let data = ui.global::<BookReaderData>();
         let narration = ui.global::<crate::TtsData>();
-        let title = data.get_title();
+        let title = self
+            .book
+            .borrow()
+            .as_ref()
+            .map(|book| book.title.clone())
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| self.item.title.clone());
         let section = data.get_chapter();
         let voice = narration.get_voice_name();
 
         self.ctx.presence.show_reading(Some(NowReading {
             context: &self.reading,
-            title: title.as_str(),
+            title: &title,
             section: Some(section.as_str()),
             percent: data.get_percent(),
             started_at: self.started_at,
@@ -496,6 +505,68 @@ impl BookReader {
         let _queued = self.writes.send(Write::Position(position, complete));
     }
 
+    fn heading(&self, book: &str) -> String {
+        self.reading.work.clone().unwrap_or_else(|| book.to_owned())
+    }
+
+    fn is_chapter(&self) -> bool {
+        matches!(self.item.source, akaru_app::BookSource::Chapter { .. })
+    }
+
+    fn show_navigation(&self, data: &BookReaderData<'_>) {
+        let spine = self.position.get().spine as usize;
+        let sections = self
+            .book
+            .borrow()
+            .as_ref()
+            .map_or(0, |book| book.spine.len());
+        let chapter = self.is_chapter();
+        let previous = chapter && read_aloud::neighbour(&self.ctx, &self.item.key, -1).is_some();
+        let next = chapter && read_aloud::neighbour(&self.ctx, &self.item.key, 1).is_some();
+        let place = if chapter || data.get_chapter().is_empty() {
+            self.item.title.as_str().into()
+        } else {
+            data.get_chapter()
+        };
+
+        data.set_next_chapter(chapter);
+        data.set_has_previous(spine > 0 || previous);
+        data.set_has_next(spine + 1 < sections || next);
+        data.set_place(place);
+    }
+
+    fn open_neighbour(&self, step: isize) -> bool {
+        let Some((item, reading)) = read_aloud::neighbour(&self.ctx, &self.item.key, step) else {
+            return false;
+        };
+
+        self.ctx
+            .replace(crate::pages::books::reading_page(item, reading));
+        true
+    }
+
+    fn chapter(&self, direction: i32) {
+        let spine = self.position.get().spine;
+        let sections = self
+            .book
+            .borrow()
+            .as_ref()
+            .map_or(0, |book| book.spine.len() as u32);
+
+        let inside = spine
+            .checked_add_signed(direction)
+            .is_some_and(|index| index < sections);
+
+        if inside {
+            self.section(direction);
+        } else if direction > 0 {
+            self.update_position(self.position.get(), true);
+            self.open_neighbour(1);
+        } else {
+            self.open_neighbour(-1);
+        }
+    }
+
     fn section(&self, direction: i32) {
         let position = self.position.get();
         let next = {
@@ -512,7 +583,10 @@ impl BookReader {
             self.jump(BookPosition { spine, block: 0 });
         } else if direction > 0 {
             self.update_position(position, true);
-            self.ctx.back_or(Page::Books);
+
+            if !self.open_neighbour(1) {
+                self.ctx.back_or(Page::Books);
+            }
         }
     }
 
@@ -560,6 +634,14 @@ impl BookReader {
             }
             "previous-section" => self.section(-1),
             "next-section" => self.section(1),
+            "previous-chapter" => self.chapter(-1),
+            "next-chapter" => self.chapter(1),
+            "mode:paged" => settings.mode = BookMode::Paginated,
+            "mode:scroll" => settings.mode = BookMode::Scroll,
+            "theme:0" => settings.theme = BookTheme::Dark,
+            "theme:1" => settings.theme = BookTheme::Sepia,
+            "theme:2" => settings.theme = BookTheme::Light,
+            "defaults" => settings = BookSettings::default(),
             "mode" => {
                 settings.mode = if settings.mode == BookMode::Scroll {
                     BookMode::Paginated
@@ -620,9 +702,9 @@ impl Controller for BookReader {
         } else if key(Key::PageUp) || key(Key::LeftArrow) {
             "previous"
         } else if character == ']' {
-            "next-section"
+            "next-chapter"
         } else if character == '[' {
-            "previous-section"
+            "previous-chapter"
         } else {
             return None;
         };

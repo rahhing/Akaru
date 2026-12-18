@@ -2030,9 +2030,17 @@ or add an OPDS catalog by URL with optional Basic credentials. The app opens CBZ
 the manga reader. Downloaded books and chapters appear in Downloads → Saved.
 
 The EPUB reader reflows headings, paragraphs, emphasis, quotations, lists and images. It
-offers page turns or scrolling, a table of contents, reading percentage and a saved position
-at a block within the current spine item. Left/Right and Page Up/Page Down turn pages, Space
-advances, the brackets change sections, and Escape closes the reader. **Link AniList** on a
+shares the manga reader's chrome: the page fills the window and a 48 px bottom bar carries
+close, the work's title, previous and next arrows around the current chapter or section, the
+section scrubber, a percentage badge that opens the table of contents, read aloud, a summary
+of the reading mode, font and theme, and the settings cog. A 2 px line along the bar shows
+progress. The settings drawer uses the manga reader's cards: reading mode, a theme tile for
+Dark, Sepia and Light, steppers for font size, line spacing, margins and text width, reset to
+defaults, read aloud and the keyboard shortcuts. In paged mode a click on the left or right
+of the page turns it. The position is saved at a block within the current spine item. In a
+provider chapter the arrows and `[` `]` open the previous or next chapter in place, and the
+last page continues into the next chapter. Left/Right and Page Up/Page Down turn pages, Space
+advances, the brackets change sections in an EPUB, and Escape closes the reader. **Link AniList** on a
 book in Books associates a volume or chapter number with an AniList light novel.
 Finishing it queues progress that only advances the associated number.
 

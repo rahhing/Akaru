@@ -77,9 +77,9 @@ pub(crate) fn set_chapters(ctx: &Context, chapters: Vec<(BookItem, ReadingContex
         }));
 }
 
-fn successor<'a>(chapters: &'a [BookItem], key: &str) -> Option<&'a BookItem> {
+fn beside<'a>(chapters: &'a [BookItem], key: &str, step: isize) -> Option<&'a BookItem> {
     let index = chapters.iter().position(|item| item.key == key)?;
-    let next = chapters.get(index + 1)?;
+    let next = chapters.get(index.checked_add_signed(step)?)?;
     match (&chapters[index].source, &next.source) {
         (
             BookSource::Chapter { provider, .. },
@@ -91,32 +91,43 @@ fn successor<'a>(chapters: &'a [BookItem], key: &str) -> Option<&'a BookItem> {
     }
 }
 
-pub(super) fn continue_chapter(ctx: &Context, key: &str) {
-    let state = &ctx.read_aloud;
-    let chapters = state.chapters.borrow();
-    let Some(ChapterOrder {
+pub(super) fn neighbour(
+    ctx: &Context,
+    key: &str,
+    step: isize,
+) -> Option<(BookItem, ReadingContext)> {
+    let chapters = ctx.read_aloud.chapters.borrow();
+    let ChapterOrder {
         profile,
         items,
         contexts,
-    }) = chapters.as_ref()
-    else {
-        return;
-    };
+    } = chapters.as_ref()?;
+
     if ctx
         .app
         .active_profile()
-        .is_some_and(|active| active.id == *profile)
-        && let Some(next) = successor(items, key)
+        .is_none_or(|active| active.id != *profile)
     {
-        let reading = items
-            .iter()
-            .position(|item| item.key == next.key)
-            .and_then(|index| contexts.get(index))
-            .cloned()
-            .unwrap_or_default();
+        return None;
+    }
 
-        state.pending_chapter.replace(Some(next.key.clone()));
-        ctx.open(super::books::reading_page(next.clone(), reading));
+    let next = beside(items, key, step)?;
+    let reading = items
+        .iter()
+        .position(|item| item.key == next.key)
+        .and_then(|index| contexts.get(index))
+        .cloned()
+        .unwrap_or_default();
+
+    Some((next.clone(), reading))
+}
+
+pub(super) fn continue_chapter(ctx: &Context, key: &str) {
+    if let Some((next, reading)) = neighbour(ctx, key, 1) {
+        ctx.read_aloud
+            .pending_chapter
+            .replace(Some(next.key.clone()));
+        ctx.replace(super::books::reading_page(next, reading));
     }
 }
 
@@ -811,7 +822,7 @@ mod tests {
     use akaru_app::{App, BookFormat, BookItem, BookSource, TtsDevice, TtsSettings};
     use akaru_tts::ModelId;
 
-    use super::{change, successor};
+    use super::{beside, change};
 
     #[test]
     fn provider_chapters_follow_reading_order_without_crossing_sources() {
@@ -828,10 +839,12 @@ mod tests {
         };
         let items = [chapter("9", "a"), chapter("10", "a"), chapter("11", "b")];
 
-        assert_eq!(successor(&items, "9"), Some(&items[1]));
-        assert!(successor(&items, "10").is_none());
-        assert!(successor(&items, "11").is_none());
-        assert!(successor(&items, "missing").is_none());
+        assert_eq!(beside(&items, "9", 1), Some(&items[1]));
+        assert_eq!(beside(&items, "10", -1), Some(&items[0]));
+        assert!(beside(&items, "9", -1).is_none());
+        assert!(beside(&items, "10", 1).is_none());
+        assert!(beside(&items, "11", -1).is_none());
+        assert!(beside(&items, "missing", 1).is_none());
     }
 
     #[tokio::test]

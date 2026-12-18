@@ -95,6 +95,8 @@ fn fixture(ui: &AppWindow) {
     book.set_can_narrate(true);
     book.set_title("The island beyond the reef".into());
     book.set_chapter("The crossing".into());
+    book.set_place("The crossing".into());
+    book.set_has_next(true);
     book.set_contents(ModelRc::new(VecModel::from(vec![
         "The harbour".into(),
         "The crossing".into(),

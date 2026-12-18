@@ -1,9 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { Drawer } from "components/overlay.slint";
+import { FieldLabel, KeyHint, OptionTile, SettingsCard, SwitchRow } from "components/reader-chrome.slint";
 import { ShellLayout } from "settings-data.slint";
 import { MangaImage, MangaReaderData } from "reading.slint";
 
@@ -61,135 +62,6 @@ component ComicImage inherits Rectangle {
         text: "Loading page…";
         color: Theme.muted-highlight;
         horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-}
-
-component FieldLabel inherits Text {
-    color: Theme.foreground;
-    font-size: Tokens.text-sm;
-    font-weight: Tokens.weight-semibold;
-}
-
-component OptionTile inherits Rectangle {
-    in property <string> text;
-    in property <image> icon;
-    in property <bool> selected;
-    in property <bool> enabled: true;
-    in property <bool> icon-after;
-    callback clicked();
-
-    height: 36px;
-    horizontal-stretch: 1;
-    border-radius: Tokens.radius;
-    border-width: 1px;
-    border-color: root.selected ? Theme.gray-500 : transparent;
-    background: root.selected ? Theme.gray-900 : hit.has-hover && root.enabled ? Theme.gray-800 : transparent;
-    animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
-
-    accessible-role: radio-button;
-    accessible-label: root.text;
-    accessible-checked: root.selected;
-    accessible-action-default => { if root.enabled { root.clicked(); } }
-
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 8px;
-        alignment: start;
-
-        if !root.icon-after: Icon {
-            source: root.icon;
-            size: 17px;
-            tint: root.selected ? Theme.ink : Theme.muted-highlight;
-            cross-axis-self-alignment: center;
-        }
-
-        Text {
-            text: root.text;
-            color: root.selected ? Theme.ink : Theme.foreground;
-            font-size: Tokens.text-sm;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-
-        if root.icon-after: Icon {
-            source: root.icon;
-            size: 17px;
-            tint: root.selected ? Theme.ink : Theme.muted-highlight;
-            cross-axis-self-alignment: center;
-        }
-    }
-
-    hit := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-component SettingsCard inherits Rectangle {
-    border-radius: Tokens.radius-lg;
-    border-width: 1px;
-    border-color: Theme.border;
-    background: Theme.gray-950.with-alpha(0.6);
-
-    VerticalLayout {
-        padding: 16px;
-        spacing: 16px;
-        @children
-    }
-}
-
-component SwitchRow inherits HorizontalLayout {
-    in property <string> text;
-    in property <bool> checked;
-    in property <bool> enabled: true;
-    callback toggled();
-
-    spacing: 10px;
-    alignment: start;
-
-    ToggleSwitch {
-        label: root.text;
-        checked: root.checked;
-        enabled: root.enabled;
-        toggled => { root.toggled(); }
-    }
-
-    Text {
-        text: root.text;
-        color: root.enabled ? Theme.foreground : Theme.muted;
-        font-size: Tokens.text-sm;
-        vertical-alignment: center;
-    }
-}
-
-component KeyHint inherits HorizontalLayout {
-    in property <string> key;
-    in property <string> text;
-
-    spacing: 10px;
-    alignment: start;
-
-    Rectangle {
-        width: max(28px, label.preferred-width + 16px);
-        height: 28px;
-        border-radius: Tokens.radius-md;
-        border-width: 1px;
-        border-color: Theme.ink.with-alpha(0.13);
-
-        label := Text {
-            text: root.key;
-            color: Theme.foreground;
-            font-size: Tokens.text-xs;
-        }
-    }
-
-    Text {
-        text: root.text;
-        color: Theme.foreground;
-        font-size: Tokens.text-sm;
         vertical-alignment: center;
     }
 }
@@ -740,41 +612,46 @@ export component MangaReaderPage inherits Rectangle {
                 max-width: 180px;
             }
 
-            HorizontalLayout {
-                spacing: 12px;
+            VerticalLayout {
+                alignment: center;
 
-                IconButton {
-                    size: Tokens.button-sm;
-                    icon: @image-url("assets/icons/chevron-left.svg");
-                    tip: root.reversed ? "Next chapter" : "Previous chapter";
-                    intent: root.reversed ? ButtonIntent.white-subtle : ButtonIntent.gray-basic;
-                    enabled: root.reversed ? MangaReaderData.has-next : MangaReaderData.has-previous;
-                    cross-axis-self-alignment: center;
-                    clicked => { MangaReaderData.change-chapter(root.reversed ? 1 : -1); }
-                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    height: 32px;
 
-                if root.width >= 768px: Text {
-                    text: "Chapter";
-                    color: Theme.foreground;
-                    vertical-alignment: center;
-                }
+                    IconButton {
+                        size: Tokens.button-sm;
+                        icon: @image-url("assets/icons/chevron-left.svg");
+                        tip: root.reversed ? "Next chapter" : "Previous chapter";
+                        intent: root.reversed ? ButtonIntent.white-subtle : ButtonIntent.gray-basic;
+                        enabled: root.reversed ? MangaReaderData.has-next : MangaReaderData.has-previous;
+                        cross-axis-self-alignment: center;
+                        clicked => { MangaReaderData.change-chapter(root.reversed ? 1 : -1); }
+                    }
 
-                Text {
-                    text: MangaReaderData.chapter-number;
-                    color: Theme.foreground;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    max-width: root.width * 0.3;
-                }
+                    if root.width >= 768px: Text {
+                        text: "Chapter";
+                        color: Theme.foreground;
+                        vertical-alignment: center;
+                    }
 
-                IconButton {
-                    size: Tokens.button-sm;
-                    icon: @image-url("assets/icons/chevron-right.svg");
-                    tip: root.reversed ? "Previous chapter" : "Next chapter";
-                    intent: root.reversed ? ButtonIntent.gray-basic : ButtonIntent.white-subtle;
-                    enabled: root.reversed ? MangaReaderData.has-previous : MangaReaderData.has-next;
-                    cross-axis-self-alignment: center;
-                    clicked => { MangaReaderData.change-chapter(root.reversed ? -1 : 1); }
+                    Text {
+                        text: MangaReaderData.chapter-number;
+                        color: Theme.foreground;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        max-width: root.width * 0.3;
+                    }
+
+                    IconButton {
+                        size: Tokens.button-sm;
+                        icon: @image-url("assets/icons/chevron-right.svg");
+                        tip: root.reversed ? "Previous chapter" : "Next chapter";
+                        intent: root.reversed ? ButtonIntent.gray-basic : ButtonIntent.white-subtle;
+                        enabled: root.reversed ? MangaReaderData.has-previous : MangaReaderData.has-next;
+                        cross-axis-self-alignment: center;
+                        clicked => { MangaReaderData.change-chapter(root.reversed ? -1 : 1); }
+                    }
                 }
             }
 
