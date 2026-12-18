@@ -1235,10 +1235,17 @@ impl Timeline {
         self.latest.duration = remote
             .and_then(|remote| remote.playback.duration())
             .or_else(|| {
+                if self.plex_threshold.is_some()
+                    && remote.is_some_and(|remote| remote.playback.source.parts.len() > 1)
+                {
+                    return None;
+                }
                 snapshot
                     .duration
+                    .or(part.duration)
                     .map(|duration| media_time(part.offset.saturating_add(duration)))
-            });
+            })
+            .or(self.latest.duration);
         self.latest.audio_stream =
             selected(TrackKind::Audio).and_then(|track| remote?.index(track));
         self.latest.subtitle_stream = match selected(TrackKind::Subtitle) {

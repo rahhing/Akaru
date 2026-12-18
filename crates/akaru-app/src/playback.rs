@@ -292,7 +292,15 @@ impl PlaybackSession {
                 .clone()
                 .unwrap_or_else(|| copy.global_key.clone()),
         );
-        let duration = copy.metadata.duration_ms.map(Duration::from_millis);
+        let duration = copy
+            .metadata
+            .duration_ms
+            .map(Duration::from_millis)
+            .or_else(|| {
+                let last = parts.last()?;
+
+                Some(Duration::from(last.timeline_offset).saturating_add(last.duration?.into()))
+            });
         let item_id = copy
             .metadata
             .server_item_id
