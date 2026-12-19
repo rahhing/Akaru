@@ -1,0 +1,27 @@
+[
+  {
+    "id": "main",
+    "title": "Main story",
+    "order": 1
+  },
+  {
+    "id": "if",
+    "title": "IF stories",
+    "order": 2
+  },
+  {
+    "id": "side",
+    "title": "Side stories",
+    "order": 3
+  },
+  {
+    "id": "tanpenshuu",
+    "title": "Tanpenshuu",
+    "order": 4
+  },
+  {
+    "id": "extras",
+    "title": "Extras",
+    "order": 5
+  }
+]

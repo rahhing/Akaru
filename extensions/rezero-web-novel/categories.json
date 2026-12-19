@@ -5,6 +5,7 @@
     "description": "On his way home from a convenience store, Subaru lands in Lugunica. A silver-haired girl saves him from a beating, and he offers to track down her stolen insignia. Their search ends in a loot house he’ll come to know all too well.\nAdapted from Re:Zero Wiki, Arc 1 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 1,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2013/11/rezero1_syoei1_small1.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust01.png"
   },
@@ -14,6 +15,7 @@
     "description": "Subaru wakes up at Roswaal Manor and takes a job alongside the twin maids Ram and Rem. When he dies in his sleep, he has just a few days to earn the household’s trust and work out who wants him dead.\nAdapted from Re:Zero Wiki, Arc 2 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 2,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2013/11/rezero2_syoei1.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust02.png"
   },
@@ -23,6 +25,7 @@
     "description": "The royal candidates gather in the capital. An outburst at the ceremony drives a wedge between Subaru and Emilia, leaving him stranded in the city just as danger closes in on the manor and Arlam Village.\nAdapted from Re:Zero Wiki, Arc 3 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 3,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2014/10/rezero4_syoei11.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust04.png"
   },
@@ -32,6 +35,7 @@
     "description": "Subaru and Emilia return to a nearly empty manor. A new maid directs them to Sanctuary, a village hidden in the forest where a barrier holds the missing villagers. To bring them home, Emilia must face the trials in a witch’s tomb.\nAdapted from Re:Zero Wiki, Arc 4 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 4,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2016/10/cover10_fix.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust10.png"
   },
@@ -74,6 +78,7 @@
   {
     "id": "arc-4-side",
     "title": "Side stories",
+    "description": "Monthly Comic Alive side stories set around Arc 4, including Elegant Lesson and Golden Siblings.\nAdapted from Re:Zero Wiki, Golden Siblings and Elegant Lesson (CC BY-SA 3.0).",
     "order": 11,
     "parent": "arc-4"
   },
@@ -83,6 +88,7 @@
     "description": "A year after Sanctuary, Anastasia invites Emilia’s camp to Priestella with a lead on waking Puck. The other royal candidates converge on the canal city just as the Witch Cult seizes its watergates.\nAdapted from Re:Zero Wiki, Arc 5 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 12,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2018/02/rezero16_shoei.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust16.png"
   },
@@ -125,6 +131,7 @@
   {
     "id": "arc-5-side",
     "title": "Side stories",
+    "description": "Side stories accompanying Arc 5, including Priscilla’s Cheers for Me (Drunk Father Edition) and Malice Before the Theater.\nAdapted from Re:Zero Wiki, Malice Before the Theater (CC BY-SA 3.0).",
     "order": 19,
     "parent": "arc-5"
   },
@@ -134,6 +141,7 @@
     "description": "The battle for Priestella leaves friends stripped of their names and memories. Subaru and his companions set out across the Augria Sand Dunes to seek the Sage in the Pleiades Watchtower, a destination even Reinhard couldn’t reach.\nAdapted from Re:Zero Wiki, Arc 6 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 20,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2019/09/21_mini.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust21.png"
   },
@@ -173,6 +181,7 @@
     "description": "Separated from his companions, Subaru wakes in a jungle with Rem and Rui. A stranger calling himself Abel offers a way out, drawing them into a campaign to reclaim the imperial throne of Vollachia.\nAdapted from Re:Zero Wiki, Arc 7 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 26,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2021/03/rezero26_shoei.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust26.png"
   },
@@ -227,6 +236,7 @@
   {
     "id": "arc-7-side",
     "title": "Side stories",
+    "description": "Shop-exclusive Vollachia side stories accompanying Arc 7 in The Land of Wolves / Death unto the Weak, No Mercy.\nAdapted from Re:Zero Wiki (CC BY-SA 3.0).",
     "order": 35,
     "parent": "arc-7"
   },
@@ -236,6 +246,7 @@
     "description": "The dead rise as the battle for Vollachia’s capital ends. Emperor Vincent orders a retreat to the fortified city of Garkla, while Subaru must escape the capital alongside an enemy he has every reason to fear.\nAdapted from Re:Zero Wiki, Arc 8 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 36,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2023/06/rezero34.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust34.png"
   },
@@ -272,6 +283,7 @@
   {
     "id": "arc-8-side",
     "title": "Side stories",
+    "description": "Shop-exclusive Arc 8 side stories following Anastasia and Julius in Anastasia’s Companion Searching Chronicle.\nAdapted from Re:Zero Wiki (CC BY-SA 3.0).",
     "order": 42,
     "parent": "arc-8"
   },
@@ -281,6 +293,7 @@
     "description": "With Vollachia beginning to rebuild, the visitors from Lugunica prepare to go home. First, Subaru agrees to escort Al back to the Pleiades Watchtower to read a particular Book of the Dead.\nAdapted from Re:Zero Wiki, Arc 9 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 43,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2025/02/rezero39_shoei_rgb.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust39.png"
   },
@@ -317,6 +330,7 @@
   {
     "id": "arc-9-side",
     "title": "Side stories",
+    "description": "Prologue chapters accompanying Arc 9, including Prologue: Aldebaran and the Light Novel Volume 39 addition.",
     "order": 49,
     "parent": "arc-9"
   },
@@ -326,6 +340,7 @@
     "description": "News that the Archbishop of Gluttony may be able to restore stolen names and memories brings Subaru back to the capital. A church envoy who shares a missing princess’s name arrives with an offer for the victims.\nAdapted from Re:Zero Wiki, Arc 10 (CC BY-SA 3.0).",
     "anilistId": 85737,
     "order": 50,
+    "group": "main",
     "cover": "https://re-zero.com/wp-content/uploads/2026/03/rezero44_shoei_rgb_HP.jpg",
     "banner": "https://re-zero.com/common/img/home/bg_illust44.webp"
   },
@@ -348,38 +363,143 @@
     "parent": "arc-10"
   },
   {
-    "id": "if",
-    "title": "IF stories",
-    "description": "Alternate versions of the journey explore what might follow from a single different choice.",
+    "id": "if-lust",
+    "title": "Lust IF · The Butterfly’s Dream",
+    "description": "April Fools’ 2014 chapter depicting Subaru in an alternate timeline with the Royal Selection candidates, Rem and Petra, later replaced on Narō by a short excerpt.\nAdapted from Re:Zero Wiki, Re:Zero EX (CC BY-SA 3.0).",
     "anilistId": 85737,
-    "order": 54
+    "order": 54,
+    "group": "if"
+  },
+  {
+    "id": "if-greed",
+    "title": "Greed IF · Kasaneru",
+    "description": "April Fools’ 2016 route diverging in Arc 4: Subaru forms a contract with Echidna and uses Return by Death over a hundred million times to solve every crisis.\nAdapted from Re:Zero Wiki, Re:Zero EX (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 55,
+    "group": "if"
+  },
+  {
+    "id": "if-pride",
+    "title": "Pride IF · Ayamatsu",
+    "description": "April Fools’ 2017 route diverging in Arc 1: unable to reach Reinhard against Elsa, Subaru allies with the Witch Cult and becomes the Sin Archbishop of Pride to make Emilia queen.\nAdapted from Re:Zero Wiki, Re:Zero EX (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 56,
+    "group": "if"
+  },
+  {
+    "id": "if-wrath",
+    "title": "Wrath IF · Oboreru",
+    "description": "April Fools’ 2018 route diverging in Arc 2: accepting Beatrice’s help instead of leaping from the cliff, Subaru flees Roswaal Manor and builds the Pleiades syndicate in Kararagi.\nAdapted from Re:Zero Wiki, Re:Zero EX (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 57,
+    "group": "if"
   },
   {
     "id": "sloth",
-    "title": "Sloth IF",
-    "description": "A quieter route follows a household through holidays and ordinary family troubles.",
-    "order": 55,
-    "parent": "if"
+    "title": "Sloth IF · Natsuki Rem",
+    "description": "Route diverging in Arc 3: Subaru and Rem leave Lugunica behind and start a family together in the city of Banan in Kararagi.\nAdapted from Re:Zero Wiki, Re:Zero EX and Re:IF (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 58,
+    "group": "if"
+  },
+  {
+    "id": "if-gluttony",
+    "title": "Gluttony IF · Tsugihagu",
+    "description": "April Fools’ 2019 route diverging in Arc 6: Subaru sets out from the Pleiades Watchtower to piece together his lost identity by reading the Books of the Dead of everyone who knew him.\nAdapted from Re:Zero Wiki, Re:Zero EX (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 59,
+    "group": "if"
+  },
+  {
+    "id": "if-vainglory",
+    "title": "Vainglory IF · Re:Zero Academy",
+    "description": "Multi-chapter alternate-universe IF story placing the Re:Zero cast in a Japanese high-school slice-of-life setting.\nAdapted from Re:Zero Wiki, Re:Zero EX (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 60,
+    "group": "if"
+  },
+  {
+    "id": "if-mimagau",
+    "title": "Genderbend IF · Mimagau",
+    "description": "April Fools’ 2022 chapter retelling Arc 1 with the cast’s genders reversed.\nAdapted from Re:Zero Wiki, Re:Zero EX (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 61,
+    "group": "if"
+  },
+  {
+    "id": "if-azamuku",
+    "title": "Deceiving IF · Azamuku",
+    "description": "April Fools’ 2025 route diverging at the start of Arc 7, sending Subaru, Rem and Rui to the Crystal Palace with Chisha rather than Buddheim Jungle.\nAdapted from Re:Zero Wiki, Re:Zero EX (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 62,
+    "group": "if"
   },
   {
     "id": "side",
-    "title": "Side stories",
-    "description": "Celebrations and special occasions bring the cast together for brief adventures outside the main arcs.",
+    "title": "Twitter & Event Side Stories",
+    "description": "Standalone short stories released on X/Twitter and contest specials, including Otto’s Troublesome Situation, Anastasia’s Request, Commemorating 50k Twitter Followers, Echidna’s Birthday Wish and The Martyr’s Death.\nAdapted from Re:Zero Wiki, Re:Zero Anecdotes and Re:Zero EX (CC BY-SA 3.0).",
     "anilistId": 85737,
-    "order": 56
+    "order": 63,
+    "group": "side"
   },
   {
     "id": "tanpenshuu",
-    "title": "Tanpenshuu",
-    "description": "These short story collections visit the mansion, nearby villages and cities further afield.",
+    "title": "Tanpenshuu · Short Story Collection",
+    "description": "Short story volumes collecting Monthly Comic Alive serials and newly written tales not published in the web novel.\nAdapted from Re:Zero Wiki, Re:Zero Tanpenshuu Volume 1 (CC BY-SA 3.0).",
+    "anilistId": 97369,
+    "order": 64,
+    "group": "tanpenshuu",
+    "cover": "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx97369-m4z9kPU1z5DR.jpg",
+    "banner": "https://s4.anilist.co/file/anilistcdn/media/manga/banner/97369-AFGyKF7tgcuL.jpg"
+  },
+  {
+    "id": "tanpenshuu-1",
+    "title": "Volume 1",
+    "description": "Includes A Heroic Tale Starting from Zero, The Head Maid’s Unrestful Holiday, The Day I Gave Up on Being a Following Star and Emilia in Wonderland.\nAdapted from Re:Zero Wiki, Re:Zero Tanpenshuu Volume 1 (CC BY-SA 3.0).",
+    "order": 65,
+    "parent": "tanpenshuu",
+    "cover": "https://re-zero.com/wp-content/uploads/2014/12/syoei_rezero_ss11.jpg"
+  },
+  {
+    "id": "tanpenshuu-2",
+    "title": "Volume 2",
+    "description": "Peaceful days at Roswaal Manor after the witchbeast riot, featuring A Love Song for EMT, Ram is Order, Operation: Kokkuri, Librarian Beatrice’s Reluctant Promise, Some Like it Cold and Alcohol Panic.\nAdapted from Re:Zero Wiki, Re:Zero Tanpenshuu Volume 2 (CC BY-SA 3.0).",
+    "order": 66,
+    "parent": "tanpenshuu",
+    "cover": "https://re-zero.com/wp-content/uploads/2017/07/cover_tanp2_fix.jpg"
+  },
+  {
+    "id": "tanpenshuu-3",
+    "title": "Volume 3",
+    "description": "Features My Fair Bad Lady, The World Petra Saw, Rem’s Very Ordinary Happy Day, Kararagi Girl Meets Cats, Sunlight Illuminating the Water’s Surface and The Loving World Petra Saw.\nAdapted from Re:Zero Wiki, Re:Zero Tanpenshuu Volume 3 (CC BY-SA 3.0).",
+    "order": 67,
+    "parent": "tanpenshuu",
+    "cover": "https://re-zero.com/wp-content/uploads/2017/12/rezero_tan3_shoei.jpg"
+  },
+  {
+    "id": "bd-loving-days",
+    "title": "Prequel · Loving the Days Gone By",
+    "description": "Limited-edition prequel short story bundled with Re:Zero Season 2 Blu-ray Volume 5, featuring Beatrice, Echidna, Roswaal and Ryuzu.\nAdapted from Re:Zero Wiki, Re:Zero Prequel: Loving the Days Gone By (CC BY-SA 3.0).",
     "anilistId": 85737,
-    "order": 57
+    "order": 68,
+    "group": "extras"
+  },
+  {
+    "id": "ex-priscilla",
+    "title": "Ex 5 Side Story · Scarlet Princess",
+    "description": "Bonus story accompanying Re:Zero Ex Volume 5 (The Tale of the Scarlet Princess), following Balleroy Temeglyph in the Vollachian Empire.\nAdapted from Re:Zero Wiki, Re:Zero Ex Light Novel Volume 5 (CC BY-SA 3.0).",
+    "anilistId": 87262,
+    "order": 69,
+    "group": "extras",
+    "cover": "https://re-zero.com/wp-content/uploads/2021/09/cover.jpg",
+    "banner": "https://s4.anilist.co/file/anilistcdn/media/manga/banner/87262-WZGdtkyVOhh4.jpg"
   },
   {
     "id": "extras",
-    "title": "Extras",
-    "description": "Companion fiction, reference material and anniversary features explore the world behind the story.",
+    "title": "Reference & Extra Pages",
+    "description": "Companion archive pages: Author’s 10-Year Anniversary Space Q&A summary, anime cut-content notes, translation Manual of Style and World Map.",
     "anilistId": 85737,
-    "order": 58
+    "order": 70,
+    "group": "extras"
   }
 ]

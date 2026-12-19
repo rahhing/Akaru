@@ -5,8 +5,12 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 function fixture() {
+    const groups = [
+        { id: "main", title: "Main story", order: 1 },
+        { id: "if", title: "IF stories", order: 2 }
+    ];
     const categories = [
-        { id: "arc", title: "The Harbour", order: 1, cover: "asset:art/arc-1-cover.jpg", anilistId: 85737 },
+        { id: "arc", title: "The Harbour", order: 1, group: "main", cover: "asset:art/arc-1-cover.jpg", anilistId: 85737 },
         { id: "phase", parent: "arc", title: "The Ferry", order: 2 }
     ];
     const chapters = [
@@ -14,7 +18,7 @@ function fixture() {
         { id: "cd".repeat(12), title: "Passage", category: "phase", number: 2 }
     ];
     const files = {
-        "novel.json": { author: "Anonymous", categories },
+        "novel.json": { author: "Anonymous", groups, categories },
         "chapters.json": chapters,
         ["chapters/" + chapters[1].id + ".html"]: "<p>Open water</p>"
     };
@@ -28,16 +32,17 @@ function fixture() {
     const script = fs.readFileSync(path.join(__dirname, manifest.payloadURI), "utf8");
     const assets = { readJson: read, readText: read };
     const provider = vm.runInNewContext(script + "\nnew Provider()", { $akaru: { assets } });
-    return { provider, reads, categories, chapters };
+    return { provider, reads, groups, categories, chapters };
 }
 
 test("listing preserves nested categories and chapter order without opening stories", () => {
-    const { provider, reads, categories, chapters } = fixture();
+    const { provider, reads, groups, categories, chapters } = fixture();
     const [item] = provider.listNovels();
     const details = provider.findNovel(item.id);
 
     assert.equal(details.title, item.title);
     assert.equal(details.anilistId, 85737);
+    assert.deepEqual(details.groups, groups);
     assert.equal(details.categories[0].cover, "asset:art/arc-1-cover.jpg");
     assert.equal(details.categories[1].cover, undefined);
     assert.deepEqual(details.categories, categories);

@@ -28,10 +28,11 @@ class Provider {
         if (id !== novel.id) {
             throw new Error("Unknown novel");
         }
-        const { author, categories } = $akaru.assets.readJson("novel.json");
+        const { author, groups, categories } = $akaru.assets.readJson("novel.json");
         return {
             ...novel,
             author,
+            groups,
             categories,
             anilistId: 85737,
             genres: ["Fantasy", "Drama", "Psychological", "Thriller"],

@@ -100,16 +100,20 @@ class ReflowTests(unittest.TestCase):
 
 class PackageTests(unittest.TestCase):
     def test_metadata_inherits_arc_art_in_reading_order(self):
+        groups = json.loads((SOURCE / "groups.json").read_text())
+        group_ids = {g["id"] for g in groups}
         categories = json.loads((SOURCE / "categories.json").read_text())
         by_id = {c["id"]: c for c in categories}
         arcs = [c["id"] for c in categories if "parent" not in c]
 
+        self.assertEqual([g["id"] for g in groups], ["main", "if", "side", "tanpenshuu", "extras"])
         self.assertEqual(len(by_id), len(categories))
         self.assertEqual(arcs[:10], [f"arc-{n}" for n in range(1, 11)])
         for i, category in enumerate(categories, 1):
             self.assertEqual(category["order"], i)
             if "parent" not in category:
-                self.assertEqual(category["anilistId"], 85737)
+                self.assertIn(category["group"], group_ids)
+                self.assertIn(category["anilistId"], (85737, 87262, 97369))
                 self.assertTrue(category["description"])
                 if category["id"].startswith("arc-"):
                     self.assertIn("CC BY-SA", category["description"])
@@ -118,8 +122,11 @@ class PackageTests(unittest.TestCase):
             if "parent" in category:
                 parent = by_id[category["parent"]]
                 self.assertLess(parent["order"], i)
-                for field in ("anilistId", "cover", "banner"):
-                    self.assertNotIn(field, category)
+                self.assertNotIn("group", category)
+                self.assertNotIn("anilistId", category)
+                if not category["id"].startswith("tanpenshuu-"):
+                    for field in ("cover", "banner"):
+                        self.assertNotIn(field, category)
 
     def test_wiki_titles_and_image_validation_use_public_requests_only(self):
         pages = {
@@ -164,14 +171,20 @@ class PackageTests(unittest.TestCase):
                 bundle.writestr("Arc_5_Test/Phase_1/1_copy.pdf", b"Late\n\nAfter.")
                 bundle.writestr("Arc_5_Test/Phase_1/2_first.pdf", b"First\n\nBefore.")
                 bundle.writestr("WCT_Side_Content/Arc_5/1_side.pdf", b"Extra\n\nBeside.")
+                bundle.writestr("Extras_and_IFs/IF_Stories/Re_Kasaneru_IF_Greed.pdf", b"Greed\n\nContract.")
+                bundle.writestr("WCT_Side_Content/EX_Volumes/020_Ex.pdf", b"Scarlet\n\nEmpire.")
 
             with patch("build.extract", side_effect=lambda pdf: [pdf.decode()]):
                 build(archive, output, offline=True)
             entries = json.loads((output / "assets/chapters.json").read_text())
+            novel = json.loads((output / "assets/novel.json").read_text())
 
-            self.assertEqual([x["title"] for x in entries], ["First", "Late", "Extra"])
-            self.assertEqual([x["number"] for x in entries], [1, 2, 3])
-            self.assertEqual(entries[-1]["category"], "arc-5-side")
+            self.assertEqual([x["title"] for x in entries], ["First", "Late", "Extra", "Greed", "Scarlet"])
+            self.assertEqual([x["number"] for x in entries], [1, 2, 3, 4, 5])
+            self.assertEqual(entries[2]["category"], "arc-5-side")
+            self.assertEqual(entries[3]["category"], "if-greed")
+            self.assertEqual(entries[4]["category"], "ex-priscilla")
+            self.assertEqual(len(novel["groups"]), 5)
             for entry in entries:
                 self.assertTrue((output / "assets/chapters" / (entry["id"] + ".html")).exists())
 
