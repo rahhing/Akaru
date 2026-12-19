@@ -2274,7 +2274,7 @@ pub(crate) fn app_rows(
             "discord.reading",
             "",
             "Show what I'm reading",
-            "Shares your manga, novel or book, reading progress and narration, with a link to AniList when available. You can hide individual titles on their pages.",
+            "Shares the title, reading progress, narration and an AniList link when available.",
             presence.reading,
         ));
     }
