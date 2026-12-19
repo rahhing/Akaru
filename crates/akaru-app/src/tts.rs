@@ -2,7 +2,13 @@ mod download;
 mod engine;
 mod playback;
 
-use std::{io, sync::Arc};
+use std::{
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use akaru_downloads::{DiskSpaceProbe, StatvfsProbe, StorageError};
 use akaru_net::FetchError;
@@ -159,6 +165,15 @@ impl From<io::Error> for TtsServiceError {
     }
 }
 
+#[derive(Default)]
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
 impl App {
     pub fn tts_settings(&self) -> Result<TtsSettings, TtsServiceError> {
         Ok(self.read_profile_preference(&TTS_SETTINGS)?)
@@ -238,6 +253,16 @@ impl App {
     }
 
     pub async fn speak(&self, request: SpeechRequest) -> Result<SpeechChunk, TtsServiceError> {
+        self.speak_with_progress(request, |_| {}).await
+    }
+
+    pub async fn speak_with_progress(
+        &self,
+        request: SpeechRequest,
+        mut prefix: impl FnMut(&SpeechChunk) + Send + 'static,
+    ) -> Result<SpeechChunk, TtsServiceError> {
+        let guard = CancelOnDrop::default();
+        let cancelled = guard.0.clone();
         let settings = self.tts_settings()?;
         let id = settings.model.ok_or(TtsServiceError::NoModel)?;
         let engine = Arc::clone(&self.tts.engine);
@@ -247,6 +272,9 @@ impl App {
             let spec = akaru_tts::model(id);
             let mut slot = engine.lock();
 
+            if cancelled.load(Ordering::Relaxed) {
+                return Err(TtsError::Cancelled.into());
+            }
             if store.state(spec) != InstallState::Installed {
                 return Err(TtsError::NotInstalled(id).into());
             }
@@ -256,7 +284,7 @@ impl App {
                 spec,
                 &store.directory(id),
                 settings.advanced.threads,
-                &request,
+                |synth| synth.synthesize_with_progress(&request, &cancelled, &mut prefix),
                 akaru_tts::load_synthesizer,
             )
         })

@@ -1,12 +1,12 @@
-use std::{future::Future, ops::Range, sync::Arc, time::Duration};
+use std::{collections::VecDeque, future::Future, ops::Range, sync::Arc, time::Duration};
 
 use akaru_app::{
-    App, Book, BookBlockKind, BookPosition, SpeechPlayback, TtsServiceError, TtsSettings,
+    App, Book, BookBlockKind, BookPosition, SpeechStream, TtsServiceError, TtsSettings,
 };
 use akaru_player::{PlaybackPhase, PlayerCommand};
 use akaru_tts::{SpeechChunk, SpeechRequest, WordTiming};
 use tokio::{
-    sync::{mpsc, watch},
+    sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch},
     time::sleep,
 };
 use unicode_segmentation::UnicodeSegmentation;
@@ -183,39 +183,147 @@ pub(super) enum Error {
     Empty,
 }
 
-async fn open_audio(
-    app: Arc<App>,
-    chunk: SpeechChunk,
-) -> Result<(SpeechPlayback, Vec<WordTiming>), Error> {
-    let writer = app.clone();
-    let (wav, words) = tokio::task::spawn_blocking(move || {
-        writer
-            .write_speech_wav(&chunk)
-            .map(|wav| (wav, chunk.words))
-    })
-    .await
-    .map_err(TtsServiceError::from)??;
-    let playback = app.play_speech_wav(wav).await?;
-    Ok((playback, words))
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Mark {
     pub cursor: Cursor,
     pub word: Option<Range<usize>>,
 }
 
-async fn play(
-    audio: SpeechPlayback,
-    sentence: &Sentence,
-    words: &[WordTiming],
-    pause: &mut watch::Receiver<bool>,
-    events: &mpsc::UnboundedSender<Mark>,
+enum Prepared {
+    Begin(Sentence, OwnedSemaphorePermit),
+    Audio(SpeechChunk, u16),
+}
+
+type Prefix = Box<dyn FnMut(&SpeechChunk) + Send>;
+
+async fn prepare<F: Future<Output = Result<SpeechChunk, TtsServiceError>>>(
+    sentences: impl Iterator<Item = Sentence>,
+    settings: &TtsSettings,
+    queue: mpsc::UnboundedSender<Prepared>,
+    synthesize: impl Fn(SpeechRequest, Prefix) -> F,
 ) -> Result<(), Error> {
+    let advanced = &settings.advanced;
+    let limit = usize::from(advanced.lookahead_sentences.clamp(1, 8));
+    let slots = Arc::new(Semaphore::new(limit));
+    let mut sentences = sentences.peekable();
+
+    while let Some(sentence) = sentences.next() {
+        let permit = tokio::select! {
+            _ = queue.closed() => break,
+            permit = slots.clone().acquire_owned() => permit.map_err(|_| Error::Playback)?,
+        };
+        let request = sentence.request(settings);
+        let pause = if sentences.peek().is_none() {
+            0
+        } else if sentence.paragraph_end {
+            advanced.paragraph_pause_ms
+        } else {
+            advanced.sentence_pause_ms
+        };
+
+        if queue.send(Prepared::Begin(sentence, permit)).is_err() {
+            break;
+        }
+
+        let updates = queue.clone();
+        let prefix: Prefix = Box::new(move |chunk| {
+            let _ = updates.send(Prepared::Audio(chunk.clone(), 0));
+        });
+        let chunk = tokio::select! {
+            _ = queue.closed() => break,
+            chunk = synthesize(request, prefix) => chunk?,
+        };
+
+        if queue.send(Prepared::Audio(chunk, pause)).is_err() {
+            break;
+        }
+    }
+
+    Ok(())
+}
+
+struct Playing {
+    sentence: Sentence,
+    start: Duration,
+    words: Vec<WordTiming>,
+    accepted: usize,
+    slot: Option<OwnedSemaphorePermit>,
+}
+
+impl Playing {
+    fn mark(&mut self, position: Duration) -> Mark {
+        self.slot.take();
+
+        let cursor = self.sentence.cursor;
+        let word = word_at(&self.words, position.saturating_sub(self.start))
+            .filter(|range| !range.is_empty() && self.sentence.text.get(range.clone()).is_some())
+            .map(|range| cursor.byte + range.start..cursor.byte + range.end);
+
+        Mark { cursor, word }
+    }
+}
+
+async fn play(
+    mut ready: mpsc::UnboundedReceiver<Prepared>,
+    mut pause: watch::Receiver<bool>,
+    events: mpsc::UnboundedSender<Mark>,
+) -> Result<(), Error> {
+    let mut audio = None::<SpeechStream>;
+    let mut lines = VecDeque::<Playing>::new();
     let mut paused = false;
+    let mut finished = false;
     let mut last = None;
 
     loop {
+        tokio::select! {
+            _ = events.closed() => return Ok(()),
+            changed = pause.changed() => {
+                if changed.is_err() {
+                    return Ok(());
+                }
+            },
+            next = ready.recv(), if !finished => {
+                match next {
+                    Some(Prepared::Begin(sentence, slot)) => {
+                        lines.push_back(Playing {
+                            sentence,
+                            start: audio.as_ref().map_or(Duration::ZERO, SpeechStream::duration),
+                            words: Vec::new(),
+                            accepted: 0,
+                            slot: Some(slot),
+                        });
+                    }
+                    Some(Prepared::Audio(chunk, pause_ms)) => {
+                        if chunk.samples.is_empty() {
+                            lines.pop_back();
+                            continue;
+                        }
+                        if audio.is_none() {
+                            if pause.wait_for(|paused| !paused).await.is_err() {
+                                return Ok(());
+                            }
+                            audio = Some(SpeechStream::start(chunk.sample_rate).await?);
+                            lines.front_mut().ok_or(Error::Playback)?.slot.take();
+                        }
+
+                        let stream = audio.as_mut().ok_or(Error::Playback)?;
+                        let line = lines.back_mut().ok_or(Error::Playback)?;
+                        let samples = chunk.samples.get(line.accepted..).ok_or(Error::Playback)?;
+
+                        stream.append(samples, pause_ms);
+                        line.accepted = chunk.samples.len();
+                        line.words = chunk.words;
+                    }
+                    None => {
+                        audio.as_ref().ok_or(Error::Empty)?.finish();
+                        finished = true;
+                    }
+                }
+            },
+            _ = sleep(Duration::from_millis(25)), if audio.is_some() && !paused => {}
+        }
+
+        let Some(stream) = &audio else { continue };
         let requested = *pause.borrow_and_update();
 
         if requested != paused {
@@ -225,7 +333,7 @@ async fn play(
                 PlayerCommand::Play
             };
 
-            audio
+            stream
                 .session()
                 .send(command)
                 .await
@@ -233,61 +341,39 @@ async fn play(
             paused = requested;
         }
         if paused {
-            if pause.changed().await.is_err() {
-                break;
-            }
             continue;
         }
 
-        let snapshot = audio.session().snapshot();
+        let snapshot = stream.session().snapshot();
 
+        if stream.drained() {
+            return if finished {
+                Ok(())
+            } else {
+                Err(Error::Playback)
+            };
+        }
         match snapshot.phase {
-            PlaybackPhase::Ended | PlaybackPhase::Idle => break,
-            PlaybackPhase::Closed | PlaybackPhase::Failed | PlaybackPhase::Condemned => {
-                return Err(Error::Playback);
-            }
-            PlaybackPhase::Ready | PlaybackPhase::Loading => {}
+            PlaybackPhase::Ready => {}
+            PlaybackPhase::Loading | PlaybackPhase::Idle | PlaybackPhase::Ended => continue,
+            _ => return Err(Error::Playback),
         }
 
-        let byte = sentence.cursor.byte;
+        while lines
+            .get(1)
+            .is_some_and(|next| next.start <= snapshot.position)
+        {
+            lines.pop_front();
+        }
 
-        let word = word_at(words, snapshot.position)
-            .filter(|range| !range.is_empty() && sentence.text.get(range.clone()).is_some())
-            .map(|range| byte + range.start..byte + range.end);
-        let mark = Mark {
-            cursor: sentence.cursor,
-            word,
-        };
+        let line = lines.front_mut().ok_or(Error::Playback)?;
+        let mark = line.mark(snapshot.position);
 
         if last.as_ref() != Some(&mark) {
             if events.send(mark.clone()).is_err() {
-                break;
+                return Ok(());
             }
             last = Some(mark);
-        }
-        sleep(Duration::from_millis(25)).await;
-    }
-    Ok(())
-}
-
-type Prepared = Result<(Sentence, SpeechChunk), Error>;
-
-async fn prepare<F: Future<Output = Result<SpeechChunk, TtsServiceError>>>(
-    sentences: impl Iterator<Item = Sentence>,
-    settings: &TtsSettings,
-    queue: mpsc::Sender<Prepared>,
-    synthesize: impl Fn(SpeechRequest) -> F,
-) {
-    for sentence in sentences {
-        let Ok(slot) = queue.reserve().await else {
-            break;
-        };
-        match synthesize(sentence.request(settings)).await {
-            Ok(chunk) => slot.send(Ok((sentence, chunk))),
-            Err(error) => {
-                slot.send(Err(error.into()));
-                break;
-            }
         }
     }
 }
@@ -296,7 +382,7 @@ pub(super) async fn narrate(
     app: Arc<App>,
     settings: TtsSettings,
     source: Option<(Arc<Book>, Cursor)>,
-    mut pause: watch::Receiver<bool>,
+    pause: watch::Receiver<bool>,
     events: mpsc::UnboundedSender<Mark>,
 ) -> Result<(), Error> {
     let sentences: Box<dyn Iterator<Item = Sentence> + Send> = match source {
@@ -307,47 +393,13 @@ pub(super) async fn narrate(
             paragraph_end: false,
         })),
     };
-    let (queue, mut ready) = mpsc::channel(usize::from(
-        settings.advanced.lookahead_sentences.clamp(1, 8),
-    ));
-    let engine = app.clone();
+    let (queue, ready) = mpsc::unbounded_channel();
 
-    let producer = prepare(sentences, &settings, queue, |request| engine.speak(request));
-    let consumer = async move {
-        let mut next = ready.recv().await.ok_or(Error::Empty)??;
-        loop {
-            let (sentence, chunk) = next;
+    let producer = prepare(sentences, &settings, queue, |request, prefix| {
+        app.speak_with_progress(request, prefix)
+    });
 
-            if pause.wait_for(|paused| !paused).await.is_err() {
-                return Ok(());
-            }
-
-            let (audio, words) = open_audio(app.clone(), chunk).await?;
-
-            play(audio, &sentence, &words, &mut pause, &events).await?;
-
-            let millis = if sentence.paragraph_end {
-                settings.advanced.paragraph_pause_ms
-            } else {
-                settings.advanced.sentence_pause_ms
-            };
-            let delay = sleep(Duration::from_millis(u64::from(millis)));
-            let Some(result) = ready.recv().await else {
-                return Ok(());
-            };
-
-            next = result?;
-            delay.await;
-        }
-    };
-
-    tokio::try_join!(
-        async {
-            producer.await;
-            Ok::<(), Error>(())
-        },
-        consumer
-    )?;
+    tokio::try_join!(producer, play(ready, pause, events))?;
     Ok(())
 }
 
@@ -359,7 +411,7 @@ mod tests {
     use akaru_tts::{SpeechChunk, WordTiming};
     use tokio::sync::mpsc;
 
-    use super::{Cursor, Sentences, adjacent, prepare, sentence_at, word_at};
+    use super::{Cursor, Prepared, Sentences, adjacent, prepare, sentence_at, word_at};
 
     #[test]
     fn unicode_sentences_keep_byte_anchors_and_cross_sections_in_both_directions() {
@@ -453,25 +505,95 @@ mod tests {
             book: book.into(),
             cursor: Cursor::default(),
         };
-        let (sender, mut receiver) = mpsc::channel(2);
+        let (sender, mut receiver) = mpsc::unbounded_channel();
         let count = Cell::new(0);
         let settings = TtsSettings::default();
 
-        let mut producer = std::pin::pin!(prepare(source, &settings, sender, |_| {
+        let mut producer = std::pin::pin!(prepare(source, &settings, sender, |_, _| {
             count.set(count.get() + 1);
             async { Ok(SpeechChunk::default()) }
         }));
 
         assert!(futures_util::poll!(&mut producer).is_pending());
         assert_eq!(count.get(), 2);
-        assert_eq!(receiver.recv().await.unwrap().unwrap().0.text, "One.");
+
+        let Prepared::Begin(line, permit) = receiver.recv().await.unwrap() else {
+            panic!()
+        };
+
+        assert_eq!(line.text, "One.");
+        assert!(futures_util::poll!(&mut producer).is_pending());
+        assert_eq!(count.get(), 2);
+
+        drop(permit);
+
         assert!(futures_util::poll!(&mut producer).is_pending());
         assert_eq!(count.get(), 3);
 
         drop(receiver);
-        producer.await;
+        producer.await.unwrap();
 
         assert_eq!(count.get(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_prefix_is_available_before_completion_and_stopping_cancels_the_pending_sentence() {
+        let book = Book::from_html("Test".into(), "<p>“Stop!” Run.</p>").unwrap();
+        let source = Sentences {
+            book: book.into(),
+            cursor: Cursor::default(),
+        };
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        let settings = TtsSettings::default();
+
+        let mut producer = std::pin::pin!(prepare(
+            source,
+            &settings,
+            sender,
+            |_, mut prefix| async move {
+                prefix(&SpeechChunk {
+                    samples: vec![0.5],
+                    sample_rate: 24000,
+                    words: vec![],
+                });
+                std::future::pending().await
+            }
+        ));
+
+        assert!(futures_util::poll!(&mut producer).is_pending());
+        assert!(matches!(receiver.recv().await, Some(Prepared::Begin(..))));
+        assert!(
+            matches!(receiver.recv().await, Some(Prepared::Audio(chunk, 0)) if chunk.samples == [0.5])
+        );
+        assert!(futures_util::poll!(&mut producer).is_pending());
+
+        drop(receiver);
+
+        assert!(futures_util::poll!(&mut producer).is_ready());
+    }
+
+    #[tokio::test]
+    async fn pauses_follow_completed_sentences_and_skip_the_last_line() {
+        let book = Book::from_html("Test".into(), "<p>One. Two.</p><p>Three.</p>").unwrap();
+        let source = Sentences {
+            book: book.into(),
+            cursor: Cursor::default(),
+        };
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        let mut settings = TtsSettings::default();
+
+        settings.advanced.lookahead_sentences = 3;
+
+        prepare(source, &settings, sender, |_, _| async {
+            Ok(SpeechChunk::default())
+        })
+        .await
+        .unwrap();
+
+        for pause in [120, 350, 0] {
+            assert!(matches!(receiver.recv().await, Some(Prepared::Begin(..))));
+            assert!(matches!(receiver.recv().await, Some(Prepared::Audio(_, ms)) if ms == pause));
+        }
     }
 
     #[cfg(target_os = "linux")]

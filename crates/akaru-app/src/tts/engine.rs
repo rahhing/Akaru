@@ -1,8 +1,6 @@
 use std::{path::Path, thread};
 
-use akaru_tts::{
-    ModelFamily, ModelId, ModelSpec, SpeechChunk, SpeechRequest, Synthesizer, TtsError,
-};
+use akaru_tts::{ModelFamily, ModelId, ModelSpec, SpeechChunk, Synthesizer, TtsError};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use super::TtsServiceError;
@@ -34,7 +32,7 @@ pub(super) fn synthesize(
     spec: &'static ModelSpec,
     directory: &Path,
     threads: Option<u32>,
-    request: &SpeechRequest,
+    render: impl FnOnce(&dyn Synthesizer) -> Result<SpeechChunk, TtsError> + Send,
     load: impl FnOnce(&'static ModelSpec, &Path) -> Result<Box<dyn Synthesizer>, TtsError> + Send,
 ) -> Result<SpeechChunk, TtsServiceError> {
     let threads = threads.filter(|count| *count > 0);
@@ -58,7 +56,7 @@ pub(super) fn synthesize(
 
     Ok(engine
         .pool
-        .install(|| engine.synthesizer.synthesize(request))?)
+        .install(|| render(engine.synthesizer.as_ref()))?)
 }
 
 #[cfg(test)]
@@ -116,7 +114,7 @@ mod tests {
                 &catalog()[index],
                 Path::new("."),
                 Some(threads),
-                &request,
+                |engine| engine.synthesize(&request),
                 |spec, _| {
                     assert_eq!(rayon::current_num_threads(), threads as usize);
                     assert_eq!(live.fetch_add(1, Ordering::SeqCst), 0);
@@ -139,5 +137,35 @@ mod tests {
         drop(slot);
 
         assert_eq!(live.load(Ordering::SeqCst), 0);
+    }
+}
+
+#[cfg(test)]
+mod cancellation {
+    use std::sync::atomic::Ordering;
+
+    use akaru_tts::{ModelId, model};
+
+    use super::{super::CancelOnDrop, thread_count};
+
+    #[test]
+    fn dropping_the_request_signals_the_worker_even_while_it_waits_for_the_engine() {
+        let guard = CancelOnDrop::default();
+        let worker = guard.0.clone();
+
+        assert!(!worker.load(Ordering::Relaxed));
+
+        drop(guard);
+
+        assert!(worker.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn automatic_qwen_threads_leave_headroom_and_explicit_limits_take_priority() {
+        let qwen = model(ModelId::Qwen3Tts06b);
+
+        assert!((1..=6).contains(&thread_count(qwen, None)));
+        assert_eq!(thread_count(qwen, Some(12)), 12);
+        assert_eq!(thread_count(model(ModelId::Kokoro82m), None), 0);
     }
 }
