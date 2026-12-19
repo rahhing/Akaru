@@ -154,14 +154,13 @@ impl ArtworkStore {
         if path.is_empty() {
             return String::new();
         }
-        // Known public CDN images do not belong on the media-server URL.
-        // The generic cache independently validates public destinations.
         if url::Url::parse(path).ok().is_some_and(|url| {
             url.scheme() == "https"
                 && matches!(
                     url.host_str(),
                     Some(
                         "metadata-static.plex.tv"
+                            | "images.plex.tv"
                             | "image.tmdb.org"
                             | "artworks.thetvdb.com"
                             | "s4.anilist.co"
@@ -170,6 +169,7 @@ impl ArtworkStore {
         }) {
             return path.to_owned();
         }
+
         let Some(server) = server else {
             return path.to_owned();
         };
@@ -249,6 +249,7 @@ impl ArtworkStore {
         let url = key.to_owned();
         async move {
             let _permit = permits.acquire_owned().await.ok()?;
+
             if let Some(server) = server {
                 let size = ImageSize {
                     width: 480,
@@ -257,6 +258,7 @@ impl ArtworkStore {
                     blurred: false,
                 };
                 let image = app.artwork(server.server, server.path, size).await.ok()?;
+
                 return Some(SharedPixelBuffer::clone_from_slice(
                     image.rgba(),
                     image.width(),
@@ -364,6 +366,7 @@ impl ArtworkStore {
                 used: self.tick(),
             },
         );
+
         self.bytes
             .set(self.bytes.get() - previous.map_or(0, |entry| entry.bytes) + bytes);
         self.evict();
@@ -409,14 +412,43 @@ mod backdrop_size_tests {
     fn transient_artwork_failures_expire_and_use_bounded_space() {
         let mut failures = FailedArtwork::default();
         let now = Instant::now();
+
         for i in 0..=MAX_FAILURES {
             failures.record(i.to_string(), now);
         }
+
         assert_eq!(failures.urls.len(), MAX_FAILURES);
         assert!(!failures.blocked("0", now));
         assert!(failures.blocked("1", now));
         assert!(!failures.blocked("1", now + RETRY_AFTER));
         assert!(failures.urls.is_empty() && failures.order.is_empty());
+    }
+
+    #[test]
+    fn public_season_art_does_not_use_server_credentials() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let app = Arc::new(App::synthetic().unwrap());
+
+        let store = ArtworkStore::install(runtime.handle().clone(), app).unwrap();
+        let server = ServerId::new("fixture");
+
+        for host in [
+            "metadata-static.plex.tv",
+            "images.plex.tv",
+            "image.tmdb.org",
+            "artworks.thetvdb.com",
+        ] {
+            let path = format!("https://{host}/poster.jpg");
+
+            assert_eq!(store.server_key(&path, Kind::Cover, Some(&server)), path);
+        }
+
+        let local = store.server_key("/library/metadata/1/thumb/2", Kind::Cover, Some(&server));
+
+        assert!(local.starts_with("server-artwork:"));
     }
 
     #[test]
@@ -426,9 +458,11 @@ mod backdrop_size_tests {
             .build()
             .unwrap();
         let app = Arc::new(App::synthetic().unwrap());
+
         let first = ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
         let old_cache = first.cache();
         let second = ArtworkStore::install(runtime.handle().clone(), app).unwrap();
+
         assert!(ArtworkStore::current_for(&old_cache).is_none());
         assert!(Rc::ptr_eq(
             &ArtworkStore::current_for(&second.cache()).unwrap(),
@@ -436,14 +470,17 @@ mod backdrop_size_tests {
         ));
 
         let key = "server-artwork:0".to_owned();
+
         second.arrived(key.clone(), Some(SharedPixelBuffer::new(4, 4)));
         second.arrived(key, Some(SharedPixelBuffer::new(3, 5)));
+
         assert_eq!(second.bytes.get(), 3 * 5 * 4);
     }
 
     #[test]
     fn server_banner_preserves_source_composition() {
         let size = server_image_size(Kind::Banner);
+
         assert!(matches!(size.fit, ImageFit::Contain));
         assert_eq!((size.width, size.height), (1920, 1080));
         assert!(!size.blurred);
