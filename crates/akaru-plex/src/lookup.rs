@@ -19,10 +19,23 @@ pub(crate) fn ids_from(row: &Value, kind: MediaKind) -> IdLinks {
     let mut ids = modern_ids(row, kind);
 
     if let Some(guid) = row["guid"].as_str() {
+        if kind == MediaKind::Series {
+            ids.plex_show_key = show_key(guid).map(str::to_owned);
+        }
         parse_guid(guid, kind, &mut ids);
     }
 
     ids
+}
+
+pub(crate) fn show_key(guid: &str) -> Option<&str> {
+    let key = guid.strip_prefix("plex://show/")?;
+
+    valid_show_key(key).then_some(key)
+}
+
+pub(crate) fn valid_show_key(key: &str) -> bool {
+    key.len() == 24 && key.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn modern_ids(row: &Value, kind: MediaKind) -> IdLinks {
@@ -299,4 +312,28 @@ fn match_rank(row: &Value, lookup: &ExternalLookup<'_>, native: Option<&str>) ->
     }
 
     intersects(lookup.ids, &legacy).then_some(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn only_a_native_show_guid_supplies_a_provider_key() {
+        let row = json!({"guid": "plex://show/0123456789abcdef01234567"});
+        let ids = ids_from(&row, MediaKind::Series);
+
+        assert_eq!(
+            ids.plex_show_key.as_deref(),
+            Some("0123456789abcdef01234567")
+        );
+        assert_eq!(ids_from(&row, MediaKind::Movie).plex_show_key, None);
+        assert_eq!(show_key("plex://season/0123456789abcdef01234567"), None);
+        assert_eq!(
+            show_key("plex://show/0123456789abcdef01234567?token=x"),
+            None
+        );
+    }
 }

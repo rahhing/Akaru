@@ -24,6 +24,8 @@ pub struct IdLinks {
     pub tvdb: Option<TvdbId>,
     pub tmdb: Option<TmdbKey>,
     pub imdb: Option<ImdbId>,
+    #[serde(skip)]
+    pub plex_show_key: Option<String>,
 }
 
 stable_enum! {

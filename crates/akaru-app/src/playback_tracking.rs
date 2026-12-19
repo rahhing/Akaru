@@ -153,6 +153,7 @@ fn merge_links(show: &IdLinks, episode: &IdLinks) -> IdLinks {
         tvdb: show.tvdb.or(episode.tvdb),
         tmdb: show.tmdb.or(episode.tmdb),
         imdb: show.imdb.clone().or_else(|| episode.imdb.clone()),
+        plex_show_key: show.plex_show_key.clone(),
     }
 }
 
