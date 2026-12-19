@@ -77,6 +77,8 @@ pub struct DiscordPresence {
     runtime: Handle,
     #[cfg(test)]
     pub test_endpoints: RefCell<Vec<Endpoint>>,
+    #[cfg(test)]
+    pub test_poster: RefCell<Option<tokio::sync::oneshot::Receiver<String>>>,
     presence: RefCell<Option<Presence>>,
     shown: RefCell<Option<Activity>>,
     source: Cell<Source>,
@@ -92,6 +94,8 @@ impl DiscordPresence {
             runtime,
             #[cfg(test)]
             test_endpoints: RefCell::default(),
+            #[cfg(test)]
+            test_poster: RefCell::default(),
             presence: RefCell::new(None),
             shown: RefCell::new(None),
             source: Cell::new(Source::Nothing),

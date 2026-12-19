@@ -11,7 +11,7 @@ use akaru_app::{
 use akaru_discord::{Endpoint, Opcode, read_frame, write_frame};
 use serde_json::{Value, json};
 use slint::ComponentHandle;
-use tokio::net::UnixListener;
+use tokio::{net::UnixListener, sync::oneshot};
 
 use super::setup;
 use crate::{
@@ -122,7 +122,7 @@ fn exercise(exit: Exit, reply: Reply) {
         .block_on(playback::prepare(&session.app, request.clone(), None))
         .unwrap();
 
-    let media = prepared.presence.clone();
+    let (poster, pending) = oneshot::channel();
     let video = ui.global::<VideoData>();
     let wait = |name: &str, predicate: &dyn Fn() -> bool| {
         let start = Instant::now();
@@ -138,6 +138,7 @@ fn exercise(exit: Exit, reply: Reply) {
         }
     };
 
+    ctx.presence.test_poster.replace(Some(pending));
     ctx.presence
         .test_endpoints
         .replace(paths.map(Endpoint::Socket).into());
@@ -207,8 +208,11 @@ fn exercise(exit: Exit, reply: Reply) {
         });
     }
 
-    ctx.presence
-        .attach_artwork(&media, "https://s4.anilist.co/late.jpg");
+    assert!(ctx.presence.test_poster.borrow().is_none());
+
+    poster
+        .send("https://s4.anilist.co/late.jpg".into())
+        .unwrap();
     pump.run_for(Duration::from_millis(600));
     router.leave();
     router.shutdown_services();

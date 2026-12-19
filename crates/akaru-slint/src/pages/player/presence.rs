@@ -110,11 +110,20 @@ impl PlayerController {
         let app = self.ctx.app.clone();
         let weak = self.me.clone();
         let wanted = key.clone();
+        #[cfg(test)]
+        let pending = self.ctx.presence.test_poster.take();
 
         self.ctx.spawn(
-            async move { app.public_poster(&key, identity.as_ref()).await },
+            async move {
+                #[cfg(test)]
+                if let Some(pending) = pending {
+                    return pending.await.ok();
+                }
+
+                app.public_poster(&key, identity.as_ref()).await
+            },
             move |poster| {
-                let Some(controller) = weak.upgrade() else {
+                let Some(controller) = weak.upgrade().filter(|page| !page.left.get()) else {
                     return;
                 };
                 let Some(poster) = poster.filter(|poster| PublicImage::new(poster).is_some())

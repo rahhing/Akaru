@@ -1465,6 +1465,7 @@ impl PlayerController {
             up_next::clear(&data);
         }
 
+        self.ctx.presence.clear();
         self.timeline.replace(timeline);
         self.playback.replace(prepared);
         self.restore_shader();
@@ -2629,6 +2630,10 @@ impl PlayerController {
     }
 
     fn tick(&self) {
+        if self.left.get() {
+            return;
+        }
+
         let snapshot = self.session.snapshot();
         let index = self.part.get();
         let playback = self.playback.borrow();
@@ -2640,7 +2645,6 @@ impl PlayerController {
             && (current
                 || (snapshot.playlist_entry_id.is_some()
                     && snapshot.playlist_entry_id != self.previous_entry.get()))
-            && !self.left.get()
             && !self.failure_shown.replace(true)
         {
             crate::playback_failure::stopped(&self.ctx, &playback, index, snapshot.position);
@@ -2698,6 +2702,10 @@ impl PlayerController {
             {
                 timeline.finish(false);
             }
+        }
+
+        if snapshot.phase == PlaybackPhase::Ended && index + 1 == playback.parts.len() {
+            self.ctx.presence.clear();
         }
 
         if matches!(
