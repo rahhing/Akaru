@@ -381,10 +381,12 @@ async fn keeps_later_server_seasons_when_the_show_has_an_anilist_match() {
     let server = ServerId::new("plex-fixture");
     let title = TitleKey::AniList(AniListId::new(123));
     let show = key(&server, "show");
+
     let season = |number, id: &str| ServerSeason {
         key: key(&server, &format!("season-{number}")),
         number: Some(number),
         name: format!("Season {number}"),
+        metadata: Default::default(),
         episodes: View::new(
             scope(),
             vec![EpisodeCard {
@@ -425,14 +427,19 @@ async fn keeps_later_server_seasons_when_the_show_has_an_anilist_match() {
     };
 
     let single = root(vec![season(1, "s1e1")]);
+
     assert!(app.graph_seasons(&title, &[single]).is_empty());
+
     let root = root(vec![season(1, "s1e1"), season(2, "s2e1")]);
     let seasons = app.graph_seasons(&title, &[root]);
+
     assert_eq!(
         seasons.iter().map(|s| s.number).collect::<Vec<_>>(),
         [Some(1), Some(2)]
     );
+
     let second = seasons[1].episodes.snapshot();
+
     assert_eq!(second[0].title_key, title);
     assert!(
         matches!(&second[0].availability[..], [Availability::ServerItem { item, .. }] if item.as_str() == "s2e1")
@@ -449,18 +456,26 @@ async fn watch_order_keeps_provider_season_keys_and_places_specials_after_the_st
  {"Id":"s0","Type":"Season","Name":"Special","IndexNumber":0,"SeriesId":"show"},
  {"Id":"s1","Type":"Season","Name":"First","IndexNumber":1,"SeriesId":"show"}]}}),
     ];
+
     for season in [2, 0, 1] {
         let parent = format!("s{season}");
+
         steps.push(json!({"method":"GET","path":format!("/emby/Shows/{parent}/Seasons"),"response":{"Items":[],"TotalRecordCount":0}}));
         steps.push(json!({"method":"GET","path":"/emby/Items","query":{"ParentId":parent},"response":{"TotalRecordCount":1,"Items":[{"Id":format!("e{season}"),"Name":"Episode","Type":"Episode","SeriesId":"show","ParentId":parent,"IndexNumber":1,"ParentIndexNumber":season,"UserData":{"Played":season==1}}]}}));
     }
+
     let replay = server(&steps);
     let app = start(directory.path()).await;
+
     let server = connect(&app, &replay).await;
     let root = key(&server, "show");
+
     app.catalog_title(root.clone()).await.unwrap();
+
     assert!(app.supports_watch_order(&root));
+
     let tree = app.watch_order(&root).await.unwrap();
+
     assert!(tree.library_only);
     assert_eq!(tree.title, "Fixture");
     assert_eq!(
@@ -474,12 +489,15 @@ async fn watch_order_keeps_provider_season_keys_and_places_specials_after_the_st
         tree.entries.iter().map(|n| n.step).collect::<Vec<_>>(),
         [Some(1), Some(2), None]
     );
+
     let first = tree.entries[0].library.as_ref().unwrap();
+
     assert_eq!((first.watched, first.total), (1, 1));
     assert_eq!(first.label, "Season 1 · Episode 1");
     assert_eq!(tree.entries[2].relation, "Specials");
     assert_eq!(tree.entries[2].after, Some(2));
     assert_eq!(tree.up_next(), Some(1));
     assert!(tree.entries.iter().all(|n| n.release.is_empty()));
+
     app.shutdown().await;
 }

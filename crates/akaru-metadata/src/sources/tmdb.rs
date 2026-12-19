@@ -5,7 +5,7 @@ use std::{
 };
 
 use akaru_net::ScopedClient;
-use akaru_types::{MediaDuration, TmdbKey, TmdbKind};
+use akaru_types::{MediaDuration, SeasonMetadata, TmdbKey, TmdbKind};
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, de::DeserializeOwned};
 
@@ -15,6 +15,7 @@ use crate::{
     sources::{get, nonempty, optional_json, path, title_is_placeholder},
 };
 
+#[derive(Clone)]
 pub struct TmdbProvider {
     client: ScopedClient,
     base: String,
@@ -59,6 +60,25 @@ impl TmdbProvider {
         let details: Option<TitleWire> = self.lookup(&[kind, &key.id.to_string()], true).await?;
 
         Ok(details.map(TitleWire::title))
+    }
+
+    pub async fn season(
+        &self,
+        tmdb_id: u32,
+        season: u32,
+    ) -> Result<Option<SeasonMetadata>, MetadataError> {
+        if self.key.trim().is_empty() {
+            return Ok(None);
+        }
+
+        let wire: Option<SeasonWire> = self
+            .lookup(
+                &["tv", &tmdb_id.to_string(), "season", &season.to_string()],
+                false,
+            )
+            .await?;
+
+        Ok(wire.map(SeasonWire::into_metadata))
     }
 
     async fn seasons(&self, metadata: &mut AnimeMetadata, id: u32) -> Result<(), MetadataError> {
@@ -245,7 +265,36 @@ impl TitleWire {
 
 #[derive(Deserialize)]
 struct SeasonWire {
+    name: Option<String>,
+    overview: Option<String>,
+    air_date: Option<String>,
+    poster_path: Option<String>,
+    #[serde(default)]
     episodes: Vec<EpisodeWire>,
+}
+
+impl SeasonWire {
+    fn into_metadata(self) -> SeasonMetadata {
+        let air_date = nonempty(self.air_date);
+        let year = air_date
+            .as_deref()
+            .and_then(|date| date.get(..4))
+            .and_then(|year| year.parse::<u16>().ok())
+            .filter(|&year| year > 0);
+        let episode_count = u32::try_from(self.episodes.len())
+            .ok()
+            .filter(|&count| count > 0);
+
+        SeasonMetadata {
+            title: nonempty(self.name),
+            overview: nonempty(self.overview),
+            poster: img("w500", self.poster_path),
+            backdrop: None,
+            year,
+            air_date,
+            episode_count,
+        }
+    }
 }
 
 #[derive(Deserialize)]

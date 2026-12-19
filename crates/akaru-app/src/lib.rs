@@ -33,6 +33,7 @@ mod presence;
 mod reading;
 mod routes;
 mod search;
+mod season_metadata;
 pub mod seerr;
 mod server_anime;
 mod server_catalog;
@@ -91,8 +92,8 @@ pub use akaru_types::{
     AniListId, ArtworkSet, Availability, CreditlessKind, CustomItemId, DebridItemRef,
     DebridProvider, EpisodeRef, ExtensionId, HubId, ImdbId, LibraryId, LinkDeviceId, LocalFileId,
     MediaDuration, OnlineEpisodeRef, PeerFileRef, PersonKey, PluginId, PluginPageId, ProfileId,
-    ServerBackend, ServerId, ServerItemId, SpecialCode, Timestamp, TitleKey, TitleKind, TmdbKey,
-    TmdbKind, TorrentCandidateId, VersionId,
+    SeasonMetadata, ServerBackend, ServerId, ServerItemId, SpecialCode, Timestamp, TitleKey,
+    TitleKind, TmdbKey, TmdbKind, TorrentCandidateId, VersionId,
 };
 pub use anilist::*;
 pub use binge::{BingeCountdown, NextAction, QueueItem, ResolvedNext, automatic_skip, skip_target};

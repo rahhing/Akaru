@@ -3,7 +3,7 @@ use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use akaru_ids::Index;
 use akaru_net::ScopedClient;
 use akaru_store::{Record, Store, TableSpec};
-use akaru_types::{AniListId, Timestamp};
+use akaru_types::{AniListId, SeasonMetadata, Timestamp};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
@@ -83,11 +83,22 @@ struct Snapshot {
 
 impl Record for Snapshot {}
 
+#[derive(Clone, Deserialize, Serialize)]
+struct CachedSeasonRecord {
+    metadata: SeasonMetadata,
+    fetched_at: Timestamp,
+}
+
+impl Record for CachedSeasonRecord {}
+
 const CACHE: TableSpec<u32, CachedRecord> = TableSpec::new("anime_metadata_cache");
 const SNAPSHOTS: TableSpec<u32, Snapshot> = TableSpec::new("anime_metadata_snapshots");
+const TMDB_SEASONS: TableSpec<(u32, u32), CachedSeasonRecord> =
+    TableSpec::new("tmdb_season_metadata_cache");
 
 pub struct MetadataPipeline {
     providers: Vec<Provider>,
+    tmdb: Option<TmdbProvider>,
     store: Arc<Store>,
     ttl: Duration,
     fetch_locks: [Mutex<()>; 32],
@@ -97,10 +108,15 @@ impl MetadataPipeline {
     pub fn new(store: Arc<Store>, ttl: Duration) -> Self {
         Self {
             providers: Vec::new(),
+            tmdb: None,
             store,
             ttl,
             fetch_locks: std::array::from_fn(|_| Mutex::new(())),
         }
+    }
+
+    pub fn set_tmdb(&mut self, tmdb: TmdbProvider) {
+        self.tmdb = Some(tmdb);
     }
 
     pub fn standard(
@@ -110,8 +126,10 @@ impl MetadataPipeline {
         endpoints: MetadataEndpoints,
         tmdb_key: String,
     ) -> Self {
+        let tmdb = TmdbProvider::new(client.clone(), endpoints.tmdb, tmdb_key);
         let mut pipeline = Self::new(store, DEFAULT_TTL);
 
+        pipeline.tmdb = Some(tmdb.clone());
         pipeline.providers = vec![
             Provider {
                 source: Box::new(AniZipProvider::new(client.clone(), endpoints.ani_zip)),
@@ -124,7 +142,7 @@ impl MetadataPipeline {
                 requirement: ProviderRequirement::Required,
             },
             Provider {
-                source: Box::new(TmdbProvider::new(client.clone(), endpoints.tmdb, tmdb_key)),
+                source: Box::new(tmdb),
                 stage: ProviderStage::Enrichment,
                 requirement: ProviderRequirement::BestEffort,
             },
@@ -334,6 +352,88 @@ impl MetadataPipeline {
             stale: false,
             failures,
         })
+    }
+
+    pub async fn load_tmdb_season(
+        &self,
+        tmdb_id: u32,
+        season: u32,
+        policy: LoadPolicy,
+    ) -> Result<Option<SeasonMetadata>, MetadataError> {
+        let key = (tmdb_id, season);
+        let previous = self.previous_season(key)?;
+
+        if policy == LoadPolicy::Offline {
+            return Ok(previous.map(|record| record.metadata));
+        }
+
+        if let Some(record) = &previous
+            && policy == LoadPolicy::PreferCache
+            && self.is_current(record.fetched_at)
+        {
+            return Ok(Some(record.metadata.clone()));
+        }
+
+        let Some(tmdb) = &self.tmdb else {
+            return Ok(previous.map(|record| record.metadata));
+        };
+
+        let _fetch_guard = self.fetch_locks
+            [(tmdb_id as usize).wrapping_add(season as usize) % self.fetch_locks.len()]
+        .lock()
+        .await;
+
+        if let Some(record) = self.previous_season(key)?
+            && policy == LoadPolicy::PreferCache
+            && self.is_current(record.fetched_at)
+        {
+            return Ok(Some(record.metadata));
+        }
+
+        match tmdb.season(tmdb_id, season).await {
+            Ok(Some(metadata)) => {
+                let record = CachedSeasonRecord {
+                    metadata: metadata.clone(),
+                    fetched_at: Timestamp::now(),
+                };
+
+                self.persist_season(key, &record)?;
+                Ok(Some(metadata))
+            }
+            Ok(None) => Ok(None),
+            Err(error) => match previous {
+                Some(record) => Ok(Some(record.metadata)),
+                None => Err(error),
+            },
+        }
+    }
+
+    fn previous_season(
+        &self,
+        key: (u32, u32),
+    ) -> Result<Option<CachedSeasonRecord>, MetadataError> {
+        let transaction = self.store.read()?;
+
+        Ok(transaction
+            .open_if_exists(&TMDB_SEASONS)?
+            .map(|table| table.get(key))
+            .transpose()?
+            .flatten())
+    }
+
+    fn persist_season(
+        &self,
+        key: (u32, u32),
+        record: &CachedSeasonRecord,
+    ) -> Result<(), MetadataError> {
+        let transaction = self.store.write()?;
+        let mut table = transaction.open(&TMDB_SEASONS)?;
+
+        table.insert(key, record)?;
+        drop(table);
+        transaction.commit()?;
+
+        Ok(())
     }
 
     fn is_current(&self, fetched_at: Timestamp) -> bool {

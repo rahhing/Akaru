@@ -10,7 +10,7 @@ use akaru_library::{Assignment, Candidate, CandidateFormat, LocalFile};
 use akaru_metadata::{AnimeMetadata, AnimeQuery, LoadPolicy};
 use akaru_net::is_public_address;
 use akaru_servers::{ExternalLookup, Item, MediaKind, PlaybackRequest};
-use akaru_types::{AniDbId, IdLinks, TvdbId};
+use akaru_types::{AniDbId, IdLinks, SeasonMetadata, TvdbId};
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
@@ -19,7 +19,9 @@ use crate::{
     AniListId, App, Availability, Card, EpisodeCard, EpisodeRef, LibraryQuery, LocalFileId,
     LocalLibraryError, MediaError, PlayOptions, PlaybackIdentity, PlaybackSession, PlaybackSource,
     ServerId, ServerItemId, ServerSeason, ServerTitleView, SpecialCode, TitleKey, TitleKind,
-    TitleView, TmdbKey, TmdbKind, View, media::MediaProfile,
+    TitleView, TmdbKey, TmdbKind, View,
+    media::MediaProfile,
+    season_metadata::{is_generic_season_title, merge_season_metadata},
 };
 
 #[cfg(test)]
@@ -613,7 +615,7 @@ impl App {
     fn graph_seasons(&self, key: &TitleKey, roots: &[ServerTitleView]) -> Vec<ServerSeason> {
         let anime = matches!(key, TitleKey::AniList(_));
         let profile = self.scope.current_profile();
-        let mut seasons: BTreeMap<_, (_, _, HashMap<_, _>)> = BTreeMap::new();
+        let mut seasons: BTreeMap<_, (_, _, SeasonMetadata, HashMap<_, _>)> = BTreeMap::new();
 
         for root in roots {
             let source_seasons = root.seasons.snapshot();
@@ -624,30 +626,48 @@ impl App {
 
             for (index, season) in source_seasons.iter().enumerate() {
                 let number = season.number.or_else(|| u32::try_from(index + 1).ok());
-                let entry = seasons
-                    .entry(number)
-                    .or_insert_with(|| (season.key.clone(), season.name.clone(), HashMap::new()));
+                let entry = seasons.entry(number).or_insert_with(|| {
+                    (
+                        season.key.clone(),
+                        season.name.clone(),
+                        season.metadata.clone(),
+                        HashMap::new(),
+                    )
+                });
+
+                merge_season_metadata(&mut entry.2, &season.metadata, number);
+                if is_generic_season_title(&entry.1, number)
+                    && !is_generic_season_title(&season.name, number)
+                {
+                    entry.1.clone_from(&season.name);
+                }
 
                 for episode in &season.episodes.snapshot() {
                     let mut episode = episode.clone();
 
                     episode.title_key = key.clone();
-                    merge_episode(&mut entry.2, episode);
+                    merge_episode(&mut entry.3, episode);
                 }
             }
         }
 
         seasons
             .into_iter()
-            .map(|(number, (key, name, episodes))| {
+            .map(|(number, (key, name, mut metadata, episodes))| {
                 let mut episodes: Vec<_> = episodes.into_values().collect();
 
                 episodes.sort_by_cached_key(|episode| episode_order(&episode.reference));
+                if metadata.episode_count.is_none() {
+                    metadata.episode_count = u32::try_from(episodes.len())
+                        .ok()
+                        .filter(|&count| count > 0);
+                }
 
                 ServerSeason {
                     key,
                     number,
                     name,
+                    metadata,
                     episodes: View::new(self.view_scope(&profile), episodes),
                 }
             })
@@ -1108,7 +1128,7 @@ pub(crate) fn cached_roots(profile: &MediaProfile) -> Vec<Item> {
     items
 }
 
-fn links_from_ids(ids: &[CatalogId]) -> IdLinks {
+pub(crate) fn links_from_ids(ids: &[CatalogId]) -> IdLinks {
     let mut links = IdLinks::default();
 
     for id in ids {
@@ -1138,7 +1158,7 @@ fn links_from_ids(ids: &[CatalogId]) -> IdLinks {
     links
 }
 
-fn merge_links(links: &mut IdLinks, next: &IdLinks) {
+pub(crate) fn merge_links(links: &mut IdLinks, next: &IdLinks) {
     links.anilist = links.anilist.or(next.anilist);
     links.anidb = links.anidb.or(next.anidb);
     links.tmdb = links.tmdb.or(next.tmdb);
@@ -1229,7 +1249,7 @@ fn shares_unique_parent(item: &Item, key: &TitleKey, index: Option<&Index>) -> b
     }
 }
 
-fn mapping_query(
+pub(crate) fn mapping_query(
     links: &IdLinks,
     movie: bool,
     season: Option<u32>,

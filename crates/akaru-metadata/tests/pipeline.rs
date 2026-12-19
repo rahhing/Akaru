@@ -585,3 +585,69 @@ async fn best_effort_sources_retain_cached_flags_and_markers_on_refresh_failure(
         first.cached.metadata
     );
 }
+
+#[tokio::test]
+async fn tmdb_season_metadata_maps_fields_and_caches_in_store() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = Arc::clone(&calls);
+    let server = Server::start(move |target| {
+        if target == "/tmdb/tv/44/season/2?api_key=fixture-key" {
+            observed.fetch_add(1, Ordering::SeqCst);
+            return (
+                200,
+                r#"{
+                    "name": "The Storm Gate",
+                    "overview": "Season two journeys beyond the northern barrier.",
+                    "air_date": "2024-04-06",
+                    "poster_path": "/season2.jpg",
+                    "episodes": [
+                        {"episode_number": 1, "name": "Gatefall"},
+                        {"episode_number": 2, "name": "Signal"}
+                    ]
+                }"#,
+            );
+        }
+
+        panic!("unexpected target {target}");
+    })
+    .await;
+    let pipeline = MetadataPipeline::standard(
+        Arc::new(Store::in_memory().unwrap()),
+        client(),
+        empty_index(),
+        server.endpoints(),
+        "fixture-key".to_owned(),
+    );
+
+    let season = pipeline
+        .load_tmdb_season(44, 2, LoadPolicy::PreferCache)
+        .await
+        .unwrap()
+        .unwrap();
+    let cached = pipeline
+        .load_tmdb_season(44, 2, LoadPolicy::PreferCache)
+        .await
+        .unwrap()
+        .unwrap();
+    let offline = pipeline
+        .load_tmdb_season(44, 2, LoadPolicy::Offline)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(season.title.as_deref(), Some("The Storm Gate"));
+    assert_eq!(
+        season.overview.as_deref(),
+        Some("Season two journeys beyond the northern barrier.")
+    );
+    assert_eq!(
+        season.poster.as_deref(),
+        Some("https://image.tmdb.org/t/p/w500/season2.jpg")
+    );
+    assert_eq!(season.year, Some(2024));
+    assert_eq!(season.air_date.as_deref(), Some("2024-04-06"));
+    assert_eq!(season.episode_count, Some(2));
+    assert_eq!(cached, season);
+    assert_eq!(offline, season);
+}

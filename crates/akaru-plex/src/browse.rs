@@ -53,6 +53,11 @@ fn played(row: &Value, kind: MediaKind) -> bool {
     number(&row["viewCount"]).unwrap_or(0) > 0
 }
 
+fn date_year(row: &Value) -> Option<u32> {
+    let text = scalar(&row["originallyAvailableAt"])?;
+    text.get(..4)?.parse::<u32>().ok().filter(|&year| year > 0)
+}
+
 pub(crate) fn map_item(server: &ServerId, row: &Value, fallback_kind: MediaKind) -> Option<Item> {
     let kind = match kind(&row["type"]) {
         MediaKind::Unknown => fallback_kind,
@@ -93,7 +98,9 @@ pub(crate) fn map_item(server: &ServerId, row: &Value, fallback_kind: MediaKind)
                 .then(|| scalar(&row["parentTitle"]))
                 .flatten()
         }),
-        year: number(&row["year"]).and_then(|value| value.try_into().ok()),
+        year: number(&row["year"])
+            .and_then(|value| value.try_into().ok())
+            .or_else(|| date_year(row)),
         season: number(
             &row[if kind == MediaKind::Season {
                 "index"
@@ -552,6 +559,7 @@ mod watch_tests {
     #[test]
     fn plex_shows_and_seasons_use_episode_completion_not_play_count() {
         let server = ServerId::new("fixture");
+
         for kind in ["show", "season"] {
             for (total, viewed, watched) in [
                 (12, 0, false),
@@ -563,13 +571,16 @@ mod watch_tests {
                     "ratingKey": "7", "title": "Fixture", "type": kind,
                     "viewCount": 1, "leafCount": total, "viewedLeafCount": viewed
                 });
+
                 assert_eq!(
                     map_item(&server, &row, MediaKind::Unknown).unwrap().played,
                     watched
                 );
             }
+
             let missing =
                 json!({"ratingKey": "7", "title": "Fixture", "type": kind, "viewCount": 1});
+
             assert!(
                 !map_item(&server, &missing, MediaKind::Unknown)
                     .unwrap()
@@ -580,10 +591,45 @@ mod watch_tests {
         for (plays, watched) in [(0, false), (1, true)] {
             let row = json!({"ratingKey": "8", "title": "Fixture", "type": "episode",
                 "viewCount": plays, "viewOffset": 120000, "globalViewCount": 500});
+
             assert_eq!(
                 map_item(&server, &row, MediaKind::Unknown).unwrap().played,
                 watched
             );
         }
+    }
+
+    #[test]
+    fn plex_season_maps_thumb_art_summary_and_year() {
+        let server = ServerId::new("fixture");
+        let row = json!({
+            "ratingKey": "101",
+            "type": "season",
+            "title": "The Storm Gate",
+            "index": 2,
+            "thumb": "/library/metadata/101/thumb/9",
+            "art": "/library/metadata/101/art/9",
+            "summary": "Beyond the gate lies the second arc.",
+            "originallyAvailableAt": "2024-04-06"
+        });
+
+        let item = map_item(&server, &row, MediaKind::Unknown).unwrap();
+
+        assert_eq!(item.kind, MediaKind::Season);
+        assert_eq!(item.title, "The Storm Gate");
+        assert_eq!(item.season, Some(2));
+        assert_eq!(item.year, Some(2024));
+        assert_eq!(
+            item.overview.as_deref(),
+            Some("Beyond the gate lies the second arc.")
+        );
+        assert_eq!(
+            item.artwork.poster.as_deref(),
+            Some("/library/metadata/101/thumb/9")
+        );
+        assert_eq!(
+            item.artwork.backdrop.as_deref(),
+            Some("/library/metadata/101/art/9")
+        );
     }
 }

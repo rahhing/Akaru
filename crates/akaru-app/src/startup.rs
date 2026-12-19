@@ -10,9 +10,9 @@ use akaru_library::Candidate;
 use akaru_metadata::{
     AniZipProvider, AnimeListsProvider, AnimeMetadata, AnimeQuery, DEFAULT_TTL,
     EpisodeMetadataProvider, MetadataEndpoints, MetadataError, MetadataPipeline,
-    ProviderRequirement, ProviderStage,
+    ProviderRequirement, ProviderStage, TmdbProvider,
 };
-use akaru_net::{ClientProfile, FetchError, ScopedClient};
+use akaru_net::{AddressPolicy, ClientProfile, FetchError, ScopedClient};
 use parking_lot::Mutex;
 
 use crate::{App, SecretStore, StartConfig, local_library::LocalLibrary, media::MediaOptions};
@@ -27,6 +27,9 @@ pub struct StartupOptions {
     pub id_mappings: Option<Arc<Index>>,
     pub online_metadata: bool,
     pub episode_providers: Vec<Box<dyn EpisodeMetadataProvider>>,
+    pub tmdb_api_key: Option<String>,
+    pub metadata_endpoints: Option<MetadataEndpoints>,
+    pub metadata_address_policy: Option<AddressPolicy>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -86,17 +89,34 @@ impl App {
         let mut server_anime = None;
 
         if options.online_metadata {
-            let client = ScopedClient::new(ClientProfile::default())?;
+            let profile = ClientProfile {
+                address_policy: options
+                    .metadata_address_policy
+                    .unwrap_or(ClientProfile::default().address_policy),
+                ..ClientProfile::default()
+            };
+            let client = ScopedClient::new(profile)?;
+            let endpoints = options.metadata_endpoints.unwrap_or_default();
 
             server_anime = Some(Arc::new(crate::server_anime::ServerAnime::new(
-                AniZipProvider::new(client.clone(), MetadataEndpoints::default().ani_zip),
+                AniZipProvider::new(client.clone(), endpoints.ani_zip.clone()),
                 scope.store(),
             )));
             metadata.add_provider(
                 ProviderStage::Episodes,
                 ProviderRequirement::Required,
-                AniZipProvider::new(client, MetadataEndpoints::default().ani_zip),
+                AniZipProvider::new(client.clone(), endpoints.ani_zip),
             )?;
+            if let Some(tmdb_key) = options
+                .tmdb_api_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|key| !key.is_empty())
+            {
+                let tmdb = TmdbProvider::new(client, endpoints.tmdb, tmdb_key.to_owned());
+
+                metadata.set_tmdb(tmdb);
+            }
         }
 
         if let Some(index) = &options.id_mappings {

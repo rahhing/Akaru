@@ -9,7 +9,7 @@ mod title;
 
 pub use catalog::{
     ArtworkSet, Availability, CreditlessKind, DebridProvider, Episode, EpisodeLayout, EpisodeRef,
-    IdLinks, LocalizedTitle, Season, Title, TitleKind, TitleNames,
+    IdLinks, LocalizedTitle, Season, SeasonMetadata, Title, TitleKind, TitleNames,
 };
 pub use ids::{
     AniDbId, AniListId, CustomItemId, DebridItemRef, ExtensionId, HubId, ImdbId, LibraryId,

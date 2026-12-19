@@ -9,7 +9,7 @@ use akaru_servers::{
     BrowseQuery, Hub, HubKind, Item, MediaKind, Page, PageRequest, ServerSession, SortBy,
     duration_millis,
 };
-use akaru_types::IdLinks;
+use akaru_types::{IdLinks, SeasonMetadata};
 use futures_util::{StreamExt, stream};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -20,6 +20,7 @@ use crate::{
     catalog::{RemotePage, apply_server_watch},
     catalog_graph::{identity, shelf_title_kind},
     media::{Media, MediaProfile},
+    season_metadata::server_item_season_metadata,
 };
 
 const HUB_LIMIT: u32 = 24;
@@ -70,6 +71,7 @@ pub struct ServerSeason {
     pub key: TitleKey,
     pub number: Option<u32>,
     pub name: String,
+    pub metadata: SeasonMetadata,
     pub episodes: View<EpisodeCard>,
 }
 
@@ -674,11 +676,15 @@ impl MediaProfile {
                                 .map(|item| self.remember_episode(item, &key, MediaKind::Series))
                                 .collect::<Vec<_>>();
 
+                            let metadata =
+                                server_item_season_metadata(Some(&item), &child, cards.len());
+
                             episodes.extend(cards.iter().cloned());
                             seasons.push(ServerSeason {
                                 key: child.key.clone(),
                                 number: child.season,
                                 name: child.title.clone(),
+                                metadata,
                                 episodes: View::new(self.scope.child(), cards),
                             });
 

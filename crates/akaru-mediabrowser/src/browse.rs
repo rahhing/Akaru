@@ -3,14 +3,13 @@ use akaru_servers::{
     PageRequest, RequestMode, Search, SearchQuery, ServerError, ServerFeature, ServerResult,
     SortBy, number, scalar, segment,
 };
-use akaru_types::{LibraryId, ServerItemId, TitleKey};
+use akaru_types::{LibraryId, ServerId, ServerItemId, TitleKey};
 use async_trait::async_trait;
 use serde_json::Value;
 
 use crate::{MediaBrowserClient, images::artwork, lookup::ids_from, rows, ticks_duration};
 
-pub(crate) const BROWSE_FIELDS: &str =
-    "ProviderIds,ParentId,Overview,Genres,MediaSources,MediaSourceCount,DateCreated,LastPlayedDate";
+pub(crate) const BROWSE_FIELDS: &str = "ProviderIds,ParentId,Overview,Genres,MediaSources,MediaSourceCount,DateCreated,LastPlayedDate,PremiereDate";
 const SORTS: [SortBy; 5] = [
     SortBy::Name,
     SortBy::Year,
@@ -63,7 +62,16 @@ pub(crate) fn wire_items(value: &Value) -> &[Value] {
     }
 }
 
+fn premiere_year(value: &Value) -> Option<u32> {
+    let text = scalar(value)?;
+    text.get(..4)?.parse::<u32>().ok().filter(|&year| year > 0)
+}
+
 pub(crate) fn map_item(client: &MediaBrowserClient, row: &Value) -> Option<Item> {
+    map_item_for_server(client.connection.id(), row)
+}
+
+fn map_item_for_server(server: &ServerId, row: &Value) -> Option<Item> {
     let id = ServerItemId::new(scalar(&row["Id"])?);
     let kind = kind(&row["Type"]);
     let user = &row["UserData"];
@@ -77,7 +85,7 @@ pub(crate) fn map_item(client: &MediaBrowserClient, row: &Value) -> Option<Item>
 
     Some(Item {
         key: TitleKey::Server {
-            server: client.connection.id().clone(),
+            server: server.clone(),
             item: id.clone(),
         },
         title: scalar(&row["Name"])?,
@@ -97,7 +105,9 @@ pub(crate) fn map_item(client: &MediaBrowserClient, row: &Value) -> Option<Item>
         .map(ServerItemId::new),
         series: scalar(&row["SeriesId"]).map(ServerItemId::new),
         series_title,
-        year: number(&row["ProductionYear"]).and_then(|value| value.try_into().ok()),
+        year: number(&row["ProductionYear"])
+            .and_then(|value| value.try_into().ok())
+            .or_else(|| premiere_year(&row["PremiereDate"])),
         season: number(
             &row[if kind == MediaKind::Season {
                 "IndexNumber"
@@ -473,5 +483,47 @@ impl Search for MediaBrowserClient {
             .await?;
 
         Ok(page.items)
+    }
+}
+
+#[cfg(test)]
+mod season_tests {
+    use akaru_types::ServerId;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn mediabrowser_season_maps_image_tags_overview_and_premiere_date() {
+        let server = ServerId::new("jf");
+        let row = json!({
+            "Id": "season-2",
+            "Name": "The Storm Gate",
+            "Type": "Season",
+            "IndexNumber": 2,
+            "Overview": "A new journey begins beyond the storm.",
+            "PremiereDate": "2023-10-01T00:00:00.0000000Z",
+            "ImageTags": { "Primary": "tag-p2" },
+            "BackdropImageTags": ["tag-b2"]
+        });
+
+        let item = map_item_for_server(&server, &row).unwrap();
+
+        assert_eq!(item.kind, MediaKind::Season);
+        assert_eq!(item.title, "The Storm Gate");
+        assert_eq!(item.season, Some(2));
+        assert_eq!(item.year, Some(2023));
+        assert_eq!(
+            item.overview.as_deref(),
+            Some("A new journey begins beyond the storm.")
+        );
+        assert_eq!(
+            item.artwork.poster.as_deref(),
+            Some("/Items/season-2/Images/Primary?tag=tag-p2")
+        );
+        assert_eq!(
+            item.artwork.backdrop.as_deref(),
+            Some("/Items/season-2/Images/Backdrop/0?tag=tag-b2")
+        );
     }
 }

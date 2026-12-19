@@ -68,6 +68,32 @@ pub struct Season {
     pub episodes: Vec<Episode>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SeasonMetadata {
+    pub title: Option<String>,
+    pub overview: Option<String>,
+    pub poster: Option<String>,
+    pub backdrop: Option<String>,
+    pub year: Option<u16>,
+    pub air_date: Option<String>,
+    pub episode_count: Option<u32>,
+}
+
+impl SeasonMetadata {
+    pub fn has_art(&self) -> bool {
+        self.poster.as_deref().is_some_and(|s| !s.is_empty())
+            || self.backdrop.as_deref().is_some_and(|s| !s.is_empty())
+    }
+
+    pub fn has_details(&self) -> bool {
+        self.has_art()
+            || self.overview.as_deref().is_some_and(|s| !s.is_empty())
+            || self.title.as_deref().is_some_and(|s| !s.is_empty())
+            || self.year.is_some()
+            || self.air_date.as_deref().is_some_and(|s| !s.is_empty())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Episode {
     pub reference: EpisodeRef,
