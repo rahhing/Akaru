@@ -278,10 +278,10 @@ impl Talker {
             LogitsProcessor::from_sampling(rng.u64(..), Sampling::TopK { k, temperature })
         };
 
-        let mut semantic = sampler(config.top_k, config.temperature.min(0.65));
+        let mut semantic = sampler(config.top_k, config.temperature.min(0.5));
         let mut acoustic = sampler(
             config.subtalker_top_k,
-            config.subtalker_temperature.min(0.8),
+            config.subtalker_temperature.min(0.75),
         );
         let mut sequence = self.model.sequence(128);
         let mut history = Vec::new();
