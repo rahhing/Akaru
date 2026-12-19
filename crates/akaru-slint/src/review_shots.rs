@@ -1839,6 +1839,7 @@ fn review_streaming_title(shots: &Shots) {
             action: "Play".into(),
             secondary: "Play & prefer".into(),
             download: "".into(),
+            ..Default::default()
         },
         crate::StreamRow {
             title: "Sample Library · Backup".into(),
@@ -1846,6 +1847,7 @@ fn review_streaming_title(shots: &Shots) {
             action: "Play".into(),
             secondary: "Play & prefer".into(),
             download: "".into(),
+            ..Default::default()
         },
     ])));
     shots.take("63-streaming-online.png");
@@ -1866,6 +1868,7 @@ fn review_streaming_title(shots: &Shots) {
             action: "Play".into(),
             secondary: "".into(),
             download: "Download torrent".into(),
+            ..Default::default()
         },
         crate::StreamRow {
             title: "Skyline Festival – 07.mkv".into(),
@@ -1873,6 +1876,7 @@ fn review_streaming_title(shots: &Shots) {
             action: "Play".into(),
             secondary: "".into(),
             download: "Download torrent".into(),
+            ..Default::default()
         },
     ])));
     shots.take("65-streaming-batch-picker.png");

@@ -14,12 +14,18 @@ use akaru_app::{
     ItemAction, MediaAction, ServerSeason, SourcePin, TitleKey, TitleKind, TitleView, View,
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
+pub use episodes::episode_columns;
+use episodes::{episode_key, is_watched, place_label, set_copies, watched_episode};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
-use super::{Context, Controller, Saved, logical_width};
+use super::{
+    Context, Controller, Saved,
+    downloads::live::{LiveDownloads, Transfer},
+    logical_width,
+};
 use crate::{
-    ActionItem, AppWindow, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, Ids, StreamingData,
-    TitleData, TitlePersonRow,
+    ActionItem, AppWindow, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, Ids,
+    StreamingData, TitleData, TitlePersonRow,
     artwork::Kind,
     cards::episode_label,
     diff_model::{Binding, DiffModel, RowChange, bind},
@@ -27,9 +33,6 @@ use crate::{
     keys::Pressed,
     navigation::{Page, PlayRequest},
 };
-
-pub use episodes::episode_columns;
-use episodes::{episode_download_state, episode_key, is_watched, place_label, watched_episode};
 
 const PLAY_KEY: i32 = 0;
 const SOURCES_KEY: i32 = 30;
@@ -116,7 +119,7 @@ pub struct TitleController {
     alerts: alerts::AlertState,
     order: watch_order::State,
     streaming: streaming::State,
-    downloads_task: RefCell<Option<tokio::task::AbortHandle>>,
+    downloads: Rc<LiveDownloads>,
 }
 
 impl TitleController {
@@ -247,7 +250,15 @@ impl TitleController {
                 alerts: alerts::AlertState::default(),
                 order: watch_order::State::default(),
                 streaming: streaming::State::default(),
-                downloads_task: RefCell::new(None),
+                downloads: {
+                    let weak = me.clone();
+
+                    LiveDownloads::watch(ctx, move |_, before, after| {
+                        if let Some(this) = weak.upgrade() {
+                            this.download_changed(before, after);
+                        }
+                    })
+                },
             }
         });
         let data = ui.global::<TitleData>();
@@ -269,7 +280,6 @@ impl TitleController {
         controller.bind_episodes(initial_season);
         controller.refresh_actions();
         controller.connect(ui);
-        controller.subscribe_downloads();
         controller.load_presentation();
         controller.load_trailers();
 
@@ -718,7 +728,6 @@ impl TitleController {
                         controller.watched(watched)
                     }
                     Ok(ActionOutcome::DownloadQueued { .. }) => {
-                        controller.refresh_downloads();
                         controller.ctx.toast("Download queued");
                     }
                     Ok(ActionOutcome::Navigate { route }) => match Page::from_route(route) {
@@ -784,7 +793,7 @@ impl TitleController {
         let cards = self.ctx.cards.clone();
         let card = self.card.borrow().clone();
         let app = self.ctx.app.clone();
-        let jobs = app.downloads().unwrap_or_default();
+        let downloads = self.downloads.clone();
 
         self.binding.borrow_mut().take();
         *self.binding.borrow_mut() = bind(&self.episodes, self.episode_view(), move |episode| {
@@ -793,25 +802,8 @@ impl TitleController {
 
             row.key = episode_key(&cards, &episode);
 
-            let copies = app.episode_copies(&episode);
-
-            row.file = copies
-                .iter()
-                .find(|copy| copy.location == CopyLocation::Local)
-                .map_or_else(SharedString::default, |copy| copy.quality.as_str().into());
-            row.sources = ModelRc::new(VecModel::from(
-                copies
-                    .into_iter()
-                    .map(|copy| SharedString::from(copy.name))
-                    .collect::<Vec<_>>(),
-            ));
-
-            let (downloaded, download_progress, download_status) =
-                episode_download_state(&app, &jobs, &card.key, &episode);
-
-            row.downloaded = downloaded;
-            row.download_progress = download_progress;
-            row.download_status = download_status;
+            set_copies(&mut row, &app, &episode);
+            row.transfer = downloads.episode(&card.key, &episode);
 
             if !matches!(
                 episode.reference,
@@ -828,78 +820,42 @@ impl TitleController {
         self.rebuild();
     }
 
-    fn subscribe_downloads(self: &Rc<Self>) {
-        let mut rx = self.ctx.app.subscribe_downloads();
-        let (tx, mut local_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    fn download_changed(&self, before: &Transfer, after: &Transfer) {
+        let episodes = self.episode_view().snapshot();
 
-        let task = self.ctx.runtime.spawn(async move {
-            while rx.recv().await.is_ok() {
-                if tx.send(()).is_err() {
-                    break;
-                }
+        for (index, episode) in episodes.iter().enumerate() {
+            if !before.matches(&self.key, episode) && !after.matches(&self.key, episode) {
+                continue;
             }
-        });
-        let weak = Rc::downgrade(self);
 
-        let _ = slint::spawn_local(async move {
-            while local_rx.recv().await.is_some() {
-                if let Some(controller) = weak.upgrade() {
-                    controller.refresh_downloads();
-                } else {
-                    break;
+            let transfer = self.downloads.episode(&self.key, episode);
+            let key = episode_key(&self.ctx.cards, episode);
+
+            self.episodes.patch_rows([index], |row| {
+                if row.key != key || row.transfer == transfer {
+                    return false;
                 }
-            }
-        });
 
-        *self.downloads_task.borrow_mut() = Some(task.abort_handle());
+                if (row.transfer.phase == DownloadPhase::Done)
+                    != (transfer.phase == DownloadPhase::Done)
+                {
+                    set_copies(row, &self.ctx.app, episode);
+                }
+                row.transfer = transfer.clone();
+                true
+            });
+        }
+
+        self.refresh_release_downloads(before, after);
     }
 
-    fn refresh_downloads(&self) {
-        let jobs = self.ctx.app.downloads().unwrap_or_default();
-        let cards = self.episode_cards();
-        let app = &self.ctx.app;
-        let card_key = self.key.clone();
-        let id_cards = &self.ctx.cards;
-
+    fn set_episode_pending(&self, key: i32, phase: DownloadPhase) {
         self.episodes.patch(|row| {
-            let Some(episode) = cards.iter().find(|ep| episode_key(id_cards, ep) == row.key) else {
+            if row.key != key || !row.transfer.key.is_empty() {
                 return false;
-            };
-            let (downloaded, progress, status) =
-                episode_download_state(app, &jobs, &card_key, episode);
-            let mut changed = false;
-
-            if row.downloaded != downloaded {
-                row.downloaded = downloaded;
-                changed = true;
             }
-
-            if (row.download_progress - progress).abs() > f32::EPSILON {
-                row.download_progress = progress;
-                changed = true;
-            }
-
-            if row.download_status != status {
-                row.download_status = status;
-                changed = true;
-            }
-
-            if downloaded {
-                let copies = app.episode_copies(episode);
-
-                row.file = copies
-                    .iter()
-                    .find(|copy| copy.location == CopyLocation::Local)
-                    .map_or_else(SharedString::default, |copy| copy.quality.as_str().into());
-                row.sources = ModelRc::new(VecModel::from(
-                    copies
-                        .into_iter()
-                        .map(|copy| SharedString::from(copy.name))
-                        .collect::<Vec<_>>(),
-                ));
-            }
-
-            changed
+            row.transfer.phase = phase;
+            true
         });
     }
 
@@ -909,6 +865,7 @@ impl TitleController {
         };
 
         episode.title_key = self.key.clone();
+        self.set_episode_pending(chosen, DownloadPhase::Queued);
 
         let app = self.ctx.app.clone();
         let series_title = self.card.borrow().title.clone();
@@ -923,10 +880,12 @@ impl TitleController {
 
                 match result {
                     Ok(_) => {
-                        controller.refresh_downloads();
                         controller.ctx.toast("Download queued");
                     }
-                    Err(error) => controller.ctx.toast(&capitalized(&error.to_string())),
+                    Err(error) => {
+                        controller.set_episode_pending(chosen, DownloadPhase::Rejected);
+                        controller.ctx.toast(&capitalized(&error.to_string()));
+                    }
                 }
             },
         );
@@ -952,7 +911,6 @@ impl TitleController {
 
                 match result {
                     Ok(outcomes) => {
-                        controller.refresh_downloads();
                         controller.ctx.toast(&format!(
                             "Queued {} download{}",
                             outcomes.len(),
@@ -1618,9 +1576,6 @@ impl Controller for TitleController {
         self.cancel_stream_warm();
         self.close_sources();
         if let Some(task) = self.presentation_task.borrow_mut().take() {
-            task.abort();
-        }
-        if let Some(task) = self.downloads_task.borrow_mut().take() {
             task.abort();
         }
     }

@@ -1,3 +1,4 @@
+import { DownloadButton } from "components/download-button.slint";
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
 import { RailPage } from "components/carousel.slint";
 import { TitleData } from "pages.slint";
@@ -10,7 +11,7 @@ import { StreamingData } from "streaming.slint";
 import { SourceBrowser } from "source-browser.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
-import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, TitleHeader, TitlePersonRow } from "data.slint";
+import { ActionItem, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, TitleHeader, TitlePersonRow } from "data.slint";
 import { FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { AudienceScore, FocusRing, Icon, SectionHeader } from "components/basics.slint";
 import { BackdropLayout, MediaBackdrop } from "components/banner.slint";
@@ -70,7 +71,7 @@ component EpisodeItem inherits Rectangle {
         : root.wide-film-art ? root.film-banner
         : root.film && root.film-poster.width > 0 ? root.film-poster : root.film-banner;
     property <bool> landscape-art: root.item.thumbnail.width > 0 || root.wide-film-art;
-    property <bool> can-download: root.item.playable;
+    property <bool> can-download: root.item.playable || root.item.transfer.phase != DownloadPhase.idle;
 
     height: root.thumbnail-height + 24px;
     border-radius: Tokens.radius;
@@ -140,16 +141,6 @@ component EpisodeItem inherits Rectangle {
                     x: 0;
                     width: parent.width * root.item.progress;
                     background: Theme.brand-text;
-                }
-            }
-            if root.item.download-progress > 0 && !root.item.downloaded: Rectangle {
-                y: parent.height - self.height - (root.item.progress > 0 ? Tokens.progress-strip : 0px);
-                height: Tokens.progress-strip;
-                background: Theme.subtle;
-                Rectangle {
-                    x: 0;
-                    width: parent.width * root.item.download-progress;
-                    background: Hues.blue-400;
                 }
             }
             touch := TouchArea {
@@ -240,7 +231,7 @@ component EpisodeItem inherits Rectangle {
                     overflow: elide;
                 }
 
-                if root.item.sources.length > 0 || (root.item.label == "" && root.item.length != "") || root.item.download-status != "" || root.item.downloaded: HorizontalLayout {
+                if root.item.sources.length > 0 || (root.item.label == "" && root.item.length != ""): HorizontalLayout {
                     height: 18px;
                     spacing: 6px;
                     alignment: start;
@@ -252,14 +243,6 @@ component EpisodeItem inherits Rectangle {
                         font-weight: Tokens.weight-medium;
                         vertical-alignment: center;
                         overflow: elide;
-                    }
-                    if root.item.downloaded: SoftBadge {
-                        text: "Saved";
-                        tone: Hues.green-300;
-                        edge: Hues.green-500;
-                    }
-                    if !root.item.downloaded && root.item.download-status != "": SoftBadge {
-                        text: root.item.download-status;
                     }
                     if root.item.label == "" && root.item.length != "": Text {
                         text: root.item.length;
@@ -282,11 +265,10 @@ component EpisodeItem inherits Rectangle {
                 clicked => { root.info(); }
             }
 
-            if root.can-download: IconButton {
-                size: Tokens.button-sm;
+            if root.can-download: DownloadButton {
+                status: root.item.transfer;
                 cross-axis-self-alignment: center;
-                icon: root.item.downloaded ? @image-url("assets/icons/check.svg") : @image-url("assets/icons/downloads.svg");
-                tip: root.item.downloaded ? "Saved on this device" : root.film ? "Download movie" : "Download episode";
+                tip: root.film ? "Download movie" : "Download episode";
                 clicked => { root.download(root.item.key); }
             }
 
@@ -316,11 +298,10 @@ component EpisodeItem inherits Rectangle {
                 tip: "Play from…";
                 clicked => { root.play-from(root.item.key); }
             }
-            if root.can-download: IconButton {
-                size: Tokens.button-sm;
-                intent: ButtonIntent.gray-basic;
-                icon: root.item.downloaded ? @image-url("assets/icons/check.svg") : @image-url("assets/icons/downloads.svg");
-                tip: root.item.downloaded ? "Saved on this device" : "Download episode";
+            if root.can-download: DownloadButton {
+                status: root.item.transfer;
+                cross-axis-self-alignment: center;
+                tip: root.film ? "Download movie" : "Download episode";
                 clicked => { root.download(root.item.key); }
             }
         }

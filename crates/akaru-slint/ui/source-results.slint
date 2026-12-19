@@ -1,3 +1,4 @@
+import { DownloadButton } from "components/download-button.slint";
 import { ListView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -214,11 +215,10 @@ component SourceResult inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 6px;
-                if root.stream.download != "": IconButton {
-                    icon: @image-url("assets/icons/downloads.svg");
+                if root.stream.download != "": DownloadButton {
+                    status: root.stream.transfer;
                     tip: root.stream.download;
                     enabled: !StreamingData.busy;
-                    size: Tokens.button-sm;
                     clicked => { StreamingData.download(root.index); }
                 }
                 Button {

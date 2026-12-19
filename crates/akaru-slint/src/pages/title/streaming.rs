@@ -16,10 +16,10 @@ use akaru_focus::Key;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, ReleaseFacts, SettingsData, StreamRow, StreamingData, TitleData,
+    AppWindow, DownloadPhase, ReleaseFacts, SettingsData, StreamRow, StreamingData, TitleData,
     keys::Pressed,
     navigation::{Page, PlayRequest, StreamingPlay},
-    pages::title::TitleController,
+    pages::{downloads::live::Transfer, title::TitleController},
 };
 
 const RELEASE_LIMIT: usize = 128;
@@ -983,6 +983,7 @@ impl TitleController {
                             action: "Play".into(),
                             secondary: "Play & prefer".into(),
                             download: "".into(),
+                            ..Default::default()
                         })
                         .collect();
 
@@ -1087,12 +1088,15 @@ impl TitleController {
         let rows = order
             .iter()
             .map(|&index| {
-                release_row(
+                let mut row = release_row(
                     &releases[index].name,
                     debrid,
                     connected,
                     data.get_cached_debrid(),
-                )
+                );
+
+                row.release_id = releases[index].download_id().into();
+                row
             })
             .collect();
         let labels: Vec<SharedString> = order
@@ -1212,12 +1216,10 @@ impl TitleController {
         if data.get_tab() == 3 {
             self.open_stream_player(StreamSelection::Debrid {
                 release,
-                // On accounts with availability checks, only the separate
-                // “Add & play” action may start a new transfer.
                 allow_uncached: secondary || !data.get_cached_debrid(),
             });
         } else if secondary {
-            self.download_debrid(release);
+            self.download_debrid(release, index);
         } else {
             self.pick_torrent_file(release, true);
         }
@@ -1294,6 +1296,9 @@ impl TitleController {
                             action: "Play".into(),
                             secondary: "".into(),
                             download: "Download torrent".into(),
+                            release_id: selected.download_id().into(),
+                            file_index: file.index as i32,
+                            transfer: Default::default(),
                         })
                         .collect();
 
@@ -1395,7 +1400,7 @@ impl TitleController {
         }
         if data.get_tab() == 3 {
             if let Some(release) = self.release_at(index) {
-                self.download_debrid(release);
+                self.download_debrid(release, index);
             }
             return;
         }
@@ -1412,6 +1417,9 @@ impl TitleController {
             return;
         };
 
+        let rows = data.get_rows();
+
+        mark_preparation(&rows, index, DownloadPhase::Queued);
         data.set_busy(true);
         data.set_message("Preparing torrent download…".into());
 
@@ -1427,6 +1435,7 @@ impl TitleController {
                 };
                 let data = ui.global::<StreamingData>();
 
+                finish_preparation(&rows, index, &result);
                 data.set_busy(false);
 
                 match result {
@@ -1440,7 +1449,7 @@ impl TitleController {
         );
     }
 
-    fn download_debrid(self: &Rc<Self>, release: TorrentRelease) {
+    fn download_debrid(self: &Rc<Self>, release: TorrentRelease, index: usize) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
@@ -1462,6 +1471,9 @@ impl TitleController {
             return;
         }
 
+        let rows = data.get_rows();
+
+        mark_preparation(&rows, index, DownloadPhase::Queued);
         data.set_busy(true);
         data.set_message("Waiting for debrid to make this release available…".into());
 
@@ -1476,6 +1488,7 @@ impl TitleController {
                 };
                 let data = ui.global::<StreamingData>();
 
+                finish_preparation(&rows, index, &result);
                 data.set_busy(false);
 
                 match result {
@@ -1594,7 +1607,48 @@ impl TitleController {
         }
     }
 
-    fn show_stream_rows(&self, rows: Vec<StreamRow>, message: &str) {
+    fn release_status(&self, episode: &EpisodeCard, row: &StreamRow) -> crate::DownloadStatus {
+        self.downloads.release(
+            &self.key,
+            episode,
+            row.release_id.as_str(),
+            usize::try_from(row.file_index).ok(),
+        )
+    }
+
+    pub(super) fn refresh_release_downloads(&self, before: &Transfer, after: &Transfer) {
+        let source = self.source_episode.borrow();
+        let Some(episode) = source.as_ref() else {
+            return;
+        };
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let rows = ui.global::<StreamingData>().get_rows();
+
+        for (index, mut row) in rows.iter().enumerate() {
+            let id = Some(row.release_id.as_str());
+
+            if !row.release_id.is_empty()
+                && (before.release.as_deref() == id || after.release.as_deref() == id)
+            {
+                let transfer = self.release_status(episode, &row);
+
+                if row.transfer != transfer {
+                    row.transfer = transfer;
+                    rows.set_row_data(index, row);
+                }
+            }
+        }
+    }
+
+    fn show_stream_rows(&self, mut rows: Vec<StreamRow>, message: &str) {
+        if let Some(episode) = self.source_episode.borrow().as_ref() {
+            for row in rows.iter_mut().filter(|row| !row.release_id.is_empty()) {
+                row.transfer = self.release_status(episode, row);
+            }
+        }
+
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<StreamingData>();
 
@@ -1672,6 +1726,29 @@ pub(super) fn stream_message(error: &StreamingError) -> &'static str {
         Extensions(_) | Provider(_) => {
             "The provider could not complete this request. Try another or check Extensions."
         }
+    }
+}
+
+fn finish_preparation(
+    rows: &ModelRc<StreamRow>,
+    index: usize,
+    result: &Result<(), StreamingError>,
+) {
+    let phase = if matches!(result, Ok(()) | Err(StreamingError::FileRequired)) {
+        DownloadPhase::Idle
+    } else {
+        DownloadPhase::Rejected
+    };
+
+    mark_preparation(rows, index, phase);
+}
+
+fn mark_preparation(rows: &ModelRc<StreamRow>, index: usize, phase: DownloadPhase) {
+    if let Some(mut row) = rows.row_data(index)
+        && row.transfer.key.is_empty()
+    {
+        row.transfer.phase = phase;
+        rows.set_row_data(index, row);
     }
 }
 
@@ -1785,6 +1862,8 @@ fn release_row(name: &str, debrid: bool, connected: bool, can_check: bool) -> St
         action: action.into(),
         secondary: secondary.into(),
         download: download.into(),
+        file_index: -1,
+        ..Default::default()
     }
 }
 

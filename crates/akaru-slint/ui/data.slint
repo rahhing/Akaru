@@ -137,9 +137,7 @@ export struct EpisodeRow {
     watched: bool,
     playable: bool,
     sources: [string],
-    download-progress: float,
-    download-status: string,
-    downloaded: bool,
+    transfer: DownloadStatus,
 }
 
 export struct ActionItem {

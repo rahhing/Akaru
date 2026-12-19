@@ -1,3 +1,4 @@
+import { DownloadStatus } from "data.slint";
 import { SettingsData } from "settings-data.slint";
 import { TitleData } from "pages.slint";
 
@@ -7,6 +8,9 @@ export struct StreamRow {
     action: string,
     secondary: string,
     download: string,
+    transfer: DownloadStatus,
+    release-id: string,
+    file-index: int,
 }
 
 // Only release-specific metadata belongs here. Online streams, local copies and
