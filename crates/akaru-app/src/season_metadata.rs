@@ -1,8 +1,10 @@
+mod plex;
+
 use std::time::Duration;
 
 use akaru_anilist::{MediaKind as AniListKind, MediaSeason, MediaTitleInfo};
 use akaru_metadata::{DEFAULT_TTL, LoadPolicy};
-use akaru_servers::Item;
+use akaru_servers::{Item, MediaKind};
 use akaru_store::{Record, TableSpec};
 use akaru_types::{AniListId, IdLinks, SeasonMetadata, Timestamp, TitleKey, TmdbKind};
 use serde::{Deserialize, Serialize};
@@ -228,6 +230,15 @@ pub(crate) fn anilist_season_metadata(info: MediaTitleInfo) -> SeasonMetadata {
     }
 }
 
+fn merge_show_links(links: &mut IdLinks, item: &Item) {
+    if item.kind == MediaKind::Series {
+        merge_links(links, &item.ids);
+        if links.plex_show_key.is_none() {
+            links.plex_show_key.clone_from(&item.ids.plex_show_key);
+        }
+    }
+}
+
 impl App {
     pub async fn enrich_seasons(
         &self,
@@ -241,29 +252,49 @@ impl App {
 
         let offline = offline || self.is_offline_mode();
         let mut links = self.catalog_links(key);
+        let mut season_links = IdLinks::default();
+        let mut movie = self
+            .cached_anime(key)
+            .is_some_and(|metadata| metadata.movie);
 
         if let Ok((_, profile)) = self.media_profile() {
             let items = profile.items.read();
 
             if let Some(item) = items.get(key) {
-                merge_links(&mut links, &item.ids);
+                movie |= item.kind == MediaKind::Movie;
+                merge_show_links(&mut links, item);
             }
 
             for season in &seasons {
                 if let Some(item) = items.get(&season.key) {
-                    merge_links(&mut links, &item.ids);
-                    if let Some(series_id) = &item.series
+                    merge_links(&mut season_links, &item.ids);
+                    if let Some(series_id) = item.series.as_ref().or(item.parent.as_ref())
                         && let TitleKey::Server { server, .. } = &season.key
                         && let Some(series) = items.get(&TitleKey::Server {
                             server: server.clone(),
                             item: series_id.clone(),
                         })
                     {
-                        merge_links(&mut links, &series.ids);
+                        merge_show_links(&mut links, series);
                     }
                 }
             }
         }
+
+        for season in &mut seasons {
+            self.enrich_server_season(season, offline).await;
+        }
+
+        let plex_seasons = if movie || seasons.iter().all(|season| season.number.is_none()) {
+            None
+        } else {
+            tokio::time::timeout(SOURCE_TIMEOUT, self.load_plex_seasons(&links, offline))
+                .await
+                .ok()
+                .flatten()
+        };
+
+        merge_links(&mut links, &season_links);
 
         let policy = if offline {
             LoadPolicy::Offline
@@ -272,7 +303,12 @@ impl App {
         };
 
         for season in &mut seasons {
-            self.enrich_server_season(season, offline).await;
+            if let Some(metadata) = season
+                .number
+                .and_then(|number| plex_seasons.as_ref()?.get(&number))
+            {
+                merge_season_metadata(&mut season.metadata, metadata, season.number);
+            }
 
             if let (Some(tmdb), Some(number)) = (
                 links.tmdb.filter(|tmdb| tmdb.kind == TmdbKind::Tv),
@@ -511,7 +547,7 @@ mod tests {
     use akaru_metadata::MetadataEndpoints;
     use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
     use akaru_secrets::MemorySecretStore;
-    use akaru_servers::{Artwork, Endpoint, MediaKind};
+    use akaru_servers::{Artwork, Endpoint};
     use akaru_types::{IdLinks, ServerId, ServerItemId, TmdbKey};
     use axum::{
         Json, Router,
@@ -663,6 +699,7 @@ mod tests {
             "path": "/library/metadata/show",
             "response": {"MediaContainer": {"Metadata": [{
                 "ratingKey": "show", "type": "show", "title": "Northern Wind",
+                "guid": "plex://show/0123456789abcdef01234567",
                 "summary": "Show summary", "thumb": "/library/metadata/show/thumb/1"
             }]}}
         });
@@ -730,7 +767,20 @@ mod tests {
         let account = Replay::start(&serde_json::to_string(&account_steps).unwrap());
         let endpoint = Endpoint::lan_http(account.base.join("/api/v2").unwrap());
 
+        let provider = Replay::start(
+            r#"[{
+            "method":"GET", "path":"/library/metadata/0123456789abcdef01234567/children",
+            "headers":{"x-plex-token":"test-token"},
+            "response":{"MediaContainer":{"Metadata":[
+                {"type":"season","index":2,"title":"Provider second","summary":"Provider summary",
+                 "year":2025,"thumb":"https://images.plex.tv/second.jpg"},
+                {"type":"season","index":0,"title":"Specials"},
+                {"type":"season","index":1,"title":"Provider first","art":"https://images.plex.tv/first.jpg"}
+            ]}}
+        }]"#,
+        );
         let options = MediaOptions {
+            plex_metadata: Some(Endpoint::lan_http(provider.base.clone())),
             plex: Some((
                 endpoint.clone(),
                 endpoint,
@@ -771,8 +821,16 @@ mod tests {
         let seasons: Vec<_> = view.seasons.snapshot().iter().cloned().collect();
 
         let enriched = app.enrich_seasons(&show_key, seasons.clone(), false).await;
-        let cached = app.enrich_seasons(&show_key, seasons, false).await;
+        let cached = app.enrich_seasons(&show_key, seasons.clone(), false).await;
+        let offline = app.enrich_seasons(&show_key, seasons, true).await;
 
+        assert_eq!(enriched[0].name, "Provider first");
+        assert_eq!(
+            enriched[0].metadata.backdrop.as_deref(),
+            Some("https://images.plex.tv/first.jpg")
+        );
+        assert_eq!(cached[0].metadata, enriched[0].metadata);
+        assert_eq!(offline[0].metadata, enriched[0].metadata);
         assert_eq!(enriched[0].metadata.year, Some(2022));
         assert_eq!(
             enriched[1].metadata.title.as_deref(),
@@ -796,6 +854,7 @@ mod tests {
         app.shutdown().await;
         server.finish();
         account.finish();
+        provider.finish();
     }
 
     #[tokio::test]

@@ -356,6 +356,7 @@ impl Vault {
 pub(crate) struct MediaOptions {
     pub(crate) http: Option<ServerHttp>,
     pub(crate) plex: Option<(Endpoint, Endpoint, Url)>,
+    pub(crate) plex_metadata: Option<Endpoint>,
 }
 
 struct Services {
@@ -390,7 +391,10 @@ fn plex_discover_secret(profile: &ProfileId) -> Result<SecretId, MediaError> {
 }
 
 impl Media {
-    fn plex_discover_token(&self, profile: &ProfileId) -> Result<Option<Token>, MediaError> {
+    pub(crate) fn plex_discover_token(
+        &self,
+        profile: &ProfileId,
+    ) -> Result<Option<Token>, MediaError> {
         let fallback = self.plex_token(profile)?;
 
         if fallback.is_none() {
@@ -507,6 +511,10 @@ impl Media {
         self.vault.forget(profile)
     }
 
+    pub(crate) async fn plex_auth(&self, scope: &ViewScope) -> Result<&PlexAuth, MediaError> {
+        Ok(&self.services(scope).await?.plex)
+    }
+
     async fn services(&self, scope: &ViewScope) -> Result<&Services, MediaError> {
         self.services
             .get_or_try_init(|| async {
@@ -523,6 +531,10 @@ impl Media {
                         sign_in.clone(),
                     ),
                     None => PlexAuth::new(http.clone(), identity.clone()),
+                };
+                let plex = match &self.options.plex_metadata {
+                    Some(endpoint) => plex.with_metadata_provider(endpoint.clone()),
+                    None => plex,
                 };
                 let media_browser = MediaBrowserAuth::new(http.clone(), identity.clone());
 
