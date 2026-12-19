@@ -403,7 +403,7 @@ impl MediaProfile {
 
                 if cached
                     .as_ref()
-                    .is_some_and(|title| title.ids != IdLinks::default())
+                    .is_some_and(|title| has_catalog_ids(&title.ids))
                 {
                     cached?
                 } else {
@@ -956,6 +956,15 @@ fn hub_items(hubs: &[Hub], kind: HubKind) -> Vec<&Item> {
         .collect()
 }
 
+fn has_catalog_ids(ids: &IdLinks) -> bool {
+    ids.anilist.is_some()
+        || ids.mal.is_some()
+        || ids.anidb.is_some()
+        || ids.tvdb.is_some()
+        || ids.tmdb.is_some()
+        || ids.imdb.is_some()
+}
+
 fn continue_items(hubs: &[Hub]) -> Vec<&Item> {
     let mut items = hub_items(hubs, HubKind::ContinueWatching);
 
@@ -1181,7 +1190,7 @@ mod tests {
     use akaru_servers::{Artwork, Hub, HubKind, Item, MediaKind};
     use akaru_types::{HubId, IdLinks, ServerId, ServerItemId, TitleKey};
 
-    use super::{continue_items, next_items, superseded};
+    use super::{continue_items, has_catalog_ids, next_items, superseded};
 
     fn episode(id: &str, series: &str, progress: u64, last_played: Option<&str>) -> Item {
         let item = ServerItemId::new(id);
@@ -1221,6 +1230,20 @@ mod tests {
             kind,
             items,
         }
+    }
+
+    #[test]
+    fn a_plex_show_key_alone_cannot_classify_a_continue_watching_title() {
+        let mut ids = IdLinks {
+            plex_show_key: Some("0123456789abcdef01234567".to_owned()),
+            ..IdLinks::default()
+        };
+
+        assert!(!has_catalog_ids(&ids));
+
+        ids.tvdb = Some(akaru_types::TvdbId::new(42));
+
+        assert!(has_catalog_ids(&ids));
     }
 
     #[test]
