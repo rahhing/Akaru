@@ -239,7 +239,7 @@ impl MangaChapter {
             .map(|number| number.floor() as u32)
     }
 
-    fn key(&self) -> String {
+    pub fn key(&self) -> String {
         match &self.source {
             MangaSource::Local(path) => format!("local:{}", path.display()),
             MangaSource::Book(item) => item.key.clone(),

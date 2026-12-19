@@ -544,6 +544,7 @@ pub enum QueueHaltReason {
 pub enum DownloadEvent {
     Updated(Box<DownloadJob>),
     Removed { global_key: String },
+    OwnershipChanged { global_key: String },
     QueueHalted(QueueHaltReason),
     QueueResumed,
     OfflineModeChanged { offline: bool },

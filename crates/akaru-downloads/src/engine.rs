@@ -348,12 +348,7 @@ impl DownloadEngine {
         let mut jobs = write.open(&JOBS)?;
         let mut owners = write.open(&OWNERS)?;
 
-        if let Some(existing) = find_existing_job(
-            &jobs,
-            &request.global_key,
-            request.canonical_title.as_ref(),
-            request.canonical_episode.as_ref(),
-        )? {
+        if let Some(existing) = find_existing_job(&jobs, &request)? {
             let owner_key = (request.profile_id.as_str(), existing.global_key.as_str());
             let added_owner = owners.get(owner_key)?.is_none();
 
@@ -371,6 +366,12 @@ impl DownloadEngine {
             drop(owners);
             drop(jobs);
             write.commit()?;
+
+            if added_owner {
+                let _ = self.inner.events.send(DownloadEvent::OwnershipChanged {
+                    global_key: existing.global_key.clone(),
+                });
+            }
 
             return Ok(EnqueueOutcome::Deduplicated {
                 existing: Box::new(existing),
@@ -556,7 +557,7 @@ impl DownloadEngine {
             let mut jobs = write.open(&JOBS)?;
             let mut links = write.open(&SYNC_RULE_LINKS)?;
 
-            owners.remove((profile_id.as_str(), global_key))?;
+            let owned = owners.remove((profile_id.as_str(), global_key))?;
 
             let link_keys: Vec<_> = links
                 .range(..)?
@@ -593,6 +594,12 @@ impl DownloadEngine {
             drop(jobs);
             drop(owners);
             write.commit()?;
+
+            if owned && remaining_owners {
+                let _ = self.inner.events.send(DownloadEvent::OwnershipChanged {
+                    global_key: global_key.to_owned(),
+                });
+            }
 
             existing
         };
@@ -731,12 +738,11 @@ impl DownloadEngine {
         Ok(None)
     }
 
-    pub fn local_copy_by_key(
+    pub fn get_for_profile(
         &self,
         profile_id: &ProfileId,
         global_key: &str,
-    ) -> Result<Option<LocalCopy>, DownloadEngineError> {
-        let root = self.root();
+    ) -> Result<Option<DownloadJob>, DownloadEngineError> {
         let read = self.inner.store.read()?;
         let Some(owners) = read.open_if_exists(&OWNERS)? else {
             return Ok(None);
@@ -749,7 +755,16 @@ impl DownloadEngine {
         let Some(jobs) = read.open_if_exists(&JOBS)? else {
             return Ok(None);
         };
-        let Some(job) = jobs.get(global_key)? else {
+        Ok(jobs.get(global_key)?)
+    }
+
+    pub fn local_copy_by_key(
+        &self,
+        profile_id: &ProfileId,
+        global_key: &str,
+    ) -> Result<Option<LocalCopy>, DownloadEngineError> {
+        let root = self.root();
+        let Some(job) = self.get_for_profile(profile_id, global_key)? else {
             return Ok(None);
         };
 
@@ -2508,23 +2523,32 @@ fn adjust_hls_extension(relative_path: &str, ext: &str) -> String {
 
 fn find_existing_job(
     table: &akaru_store::WriteTable<'_, &str, DownloadJob>,
-    global_key: &str,
-    canonical_title: Option<&TitleKey>,
-    canonical_episode: Option<&EpisodeRef>,
+    request: &EnqueueRequest,
 ) -> Result<Option<DownloadJob>, akaru_store::StoreError> {
-    if let Some(exact) = table.get(global_key)? {
+    if let Some(exact) = table.get(request.global_key.as_str())? {
         return Ok(Some(exact));
     }
 
-    let Some(title) = canonical_title else {
+    let Some(title) = &request.canonical_title else {
         return Ok(None);
     };
+    let reading = |metadata: &DownloadItemMetadata| {
+        matches!(
+            metadata.media_kind,
+            DownloadMediaKind::MangaChapter | DownloadMediaKind::Book
+        )
+    };
+
+    if reading(&request.metadata) {
+        return Ok(None);
+    }
 
     for row in table.range(..)? {
         let (_, job) = row?;
 
-        if job.canonical_title.as_ref() == Some(title)
-            && job.canonical_episode.as_ref() == canonical_episode
+        if !reading(&job.metadata)
+            && job.canonical_title.as_ref() == Some(title)
+            && job.canonical_episode == request.canonical_episode
         {
             return Ok(Some(job));
         }

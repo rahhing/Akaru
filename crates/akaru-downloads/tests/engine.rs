@@ -1291,6 +1291,29 @@ async fn file_set_saves_manga_chapter_pages_with_file_count_progress() {
         b"PNG-3"
     );
 
+    engine.set_offline_mode(true).unwrap();
+
+    let mut next = EnqueueRequest {
+        profile_id: ProfileId::new("p1"),
+        global_key: "manga:1:ch2".to_owned(),
+        canonical_title: job.canonical_title,
+        canonical_episode: None,
+        source: job.source,
+        metadata: job.metadata,
+        payload: job.payload,
+        attachments: Vec::new(),
+    };
+
+    next.metadata.chapter = Some("2".into());
+
+    let added = engine.enqueue(next.clone()).unwrap();
+    let repeated = engine.enqueue(next).unwrap();
+
+    assert!(matches!(added, EnqueueOutcome::Enqueued(_)));
+    assert!(
+        matches!(repeated, EnqueueOutcome::Deduplicated { existing, .. } if existing.global_key == "manga:1:ch2")
+    );
+
     engine.shutdown().await;
 }
 
@@ -1364,6 +1387,10 @@ async fn ownership_and_deduplication_share_one_file_until_last_owner_removes_it(
         DownloadState::Completed
     );
 
+    let mut events = engine.subscribe();
+    let ownership_change = DownloadEvent::OwnershipChanged {
+        global_key: "plex:10".to_owned(),
+    };
     let second = engine
         .enqueue(EnqueueRequest {
             profile_id: ProfileId::new("bob"),
@@ -1399,6 +1426,7 @@ async fn ownership_and_deduplication_share_one_file_until_last_owner_removes_it(
 
     let file_path = root.join(&rel);
 
+    assert_eq!(events.try_recv().unwrap(), ownership_change);
     assert!(file_path.exists());
     assert!(
         engine
@@ -1412,6 +1440,13 @@ async fn ownership_and_deduplication_share_one_file_until_last_owner_removes_it(
         .unwrap();
 
     assert!(!deleted_on_alice);
+    assert_eq!(events.try_recv().unwrap(), ownership_change);
+    assert!(
+        engine
+            .get_for_profile(&ProfileId::new("alice"), "plex:10")
+            .unwrap()
+            .is_none()
+    );
     assert!(file_path.exists());
     assert!(
         engine
