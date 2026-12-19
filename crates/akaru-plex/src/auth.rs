@@ -1,3 +1,5 @@
+mod provider;
+
 use std::{collections::BTreeSet, net::IpAddr, time::Duration};
 
 use akaru_servers::{
@@ -16,6 +18,7 @@ pub struct PlexAuth {
     account_api: Endpoint,
     resources_api: Endpoint,
     sign_in: Url,
+    metadata_api: Endpoint,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,11 +75,13 @@ impl PlexAuth {
             account_api,
             resources_api,
             sign_in,
+            metadata_api: Endpoint::new(Url::parse("https://metadata.provider.plex.tv").unwrap()),
         }
     }
 
     pub async fn discover_feed(&self, token: &Token) -> ServerResult<Vec<crate::DiscoverHub>> {
         use crate::discover::{PROVIDER, home_feed};
+
         let base = Endpoint::new(Url::parse(PROVIDER).expect("fixed Plex provider URL"));
         let headers = headers(&self.client, Some(token));
         home_feed(|request| {
@@ -113,9 +118,11 @@ impl PlexAuth {
             Url::parse(&url.origin().ascii_serialization()).expect("validated origin"),
         );
         let mut request = MediaRequest::get(url.path()).header("Accept", "image/*");
+
         for (key, value) in url.query_pairs() {
             request = request.param(key, value);
         }
+
         let headers = if authenticated {
             headers(&self.client, Some(token))
         } else {

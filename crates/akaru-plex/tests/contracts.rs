@@ -285,7 +285,9 @@ async fn searches_plex_library_titles_and_preserves_artwork() {
         kind: None,
         limit: 3,
     };
+
     let mixed = client.search_items(&titles).await.unwrap();
+
     assert_eq!(mixed.len(), 2);
     assert_eq!(mixed[0].id.as_str(), "42");
     assert_eq!(
@@ -293,8 +295,11 @@ async fn searches_plex_library_titles_and_preserves_artwork() {
         Some("/library/metadata/42/thumb")
     );
     assert_eq!(mixed[1].kind, MediaKind::Series);
+
     titles.kind = Some(MediaKind::Movie);
+
     let movie = client.search_items(&titles).await.unwrap();
+
     assert_eq!(movie.len(), 1);
     assert_eq!(movie[0].kind, MediaKind::Movie);
 
@@ -311,15 +316,19 @@ async fn malformed_library_pages_are_retried_and_only_valid_json_is_cached() {
     ]"#,
     );
     let client = plex(&replay).await;
+
     assert!(matches!(
         client.libraries().await,
         Err(ServerError::InvalidPayload {
             resource: "Plex libraries"
         })
     ));
+
     let libraries = client.libraries().await.unwrap();
+
     assert_eq!(libraries[0].name, "Movies");
     assert_eq!(client.libraries().await.unwrap(), libraries);
+
     replay.finish();
 }
 
@@ -343,6 +352,7 @@ async fn paging_queries_keep_separate_cache_entries_and_item_fallback_preserves_
         client.library_items(library, &query),
     );
     let first = first.unwrap();
+
     assert_eq!(simultaneous.unwrap(), first);
 
     assert_eq!(first.total, Some(70));
@@ -534,5 +544,99 @@ async fn metadata_edits_lock_changed_fields_and_matches_follow_the_plex_agent() 
 
     client.apply_match(&item, &matches[1]).await.unwrap();
     client.refresh_metadata(&item).await.unwrap();
+    replay.finish();
+}
+
+fn provider(replay: &Replay) -> PlexAuth {
+    PlexAuth::new(ServerHttp::new().unwrap(), ClientIdentity::generate())
+        .with_metadata_provider(Endpoint::lan_http(replay.base.clone()))
+}
+
+#[tokio::test]
+async fn provider_requires_matching_external_ids_without_conflicts() {
+    let replay = Replay::start(
+        r#"[
+        {"method":"GET","path":"/library/metadata/matches",
+         "headers":{"x-plex-token":"test-token"},"query_absent":["X-Plex-Token"],
+         "query":{"type":"2","guid":"tvdb://42","includeGuids":"1"},
+         "response":{"MediaContainer":{"Metadata":[{"type":"show","guid":"plex://show/0123456789abcdef01234567",
+             "Guid":[{"id":"tvdb://42"},{"id":"imdb://tt999"}]}]}}},
+        {"method":"GET","path":"/library/metadata/matches","query":{"guid":"imdb://tt123"},
+         "response":{"MediaContainer":{"Metadata":[{"type":"show","title":"Same title",
+             "guid":"plex://show/0123456789abcdef01234567"}]}}},
+        {"method":"GET","path":"/library/metadata/matches","query":{"guid":"tvdb://42"},
+         "response":{"MediaContainer":{"Metadata":[{"type":"show","guid":"plex://show/abcdef0123456789abcdef01",
+             "Guid":[{"id":"tvdb://42"},{"id":"imdb://tt123"}]}]}}}
+    ]"#,
+    );
+    let auth = provider(&replay);
+    let token = Token::new("test-token");
+    let ids = IdLinks {
+        tvdb: Some(akaru_types::TvdbId::new(42)),
+        imdb: Some(akaru_types::ImdbId::new("tt123")),
+        ..IdLinks::default()
+    };
+
+    let conflict = auth.resolve_show(&token, &ids).await.unwrap();
+    let verified = auth.resolve_show(&token, &ids).await.unwrap();
+
+    assert_eq!(conflict, None);
+    assert_eq!(verified.as_deref(), Some("abcdef0123456789abcdef01"));
+
+    replay.finish();
+}
+
+#[tokio::test]
+async fn provider_pages_show_children_and_keeps_only_public_season_art() {
+    let replay = Replay::start(
+        r#"[
+        {"method":"GET","path":"/library/metadata/0123456789abcdef01234567/children",
+         "headers":{"x-plex-token":"test-token","x-plex-container-start":"0"},
+         "response":{"MediaContainer":{"totalSize":4,"Metadata":[
+            {"type":"season","index":"3","title":"The Crossing","summary":"An expedition.",
+             "thumb":"https://metadata-static.plex.tv/cover.jpg","art":"https://artworks.thetvdb.com/bg.jpg",
+             "year":"2024","originallyAvailableAt":"2024-01-02","leafCount":12},
+            {"type":"season","index":0,"thumb":"/library/metadata/123/thumb/45",
+             "art":"https://images.plex.tv/bg.jpg?X-Plex-Token=secret"}
+         ]}}},
+        {"method":"GET","path":"/library/metadata/0123456789abcdef01234567/children",
+         "headers":{"x-plex-container-start":"2"},
+         "response":{"MediaContainer":{"totalSize":4,"Metadata":[
+            {"type":"episode","index":1},
+            {"type":"season","index":2,"thumb":"https://images.plex.tv/test-token/cover",
+             "art":"https://untrusted.example/image.jpg","originallyAvailableAt":"2023-02-01"}
+         ]}}}
+    ]"#,
+    );
+    let auth = provider(&replay);
+    let token = Token::new("test-token");
+    let ids = IdLinks {
+        plex_show_key: Some("0123456789abcdef01234567".to_owned()),
+        tvdb: Some(akaru_types::TvdbId::new(42)),
+        ..IdLinks::default()
+    };
+
+    let key = auth.resolve_show(&token, &ids).await.unwrap().unwrap();
+    let seasons = auth.show_seasons(&token, &key).await.unwrap();
+    let third = &seasons[&3];
+
+    assert_eq!(seasons.len(), 3);
+    assert!(!seasons[&0].has_art());
+    assert!(!seasons[&2].has_art());
+    assert_eq!(seasons[&2].year, Some(2023));
+    assert_eq!(third.title.as_deref(), Some("The Crossing"));
+    assert_eq!(third.overview.as_deref(), Some("An expedition."));
+    assert_eq!(
+        third.poster.as_deref(),
+        Some("https://metadata-static.plex.tv/cover.jpg")
+    );
+    assert_eq!(
+        third.backdrop.as_deref(),
+        Some("https://artworks.thetvdb.com/bg.jpg")
+    );
+    assert_eq!(third.year, Some(2024));
+    assert_eq!(third.air_date.as_deref(), Some("2024-01-02"));
+    assert_eq!(third.episode_count, Some(12));
+
     replay.finish();
 }
