@@ -70,7 +70,7 @@ pub enum Endpoint {
     Pipe(String),
 }
 
-#[derive(Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub(crate) enum EndpointId {
     #[cfg(unix)]
     Socket(u64, u64),

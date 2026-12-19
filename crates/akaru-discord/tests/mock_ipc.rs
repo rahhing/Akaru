@@ -299,6 +299,17 @@ async fn idle_clients_answer_pings_and_reconnect_after_a_close_on_the_same_socke
     write_frame(&mut next, Opcode::Frame, &json!({"evt": "READY"}))
         .await
         .unwrap();
+
+    let (_, clear) = timeout(Duration::from_secs(2), read_frame(&mut next))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(clear["args"].get("activity"), Some(&Value::Null));
+
+    write_frame(&mut next, Opcode::Frame, &json!({"nonce": clear["nonce"]}))
+        .await
+        .unwrap();
     presence.stop().await;
 
     assert!(read_frame(&mut next).await.is_err());
