@@ -109,6 +109,7 @@ impl Entry {
                 anilist_id: None,
                 order: None,
                 parent: None,
+                group: None,
             });
         }
 

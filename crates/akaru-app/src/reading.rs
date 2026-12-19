@@ -16,7 +16,7 @@ use akaru_ext_seanime::{ExtensionKind, SeanimeProvider, types::MangaSearchOption
 pub use akaru_ext_seanime::{
     NovelKind,
     types::{
-        ChapterDetails, MangaSearchResult, NovelCategory, NovelChapter, NovelDetails,
+        ChapterDetails, MangaSearchResult, NovelCategory, NovelChapter, NovelDetails, NovelGroup,
         NovelSearchResult,
     },
 };
@@ -160,6 +160,25 @@ pub enum ReadingError {
     DownloadCredentials(#[source] serde_json::Error),
     #[error("The active profile changed while resolving the download")]
     ProfileChanged,
+    #[error("Category {category} in {provider} novel {novel} references unknown group {group}")]
+    UnknownCategoryGroup {
+        provider: String,
+        novel: String,
+        category: String,
+        group: String,
+    },
+    #[error("Novel {novel} from {provider} declares duplicate category group {group}")]
+    DuplicateCategoryGroup {
+        provider: String,
+        novel: String,
+        group: String,
+    },
+    #[error("Novel {novel} from {provider} declares an empty category group id or title")]
+    InvalidCategoryGroup {
+        provider: String,
+        novel: String,
+        group: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

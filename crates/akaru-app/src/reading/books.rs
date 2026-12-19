@@ -200,6 +200,7 @@ impl App {
         provider: &str,
         id: &str,
     ) -> Result<(NovelDetails, Vec<NovelChapter>), ReadingError> {
+        let provider_id = provider;
         let provider = self
             .reading_provider(provider, ExtensionKind::NovelProvider)
             .await?;
@@ -207,6 +208,10 @@ impl App {
         let (mut novel, chapters) =
             tokio::try_join!(provider.find_novel(id), provider.find_novel_chapters(id))?;
 
+        validate_novel_groups(provider_id, &novel)?;
+        novel
+            .groups
+            .sort_by_key(|group| group.order.unwrap_or(i64::MAX));
         novel
             .categories
             .sort_by_key(|category| category.order.unwrap_or(i64::MAX));
@@ -719,6 +724,42 @@ pub fn novel_chapter_item(
     }
 }
 
+fn validate_novel_groups(provider: &str, novel: &NovelDetails) -> Result<(), ReadingError> {
+    let mut known = BTreeSet::new();
+
+    for group in &novel.groups {
+        if group.id.trim().is_empty() || group.title.trim().is_empty() {
+            return Err(ReadingError::InvalidCategoryGroup {
+                provider: provider.to_owned(),
+                novel: novel.id.clone(),
+                group: group.id.clone(),
+            });
+        }
+        if !known.insert(group.id.as_str()) {
+            return Err(ReadingError::DuplicateCategoryGroup {
+                provider: provider.to_owned(),
+                novel: novel.id.clone(),
+                group: group.id.clone(),
+            });
+        }
+    }
+
+    for category in &novel.categories {
+        if let Some(group) = category.group.as_deref()
+            && !known.contains(group)
+        {
+            return Err(ReadingError::UnknownCategoryGroup {
+                provider: provider.to_owned(),
+                novel: novel.id.clone(),
+                category: category.id.clone(),
+                group: group.to_owned(),
+            });
+        }
+    }
+
+    Ok(())
+}
+
 fn chapter_epub(book: &Book) -> Result<Vec<u8>, ReadingError> {
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     let mut body = String::new();
@@ -814,7 +855,136 @@ pub(super) fn completed_books(
 
 #[cfg(test)]
 mod tests {
-    use super::{App, Book, chapter_epub};
+    use std::{fs, path::PathBuf};
+
+    use tempfile::tempdir;
+
+    use super::{App, Book, ReadingError, chapter_epub};
+
+    async fn install_novel_script(app: &App, script: &str) -> String {
+        let fixture =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/extensions/novels");
+        let folder = tempdir().unwrap();
+
+        fs::create_dir(folder.path().join("assets")).unwrap();
+        fs::copy(
+            fixture.join("manifest.json"),
+            folder.path().join("manifest.json"),
+        )
+        .unwrap();
+        fs::copy(
+            fixture.join("assets/catalog.json"),
+            folder.path().join("assets/catalog.json"),
+        )
+        .unwrap();
+        fs::copy(
+            fixture.join("assets/chapter.html"),
+            folder.path().join("assets/chapter.html"),
+        )
+        .unwrap();
+        fs::write(folder.path().join("provider.js"), script).unwrap();
+
+        let profile = app.extensions().unwrap();
+        let consent = profile
+            .prepare_folder(folder.path().to_owned())
+            .await
+            .unwrap();
+        let id = consent.entry().id.clone();
+
+        profile.approve(consent).unwrap();
+        id
+    }
+
+    #[tokio::test]
+    async fn novel_validates_and_orders_category_groups() {
+        let app = App::synthetic().unwrap();
+        let user = app.create_profile("Groups".into(), None).await.unwrap();
+
+        app.switch_profile(user.id, None).await.unwrap();
+
+        let script = r#"
+class Provider {
+    listNovels() { return [{ id: "grouped", title: "Grouped" }]; }
+    search({ query }) { return this.listNovels(); }
+    findNovel(id) {
+        if (id === "grouped") {
+            return {
+                id, title: "Grouped",
+                groups: [
+                    { id: "side", title: "Side stories", order: 2 },
+                    { id: "main", title: "Main story", order: 1 },
+                    { id: "tail", title: "Tail" }
+                ],
+                categories: [
+                    { id: "arc", title: "Arc 1", group: "main", order: 1 },
+                    { id: "extra", title: "Extra", group: "side", order: 2 },
+                    { id: "mixed", title: "Mixed", order: 3 }
+                ]
+            };
+        }
+        if (id === "unknown") {
+            return {
+                id, title: "Unknown",
+                groups: [{ id: "main", title: "Main story", order: 1 }],
+                categories: [{ id: "arc", title: "Arc 1", group: "missing" }]
+            };
+        }
+        if (id === "duplicate") {
+            return {
+                id, title: "Duplicate",
+                groups: [
+                    { id: "main", title: "Main" },
+                    { id: "main", title: "Other" }
+                ],
+                categories: []
+            };
+        }
+        if (id === "blank") {
+            return {
+                id, title: "Blank",
+                groups: [{ id: "main", title: "   " }],
+                categories: []
+            };
+        }
+        return { id, title: "Ungrouped", categories: [{ id: "arc", title: "Arc 1" }] };
+    }
+    findChapters(id) { return [{ id: id + "-1", title: "One", number: 1, category: "arc" }]; }
+    findChapterContent(id) { return "<p>Text</p>"; }
+}
+"#;
+        let provider = install_novel_script(&app, script).await;
+
+        let (grouped, _) = app.novel(&provider, "grouped").await.unwrap();
+
+        assert_eq!(
+            grouped
+                .groups
+                .iter()
+                .map(|g| g.id.as_str())
+                .collect::<Vec<_>>(),
+            ["main", "side", "tail"]
+        );
+        assert_eq!(grouped.categories[0].group.as_deref(), Some("main"));
+        assert_eq!(grouped.categories[2].group, None);
+
+        let (ungrouped, _) = app.novel(&provider, "ungrouped").await.unwrap();
+
+        assert!(ungrouped.groups.is_empty());
+
+        assert!(matches!(
+            app.novel(&provider, "unknown").await,
+            Err(ReadingError::UnknownCategoryGroup { category, group, .. })
+                if category == "arc" && group == "missing"
+        ));
+        assert!(matches!(
+            app.novel(&provider, "duplicate").await,
+            Err(ReadingError::DuplicateCategoryGroup { group, .. }) if group == "main"
+        ));
+        assert!(matches!(
+            app.novel(&provider, "blank").await,
+            Err(ReadingError::InvalidCategoryGroup { group, .. }) if group == "main"
+        ));
+    }
 
     #[tokio::test]
     async fn novel_category_is_local_to_profile_provider_and_work() {

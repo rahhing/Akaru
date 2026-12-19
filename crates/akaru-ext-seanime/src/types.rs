@@ -508,7 +508,17 @@ pub struct NovelDetails {
     #[serde(default)]
     pub status: String,
     #[serde(default)]
+    pub groups: Vec<NovelGroup>,
+    #[serde(default)]
     pub categories: Vec<NovelCategory>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelGroup {
+    pub id: String,
+    pub title: String,
+    pub order: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -525,6 +535,7 @@ pub struct NovelCategory {
     pub anilist_id: Option<u32>,
     pub order: Option<i64>,
     pub parent: Option<String>,
+    pub group: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
