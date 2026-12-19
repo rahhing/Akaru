@@ -53,6 +53,35 @@ fn first_sentence(text: &str) -> Option<&str> {
     None
 }
 
+pub(super) fn sentence_at(
+    book: &Book,
+    position: BookPosition,
+    offset: usize,
+) -> Option<Range<usize>> {
+    let block = book
+        .spine
+        .get(position.spine as usize)?
+        .blocks
+        .get(position.block as usize)?;
+
+    if block.kind == BookBlockKind::Image || !block.text.is_char_boundary(offset) {
+        return None;
+    }
+
+    let mut remaining = block.text.trim_start();
+    loop {
+        let sentence = first_sentence(remaining)?;
+        let start = block.text.len() - remaining.len();
+
+        let end = start + sentence.len();
+
+        remaining = block.text[end..].trim_start();
+        if remaining.is_empty() || offset < block.text.len() - remaining.len() {
+            return Some(start..end);
+        }
+    }
+}
+
 struct Sentences {
     book: Arc<Book>,
     cursor: Cursor,
@@ -326,11 +355,11 @@ pub(super) async fn narrate(
 mod tests {
     use std::{cell::Cell, time::Duration};
 
-    use akaru_app::{Book, TtsSettings};
+    use akaru_app::{Book, BookPosition, TtsSettings};
     use akaru_tts::{SpeechChunk, WordTiming};
     use tokio::sync::mpsc;
 
-    use super::{Cursor, Sentences, adjacent, prepare, word_at};
+    use super::{Cursor, Sentences, adjacent, prepare, sentence_at, word_at};
 
     #[test]
     fn unicode_sentences_keep_byte_anchors_and_cross_sections_in_both_directions() {
@@ -367,6 +396,54 @@ mod tests {
                 Some(pair[0].cursor)
             );
         }
+    }
+
+    #[test]
+    fn clicks_use_narration_boundaries_in_the_requested_section_and_block() {
+        let mut book = Book::from_html(
+            "Test".into(),
+            "<p>Other.</p><p>Dr. Green? 雨。風！</p><img alt='Cover' src='cover.jpg'>",
+        )
+        .unwrap();
+
+        book.spine.push(book.spine[0].clone());
+
+        let position = BookPosition { spine: 1, block: 1 };
+        let text = &book.spine[1].blocks[1].text;
+
+        let clicked = |offset| sentence_at(&book, position, offset).map(|range| &text[range]);
+        let rain = "Dr. Green? ".len();
+
+        assert_eq!(clicked(0), Some("Dr. Green?"));
+        assert_eq!(clicked(5), Some("Dr. Green?"));
+        assert_eq!(clicked(rain - 1), Some("Dr. Green?"));
+        assert_eq!(clicked(rain), Some("雨。"));
+        assert_eq!(clicked(rain + 1), None);
+        assert_eq!(clicked(rain + "雨。".len()), Some("風！"));
+        assert_eq!(clicked(text.len()), Some("風！"));
+        assert_eq!(clicked(text.len() + 1), None);
+        assert_eq!(
+            sentence_at(
+                &book,
+                BookPosition {
+                    block: 2,
+                    ..position
+                },
+                0
+            ),
+            None
+        );
+        assert_eq!(
+            sentence_at(
+                &book,
+                BookPosition {
+                    spine: 2,
+                    ..position
+                },
+                0
+            ),
+            None
+        );
     }
 
     #[tokio::test]
