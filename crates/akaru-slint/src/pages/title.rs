@@ -574,69 +574,70 @@ impl TitleController {
 
         let active_index = self.season.get();
 
-        if multi_season && let Some(season) = seasons.get(active_index) {
-            if season_overrides_header(season, &base) {
-                let (_, is_specials) = season_kind_flags(season);
-                let episodes = season.episodes.snapshot();
+        if multi_season
+            && let Some(season) = seasons.get(active_index)
+            && season_overrides_header(season, &base)
+        {
+            let (_, is_specials) = season_kind_flags(season);
+            let episodes = season.episodes.snapshot();
 
-                if let Some(poster) = season.metadata.poster.as_deref() {
-                    let url = season_artwork_url(&self.ctx, season, poster, Kind::Cover);
+            if let Some(poster) = season.metadata.poster.as_deref() {
+                let url = season_artwork_url(&self.ctx, season, poster, Kind::Cover);
 
-                    if !url.is_empty() {
-                        header.cover = self.ctx.cards.artwork.image(&url, Kind::Cover);
-                        header.cover_url = url.into();
-                    }
+                if !url.is_empty() {
+                    header.cover = self.ctx.cards.artwork.image(&url, Kind::Cover);
+                    header.cover_url = url.into();
                 }
-
-                if let Some(backdrop) = season.metadata.backdrop.as_deref() {
-                    let url = season_artwork_url(&self.ctx, season, backdrop, Kind::Banner);
-
-                    if !url.is_empty() {
-                        header.banner = self.ctx.cards.artwork.image(&url, Kind::Banner);
-                        header.banner_url = url.into();
-                    }
-                }
-
-                if let Some(subtitle) = season_subtitle(season, &base) {
-                    header.season_title = subtitle.into();
-                }
-
-                if let Some(release) = season_release_text(&season.metadata) {
-                    header.format_line = format!("{release} · {}", header.kind).into();
-                }
-
-                let total = season
-                    .metadata
-                    .episode_count
-                    .or_else(|| u32::try_from(episodes.len()).ok().filter(|&n| n > 0));
-
-                if let Some(total) = total {
-                    let watched = episodes
-                        .iter()
-                        .filter(|episode| watched_episode(&self.ctx.app, &card, episode))
-                        .count();
-
-                    header.total_text = total.to_string().into();
-                    header.progress_text = watched.to_string().into();
-                }
-
-                if let Some(overview) = season
-                    .metadata
-                    .overview
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|text| !text.is_empty() && *text != base.synopsis.as_str().trim())
-                {
-                    let cards: Vec<_> = episodes.iter().cloned().collect();
-
-                    header.season_synopsis = crate::text::strip_markup(overview).into();
-                    header.season_unseen =
-                        season_unseen_for_spoilers(&self.ctx.app, &card, season, &cards)
-                            && !is_specials;
-                }
-
-                header.season_identity = format!("season:{active_index}").into();
             }
+
+            if let Some(backdrop) = season.metadata.backdrop.as_deref() {
+                let url = season_artwork_url(&self.ctx, season, backdrop, Kind::Banner);
+
+                if !url.is_empty() {
+                    header.banner = self.ctx.cards.artwork.image(&url, Kind::Banner);
+                    header.banner_url = url.into();
+                }
+            }
+
+            if let Some(subtitle) = season_subtitle(season, &base) {
+                header.season_title = subtitle.into();
+            }
+
+            if let Some(release) = season_release_text(&season.metadata) {
+                header.format_line = format!("{release} · {}", header.kind).into();
+            }
+
+            let total = season
+                .metadata
+                .episode_count
+                .or_else(|| u32::try_from(episodes.len()).ok().filter(|&n| n > 0));
+
+            if let Some(total) = total {
+                let watched = episodes
+                    .iter()
+                    .filter(|episode| watched_episode(&self.ctx.app, &card, episode))
+                    .count();
+
+                header.total_text = total.to_string().into();
+                header.progress_text = watched.to_string().into();
+            }
+
+            if let Some(overview) = season
+                .metadata
+                .overview
+                .as_deref()
+                .map(str::trim)
+                .filter(|text| !text.is_empty() && *text != base.synopsis.as_str().trim())
+            {
+                let cards: Vec<_> = episodes.iter().cloned().collect();
+
+                header.season_synopsis = crate::text::strip_markup(overview).into();
+                header.season_unseen =
+                    season_unseen_for_spoilers(&self.ctx.app, &card, season, &cards)
+                        && !is_specials;
+            }
+
+            header.season_identity = format!("season:{active_index}").into();
         }
 
         ui.global::<TitleData>().set_header(header);
