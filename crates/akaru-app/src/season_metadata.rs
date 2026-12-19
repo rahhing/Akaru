@@ -3,6 +3,8 @@ mod plex;
 use std::time::Duration;
 
 use akaru_anilist::{MediaKind as AniListKind, MediaSeason, MediaTitleInfo};
+use akaru_ids::{CatalogId, EntryKind};
+use akaru_library::CandidateFormat;
 use akaru_metadata::{DEFAULT_TTL, LoadPolicy};
 use akaru_servers::{Item, MediaKind};
 use akaru_store::{Record, TableSpec};
@@ -256,6 +258,17 @@ impl App {
         let mut movie = self
             .cached_anime(key)
             .is_some_and(|metadata| metadata.movie);
+
+        if let Some(candidate) = self.local.candidates.read().get(key) {
+            movie |= candidate.format == CandidateFormat::Movie;
+            merge_links(&mut links, &links_from_ids(&candidate.ids));
+        }
+
+        if let (TitleKey::AniList(id), Some(index)) = (key, &self.local.mappings) {
+            movie |= index
+                .lookup(&CatalogId::AniList(id.get()))
+                .any(|entry| entry.kind == EntryKind::Movie);
+        }
 
         if let Ok((_, profile)) = self.media_profile() {
             let items = profile.items.read();
@@ -544,7 +557,7 @@ mod tests {
 
     use akaru_anilist::AniList;
     use akaru_core::AppScope;
-    use akaru_ids::{CatalogId, Dataset, Entry, EntryKind};
+    use akaru_ids::{Dataset, Entry};
     use akaru_metadata::{MetadataPipeline, TmdbProvider};
     use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
     use akaru_secrets::MemorySecretStore;
@@ -996,6 +1009,11 @@ mod tests {
                     tmdb_season: Some(2),
                     ..Entry::default()
                 },
+                Entry {
+                    ids: vec![CatalogId::AniList(303), CatalogId::TvdbMovie(42)],
+                    kind: EntryKind::Movie,
+                    ..Entry::default()
+                },
             ],
             Vec::new(),
         );
@@ -1115,10 +1133,18 @@ mod tests {
             kind: TmdbKind::Movie,
         });
         let skipped = app.enrich_seasons(&movie, seasons.clone(), false).await;
+        let anime_movie = TitleKey::AniList(AniListId::new(303));
+
+        app.persist_anilist_season(303, &SeasonMetadata::default());
+
+        let skipped_anime = app
+            .enrich_seasons(&anime_movie, seasons.clone(), false)
+            .await;
         let offline_miss = app.enrich_seasons(&key, seasons.clone(), true).await;
         let failed = app.enrich_seasons(&key, seasons.clone(), false).await;
 
         assert_ne!(skipped[1].name, "Plex arc");
+        assert_ne!(skipped_anime[1].name, "Plex arc");
         assert_eq!(offline_miss[1].metadata, enriched[1].metadata);
         assert_eq!(failed[1].metadata, enriched[1].metadata);
 
