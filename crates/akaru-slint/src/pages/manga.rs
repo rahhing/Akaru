@@ -15,13 +15,17 @@ use akaru_focus::{Flow, Focus, Row};
 use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
-    AppWindow, HoverCard, Ids, MangaChapterRow, MangaData, MangaRow, MangaShelf, MangaSpotlight,
-    Poster, TitlePersonRow,
+    AppWindow, DownloadPhase, DownloadStatus, HoverCard, Ids, MangaChapterRow, MangaData, MangaRow,
+    MangaShelf, MangaSpotlight, Poster, TitlePersonRow,
     artwork::Kind,
     browser,
     focus::{self, Exit, PageFocus},
     navigation::Page,
-    pages::{Context, Controller, manga_reader::ReaderRequest},
+    pages::{
+        Context, Controller,
+        downloads::live::{self, LiveDownloads},
+        manga_reader::ReaderRequest,
+    },
 };
 
 const STATUSES: [AniListStatus; 6] = [
@@ -73,7 +77,7 @@ pub struct MangaController {
     chapter_query: RefCell<String>,
     chapter_page: Cell<usize>,
     selected: RefCell<BTreeSet<usize>>,
-    queued: RefCell<BTreeSet<usize>>,
+    downloads: Rc<LiveDownloads>,
     visible: RefCell<Vec<usize>>,
     portraits: RefCell<Vec<String>>,
 }
@@ -122,7 +126,15 @@ impl MangaController {
             chapter_query: RefCell::default(),
             chapter_page: Cell::default(),
             selected: RefCell::default(),
-            queued: RefCell::default(),
+            downloads: {
+                let weak = weak.clone();
+
+                LiveDownloads::watch(ctx, move |key, before, after| {
+                    if let Some(this) = weak.upgrade() {
+                        this.download_changed(key, before.phase, after.phase);
+                    }
+                })
+            },
             visible: RefCell::default(),
             portraits: RefCell::default(),
         });
@@ -679,7 +691,6 @@ impl MangaController {
         self.chapters.borrow_mut().clear();
         self.current_match.borrow_mut().take();
         self.selected.borrow_mut().clear();
-        self.queued.borrow_mut().clear();
         self.render_chapters();
         self.search(data.get_query().to_string(), true);
     }
@@ -828,7 +839,6 @@ impl MangaController {
                     ui.global::<MangaData>().set_refreshing(false);
                 }
                 this.selected.borrow_mut().clear();
-                this.queued.borrow_mut().clear();
                 this.chapter_page.set(0);
 
                 match chapters {
@@ -1015,7 +1025,6 @@ impl MangaController {
             .find(|entry| Some(entry.key.id) == self.id)
             .map_or(0, |entry| entry.progress);
         let query = self.chapter_query.borrow().clone();
-        let queued = self.queued.borrow();
         let read = |chapter: &MangaChapter| {
             chapter
                 .tracking_number()
@@ -1045,9 +1054,10 @@ impl MangaController {
 
         let mut rows: Vec<(usize, &MangaChapter)> = shown
             .into_iter()
-            .filter(|(index, chapter)| {
+            .filter(|(_, chapter)| {
                 (!self.show_unread.get() || !read(chapter))
-                    && (!self.show_downloaded.get() || is_saved(chapter) || queued.contains(index))
+                    && (!self.show_downloaded.get()
+                        || !live::selectable(self.chapter_download(chapter).phase))
                     && (query.is_empty()
                         || chapter_name(chapter).to_lowercase().contains(&query)
                         || chapter.number.to_lowercase().contains(&query))
@@ -1071,8 +1081,7 @@ impl MangaController {
         let models: Vec<_> = visible
             .iter()
             .map(|(index, chapter)| {
-                let saved = is_saved(chapter);
-                let waiting = queued.contains(index);
+                let transfer = self.chapter_download(chapter);
 
                 MangaChapterRow {
                     index: *index as i32,
@@ -1081,9 +1090,8 @@ impl MangaController {
                     scanlator: chapter.scanlator.as_str().into(),
                     language: language_name(&chapter.language).into(),
                     read: read(chapter),
-                    saved,
-                    queued: waiting,
-                    selectable: !saved && !waiting,
+                    selectable: live::selectable(transfer.phase),
+                    transfer,
                     selected: selected.contains(index),
                 }
             })
@@ -1138,11 +1146,61 @@ impl MangaController {
         self.focus.borrow().sync(ui);
     }
 
+    fn chapter_download(&self, chapter: &MangaChapter) -> DownloadStatus {
+        if matches!(chapter.source, MangaSource::Provider { .. }) {
+            self.downloads.reading(&chapter.key())
+        } else {
+            DownloadStatus {
+                phase: DownloadPhase::Done,
+                fraction: 1.0,
+                ..Default::default()
+            }
+        }
+    }
+
     fn selectable(&self, chapters: &[MangaChapter], index: usize) -> bool {
-        chapters.get(index).is_some_and(|chapter| {
-            matches!(chapter.source, MangaSource::Provider { .. })
-                && !self.queued.borrow().contains(&index)
-        })
+        chapters
+            .get(index)
+            .is_some_and(|chapter| live::selectable(self.chapter_download(chapter).phase))
+    }
+
+    fn download_changed(&self, key: &str, before: DownloadPhase, after: DownloadPhase) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+        let rows = data.get_chapter_rows();
+        let membership_changed = live::selectable(before) != live::selectable(after);
+
+        if membership_changed && !self.selected.borrow().is_empty() {
+            let chapters = self.chapters();
+
+            self.selected
+                .borrow_mut()
+                .retain(|index| self.selectable(&chapters, *index));
+        }
+
+        if membership_changed
+            && self.show_downloaded.get()
+            && self
+                .chapters
+                .borrow()
+                .iter()
+                .any(|chapter| chapter.key() == key)
+        {
+            self.render_chapters();
+            return;
+        }
+
+        self.downloads.update_chapters(&rows, key);
+        if membership_changed {
+            let mut selectable = rows.iter().filter(|row| row.selectable).peekable();
+
+            data.set_selected_count(self.selected.borrow().len() as i32);
+            data.set_page_selected(
+                selectable.peek().is_some() && selectable.all(|row| row.selected),
+            );
+        }
     }
 
     fn refresh(self: &Rc<Self>) {
@@ -1531,7 +1589,7 @@ impl MangaController {
         let wanted: Vec<_> = indexes
             .into_iter()
             .filter(|index| self.selectable(&all, *index))
-            .filter_map(|index| Some((index, all.get(index)?.clone())))
+            .filter_map(|index| all.get(index).cloned())
             .collect();
 
         if wanted.is_empty() {
@@ -1539,10 +1597,10 @@ impl MangaController {
             return;
         }
 
-        self.queued
-            .borrow_mut()
-            .extend(wanted.iter().map(|(index, _)| *index));
-        self.render_chapters();
+        for chapter in &wanted {
+            self.downloads
+                .pending(&chapter.key(), DownloadPhase::Queued);
+        }
 
         let app = self.ctx.app.clone();
         let weak = self.me.clone();
@@ -1558,7 +1616,8 @@ impl MangaController {
             async move {
                 let mut failed = Vec::new();
 
-                for (index, chapter) in wanted {
+                for chapter in wanted {
+                    let key = chapter.key();
                     let result = async {
                         let request = app
                             .reading_download_request(chapter, title.clone(), media)
@@ -1569,7 +1628,7 @@ impl MangaController {
                     .await;
 
                     if let Err(error) = result {
-                        failed.push((index, error.to_string()));
+                        failed.push((key, error.to_string()));
                     }
                 }
 
@@ -1578,8 +1637,8 @@ impl MangaController {
             move |failed| {
                 let Some(this) = weak.upgrade() else { return };
 
-                for (index, _) in &failed {
-                    this.queued.borrow_mut().remove(index);
+                for (key, _) in &failed {
+                    this.downloads.pending(key, DownloadPhase::Rejected);
                 }
                 match failed.first() {
                     Some((_, error)) => this.ctx.toast(error),
@@ -1588,7 +1647,6 @@ impl MangaController {
                         .ctx
                         .toast(&format!("{count} chapters added to Downloads")),
                 }
-                this.render_chapters();
             },
         );
     }
@@ -1871,13 +1929,6 @@ fn local_name(name: &str) -> (&str, Option<&str>) {
     }
 
     (base, Some(number))
-}
-
-fn is_saved(chapter: &MangaChapter) -> bool {
-    matches!(
-        chapter.source,
-        MangaSource::Local(_) | MangaSource::Saved(_) | MangaSource::Book(_)
-    )
 }
 
 fn chapter_name(chapter: &MangaChapter) -> String {

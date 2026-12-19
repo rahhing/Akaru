@@ -15,7 +15,7 @@ use tokio::runtime::Runtime;
 
 use super::super::{Shots, review_window};
 use crate::{
-    NovelsData, PageKind,
+    DownloadPhase, NovelsData, PageKind,
     artwork_store::ArtworkStore,
     cards::Cards,
     frames::Frames,
@@ -271,6 +271,33 @@ fn review_novels() {
 
     discord.set_enabled(false);
     capture("departure");
+
+    let mut settings = ctx.app.download_settings();
+    let rows = data.get_chapters();
+    let chapter = rows.row_data(2).unwrap();
+    let other = rows.row_data(3).unwrap();
+    let phase = || rows.row_data(2).unwrap().transfer.phase;
+
+    settings.custom_root = Some(root.join("downloads"));
+    ctx.app.set_download_settings(settings).unwrap();
+    data.invoke_download(chapter.index);
+
+    assert_eq!(phase(), DownloadPhase::Queued);
+
+    wait(&|| phase() == DownloadPhase::Done);
+
+    assert_eq!(data.get_chapters(), rows);
+    assert_eq!(rows.row_data(3).unwrap(), other);
+    assert!(ctx.app.saved_book(chapter.transfer.key.as_str()).is_some());
+
+    ctx.app
+        .remove_download(chapter.transfer.key.as_str())
+        .unwrap();
+    wait(&|| phase() == DownloadPhase::Idle);
+
+    assert_eq!(data.get_chapters(), rows);
+    assert_eq!(rows.row_data(3).unwrap(), other);
+
     data.invoke_read(-1);
     wait(&|| command.borrow().is_some());
 

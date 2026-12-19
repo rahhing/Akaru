@@ -8,16 +8,21 @@ use akaru_app::{
     OpdsCatalog, OpdsLink, ReadingProfile, ReadingUnit,
 };
 use akaru_focus::{Flow, Focus, Row};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use url::Url;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::{
-    AppWindow, BookShelfRow, BooksData, Ids,
+    AppWindow, BookShelfRow, BooksData, DownloadPhase, Ids,
     focus::{self, Exit, PageFocus},
     navigation::Page,
-    pages::{Context, Controller, book_reader::BookRequest, manga_reader::ReaderRequest},
+    pages::{
+        Context, Controller,
+        book_reader::BookRequest,
+        downloads::live::{self, LiveDownloads},
+        manga_reader::ReaderRequest,
+    },
     presence::ReadingContext,
 };
 
@@ -30,6 +35,7 @@ enum Item {
 pub struct BooksController {
     ctx: Rc<Context>,
     profile: ReadingProfile,
+    downloads: Rc<LiveDownloads>,
     focus: RefCell<PageFocus>,
     local: RefCell<Vec<BookItem>>,
     remote: RefCell<Vec<BookItem>>,
@@ -43,9 +49,36 @@ impl BooksController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow) -> Result<Rc<Self>, akaru_app::ReadingError> {
         let profile = ctx.app.reading_profile()?;
         let data = ui.global::<BooksData>();
-        let controller = Rc::new(Self {
+        let controller = Rc::new_cyclic(|me: &std::rc::Weak<Self>| Self {
             ctx: ctx.clone(),
             profile,
+            downloads: {
+                let weak = me.clone();
+
+                LiveDownloads::watch(ctx, move |key, before, after| {
+                    let Some(this) = weak.upgrade() else { return };
+                    let Some(ui) = this.ctx.ui.upgrade() else {
+                        return;
+                    };
+                    let data = ui.global::<BooksData>();
+
+                    if !data.get_source_page()
+                        && (before.book || after.book)
+                        && (before.phase == DownloadPhase::Done)
+                            != (after.phase == DownloadPhase::Done)
+                    {
+                        this.update_home();
+                        return;
+                    }
+
+                    for (index, (row, _)) in this.rows.borrow_mut().iter_mut().enumerate() {
+                        if row.downloadable && row.transfer.key == key {
+                            row.transfer = this.downloads.reading(key);
+                            data.get_rows().set_row_data(index, row.clone());
+                        }
+                    }
+                })
+            },
             focus: RefCell::new(PageFocus::with_chrome(
                 ui,
                 focus::section(ui.global::<Ids>().get_manga()),
@@ -193,7 +226,12 @@ impl BooksController {
                 drop(rows);
                 self.catalog(id, Some(url));
             }
-            ("download", Item::Book(book)) => download(&self.ctx, book.clone()),
+            ("download", Item::Book(book)) => {
+                let book = book.clone();
+
+                drop(rows);
+                download(&self.ctx, &self.downloads, book);
+            }
             ("link", Item::Book(book)) => self.link(book.clone()),
             ("remove-catalog", Item::Catalog(catalog)) => self.remove_catalog(catalog.id),
             _ => {}
@@ -495,6 +533,11 @@ impl BooksController {
 
         for (index, (row, item)) in rows.iter_mut().enumerate() {
             row.index = index as i32;
+            if row.downloadable
+                && let Some(Item::Book(book)) = item
+            {
+                row.transfer = self.downloads.reading(&book.key);
+            }
             if discord && let Some(Item::Book(book)) = item {
                 row.book = true;
                 row.hidden = self
@@ -549,7 +592,15 @@ impl Controller for BooksController {
     }
 }
 
-pub(super) fn download(context: &Rc<Context>, book: BookItem) {
+pub(super) fn download(context: &Rc<Context>, downloads: &Rc<LiveDownloads>, book: BookItem) {
+    let key = book.key.clone();
+
+    if !live::selectable(downloads.reading(&key).phase) {
+        return;
+    }
+    downloads.pending(&key, DownloadPhase::Queued);
+
+    let weak = Rc::downgrade(downloads);
     let app = context.app.clone();
     let ctx = context.clone();
 
@@ -561,7 +612,12 @@ pub(super) fn download(context: &Rc<Context>, book: BookItem) {
         },
         move |result| match result {
             Ok(_) => ctx.toast("Book added to Downloads"),
-            Err(error) => ctx.toast(&error.to_string()),
+            Err(error) => {
+                if let Some(downloads) = weak.upgrade() {
+                    downloads.pending(&key, DownloadPhase::Rejected);
+                }
+                ctx.toast(&error.to_string());
+            }
         },
     );
 }

@@ -170,8 +170,14 @@ pub(super) fn manga_entry(shots: &Shots, title: &str, cover: Image) {
                 number: number.to_string().into(),
                 scanlator: "Harbor Press".into(),
                 language: "English".into(),
-                saved: number == 8,
-                queued: number == 9,
+                transfer: crate::DownloadStatus {
+                    phase: match number {
+                        8 => crate::DownloadPhase::Done,
+                        9 => crate::DownloadPhase::Queued,
+                        _ => crate::DownloadPhase::Idle,
+                    },
+                    ..Default::default()
+                },
                 selectable: number > 9,
                 selected: number > 10,
                 ..Default::default()

@@ -1,3 +1,5 @@
+pub(crate) mod live;
+
 use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, rc::Rc};
 
 use akaru_app::{

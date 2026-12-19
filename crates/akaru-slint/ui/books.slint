@@ -1,3 +1,5 @@
+import { DownloadStatus } from "data.slint";
+import { DownloadButton } from "components/download-button.slint";
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
 import { FocusState, Ids } from "state.slint";
 import { Icon } from "components/basics.slint";
@@ -13,6 +15,7 @@ export struct BookShelfRow {
     detail: string,
     heading: bool,
     downloadable: bool,
+    transfer: DownloadStatus,
     linkable: bool,
     book: bool,
     hidden: bool,
@@ -202,7 +205,11 @@ export component BooksPage inherits Rectangle {
                         clicked => { BooksData.action("privacy", entry.index); }
                     }
                     if entry.linkable: Button { text: "Link AniList"; clicked => { BooksData.action("link", entry.index); } }
-                    if entry.downloadable: Button { text: "Download"; clicked => { BooksData.action("download", entry.index); } }
+                    if entry.downloadable: DownloadButton {
+                        status: entry.transfer;
+                        cross-axis-self-alignment: center;
+                        clicked => { BooksData.action("download", entry.index); }
+                    }
                     if entry.catalog: Button { text: "Remove"; clicked => { BooksData.action("remove-catalog", entry.index); } }
                 }
             }

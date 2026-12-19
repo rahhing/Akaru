@@ -20,7 +20,7 @@ use crate::{
     artwork::{self, Kind},
     focus::{self, Exit, PageFocus},
     navigation::Page,
-    pages::{Context, Controller, Saved, books::reading_page},
+    pages::{Context, Controller, Saved, books::reading_page, downloads::live::LiveDownloads},
     presence::{ReadingContext, ReadingKind},
 };
 
@@ -169,6 +169,7 @@ fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
 pub struct NovelsController {
     ctx: Rc<Context>,
     profile: ReadingProfile,
+    downloads: Rc<LiveDownloads>,
     me: Weak<Self>,
     focus: RefCell<PageFocus>,
     request: RefCell<NovelRequest>,
@@ -198,9 +199,21 @@ impl NovelsController {
         );
         let editions = matches!(request, NovelRequest::AniList { .. });
 
-        let controller = Rc::new_cyclic(|me| Self {
+        let controller = Rc::new_cyclic(|me: &Weak<Self>| Self {
             ctx: ctx.clone(),
             profile,
+            downloads: {
+                let weak = me.clone();
+
+                LiveDownloads::watch(ctx, move |key, _, _| {
+                    if let Some(this) = weak.upgrade()
+                        && let Some(ui) = this.ctx.ui.upgrade()
+                    {
+                        this.downloads
+                            .update_chapters(&ui.global::<NovelsData>().get_chapters(), key);
+                    }
+                })
+            },
             me: me.clone(),
             focus: RefCell::new(PageFocus::with_chrome(
                 ui,

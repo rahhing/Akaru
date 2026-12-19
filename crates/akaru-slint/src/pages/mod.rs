@@ -199,6 +199,7 @@ impl Context {
         crate::notifications::Notifications::bind(&ctx, ui, !offline);
         crate::rewatch::bind(&ctx, ui);
         read_aloud::bind(&ctx, ui);
+        downloads::live::bind(&ctx, ui);
         ctx
     }
 

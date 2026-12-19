@@ -1,3 +1,4 @@
+import { DownloadButton } from "download-button.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Icon } from "basics.slint";
@@ -148,26 +149,8 @@ export component ChapterLine inherits Rectangle {
             spacing: 8px;
             alignment: end;
 
-            if root.chapter.queued: Text {
-                text: "Queued";
-                color: Theme.muted;
-                font-size: Tokens.text-sm;
-                vertical-alignment: center;
-            }
-
-            if root.chapter.saved: Icon {
-                source: @image-url("../assets/icons/circle-check.svg");
-                size: 22px;
-                tint: Hues.green-400;
-                cross-axis-self-alignment: center;
-            }
-
-            if root.chapter.selectable: IconButton {
-                size: Tokens.button-sm;
-                icon: @image-url("../assets/icons/downloads.svg");
-                tip: "Download";
-                intent: ButtonIntent.gray-basic;
-                opacity: line-hit.has-hover || root.focused ? 1 : 0.5;
+            DownloadButton {
+                status: root.chapter.transfer;
                 cross-axis-self-alignment: center;
                 clicked => { root.download(); }
             }

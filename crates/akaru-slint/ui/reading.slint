@@ -7,7 +7,7 @@ import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { BackdropLayout, MediaBackdrop } from "components/banner.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, HoverCard, Ids } from "state.slint";
-import { Poster, TitlePersonRow } from "data.slint";
+import { DownloadStatus, Poster, TitlePersonRow } from "data.slint";
 import { PosterMetrics, PosterRail } from "components/poster.slint";
 import { PillButton, SectionHeader } from "components/basics.slint";
 
@@ -37,8 +37,7 @@ export struct MangaChapterRow {
     scanlator: string,
     language: string,
     read: bool,
-    saved: bool,
-    queued: bool,
+    transfer: DownloadStatus,
     selectable: bool,
     selected: bool,
 }

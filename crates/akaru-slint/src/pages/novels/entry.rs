@@ -453,7 +453,7 @@ impl NovelsController {
         entry.view.page = page;
         for &index in indices.iter().skip(page * PAGE_SIZE).take(PAGE_SIZE) {
             let chapter = &entry.chapters[index];
-            let saved = self.ctx.app.saved_book(&chapter.book.key).is_some();
+            let transfer = self.downloads.reading(&chapter.book.key);
 
             states.push(SharedString::from(match chapter.complete {
                 Some(true) => "Read",
@@ -465,8 +465,7 @@ impl NovelsController {
                 name: chapter.book.title.as_str().into(),
                 number: chapter.number.as_str().into(),
                 read: chapter.complete == Some(true),
-                saved,
-                selectable: !saved,
+                transfer,
                 ..Default::default()
             });
         }
@@ -498,7 +497,7 @@ impl NovelsController {
                 self.ctx.toast(&error.to_string());
                 return;
             }
-            super::super::books::download(&self.ctx, item);
+            super::super::books::download(&self.ctx, &self.downloads, item);
         } else {
             let art = self.metadata.borrow();
             let order = entry
