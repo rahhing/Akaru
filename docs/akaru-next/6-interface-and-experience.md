@@ -538,6 +538,13 @@ score:
 | 16 px | rail items, modals, the top corners of bottom sheets |
 | full | segmented controls, chips, badges, round buttons |
 
+**Capsule end padding.** Full-pill containers (`border-radius: height / 2`) holding text, icons or
+ghost buttons at their ends clear the semicircular caps with horizontal padding of at least
+`height / 2` to the endmost glyph (for example, `capsule-toolbar-height` = 56 px with
+`capsule-toolbar-padding` = 20 px to 32 px ghost icon buttons in `CapsuleToolbar`, `height / 2` =
+20 px on `OfflineSwitch`'s text side, `height / 2` on `ScoreBadge` and `AudienceScore`, and
+`max(padding, height / 2)` on rounded `Button` pills).
+
 **Shadows**
 
 | Shadow | Used for |
@@ -2091,7 +2098,8 @@ playing. Before playback or while paused, the chosen sentence stays marked until
 Paragraphs with inline emphasis use the start of the paragraph. In paged mode the edges
 and arrow keys still turn pages. Closing the controls restores click-to-turn across the page.
 
-The reader offers pause, resume, sentence navigation, voice selection and speed. Narration
+The reader offers pause, resume, sentence navigation, voice selection and speed in a
+56 px floating `CapsuleToolbar` pill. Narration
 skips illustrations and continues through the book’s sections and the provider’s chapter
 list. Follow text keeps the spoken line visible. The current word uses the theme’s
 brand accent with contrasting text. Each profile can disable highlighting, pick a colour
