@@ -291,22 +291,26 @@ impl Entry {
             let category = &self.novel.categories[root];
             let source = self.image(&art, Some(root), Kind::Cover);
 
-            let mut section = NovelSection {
+            sections.push(NovelSection {
                 index: root as i32,
                 title: category.title.as_str().into(),
                 cover: controller.cached(&source),
                 ..Default::default()
-            };
+            });
+        }
 
-            for chapter in &self.chapters {
-                if self.categories.includes(root, chapter.category.as_deref()) {
-                    section.total += 1;
-                    section.read += i32::from(chapter.complete == Some(true));
-                    section.started |= chapter.complete == Some(false);
-                }
+        for chapter in &self.chapters {
+            if let Some(index) = self.categories.index(chapter.category.as_deref()) {
+                let root = self.categories.root(index);
+                let Ok(position) = self.categories.roots.binary_search(&root) else {
+                    continue;
+                };
+                let section = &mut sections[position];
+
+                section.total += 1;
+                section.read += i32::from(chapter.complete == Some(true));
+                section.started |= chapter.complete == Some(false);
             }
-
-            sections.push(section);
         }
         sections
     }

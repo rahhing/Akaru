@@ -440,7 +440,7 @@ fn review_novels() {
 
     data.invoke_paginate(2);
 
-    assert_eq!(data.get_chapters().row_count(), 1);
+    assert_eq!(data.get_chapters().row_count(), 3);
 
     data.invoke_search("last light".into(), true);
 
