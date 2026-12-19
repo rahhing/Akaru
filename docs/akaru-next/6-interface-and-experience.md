@@ -1523,10 +1523,24 @@ Dedicated downloads and offline management page (`Route::Downloads`, `ui/downloa
 | Saved | Grouped offline title cards with cover art, item count, disk usage, open-title navigation, and profile unlink/remove actions, plus an empty card when no offline items exist. |
 | Rules | One row per sync rule showing title, `"Keep N unwatched"` or `"All episodes"` semantics (including specials badge), active/paused status pill, and edit modal (`episode_count`, filter mode, `include_specials`, `enabled`, save/delete). |
 
-**Title page and reader entry points.**
-- `TitlePage` provides `"Download"` (`MediaAction::Download`), `"Download season"` on episode lists, per-episode download buttons with live progress strips and `"Saved"`/percentage badges on `EpisodeItem`, and `"This device"` copy prioritization in the `"Play from…"` source drawer (playing `file://` directly without `StreamRelay` and logging offline progress).
-- Readers and online extensions enqueue multi-file chapters/books through `App::enqueue_file_set` into the unified Queue and Saved tabs.
-- Torrent and debrid transfers stay on their own pages.
+**Per-item downloads**
+
+Episode and movie cards, manga and novel chapters, remote books, and torrent and debrid
+results share a 32 px square download button. Its centre stays fixed beside the Read button.
+A dim track around the arrow means queued or waiting. An accent arc fills clockwise as bytes
+or chapter pages arrive. Reduced motion applies each update immediately. The tooltip shows
+the percentage during transfer.
+
+Selecting a queued or running download opens Downloads → Queue, where the user can cancel it.
+A paused download shows a resume button. A red retry button retries a failed request or resumes
+the failed job. A green check indicates a saved copy. Removing the copy restores the download
+button. The controls follow the current profile’s downloads, including jobs started from a
+season or another page. Each chapter uses its own provider key. A batch file follows its
+release and file index. An external torrent client reports handoff only.
+
+The title page also offers Download and Download season. Play from… prioritizes This device
+and plays the local file directly, recording progress offline. Readers and extensions send
+chapters and books to the same Queue and Saved tabs.
 
 ### 6.6.12 Match Inbox
 
@@ -2010,7 +2024,7 @@ Refresh source and Manual match, which opens a dialog to search the source and p
 title; Scanlator and Language filters appear when a source offers more than one. The chapter card
 has Show unread (on when unread chapters exist, oldest first) and Show downloaded, a chapter search,
 a table of ten chapters a page with Name, Scanlator, Language and Number columns, a download
-button per provider chapter, Queued and downloaded marks, and checkboxes for Download selected
+button with live progress per provider chapter, and checkboxes for Download selected
 chapters. Continue reading (Start reading with no progress) sits beside the Chapters heading.
 
 The full-window reader opens in long strip, left to right, with contain fit, stretch off, page gap

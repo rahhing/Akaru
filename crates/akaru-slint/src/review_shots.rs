@@ -47,6 +47,8 @@ use crate::{
 mod airing_next;
 #[path = "review_shots/carousel.rs"]
 mod carousel;
+#[path = "review_shots/download_rings.rs"]
+mod download_rings;
 #[path = "review_shots/episode_playback.rs"]
 mod episode_playback;
 #[path = "review_shots/live_tv.rs"]
