@@ -4,6 +4,7 @@ pub(crate) mod view;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
+    ops::ControlFlow,
     rc::Rc,
     sync::Arc,
 };
@@ -13,7 +14,10 @@ use akaru_app::{
     TtsSettings,
 };
 use akaru_tts::{HardwareProfile, InstallState, ModelId, TtsError};
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{
+    ComponentHandle, Model, ModelRc, VecModel,
+    private_unstable_api::re_exports::{LogicalPoint, LogicalRect, TextInput, WindowInner},
+};
 use tokio::{
     sync::{mpsc, watch},
     task::AbortHandle,
@@ -254,7 +258,9 @@ fn save(ctx: &Rc<Context>, ui: &AppWindow) {
     }));
 }
 
-fn open(ctx: &Rc<Context>, ui: &AppWindow, reader: bool) {
+fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
+    let reader = command != "manage";
+    let autoplay = command == "continue";
     let state = &ctx.read_aloud;
     let data = ui.global::<TtsData>();
     let profile = ctx.app.active_profile().map(|p| p.id);
@@ -319,9 +325,11 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, reader: bool) {
                 data.set_panel(TtsPanel::Models);
             } else if data.get_voice() < 0 {
                 choose_voice(&ctx, &ui, data.get_active(), 0);
-            } else {
+            } else if autoplay {
                 ui.global::<BookReaderData>()
                     .invoke_action("narrate".into());
+            } else {
+                data.set_controls(true);
             }
         },
     );
@@ -405,14 +413,16 @@ fn command_for(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
 
     data.set_message("".into());
     match command {
-        "open" => open(ctx, ui, true),
-        "manage" => open(ctx, ui, false),
+        "open" | "manage" | "continue" => open(ctx, ui, command),
         "stop" => leave(ctx),
         "close" | "start" => {
             if data.get_preview() >= 0 {
                 stop(state, &data);
             }
             data.set_panel(TtsPanel::Closed);
+            if data.get_reader() && data.get_ready() {
+                data.set_controls(true);
+            }
             if command == "start" {
                 ui.global::<BookReaderData>()
                     .invoke_action("narrate".into());
@@ -541,6 +551,8 @@ fn manage_model(ctx: &Rc<Context>, ui: &AppWindow, command: &str, index: i32) {
                     state.settings.borrow_mut().model = None;
                     state.settings.borrow_mut().voice.clear();
                     state.cursor.set(None);
+                    data.set_queued(false);
+                    stop(state, &data);
                     data.set_controls(false);
                     save(&ctx, &ui);
                 }
@@ -652,8 +664,10 @@ fn stop(state: &State, data: &TtsData<'_>) {
     data.set_playing(false);
     data.set_preparing(false);
     data.set_preview(-1);
-    data.set_paragraph(-1);
-    data.set_end(0);
+    if !data.get_queued() {
+        data.set_paragraph(-1);
+        data.set_end(0);
+    }
 }
 
 pub(super) fn leave(ctx: &Context) {
@@ -664,6 +678,7 @@ pub(super) fn leave(ctx: &Context) {
     if let Some(ui) = ctx.ui.upgrade() {
         let data = ui.global::<TtsData>();
 
+        data.set_queued(false);
         stop(state, &data);
         data.set_panel(TtsPanel::Closed);
         data.set_controls(false);
@@ -671,7 +686,87 @@ pub(super) fn leave(ctx: &Context) {
     }
 }
 
-pub(super) fn start(
+fn byte_at(ui: &AppWindow, x: f32, y: f32) -> Option<usize> {
+    let window = WindowInner::from_pub(ui.window());
+    let root = window.window_item_rc()?;
+
+    root.visit_descendants(|item| {
+        if let Some(input) = item.downcast::<TextInput>() {
+            let origin = item.map_to_window(item.geometry().origin);
+            let local = LogicalPoint::new(x - origin.x, y - origin.y);
+
+            if LogicalRect::new(LogicalPoint::default(), item.geometry().size).contains(local) {
+                let (offset, _) = input.as_pin_ref().byte_offset_for_position(
+                    local,
+                    &window.window_adapter(),
+                    item,
+                );
+
+                return ControlFlow::Break(offset);
+            }
+        }
+        ControlFlow::Continue(())
+    })
+}
+
+pub(crate) fn bind_book(ctx: &Rc<Context>, ui: &AppWindow, book: &Arc<Book>) {
+    let weak = Rc::downgrade(ctx);
+    let book = Arc::downgrade(book);
+
+    ui.global::<TtsData>().on_read_from(move |block, x, y| {
+        let Some(ctx) = weak.upgrade() else { return };
+        let Some(ui) = ctx.ui.upgrade() else { return };
+        let Some(book) = book.upgrade() else { return };
+        let reader = ui.global::<BookReaderData>();
+        let data = ui.global::<TtsData>();
+
+        if !reader.get_can_narrate()
+            || !data.get_controls()
+            || !data.get_ready()
+            || data.get_panel() != TtsPanel::Closed
+        {
+            return;
+        }
+
+        let position = BookPosition {
+            spine: reader.get_section() as u32,
+            block: block as u32,
+        };
+        let offset = byte_at(&ui, x, y).unwrap_or_default();
+
+        let Some(range) = playback::sentence_at(&book, position, offset) else {
+            return;
+        };
+        let cursor = Cursor {
+            position,
+            byte: range.start,
+        };
+
+        if data.get_playing() {
+            play_from(&ctx, &ui, book, cursor);
+        } else {
+            let state = &ctx.read_aloud;
+
+            stop(state, &data);
+            state.cursor.set(Some(cursor));
+            data.set_queued(true);
+            data.set_section(position.spine as i32);
+            data.set_paragraph(block);
+            data.set_start(range.start as i32);
+            data.set_end(range.end as i32);
+        }
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn speech_position(ctx: &Context) -> Option<(BookPosition, usize)> {
+    ctx.read_aloud
+        .cursor
+        .get()
+        .map(|cursor| (cursor.position, cursor.byte))
+}
+
+pub(crate) fn start(
     ctx: &Rc<Context>,
     ui: &AppWindow,
     book: Arc<Book>,
@@ -679,7 +774,6 @@ pub(super) fn start(
     step: i32,
 ) {
     let state = &ctx.read_aloud;
-    let data = ui.global::<TtsData>();
     let cursor = state.cursor.get().unwrap_or(Cursor { position, byte: 0 });
     let Some(cursor) = playback::adjacent(book.clone(), cursor, step) else {
         ctx.toast(if step < 0 {
@@ -690,6 +784,14 @@ pub(super) fn start(
         return;
     };
 
+    play_from(ctx, ui, book, cursor);
+}
+
+fn play_from(ctx: &Rc<Context>, ui: &AppWindow, book: Arc<Book>, cursor: Cursor) {
+    let state = &ctx.read_aloud;
+    let data = ui.global::<TtsData>();
+
+    data.set_queued(false);
     stop(state, &data);
     state.cursor.set(Some(cursor));
     data.set_controls(true);

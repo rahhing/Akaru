@@ -57,8 +57,11 @@ export global TtsData {
     }
     in-out property <string> speed;
     in-out property <[string]> tuning;
-    out property <bool> ready: active >= 0 && voice >= 0 && models[active].issue == "";
+    out property <bool> ready: active >= 0 && active < models.length && models[active].installed
+        && voice >= 0 && voice < models[active].voices.length && models[active].issue == "";
     in-out property <bool> controls;
+    in-out property <bool> queued;
+    callback read-from(int, length, length);
     in-out property <bool> playing;
     in-out property <bool> preparing;
     in-out property <int> section: -1;

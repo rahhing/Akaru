@@ -11,6 +11,7 @@ import { TtsData } from "read-aloud.slint";
 import { BookParagraphData, BookReaderData } from "books.slint";
 
 global BookAccent {
+    out property <bool> picking: BookReaderData.can-narrate && TtsData.controls && TtsData.ready && TtsData.panel == closed;
     property <float> light: TtsData.luminance(TtsData.accent);
     property <float> paper: TtsData.luminance(BookReaderData.canvas);
     out property <color> fill: TtsData.custom || (max(light, paper) + 0.05) / (min(light, paper) + 0.05) >= 1.7
@@ -28,12 +29,43 @@ global BookLook {
     }
 }
 
+component SentencePicker inherits TouchArea {
+    in property <int> block;
+    in property <length> line;
+    enabled: BookAccent.picking;
+    mouse-cursor: pointer;
+    clicked => {
+        if abs(self.mouse-x - self.pressed-x) < 5px && abs(self.mouse-y - self.pressed-y) < 5px {
+            TtsData.read-from(root.block, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
+
+    if root.enabled && root.has-hover: Rectangle {
+        height: root.height / max(1, round(root.height / max(1px, root.line)));
+        y: clamp(floor(root.mouse-y / self.height) * self.height, 0px, root.height - self.height);
+        border-radius: 4px;
+        background: BookAccent.fill.with-alpha(0.10);
+    }
+}
+
+struct SpeechRange {
+    start: int,
+    end: int,
+}
+
 component BookParagraph inherits VerticalLayout {
+    in property <int> block;
     in property <BookParagraphData> value;
     in property <bool> speaking;
-    property <int> mark: speaking ? TtsData.end : 0;
+    property <bool> queued: speaking && TtsData.queued;
+    property <SpeechRange> mark: speaking ? {
+        start: queued || TtsData.highlight ? TtsData.start : TtsData.end,
+        end: TtsData.end,
+    } : { start: 0, end: 0 };
+    property <color> paper: queued ? BookAccent.fill.with-alpha(0.24) : BookAccent.fill;
+    property <color> ink: queued ? BookReaderData.ink : BookAccent.ink;
     callback follow(length);
-    changed speaking => { if speaking { root.follow(0px); } }
+    changed speaking => { if speaking && !root.queued { root.follow(0px); } }
     out property <length> type-size: BookReaderData.font-size * (value.kind == 1 ? 1.65 : 1);
     property <bool> quote: value.kind == 2;
     property <bool> list: value.kind == 3;
@@ -46,30 +78,33 @@ component BookParagraph inherits VerticalLayout {
         if root.list: Text { text: "•"; color: BookReaderData.muted; font-size: BookReaderData.font-size; }
         if value.emphasis && value.kind != 1: StyledText {
             text: value.styled;
-            selection-background-color: BookAccent.fill;
-            selection-foreground-color: BookAccent.ink;
-            property <int> word: root.mark;
+            selection-background-color: root.paper;
+            selection-foreground-color: root.ink;
+            property <SpeechRange> word: root.mark;
+            init => { if self.word.end > 0 { self.set-selection-offsets(self.word.start, self.word.end); } }
             changed word => {
-                self.set-selection-offsets(TtsData.highlight && self.word > 0 ? TtsData.start : self.word, self.word);
-                if root.speaking { root.follow(0px); }
+                self.set-selection-offsets(self.word.start, self.word.end);
+                if root.speaking && !root.queued { root.follow(0px); }
             }
             default-color: root.quote ? BookReaderData.muted : BookReaderData.ink;
             default-font-family: "serif";
             default-font-size: root.type-size;
             horizontal-stretch: 1;
+            SentencePicker { block: root.block; line: parent.height; }
         }
         if !value.emphasis || value.kind == 1: TextInput {
             enabled: false;
             read-only: true;
             single-line: false;
             text-cursor-width: 0px;
-            selection-background-color: BookAccent.fill;
-            selection-foreground-color: BookAccent.ink;
-            property <int> word: root.mark;
+            selection-background-color: root.paper;
+            selection-foreground-color: root.ink;
+            property <SpeechRange> word: root.mark;
+            init => { if self.word.end > 0 { self.set-selection-offsets(self.word.start, self.word.end); } }
             changed word => {
-                self.set-selection-offsets(TtsData.highlight && self.word > 0 ? TtsData.start : self.word, self.word);
+                self.set-selection-offsets(self.word.start, self.word.end);
             }
-            cursor-position-changed(point) => { if root.speaking && self.word > 0 { root.follow(point.y); } }
+            cursor-position-changed(point) => { if root.speaking && !root.queued && self.word.end > 0 { root.follow(point.y); } }
             text: value.text;
             color: root.quote ? BookReaderData.muted : BookReaderData.ink;
             font-family: "serif";
@@ -79,6 +114,10 @@ component BookParagraph inherits VerticalLayout {
             line-height-factor: BookReaderData.line-height;
             wrap: word-wrap;
             horizontal-stretch: 1;
+            SentencePicker {
+                block: root.block;
+                line: (parent.font-metrics.ascent - parent.font-metrics.descent) * BookReaderData.line-height;
+            }
         }
     }
     if value.kind == 4 && value.has-picture: Image {
@@ -279,7 +318,7 @@ component BookSettings inherits Drawer {
                 FieldLabel { text: "Read Aloud"; }
 
                 Text {
-                    text: "Listen with a voice that runs on this computer. The spoken word is highlighted as it is read.";
+                    text: "Open the listening controls and click a sentence to choose where to read from. Use the page edges or arrow keys to turn pages.";
                     color: Theme.muted;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
@@ -290,7 +329,7 @@ component BookSettings inherits Drawer {
                     spacing: 8px;
 
                     Button {
-                        text: TtsData.controls ? "Voices and models" : "Start reading aloud";
+                        text: TtsData.controls ? "Voices and models" : "Read aloud";
                         icon: @image-url("assets/icons/audio-lines.svg");
                         has-icon: true;
                         size: Tokens.button-sm;
@@ -378,6 +417,8 @@ component Listening inherits Rectangle {
     border-color: Theme.border;
     drop-shadow-blur: 24px;
     drop-shadow-color: Overlay.dark.with-alpha(0.4);
+
+    TouchArea { }
 
     controls := HorizontalLayout {
         x: 12px;
@@ -524,6 +565,7 @@ export component BookReaderPage inherits Rectangle {
 
             for paragraph[index] in BookReaderData.blocks: BookParagraph {
                 value: paragraph;
+                block: index;
                 speaking: TtsData.section == BookReaderData.section && TtsData.paragraph == index;
                 follow(line) => {
                     let top = self.y + line;
@@ -547,6 +589,8 @@ export component BookReaderPage inherits Rectangle {
         }
 
         if !BookReaderData.scroll: TouchArea {
+            z: BookAccent.picking ? -1 : 1;
+            y: -reader.content-y;
             width: reader.width;
             height: reader.height;
             clicked => { BookReaderData.action(self.mouse-x < self.width / 2 ? "previous" : "next"); }

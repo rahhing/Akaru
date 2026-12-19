@@ -302,12 +302,16 @@ impl BookReader {
                         data.set_contents(ModelRc::new(VecModel::from(contents)));
                         data.set_status("".into());
                         *reader.progress.borrow_mut() = ProgressIndex::new(&book);
-                        *reader.book.borrow_mut() = Some(Arc::new(book));
+
+                        let book = Arc::new(book);
+
+                        read_aloud::bind_book(&reader.ctx, &ui, &book);
+                        *reader.book.borrow_mut() = Some(book);
                         reader.jump(position);
                         reader.share_presence();
                         if autoplay && data.get_can_narrate() {
                             ui.global::<crate::TtsData>()
-                                .invoke_command("open".into(), 0);
+                                .invoke_command("continue".into(), 0);
                         }
                     }
                     Err(error) => data.set_status(error.to_string().into()),
