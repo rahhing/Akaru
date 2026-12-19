@@ -1,4 +1,8 @@
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use candle_core::{DType, Device, Result, Tensor};
 use candle_nn::{Embedding, Linear, VarBuilder, embedding, linear};
@@ -255,16 +259,30 @@ impl Talker {
         ids: &[u32],
         voice: &VoiceSpec,
         characters: usize,
-    ) -> std::result::Result<Vec<Frame>, Error> {
+        cancelled: &AtomicBool,
+        mut emit: impl FnMut(&[Frame], bool) -> std::result::Result<(), Error>,
+    ) -> std::result::Result<(), Error> {
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+
         let (mut input, pad) = self.prompt(ids, voice)?;
         let config = &self.sampling;
         let eos = self.config.talker_config.codec_eos_token_id;
-        let sampler = |k, temperature| {
-            LogitsProcessor::from_sampling(fastrand::u64(..), Sampling::TopK { k, temperature })
+        let seed = ids
+            .iter()
+            .fold(0u64, |seed, &id| seed.rotate_left(7) ^ u64::from(id));
+        let mut rng = fastrand::Rng::with_seed(seed);
+
+        let mut sampler = |k, temperature| {
+            LogitsProcessor::from_sampling(rng.u64(..), Sampling::TopK { k, temperature })
         };
 
-        let mut semantic = sampler(config.top_k, config.temperature);
-        let mut acoustic = sampler(config.subtalker_top_k, config.subtalker_temperature);
+        let mut semantic = sampler(config.top_k, config.temperature.min(0.65));
+        let mut acoustic = sampler(
+            config.subtalker_top_k,
+            config.subtalker_temperature.min(0.8),
+        );
         let mut sequence = self.model.sequence(128);
         let mut history = Vec::new();
         let mut frames = Vec::new();
@@ -274,6 +292,10 @@ impl Talker {
             .min(75 + characters * 8);
 
         for _ in 0..limit {
+            if cancelled.load(Ordering::Relaxed) {
+                return Err(Error::Cancelled);
+            }
+
             let hidden = last(&sequence.forward(input)?)?;
             let logits = hidden.apply(&self.head)?.squeeze(0)?;
             let Some(id) = sample_semantic(
@@ -284,7 +306,8 @@ impl Talker {
                 &mut semantic,
             )?
             else {
-                return Ok(frames);
+                emit(&frames, true)?;
+                return Ok(());
             };
 
             let mut frame = [0; GROUPS];
@@ -301,6 +324,9 @@ impl Talker {
                 + &pad)?;
             history.push(id);
             frames.push(frame);
+            if frames.len().is_multiple_of(20) {
+                emit(&frames, false)?;
+            }
         }
 
         Err(Error::GenerationLimit(limit))

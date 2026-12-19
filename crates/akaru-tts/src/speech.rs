@@ -1,4 +1,8 @@
-use std::{ops::Range, time::Duration};
+use std::{
+    ops::Range,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 
 use crate::catalog::{ModelId, ModelSpec};
 
@@ -25,6 +29,8 @@ pub struct SpeechChunk {
 
 #[derive(Debug, thiserror::Error)]
 pub enum TtsError {
+    #[error("speech synthesis cancelled")]
+    Cancelled,
     #[error("{0:?} has no synthesis engine in this build")]
     Unavailable(ModelId),
     #[error("{0:?} is not installed")]
@@ -45,4 +51,16 @@ pub trait Synthesizer: Send + Sync {
     fn model(&self) -> &'static ModelSpec;
 
     fn synthesize(&self, request: &SpeechRequest) -> Result<SpeechChunk, TtsError>;
+
+    fn synthesize_with_progress(
+        &self,
+        request: &SpeechRequest,
+        cancelled: &AtomicBool,
+        _prefix: &mut dyn FnMut(&SpeechChunk),
+    ) -> Result<SpeechChunk, TtsError> {
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(TtsError::Cancelled);
+        }
+        self.synthesize(request)
+    }
 }

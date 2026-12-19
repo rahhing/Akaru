@@ -272,10 +272,10 @@ impl Decoder {
         audio.flatten_all()?.clamp(-1f32, 1f32)
     }
 
-    pub fn decode(&self, frames: &[Frame]) -> Result<Vec<f32>> {
-        let mut samples = Vec::with_capacity(frames.len() * self.samples_per_frame);
+    pub fn decode(&self, frames: &[Frame], offset: usize) -> Result<Vec<f32>> {
+        let mut samples = Vec::with_capacity((frames.len() - offset) * self.samples_per_frame);
 
-        for start in (0..frames.len()).step_by(CHUNK) {
+        for start in (offset..frames.len()).step_by(CHUNK) {
             let context = CONTEXT.min(start);
             let end = (start + CHUNK).min(frames.len());
 

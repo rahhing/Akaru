@@ -138,10 +138,7 @@ fn speak(id: ModelId) {
     assert_eq!(synth.model().id, id);
 
     let start = Instant::now();
-    let chunk = pool.install(|| {
-        fastrand::seed(42);
-        synth.synthesize(&request).unwrap()
-    });
+    let chunk = pool.install(|| synth.synthesize(&request).unwrap());
     let elapsed = start.elapsed().as_secs_f64();
     let duration = chunk.samples.len() as f64 / f64::from(chunk.sample_rate);
     let rms =
@@ -251,6 +248,17 @@ fn passage_breaks_prefer_whole_sentences_then_words() {
 
     assert_eq!(passage(&sentence), "読みます。");
     assert_eq!(passage(&words), "Two words ");
-    assert_eq!(passage(&unbroken).chars().count(), 320);
+    assert_eq!(passage(&unbroken).chars().count(), 160);
     assert_eq!(passage(""), "");
+}
+
+#[test]
+fn trim_keeps_quiet_edges_and_never_removes_an_internal_pause() {
+    let mut samples = vec![0.; 24000];
+
+    samples[7200..9600].fill(0.1);
+    samples[14400..16800].fill(0.1);
+
+    assert_eq!(super::trim_padding(&samples, 24000), &samples[5760..18720]);
+    assert!(super::trim_padding(&[0.; 24000], 24000).is_empty());
 }

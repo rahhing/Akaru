@@ -10,7 +10,7 @@ mod transformer;
 #[cfg(test)]
 mod tests;
 
-use std::{fs, io, path::Path, time::Duration};
+use std::{fs, io, path::Path, sync::atomic::AtomicBool, time::Duration};
 
 use candle_core::{DType, Device};
 use candle_nn::VarBuilder;
@@ -22,6 +22,8 @@ use crate::{ModelSpec, SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTi
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("Qwen generation cancelled")]
+    Cancelled,
     #[error("Qwen model file could not be read")]
     File(#[from] io::Error),
     #[error("invalid Qwen configuration in {file}")]
@@ -96,6 +98,15 @@ impl Synthesizer for Qwen {
     }
 
     fn synthesize(&self, request: &SpeechRequest) -> Result<SpeechChunk, TtsError> {
+        self.synthesize_with_progress(request, &AtomicBool::new(false), &mut |_| {})
+    }
+
+    fn synthesize_with_progress(
+        &self,
+        request: &SpeechRequest,
+        cancelled: &AtomicBool,
+        prefix: &mut dyn FnMut(&SpeechChunk),
+    ) -> Result<SpeechChunk, TtsError> {
         let voice = self
             .spec
             .voice(&request.voice)
@@ -118,12 +129,54 @@ impl Synthesizer for Qwen {
 
             if !text.trim().is_empty() {
                 let ids = self.tokenizer.encode(text)?;
-                let frames = self.talker.generate(&ids, voice, text.chars().count())?;
-                let samples = self.decoder.decode(&frames).map_err(Error::Tensor)?;
-                let samples = tempo::stretch(samples, sample_rate, request.speed);
+                let characters = text.chars().count();
+                let mut raw = Vec::new();
+                let mut decoded = 0;
+                let sample_start = chunk.samples.len();
+                let word_start = chunk.words.len();
 
-                append_estimated_timings(&mut chunk, text, start, samples.len());
-                chunk.samples.extend(samples);
+                self.talker
+                    .generate(&ids, voice, characters, cancelled, |frames, finished| {
+                        raw.extend(
+                            self.decoder
+                                .decode(frames, decoded)
+                                .map_err(Error::Tensor)?,
+                        );
+                        decoded = frames.len();
+
+                        let mut samples = tempo::stretch(
+                            trim_padding(&raw, sample_rate).to_vec(),
+                            sample_rate,
+                            request.speed,
+                        );
+
+                        let mut duration = samples.len();
+
+                        if !finished {
+                            let guard = (sample_rate as f32 * 0.1 / request.speed) as usize;
+
+                            samples.truncate(samples.len().saturating_sub(guard));
+                            duration = duration.max(
+                                (f64::from(sample_rate) * characters as f64
+                                    / (16. * f64::from(request.speed)))
+                                    as usize,
+                            );
+                        }
+
+                        chunk.samples.truncate(sample_start);
+                        chunk.words.truncate(word_start);
+                        append_estimated_timings(&mut chunk, text, start, duration);
+                        chunk.samples.extend(samples);
+
+                        if !finished && chunk.samples.len() > sample_start {
+                            prefix(&chunk);
+                        }
+                        Ok(())
+                    })
+                    .map_err(|error| match error {
+                        Error::Cancelled => TtsError::Cancelled,
+                        error => TtsError::Qwen(error),
+                    })?;
             }
             start += text.len();
         }
@@ -132,8 +185,21 @@ impl Synthesizer for Qwen {
     }
 }
 
+fn trim_padding(samples: &[f32], rate: u32) -> &[f32] {
+    let frame = (rate as usize / 100).max(1);
+    let audible =
+        |window: &[f32]| window.iter().map(|x| x * x).sum::<f32>() > 0.00001 * window.len() as f32;
+
+    let Some(first) = samples.chunks(frame).position(audible) else {
+        return &[];
+    };
+    let trailing = samples.rchunks(frame).position(audible).unwrap_or_default();
+
+    &samples[first.saturating_sub(6) * frame..samples.len() - trailing.saturating_sub(8) * frame]
+}
+
 fn passage(text: &str) -> &str {
-    let Some((end, _)) = text.char_indices().nth(320) else {
+    let Some((end, _)) = text.char_indices().nth(160) else {
         return text;
     };
     let prefix = &text[..end];
