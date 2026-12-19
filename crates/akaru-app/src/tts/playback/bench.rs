@@ -28,10 +28,13 @@ async fn measure_read_aloud() {
     let start = Instant::now();
 
     let producer = tokio::task::spawn_blocking(move || {
-        let pool = ThreadPoolBuilder::new().build().unwrap();
-        let synth = pool
-            .install(|| load_synthesizer(model(ModelId::Qwen3Tts06b), &directory))
+        let spec = model(ModelId::Qwen3Tts06b);
+        let pool = ThreadPoolBuilder::new()
+            .num_threads(crate::tts::engine::thread_count(spec, None))
+            .build()
             .unwrap();
+
+        let synth = pool.install(|| load_synthesizer(spec, &directory)).unwrap();
 
         eprintln!(
             "threads={} load={:.3}s",

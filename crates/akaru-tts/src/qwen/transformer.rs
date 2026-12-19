@@ -19,23 +19,39 @@ pub(super) struct Config {
     sliding_window: Option<usize>,
 }
 
-pub(super) struct Projection(Tensor);
+pub(super) enum Projection {
+    Dense(Tensor),
+    #[cfg(target_arch = "x86_64")]
+    Packed(super::packed::Packed),
+}
 
 impl Projection {
     pub fn load(input: usize, output: usize, vb: VarBuilder) -> Result<Self> {
-        Ok(Self(vb.get((output, input), "weight")?))
+        let weights = vb.get((output, input), "weight")?;
+
+        #[cfg(target_arch = "x86_64")]
+        if let Some(matrix) = super::packed::Packed::from_weights(&weights, input) {
+            return Ok(Self::Packed(matrix));
+        }
+
+        Ok(Self::Dense(weights))
     }
 }
 
 impl Module for Projection {
     fn forward(&self, x: &Tensor) -> Result<Tensor> {
         let (rows, width) = x.dims2()?;
-        let (output, input) = self.0.dims2()?;
+        let matrix = match self {
+            Self::Dense(matrix) => matrix,
+            #[cfg(target_arch = "x86_64")]
+            Self::Packed(matrix) => return matrix.project(x),
+        };
+        let (output, input) = matrix.dims2()?;
 
         if rows <= 2
             && width == input
             && width.is_multiple_of(16)
-            && let (storage, layout) = self.0.storage_and_layout()
+            && let (storage, layout) = matrix.storage_and_layout()
             && let Storage::Cpu(CpuStorage::BF16(weights)) = &*storage
         {
             let start = layout.start_offset();
@@ -61,7 +77,7 @@ impl Module for Projection {
             return Tensor::from_vec(projected, (rows, output), x.device());
         }
 
-        x.matmul(&self.0.to_dtype(x.dtype())?.t()?)
+        x.matmul(&matrix.to_dtype(x.dtype())?.t()?)
     }
 }
 

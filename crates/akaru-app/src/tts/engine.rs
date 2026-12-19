@@ -1,6 +1,8 @@
-use std::path::Path;
+use std::{path::Path, thread};
 
-use akaru_tts::{ModelId, ModelSpec, SpeechChunk, SpeechRequest, Synthesizer, TtsError};
+use akaru_tts::{
+    ModelFamily, ModelId, ModelSpec, SpeechChunk, SpeechRequest, Synthesizer, TtsError,
+};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use super::TtsServiceError;
@@ -14,6 +16,16 @@ pub(super) struct Engine {
 impl Engine {
     pub(super) fn id(&self) -> ModelId {
         self.synthesizer.model().id
+    }
+}
+
+pub(super) fn thread_count(spec: &ModelSpec, requested: Option<u32>) -> usize {
+    match (requested.filter(|n| *n > 0), spec.family) {
+        (Some(limit), _) => limit as usize,
+        (None, ModelFamily::Qwen3Tts) => thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(6),
+        (None, ModelFamily::Kokoro) => 0,
     }
 }
 
@@ -32,7 +44,7 @@ pub(super) fn synthesize(
             *slot = None;
 
             let pool = ThreadPoolBuilder::new()
-                .num_threads(threads.unwrap_or_default() as usize)
+                .num_threads(thread_count(spec, threads))
                 .build()?;
             let synthesizer = pool.install(|| load(spec, directory))?;
 

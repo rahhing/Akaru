@@ -1,5 +1,7 @@
 pub(crate) mod catalog;
 mod decoder;
+#[cfg(target_arch = "x86_64")]
+mod packed;
 mod talker;
 mod text;
 mod transformer;
