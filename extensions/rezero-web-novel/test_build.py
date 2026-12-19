@@ -1,3 +1,4 @@
+import io
 import json
 import tempfile
 import unittest
@@ -7,7 +8,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from build import SOURCE, build
-from metadata import bundle
+from metadata import arc_titles, bundle, download
 from reflow import anthology, chapter_html, chapters, clean_pages, italic_page, paragraphs
 
 
@@ -119,6 +120,24 @@ class PackageTests(unittest.TestCase):
                 self.assertLess(parent["order"], i)
                 for field in ("anilistId", "cover", "banner"):
                     self.assertNotIn(field, category)
+
+    def test_wiki_titles_and_image_validation_use_public_requests_only(self):
+        pages = {
+            "1": {"title": "Arc 2", "revisions": [{"*": "[[File:Harbour.png]]\n'''The Ferry''' at dawn"}]},
+            "2": {"title": "Arc 1", "revisions": [{"*": "No heading"}]},
+        }
+        response = json.dumps({"query": {"pages": pages}}).encode()
+        with patch("metadata.urlopen", return_value=io.BytesIO(response)) as fetch:
+            self.assertEqual(arc_titles(), {"arc-2": "Arc 2 · The Ferry"})
+        request = fetch.call_args.args[0]
+
+        self.assertEqual(request.get_header("User-agent"), "Akaru/1.1.0")
+        self.assertEqual(request.host, "rezero.fandom.com")
+        self.assertIsNone(request.data)
+
+        with patch("metadata.urlopen", return_value=io.BytesIO(b"<html>Unavailable</html>")):
+            with self.assertRaises(ValueError):
+                download("https://example.org/banner.png")
 
     def test_artwork_is_bundled_and_unavailable_metadata_keeps_its_fallback(self):
         arc = dict(id="arc-1", title="First", cover="https://example.org/a.jpg",
