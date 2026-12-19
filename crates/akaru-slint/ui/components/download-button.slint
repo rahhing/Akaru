@@ -1,0 +1,80 @@
+import { DownloadPhase, DownloadStatus } from "../data.slint";
+import { Theme } from "../generated/theme.slint";
+import { Hues, Tokens } from "../generated/tokens.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { ButtonIntent, IconButton } from "buttons.slint";
+
+export global DownloadActions {
+    callback queue();
+    callback resume(string);
+}
+
+export component DownloadButton inherits Rectangle {
+    in property <DownloadStatus> status;
+    in property <string> tip: "Download";
+    in property <bool> enabled: true;
+    in property <bool> focused;
+    callback clicked();
+
+    private property <bool> failed: status.phase == DownloadPhase.failed || status.phase == DownloadPhase.rejected;
+    private property <bool> done: status.phase == DownloadPhase.done;
+    private property <bool> queued: status.phase == DownloadPhase.queued;
+    private property <bool> running: status.phase == DownloadPhase.running;
+    private property <bool> paused: status.phase == DownloadPhase.paused;
+
+    width: Tokens.button-sm;
+    height: Tokens.button-sm;
+
+    IconButton {
+        size: Tokens.button-sm;
+        intent: ButtonIntent.gray-basic;
+        enabled: root.enabled;
+        focused: root.focused;
+        icon: root.done ? @image-url("../assets/icons/circle-check.svg")
+            : root.failed ? @image-url("../assets/icons/refresh.svg")
+            : root.paused ? @image-url("../assets/icons/play.svg")
+            : @image-url("../assets/icons/downloads.svg");
+        icon-size: root.done ? 22px : 16px;
+        icon-tint: root.done ? Hues.green-400 : root.failed ? Hues.red-400
+            : root.queued ? Theme.muted-highlight : Theme.ink;
+        tip: root.done ? "Saved on this device" : root.failed ? "Download failed · Retry download"
+            : root.paused ? "Resume download" : root.queued ? "Queued · Open Downloads"
+            : root.running ? round(root.status.fraction * 100) + "% · Open Downloads" : root.tip;
+        clicked => {
+            if root.running || root.queued {
+                DownloadActions.queue();
+            } else if root.paused || root.status.phase == DownloadPhase.failed {
+                DownloadActions.resume(root.status.key);
+            } else if !root.done {
+                root.clicked();
+            }
+        }
+    }
+
+    if root.queued || root.running || root.paused: Rectangle {
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: Theme.muted.with-alpha(root.queued ? 0.5 : 0.3);
+    }
+
+    if (root.running || root.paused) && root.status.fraction > 0: Path {
+        private property <float> progress: clamp(root.status.fraction, 0, 0.9999);
+        animate progress { duration: ShellLayout.reduced-motion ? 0ms : 120ms; easing: ease-out; }
+        width: 100%;
+        height: 100%;
+        viewbox-width: 32;
+        viewbox-height: 32;
+        stroke: Theme.brand-text;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        MoveTo { x: 16; y: 1; }
+        ArcTo {
+            radius-x: 15;
+            radius-y: 15;
+            x: 16 + 15 * sin(progress * 360deg);
+            y: 16 - 15 * cos(progress * 360deg);
+            sweep: true;
+            large-arc: progress > 0.5;
+        }
+    }
+}

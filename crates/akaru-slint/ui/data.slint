@@ -1,3 +1,11 @@
+export enum DownloadPhase { idle, queued, running, paused, failed, rejected, done }
+
+export struct DownloadStatus {
+    phase: DownloadPhase,
+    fraction: float,
+    key: string,
+}
+
 export struct Poster {
     id: int,
     title: string,

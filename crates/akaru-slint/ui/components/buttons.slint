@@ -189,6 +189,8 @@ export component Button inherits Rectangle {
 }
 
 export component IconButton inherits Rectangle {
+    in property <length> icon-size: root.size * 0.5;
+    in property <brush> icon-tint: ButtonLook.ink(root.intent);
     in property <image> icon;
     in property <string> tip;
     in property <ButtonIntent> intent: ButtonIntent.gray-subtle;
@@ -200,6 +202,7 @@ export component IconButton inherits Rectangle {
     callback clicked();
 
     property <bool> hovered: touch.has-hover && root.enabled;
+    changed tip => { if root.hovered && Tip.open { Tip.text = root.tip; } }
 
     width: root.size;
     height: root.size;
@@ -222,8 +225,8 @@ export component IconButton inherits Rectangle {
 
     Icon {
         source: root.icon;
-        size: root.size * 0.5;
-        tint: ButtonLook.ink(root.intent);
+        size: root.icon-size;
+        tint: root.icon-tint;
     }
 
     ButtonRing {
