@@ -411,7 +411,7 @@ mod tests {
     use akaru_tts::{SpeechChunk, WordTiming};
     use tokio::sync::mpsc;
 
-    use super::{Cursor, Prepared, Sentences, adjacent, prepare, sentence_at, word_at};
+    use super::{Cursor, Playing, Prepared, Sentences, adjacent, prepare, sentence_at, word_at};
 
     #[test]
     fn unicode_sentences_keep_byte_anchors_and_cross_sections_in_both_directions() {
@@ -635,6 +635,36 @@ mod tests {
         assert!(!path.exists());
 
         app.shutdown().await;
+    }
+
+    #[test]
+    fn continuous_clock_maps_each_line_to_its_own_word_offsets() {
+        let book = Book::from_html("Test".into(), "<p>Other. Café here.</p>").unwrap();
+        let sentence = Sentences {
+            book: book.into(),
+            cursor: Cursor::default(),
+        }
+        .nth(1)
+        .unwrap();
+        let start = Duration::from_secs(3);
+
+        let mut line = Playing {
+            sentence,
+            start,
+            words: vec![WordTiming {
+                text: 0.."Café".len(),
+                start: Duration::ZERO,
+                end: Duration::from_millis(200),
+            }],
+            accepted: 4800,
+            slot: None,
+        };
+
+        let mark = line.mark(start + Duration::from_millis(100));
+
+        assert_eq!(mark.cursor.byte, "Other. ".len());
+        assert_eq!(mark.word, Some("Other. ".len().."Other. Café".len()));
+        assert_eq!(line.mark(start + Duration::from_millis(200)).word, None);
     }
 
     #[test]
