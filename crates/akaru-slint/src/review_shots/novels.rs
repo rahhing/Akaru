@@ -15,12 +15,16 @@ use tokio::runtime::Runtime;
 
 use super::super::{Shots, review_window};
 use crate::{
-    DownloadPhase, NovelsData, PageKind,
+    DownloadPhase, NovelsData, PageKind, ShellLayout,
     artwork_store::ArtworkStore,
     cards::Cards,
     frames::Frames,
+    keys::Pressed,
     navigation::Page,
-    pages::{Command, Context, novels::NovelsController},
+    pages::{
+        Command, Context, Controller,
+        novels::{NovelRequest, NovelsController},
+    },
     presence::{ReadingContext, ReadingKind},
 };
 
@@ -86,7 +90,88 @@ async fn install(app: &App, root: &Path, light: bool) -> String {
             .replace("Lighthouse Editions", "Paper Lantern Press");
     }
     fs::write(root.join("manifest.json"), manifest).unwrap();
-    fs::copy(fixture.join("provider.js"), root.join("provider.js")).unwrap();
+
+    let provider = fs::read_to_string(fixture.join("provider.js"))
+        .unwrap()
+        .replace("class Provider", "class Catalogue");
+    let variants = r#"
+class Provider extends Catalogue {
+    findNovel(id) {
+        const book = super.findNovel(id);
+        if (id === "letters") {
+            for (const section of book.categories) delete section.parent;
+        }
+        if (id === "garden") {
+            book.title = "Re:ZERO -Starting Life in Another World-";
+            book.categories = $akaru.assets.readJson("sections.json");
+        }
+        return book;
+    }
+
+    findChapters(id) {
+        const rows = super.findChapters(id);
+        if (id !== "garden") return rows;
+        const sections = this.findNovel(id).categories;
+        const chapters = [];
+        for (const section of sections) {
+            if (sections.some(other => other.parent === section.id)) continue;
+            for (const row of rows.slice(0, 12)) {
+                const number = chapters.length + 1;
+                chapters.push({ ...row, number, id: "saga-" + number, category: section.id });
+            }
+        }
+        return chapters;
+    }
+}
+"#;
+
+    fs::write(root.join("provider.js"), provider + variants).unwrap();
+
+    let art = std::env::var_os("AKARU_REVIEW_NOVEL_ART").map(PathBuf::from);
+    let mut sections: Vec<akaru_app::NovelCategory> = serde_json::from_str(include_str!(
+        "../../../../extensions/rezero-web-novel/categories.json"
+    ))
+    .unwrap();
+
+    for section in sections
+        .iter_mut()
+        .filter(|section| section.parent.is_none())
+    {
+        let order = section.order.unwrap();
+
+        for (field, url, fallback) in [
+            ("cover", &mut section.cover, format!("{}.png", order % 7)),
+            (
+                "banner",
+                &mut section.banner,
+                if order % 2 == 0 {
+                    "storm.png"
+                } else {
+                    "sky.png"
+                }
+                .to_owned(),
+            ),
+        ] {
+            let extension = url.rsplit('.').next().unwrap();
+            let name = format!("{}-{field}.{extension}", section.id);
+            let image = if let Some(folder) = &art
+                && !url.is_empty()
+            {
+                fs::copy(folder.join(&name), assets.join(&name)).unwrap();
+                name
+            } else {
+                fallback
+            };
+
+            *url = format!("asset:{image}");
+        }
+    }
+
+    fs::write(
+        assets.join("sections.json"),
+        serde_json::to_vec(&sections).unwrap(),
+    )
+    .unwrap();
     for file in ["catalog.json", "chapter.html"] {
         fs::copy(fixture.join("assets").join(file), assets.join(file)).unwrap();
     }
@@ -130,6 +215,21 @@ fn review_novels() {
         let id = install(&app, &root.join("web"), false).await;
         let (novel, chapters) = app.novel(&id, "atlas").await.unwrap();
         let reading = app.reading_profile().unwrap();
+
+        let (saga, parts) = app.novel(&id, "garden").await.unwrap();
+
+        for (index, chapter) in parts
+            .iter()
+            .filter(|chapter| chapter.category.as_deref() == Some("arc-7-phase-2"))
+            .take(6)
+            .enumerate()
+        {
+            let key = novel_chapter_item(&id, &saga, chapter).key;
+
+            reading
+                .save_book_position(&key, BookPosition::default(), index < 5)
+                .unwrap();
+        }
 
         for (index, chapter) in chapters.iter().take(2).enumerate() {
             let key = novel_chapter_item(&id, &novel, chapter).key;
@@ -232,6 +332,18 @@ fn review_novels() {
         panic!("Expected a provider entry")
     };
 
+    let variant = |id: &str| {
+        let mut item = item.clone();
+
+        item.id = id.into();
+        NovelRequest::Provider {
+            provider: provider.clone(),
+            item,
+            view: Default::default(),
+        }
+    };
+    let saga = variant("garden");
+    let flat = variant("letters");
     let media = PresenceMedia::novel(provider, &item.id, [42]);
     let discord = ui.global::<crate::DiscordData>();
 
@@ -247,11 +359,13 @@ fn review_novels() {
             && data.get_cover().size().width > 0
     });
 
-    assert_eq!(data.get_categories().row_count(), 3);
+    assert_eq!(data.get_categories().row_count(), 2);
+    assert_eq!(data.get_parts().row_count(), 2);
+    assert_eq!(data.get_total(), 24);
     assert_eq!(data.get_read_label(), "Continue reading");
     assert_eq!(data.get_states().row_data(0).unwrap(), "Read");
     assert_eq!(data.get_states().row_data(1).unwrap(), "In progress");
-    assert_eq!(data.get_pages(), 2);
+    assert_eq!(data.get_pages(), 3);
 
     assert!(!discord.get_hidden());
 
@@ -322,15 +436,15 @@ fn review_novels() {
 
     data.invoke_search("".into(), true);
 
-    assert_eq!(data.get_total(), 11);
+    assert_eq!(data.get_total(), 23);
 
-    data.invoke_paginate(1);
+    data.invoke_paginate(2);
 
     assert_eq!(data.get_chapters().row_count(), 1);
 
     data.invoke_search("last light".into(), true);
 
-    assert_eq!(data.get_chapters().row_count(), 1);
+    assert_eq!(data.get_chapters().row_count(), 2);
     assert_eq!(data.get_page(), 0);
 
     let first = data.get_banner();
@@ -346,4 +460,95 @@ fn review_novels() {
     assert!(data.get_description().contains("storm"));
 
     capture("storm");
+    drop(_entry);
+
+    ui.global::<ShellLayout>()
+        .set_reduced_motion(size.width == 1024);
+
+    let loaded = || {
+        data.get_chapters().row_count() > 0
+            && data.get_banner().size().width > 0
+            && data.get_cover().size().width > 0
+    };
+    let entry = NovelsController::open(&ctx, ui, saga.clone()).unwrap();
+
+    wait(&loaded);
+
+    assert_eq!(data.get_categories().row_count(), 14);
+    assert_eq!(data.get_category(), 6);
+    assert_eq!(data.get_parts().row_count(), 10);
+    assert_eq!(data.get_part(), 2);
+    assert_eq!(data.get_total(), 12);
+    assert!(data.get_description().contains("jungle"));
+
+    let cover = data.get_cover();
+    let banner = data.get_banner();
+    let synopsis = data.get_description();
+
+    capture("arc-parts");
+    data.invoke_choose_part(0);
+
+    assert_eq!(data.get_total(), 108);
+    assert_eq!(data.get_cover(), cover);
+    assert_eq!(data.get_banner(), banner);
+    assert_eq!(data.get_description(), synopsis);
+
+    capture("arc-all");
+    data.invoke_read(-1);
+    wait(&|| command.borrow().is_some());
+
+    assert_eq!(data.get_part(), 2);
+    assert!(matches!(
+        command.take(),
+        Some(Command::Open(Page::BookReader(_)))
+    ));
+
+    data.invoke_open_picker();
+    wait(&|| {
+        data.get_categories()
+            .iter()
+            .all(|section| section.cover.size().width > 0)
+    });
+
+    assert_eq!(data.get_highlight(), 6);
+
+    capture("arc-picker");
+
+    let press = |key| entry.key(ui, &Pressed::plain(crate::keys::named(key).unwrap()));
+
+    assert_eq!(press("down"), Some(true));
+    assert_eq!(data.get_highlight(), 7);
+    assert_eq!(press("escape"), Some(true));
+    assert!(!data.get_picker_open());
+
+    data.invoke_open_picker();
+    data.invoke_find_category("TURBULENT".into());
+
+    assert_eq!(data.get_matches().row_count(), 1);
+    assert_eq!(press("enter"), Some(true));
+    assert_eq!(data.get_category(), 1);
+    assert_eq!(data.get_parts().row_count(), 1);
+    assert!(!data.get_picker_open());
+
+    wait(&loaded);
+    capture("arc-single");
+    drop(entry);
+
+    let reopened = NovelsController::open(&ctx, ui, saga).unwrap();
+
+    wait(&loaded);
+
+    assert_eq!(data.get_category(), 1);
+
+    drop(reopened);
+
+    let _flat = NovelsController::open(&ctx, ui, flat).unwrap();
+
+    wait(&loaded);
+
+    assert_eq!(data.get_categories().row_count(), 3);
+    assert_eq!(data.get_parts().row_count(), 1);
+    assert_eq!(data.get_total(), 12);
+
+    capture("flat");
 }
