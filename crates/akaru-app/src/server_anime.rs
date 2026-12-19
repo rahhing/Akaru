@@ -69,7 +69,7 @@ impl ServerAnime {
         })
     }
 
-    async fn resolve(
+    pub(crate) async fn resolve(
         &self,
         client: &AniList,
         series: TvdbId,

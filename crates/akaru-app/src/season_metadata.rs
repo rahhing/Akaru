@@ -556,13 +556,12 @@ mod tests {
     };
 
     use akaru_anilist::AniList;
-    use akaru_core::AppScope;
-    use akaru_ids::{Dataset, Entry};
-    use akaru_metadata::{MetadataPipeline, TmdbProvider};
+    use akaru_ids::{CatalogId, Dataset, Entry, EntryKind};
+    use akaru_metadata::MetadataEndpoints;
     use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
     use akaru_secrets::MemorySecretStore;
-    use akaru_servers::{Artwork, Endpoint};
-    use akaru_types::{IdLinks, ServerId, ServerItemId, TmdbKey};
+    use akaru_servers::{Artwork, Endpoint, MediaKind};
+    use akaru_types::{IdLinks, ImdbId, ServerId, ServerItemId, TmdbKey, TvdbId};
     use axum::{
         Json, Router,
         extract::State,
@@ -573,12 +572,12 @@ mod tests {
 
     use super::*;
     use crate::{
-        MediaOptions, StartConfig, View, local_library::LocalLibrary, media_tests::replay::Replay,
+        EpisodeRef, MediaIds, MediaOptions, MediaTarget, PlaybackIdentity, StartConfig,
+        StartupOptions, View, media_tests::replay::Replay,
     };
 
-    #[test]
-    fn server_item_ignores_inherited_show_art_and_overview() {
-        let mut show = Item {
+    fn server_show() -> Item {
+        Item {
             key: TitleKey::Server {
                 server: ServerId::new("jf"),
                 item: ServerItemId::new("show"),
@@ -607,7 +606,12 @@ mod tests {
                 backdrop: Some("/Items/show/Images/Backdrop/0".to_owned()),
                 logo: None,
             },
-        };
+        }
+    }
+
+    #[test]
+    fn server_item_ignores_inherited_show_art_and_overview() {
+        let mut show = server_show();
 
         let mut season = Item {
             key: TitleKey::Server {
@@ -885,13 +889,26 @@ mod tests {
         provider.finish();
     }
 
-    #[tokio::test]
-    async fn tmdb_and_split_anilist_entries_enrich_and_cache_seasons() {
-        let tmdb_calls = Arc::new(AtomicUsize::new(0));
-        let tmdb_hits = Arc::clone(&tmdb_calls);
-        let anilist_calls = Arc::new(AtomicUsize::new(0));
-        let anilist_hits = Arc::clone(&anilist_calls);
+    async fn metadata_fixture(
+        dir: &tempfile::TempDir,
+        tmdb_hits: Arc<AtomicUsize>,
+        anilist_hits: Arc<AtomicUsize>,
+        media: MediaOptions,
+    ) -> (App, tokio::task::JoinHandle<()>) {
         let router = Router::new()
+            .route(
+                "/zip/mappings",
+                get(|| async {
+                    Json(json!({
+                        "mappings": {"anilist_id": 202, "thetvdb_id": 77, "type": "TV"},
+                        "episodes": {"1": {"tvdbShowId": 77, "seasonNumber": 2, "episodeNumber": 1}}
+                    }))
+                }),
+            )
+            .route(
+                "/tmdb/tv/88/season/2",
+                get(|| async { Json(json!({ "poster_path": "/show.jpg", "episodes": [] })) }),
+            )
             .route(
                 "/tmdb/tv/99/season/2",
                 get({
@@ -929,6 +946,21 @@ mod tests {
                         hits.fetch_add(1, Ordering::SeqCst);
 
                         let id = body["variables"]["id"].as_i64().unwrap_or_default();
+
+                        if body["operationName"] == "WatchRelationsById" {
+                            let mut response: Value = serde_json::from_str(include_str!(
+                                "../../akaru-anilist/tests/fixtures/public-anime.json"
+                            ))
+                            .unwrap();
+
+                            let media = &mut response["data"]["Media"];
+
+                            media["id"] = json!(id);
+                            media["episodes"] = json!(1);
+                            media["relations"] = json!({"edges": []});
+                            return Json(response);
+                        }
+
                         let (title, cover, banner, desc, year, count) = if id == 202 {
                             (
                                 "Split Anime: Arc Two",
@@ -994,7 +1026,6 @@ mod tests {
         let server_task = tokio::spawn(async move {
             axum::serve(listener, router).await.unwrap();
         });
-        let dir = tempfile::tempdir().unwrap();
         let dataset = Dataset::new(
             vec![
                 Entry {
@@ -1004,7 +1035,12 @@ mod tests {
                     ..Entry::default()
                 },
                 Entry {
-                    ids: vec![CatalogId::AniList(202), CatalogId::TmdbSeries(99)],
+                    ids: vec![
+                        CatalogId::AniList(202),
+                        CatalogId::TmdbSeries(99),
+                        CatalogId::TvdbSeries(55),
+                        CatalogId::Imdb("tt1234567".into()),
+                    ],
                     kind: EntryKind::Tv,
                     tmdb_season: Some(2),
                     ..Entry::default()
@@ -1017,6 +1053,183 @@ mod tests {
             ],
             Vec::new(),
         );
+        let endpoints = MetadataEndpoints {
+            tmdb: format!("{base}/tmdb/"),
+            ani_zip: format!("{base}/zip/"),
+            ..MetadataEndpoints::default()
+        };
+
+        let app = App::start_with_media(
+            StartConfig {
+                database_path: dir.path().join("akaru.redb"),
+                synthetic_catalog: false,
+            },
+            Arc::new(MemorySecretStore::default()),
+            StartupOptions {
+                id_mappings: Some(Arc::new(dataset.index())),
+                online_metadata: true,
+                tmdb_api_key: Some("fixture-key".to_owned()),
+                metadata_endpoints: Some(endpoints),
+                metadata_address_policy: Some(AddressPolicy::AllowPrivate),
+                ..StartupOptions::default()
+            },
+            media,
+        )
+        .await
+        .unwrap();
+
+        {
+            let tracking = app.tracking().unwrap();
+            let client = ScopedClient::new(ClientProfile {
+                address_policy: AddressPolicy::AllowPrivate,
+                request_timeout: Duration::from_secs(3),
+                ..ClientProfile::default()
+            })
+            .unwrap();
+
+            let anilist = Arc::new(
+                AniList::with_client(
+                    tracking.profile_id().clone(),
+                    app.scope.store(),
+                    Arc::new(MemorySecretStore::default()),
+                    format!("{base}/anilist"),
+                    client,
+                )
+                .unwrap(),
+            );
+
+            *tracking.anilist.lock() = Some(anilist);
+        }
+
+        (app, server_task)
+    }
+
+    #[tokio::test]
+    async fn cached_server_episodes_use_public_series_ids_and_never_server_art() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, server_task) = metadata_fixture(
+            &dir,
+            Default::default(),
+            Default::default(),
+            MediaOptions::default(),
+        )
+        .await;
+        let (_, profile) = app.media_profile().unwrap();
+        let mut show = server_show();
+
+        let episode = Item {
+            key: TitleKey::Server {
+                server: ServerId::new("jf"),
+                item: ServerItemId::new("episode"),
+            },
+            id: ServerItemId::new("episode"),
+            series: Some(show.id.clone()),
+            kind: MediaKind::Episode,
+            season: Some(2),
+            episode: Some(1),
+            ..show.clone()
+        };
+        let key = episode.key.clone();
+
+        show.artwork.poster = Some("https://server.invalid/cover?api_key=secret".into());
+        profile.items.write().insert(key.clone(), episode);
+        profile.items.write().insert(show.key.clone(), show.clone());
+
+        assert_eq!(app.public_poster(&key, None).await, None);
+
+        show.ids.tmdb = Some(TmdbKey {
+            id: 88,
+            kind: TmdbKind::Tv,
+        });
+        profile.items.write().insert(show.key.clone(), show.clone());
+
+        let tmdb = app.public_poster(&key, None).await;
+
+        assert_eq!(
+            tmdb.as_deref(),
+            Some("https://image.tmdb.org/t/p/w500/show.jpg")
+        );
+
+        show.ids.tmdb = Some(TmdbKey {
+            id: 99,
+            kind: TmdbKind::Tv,
+        });
+        profile.items.write().insert(show.key.clone(), show);
+
+        let anilist = app.public_poster(&key, None).await;
+
+        assert_eq!(
+            anilist.as_deref(),
+            Some("https://s4.anilist.co/arc2-cover.jpg")
+        );
+
+        app.shutdown().await;
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn server_posters_resolve_by_season_from_public_ids_and_fall_back_to_public_providers() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, server_task) = metadata_fixture(
+            &dir,
+            Default::default(),
+            Default::default(),
+            MediaOptions::default(),
+        )
+        .await;
+        let key = TitleKey::Server {
+            server: ServerId::new("plex"),
+            item: ServerItemId::new("episode"),
+        };
+        let mut identity = PlaybackIdentity::new(key.clone(), EpisodeRef::Main { number: 1 });
+        let tmdb = TmdbKey {
+            id: 99,
+            kind: TmdbKind::Tv,
+        };
+
+        for ids in [
+            MediaIds {
+                tvdb: Some(TvdbId::new(55)),
+                ..Default::default()
+            },
+            MediaIds {
+                tmdb: Some(tmdb),
+                ..Default::default()
+            },
+            MediaIds {
+                imdb: Some(ImdbId::new("tt1234567")),
+                ..Default::default()
+            },
+            MediaIds {
+                tvdb: Some(TvdbId::new(77)),
+                ..Default::default()
+            },
+        ] {
+            identity.history = Some(MediaTarget::episode(ids, 2, 1));
+
+            let poster = app.public_poster(&key, Some(&identity)).await;
+
+            assert_eq!(
+                poster.as_deref(),
+                Some("https://s4.anilist.co/arc2-cover.jpg"),
+                "{:?}",
+                identity.history
+            );
+        }
+
+        identity.history = Some(MediaTarget::episode(MediaIds::default(), 2, 1));
+
+        assert_eq!(app.public_poster(&key, Some(&identity)).await, None);
+
+        app.shutdown().await;
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn tmdb_and_split_anilist_entries_enrich_and_cache_seasons() {
+        let dir = tempfile::tempdir().unwrap();
+        let tmdb_calls = Arc::new(AtomicUsize::new(0));
+        let anilist_calls = Arc::new(AtomicUsize::new(0));
         let pms = Replay::start(
             r#"[
             {"method":"GET","path":"/identity","response":{"MediaContainer":{"machineIdentifier":"plex-server","version":"1.43.0"}}},
@@ -1039,53 +1252,9 @@ mod tests {
         );
 
         let (account, options) = plex_options(&pms, &provider);
-        let config = StartConfig {
-            database_path: dir.path().join("akaru.redb"),
-            synthetic_catalog: false,
-        };
-        let secrets = Arc::new(MemorySecretStore::default());
 
-        let scope = AppScope::open(config.database_path.clone(), secrets.clone())
-            .await
-            .unwrap();
-        let client = ScopedClient::new(ClientProfile {
-            address_policy: AddressPolicy::AllowPrivate,
-            request_timeout: Duration::from_secs(3),
-            ..ClientProfile::default()
-        })
-        .unwrap();
-        let mut metadata = MetadataPipeline::new(scope.store(), DEFAULT_TTL);
-
-        metadata.set_tmdb(TmdbProvider::new(
-            client.clone(),
-            format!("{base}/tmdb/"),
-            "fixture-key".to_owned(),
-        ));
-
-        let local = LocalLibrary::new(
-            scope.store(),
-            metadata,
-            Some(Arc::new(dataset.index())),
-            Vec::new(),
-        );
-        let app = App::from_scope(scope, config, secrets, options, local).unwrap();
-
-        {
-            let tracking = app.tracking().unwrap();
-            let anilist = Arc::new(
-                AniList::with_client(
-                    tracking.profile_id().clone(),
-                    app.scope.store(),
-                    Arc::new(MemorySecretStore::default()),
-                    format!("{base}/anilist"),
-                    client,
-                )
-                .unwrap(),
-            );
-
-            *tracking.anilist.lock() = Some(anilist);
-        }
-
+        let (app, server_task) =
+            metadata_fixture(&dir, tmdb_calls.clone(), anilist_calls.clone(), options).await;
         let server = ServerId::new("plex");
 
         let make_season = |n: u32| ServerSeason {

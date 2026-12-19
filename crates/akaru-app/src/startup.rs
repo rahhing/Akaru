@@ -54,6 +54,15 @@ impl App {
         secrets: Arc<dyn SecretStore>,
         options: StartupOptions,
     ) -> Result<Self, StartupError> {
+        Self::start_with_media(config, secrets, options, MediaOptions::default()).await
+    }
+
+    pub(crate) async fn start_with_media(
+        config: StartConfig,
+        secrets: Arc<dyn SecretStore>,
+        options: StartupOptions,
+        media: MediaOptions,
+    ) -> Result<Self, StartupError> {
         let diagnostics = match &options.logging {
             Some(logging) => {
                 let directory = options
@@ -143,7 +152,7 @@ impl App {
             options.id_mappings,
             options.candidates,
         );
-        let mut app = Self::from_scope(scope, config, secrets, MediaOptions::default(), local)?;
+        let mut app = Self::from_scope(scope, config, secrets, media, local)?;
 
         *app.tracking.server_anime.write() = server_anime;
         app.metadata_online = metadata_online;

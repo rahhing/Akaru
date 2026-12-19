@@ -6,13 +6,17 @@ use std::{
 use akaru_anilist::{
     BrowseFilter, MediaFormat, MediaKind as AniListKind, MediaSort, MediaSummary, Page,
 };
+use akaru_ids::CatalogQuery;
 use akaru_servers::{MediaKind, Search, SearchQuery, ServerSession};
+use akaru_types::{IdLinks, TmdbKind};
 use futures_util::{StreamExt, stream};
 
 use crate::{
-    AniListId, App, ArtworkSet, Card, CatalogError, ConnectionStatus, LocalLibraryError,
-    MediaError, Route, ScopeClosed, SearchFilters, SearchOrder, ServerError, ServerId,
-    ServerTitleView, TitleKey, TitleKind, TitleTab, TitleView, TrackingError, View,
+    AniListId, App, ArtworkSet, Card, CatalogError, ConnectionStatus, LoadPolicy,
+    LocalLibraryError, MediaError, PlaybackIdentity, Route, ScopeClosed, SearchFilters,
+    SearchOrder, ServerError, ServerId, ServerTitleView, TitleKey, TitleKind, TitleTab, TitleView,
+    TrackingError, View,
+    catalog_graph::{links_from_ids, mapping_query, merge_links},
     extensions::ExtensionError,
     media::MediaProfile,
     seerr::{MediaKind as RequestKind, MediaSummary as RequestSummary, SeerrAppError},
@@ -409,32 +413,132 @@ impl App {
     pub async fn public_poster(
         &self,
         key: &TitleKey,
-        anilist: Option<AniListId>,
+        identity: Option<&PlaybackIdentity>,
     ) -> Option<String> {
         if self.synthetic_catalog || self.is_offline_mode() {
             return None;
         }
 
-        let id = anilist.or_else(|| self.catalog_links(key).anilist)?;
-        let tracking = self.tracking().ok()?;
-        let anilist = tracking.anilist().ok()?;
+        let (mut links, query) = self.poster_query(key, identity);
 
-        let info = tokio::time::timeout(
-            SOURCE_TIMEOUT,
-            anilist.public_title_info(id, AniListKind::Anime),
-        )
-        .await
-        .ok()?
-        .ok()??;
-        let (summary, _, _) = info.into_parts(AniListKind::Anime);
-
-        if summary.is_adult == Some(true) && !tracking.allows_adult_content() {
-            return None;
+        if links.anilist.is_none()
+            && let Some(index) = self.local.mappings.as_deref()
+            && let Some(entry) = index.resolve(&query).entry
+        {
+            merge_links(&mut links, &links_from_ids(&entry.ids));
         }
 
-        let cover = summary.cover_image?;
+        let id = match links.anilist {
+            Some(id) => Some(id),
+            None => self.server_poster_id(&links, &query).await,
+        };
 
-        cover.extra_large.or(cover.large).or(cover.medium)
+        if let Some(id) = id {
+            let tracking = self.tracking().ok()?;
+            let anilist = tracking.anilist().ok()?;
+            let info = tokio::time::timeout(
+                SOURCE_TIMEOUT,
+                anilist.public_title_info(id, AniListKind::Anime),
+            )
+            .await
+            .ok()?
+            .ok()??;
+
+            if info.is_adult == Some(true) && !tracking.allows_adult_content() {
+                return None;
+            }
+
+            let (summary, _, _) = info.into_parts(AniListKind::Anime);
+
+            if let Some(cover) = summary.cover_image
+                && let Some(poster) = cover.extra_large.or(cover.large).or(cover.medium)
+            {
+                return Some(poster);
+            }
+        }
+
+        let tmdb = links.tmdb.filter(|key| key.kind == TmdbKind::Tv)?;
+
+        self.local
+            .metadata
+            .load_tmdb_season(tmdb.id, u32::from(query.season?), LoadPolicy::PreferCache)
+            .await
+            .ok()??
+            .poster
+    }
+
+    async fn server_poster_id(&self, links: &IdLinks, query: &CatalogQuery) -> Option<AniListId> {
+        let series = links.tvdb?;
+        let season = query.season?;
+        let episode = query.episode?;
+        let resolver = self.tracking.server_anime.read().clone()?;
+        let client = self.tracking().ok()?.anilist().ok()?;
+
+        let (id, _, _) = tokio::time::timeout(
+            SOURCE_TIMEOUT,
+            resolver.resolve(&client, series, None, season, episode),
+        )
+        .await
+        .ok()??;
+
+        Some(id)
+    }
+
+    fn poster_query(
+        &self,
+        key: &TitleKey,
+        identity: Option<&PlaybackIdentity>,
+    ) -> (IdLinks, CatalogQuery) {
+        let mut links = self.catalog_links(identity.map_or(key, |identity| &identity.title));
+
+        links.anilist = identity
+            .and_then(|identity| identity.anilist)
+            .or(links.anilist);
+
+        if let Some(target) = identity.and_then(|identity| identity.history.as_ref()) {
+            let (season, episode) = target.coordinates.unzip();
+
+            links.tmdb = links.tmdb.or(target.ids.tmdb);
+            links.tvdb = links.tvdb.or(target.ids.tvdb);
+            links.imdb = links.imdb.or_else(|| target.ids.imdb.clone());
+
+            let query = mapping_query(&links, target.coordinates.is_none(), season, episode);
+
+            return (links, query);
+        }
+
+        if let TitleKey::Server { server, .. } = key
+            && let Ok((_, profile)) = self.media_profile()
+        {
+            let items = profile.items.read();
+
+            if let Some(item) = items.get(key) {
+                if let Some(series) = &item.series
+                    && let Some(show) = items.get(&TitleKey::Server {
+                        server: server.clone(),
+                        item: series.clone(),
+                    })
+                {
+                    merge_links(&mut links, &show.ids);
+                }
+                merge_links(&mut links, &item.ids);
+
+                let query = mapping_query(
+                    &links,
+                    item.kind == MediaKind::Movie,
+                    item.season,
+                    item.episode,
+                );
+
+                return (links, query);
+            }
+        }
+
+        let movie = links.tmdb.is_some_and(|key| key.kind == TmdbKind::Movie);
+
+        let query = mapping_query(&links, movie, None, None);
+
+        (links, query)
     }
 
     pub async fn title_presentation(&self, key: &TitleKey) -> Option<TitlePresentation> {

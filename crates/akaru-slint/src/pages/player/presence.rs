@@ -1,4 +1,4 @@
-use akaru_app::TitleKey;
+use akaru_app::{PlaybackIdentity, PresenceMedia, TitleKey};
 use akaru_discord::{ActivityKind, PublicImage};
 use akaru_player::{PlaybackPhase, PlayerSnapshot};
 
@@ -65,9 +65,11 @@ impl PlayerController {
             .tracking
             .as_ref()
             .map(|tracking| tracking.identity());
-        let key = identity
-            .map(|identity| &identity.title)
-            .or_else(|| playback.remote.as_ref().map(Remote::key))?;
+        let key = playback
+            .remote
+            .as_ref()
+            .map(Remote::key)
+            .or_else(|| identity.map(|identity| &identity.title))?;
         let anilist = identity.and_then(|identity| identity.anilist);
 
         if let Some((cached, artwork)) = self.presence_artwork.borrow().as_ref()
@@ -76,11 +78,12 @@ impl PlayerController {
             return artwork.clone();
         }
 
-        let candidates = [anilist.map(TitleKey::AniList), Some(key.clone())];
+        let title = identity.map_or(key, |identity| &identity.title);
+        let candidates = [anilist.map(TitleKey::AniList), Some(title.clone())];
         let artwork = candidates
             .into_iter()
             .flatten()
-            .filter(|candidate| !matches!(candidate, TitleKey::Server { .. }))
+            .filter(|candidate| matches!(candidate, TitleKey::AniList(_) | TitleKey::Tmdb(_)))
             .filter_map(|candidate| self.ctx.app.title(&candidate))
             .filter_map(|view| view.card.artwork.poster)
             .find(|poster| PublicImage::new(poster).is_some());
@@ -88,7 +91,11 @@ impl PlayerController {
         *self.presence_artwork.borrow_mut() = Some((key.clone(), artwork.clone()));
 
         if artwork.is_none() {
-            self.fetch_public_artwork(key.clone(), anilist, playback.presence.as_ref().clone());
+            self.fetch_public_artwork(
+                key.clone(),
+                identity.cloned(),
+                playback.presence.as_ref().clone(),
+            );
         }
 
         artwork
@@ -97,15 +104,15 @@ impl PlayerController {
     fn fetch_public_artwork(
         &self,
         key: TitleKey,
-        anilist: Option<akaru_app::AniListId>,
-        media: akaru_app::PresenceMedia,
+        identity: Option<PlaybackIdentity>,
+        media: PresenceMedia,
     ) {
         let app = self.ctx.app.clone();
         let weak = self.me.clone();
         let wanted = key.clone();
 
         self.ctx.spawn(
-            async move { app.public_poster(&key, anilist).await },
+            async move { app.public_poster(&key, identity.as_ref()).await },
             move |poster| {
                 let Some(controller) = weak.upgrade() else {
                     return;
