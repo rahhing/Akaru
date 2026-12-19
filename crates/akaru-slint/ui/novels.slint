@@ -13,7 +13,7 @@ import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { Icon, SectionHeader } from "components/basics.slint";
 import { ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
-import { PosterMetrics, PosterRail } from "components/poster.slint";
+import { PosterRail } from "components/poster.slint";
 import { Segmented } from "components/tabs.slint";
 
 export global NovelsData {
@@ -355,8 +355,6 @@ export component NovelsPage inherits Rectangle {
                 SectionHeader { text: shelf.title; }
                 PosterRail {
                     pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
-                    property <int> columns: max(1, floor(self.width / (PosterMetrics.scaled-width(128px) + 2 * Tokens.poster-margin)));
-                    card-width: max(1px, self.width / self.columns - 2 * Tokens.poster-margin);
                     posters: shelf.entries;
                     section-id: Ids.novels;
                     row-id: index + 3;
