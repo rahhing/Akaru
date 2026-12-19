@@ -856,9 +856,15 @@ the same authenticated keys.
   the runtime and temporary directories, including the Discord and Vesktop Flatpak exports and
   Discord Snap directories under the runtime directory. Unix paths that point to the same
   socket share one connection. Windows uses the numbered `\\.\pipe\discord-ipc-N` pipes.
-  Each connection handles its own handshake, replies, pings and shutdown. Reads and writes
-  have a five-second timeout. While sharing an activity, Akaru checks for new or restarted
-  clients on updates and every 20 seconds, even when the activity stays the same.
+  Each connection handles its own handshake, replies, pings and shutdown. Ordinary reads
+  and writes have a five-second timeout. While sharing an activity, Akaru checks for new or
+  restarted clients on updates and every 20 seconds, even when the activity stays the same.
+  Leaving the player, replacing the current item or reaching the end of its final part clears
+  the video activity, including while Up Next waits for a choice. A late cover cannot restore
+  it. Each client that may have received an activity gets an explicit clear with the same
+  process ID. If the connection fails, Akaru reconnects to retry the clear until the client
+  acknowledges it or a new activity replaces it. Closing Akaru allows up to two seconds
+  for cleanup across all clients.
   Video shows as *Watching* and music as *Listening*. The activity's `status_display_type` is
   *details*, so the member list reads *Watching <series>*. Video puts the series on the first
   line and the episode code with its title (*S02E02 · Golden Light*) on the second, with start
