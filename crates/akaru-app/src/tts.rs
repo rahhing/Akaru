@@ -13,7 +13,7 @@ use akaru_tts::{
     SpeechChunk, SpeechRequest, TtsError,
 };
 use parking_lot::Mutex;
-pub use playback::{SpeechPlayback, SpeechWav};
+pub use playback::{SpeechPlayback, SpeechStream, SpeechWav};
 use serde::{Deserialize, Serialize};
 
 use crate::{App, DataDirectoryError, ProfileId, ProfilePreferenceError, data_directory};

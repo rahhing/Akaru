@@ -1,3 +1,4 @@
+mod stream;
 use std::{
     fs::{self, File},
     io::{BufWriter, Write},
@@ -7,6 +8,7 @@ use std::{
 
 use akaru_player::{MediaSource, PlayerSession, SessionConfig, StartupProfile};
 use akaru_tts::SpeechChunk;
+pub use stream::SpeechStream;
 use uuid::Uuid;
 
 use crate::{App, TtsServiceError as Error, cache_directory};

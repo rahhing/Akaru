@@ -159,7 +159,8 @@ pub use tracking::{
     TrackingError, TrackingProfile, TrackingSettings,
 };
 pub use tts::{
-    SpeechPlayback, SpeechWav, TtsAdvanced, TtsDevice, TtsModelView, TtsServiceError, TtsSettings,
+    SpeechPlayback, SpeechStream, SpeechWav, TtsAdvanced, TtsDevice, TtsModelView, TtsServiceError,
+    TtsSettings,
 };
 pub use views::{Subscription, Vector, VectorDiff, View, ViewSubscription, ViewUpdate};
 pub use watch_order::{LibrarySpan, ListProgress, WatchEntry, WatchOrder, WatchState};
