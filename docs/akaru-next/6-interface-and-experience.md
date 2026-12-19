@@ -2069,10 +2069,17 @@ Stats charts compare memory, processor threads, graphics memory and free disk sp
 the selected model’s requirements. Download progress includes a cancel action. Partial
 downloads can resume, failed transfers can retry and deleting files requires confirmation.
 
-Choose a voice by language, accent and gender, or preview a sample sentence. Listening
-starts at the current paragraph. The reader offers pause, resume, sentence navigation,
-voice selection and speed. Narration skips illustrations and continues through the book’s
-sections and the provider’s chapter list. Follow text keeps the spoken line visible. The current word uses the theme’s
+Choose a voice by language, accent and gender, or preview a sample sentence. With an
+installed voice, **Read aloud** opens the listening controls. Press Play to start at the
+current paragraph or click a sentence first. In both reading modes a faint accent marks
+the line under the pointer. Clicking while listening jumps to that sentence and keeps
+playing. Before playback or while paused, the chosen sentence stays marked until Play.
+Paragraphs with inline emphasis use the start of the paragraph. In paged mode the edges
+and arrow keys still turn pages. Closing the controls restores click-to-turn across the page.
+
+The reader offers pause, resume, sentence navigation, voice selection and speed. Narration
+skips illustrations and continues through the book’s sections and the provider’s chapter
+list. Follow text keeps the spoken line visible. The current word uses the theme’s
 brand accent with contrasting text. Each profile can disable highlighting, pick a colour
 or restore the theme colour.
 
