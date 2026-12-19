@@ -1,4 +1,5 @@
 use std::{
+    collections::VecDeque,
     env, fs,
     path::PathBuf,
     sync::atomic::AtomicBool,
@@ -76,9 +77,11 @@ async fn measure_read_aloud() {
 
     let mut audio = SpeechStream::open(24000, profile).await.unwrap();
     let mut accepted = Vec::new();
-    let mut boundaries = std::collections::VecDeque::new();
+    let mut boundaries = VecDeque::new();
     let mut done = false;
     let mut previous = None;
+    let mut deadline = None::<Duration>;
+    let mut underrun = Duration::ZERO;
 
     loop {
         tokio::select! {
@@ -88,12 +91,18 @@ async fn measure_read_aloud() {
                     done = true;
                     continue;
                 };
+                let now = start.elapsed();
+                let new = &chunk.samples[accepted.len()..];
+                let delay = deadline.map_or(Duration::ZERO, |end| now.saturating_sub(end));
+
                 assert!(chunk.samples.starts_with(&accepted));
                 if accepted.is_empty() {
                     boundaries.push_back((name, audio.duration()));
-                    eprintln!("{name} first PCM={:.3}s, queued until {:.3}s",start.elapsed().as_secs_f64(), audio.duration().as_secs_f64());
+                    eprintln!("{name} first PCM={now:.3?} queue gap={delay:.3?}");
                 }
-                audio.append(&chunk.samples[accepted.len()..], 0);
+                underrun += delay;
+                deadline = Some(deadline.unwrap_or(now).max(now) + Duration::from_secs_f64(new.len() as f64 / f64::from(chunk.sample_rate)));
+                audio.append(new, 0);
                 if finished {
                     let wav = SpeechWav::write(&samples, &chunk).unwrap();
 
@@ -117,19 +126,24 @@ async fn measure_read_aloud() {
                 onset - wall - boundary.saturating_sub(position).as_secs_f64()
             });
 
-            eprintln!("{name} onset={onset:.3}s boundary delay={gap:.3}s");
+            eprintln!("{name} onset={onset:.3}s clock gap={gap:.3}s");
+            previous = Some((onset, boundary));
             boundaries.pop_front();
         }
-        if !snapshot.position.is_zero() && previous.is_none_or(|(_, pos)| pos != snapshot.position)
-        {
-            previous = Some((now, snapshot.position));
+        if done && audio.drained() {
+            break;
         }
-        match snapshot.phase {
-            PlaybackPhase::Ended | PlaybackPhase::Idle if done => break,
-            PlaybackPhase::Ready | PlaybackPhase::Loading | PlaybackPhase::Idle => {}
-            phase => panic!("{phase:?}"),
-        }
+
+        assert!(start.elapsed() < Duration::from_secs(180));
+        assert!(matches!(
+            snapshot.phase,
+            PlaybackPhase::Ready
+                | PlaybackPhase::Loading
+                | PlaybackPhase::Idle
+                | PlaybackPhase::Ended
+        ));
     }
+    eprintln!("total queue starvation={underrun:.3?}");
 
     producer.await.unwrap();
 

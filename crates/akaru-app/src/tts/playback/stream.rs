@@ -1,11 +1,16 @@
 use std::{
     collections::VecDeque,
     io::{self, Read, Seek, SeekFrom},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
-use akaru_player::{MediaSource, PlayerSession, ProtocolStream, SessionConfig, StartupProfile};
+use akaru_player::{
+    MediaSource, PlayerEvent, PlayerSession, ProtocolStream, SessionConfig, StartupProfile,
+};
 use parking_lot::{Condvar, Mutex};
 
 use super::{Error, audio_profile};
@@ -62,6 +67,7 @@ pub struct SpeechStream {
     pcm: Pcm,
     rate: u32,
     samples: u64,
+    drained: Arc<AtomicBool>,
 }
 
 impl SpeechStream {
@@ -83,9 +89,16 @@ impl SpeechStream {
             .with_option("cache", "no")
             .with_option("audio-buffer", "0.1")
             .with_option("gapless-audio", "no");
-        let session =
-            tokio::task::spawn_blocking(move || PlayerSession::start(SessionConfig::new(profile)))
-                .await??;
+        let drained = Arc::new(AtomicBool::new(false));
+        let done = drained.clone();
+
+        let config =
+            SessionConfig::new(profile).with_listener(Arc::new(move |event: &PlayerEvent| {
+                if matches!(event, PlayerEvent::EndOfFile { error: None, .. }) {
+                    done.store(true, Ordering::Release);
+                }
+            }));
+        let session = tokio::task::spawn_blocking(move || PlayerSession::start(config)).await??;
         let pcm = Pcm::default();
         let reader = pcm.clone();
 
@@ -100,6 +113,7 @@ impl SpeechStream {
             pcm,
             rate,
             samples: 0,
+            drained,
         };
 
         stream
@@ -108,6 +122,10 @@ impl SpeechStream {
             .await?;
 
         Ok(stream)
+    }
+
+    pub fn drained(&self) -> bool {
+        self.drained.load(Ordering::Acquire)
     }
 
     pub fn session(&self) -> &PlayerSession {
@@ -138,10 +156,7 @@ impl Drop for SpeechStream {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        io::Read,
-        time::{Duration, Instant},
-    };
+    use std::{io::Read, time::Duration};
 
     use akaru_player::{PlaybackPhase, profile::AudioOutput};
     use tokio::time::{sleep, timeout};
@@ -170,28 +185,25 @@ mod tests {
             profile.audio_output = AudioOutput::Null;
 
             let mut stream = SpeechStream::open(24000, profile).await.unwrap();
-            let start = Instant::now();
+            let mut furthest = Duration::ZERO;
 
-            stream.append(&[0.; 5280], 20);
+            stream.append(&[0.; 14400], 100);
             while stream.session().snapshot().position.is_zero() {
                 assert_ne!(stream.session().snapshot().phase, PlaybackPhase::Failed);
 
                 sleep(Duration::from_millis(10)).await;
             }
-            stream.append(&[0.; 3840], 0);
+            stream.append(&[0.; 9600], 0);
             stream.finish();
 
-            assert_eq!(stream.duration(), Duration::from_millis(400));
+            assert_eq!(stream.duration(), Duration::from_millis(1100));
 
-            while stream.session().snapshot().phase != PlaybackPhase::Ended {
+            while !stream.drained() {
+                furthest = furthest.max(stream.session().snapshot().position);
                 sleep(Duration::from_millis(10)).await;
             }
 
-            assert!(
-                start.elapsed() >= Duration::from_millis(310),
-                "{:?}",
-                start.elapsed()
-            );
+            assert!(furthest > Duration::from_millis(700), "{furthest:?}");
         })
         .await
         .unwrap();
