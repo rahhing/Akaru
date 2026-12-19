@@ -543,8 +543,9 @@ mod tests {
     };
 
     use akaru_anilist::AniList;
+    use akaru_core::AppScope;
     use akaru_ids::{CatalogId, Dataset, Entry, EntryKind};
-    use akaru_metadata::MetadataEndpoints;
+    use akaru_metadata::{MetadataPipeline, TmdbProvider};
     use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
     use akaru_secrets::MemorySecretStore;
     use akaru_servers::{Artwork, Endpoint};
@@ -558,7 +559,9 @@ mod tests {
     use tokio::net::TcpListener;
 
     use super::*;
-    use crate::{MediaOptions, StartConfig, StartupOptions, View, media_tests::replay::Replay};
+    use crate::{
+        MediaOptions, StartConfig, View, local_library::LocalLibrary, media_tests::replay::Replay,
+    };
 
     #[test]
     fn server_item_ignores_inherited_show_art_and_overview() {
@@ -678,15 +681,57 @@ mod tests {
         assert_eq!(target.episode_count, Some(12));
     }
 
+    fn plex_options(server: &Replay, provider: &Replay) -> (Replay, MediaOptions) {
+        let mut account_steps: Vec<Value> =
+            serde_json::from_str(include_str!("../../../fixtures/servers/plex/sign-in.json"))
+                .unwrap();
+
+        account_steps[3]["response"][1]["connections"] = json!([
+            {"uri": server.base.as_str(), "address": "127.0.0.1", "local": true, "relay": false}
+        ]);
+
+        let account = Replay::start(&serde_json::to_string(&account_steps).unwrap());
+        let endpoint = Endpoint::lan_http(account.base.join("/api/v2").unwrap());
+
+        let options = MediaOptions {
+            plex_metadata: Some(Endpoint::lan_http(provider.base.clone())),
+            plex: Some((
+                endpoint.clone(),
+                endpoint,
+                account.base.join("/auth").unwrap(),
+            )),
+            ..Default::default()
+        };
+
+        (account, options)
+    }
+
+    async fn connect_plex(app: &App) -> ServerId {
+        let sign_in = app.start_plex_sign_in().await.unwrap();
+        let crate::SignInState::PlexPin { id, .. } = sign_in else {
+            panic!("expected plex pin");
+        };
+
+        let _ = app.poll_sign_in(id.clone()).await.unwrap();
+        let crate::SignInState::ChoosePlexServer { resources, .. } =
+            app.poll_sign_in(id.clone()).await.unwrap()
+        else {
+            panic!("expected server list");
+        };
+        let connected = app
+            .select_plex_server(id, resources[0].id.clone(), true)
+            .await
+            .unwrap();
+
+        connected.id
+    }
+
     #[tokio::test]
     async fn plex_season_enrichment_fetches_season_item_and_caches_it() {
         let dir = tempfile::tempdir().unwrap();
         let secrets = Arc::new(MemorySecretStore::default());
         let playback: Vec<Value> =
             serde_json::from_str(include_str!("../../../fixtures/servers/plex/playback.json"))
-                .unwrap();
-        let sign_in: Vec<Value> =
-            serde_json::from_str(include_str!("../../../fixtures/servers/plex/sign-in.json"))
                 .unwrap();
         let root = json!({
             "method": "GET",
@@ -758,15 +803,6 @@ mod tests {
             s2_detail,
         ];
         let server = Replay::start(&serde_json::to_string(&steps).unwrap());
-        let mut account_steps = sign_in;
-
-        account_steps[3]["response"][1]["connections"] = json!([
-            {"uri": server.base.as_str(), "address": "127.0.0.1", "local": true, "relay": false}
-        ]);
-
-        let account = Replay::start(&serde_json::to_string(&account_steps).unwrap());
-        let endpoint = Endpoint::lan_http(account.base.join("/api/v2").unwrap());
-
         let provider = Replay::start(
             r#"[{
             "method":"GET", "path":"/library/metadata/0123456789abcdef01234567/children",
@@ -779,15 +815,8 @@ mod tests {
             ]}}
         }]"#,
         );
-        let options = MediaOptions {
-            plex_metadata: Some(Endpoint::lan_http(provider.base.clone())),
-            plex: Some((
-                endpoint.clone(),
-                endpoint,
-                account.base.join("/auth").unwrap(),
-            )),
-            ..Default::default()
-        };
+
+        let (account, options) = plex_options(&server, &provider);
         let app = App::start_internal(
             StartConfig {
                 database_path: dir.path().join("akaru.redb"),
@@ -798,25 +827,11 @@ mod tests {
         )
         .await
         .unwrap();
-        let sign_in = app.start_plex_sign_in().await.unwrap();
-        let crate::SignInState::PlexPin { id, .. } = sign_in else {
-            panic!("expected plex pin");
-        };
-
-        let _ = app.poll_sign_in(id.clone()).await.unwrap();
-        let crate::SignInState::ChoosePlexServer { resources, .. } =
-            app.poll_sign_in(id.clone()).await.unwrap()
-        else {
-            panic!("expected server list");
-        };
-        let connected = app
-            .select_plex_server(id, resources[0].id.clone(), true)
-            .await
-            .unwrap();
         let show_key = TitleKey::Server {
-            server: connected.id,
+            server: connect_plex(&app).await,
             item: ServerItemId::new("show"),
         };
+
         let view = app.server_title(show_key.clone()).await.unwrap();
         let seasons: Vec<_> = view.seasons.snapshot().iter().cloned().collect();
 
@@ -984,38 +999,61 @@ mod tests {
             ],
             Vec::new(),
         );
-        let endpoints = MetadataEndpoints {
-            tmdb: format!("{base}/tmdb/"),
-            ..MetadataEndpoints::default()
-        };
+        let pms = Replay::start(
+            r#"[
+            {"method":"GET","path":"/identity","response":{"MediaContainer":{"machineIdentifier":"plex-server","version":"1.43.0"}}},
+            {"method":"GET","path":"/","response":{"MediaContainer":{"machineIdentifier":"plex-server"}}}
+        ]"#,
+        );
+        let provider = Replay::start(
+            r#"[
+            {"method":"GET","path":"/library/metadata/matches",
+             "query":{"type":"2","guid":"tmdb://99","includeGuids":"1"},
+             "headers":{"x-plex-token":"test-token"},
+             "response":{"MediaContainer":{"Metadata":[{"type":"show","guid":"plex://show/0123456789abcdef01234567",
+                 "Guid":[{"id":"tmdb://99"}]}]}}},
+            {"method":"GET","path":"/library/metadata/0123456789abcdef01234567/children","status":404},
+            {"method":"GET","path":"/library/metadata/0123456789abcdef01234567/children",
+             "response":{"MediaContainer":{"Metadata":[
+                {"type":"season","index":2,"title":"Plex arc","summary":"Provider summary","leafCount":10}
+             ]}}}
+        ]"#,
+        );
 
-        let app = App::start_with(
-            StartConfig {
-                database_path: dir.path().join("akaru.redb"),
-                synthetic_catalog: false,
-            },
-            Arc::new(MemorySecretStore::default()),
-            StartupOptions {
-                id_mappings: Some(Arc::new(dataset.index())),
-                online_metadata: true,
-                tmdb_api_key: Some("fixture-key".to_owned()),
-                metadata_endpoints: Some(endpoints),
-                metadata_address_policy: Some(AddressPolicy::AllowPrivate),
-                ..StartupOptions::default()
-            },
-        )
-        .await
+        let (account, options) = plex_options(&pms, &provider);
+        let config = StartConfig {
+            database_path: dir.path().join("akaru.redb"),
+            synthetic_catalog: false,
+        };
+        let secrets = Arc::new(MemorySecretStore::default());
+
+        let scope = AppScope::open(config.database_path.clone(), secrets.clone())
+            .await
+            .unwrap();
+        let client = ScopedClient::new(ClientProfile {
+            address_policy: AddressPolicy::AllowPrivate,
+            request_timeout: Duration::from_secs(3),
+            ..ClientProfile::default()
+        })
         .unwrap();
+        let mut metadata = MetadataPipeline::new(scope.store(), DEFAULT_TTL);
+
+        metadata.set_tmdb(TmdbProvider::new(
+            client.clone(),
+            format!("{base}/tmdb/"),
+            "fixture-key".to_owned(),
+        ));
+
+        let local = LocalLibrary::new(
+            scope.store(),
+            metadata,
+            Some(Arc::new(dataset.index())),
+            Vec::new(),
+        );
+        let app = App::from_scope(scope, config, secrets, options, local).unwrap();
 
         {
             let tracking = app.tracking().unwrap();
-            let client = ScopedClient::new(ClientProfile {
-                address_policy: AddressPolicy::AllowPrivate,
-                request_timeout: Duration::from_secs(3),
-                ..ClientProfile::default()
-            })
-            .unwrap();
-
             let anilist = Arc::new(
                 AniList::with_client(
                     tracking.profile_id().clone(),
@@ -1049,7 +1087,7 @@ mod tests {
         });
 
         let enriched = app.enrich_seasons(&key, seasons.clone(), false).await;
-        let cached = app.enrich_seasons(&key, seasons, true).await;
+        let cached = app.enrich_seasons(&key, seasons.clone(), true).await;
 
         assert_eq!(tmdb_calls.load(Ordering::SeqCst), 1);
         assert_eq!(anilist_calls.load(Ordering::SeqCst), 2);
@@ -1070,7 +1108,44 @@ mod tests {
         assert_eq!(enriched[1].metadata.episode_count, Some(2));
         assert_eq!(cached[1].metadata, enriched[1].metadata);
 
+        connect_plex(&app).await;
+
+        let movie = TitleKey::Tmdb(TmdbKey {
+            id: 99,
+            kind: TmdbKind::Movie,
+        });
+        let skipped = app.enrich_seasons(&movie, seasons.clone(), false).await;
+        let offline_miss = app.enrich_seasons(&key, seasons.clone(), true).await;
+        let failed = app.enrich_seasons(&key, seasons.clone(), false).await;
+
+        assert_ne!(skipped[1].name, "Plex arc");
+        assert_eq!(offline_miss[1].metadata, enriched[1].metadata);
+        assert_eq!(failed[1].metadata, enriched[1].metadata);
+
+        let anime = TitleKey::AniList(AniListId::new(101));
+        let connected = app.enrich_seasons(&anime, seasons.clone(), false).await;
+        let online_hit = app.enrich_seasons(&key, seasons.clone(), false).await;
+        let offline_hit = app.enrich_seasons(&anime, seasons, true).await;
+        let second = &connected[1];
+
+        assert_eq!(second.name, "Plex arc");
+        assert_eq!(
+            second.metadata.overview.as_deref(),
+            Some("Provider summary")
+        );
+        assert_eq!(second.metadata.episode_count, Some(10));
+        assert_eq!(second.metadata.poster, enriched[1].metadata.poster);
+        assert_eq!(second.metadata.backdrop, enriched[1].metadata.backdrop);
+        assert_eq!(connected[0].metadata, enriched[0].metadata);
+        assert_eq!(online_hit[1].metadata, second.metadata);
+        assert_eq!(offline_hit[1].metadata, second.metadata);
+        assert_eq!(tmdb_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(anilist_calls.load(Ordering::SeqCst), 2);
+
         app.shutdown().await;
+        provider.finish();
+        account.finish();
+        pms.finish();
         server_task.abort();
     }
 }
