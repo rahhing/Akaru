@@ -1,7 +1,9 @@
+use std::fmt::Write as _;
+
+use akaru_app::{WatchEntry, WatchOrder, WatchState};
+
 use super::*;
 use crate::{WatchOrderData, WatchOrderLabel, WatchOrderNode};
-use akaru_app::{WatchEntry, WatchOrder, WatchState};
-use std::fmt::Write as _;
 
 const NODE_W: f32 = 292.;
 const NODE_H: f32 = 124.;
@@ -36,6 +38,7 @@ fn plural(count: u32, one: &str, many: &str) -> String {
 
 fn detail(entry: &WatchEntry, library_only: bool) -> String {
     let mut parts = Vec::new();
+
     if !library_only && !entry.format.is_empty() {
         parts.push(entry.format.clone());
     }
@@ -83,6 +86,7 @@ fn summary(order: &WatchOrder) -> String {
     } else {
         format!("{} in the main story", plural(main, "part", "parts"))
     }];
+
     if extras > 0 {
         parts.push(plural(extras, "extra", "extras"));
     }
@@ -119,6 +123,7 @@ impl Layout {
     fn new(order: &WatchOrder, filter: i32) -> Self {
         let lane = order.main_count() > 0;
         let mut columns: Vec<(usize, Vec<usize>)> = Vec::new();
+
         for (index, entry) in order.entries.iter().enumerate() {
             if !lane || !entry.extra() {
                 columns.push((index, Vec::new()));
@@ -127,6 +132,7 @@ impl Layout {
             if filter == 1 {
                 continue;
             }
+
             let anchor = entry
                 .after
                 .and_then(|step| {
@@ -140,11 +146,14 @@ impl Layout {
                 None => columns.push((index, Vec::new())),
             }
         }
+
         let mut layout = Self::default();
         let mut x = 0.;
         let mut previous = None;
+
         for (main, extras) in &columns {
             let anchor = layout.places.len();
+
             layout.places.push(Place {
                 entry: *main,
                 x,
@@ -167,10 +176,13 @@ impl Layout {
                 x += NODE_W + REACH;
                 continue;
             }
+
             let side = x + NODE_W + REACH;
+
             for (k, &extra) in extras.iter().enumerate() {
                 let level = (k / 2 + 1) as f32;
                 let y = if k % 2 == 0 { -level } else { level } * ROW;
+
                 layout.links.push(Link {
                     from: anchor,
                     to: layout.places.len(),
@@ -185,9 +197,11 @@ impl Layout {
             }
             x = side + NODE_W + REACH;
         }
+
         let top = layout.places.iter().map(|p| p.y).fold(0., f32::min);
         let mut right: f32 = 0.;
         let mut bottom: f32 = 0.;
+
         for place in &mut layout.places {
             place.x += PAD;
             place.y += PAD + 14. - top;
@@ -212,16 +226,23 @@ impl Layout {
         let mut branch = String::new();
         let mut arrows = String::new();
         let mut labels = Vec::new();
+
         for link in &self.links {
             let (start, end) = self.ends(link);
+
             let (dx, dy) = (end.0 - start.0, end.1 - start.1);
+
             let length = (dx * dx + dy * dy).sqrt();
+
             if length < 1. {
                 continue;
             }
+
             let (ux, uy) = (dx / length, dy / length);
             let tip = end;
+
             let base = (tip.0 - ux * 10., tip.1 - uy * 10.);
+
             if link.lane {
                 point(&mut lane, 'M', start);
                 point(&mut lane, 'L', base);
@@ -229,6 +250,7 @@ impl Layout {
                 let mut at = 0.;
                 while at < length - 10. {
                     let stop = (at + 7.).min(length - 10.);
+
                     point(&mut branch, 'M', (start.0 + ux * at, start.1 + uy * at));
                     point(&mut branch, 'L', (start.0 + ux * stop, start.1 + uy * stop));
                     at += 12.;
@@ -254,6 +276,7 @@ impl Layout {
         let Some(place) = self.places.get(from) else {
             return 0;
         };
+
         if matches!(direction, 4 | 5) {
             return if direction == 4 {
                 (from + 1) % count
@@ -261,12 +284,14 @@ impl Layout {
                 (from + count - 1) % count
             };
         }
+
         let (x, y) = (place.x, place.y);
         self.places
             .iter()
             .enumerate()
             .filter_map(|(i, other)| {
                 let (u, v) = (other.x, other.y);
+
                 let (ahead, across) = match direction {
                     0 => (x - u, y - v),
                     1 => (u - x, y - v),
@@ -307,6 +332,7 @@ impl Camera {
                 pan.clamp(space, 0.)
             }
         };
+
         self.pan = (
             axis(self.pan.0, self.view.0, layout.size.0),
             axis(self.pan.1, self.view.1, layout.size.1),
@@ -335,7 +361,9 @@ impl Camera {
         if layout.places.is_empty() || self.view.0 <= 0. || self.view.1 <= 0. {
             return;
         }
+
         let old = self.scale;
+
         self.scale = if step == 0 {
             (self.view.0 / layout.size.0)
                 .min(self.view.1 / layout.size.1)
@@ -343,7 +371,9 @@ impl Camera {
         } else {
             (old * if step > 0 { 1.2 } else { 1. / 1.2 }).clamp(0.25, 1.6)
         };
+
         let axis = |view: f32, pan: f32| view * 0.5 + (pan - view * 0.5) * self.scale / old;
+
         self.pan = (axis(self.view.0, self.pan.0), axis(self.view.1, self.pan.1));
         self.clamp(layout);
     }
@@ -383,16 +413,22 @@ fn node(
 impl Scene {
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<WatchOrderData>();
+
         data.set_nodes(ModelRc::from(self.rows.clone()));
+
         let weak = ui.as_weak();
         let scene = self.clone();
+
         data.on_resize(move |w, h| {
             let Some(ui) = weak.upgrade() else { return };
+
             if !(w.is_finite() && h.is_finite() && w > 0. && h > 0.) {
                 return;
             }
+
             let data = ui.global::<WatchOrderData>();
             let mut camera = scene.camera.borrow_mut();
+
             if camera.view == (w, h) {
                 return;
             }
@@ -401,52 +437,68 @@ impl Scene {
             drop(camera);
             scene.publish_camera(&data);
         });
+
         let weak = ui.as_weak();
         let scene = self.clone();
+
         data.on_pan(move |dx, dy| {
             let Some(ui) = weak.upgrade() else { return };
+
             scene
                 .camera
                 .borrow_mut()
                 .shift(&scene.layout.borrow(), (dx, dy));
             scene.publish_camera(&ui.global::<WatchOrderData>());
         });
+
         let weak = ui.as_weak();
         let scene = self.clone();
+
         data.on_zoom(move |step| {
             let Some(ui) = weak.upgrade() else { return };
+
             scene.camera.borrow_mut().zoom(&scene.layout.borrow(), step);
             scene.publish_camera(&ui.global::<WatchOrderData>());
         });
+
         let weak = ui.as_weak();
         let scene = self.clone();
+
         data.on_navigate(move |direction| {
             let Some(ui) = weak.upgrade() else { return };
             let data = ui.global::<WatchOrderData>();
             let layout = scene.layout.borrow();
+
             if layout.places.is_empty() {
                 return;
             }
+
             let current = data.get_focused();
             let next = if current < 0 {
                 0
             } else {
                 layout.navigate(current as usize, direction)
             };
+
             data.set_focused(next as i32);
             scene.camera.borrow_mut().center(&layout, next);
             drop(layout);
             scene.publish_camera(&data);
         });
+
         let weak = ui.as_weak();
         let scene = self.clone();
+
         data.on_change_filter(move |filter| {
             let Some(ui) = weak.upgrade() else { return };
             let data = ui.global::<WatchOrderData>();
+
             if filter == data.get_filter() || (filter == 1 && !data.get_has_extras()) {
                 return;
             }
+
             let focused = scene.entry_at(data.get_focused());
+
             data.set_filter(filter);
             scene.publish(&data, focused);
         });
@@ -463,6 +515,7 @@ impl Scene {
 
     fn publish_camera(&self, data: &WatchOrderData<'_>) {
         let camera = self.camera.borrow();
+
         data.set_pan_x(camera.pan.0);
         data.set_pan_y(camera.pan.1);
         data.set_scale(camera.scale);
@@ -474,12 +527,14 @@ impl Scene {
         let layout = Layout::new(order, data.get_filter());
         let next = order.up_next();
         let art = self.art.borrow();
+
         let nodes = layout
             .places
             .iter()
             .map(|place| node(order, place, next, &art))
             .collect::<Vec<_>>();
         let position = |entry: usize| layout.places.iter().position(|p| p.entry == entry);
+
         let focused = focus
             .and_then(|entry| {
                 position(entry).or_else(|| {
@@ -499,6 +554,7 @@ impl Scene {
             })
             .map_or(if nodes.is_empty() { -1 } else { 0 }, |i| i as i32);
         let (lane, branch, arrows, labels) = layout.paths();
+
         data.set_graph_width(layout.size.0);
         data.set_graph_height(layout.size.1);
         data.set_lane_path(lane.into());
@@ -507,7 +563,9 @@ impl Scene {
         data.set_labels(ModelRc::new(VecModel::from(labels)));
         self.rows.set_vec(nodes);
         data.set_focused(focused);
+
         let mut camera = self.camera.borrow_mut();
+
         camera.scale = 1.;
         camera.center(&layout, focused.max(0) as usize);
         drop(camera);
@@ -522,6 +580,7 @@ impl Scene {
             };
             let store = &ctx.cards.artwork;
             let url = store.key(&entry.key, path, kind);
+
             let image = if ctx.offline.get() {
                 store.cached(&url)
             } else {
@@ -538,6 +597,7 @@ impl Scene {
                 ((cover_url, banner_url), (cover, banner))
             })
             .unzip();
+
         self.urls.replace(urls);
         self.art.replace(art);
         data.set_heading(order.title.as_str().into());
@@ -568,6 +628,7 @@ impl Scene {
 
     fn set_art(&self, url: &str, image: &Image) -> bool {
         let mut touched = Vec::new();
+
         {
             let urls = self.urls.borrow();
             let mut art = self.art.borrow_mut();
@@ -575,6 +636,7 @@ impl Scene {
                 let Some(slot) = art.get_mut(index) else {
                     continue;
                 };
+
                 if !cover.is_empty() && cover == url {
                     slot.0 = image.clone();
                     touched.push(index);
@@ -588,7 +650,9 @@ impl Scene {
         if touched.is_empty() {
             return false;
         }
+
         let art = self.art.borrow();
+
         for row in 0..self.rows.row_count() {
             if let Some(mut data) = self.rows.row_data(row)
                 && let Ok(index) = usize::try_from(data.key)
@@ -613,25 +677,32 @@ impl Scene {
 impl TitleController {
     pub(super) fn connect_order(&self, ui: &AppWindow) {
         let data = ui.global::<WatchOrderData>();
+
         data.set_open(false);
         data.set_enabled(
             self.card.borrow().kind != TitleKind::Manga
                 && self.ctx.app.supports_watch_order(&self.key),
         );
         self.order.scene.connect(ui);
+
         let weak = self.me.clone();
+
         data.on_launch(move || {
             if let Some(page) = weak.upgrade() {
                 page.launch_order();
             }
         });
+
         let weak = self.me.clone();
+
         data.on_dismiss(move || {
             if let Some(page) = weak.upgrade() {
                 page.dismiss_order();
             }
         });
+
         let weak = self.me.clone();
+
         data.on_open_entry(move |row| {
             if let Some(page) = weak.upgrade()
                 && let Some(entry) = page.order.scene.entry(row)
@@ -639,7 +710,9 @@ impl TitleController {
                 page.open_entry(entry);
             }
         });
+
         let weak = self.me.clone();
+
         data.on_play_entry(move |row| {
             let Some(page) = weak.upgrade() else { return };
             let Some(entry) = page.order.scene.entry(row) else {
@@ -657,13 +730,14 @@ impl TitleController {
 
     fn open_entry(&self, entry: WatchEntry) {
         self.dismiss_order();
+
         let season = entry
             .library
             .as_ref()
             .and_then(|span| span.season.clone())
             .filter(|_| entry.current || matches!(entry.key, TitleKey::Server { .. }))
             .unwrap_or_else(|| entry.key.clone());
-        if let Some(index) = self.seasons.iter().position(|s| s.key == season) {
+        if let Some(index) = self.seasons.borrow().iter().position(|s| s.key == season) {
             if let Some(ui) = self.ctx.ui.upgrade() {
                 ui.global::<TitleData>().set_season(index as i32);
                 self.bind_episodes(index);
@@ -683,6 +757,7 @@ impl TitleController {
         self.order.scene.clear();
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<WatchOrderData>();
+
             if data.get_open() {
                 data.set_open(false);
                 ui.invoke_reclaim_keys();
@@ -697,6 +772,7 @@ impl TitleController {
             return;
         };
         let data = ui.global::<WatchOrderData>();
+
         if !data.get_enabled() || data.get_open() {
             return;
         }
@@ -710,11 +786,13 @@ impl TitleController {
         data.set_focused(-1);
         data.set_loading(true);
         data.set_open(true);
+
         let generation = self.order.generation.get();
         let app = self.ctx.app.clone();
         let profile = app.active_profile().map(|p| p.id);
         let key = self.key.clone();
         let weak = self.me.clone();
+
         self.order.task.replace(Some(self.ctx.spawn(
             async move { app.watch_order(&key).await },
             move |result| {
@@ -724,15 +802,18 @@ impl TitleController {
                 else {
                     return;
                 };
+
                 page.order.task.take();
                 if profile != page.ctx.app.active_profile().map(|p| p.id) {
                     page.dismiss_order();
                     return;
                 }
+
                 let Some(ui) = page.ctx.ui.upgrade() else {
                     return;
                 };
                 let data = ui.global::<WatchOrderData>();
+
                 if !data.get_open() {
                     return;
                 }
@@ -759,7 +840,9 @@ impl TitleController {
 
     pub(super) fn order_key(&self, ui: &AppWindow, pressed: &Pressed) -> bool {
         use akaru_focus::Key;
+
         let data = ui.global::<WatchOrderData>();
+
         if !data.get_open() {
             return false;
         }
@@ -789,11 +872,14 @@ impl TitleController {
 pub(crate) fn fixture(ui: &AppWindow, order: WatchOrder) -> Rc<dyn Fn(usize, Image, Image)> {
     let scene = Rc::new(Scene::default());
     let data = ui.global::<WatchOrderData>();
+
     scene.connect(ui);
     data.set_enabled(true);
     data.set_open(true);
     data.set_loading(false);
+
     let count = order.entries.len();
+
     scene.install(&data, order, None);
     scene.urls.replace(
         (0..count)

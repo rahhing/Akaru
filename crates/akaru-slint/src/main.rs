@@ -363,6 +363,13 @@ pub fn start_session(
                     Vec::new()
                 },
                 online_metadata: !offline,
+                tmdb_api_key: (!offline)
+                    .then(|| {
+                        std::env::var("AKARU_TMDB_API_KEY")
+                            .ok()
+                            .or_else(|| std::env::var("TMDB_API_KEY").ok())
+                    })
+                    .flatten(),
                 ..StartupOptions::default()
             },
         )

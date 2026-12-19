@@ -88,6 +88,15 @@ export struct LibraryTile {
     artwork-url: string,
 }
 
+export struct SeasonPill {
+    label: string,
+    detail: string,
+    badge: string,
+    cover: image,
+    cover-url: string,
+    has-metadata: bool,
+}
+
 export struct TitleHeader {
     id: int,
     title: string,
@@ -114,6 +123,11 @@ export struct TitleHeader {
     play-label: string,
     next-line: string,
     seasons: [string],
+    season-items: [SeasonPill],
+    season-title: string,
+    season-synopsis: string,
+    season-unseen: bool,
+    season-identity: string,
 }
 
 export struct TitlePersonRow {

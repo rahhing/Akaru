@@ -11,7 +11,7 @@ import { StreamingData } from "streaming.slint";
 import { SourceBrowser } from "source-browser.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
-import { ActionItem, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, TitleHeader, TitlePersonRow } from "data.slint";
+import { ActionItem, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, SeasonPill, TitleHeader, TitlePersonRow } from "data.slint";
 import { FocusState, HoverCard, Ids, Tip } from "state.slint";
 import { AudienceScore, FocusRing, Icon, SectionHeader } from "components/basics.slint";
 import { BackdropLayout, MediaBackdrop } from "components/banner.slint";
@@ -41,6 +41,153 @@ export global TitleMetrics {
 
     public pure function thumbnail-height(width: length) -> length {
         return width >= 960px ? 112px : 108px;
+    }
+}
+
+component SeasonPillStrip inherits Rectangle {
+    in property <[SeasonPill]> items;
+    in property <int> section-id;
+    in property <int> row-id;
+    in-out property <int> current;
+    callback selected(int);
+    callback reveal(length, length);
+
+    height: 48px;
+    width: pills.preferred-width;
+
+    pills := HorizontalLayout {
+        padding: 2px;
+        spacing: 8px;
+
+        for item[index] in root.items: trigger := Rectangle {
+            property <bool> is-current: index == root.current;
+            property <bool> focused: FocusState.is(root.section-id, root.row-id, index);
+            property <bool> has-art: item.cover.width > 0;
+            property <bool> has-badge: !self.has-art && item.badge != "";
+
+            function sync() {
+                if self.focused || (self.is-current && FocusState.index-in(root.section-id, root.row-id) < 0) {
+                    root.reveal(self.x, self.width);
+                }
+            }
+
+            init => {
+                self.sync();
+            }
+            changed focused => {
+                if self.focused {
+                    self.sync();
+                }
+            }
+            changed is-current => {
+                self.sync();
+            }
+            changed x => {
+                self.sync();
+            }
+            changed width => {
+                self.sync();
+            }
+
+            height: 44px;
+            width: row.preferred-width;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: trigger.is-current ? Theme.ink.with-alpha(0.22)
+                : touch.has-hover ? Theme.ink.with-alpha(0.14) : Theme.ink.with-alpha(0.08);
+            background: touch.pressed ? Theme.ink.with-alpha(0.16)
+                : trigger.is-current ? Theme.ink.with-alpha(0.13)
+                : trigger.focused || touch.has-hover ? Theme.ink.with-alpha(0.08)
+                : Theme.ink.with-alpha(0.04);
+            animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; easing: ease-out; }
+
+            accessible-role: button;
+            accessible-label: item.detail != "" ? item.label + ", " + item.detail : item.label;
+            accessible-action-default => {
+                root.current = index;
+                root.selected(index);
+            }
+
+            row := HorizontalLayout {
+                padding-left: trigger.has-art ? 5px : trigger.has-badge ? 8px : 14px;
+                padding-right: 14px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 10px;
+                alignment: start;
+
+                if trigger.has-art: Rectangle {
+                    width: 26px;
+                    height: 34px;
+                    border-radius: 9px;
+                    clip: true;
+                    background: Theme.gray-900;
+                    cross-axis-self-alignment: center;
+
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: item.cover;
+                        image-fit: cover;
+                    }
+                }
+
+                if trigger.has-badge: Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    border-radius: 8px;
+                    background: Theme.ink.with-alpha(trigger.is-current ? 0.16 : 0.08);
+                    cross-axis-self-alignment: center;
+
+                    Text {
+                        text: item.badge;
+                        font-size: Tokens.text-xs;
+                        font-weight: Tokens.weight-bold;
+                        color: trigger.is-current || trigger.focused ? Theme.ink : Theme.foreground;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 1px;
+
+                    Text {
+                        text: item.label;
+                        max-width: 220px;
+                        font-size: Tokens.text-sm;
+                        font-weight: trigger.is-current ? Tokens.weight-semibold : Tokens.weight-medium;
+                        color: trigger.is-current || trigger.focused ? Theme.ink : touch.has-hover ? Theme.foreground : Theme.muted;
+                        overflow: elide;
+                        animate color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+                    }
+
+                    if item.detail != "": Text {
+                        text: item.detail;
+                        max-width: 220px;
+                        font-size: Tokens.text-xs;
+                        font-weight: Tokens.weight-medium;
+                        color: trigger.is-current ? Theme.muted-highlight : Theme.muted;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            FocusRing {
+                shown: trigger.focused;
+                radius: trigger.border-radius;
+                spread: 0px;
+            }
+
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.current = index;
+                    root.selected(index);
+                }
+            }
+        }
     }
 }
 
@@ -589,9 +736,14 @@ export component TitlePage inherits Rectangle {
     property <length> cover-height: root.cover-width / Tokens.poster-aspect;
     property <length> hero-top: Tokens.top-bar-height + (root.width >= 1024px ? 22px : 14px) + min(32px, BackdropLayout.showcase-inset(root.height));
     property <bool> single-film: root.header.kind == "Movie";
+    property <bool> rich-seasons: !root.single-film && root.header.kind != "Manga" && root.header.season-items.length > 1;
     property <bool> protecting: SettingsData.protecting;
     changed protecting => { TitleData.revealed-episode = -1; }
     property <bool> info-masked: root.protecting && !root.single-film && !root.episode-info.watched && TitleData.revealed-episode != root.episode-info.key;
+    property <bool> season-spoiler-masked: root.header.season-unseen && SettingsData.hide-spoiler-descriptions;
+    property <string> active-synopsis: root.header.season-synopsis != ""
+        ? (root.season-spoiler-masked ? "Season synopsis hidden while spoiler protection is enabled." : root.header.season-synopsis)
+        : root.header.synopsis;
     property <string> season-label: root.header.kind != "Manga" && root.header.seasons.length == 1
         ? root.header.seasons[0] : "";
     property <int> cast-columns: clamp(floor((root.column-width + 16px) / 213px), 1, 5);
@@ -711,7 +863,9 @@ export component TitlePage inherits Rectangle {
         }
 
         info := SpotlightMotion {
-            identity: "" + root.header.id;
+            identity: root.header.season-identity != ""
+                ? root.header.id + "-" + root.header.season-identity
+                : "" + root.header.id;
             x: root.column-x - 8px;
             y: root.hero-top - 8px;
             width: root.column-width + 16px;
@@ -772,6 +926,14 @@ export component TitlePage inherits Rectangle {
                         wrap: word-wrap;
                         overflow: elide;
                         max-height: 2.4 * TitleMetrics.title-size(root.width);
+                    }
+
+                    if root.header.season-title != "": Text {
+                        text: root.header.season-title;
+                        color: Theme.ink.with-alpha(0.84);
+                        font-size: Tokens.text-lg;
+                        font-weight: Tokens.weight-semibold;
+                        overflow: elide;
                     }
 
                     if root.header.alt-title != "": Text {
@@ -874,10 +1036,10 @@ export component TitlePage inherits Rectangle {
                         }
                     }
 
-                    if root.header.synopsis != "": SpotlightCopy {
+                    if root.active-synopsis != "": SpotlightCopy {
                         max-width: 930px;
                         cross-axis-self-alignment: start;
-                        text: root.header.synopsis;
+                        text: root.active-synopsis;
                         ink-color: Theme.foreground.with-alpha(0.83);
                         max-text-height: 78px;
                     }
@@ -1046,15 +1208,17 @@ export component TitlePage inherits Rectangle {
                     current <=> root.view-tab;
                     section-id: Ids.title;
                     row-id: Ids.title-tabs-row;
+                    cross-axis-self-alignment: center;
                 }
 
-                if root.header.seasons.length > 1: season-strip := Flickable {
+                if !root.rich-seasons && root.header.seasons.length > 1: season-strip := Flickable {
                     height: Tokens.chip-height + 2px;
                     min-width: 0px;
                     horizontal-stretch: 1;
                     content-width: max(self.width, seasons.width);
                     content-height: self.height;
                     interactive: self.content-width > self.width;
+                    cross-axis-self-alignment: center;
                     property <length> target-x;
                     property <length> target-width;
 
@@ -1085,6 +1249,48 @@ export component TitlePage inherits Rectangle {
                             season-strip.target-x = left;
                             season-strip.target-width = span;
                             season-strip.reveal-target();
+                        }
+                    }
+                }
+
+                if root.rich-seasons: rich-season-strip := Flickable {
+                    height: 48px;
+                    min-width: 0px;
+                    horizontal-stretch: 1;
+                    content-width: max(self.width, rich-seasons-strip.width);
+                    content-height: self.height;
+                    interactive: self.content-width > self.width;
+                    mouse-drag-pan-enabled: self.content-width > self.width;
+                    cross-axis-self-alignment: center;
+                    property <length> target-x;
+                    property <length> target-width;
+
+                    function reveal-target() {
+                        if self.width <= 0px || self.target-width <= 0px { return; }
+                        let end = self.target-x + self.target-width + 2px;
+                        let start = max(0px, self.target-x - 2px);
+                        if start < -self.content-x || self.target-width >= self.width {
+                            self.content-x = -start;
+                        } else if end > self.width - self.content-x {
+                            self.content-x = self.width - end;
+                        } else {
+                            self.content-x = max(self.width - self.content-width, self.content-x);
+                        }
+                    }
+                    changed width => { self.reveal-target(); }
+
+                    rich-seasons-strip := SeasonPillStrip {
+                        x: 0px;
+                        y: 0px;
+                        items: root.header.season-items;
+                        current <=> root.season;
+                        section-id: Ids.title;
+                        row-id: Ids.title-seasons-row;
+                        selected(index) => { root.select-season(index); }
+                        reveal(left, span) => {
+                            rich-season-strip.target-x = left;
+                            rich-season-strip.target-width = span;
+                            rich-season-strip.reveal-target();
                         }
                     }
                 }

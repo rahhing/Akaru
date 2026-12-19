@@ -25,7 +25,7 @@ use super::{
 };
 use crate::{
     ActionItem, AppWindow, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, Ids,
-    StreamingData, TitleData, TitlePersonRow,
+    SeasonPill, StreamingData, TitleData, TitleHeader, TitlePersonRow,
     artwork::Kind,
     cards::episode_label,
     diff_model::{Binding, DiffModel, RowChange, bind},
@@ -91,18 +91,21 @@ pub struct TitleController {
     focus: RefCell<PageFocus>,
     key: TitleKey,
     card: RefCell<Card>,
+    base_header: RefCell<TitleHeader>,
     actions: RefCell<Vec<ItemAction>>,
     action_items: Rc<VecModel<ActionItem>>,
     up_next: Rc<VecModel<Episode>>,
     characters: Rc<VecModel<TitlePersonRow>>,
+    season_items: Rc<VecModel<SeasonPill>>,
     presentation_task: RefCell<Option<tokio::task::AbortHandle>>,
+    season_task: RefCell<Option<tokio::task::AbortHandle>>,
     trailer_task: RefCell<Option<tokio::task::AbortHandle>>,
     trailers: RefCell<Vec<akaru_app::Trailer>>,
     trailers_row: RowId,
     tracked_episode_count: Cell<Option<u32>>,
     episodes: Rc<DiffModel<EpisodeRow>>,
     all_episodes: View<EpisodeCard>,
-    seasons: Vec<ServerSeason>,
+    seasons: RefCell<Vec<ServerSeason>>,
     season: Cell<usize>,
     binding: RefCell<Option<Binding<EpisodeCard>>>,
     actions_row: RowId,
@@ -222,18 +225,21 @@ impl TitleController {
                 )),
                 key: key.clone(),
                 card: RefCell::new(card.clone()),
+                base_header: RefCell::new(header.clone()),
                 actions: RefCell::new(Vec::new()),
                 action_items: Rc::new(VecModel::default()),
                 up_next: Rc::new(VecModel::default()),
                 characters: Rc::new(VecModel::default()),
+                season_items: Rc::new(VecModel::default()),
                 presentation_task: RefCell::new(None),
+                season_task: RefCell::new(None),
                 trailer_task: RefCell::new(None),
                 trailers: RefCell::new(Vec::new()),
                 trailers_row: focus::row(ids.get_title_trailers_row()),
                 tracked_episode_count: Cell::new(None),
                 episodes,
                 all_episodes: view.episodes,
-                seasons,
+                seasons: RefCell::new(seasons),
                 season: Cell::new(0),
                 binding: RefCell::new(None),
                 actions_row: focus::row(ids.get_title_actions_row()),
@@ -281,6 +287,7 @@ impl TitleController {
         controller.refresh_actions();
         controller.connect(ui);
         controller.load_presentation();
+        controller.load_season_metadata();
         controller.load_trailers();
 
         let content = controller.focus.borrow().content();
@@ -292,6 +299,7 @@ impl TitleController {
         } else {
             SOURCES_KEY
         };
+
         controller.focus.borrow_mut().prefer(Target::item(
             content,
             controller.actions_row,
@@ -383,7 +391,9 @@ impl TitleController {
                 controller.play_trailer(index);
             }
         });
+
         let weak = Rc::downgrade(self);
+
         data.on_trailer(move || {
             if let Some(controller) = weak.upgrade() {
                 controller.open_trailer();
@@ -400,6 +410,7 @@ impl TitleController {
         let app = self.ctx.app.clone();
         let key = self.key.clone();
         let weak = Rc::downgrade(self);
+
         let task = self.ctx.spawn(
             async move { app.title_presentation(&key).await },
             move |presentation| {
@@ -410,50 +421,54 @@ impl TitleController {
                     return;
                 };
                 let data = ui.global::<TitleData>();
-                let mut header = data.get_header();
-                if header.id != controller.ctx.cards.id(&controller.key) {
+
+                if data.get_header().id != controller.ctx.cards.id(&controller.key) {
                     return;
                 }
 
-                if matches!(controller.key, TitleKey::AniList(_))
-                    && !controller.ctx.cards.has_override(&controller.key)
-                    && let Some(title) = presentation.title.as_deref()
                 {
-                    header.title = title.into();
+                    let mut header = controller.base_header.borrow_mut();
+
+                    if matches!(controller.key, TitleKey::AniList(_))
+                        && !controller.ctx.cards.has_override(&controller.key)
+                        && let Some(title) = presentation.title.as_deref()
+                    {
+                        header.title = title.into();
+                    }
+                    if let Some(alternate) = presentation.alternate_title.as_deref()
+                        && !header.title.as_str().eq_ignore_ascii_case(alternate)
+                    {
+                        header.alt_title = alternate.into();
+                    } else if header.alt_title == header.title {
+                        header.alt_title = SharedString::new();
+                    }
+                    if let Some(release) = presentation.release {
+                        header.format_line = format!("{release} · {}", header.kind).into();
+                    }
+                    header.studio = presentation.studio.unwrap_or_default().into();
+                    header.status = presentation.list_status.unwrap_or_default().into();
+                    if matches!(header.status.as_str(), "Watching" | "Rewatching")
+                        && controller.seasons.borrow().len() <= 1
+                    {
+                        controller
+                            .tracked_episode_count
+                            .set(presentation.tracked_progress);
+                    }
+                    if let Some(progress) = presentation.tracked_progress
+                        && !header.total_text.is_empty()
+                    {
+                        header.progress_text = progress.to_string().into();
+                    }
+                    header.rankings = ModelRc::new(VecModel::from(
+                        presentation
+                            .rankings
+                            .into_iter()
+                            .map(SharedString::from)
+                            .collect::<Vec<_>>(),
+                    ));
+                    header.trailer_url = presentation.trailer_url.unwrap_or_default().into();
                 }
-                if let Some(alternate) = presentation.alternate_title.as_deref()
-                    && !header.title.as_str().eq_ignore_ascii_case(alternate)
-                {
-                    header.alt_title = alternate.into();
-                } else if header.alt_title == header.title {
-                    header.alt_title = SharedString::new();
-                }
-                if let Some(release) = presentation.release {
-                    header.format_line = format!("{release} · {}", header.kind).into();
-                }
-                header.studio = presentation.studio.unwrap_or_default().into();
-                header.status = presentation.list_status.unwrap_or_default().into();
-                if matches!(header.status.as_str(), "Watching" | "Rewatching")
-                    && controller.seasons.len() <= 1
-                {
-                    controller
-                        .tracked_episode_count
-                        .set(presentation.tracked_progress);
-                }
-                if let Some(progress) = presentation.tracked_progress
-                    && !header.total_text.is_empty()
-                {
-                    header.progress_text = progress.to_string().into();
-                }
-                header.rankings = ModelRc::new(VecModel::from(
-                    presentation
-                        .rankings
-                        .into_iter()
-                        .map(SharedString::from)
-                        .collect::<Vec<_>>(),
-                ));
-                header.trailer_url = presentation.trailer_url.unwrap_or_default().into();
-                data.set_header(header);
+                controller.apply_season_header(&ui);
 
                 controller.characters.set_vec(
                     presentation
@@ -477,11 +492,159 @@ impl TitleController {
                 controller.rebuild();
             },
         );
+
         *self.presentation_task.borrow_mut() = Some(task);
+    }
+
+    fn load_season_metadata(self: &Rc<Self>) {
+        if self.card.borrow().kind == TitleKind::Manga {
+            return;
+        }
+
+        let seasons = self.seasons.borrow().clone();
+
+        if seasons.len() <= 1 {
+            return;
+        }
+
+        let app = self.ctx.app.clone();
+        let key = self.key.clone();
+        let offline = self.ctx.offline.get();
+        let weak = Rc::downgrade(self);
+
+        let task = self.ctx.spawn(
+            async move { app.enrich_seasons(&key, seasons, offline).await },
+            move |enriched| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = controller.ctx.ui.upgrade() else {
+                    return;
+                };
+
+                if ui.global::<TitleData>().get_header().id
+                    != controller.ctx.cards.id(&controller.key)
+                {
+                    return;
+                }
+
+                *controller.seasons.borrow_mut() = enriched;
+                controller.apply_season_header(&ui);
+                controller.rebuild();
+            },
+        );
+
+        *self.season_task.borrow_mut() = Some(task);
+    }
+
+    fn apply_season_header(&self, ui: &AppWindow) {
+        let base = self.base_header.borrow().clone();
+        let card = self.card.borrow().clone();
+        let seasons = self.seasons.borrow();
+        let mut header = base.clone();
+
+        if !seasons.is_empty() {
+            header.seasons = ModelRc::new(VecModel::from(
+                seasons
+                    .iter()
+                    .map(|season| SharedString::from(season.name.as_str()))
+                    .collect::<Vec<_>>(),
+            ));
+        }
+
+        let multi_season =
+            !matches!(card.kind, TitleKind::Movie | TitleKind::Manga) && seasons.len() > 1;
+        let rich = multi_season
+            && seasons
+                .iter()
+                .any(|season| season_has_pill_metadata(season, &base));
+
+        if rich {
+            let pills = seasons
+                .iter()
+                .map(|season| build_season_pill(&self.ctx, season, &base))
+                .collect::<Vec<_>>();
+
+            self.season_items.set_vec(pills);
+            header.season_items = ModelRc::from(self.season_items.clone());
+        } else {
+            self.season_items.set_vec(Vec::new());
+            header.season_items = ModelRc::default();
+        }
+
+        let active_index = self.season.get();
+
+        if multi_season && let Some(season) = seasons.get(active_index) {
+            if season_overrides_header(season, &base) {
+                let (_, is_specials) = season_kind_flags(season);
+                let episodes = season.episodes.snapshot();
+
+                if let Some(poster) = season.metadata.poster.as_deref() {
+                    let url = season_artwork_url(&self.ctx, season, poster, Kind::Cover);
+
+                    if !url.is_empty() {
+                        header.cover = self.ctx.cards.artwork.image(&url, Kind::Cover);
+                        header.cover_url = url.into();
+                    }
+                }
+
+                if let Some(backdrop) = season.metadata.backdrop.as_deref() {
+                    let url = season_artwork_url(&self.ctx, season, backdrop, Kind::Banner);
+
+                    if !url.is_empty() {
+                        header.banner = self.ctx.cards.artwork.image(&url, Kind::Banner);
+                        header.banner_url = url.into();
+                    }
+                }
+
+                if let Some(subtitle) = season_subtitle(season, &base) {
+                    header.season_title = subtitle.into();
+                }
+
+                if let Some(release) = season_release_text(&season.metadata) {
+                    header.format_line = format!("{release} · {}", header.kind).into();
+                }
+
+                let total = season
+                    .metadata
+                    .episode_count
+                    .or_else(|| u32::try_from(episodes.len()).ok().filter(|&n| n > 0));
+
+                if let Some(total) = total {
+                    let watched = episodes
+                        .iter()
+                        .filter(|episode| watched_episode(&self.ctx.app, &card, episode))
+                        .count();
+
+                    header.total_text = total.to_string().into();
+                    header.progress_text = watched.to_string().into();
+                }
+
+                if let Some(overview) = season
+                    .metadata
+                    .overview
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty() && *text != base.synopsis.as_str().trim())
+                {
+                    let cards: Vec<_> = episodes.iter().cloned().collect();
+
+                    header.season_synopsis = crate::text::strip_markup(overview).into();
+                    header.season_unseen =
+                        season_unseen_for_spoilers(&self.ctx.app, &card, season, &cards)
+                            && !is_specials;
+                }
+
+                header.season_identity = format!("season:{active_index}").into();
+            }
+        }
+
+        ui.global::<TitleData>().set_header(header);
     }
 
     fn load_trailers(self: &Rc<Self>) {
         let card = self.card.borrow();
+
         if self.ctx.offline.get()
             || card.kind == TitleKind::Manga
             || (!matches!(card.key, TitleKey::Server { .. })
@@ -492,9 +655,11 @@ impl TitleController {
         {
             return;
         }
+
         let app = self.ctx.app.clone();
         let card = card.clone();
         let weak = Rc::downgrade(self);
+
         let task = self.ctx.spawn(
             async move { app.title_trailers(&card).await },
             move |result| {
@@ -505,12 +670,14 @@ impl TitleController {
                     return;
                 };
                 let data = ui.global::<TitleData>();
+
                 if clips.is_empty()
                     || data.get_header().id != controller.ctx.cards.id(&controller.key)
                     || controller.trailer_task.borrow_mut().take().is_none()
                 {
                     return;
                 }
+
                 let labels = clips
                     .iter()
                     .map(|clip| {
@@ -524,11 +691,13 @@ impl TitleController {
                         }
                     })
                     .collect::<Vec<_>>();
+
                 *controller.trailers.borrow_mut() = clips;
                 data.set_trailers(ModelRc::new(VecModel::from(labels)));
                 controller.rebuild();
             },
         );
+
         *self.trailer_task.borrow_mut() = Some(task);
     }
 
@@ -549,10 +718,13 @@ impl TitleController {
             .get_header()
             .trailer_url
             .to_string();
+
         if url.is_empty() {
             return;
         }
+
         let weak = self.me.clone();
+
         self.ctx.spawn(
             async move { tokio::task::spawn_blocking(move || crate::browser::open(&url)).await },
             move |result| {
@@ -598,16 +770,18 @@ impl TitleController {
                 !watched_episode(&self.ctx.app, &card, episode)
             }
         };
+
         let revisit = !playable().any(|episode| unwatched(&episode));
         let next: Vec<Episode> = playable()
             .filter(|episode| revisit || unwatched(episode))
             .take(UP_NEXT)
             .map(|episode| {
                 let mut row = self.ctx.cards.aired(episode, &card.title);
+
                 row.unseen = !revisit;
 
                 row.key = episode_key(&self.ctx.cards, episode);
-                if let Some(season) = self.seasons.get(self.season.get()) {
+                if let Some(season) = self.seasons.borrow().get(self.season.get()) {
                     row.season = season
                         .number
                         .and_then(|number| number.try_into().ok())
@@ -619,6 +793,7 @@ impl TitleController {
                 row
             })
             .collect();
+
         if let Some(ui) = self.ctx.ui.upgrade() {
             ui.global::<TitleData>()
                 .set_revisit(revisit && !next.is_empty());
@@ -758,11 +933,8 @@ impl TitleController {
         });
 
         if let Some(ui) = self.ctx.ui.upgrade() {
-            let data = ui.global::<TitleData>();
-            let mut header = data.get_header();
-
-            header.watched = watched;
-            data.set_header(header);
+            self.base_header.borrow_mut().watched = watched;
+            self.apply_season_header(&ui);
         }
 
         self.fill_up_next(&self.episode_cards());
@@ -774,10 +946,11 @@ impl TitleController {
         });
     }
 
-    fn episode_view(&self) -> &View<EpisodeCard> {
-        self.seasons
-            .get(self.season.get())
-            .map_or(&self.all_episodes, |season| &season.episodes)
+    fn episode_view(&self) -> View<EpisodeCard> {
+        self.seasons.borrow().get(self.season.get()).map_or_else(
+            || self.all_episodes.clone(),
+            |season| season.episodes.clone(),
+        )
     }
 
     fn episode_cards(&self) -> Vec<EpisodeCard> {
@@ -794,9 +967,10 @@ impl TitleController {
         let card = self.card.borrow().clone();
         let app = self.ctx.app.clone();
         let downloads = self.downloads.clone();
+        let view = self.episode_view();
 
         self.binding.borrow_mut().take();
-        *self.binding.borrow_mut() = bind(&self.episodes, self.episode_view(), move |episode| {
+        *self.binding.borrow_mut() = bind(&self.episodes, &view, move |episode| {
             let watched = watched_episode(&app, &card, &episode);
             let mut row = cards.episode_row(&episode, watched);
 
@@ -816,6 +990,9 @@ impl TitleController {
         })
         .ok();
 
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            self.apply_season_header(&ui);
+        }
         self.fill_up_next(&self.episode_cards());
         self.rebuild();
     }
@@ -894,7 +1071,7 @@ impl TitleController {
     fn download_season(self: &Rc<Self>) {
         let app = self.ctx.app.clone();
         let key = self.key.clone();
-        let season = self.seasons.get(self.season.get()).cloned();
+        let season = self.seasons.borrow().get(self.season.get()).cloned();
         let weak = Rc::downgrade(self);
 
         self.ctx.spawn(
@@ -1031,6 +1208,7 @@ impl TitleController {
             self.ctx.toast("No episode is available for this title.");
             return;
         };
+
         self.present_sources(episode, None);
     }
 
@@ -1042,6 +1220,7 @@ impl TitleController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+
         if ui.get_route_loading() {
             return;
         }
@@ -1067,15 +1246,18 @@ impl TitleController {
             return;
         };
         let data = ui.global::<TitleData>();
+
         self.source_generation
             .set(self.source_generation.get().wrapping_add(1));
         if let Some(task) = self.source_task.borrow_mut().take() {
             task.abort();
         }
+
         let unseen = !matches!(episode.reference, EpisodeRef::Movie)
             && !watched_episode(&self.ctx.app, &self.card.borrow(), &episode)
             && data.get_revealed_episode() != episode_key(&self.ctx.cards, &episode);
         let label = episode_label(&episode.reference);
+
         data.set_source_index(0);
         data.set_source_unseen(unseen);
         data.set_source_label(label.as_str().into());
@@ -1098,11 +1280,13 @@ impl TitleController {
         {
             return;
         }
+
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
 
         let generation = self.source_generation.get();
         let owner = self.source_owner.borrow().clone();
+
         let task = self.ctx.spawn(
             async move {
                 if app.active_profile().map(|profile| profile.id) != owner {
@@ -1162,6 +1346,7 @@ impl TitleController {
                     })
             })
             .unwrap_or(0);
+
         data.set_source_index(index as i32);
         *self.source_copies.borrow_mut() = copies.to_vec();
         ui.global::<TitleData>()
@@ -1181,6 +1366,7 @@ impl TitleController {
         self.source_copies.borrow_mut().clear();
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<TitleData>();
+
             if data.get_source_drawer() && ui.global::<FieldFocus>().get_editing() {
                 ui.invoke_reclaim_keys();
             }
@@ -1197,6 +1383,7 @@ impl TitleController {
             return;
         };
         let data = ui.global::<StreamingData>();
+
         if !ui.global::<TitleData>().get_source_drawer()
             || data.get_tab() != 0
             || data.get_busy()
@@ -1205,6 +1392,7 @@ impl TitleController {
         {
             return;
         }
+
         let copy = self
             .source_copies
             .borrow()
@@ -1228,6 +1416,7 @@ impl TitleController {
         let app = self.ctx.app.clone();
         let title = self.key.clone();
         let owner = self.source_owner.borrow().clone();
+
         data.set_busy(true);
 
         self.run_source_task(
@@ -1267,14 +1456,17 @@ impl TitleController {
             return;
         };
         let shell = ui.global::<crate::ShellLayout>();
+
         let width = logical_width(&ui) - shell.get_left() - shell.get_right();
         let columns = NonZeroUsize::new(episode_columns(width)).unwrap_or(NonZeroUsize::MIN);
         let header = ui.global::<TitleData>().get_header();
         let seasons = selectable_seasons(header.seasons.row_count());
         let is_manga = self.card.borrow().kind == TitleKind::Manga;
+
         let sources =
             !is_manga && (header.playable || ui.global::<StreamingData>().get_available());
         let movie_poster = self.card.borrow().kind == TitleKind::Movie && sources;
+
         let keys = movie_poster
             .then_some(PLAY_KEY)
             .into_iter()
@@ -1334,6 +1526,7 @@ impl TitleController {
 impl Controller for TitleController {
     fn current_season(&self) -> Option<TitleKey> {
         self.seasons
+            .borrow()
             .get(self.season.get())
             .map(|season| season.key.clone())
     }
@@ -1410,9 +1603,11 @@ impl Controller for TitleController {
         let Some(page) = self.me.upgrade() else {
             return false;
         };
+
         if !matches!(self.key, TitleKey::AniList(_)) {
             return false;
         }
+
         let Some(card) = self
             .episode_view()
             .snapshot()
@@ -1428,6 +1623,7 @@ impl Controller for TitleController {
         else {
             return false;
         };
+
         page.present_sources(card, Some(source));
         true
     }
@@ -1436,6 +1632,7 @@ impl Controller for TitleController {
         if self.order_key(ui, pressed) {
             return Some(true);
         }
+
         let data = ui.global::<TitleData>();
 
         if data.get_alert_open() {
@@ -1491,6 +1688,7 @@ impl Controller for TitleController {
         }
         if data.get_episode_info_open() {
             let key = pressed.focus_key();
+
             if matches!(
                 key,
                 akaru_focus::Key::Escape | akaru_focus::Key::GoBack | akaru_focus::Key::Enter
@@ -1527,6 +1725,7 @@ impl Controller for TitleController {
             if self.streaming_keys(ui, pressed) {
                 return Some(true);
             }
+
             let last = i32::try_from(self.source_copies.borrow().len())
                 .unwrap_or_default()
                 .saturating_sub(1);
@@ -1578,6 +1777,9 @@ impl Controller for TitleController {
         if let Some(task) = self.presentation_task.borrow_mut().take() {
             task.abort();
         }
+        if let Some(task) = self.season_task.borrow_mut().take() {
+            task.abort();
+        }
     }
 
     fn artwork(&self, url: &str, image: &Image) {
@@ -1616,9 +1818,33 @@ impl Controller for TitleController {
 
         if let Some(ui) = self.ctx.ui.upgrade() {
             let streaming = ui.global::<crate::StreamingData>();
+
             if !url.is_empty() && streaming.get_episode_image_url() == url {
                 streaming.set_episode_image(image.clone());
             }
+
+            {
+                let mut base = self.base_header.borrow_mut();
+
+                if base.cover_url == url {
+                    base.cover = image.clone();
+                }
+                if base.banner_url == url {
+                    base.banner = image.clone();
+                }
+            }
+
+            for row in 0..self.season_items.row_count() {
+                if let Some(mut pill) = self
+                    .season_items
+                    .row_data(row)
+                    .filter(|pill| pill.cover_url == url)
+                {
+                    pill.cover = image.clone();
+                    self.season_items.set_row_data(row, pill);
+                }
+            }
+
             let data = ui.global::<TitleData>();
             let mut header = data.get_header();
             let mut changed = false;
@@ -1674,6 +1900,7 @@ fn season_index<'a>(
     saved: Option<&TitleKey>,
 ) -> usize {
     let mut first = None;
+
     for (index, (key, number)) in seasons.enumerate() {
         if saved == Some(key) {
             return index;
@@ -1690,6 +1917,244 @@ fn selectable_seasons(count: usize) -> usize {
     if count > 1 { count } else { 0 }
 }
 
+fn season_kind_flags(season: &ServerSeason) -> (bool, bool) {
+    let lower = season.name.trim().to_ascii_lowercase();
+    let is_all = season.number.is_none() && matches!(lower.as_str(), "all" | "all seasons");
+    let is_specials = season.number == Some(0) || matches!(lower.as_str(), "specials" | "extras");
+
+    (is_all, is_specials)
+}
+
+fn is_generic_season_name(name: &str, number: Option<u32>) -> bool {
+    let trimmed = name.trim();
+
+    if trimmed.is_empty() {
+        return true;
+    }
+
+    let lower = trimmed.to_ascii_lowercase();
+
+    if matches!(
+        lower.as_str(),
+        "specials" | "extras" | "all" | "all seasons"
+    ) {
+        return true;
+    }
+
+    number.is_some_and(|n| {
+        lower == format!("season {n}")
+            || lower == format!("series {n}")
+            || lower == format!("s{n}")
+            || lower == format!("s{n:02}")
+    })
+}
+
+fn season_has_own_fields(season: &ServerSeason, base: &TitleHeader) -> bool {
+    let meta = &season.metadata;
+    let distinct_overview = meta
+        .overview
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|text| !text.is_empty() && text != base.synopsis.as_str().trim());
+    let custom_title = meta.title.as_deref().map(str::trim).is_some_and(|title| {
+        !is_generic_season_name(title, season.number)
+            && !title.eq_ignore_ascii_case(base.title.as_str())
+    });
+
+    meta.has_art()
+        || distinct_overview
+        || custom_title
+        || meta.year.is_some()
+        || meta.air_date.as_deref().is_some_and(|s| !s.is_empty())
+}
+
+fn season_has_pill_metadata(season: &ServerSeason, base: &TitleHeader) -> bool {
+    let (is_all, is_specials) = season_kind_flags(season);
+
+    if is_all {
+        return false;
+    }
+    if is_specials {
+        return season.metadata.has_art();
+    }
+
+    season_has_own_fields(season, base)
+}
+
+fn season_overrides_header(season: &ServerSeason, base: &TitleHeader) -> bool {
+    let (is_all, is_specials) = season_kind_flags(season);
+
+    if is_all {
+        return false;
+    }
+    if is_specials {
+        return season.metadata.has_art();
+    }
+
+    season_has_own_fields(season, base)
+}
+
+fn season_subtitle(season: &ServerSeason, base: &TitleHeader) -> Option<String> {
+    let candidate = season
+        .metadata
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .or_else(|| {
+            let name = season.name.trim();
+            (!name.is_empty()).then_some(name)
+        })?;
+
+    (!candidate.eq_ignore_ascii_case(base.title.as_str())).then(|| candidate.to_owned())
+}
+
+fn season_release_text(meta: &akaru_app::SeasonMetadata) -> Option<String> {
+    if let Some(air_date) = meta
+        .air_date
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if air_date.len() >= 4
+            && air_date.as_bytes()[..4]
+                .iter()
+                .all(|byte| byte.is_ascii_digit())
+            && air_date.as_bytes().get(4) == Some(&b'-')
+        {
+            return Some(air_date[..4].to_owned());
+        }
+
+        return Some(air_date.to_owned());
+    }
+
+    meta.year.map(|year| year.to_string())
+}
+
+fn season_pill_detail(season: &ServerSeason) -> String {
+    let (is_all, _) = season_kind_flags(season);
+    let count = season.metadata.episode_count.or_else(|| {
+        u32::try_from(season.episodes.snapshot().len())
+            .ok()
+            .filter(|&n| n > 0)
+    });
+    let count_text = count.map(|n| format!("{n} ep"));
+
+    if is_all {
+        return count_text.unwrap_or_default();
+    }
+
+    let year_text = season
+        .metadata
+        .year
+        .map(|year| year.to_string())
+        .or_else(|| season_release_text(&season.metadata));
+
+    match (year_text, count_text) {
+        (Some(year), Some(ep)) => format!("{year} · {ep}"),
+        (Some(year), None) => year,
+        (None, Some(ep)) => ep,
+        (None, None) => String::new(),
+    }
+}
+
+fn season_badge(season: &ServerSeason) -> String {
+    let (is_all, is_specials) = season_kind_flags(season);
+
+    if is_all {
+        return "All".to_owned();
+    }
+    if is_specials {
+        return "S".to_owned();
+    }
+
+    season.number.map(|n| n.to_string()).unwrap_or_default()
+}
+
+fn season_artwork_url(ctx: &Context, season: &ServerSeason, path: &str, kind: Kind) -> String {
+    if path.is_empty() {
+        return String::new();
+    }
+
+    if matches!(season.key, TitleKey::Server { .. }) {
+        return ctx.cards.artwork.key(&season.key, Some(path), kind);
+    }
+
+    if path.starts_with('/') && !path.starts_with("//") {
+        let episodes = season.episodes.snapshot();
+        let server = episodes.iter().find_map(|episode| {
+            episode.availability.iter().find_map(|source| match source {
+                Availability::ServerItem { server, .. } => Some(server),
+                _ => None,
+            })
+        });
+
+        return ctx.cards.artwork.server_key(path, kind, server);
+    }
+
+    ctx.cards.artwork.key(&season.key, Some(path), kind)
+}
+
+fn build_season_pill(ctx: &Context, season: &ServerSeason, base: &TitleHeader) -> SeasonPill {
+    let label = season
+        .metadata
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty() && !is_generic_season_name(title, season.number))
+        .or_else(|| {
+            let trimmed = season.name.trim();
+            (!trimmed.is_empty()).then_some(trimmed)
+        })
+        .map(str::to_owned)
+        .unwrap_or_else(|| match season.number {
+            Some(0) => "Specials".to_owned(),
+            Some(n) => format!("Season {n}"),
+            None => "Season".to_owned(),
+        });
+    let cover_url = season
+        .metadata
+        .poster
+        .as_deref()
+        .map(|path| season_artwork_url(ctx, season, path, Kind::Cover))
+        .unwrap_or_default();
+    let cover = if cover_url.is_empty() {
+        Image::default()
+    } else {
+        ctx.cards.artwork.image(&cover_url, Kind::Cover)
+    };
+
+    SeasonPill {
+        label: label.into(),
+        detail: season_pill_detail(season).into(),
+        badge: season_badge(season).into(),
+        cover,
+        cover_url: cover_url.into(),
+        has_metadata: season_has_pill_metadata(season, base),
+    }
+}
+
+fn season_unseen_for_spoilers(
+    app: &akaru_app::App,
+    card: &Card,
+    season: &ServerSeason,
+    episodes: &[EpisodeCard],
+) -> bool {
+    if card.watched || season.number == Some(1) {
+        return false;
+    }
+
+    let any_watched = episodes
+        .iter()
+        .any(|episode| watched_episode(app, card, episode));
+    let any_progress = card
+        .progress
+        .as_ref()
+        .is_some_and(|progress| episodes.iter().any(|ep| ep.reference == progress.episode));
+
+    !any_watched && !any_progress
+}
+
 #[cfg(test)]
 mod tests {
     use akaru_app::{ArtworkSet, CustomItemId, ExtensionId, MediaDuration, Progress};
@@ -1699,10 +2164,15 @@ mod tests {
     #[test]
     fn title_toolbar_separates_auto_downloader_and_alert_in_visual_order() {
         let keys = toolbar_keys([AUTO_DOWNLOADER_KEY, 4].into_iter(), true, true, true);
+
         assert_eq!(keys.collect::<Vec<_>>(), [31, 4, 33, 34, 30]);
+
         let keys = toolbar_keys([AUTO_DOWNLOADER_KEY].into_iter(), true, false, false);
+
         assert_eq!(keys.collect::<Vec<_>>(), [31, 33]);
+
         let keys = toolbar_keys(std::iter::empty(), false, true, true);
+
         assert_eq!(keys.collect::<Vec<_>>(), [34, 30]);
     }
 
@@ -1713,7 +2183,9 @@ mod tests {
             item: CustomItemId::new(id),
         };
         let (special, one, two) = (key("extras"), key("one"), key("two"));
+
         let seasons = [(&special, None), (&one, Some(1)), (&two, Some(2))];
+
         assert_eq!(season_index(seasons.into_iter(), Some(&two)), 2);
         assert_eq!(season_index(seasons.into_iter().rev(), Some(&two)), 0);
         assert_eq!(season_index(seasons.into_iter(), Some(&special)), 0);
@@ -1798,5 +2270,132 @@ mod tests {
             "The title has no source"
         );
         assert_eq!(capitalized(""), "");
+    }
+
+    #[test]
+    fn specials_and_all_keep_show_header_unless_specials_have_own_art() {
+        let app = akaru_app::App::synthetic().unwrap();
+        let scope = || app.home().aired_recently;
+        let base = TitleHeader {
+            title: "Starlight".into(),
+            synopsis: "Show overview".into(),
+            ..Default::default()
+        };
+        let all = ServerSeason {
+            key: card(None, false).key,
+            number: None,
+            name: "All".to_owned(),
+            metadata: akaru_app::SeasonMetadata {
+                overview: Some("Ignored".to_owned()),
+                ..Default::default()
+            },
+            episodes: scope(),
+        };
+        let bare_specials = ServerSeason {
+            key: card(None, false).key,
+            number: Some(0),
+            name: "Specials".to_owned(),
+            metadata: akaru_app::SeasonMetadata {
+                overview: Some("Specials text without art".to_owned()),
+                year: Some(2024),
+                ..Default::default()
+            },
+            episodes: scope(),
+        };
+        let art_specials = ServerSeason {
+            metadata: akaru_app::SeasonMetadata {
+                poster: Some("https://example.test/specials.jpg".to_owned()),
+                ..bare_specials.metadata.clone()
+            },
+            ..bare_specials.clone()
+        };
+        let bare_season = ServerSeason {
+            key: card(None, false).key,
+            number: Some(2),
+            name: "Season 2".to_owned(),
+            metadata: akaru_app::SeasonMetadata::default(),
+            episodes: scope(),
+        };
+        let rich_season = ServerSeason {
+            key: card(None, false).key,
+            number: Some(2),
+            name: "The Storm Gate".to_owned(),
+            metadata: akaru_app::SeasonMetadata {
+                title: Some("The Storm Gate".to_owned()),
+                year: Some(2024),
+                episode_count: Some(12),
+                ..Default::default()
+            },
+            episodes: scope(),
+        };
+
+        assert!(!season_has_pill_metadata(&all, &base));
+        assert!(!season_overrides_header(&all, &base));
+        assert!(!season_has_pill_metadata(&bare_specials, &base));
+        assert!(!season_overrides_header(&bare_specials, &base));
+        assert!(season_has_pill_metadata(&art_specials, &base));
+        assert!(season_overrides_header(&art_specials, &base));
+        assert!(!season_has_pill_metadata(&bare_season, &base));
+        assert!(!season_overrides_header(&bare_season, &base));
+        assert!(season_has_pill_metadata(&rich_season, &base));
+        assert!(season_overrides_header(&rich_season, &base));
+        assert_eq!(season_pill_detail(&rich_season), "2024 · 12 ep");
+        assert_eq!(season_badge(&rich_season), "2");
+        assert_eq!(season_badge(&bare_specials), "S");
+        assert_eq!(season_badge(&all), "All");
+    }
+
+    #[test]
+    fn season_spoiler_mask_protects_unwatched_later_seasons_only() {
+        let app = akaru_app::App::synthetic().unwrap();
+        let make_ep = |n| EpisodeCard {
+            title_key: card(None, false).key,
+            reference: EpisodeRef::Main { number: n },
+            title: format!("Episode {n}"),
+            overview: String::new(),
+            thumbnail: None,
+            duration: None,
+            availability: Vec::new(),
+        };
+        let s1 = ServerSeason {
+            key: card(None, false).key,
+            number: Some(1),
+            name: "Season 1".to_owned(),
+            metadata: Default::default(),
+            episodes: app.home().aired_recently,
+        };
+        let s2 = ServerSeason {
+            key: card(None, false).key,
+            number: Some(2),
+            name: "Season 2".to_owned(),
+            metadata: Default::default(),
+            episodes: app.home().aired_recently,
+        };
+        let episodes = [make_ep(1)];
+
+        assert!(!season_unseen_for_spoilers(
+            &app,
+            &card(None, false),
+            &s1,
+            &episodes
+        ));
+        assert!(season_unseen_for_spoilers(
+            &app,
+            &card(None, false),
+            &s2,
+            &episodes
+        ));
+        assert!(!season_unseen_for_spoilers(
+            &app,
+            &card(Some(1), false),
+            &s2,
+            &episodes
+        ));
+        assert!(!season_unseen_for_spoilers(
+            &app,
+            &card(None, true),
+            &s2,
+            &episodes
+        ));
     }
 }
