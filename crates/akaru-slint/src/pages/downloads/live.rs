@@ -2,7 +2,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, Weak},
 };
 
 use akaru_app::{
@@ -142,7 +142,7 @@ fn snapshot(engine: &DownloadEngine, profile: &ProfileId) -> Option<Items> {
 }
 
 async fn listen(
-    engine: Arc<DownloadEngine>,
+    engine: Weak<DownloadEngine>,
     profile: ProfileId,
     mut events: Receiver<DownloadEvent>,
     updates: mpsc::Sender<Update>,
@@ -176,7 +176,11 @@ async fn listen(
         };
 
         if reset {
-            if let Some(items) = snapshot(&engine, &profile)
+            let items = engine
+                .upgrade()
+                .and_then(|engine| snapshot(&engine, &profile));
+
+            if let Some(items) = items
                 && updates.send(Update::Reset(items)).await.is_err()
             {
                 return;
@@ -185,7 +189,14 @@ async fn listen(
         }
 
         for key in keys {
-            if let Ok(job) = engine.get_for_profile(&profile, &key) {
+            let Some(job) = engine
+                .upgrade()
+                .map(|engine| engine.get_for_profile(&profile, &key))
+            else {
+                return;
+            };
+
+            if let Ok(job) = job {
                 let transfer = job.map(|job| Transfer::from_job(job).1);
                 if updates.send(Update::Change(key, transfer)).await.is_err() {
                     return;
@@ -217,18 +228,18 @@ impl LiveDownloads {
         ctx: &Context,
         changed: impl Fn(&str, &Transfer, &Transfer) + 'static,
     ) -> Rc<Self> {
-        let engine = ctx.app.downloads_engine().clone();
+        let engine = ctx.app.downloads_engine();
         let events = ctx.app.subscribe_downloads();
         let profile = ctx.app.active_profile().map(|p| p.id);
 
         let items = profile
             .as_ref()
-            .and_then(|id| snapshot(&engine, id))
+            .and_then(|id| snapshot(engine, id))
             .unwrap_or_default();
         let (tx, mut rx) = mpsc::channel(1);
         let task = profile.clone().map(|id| {
             ctx.runtime
-                .spawn(listen(engine, id, events, tx))
+                .spawn(listen(Arc::downgrade(engine), id, events, tx))
                 .abort_handle()
         });
 
@@ -239,13 +250,18 @@ impl LiveDownloads {
             task,
         });
         let weak = Rc::downgrade(&this);
-        let app = ctx.app.clone();
+        let app = Arc::downgrade(&ctx.app);
 
         let _ = slint::spawn_local(async move {
             while let Some(update) = rx.recv().await {
                 let Some(this) = weak.upgrade() else { break };
 
-                if app.active_profile().map(|p| p.id) != profile {
+                if app
+                    .upgrade()
+                    .and_then(|app| app.active_profile())
+                    .map(|p| p.id)
+                    != profile
+                {
                     break;
                 }
                 this.apply(update);
