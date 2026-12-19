@@ -7,6 +7,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from build import SOURCE, build
+from metadata import bundle
 from reflow import anthology, chapter_html, chapters, clean_pages, italic_page, paragraphs
 
 
@@ -106,11 +107,32 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(arcs[:10], [f"arc-{n}" for n in range(1, 11)])
         for i, category in enumerate(categories, 1):
             self.assertEqual(category["order"], i)
-            self.assertTrue(category["description"])
+            if "parent" not in category:
+                self.assertEqual(category["anilistId"], 85737)
+                self.assertTrue(category["description"])
+                if category["id"].startswith("arc-"):
+                    self.assertIn("CC BY-SA", category["description"])
+                    for field in ("cover", "banner"):
+                        self.assertTrue(category[field].startswith("https://re-zero.com/"))
             if "parent" in category:
                 parent = by_id[category["parent"]]
                 self.assertLess(parent["order"], i)
-                self.assertEqual(parent["anilistId"], category["anilistId"])
+                for field in ("anilistId", "cover", "banner"):
+                    self.assertNotIn(field, category)
+
+    def test_artwork_is_bundled_and_unavailable_metadata_keeps_its_fallback(self):
+        arc = dict(id="arc-1", title="First", cover="https://example.org/a.jpg",
+                   banner="https://example.org/b.png")
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("metadata.arc_titles", return_value={"arc-1": "New title"}), patch(
+                "metadata.download", side_effect=[b"image", TimeoutError()]
+            ), patch("metadata.sys.stderr"):
+                bundle(Path(directory), [arc])
+
+            self.assertEqual(arc["title"], "New title")
+            self.assertEqual(arc["cover"], "asset:art/arc-1-cover.jpg")
+            self.assertEqual((Path(directory) / "art/arc-1-cover.jpg").read_bytes(), b"image")
+            self.assertEqual(arc["banner"], "https://example.org/b.png")
 
     def test_zip_content_deduplication_and_numeric_order(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -125,7 +147,7 @@ class PackageTests(unittest.TestCase):
                 bundle.writestr("WCT_Side_Content/Arc_5/1_side.pdf", b"Extra\n\nBeside.")
 
             with patch("build.extract", side_effect=lambda pdf: [pdf.decode()]):
-                build(archive, output)
+                build(archive, output, offline=True)
             entries = json.loads((output / "assets/chapters.json").read_text())
 
             self.assertEqual([x["title"] for x in entries], ["First", "Late", "Extra"])

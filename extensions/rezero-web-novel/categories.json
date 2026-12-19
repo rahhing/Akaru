@@ -1,415 +1,349 @@
 [
   {
     "id": "arc-1",
-    "title": "Arc 1 · A Day in the Capital",
-    "description": "A stolen insignia gives Subaru his first errand in a world where he cannot even pay for an apple.",
-    "anilistId": 21355,
-    "order": 1
+    "title": "Arc 1 · The Tumultuous First Day",
+    "description": "On his way home from a convenience store, Subaru lands in Lugunica. A silver-haired girl saves him from a beating, and he offers to track down her stolen insignia. Their search ends in a loot house he’ll come to know all too well.\nAdapted from Re:Zero Wiki, Arc 1 (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 1,
+    "cover": "https://re-zero.com/wp-content/uploads/2013/11/rezero1_syoei1_small1.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust01.png"
   },
   {
     "id": "arc-2",
-    "title": "Arc 2 · A Week at the Manor",
-    "description": "Subaru takes a job in a country mansion and tries to earn the trust of its wary staff.",
-    "anilistId": 21355,
-    "order": 2
+    "title": "Arc 2 · The Turbulent Week",
+    "description": "Subaru wakes up at Roswaal Manor and takes a job alongside the twin maids Ram and Rem. When he dies in his sleep, he has just a few days to earn the household’s trust and work out who wants him dead.\nAdapted from Re:Zero Wiki, Arc 2 (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 2,
+    "cover": "https://re-zero.com/wp-content/uploads/2013/11/rezero2_syoei1.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust02.png"
   },
   {
     "id": "arc-3",
-    "title": "Arc 3 · The Royal Selection",
-    "description": "A return to the capital brings Subaru face to face with the politics of choosing a new ruler.",
-    "anilistId": 21355,
-    "order": 3
+    "title": "Arc 3 · Return to the Royal Capital",
+    "description": "The royal candidates gather in the capital. An outburst at the ceremony drives a wedge between Subaru and Emilia, leaving him stranded in the city just as danger closes in on the manor and Arlam Village.\nAdapted from Re:Zero Wiki, Arc 3 (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 3,
+    "cover": "https://re-zero.com/wp-content/uploads/2014/10/rezero4_syoei11.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust04.png"
   },
   {
     "id": "arc-4",
-    "title": "Arc 4 · Sanctuary",
-    "description": "An errand to bring the villagers home leads to a secluded settlement protected by a strange barrier.",
-    "anilistId": 108632,
-    "order": 4
+    "title": "Arc 4 · The Everlasting Contract",
+    "description": "Subaru and Emilia return to a nearly empty manor. A new maid directs them to Sanctuary, a village hidden in the forest where a barrier holds the missing villagers. To bring them home, Emilia must face the trials in a witch’s tomb.\nAdapted from Re:Zero Wiki, Arc 4 (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 4,
+    "cover": "https://re-zero.com/wp-content/uploads/2016/10/cover10_fix.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust10.png"
   },
   {
     "id": "arc-4-phase-1",
     "title": "Phase 1",
-    "description": "Subaru sets out to find the villagers who have yet to return.",
-    "anilistId": 108632,
     "order": 5,
     "parent": "arc-4"
   },
   {
     "id": "arc-4-phase-2",
     "title": "Phase 2",
-    "description": "The rules of the trials make leaving Sanctuary a difficult proposition.",
-    "anilistId": 108632,
     "order": 6,
     "parent": "arc-4"
   },
   {
     "id": "arc-4-phase-3",
     "title": "Phase 3",
-    "description": "The history of the settlement offers clues to the purpose of its barrier.",
-    "anilistId": 108632,
     "order": 7,
     "parent": "arc-4"
   },
   {
     "id": "arc-4-phase-4",
     "title": "Phase 4",
-    "description": "Subaru needs someone who will challenge his plans as well as listen to them.",
-    "anilistId": 108632,
     "order": 8,
     "parent": "arc-4"
   },
   {
     "id": "arc-4-phase-5",
     "title": "Phase 5",
-    "description": "Memories of a frozen forest take centre stage in the trials.",
-    "anilistId": 108632,
     "order": 9,
     "parent": "arc-4"
   },
   {
     "id": "arc-4-phase-6",
     "title": "Phase 6",
-    "description": "Promises made at the manor compete with obligations in Sanctuary.",
-    "anilistId": 108632,
     "order": 10,
     "parent": "arc-4"
   },
   {
     "id": "arc-4-side",
     "title": "Side stories",
-    "description": "A lesson in etiquette and a family outing offer a look at life away from the trials.",
-    "anilistId": 108632,
     "order": 11,
     "parent": "arc-4"
   },
   {
     "id": "arc-5",
-    "title": "Arc 5 · The Watergate City",
-    "description": "An invitation draws the royal candidates and their companions to a city built around canals.",
-    "anilistId": 163134,
-    "order": 12
+    "title": "Arc 5 · The Stars That Engrave History",
+    "description": "A year after Sanctuary, Anastasia invites Emilia’s camp to Priestella with a lead on waking Puck. The other royal candidates converge on the canal city just as the Witch Cult seizes its watergates.\nAdapted from Re:Zero Wiki, Arc 5 (CC BY-SA 3.0).",
+    "anilistId": 85737,
+    "order": 12,
+    "cover": "https://re-zero.com/wp-content/uploads/2018/02/rezero16_shoei.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust16.png"
   },
   {
     "id": "arc-5-phase-1",
     "title": "Phase 1",
-    "description": "A journey to Priestella offers a chance to catch up with old acquaintances.",
-    "anilistId": 163134,
     "order": 13,
     "parent": "arc-5"
   },
   {
     "id": "arc-5-phase-2",
     "title": "Phase 2",
-    "description": "The crowded streets make it hard to tell where danger will strike.",
-    "anilistId": 163134,
     "order": 14,
     "parent": "arc-5"
   },
   {
     "id": "arc-5-phase-3",
     "title": "Phase 3",
-    "description": "Separated allies must find a way to share what they know.",
-    "anilistId": 163134,
     "order": 15,
     "parent": "arc-5"
   },
   {
     "id": "arc-5-phase-4",
     "title": "Phase 4",
-    "description": "The waterways divide the city and the people trying to defend it.",
-    "anilistId": 163134,
     "order": 16,
     "parent": "arc-5"
   },
   {
     "id": "arc-5-phase-5",
     "title": "Phase 5",
-    "description": "Old family ties complicate the struggle for the watergates.",
-    "anilistId": 163134,
     "order": 17,
     "parent": "arc-5"
   },
   {
     "id": "arc-5-interludes",
     "title": "Interludes",
-    "description": "Three quieter encounters follow the bustle of the canal city.",
-    "anilistId": 163134,
     "order": 18,
     "parent": "arc-5"
   },
   {
     "id": "arc-5-side",
     "title": "Side stories",
-    "description": "Visitors to Priestella bring private concerns to the public festivities.",
-    "anilistId": 163134,
     "order": 19,
     "parent": "arc-5"
   },
   {
     "id": "arc-6",
-    "title": "Arc 6 · The Watchtower",
-    "description": "A search for lost memories takes an expedition across a desert to the distant Pleiades Watchtower.",
+    "title": "Arc 6 · The Corridor of Memories",
+    "description": "The battle for Priestella leaves friends stripped of their names and memories. Subaru and his companions set out across the Augria Sand Dunes to seek the Sage in the Pleiades Watchtower, a destination even Reinhard couldn’t reach.\nAdapted from Re:Zero Wiki, Arc 6 (CC BY-SA 3.0).",
     "anilistId": 85737,
-    "order": 20
+    "order": 20,
+    "cover": "https://re-zero.com/wp-content/uploads/2019/09/21_mini.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust21.png"
   },
   {
     "id": "arc-6-phase-1",
     "title": "Phase 1",
-    "description": "The party needs a safe path through a sea of shifting sand.",
-    "anilistId": 85737,
     "order": 21,
     "parent": "arc-6"
   },
   {
     "id": "arc-6-phase-2",
     "title": "Phase 2",
-    "description": "The tower poses a series of tests for its visitors.",
-    "anilistId": 85737,
     "order": 22,
     "parent": "arc-6"
   },
   {
     "id": "arc-6-phase-3",
     "title": "Phase 3",
-    "description": "Familiar faces look very different to someone who cannot place them.",
-    "anilistId": 85737,
     "order": 23,
     "parent": "arc-6"
   },
   {
     "id": "arc-6-phase-4",
     "title": "Phase 4",
-    "description": "A missing piece of the past might explain the dangers inside the tower.",
-    "anilistId": 85737,
     "order": 24,
     "parent": "arc-6"
   },
   {
     "id": "arc-6-phase-5",
     "title": "Phase 5",
-    "description": "The explorers pool what they have learned on its different floors.",
-    "anilistId": 85737,
     "order": 25,
     "parent": "arc-6"
   },
   {
     "id": "arc-7",
-    "title": "Arc 7 · Across the Imperial Border",
-    "description": "Far from the kingdom, Subaru must learn the customs of an empire that prizes strength.",
+    "title": "Arc 7 · The Land of Wolves",
+    "description": "Separated from his companions, Subaru wakes in a jungle with Rem and Rui. A stranger calling himself Abel offers a way out, drawing them into a campaign to reclaim the imperial throne of Vollachia.\nAdapted from Re:Zero Wiki, Arc 7 (CC BY-SA 3.0).",
     "anilistId": 85737,
-    "order": 26
+    "order": 26,
+    "cover": "https://re-zero.com/wp-content/uploads/2021/03/rezero26_shoei.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust26.png"
   },
   {
     "id": "arc-7-phase-1",
     "title": "Phase 1",
-    "description": "Survival in the jungle demands quick decisions about whom to trust.",
-    "anilistId": 85737,
     "order": 27,
     "parent": "arc-7"
   },
   {
     "id": "arc-7-phase-2",
     "title": "Phase 2",
-    "description": "Subaru looks for a way through a dangerous encounter without bloodshed.",
-    "anilistId": 85737,
     "order": 28,
     "parent": "arc-7"
   },
   {
     "id": "arc-7-phase-3",
     "title": "Phase 3",
-    "description": "Travelling companions disagree over the best route across the empire.",
-    "anilistId": 85737,
     "order": 29,
     "parent": "arc-7"
   },
   {
     "id": "arc-7-phase-4",
     "title": "Phase 4",
-    "description": "The customs of a city full of strangers put a visitor at a disadvantage.",
-    "anilistId": 85737,
     "order": 30,
     "parent": "arc-7"
   },
   {
     "id": "arc-7-phase-5",
     "title": "Phase 5",
-    "description": "Events in the city look different from the streets outside its walls.",
-    "anilistId": 85737,
     "order": 31,
     "parent": "arc-7"
   },
   {
     "id": "arc-7-phase-6",
     "title": "Phase 6",
-    "description": "On an island of gladiators, even friendship carries a price.",
-    "anilistId": 85737,
     "order": 32,
     "parent": "arc-7"
   },
   {
     "id": "arc-7-phase-7",
     "title": "Phase 7",
-    "description": "The roads to the imperial capital draw travellers from distant provinces.",
-    "anilistId": 85737,
     "order": 33,
     "parent": "arc-7"
   },
   {
     "id": "arc-7-phase-8",
     "title": "Phase 8",
-    "description": "Many different ambitions meet at the capital’s defences.",
-    "anilistId": 85737,
     "order": 34,
     "parent": "arc-7"
   },
   {
     "id": "arc-7-side",
     "title": "Side stories",
-    "description": "The empire’s officers have their own reasons for taking up arms.",
-    "anilistId": 85737,
     "order": 35,
     "parent": "arc-7"
   },
   {
     "id": "arc-8",
-    "title": "Arc 8 · The Emperor’s Burden",
-    "description": "A disaster in Vollachia forces rival factions to consider the future of the entire empire.",
+    "title": "Arc 8 · Vincent Vollachia",
+    "description": "The dead rise as the battle for Vollachia’s capital ends. Emperor Vincent orders a retreat to the fortified city of Garkla, while Subaru must escape the capital alongside an enemy he has every reason to fear.\nAdapted from Re:Zero Wiki, Arc 8 (CC BY-SA 3.0).",
     "anilistId": 85737,
-    "order": 36
+    "order": 36,
+    "cover": "https://re-zero.com/wp-content/uploads/2023/06/rezero34.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust34.png"
   },
   {
     "id": "arc-8-phase-1",
     "title": "Phase 1",
-    "description": "A sudden change in the capital calls for a new plan.",
-    "anilistId": 85737,
     "order": 37,
     "parent": "arc-8"
   },
   {
     "id": "arc-8-phase-2",
     "title": "Phase 2",
-    "description": "Word of the disaster travels across the empire.",
-    "anilistId": 85737,
     "order": 38,
     "parent": "arc-8"
   },
   {
     "id": "arc-8-phase-3",
     "title": "Phase 3",
-    "description": "The people around the throne weigh their loyalties.",
-    "anilistId": 85737,
     "order": 39,
     "parent": "arc-8"
   },
   {
     "id": "arc-8-phase-4",
     "title": "Phase 4",
-    "description": "Scattered groups must coordinate a defence across long distances.",
-    "anilistId": 85737,
     "order": 40,
     "parent": "arc-8"
   },
   {
     "id": "arc-8-phase-5",
     "title": "Phase 5",
-    "description": "Each defender has a particular reason to keep fighting.",
-    "anilistId": 85737,
     "order": 41,
     "parent": "arc-8"
   },
   {
     "id": "arc-8-side",
     "title": "Side stories",
-    "description": "A merchant and her companions trace a route into Vollachia.",
-    "anilistId": 85737,
     "order": 42,
     "parent": "arc-8"
   },
   {
     "id": "arc-9",
-    "title": "Arc 9 · Under an Unnamed Star",
-    "description": "As the travellers look towards home, a request draws their attention back to the desert.",
+    "title": "Arc 9 · Light of the Nameless Star",
+    "description": "With Vollachia beginning to rebuild, the visitors from Lugunica prepare to go home. First, Subaru agrees to escort Al back to the Pleiades Watchtower to read a particular Book of the Dead.\nAdapted from Re:Zero Wiki, Arc 9 (CC BY-SA 3.0).",
     "anilistId": 85737,
-    "order": 43
+    "order": 43,
+    "cover": "https://re-zero.com/wp-content/uploads/2025/02/rezero39_shoei_rgb.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust39.png"
   },
   {
     "id": "arc-9-phase-1",
     "title": "Phase 1",
-    "description": "A journey to familiar ground begins with an unusual travelling party.",
-    "anilistId": 85737,
     "order": 44,
     "parent": "arc-9"
   },
   {
     "id": "arc-9-phase-2",
     "title": "Phase 2",
-    "description": "An unexpected opponent puts the group’s judgement to the test.",
-    "anilistId": 85737,
     "order": 45,
     "parent": "arc-9"
   },
   {
     "id": "arc-9-phase-3",
     "title": "Phase 3",
-    "description": "Different ideas of what makes a threat lead to competing plans.",
-    "anilistId": 85737,
     "order": 46,
     "parent": "arc-9"
   },
   {
     "id": "arc-9-phase-4",
     "title": "Phase 4",
-    "description": "Names and identities matter as much as strength in this contest.",
-    "anilistId": 85737,
     "order": 47,
     "parent": "arc-9"
   },
   {
     "id": "arc-9-phase-5",
     "title": "Phase 5",
-    "description": "On icy ground the travellers must decide whose lead to follow.",
-    "anilistId": 85737,
     "order": 48,
     "parent": "arc-9"
   },
   {
     "id": "arc-9-side",
     "title": "Side stories",
-    "description": "Two prologues approach the journey from different perspectives.",
-    "anilistId": 85737,
     "order": 49,
     "parent": "arc-9"
   },
   {
     "id": "arc-10",
-    "title": "Arc 10 · The Lion Kingdom",
-    "description": "Back in Lugunica, Subaru faces questions of friendship and obligation as the royal selection approaches a turning point.",
+    "title": "Arc 10 · The Land of the Lion Kings",
+    "description": "News that the Archbishop of Gluttony may be able to restore stolen names and memories brings Subaru back to the capital. A church envoy who shares a missing princess’s name arrives with an offer for the victims.\nAdapted from Re:Zero Wiki, Arc 10 (CC BY-SA 3.0).",
     "anilistId": 85737,
-    "order": 50
+    "order": 50,
+    "cover": "https://re-zero.com/wp-content/uploads/2026/03/rezero44_shoei_rgb_HP.jpg",
+    "banner": "https://re-zero.com/common/img/home/bg_illust44.webp"
   },
   {
     "id": "arc-10-phase-1",
     "title": "Phase 1",
-    "description": "A gathering of friends brings news from the kingdom.",
-    "anilistId": 85737,
     "order": 51,
     "parent": "arc-10"
   },
   {
     "id": "arc-10-phase-2",
     "title": "Phase 2",
-    "description": "The cost of a confrontation weighs on the people caught up in it.",
-    "anilistId": 85737,
     "order": 52,
     "parent": "arc-10"
   },
   {
     "id": "arc-10-phase-3",
     "title": "Phase 3",
-    "description": "A new assignment gives the companions a reason to compare plans.",
-    "anilistId": 85737,
     "order": 53,
     "parent": "arc-10"
   },
@@ -424,7 +358,6 @@
     "id": "sloth",
     "title": "Sloth IF",
     "description": "A quieter route follows a household through holidays and ordinary family troubles.",
-    "anilistId": 85737,
     "order": 55,
     "parent": "if"
   },

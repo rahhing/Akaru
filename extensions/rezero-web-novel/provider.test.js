@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 function fixture() {
     const categories = [
-        { id: "arc", title: "The Harbour", order: 1 },
+        { id: "arc", title: "The Harbour", order: 1, cover: "asset:art/arc-1-cover.jpg", anilistId: 85737 },
         { id: "phase", parent: "arc", title: "The Ferry", order: 2 }
     ];
     const chapters = [
@@ -37,6 +37,9 @@ test("listing preserves nested categories and chapter order without opening stor
     const details = provider.findNovel(item.id);
 
     assert.equal(details.title, item.title);
+    assert.equal(details.anilistId, 85737);
+    assert.equal(details.categories[0].cover, "asset:art/arc-1-cover.jpg");
+    assert.equal(details.categories[1].cover, undefined);
     assert.deepEqual(details.categories, categories);
     assert.deepEqual(provider.findChapters(item.id), chapters);
     assert.deepEqual(reads, ["novel.json", "chapters.json"]);

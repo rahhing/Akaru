@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 from zipfile import ZipFile
 
+from metadata import bundle
 from reflow import chapter_html, chapters, extract
 
 
@@ -59,11 +60,13 @@ def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def build(archive, output):
+def build(archive, output, *, offline=False):
     categories = json.loads((SOURCE / "categories.json").read_text(encoding="utf-8"))
     order = {c["id"]: c["order"] for c in categories}
     folder = output / "assets" / "chapters"
     folder.mkdir(parents=True)
+    if not offline:
+        bundle(output / "assets", categories)
     seen = set()
     index = []
     author = ""
@@ -108,6 +111,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--offline", action="store_true", help="Keep remote artwork URLs")
     args = parser.parse_args()
     output = args.output.resolve()
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
@@ -115,7 +119,7 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         staging = Path(temp) / "package"
-        build(args.archive, staging)
+        build(args.archive, staging, offline=args.offline)
         staging.rename(output)
 
 
