@@ -177,8 +177,14 @@ async fn publish(
             return Ok(connection);
         }
 
+        let mut interrupt = wanted.clone();
+
         *needs_clear = true;
-        connection.set_activity(Some(activity)).await?;
+        connection
+            .set_activity_until(Some(activity), async {
+                let _ = interrupt.wait_for(Option::is_none).await;
+            })
+            .await?;
 
         loop {
             tokio::select! {

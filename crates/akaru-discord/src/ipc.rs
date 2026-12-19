@@ -211,6 +211,15 @@ impl Connection {
     }
 
     pub async fn set_activity(&mut self, activity: Option<Value>) -> Result<(), IpcError> {
+        self.set_activity_until(activity, std::future::pending())
+            .await
+    }
+
+    pub(crate) async fn set_activity_until(
+        &mut self,
+        activity: Option<Value>,
+        interrupt: impl Future<Output = ()>,
+    ) -> Result<(), IpcError> {
         self.nonce += 1;
 
         let nonce = self.nonce.to_string();
@@ -222,7 +231,17 @@ impl Connection {
 
         self.write(Opcode::Frame, &command).await?;
 
+        let deadline = time::sleep(REPLY_TIMEOUT);
+
+        tokio::pin!(interrupt, deadline);
+
         loop {
+            tokio::select! {
+                () = &mut interrupt => return Ok(()),
+                () = &mut deadline => return Err(IpcError::TimedOut(REPLY_TIMEOUT)),
+                ready = self.readable() => ready?,
+            }
+
             let (opcode, payload) = self.read().await?;
 
             match opcode {

@@ -392,3 +392,41 @@ async fn timed_out_update_and_rejected_clear_are_retried_until_acknowledged() {
     .unwrap();
     presence.stop().await;
 }
+
+#[tokio::test]
+async fn a_clear_overtakes_a_delayed_reply_on_the_original_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("discord-ipc-0");
+    let listener = UnixListener::bind(&path).unwrap();
+    let presence = Presence::start(
+        &tokio::runtime::Handle::current(),
+        "1234",
+        vec![Endpoint::Socket(path)],
+    );
+
+    presence.set(Some(Activity::new(ActivityKind::Watching, "A long film")));
+
+    let mut client = accept(&listener).await;
+
+    let (_, activity) = read_frame(&mut client).await.unwrap();
+
+    presence.set(None);
+
+    let (_, clear) = timeout(Duration::from_secs(1), read_frame(&mut client))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_ne!(activity["nonce"], clear["nonce"]);
+    assert_eq!(clear["args"].get("activity"), Some(&Value::Null));
+
+    for frame in [activity, clear] {
+        write_frame(&mut client, Opcode::Frame, &json!({"nonce":frame["nonce"]}))
+            .await
+            .unwrap();
+    }
+
+    presence.stop().await;
+
+    assert!(read_frame(&mut client).await.is_err());
+}
