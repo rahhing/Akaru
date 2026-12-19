@@ -149,6 +149,12 @@ impl Attention {
         };
         let groups = self.heads / self.kv_heads;
 
+        if length == 1
+            && let Some(context) = single_token_attention(&query, &key, &value, groups)?
+        {
+            return context.apply(&self.out);
+        }
+
         let key = repeat_kv(key, groups)?;
         let value = repeat_kv(value, groups)?;
         let scores = (query.matmul(&key.t()?)? / (self.dim as f64).sqrt())?;
@@ -164,6 +170,77 @@ impl Attention {
             .reshape((length, self.heads * self.dim))?
             .apply(&self.out)
     }
+}
+
+fn single_token_attention(
+    query: &Tensor,
+    key: &Tensor,
+    value: &Tensor,
+    groups: usize,
+) -> Result<Option<Tensor>> {
+    let (_, heads, _, dim) = query.dims4()?;
+    let length = key.dim(2)?;
+    let (qs, q) = query.storage_and_layout();
+    let (ks, k) = key.storage_and_layout();
+    let (vs, v) = value.storage_and_layout();
+
+    let (
+        Storage::Cpu(CpuStorage::F32(queries)),
+        Storage::Cpu(CpuStorage::F32(keys)),
+        Storage::Cpu(CpuStorage::F32(values)),
+    ) = (&*qs, &*ks, &*vs)
+    else {
+        return Ok(None);
+    };
+
+    if !dim.is_multiple_of(8)
+        || q.stride()[3] != 1
+        || k.stride()[2..] != [dim, 1]
+        || v.stride()[2..] != [dim, 1]
+    {
+        return Ok(None);
+    }
+
+    let scale = (dim as f32).sqrt().recip();
+    let mut scores = vec![0.; length];
+    let mut context = vec![0.; heads * dim];
+
+    for (head, output) in context.chunks_exact_mut(dim).enumerate() {
+        let q_start = q.start_offset() + head * q.stride()[1];
+        let k_start = k.start_offset() + head / groups * k.stride()[1];
+        let v_start = v.start_offset() + head / groups * v.stride()[1];
+        let row = &queries[q_start..q_start + dim];
+        let mut max = f32::NEG_INFINITY;
+
+        for (score, key) in scores.iter_mut().zip(keys[k_start..].chunks_exact(dim)) {
+            let mut sums = [0.; 8];
+
+            for (a, b) in row.as_chunks::<8>().0.iter().zip(key.as_chunks::<8>().0) {
+                for i in 0..8 {
+                    sums[i] += a[i] * b[i];
+                }
+            }
+
+            *score = sums.iter().sum::<f32>() * scale;
+            max = max.max(*score);
+        }
+
+        let mut total = 0.;
+
+        for score in &mut scores {
+            *score = (*score - max).exp();
+            total += *score;
+        }
+        for (score, value) in scores.iter().zip(values[v_start..].chunks_exact(dim)) {
+            let probability = score / total;
+
+            for (out, x) in output.iter_mut().zip(value) {
+                *out += probability * x;
+            }
+        }
+    }
+
+    Tensor::from_vec(context, (1, heads * dim), query.device()).map(Some)
 }
 
 struct Layer {
