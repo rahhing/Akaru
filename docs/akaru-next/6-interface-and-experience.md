@@ -1341,14 +1341,17 @@ Each row carries its source badges.
 
 **Seasons and movies**
 - **Seasons:** a title with several server seasons shows a scrollable season row above the
-  episodes. Shows without per-season metadata keep the plain segmented switcher. When seasons carry
-  their own metadata (from the playing server's season item, TMDB `tv/{id}/season/{n}`, or matching
-  split AniList entries), each season appears as a compact pill carrying its poster thumbnail (or
-  number badge), season title, and year/episode count. Picking a season with its own metadata
-  cross-fades the title header's poster, backdrop (falling back to the show's), season subtitle,
-  year and episode count, and season overview (respecting spoiler description hiding for unseen
-  later seasons), respecting reduced motion; "All" entries keep the show's header, and specials
-  keep the show's header unless they carry their own art. AniList titles without multi-season
+  episodes. Shows without per-season metadata keep the plain segmented switcher. The playing
+  server's season item takes priority. With Plex connected, Plex's online metadata is the default
+  for missing fields, including for shows from other sources. Akaru identifies the show by its
+  Plex GUID or verified TMDB, TVDB, or IMDb IDs and matches seasons by number. TMDB
+  `tv/{id}/season/{n}` and then matching split AniList entries fill remaining gaps. Offline mode
+  uses cached metadata only. Each enriched season appears as a compact pill carrying its poster
+  thumbnail (or number badge), season title, year and episode count. Selecting a season updates
+  the header's poster, backdrop (falling back to the show's), season subtitle, year, episode
+  count and overview. The transition respects reduced motion and spoiler settings can hide
+  descriptions for unseen seasons. “All” entries keep the show's header, as do specials
+  without their own art. AniList titles without multi-season
   server groupings remain one season each and link to the others through relations, as in Seanime.
 - **Movies:** the episode grid becomes a list of versions, as source rows, and the info box has a
   single Play button.
