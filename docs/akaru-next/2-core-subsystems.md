@@ -849,18 +849,27 @@ the same authenticated keys.
   profile, root folder and the server's default tags; the last four are offered only when the
   account may make advanced requests. It also lists the user's own requests and cancels a
   pending one. Failures are `SeerrAppError` variants.
-- **Discord Rich Presence** lives in `akaru-discord`, a pure-Rust client for Discord's local IPC
-  (the `discord-ipc-0`…`9` socket under the runtime and temp folders on Linux and macOS, the
-  `\\.\pipe\discord-ipc-N` pipe on Windows). It is off by default and switched on per profile
-  in Settings → App. A single actor task owns the connection: it hands Discord the wanted
-  activity, retries every 20 s while Discord is closed, bounds every read and write by 5 s, and
-  clears the activity when Akaru exits. Video shows as *Watching* and music as *Listening*. The
-  activity's `status_display_type` is *details*, so the member list reads *Watching <series>*
-  rather than the application's name. Video puts the series on the first line and the episode
-  code with its title (*S02E02 · Golden Light*) on the second, with start and end timestamps;
-  while paused the timestamps are dropped and the line reads *Paused*. The poster comes from the
-  tracked AniList or TMDB title first; when neither is public, the AniList cover of the
-  catalog's linked AniList entry is fetched once per item and attached to the running activity.
+- **Discord Rich Presence** lives in `akaru-discord`, a pure-Rust client for Discord's local IPC.
+  Sharing is off by default and enabled per profile in Settings → App. Every running client
+  receives the same activity, privacy changes and clears. Stable, PTB, Canary and arRPC can
+  run together. On Linux and macOS Akaru checks `discord-ipc-0` through `discord-ipc-9` in
+  the runtime and temporary directories, including the Discord and Vesktop Flatpak exports and
+  Discord Snap directories under the runtime directory. Unix paths that point to the same
+  socket share one connection. Windows uses the numbered `\\.\pipe\discord-ipc-N` pipes.
+  Each connection handles its own handshake, replies, pings and shutdown. Reads and writes
+  have a five-second timeout. While sharing an activity, Akaru checks for new or restarted
+  clients on updates and every 20 seconds, even when the activity stays the same.
+  Video shows as *Watching* and music as *Listening*. The activity's `status_display_type` is
+  *details*, so the member list reads *Watching <series>*. Video puts the series on the first
+  line and the episode code with its title (*S02E02 · Golden Light*) on the second, with start
+  and end timestamps. Pausing drops both timestamps and prefixes the second line with *Paused*.
+  *Show cover art* defaults to on. Playback tries public catalog posters first. For server items
+  the player uses the series or movie identifiers and episode coordinates to resolve TVDB,
+  TMDB or IMDb entries through the mappings index. A TVDB episode can also resolve through
+  the public ani.zip and AniList data without a signed-in account. AniList supplies the cover
+  for a match. A configured TMDB provider can supply a season poster for an unmatched show.
+  Turning off covers skips playback poster lookups and removes artwork from the current
+  activity. With covers off or no eligible image, Discord uses the Akaru application icon.
   Discord names and badges the activity with the registered application behind
   `CLIENT_ID` in `akaru-discord`, which is the Akaru application (1583620186580189247). Reading novels and books shows as *Playing* with *Reading <work>*, and the state line
   names the arc (with its parent arc), the chapter or section and progress in steps of 10 %, with
@@ -882,8 +891,8 @@ the same authenticated keys.
   Discord poster lookups and suppresses reading links. Private playback keeps its precedence so
   an open reader cannot replace the cleared activity. Sharing resumes on the next update after
   the title is unhidden.
-  Artwork is sent only when it is an `https` URL on AniList, TMDB or Kitsu without credentials or
-  a query string, and buttons only link to `anilist.co`; private server artwork and extension
+  Artwork must use HTTPS on AniList, TMDB or Kitsu with no credentials, custom port, query
+  string or fragment. Buttons only link to `anilist.co`. Private server artwork and extension
   assets are never sent, and nothing passes through a relay.
 - **Manga** (decision D10, 3.1) uses installed providers, local CBZ archives and image folders.
   The native reader supports long strip, single pages and two-page spreads with prefetch. A

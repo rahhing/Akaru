@@ -1672,8 +1672,11 @@ Seanime's webview slots are not available, because Akaru has no web view.
 **Sections shipped**
 - **App**: expanding the navigation on hover, a solid navigation background, hiding the top menu,
   reduced motion, and showing what's playing on Discord (off by default, stored per profile in
-  its own `presence_preferences` record). While Discord is on, *Show what I'm reading* controls
-  manga, novels, books and narration and defaults to on. The hat and glasses button in the
+  its own `presence_preferences` record). Sharing applies to every running Discord client.
+  While Discord is on, *Show cover art* uses a public cover for playback and reading when
+  available. Turning it off leaves the Akaru icon in place. The setting defaults to on for new
+  and existing profiles. *Show what I'm reading* controls manga, novels, books and narration
+  and defaults to on. The hat and glasses button in the
   action row on show, movie, manga and novel pages and beside each book toggles privacy for
   that title in the current profile. It is reachable by keyboard or remote. The button reads
   *Hide from Discord* when shared and changes to a filled button labeled *Hidden from Discord*
