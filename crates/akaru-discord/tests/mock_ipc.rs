@@ -236,3 +236,70 @@ async fn retry() {
     time::advance(Duration::from_secs(21)).await;
     time::resume();
 }
+
+#[tokio::test]
+async fn idle_clients_answer_pings_and_reconnect_after_a_close_on_the_same_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("discord-ipc-0");
+    let listener = UnixListener::bind(&path).unwrap();
+    let presence = Presence::start(
+        &tokio::runtime::Handle::current(),
+        "1234",
+        vec![Endpoint::Socket(path)],
+    );
+
+    presence.set(Some(Activity::new(ActivityKind::Watching, "A long film")));
+
+    let (mut client, _) = listener.accept().await.unwrap();
+    let (hello, _) = read_frame(&mut client).await.unwrap();
+
+    assert_eq!(hello, Opcode::Handshake);
+
+    write_frame(&mut client, Opcode::Frame, &json!({"evt": "READY"}))
+        .await
+        .unwrap();
+
+    let (_, activity) = read_frame(&mut client).await.unwrap();
+    let reply = json!({"nonce": activity["nonce"]});
+    let ping = json!({"tick": 1});
+
+    write_frame(&mut client, Opcode::Frame, &reply)
+        .await
+        .unwrap();
+    write_frame(&mut client, Opcode::Ping, &ping).await.unwrap();
+
+    let pong = timeout(Duration::from_secs(2), read_frame(&mut client))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(pong, (Opcode::Pong, ping));
+
+    write_frame(&mut client, Opcode::Close, &json!({}))
+        .await
+        .unwrap();
+
+    let closed = timeout(Duration::from_secs(2), read_frame(&mut client))
+        .await
+        .unwrap();
+
+    assert!(closed.is_err());
+
+    retry().await;
+
+    let (mut next, _) = timeout(Duration::from_secs(2), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    let (hello, _) = read_frame(&mut next).await.unwrap();
+
+    assert_eq!(hello, Opcode::Handshake);
+
+    presence.set(None);
+    write_frame(&mut next, Opcode::Frame, &json!({"evt": "READY"}))
+        .await
+        .unwrap();
+    presence.stop().await;
+
+    assert!(read_frame(&mut next).await.is_err());
+}
