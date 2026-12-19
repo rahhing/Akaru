@@ -52,6 +52,10 @@ global ButtonLook {
         return 24px;
     }
 
+    public pure function capsule-padding(size: length) -> length {
+        return max(padding(size), size / 2);
+    }
+
     public pure function font(size: length) -> length {
         if size <= Tokens.button-sm {
             return Tokens.text-xs;
@@ -112,11 +116,13 @@ export component Button inherits Rectangle {
     in property <bool> focused;
     in property <bool> enabled: true;
     in property <bool> rounded;
+    in property <length> padding-x: -1px;
     in property <bool> glass;
     in property <bool> blur-enabled: true;
     callback clicked();
 
     out property <bool> hovered: touch.has-hover && root.enabled;
+    property <length> resolved-padding-x: root.padding-x >= 0px ? root.padding-x : (root.rounded ? ButtonLook.capsule-padding(root.size) : ButtonLook.padding(root.size));
 
     height: root.size;
     width: row.preferred-width;
@@ -138,8 +144,8 @@ export component Button inherits Rectangle {
     }
 
     row := HorizontalLayout {
-        padding-left: ButtonLook.padding(root.size);
-        padding-right: ButtonLook.padding(root.size);
+        padding-left: root.resolved-padding-x;
+        padding-right: root.resolved-padding-x;
         spacing: 8px;
         alignment: center;
 
@@ -302,8 +308,8 @@ export component ScoreBadge inherits Rectangle {
     border-color: Theme.border;
 
     row := HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 12px;
+        padding-left: root.height / 2;
+        padding-right: root.height / 2;
         spacing: 6px;
         alignment: center;
 
@@ -370,5 +376,28 @@ export component ToggleSwitch inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { keys.focus(); root.toggled(); }
+    }
+}
+
+export component CapsuleToolbar inherits Rectangle {
+    in property <length> spacing: 6px;
+
+    height: Tokens.capsule-toolbar-height;
+    width: content.preferred-width;
+    border-radius: self.height / 2;
+    background: Theme.popup;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: Overlay.dark.with-alpha(0.4);
+
+    TouchArea { }
+
+    content := HorizontalLayout {
+        padding-left: Tokens.capsule-toolbar-padding;
+        padding-right: Tokens.capsule-toolbar-padding;
+        spacing: root.spacing;
+        alignment: center;
+        @children
     }
 }

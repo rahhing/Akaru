@@ -816,6 +816,7 @@ export component SchedulePage inherits Rectangle {
                             accessible-label: "Previous month";
                             size: Tokens.button-sm;
                             rounded: true;
+                            padding-x: 0px;
                             intent: ButtonIntent.gray-outline;
                             focused: root.header-focus == 0;
                             clicked => { ScheduleData.prev-month(); }
@@ -865,6 +866,7 @@ export component SchedulePage inherits Rectangle {
                                 accessible-label: "Next month";
                                 size: Tokens.button-sm;
                                 rounded: true;
+                                padding-x: 0px;
                                 intent: ButtonIntent.gray-outline;
                                 focused: root.header-focus == 3;
                                 clicked => { ScheduleData.next-month(); }

@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, CapsuleToolbar, IconButton } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { Drawer } from "components/overlay.slint";
 import { ReaderScrubber } from "components/reader-scrubber.slint";
@@ -409,22 +409,10 @@ component ContentsPicker inherits PopupWindow {
 }
 
 component Listening inherits Rectangle {
-    height: 56px;
-    width: controls.preferred-width + 24px;
-    border-radius: self.height / 2;
-    background: Theme.popup;
-    border-width: 1px;
-    border-color: Theme.border;
-    drop-shadow-blur: 24px;
-    drop-shadow-color: Overlay.dark.with-alpha(0.4);
+    height: bar.height;
+    width: bar.width;
 
-    TouchArea { }
-
-    controls := HorizontalLayout {
-        x: 12px;
-        spacing: 6px;
-        alignment: center;
-
+    bar := CapsuleToolbar {
         IconButton {
             size: Tokens.button-sm;
             icon: @image-url("assets/icons/skip-back.svg");
