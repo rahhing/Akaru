@@ -1,15 +1,22 @@
 use std::collections::BTreeMap;
 
-use akaru_app::NovelCategory;
+use akaru_app::{NovelCategory, NovelGroup};
+
+pub(super) struct Group {
+    pub title: String,
+    pub roots: Vec<usize>,
+}
 
 pub(super) struct Categories {
     indices: BTreeMap<String, usize>,
     parents: Vec<Option<usize>>,
     pub roots: Vec<usize>,
+    pub groups: Vec<Group>,
+    root_group: BTreeMap<usize, usize>,
 }
 
 impl Categories {
-    pub fn new(categories: &[NovelCategory]) -> Self {
+    pub fn new(groups: &[NovelGroup], categories: &[NovelCategory]) -> Self {
         let indices = categories
             .iter()
             .enumerate()
@@ -31,10 +38,55 @@ impl Categories {
             parents.push(parent);
         }
 
+        let mut grouped = Vec::new();
+        let mut root_group = BTreeMap::new();
+
+        if !groups.is_empty() || roots.iter().any(|&root| categories[root].group.is_some()) {
+            for group in groups {
+                let matching = roots
+                    .iter()
+                    .copied()
+                    .filter(|&root| categories[root].group.as_deref() == Some(group.id.as_str()))
+                    .collect::<Vec<_>>();
+
+                if !matching.is_empty() {
+                    let position = grouped.len();
+
+                    for &root in &matching {
+                        root_group.insert(root, position);
+                    }
+                    grouped.push(Group {
+                        title: group.title.clone(),
+                        roots: matching,
+                    });
+                }
+            }
+
+            let ungrouped = roots
+                .iter()
+                .copied()
+                .filter(|root| !root_group.contains_key(root))
+                .collect::<Vec<_>>();
+
+            if !ungrouped.is_empty() {
+                let position = grouped.len();
+
+                for &root in &ungrouped {
+                    root_group.insert(root, position);
+                }
+                grouped.push(Group {
+                    title: "Other".into(),
+                    roots: ungrouped,
+                });
+            }
+        }
+
         Self {
             indices,
             parents,
             roots,
+            groups: grouped,
+            root_group,
         }
     }
 
@@ -48,6 +100,21 @@ impl Categories {
 
     pub fn root(&self, index: usize) -> usize {
         self.parents[index].unwrap_or(index)
+    }
+
+    pub fn group_of(&self, index: usize) -> Option<usize> {
+        self.root_group.get(&self.root(index)).copied()
+    }
+
+    pub fn active_group(&self, selected: Option<usize>) -> Option<usize> {
+        (!self.groups.is_empty()).then(|| selected.and_then(|i| self.group_of(i)).unwrap_or(0))
+    }
+
+    pub fn visible_roots(&self, group: Option<usize>) -> &[usize] {
+        match group.and_then(|index| self.groups.get(index)) {
+            Some(group) => &group.roots,
+            None => &self.roots,
+        }
     }
 
     pub fn parts(&self, root: usize) -> impl Iterator<Item = usize> + '_ {
@@ -79,7 +146,7 @@ impl Categories {
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::NovelCategory;
+    use akaru_app::{NovelCategory, NovelGroup};
     use serde_json::json;
 
     use super::Categories;
@@ -95,7 +162,31 @@ mod tests {
             })
             .collect::<Vec<_>>();
 
-        Categories::new(&categories)
+        Categories::new(&[], &categories)
+    }
+
+    fn grouped(groups: &[(&str, &str)], rows: &[(&str, Option<&str>, Option<&str>)]) -> Categories {
+        let groups = groups
+            .iter()
+            .enumerate()
+            .map(|(order, (id, title))| {
+                serde_json::from_value::<NovelGroup>(
+                    json!({"id": id, "title": title, "order": order + 1}),
+                )
+                .unwrap()
+            })
+            .collect::<Vec<_>>();
+        let categories = rows
+            .iter()
+            .map(|(id, parent, group)| {
+                serde_json::from_value::<NovelCategory>(
+                    json!({"id": id, "title": id, "parent": parent, "group": group}),
+                )
+                .unwrap()
+            })
+            .collect::<Vec<_>>();
+
+        Categories::new(&groups, &categories)
     }
 
     #[test]
@@ -116,11 +207,44 @@ mod tests {
         };
 
         assert_eq!(tree.roots, [0, 2]);
+        assert!(tree.groups.is_empty());
         assert_eq!(tree.parts(0).collect::<Vec<_>>(), [0, 1, 3]);
         assert_eq!(group(0), ["one", "two", "a", "one"]);
         assert_eq!(group(1), ["one", "one"]);
         assert_eq!(tree.root(3), 0);
         assert_eq!(tree.lineage(3).collect::<Vec<_>>(), [3, 0]);
+    }
+
+    #[test]
+    fn groups_filter_roots_and_collect_ungrouped_entries_in_mixed_extensions() {
+        let tree = grouped(
+            &[
+                ("main", "Main story"),
+                ("if", "IF stories"),
+                ("empty", "Empty"),
+            ],
+            &[
+                ("arc-1", None, Some("main")),
+                ("arc-1-p1", Some("arc-1"), None),
+                ("if-pride", None, Some("if")),
+                ("bonus", None, None),
+            ],
+        );
+
+        assert_eq!(
+            tree.groups
+                .iter()
+                .map(|g| g.title.as_str())
+                .collect::<Vec<_>>(),
+            ["Main story", "IF stories", "Other"]
+        );
+        assert_eq!(tree.visible_roots(Some(0)), [0]);
+        assert_eq!(tree.visible_roots(Some(1)), [2]);
+        assert_eq!(tree.visible_roots(Some(2)), [3]);
+        assert_eq!(tree.group_of(1), Some(0));
+        assert_eq!(tree.group_of(2), Some(1));
+        assert_eq!(tree.group_of(3), Some(2));
+        assert_eq!(tree.active_group(Some(1)), Some(0));
     }
 
     #[test]

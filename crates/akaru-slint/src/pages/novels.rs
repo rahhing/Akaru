@@ -245,6 +245,8 @@ impl NovelsController {
         data.set_read_label("".into());
         data.set_shelves(Default::default());
         data.set_picker_open(false);
+        data.set_groups(Default::default());
+        data.set_group(0);
         data.set_parts(Default::default());
         data.set_part(0);
         data.set_categories(Default::default());
@@ -318,6 +320,7 @@ impl NovelsController {
             this.back();
             this.choose(index);
         });
+        callback!(on_choose_group, |this, index| this.choose_group(index));
         callback!(on_choose_part, |this, index| this.choose_part(index));
         callback!(on_artwork, |this, id| this.request_cover(id));
         callback!(on_search, |this, query, unread| this
@@ -773,15 +776,22 @@ impl NovelsController {
             ));
         }
         if data.get_entry() && !data.get_editions() {
-            if data.get_parts().row_count() > 1 {
+            if data.get_groups().row_count() > 1 {
                 rows.push(Row::new(
                     focus::row(2),
+                    Flow::Horizontal,
+                    focus::indexed(data.get_groups().row_count()),
+                ));
+            }
+            if data.get_parts().row_count() > 1 {
+                rows.push(Row::new(
+                    focus::row(3),
                     Flow::Horizontal,
                     focus::indexed(data.get_parts().row_count()),
                 ));
             }
             rows.push(Row::new(
-                focus::row(3),
+                focus::row(4),
                 Flow::Vertical,
                 focus::indexed(data.get_chapters().row_count()),
             ));
@@ -872,10 +882,11 @@ impl Controller for NovelsController {
             1 if data.get_entry() && item == 1 => ui.global::<crate::DiscordData>().invoke_toggle(),
             1 if data.get_entry() => self.read(-1, false),
             1 => self.browse(item, String::new()),
-            2 if data.get_entry() => self.choose_part(item),
+            2 if data.get_entry() => self.choose_group(item),
             2 if item == 2 => data.invoke_extensions(),
             2 => self.browse(data.get_tab(), data.get_query().to_string()),
-            3 if data.get_entry() && !data.get_editions() => {
+            3 if data.get_entry() && !data.get_editions() => self.choose_part(item),
+            4 if data.get_entry() && !data.get_editions() => {
                 if let Some(chapter) = data.get_chapters().row_data(item as usize) {
                     self.read(chapter.index, false);
                 }

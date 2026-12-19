@@ -40,6 +40,8 @@ export global NovelsData {
     in-out property <string> description;
     in-out property <image> cover;
     in-out property <image> banner;
+    in-out property <[string]> groups;
+    in-out property <int> group;
     in-out property <[NovelSection]> categories;
     in-out property <[string]> parts;
     in-out property <int> part;
@@ -50,6 +52,7 @@ export global NovelsData {
     callback dismiss-picker();
     callback accept-picker();
     callback find-category(string);
+    callback choose-group(int);
     callback choose-part(int);
     in-out property <int> category;
     in-out property <bool> unread;
@@ -188,7 +191,7 @@ component NovelHeader inherits SpotlightMotion {
     property <length> cover-width: TitleMetrics.cover-width(root.available);
     property <length> heading-size: TitleMetrics.title-size(root.available);
     height: header.preferred-height;
-    identity: NovelsData.title + "-" + NovelsData.category + "-" + NovelsData.part;
+    identity: NovelsData.title + "-" + NovelsData.group + "-" + NovelsData.category + "-" + NovelsData.part;
     property <bool> focused: FocusState.row-in(Ids.novels) == 1;
     changed focused => { if self.focused { NovelsData.scroll = 0px; } }
 
@@ -345,7 +348,7 @@ component SectionCard inherits Rectangle {
 }
 
 export component NovelPicker inherits Drawer {
-    title: "Choose category";
+    title: NovelsData.groups.length > 1 ? NovelsData.groups[NovelsData.group] : "Choose category";
     property <bool> ready;
     init => { root.ready = true; }
     panel-width: 464px;
@@ -392,8 +395,12 @@ export component NovelPicker inherits Drawer {
     }
 }
 
-component PartStrip inherits Flickable {
-    property <bool> focused: FocusState.row-in(Ids.novels) == 2;
+component PillStrip inherits Flickable {
+    in property <[string]> items;
+    in property <int> row-id;
+    in-out property <int> current;
+    callback selected(int);
+    property <bool> focused: FocusState.row-in(Ids.novels) == root.row-id;
     changed focused => { if self.focused { NovelsData.scroll = 0px; } }
     height: Tokens.chip-height + 2px;
     content-width: max(self.width, picker.width);
@@ -401,12 +408,12 @@ component PartStrip inherits Flickable {
     mouse-drag-pan-enabled: true;
 
     picker := Segmented {
-        items: NovelsData.parts;
+        items: root.items;
         section-id: Ids.novels;
-        row-id: 2;
-        current <=> NovelsData.part;
+        row-id: root.row-id;
+        current <=> root.current;
         x: 0px;
-        selected(index) => { NovelsData.choose-part(index); }
+        selected(index) => { root.selected(index); }
         reveal(left, span) => {
             if left < -root.content-x { root.content-x = -left; }
             else if left + span > -root.content-x + root.width { root.content-x = min(0px, root.width - left - span); }
@@ -472,7 +479,7 @@ component NovelTable inherits Rectangle {
                 reading-state: NovelsData.states[index];
                 show-number: true;
                 number-width: 90px;
-                focused: FocusState.is(Ids.novels, 3, index);
+                focused: FocusState.is(Ids.novels, 4, index);
                 read => { NovelsData.read(chapter.index); }
                 download => { NovelsData.download(chapter.index); }
             }
@@ -495,7 +502,7 @@ component NovelTable inherits Rectangle {
 
 export component NovelsPage inherits Rectangle {
     in property <length> menu-end;
-    property <int> focused: FocusState.index-in(Ids.novels, 3);
+    property <int> focused: FocusState.index-in(Ids.novels, 4);
     background: Theme.background;
 
     MediaBackdrop {
@@ -535,7 +542,21 @@ export component NovelsPage inherits Rectangle {
 
             if !NovelsData.entry: BrowseHeader {}
             if NovelsData.entry: NovelHeader { available: root.width; }
-            if NovelsData.parts.length > 1: PartStrip {}
+            if NovelsData.groups.length > 1 || NovelsData.parts.length > 1: VerticalLayout {
+                spacing: 10px;
+                if NovelsData.groups.length > 1: PillStrip {
+                    items: NovelsData.groups;
+                    row-id: 2;
+                    current <=> NovelsData.group;
+                    selected(index) => { NovelsData.choose-group(index); }
+                }
+                if NovelsData.parts.length > 1: PillStrip {
+                    items: NovelsData.parts;
+                    row-id: 3;
+                    current <=> NovelsData.part;
+                    selected(index) => { NovelsData.choose-part(index); }
+                }
+            }
             if NovelsData.message != "": Text {
                 text: NovelsData.message;
                 color: Theme.muted-highlight;

@@ -113,7 +113,7 @@ impl Entry {
             });
         }
 
-        let categories = Categories::new(&novel.categories);
+        let categories = Categories::new(&novel.groups, &novel.categories);
         let saved = profile.novel_category(&provider, &novel.id)?;
         let resume = chapters
             .iter()
@@ -284,11 +284,12 @@ impl Entry {
         (image(Kind::Cover), image(Kind::Banner))
     }
 
-    fn sections(&self, controller: &NovelsController) -> Vec<NovelSection> {
+    fn sections(&self, controller: &NovelsController, group: Option<usize>) -> Vec<NovelSection> {
         let art = controller.metadata.borrow();
-        let mut sections = Vec::new();
+        let roots = self.categories.visible_roots(group);
+        let mut sections = Vec::with_capacity(roots.len());
 
-        for &root in &self.categories.roots {
+        for &root in roots {
             let category = &self.novel.categories[root];
             let source = self.image(&art, Some(root), Kind::Cover);
 
@@ -303,7 +304,7 @@ impl Entry {
         for chapter in &self.chapters {
             if let Some(index) = self.categories.index(chapter.category.as_deref()) {
                 let root = self.categories.root(index);
-                let Ok(position) = self.categories.roots.binary_search(&root) else {
+                let Ok(position) = roots.binary_search(&root) else {
                     continue;
                 };
                 let section = &mut sections[position];
@@ -314,6 +315,42 @@ impl Entry {
             }
         }
         sections
+    }
+
+    fn resume_in_group(&self, group: usize) -> Option<usize> {
+        if self
+            .category()
+            .and_then(|index| self.categories.group_of(index))
+            == Some(group)
+        {
+            return self.category();
+        }
+
+        let in_group = |chapter: &&Chapter| {
+            self.categories
+                .index(chapter.category.as_deref())
+                .filter(|&index| self.categories.group_of(index) == Some(group))
+        };
+
+        self.chapters
+            .iter()
+            .rfind(|chapter| chapter.complete == Some(false) && in_group(chapter).is_some())
+            .and_then(|chapter| in_group(&chapter))
+            .or_else(|| {
+                self.chapters
+                    .iter()
+                    .any(|chapter| chapter.complete.is_some() && in_group(&chapter).is_some())
+                    .then(|| {
+                        self.chapters
+                            .iter()
+                            .find(|chapter| {
+                                chapter.complete.is_none() && in_group(chapter).is_some()
+                            })
+                            .and_then(|chapter| in_group(&chapter))
+                    })
+                    .flatten()
+            })
+            .or_else(|| self.categories.visible_roots(Some(group)).first().copied())
     }
 
     pub(super) fn view(&self) -> ChapterView {
@@ -370,7 +407,14 @@ impl NovelsController {
                         data.set_title(novel.title.as_str().into());
                         data.set_byline(byline.into());
                         data.set_genres(novel.genres.join("   ·   ").into());
-                        data.set_categories(model(entry.sections(&this)));
+                        data.set_groups(model(
+                            entry
+                                .categories
+                                .groups
+                                .iter()
+                                .map(|group| SharedString::from(group.title.as_str()))
+                                .collect(),
+                        ));
                         this.ctx.bind_privacy(&ui, entry.media.clone());
                         this.entry.replace(Some(entry));
                         this.show_category();
@@ -400,6 +444,16 @@ impl NovelsController {
         self.show_category();
     }
 
+    pub(super) fn choose_group(&self, group: i32) {
+        let index = usize::try_from(group)
+            .ok()
+            .and_then(|group| self.entry.borrow().as_ref()?.resume_in_group(group));
+
+        if let Some(index) = index {
+            self.choose(index as i32);
+        }
+    }
+
     pub(super) fn choose_part(&self, part: i32) {
         let index = self.entry.borrow().as_ref().and_then(|entry| {
             let root = entry.categories.root(entry.category()?);
@@ -415,8 +469,9 @@ impl NovelsController {
     pub(super) fn request_sections(&self) {
         let state = self.entry.borrow();
         let Some(entry) = state.as_ref() else { return };
+        let group = entry.categories.active_group(entry.category());
 
-        for &root in &entry.categories.roots {
+        for &root in entry.categories.visible_roots(group) {
             let category = &entry.novel.categories[root];
             let source = entry.image(&self.metadata.borrow(), Some(root), Kind::Cover);
 
@@ -458,12 +513,17 @@ impl NovelsController {
             let novel = &entry.novel;
             let selected = entry.category();
 
+            let group = entry.categories.active_group(selected);
+            let roots = entry.categories.visible_roots(group);
+
             let synopsis = entry
                 .lineage(selected)
                 .map(|category| category.description.as_str())
                 .find(|description| !description.is_empty())
                 .unwrap_or(&novel.synopsis);
 
+            data.set_group(group.unwrap_or(0) as i32);
+            data.set_categories(model(entry.sections(self, group)));
             if let Some(index) = selected {
                 let root = entry.categories.root(index);
                 let mut parts = Vec::new();
@@ -479,13 +539,11 @@ impl NovelsController {
                     }));
                 }
                 data.set_parts(model(parts));
-                data.set_category(
-                    entry
-                        .categories
-                        .roots
-                        .binary_search(&root)
-                        .unwrap_or_default() as i32,
-                );
+                data.set_category(roots.binary_search(&root).unwrap_or_default() as i32);
+            } else {
+                data.set_parts(Default::default());
+                data.set_part(0);
+                data.set_category(0);
             }
 
             for category in entry.lineage(selected) {
@@ -538,8 +596,9 @@ impl NovelsController {
                         this.set_images(cover, banner);
                         if let Some(ui) = this.ctx.ui.upgrade() {
                             let data = ui.global::<NovelsData>();
+                            let group = entry.categories.active_group(entry.category());
 
-                            data.set_categories(model(entry.sections(&this)));
+                            data.set_categories(model(entry.sections(&this, group)));
                             if data.get_picker_open() {
                                 this.request_sections();
                             }

@@ -103,6 +103,7 @@ class Provider extends Catalogue {
         }
         if (id === "garden") {
             book.title = "Re:ZERO -Starting Life in Another World-";
+            book.groups = $akaru.assets.readJson("groups.json");
             book.categories = $akaru.assets.readJson("sections.json");
         }
         return book;
@@ -167,6 +168,11 @@ class Provider extends Catalogue {
         }
     }
 
+    fs::write(
+        assets.join("groups.json"),
+        include_bytes!("../../../../extensions/rezero-web-novel/groups.json"),
+    )
+    .unwrap();
     fs::write(
         assets.join("sections.json"),
         serde_json::to_vec(&sections).unwrap(),
@@ -277,7 +283,9 @@ fn review_novels() {
     let capture = |name| {
         if output.is_some() {
             fs::create_dir_all(&shots.output).unwrap();
-            shots.advance(Duration::from_millis(1100));
+            for _ in 0..60 {
+                shots.pump.step();
+            }
             shots.take(&format!("novels-{name}-{dimensions}.png"));
         }
     };
@@ -474,7 +482,9 @@ fn review_novels() {
 
     wait(&loaded);
 
-    assert_eq!(data.get_categories().row_count(), 14);
+    assert_eq!(data.get_groups().row_count(), 5);
+    assert_eq!(data.get_group(), 0);
+    assert_eq!(data.get_categories().row_count(), 10);
     assert_eq!(data.get_category(), 6);
     assert_eq!(data.get_parts().row_count(), 10);
     assert_eq!(data.get_part(), 2);
@@ -521,6 +531,42 @@ fn review_novels() {
     assert_eq!(press("escape"), Some(true));
     assert!(!data.get_picker_open());
 
+    data.invoke_choose_group(1);
+    wait(&loaded);
+
+    assert_eq!(data.get_group(), 1);
+    assert_eq!(data.get_categories().row_count(), 9);
+    assert_eq!(data.get_parts().row_count(), 1);
+
+    capture("group-if");
+
+    data.invoke_open_picker();
+    wait(&|| {
+        data.get_categories()
+            .iter()
+            .all(|section| section.cover.size().width > 0)
+    });
+
+    assert_eq!(data.get_matches().row_count(), 9);
+
+    capture("group-if-picker");
+
+    assert_eq!(press("escape"), Some(true));
+
+    data.invoke_choose_group(3);
+    wait(&loaded);
+
+    assert_eq!(data.get_group(), 3);
+    assert_eq!(data.get_categories().row_count(), 1);
+    assert_eq!(data.get_parts().row_count(), 4);
+
+    capture("group-tanpenshuu");
+
+    data.invoke_choose_group(0);
+    wait(&loaded);
+
+    assert_eq!(data.get_group(), 0);
+
     data.invoke_open_picker();
     data.invoke_find_category("TURBULENT".into());
 
@@ -538,6 +584,7 @@ fn review_novels() {
 
     wait(&loaded);
 
+    assert_eq!(data.get_group(), 0);
     assert_eq!(data.get_category(), 1);
 
     drop(reopened);
@@ -546,6 +593,7 @@ fn review_novels() {
 
     wait(&loaded);
 
+    assert_eq!(data.get_groups().row_count(), 0);
     assert_eq!(data.get_categories().row_count(), 3);
     assert_eq!(data.get_parts().row_count(), 1);
     assert_eq!(data.get_total(), 12);
