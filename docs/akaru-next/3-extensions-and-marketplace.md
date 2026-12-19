@@ -112,15 +112,20 @@ method populates a shelf when the reader opens the tab or clears a search.
 |---|---|---|
 | `listNovels` | None | Array of `{ id, title, synopsis?, cover?, banner? }` |
 | `search` | `{ query: string }` | Same result shape as `listNovels` |
-| `findNovel` | Novel ID | `{ id, title, author?, synopsis?, cover?, banner?, anilistId?, genres?, status?, categories? }` |
+| `findNovel` | Novel ID | `{ id, title, author?, synopsis?, cover?, banner?, anilistId?, genres?, status?, groups?, categories? }` |
 | `findChapters` | Novel ID | Array of `{ id, title, number?, category? }` in reading order |
 | `findChapterContent` | Chapter ID | HTML string or `{ html, baseUrl? }` |
 
-IDs are stable opaque strings. Use unique chapter IDs across the provider. A chapter's
-`category` is the ID of an item in the novel's `categories` array. Each category has
-`{ id, title, description?, cover?, banner?, anilistId?, order?, parent? }`. An integer
+IDs are stable opaque strings. Use unique chapter IDs across the provider. A novel may declare
+top-level `groups` (`{ id, title, order? }`) to sort categories into pill tabs above the entries.
+Each group requires a non-empty unique `id` and `title`. A chapter's `category` is the ID of an
+item in the novel's `categories` array. Each category has
+`{ id, title, description?, cover?, banner?, anilistId?, order?, parent?, group? }`. An integer
 `order` sorts ascending, with unspecified items last in provider order. `parent` can name
-another category ID. The picker presents a flat list. Chapters with missing or unknown category
+another category ID, and `group` can name a declared group ID; unknown `group` IDs fail
+validation with a typed host error (`UnknownCategoryGroup`). When groups are declared, any
+top-level categories without a `group` are placed under **Other**, while extensions without
+groups omit the group pill row. Chapters with missing or unknown category
 IDs are grouped under **Other chapters** when categories exist. The reader accepts unsigned
 integer chapter numbers, a list of strings for `genres` and a string for `status`.
 
@@ -172,10 +177,12 @@ browsing. Those host APIs and the module loader would need their own compatibili
 
 The [Re:ZERO provider](../../extensions/rezero-web-novel/README.md) builds a private package
 from a local PDF and ZIP collection with `scripts/build-rezero-extension.sh`. Its catalogue
-groups chapters by arc, with phases and side stories under their parent arcs. Alternate routes,
-short story collections and extras follow the main story. AniList supplies artwork for each
-group. The provider searches a chapter index and reads the selected chapter’s HTML on demand.
-The archive and generated assets stay outside the published source.
+places arcs under **Main story** (with phases, interludes and arc side stories as parts under
+their parent arcs), splits each alternate route under **IF stories**, and separates
+**Side stories**, **Tanpenshuu** volumes and **Extras**. Official publisher covers and
+backdrops are bundled at build time, with AniList light novel, Ex and Tanpenshuu entries as
+fallbacks. The provider searches a chapter index and reads the selected chapter’s HTML on
+demand. The archive and generated assets stay outside the published source.
 
 **Manifest** (`akaru-ext.toml`)
 

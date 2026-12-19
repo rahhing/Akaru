@@ -2054,12 +2054,15 @@ Opening an AniList card shows title details and searches local and provider edit
 for providers without featured titles. The Extensions button opens the installed providers page.
 
 A provider title shows the cover, backdrop, author, publication status, genres and synopsis.
-Beside the reading action, the current category opens a searchable drawer of top-level
-categories with thumbnails, chapter counts, read progress and an in-progress indicator.
-Use the arrow keys to browse, Enter to select or Back to dismiss. A single top-level category
-needs no picker. Only the selected category’s parts appear above the chapter table. **All**
-includes chapters filed directly under the parent and chapters in each part, in the order
-supplied by the provider. Flat categories have no part tabs.
+When a provider declares category groups, a horizontally scrollable segmented pill row above
+the parts filters entries by content kind (such as Main story, IF stories, Side stories,
+Tanpenshuu and Extras); ungrouped or single-group providers omit this row. Beside the reading
+action, the current category opens a searchable drawer showing only the active group's
+top-level categories with thumbnails, chapter counts, read progress and an in-progress indicator.
+Use the arrow keys to browse, Enter to select or Back to dismiss. A group with a single
+top-level category needs no picker. Only the selected category’s parts appear above the chapter
+table. **All** includes chapters filed directly under the parent and chapters in each part, in
+the order supplied by the provider. Flat categories have no part tabs.
 
 The artwork, description and table follow the selection. A part inherits missing artwork
 and text from its parent, then from the work. The drawer, header and backdrop respect reduced
