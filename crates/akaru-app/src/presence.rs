@@ -14,6 +14,7 @@ const PRESENCE: TableSpec<&str, PresencePreferences> = TableSpec::new("presence_
 pub struct PresencePreferences {
     pub discord: bool,
     pub reading: bool,
+    pub cover_art: bool,
 }
 
 impl Default for PresencePreferences {
@@ -21,6 +22,7 @@ impl Default for PresencePreferences {
         Self {
             discord: false,
             reading: true,
+            cover_art: true,
         }
     }
 }
@@ -30,8 +32,14 @@ struct PresencePreferencesV1 {
     discord: bool,
 }
 
+#[derive(Deserialize)]
+struct PresencePreferencesV2 {
+    discord: bool,
+    reading: bool,
+}
+
 impl Record for PresencePreferences {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 
     fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
         match version {
@@ -40,6 +48,15 @@ impl Record for PresencePreferences {
 
                 Ok(Self {
                     discord: old.discord,
+                    ..Self::default()
+                })
+            }
+            2 => {
+                let old: PresencePreferencesV2 = RecordError::decode(payload)?;
+
+                Ok(Self {
+                    discord: old.discord,
+                    reading: old.reading,
                     ..Self::default()
                 })
             }
@@ -324,7 +341,38 @@ mod tests {
             PresencePreferences {
                 discord: true,
                 reading: true,
+                cover_art: true,
             }
         );
+    }
+
+    #[test]
+    fn version_two_preserves_reading_privacy_and_enables_covers() {
+        let payload = postcard::to_allocvec(&(true, false)).unwrap();
+        let upgraded = PresencePreferences::upgrade(2, &payload).unwrap();
+
+        assert!(upgraded.discord);
+        assert!(!upgraded.reading);
+        assert!(upgraded.cover_art);
+    }
+
+    #[tokio::test]
+    async fn cover_art_is_on_by_default_and_saved_per_profile() {
+        let app = App::synthetic().unwrap();
+        let profile = app.create_profile("Fixture".into(), None).await.unwrap();
+
+        app.switch_profile(profile.id.clone(), None).await.unwrap();
+
+        let mut settings = app.presence_preferences().unwrap();
+
+        assert!(settings.cover_art);
+        assert!(!settings.discord);
+
+        settings.cover_art = false;
+        app.set_presence_preferences(profile.id, settings)
+            .await
+            .unwrap();
+
+        assert_eq!(app.presence_preferences().unwrap(), settings);
     }
 }

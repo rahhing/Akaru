@@ -28,6 +28,7 @@ impl Context {
 
         ui.global::<DiscordData>().set_enabled(enabled);
         self.presence.share_reading(preferences.reading);
+        self.presence.share_cover_art(preferences.cover_art);
         self.presence.enable(enabled);
     }
 

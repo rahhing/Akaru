@@ -1023,6 +1023,7 @@ impl SettingsHub {
                 .global::<crate::TtsData>()
                 .invoke_command("manage".into(), 0),
             "discord" => self.set_presence(ui, |preferences| preferences.discord = on),
+            "discord.cover-art" => self.set_presence(ui, |preferences| preferences.cover_art = on),
             "discord.reading" => self.set_presence(ui, |preferences| preferences.reading = on),
             id if id.starts_with("manga.") => self.change_manga(id, value),
             id if id.starts_with("books.") => self.change_books(id, value),
@@ -2256,12 +2257,19 @@ pub(crate) fn app_rows(
             "discord",
             "Discord",
             "Show what's playing on Discord",
-            "Shares the title, episode and time with the Discord app on this computer. Artwork is only shown when it comes from AniList or TMDB.",
+            "Shares the title, episode and time with all running Discord apps on this computer.",
             presence.discord,
         ),
     ]);
 
     if presence.discord {
+        rows.push(toggle(
+            "discord.cover-art",
+            "",
+            "Show cover art",
+            "Shows a public cover when available. Otherwise, Discord shows the Akaru icon.",
+            presence.cover_art,
+        ));
         rows.push(toggle(
             "discord.reading",
             "",
@@ -2795,6 +2803,27 @@ mod tests {
 
         assert_eq!(parse_free_space("18446744073709551615 GiB"), None);
         assert_eq!(parse_free_space("1 invalid"), None);
+    }
+
+    #[test]
+    fn discord_cover_setting_follows_the_profile_and_requires_sharing() {
+        let mut preferences = PresencePreferences::default();
+        let cover = |preferences| {
+            app_rows(&ProfileSettings::default(), preferences)
+                .into_iter()
+                .find(|row| row.id == "discord.cover-art")
+                .map(|row| row.checked)
+        };
+
+        assert_eq!(cover(preferences), None);
+
+        preferences.discord = true;
+
+        assert_eq!(cover(preferences), Some(true));
+
+        preferences.cover_art = false;
+
+        assert_eq!(cover(preferences), Some(false));
     }
 
     fn keep_expanded(settings: &ProfileSettings) -> Option<bool> {

@@ -35,6 +35,8 @@ fn public_url(address: &str, hosts: &[&str]) -> Option<Url> {
         && public
         && url.username().is_empty()
         && url.password().is_none()
+        && url.port().is_none()
+        && url.fragment().is_none()
         && url.query().is_none())
     .then_some(url)
 }
@@ -207,6 +209,10 @@ mod tests {
         );
         assert!(PublicImage::new("https://image.tmdb.org/poster.jpg?token=secret").is_none());
         assert!(PublicImage::new("https://notanilist.co/cover.jpg").is_none());
+        assert!(PublicImage::new("https://image.tmdb.org/poster.jpg#token=secret").is_none());
+        assert!(PublicImage::new("https://user:secret@s4.anilist.co/poster.jpg").is_none());
+        assert!(PublicImage::new("https://s4.anilist.co:32400/thumb").is_none());
+        assert!(PublicImage::new("https://192.168.1.1/Items/1/Images/Primary").is_none());
     }
 
     #[test]

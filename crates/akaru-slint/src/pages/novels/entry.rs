@@ -4,6 +4,7 @@ use akaru_app::{
     App, BookItem, MangaTitle, NovelCategory, NovelDetails, NovelKind, NovelSearchResult,
     PresenceMedia, ReadingError, ReadingProfile, novel_chapter_item,
 };
+use akaru_discord::PublicImage;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::{ImageSource, NovelsController, categories::Categories, model};
@@ -182,7 +183,7 @@ impl Entry {
                 ]
             })
             .flatten()
-            .find(|cover| cover.starts_with("https://"));
+            .find(|cover| PublicImage::new(cover).is_some());
         let anilist = lineage
             .iter()
             .find_map(|category| category.anilist_id)

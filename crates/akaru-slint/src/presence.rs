@@ -79,6 +79,7 @@ pub struct DiscordPresence {
     shown: RefCell<Option<Activity>>,
     source: Cell<Source>,
     reading: Cell<bool>,
+    cover_art: Cell<bool>,
     private: RefCell<Option<PrivateMedia>>,
     active: RefCell<PresenceMedia>,
 }
@@ -91,6 +92,7 @@ impl DiscordPresence {
             shown: RefCell::new(None),
             source: Cell::new(Source::Nothing),
             reading: Cell::new(true),
+            cover_art: Cell::new(true),
             private: RefCell::new(Some(PrivateMedia::default())),
             active: RefCell::default(),
         }
@@ -104,6 +106,24 @@ impl DiscordPresence {
         }
     }
 
+    fn share_cover_art(&self, shared: bool) {
+        if self.cover_art.replace(shared) != shared
+            && let Some(presence) = self.presence.borrow().as_ref()
+        {
+            presence.set(self.shared_activity());
+        }
+    }
+
+    fn shared_activity(&self) -> Option<Activity> {
+        let mut activity = self.shown.borrow().clone()?;
+
+        if !self.cover_art.get() {
+            activity.image = None;
+            activity.image_text = None;
+        }
+        Some(activity)
+    }
+
     pub fn hidden(&self, media: &PresenceMedia) -> bool {
         self.private
             .borrow()
@@ -112,7 +132,7 @@ impl DiscordPresence {
     }
 
     pub fn allows_artwork(&self, media: &PresenceMedia) -> bool {
-        self.presence.borrow().is_some() && !self.hidden(media)
+        self.cover_art.get() && self.presence.borrow().is_some() && !self.hidden(media)
     }
 
     fn set_private(&self, private: Option<PrivateMedia>) {
@@ -128,7 +148,7 @@ impl DiscordPresence {
         if enabled && presence.is_none() {
             let started = Presence::start(&self.runtime, CLIENT_ID, Endpoint::discover());
 
-            started.set(self.shown.borrow().clone());
+            started.set(self.shared_activity());
             *presence = Some(started);
         } else if !enabled && let Some(stopped) = presence.take() {
             self.runtime.spawn(stopped.stop());
@@ -154,7 +174,7 @@ impl DiscordPresence {
     }
 
     pub fn attach_artwork(&self, media: &PresenceMedia, address: &str) {
-        if self.hidden(media) || *self.active.borrow() != *media {
+        if !self.cover_art.get() || self.hidden(media) || *self.active.borrow() != *media {
             return;
         }
 
@@ -200,16 +220,14 @@ impl DiscordPresence {
     fn publish(&self, activity: Option<Activity>, source: Source) {
         self.source.set(source);
 
-        let mut shown = self.shown.borrow_mut();
-
-        if same(shown.as_ref(), activity.as_ref()) {
+        if same(self.shown.borrow().as_ref(), activity.as_ref()) {
             return;
         }
 
-        shown.clone_from(&activity);
+        self.shown.replace(activity);
 
         if let Some(presence) = self.presence.borrow().as_ref() {
-            presence.set(activity);
+            presence.set(self.shared_activity());
         }
     }
 
@@ -383,6 +401,8 @@ mod tests {
 
         assert_eq!(paused.state.as_deref(), Some("Paused · Episode 9"));
         assert_eq!(paused.started_at, None);
+        assert_eq!(paused.ends_at, None);
+        assert!(paused.payload().get("timestamps").is_none());
         assert_eq!(paused.image, None);
     }
 
@@ -397,6 +417,48 @@ mod tests {
             ),
             anilist: Some(108632),
         }
+    }
+
+    #[tokio::test]
+    async fn changing_cover_sharing_updates_playback_and_reading_and_blocks_late_artwork() {
+        let presence = DiscordPresence::new(Handle::current());
+        let novel = web_novel();
+        let poster = novel.artwork.as_deref().unwrap();
+        let video = PresenceMedia::reading(1);
+        let mut playback = playing(&video, 0, true);
+        let payload = || presence.shared_activity().unwrap().payload();
+
+        playback.artwork = Some(poster);
+        presence.show(Some(playback));
+
+        assert_eq!(payload()["assets"]["large_image"], poster);
+
+        presence.share_cover_art(false);
+        presence.attach_artwork(&video, "https://s4.anilist.co/late.jpg");
+
+        assert!(payload().get("assets").is_none());
+
+        presence.share_cover_art(true);
+
+        assert_eq!(payload()["assets"]["large_image"], poster);
+
+        presence.clear();
+        presence.share_cover_art(false);
+        presence.show_reading(Some(NowReading {
+            context: &novel,
+            title: "Chapter 2",
+            section: None,
+            percent: 10,
+            started_at: 5_000,
+            narrator: None,
+        }));
+
+        assert!(payload().get("assets").is_none());
+        assert_eq!(payload()["buttons"][0]["label"], "View on AniList");
+
+        presence.share_cover_art(true);
+
+        assert_eq!(payload()["assets"]["large_image"], poster);
     }
 
     #[tokio::test]
@@ -483,6 +545,17 @@ mod tests {
                 },
                 "buttons": [{ "label": "View on AniList", "url": "https://anilist.co/manga/15" }],
             })
+        );
+
+        presence.share_cover_art(false);
+
+        assert!(
+            presence
+                .shared_activity()
+                .unwrap()
+                .payload()
+                .get("assets")
+                .is_none()
         );
 
         presence.share_reading(false);
