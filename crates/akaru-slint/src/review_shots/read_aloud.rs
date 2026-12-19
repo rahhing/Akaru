@@ -1,20 +1,29 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc};
 
 use akaru_app::{
-    BookSettings, BookTheme, ProfileSettings, TtsModelView, TtsSettings,
+    App, Book, BookPosition, BookSettings, BookTheme, ProfileSettings, TtsModelView, TtsSettings,
     settings::{ThemePreset, ThemeScheme},
 };
+use akaru_player::StoryboardStore;
 use akaru_tts::{Gpu, HardwareProfile, InstallState, assess, catalog};
 use slint::{
     ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, VecModel,
     platform::{PointerEventButton, WindowEvent},
 };
+use tokio::runtime::Builder;
 
 use super::{Shots, review_window};
 use crate::{
     AppWindow, BookParagraphData, BookReaderData, Options, PageKind, SettingsData, SettingsPanel,
     TtsData, TtsPanel, TtsVoiceRow,
-    pages::{book_reader::set_book_appearance, read_aloud::view},
+    artwork_store::ArtworkStore,
+    cards::Cards,
+    frames::Frames,
+    pages::{
+        Context,
+        book_reader::set_book_appearance,
+        read_aloud::{self, view},
+    },
 };
 
 fn fixture(ui: &AppWindow) {
@@ -259,4 +268,192 @@ fn choose_a_model_expand_advanced_and_apply_a_highlight_colour() {
 
     assert!(!data.get_picker());
     assert_eq!(chosen.borrow().len(), 7);
+}
+
+fn choose_sentence(width: u32, height: u32, scroll: bool) {
+    let output = std::env::var_os("AKARU_REVIEW_SHOTS").map(PathBuf::from);
+    let (pump, ui, _context) = review_window(width, height);
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+    let app = Arc::new(App::synthetic().unwrap());
+
+    let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+    let ctx = Context::new(
+        &ui,
+        app.clone(),
+        runtime.handle().clone(),
+        Cards::new(artwork, Frames::open(root.join("frames"))),
+        StoryboardStore::new(root.join("storyboards"), 0),
+        None,
+        true,
+    );
+    let capture = output.is_some();
+    let shots = Shots {
+        pump,
+        ui,
+        output: output.unwrap_or_else(|| root.to_owned()),
+        size: PhysicalSize::new(width, height),
+    };
+    let ui = &shots.ui;
+    let data = ui.global::<TtsData>();
+    let reader = ui.global::<BookReaderData>();
+
+    fixture(ui);
+
+    let blocks = reader.get_blocks().iter().take(5).collect::<Vec<_>>();
+    let html = blocks
+        .iter()
+        .map(|row| format!("<p>{}</p>", row.text))
+        .collect::<String>();
+    let book = Arc::new(Book::from_html("Test".into(), &html).unwrap());
+    let rows = data.get_models();
+    let mut model = rows.row_data(1).unwrap();
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let recorded = actions.clone();
+    let source = book.clone();
+    let weak = Rc::downgrade(&ctx);
+
+    reader.on_action(move |action| {
+        if action == "narrate" {
+            let ctx = weak.upgrade().unwrap();
+            let ui = ctx.ui.upgrade().unwrap();
+
+            read_aloud::start(&ctx, &ui, source.clone(), BookPosition::default(), 0);
+        } else {
+            recorded.borrow_mut().push(action.to_string());
+        }
+    });
+    read_aloud::bind_book(&ctx, ui, &book);
+    reader.set_blocks(ModelRc::new(VecModel::from(blocks)));
+    reader.set_font_size(21.);
+    reader.set_scroll(scroll);
+    data.set_active(1);
+    data.set_voice(0);
+    data.set_voice_name("Willow".into());
+    data.set_panel(TtsPanel::Closed);
+    data.set_controls(true);
+    shots.pump.step();
+    shots.pump.step();
+
+    let left = width as f32 / 2. - 360.;
+    let hover = |x, y| {
+        let position = LogicalPosition::new(x, y);
+
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        shots.pump.step();
+    };
+    let click = |x, y| {
+        let position = LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+
+        hover(x, y);
+        ui.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+        shots.pump.step();
+        shots.pump.step();
+    };
+
+    click(left + 40., 146.);
+
+    assert_eq!(read_aloud::speech_position(&ctx), None);
+
+    model.installed = true;
+    rows.set_row_data(1, model);
+    reader.set_can_narrate(false);
+    click(left + 40., 146.);
+    reader.set_can_narrate(true);
+    data.set_controls(false);
+    click(left + 40., 146.);
+    data.set_controls(true);
+    click(width as f32 - 24., 146.);
+
+    assert_eq!(read_aloud::speech_position(&ctx), None);
+
+    if scroll {
+        assert!(actions.borrow().is_empty());
+    } else {
+        assert_eq!(
+            *actions.borrow(),
+            ["previous", "previous", "previous", "next"]
+        );
+    }
+
+    actions.borrow_mut().clear();
+    data.set_highlight(false);
+    data.set_follow(true);
+    hover(left + 130., 184.);
+    if capture {
+        shots.take(&format!("hover-{width}x{height}.png"));
+    }
+    click(left + 130., 184.);
+    hover(12., 44.);
+
+    let start = "In the last hour before dawn the wind returned. ".len();
+    let selected = Some((BookPosition { spine: 0, block: 1 }, start));
+
+    assert_eq!(read_aloud::speech_position(&ctx), selected);
+    assert!(data.get_queued());
+    assert!(!data.get_playing());
+    assert_eq!(data.get_start(), start as i32);
+    assert_eq!(data.get_end(), book.spine[0].blocks[1].text.len() as i32);
+
+    if capture {
+        shots.take(&format!("chosen-{width}x{height}.png"));
+    }
+
+    data.invoke_command("play".into(), 0);
+
+    assert!(data.get_playing());
+    assert!(!data.get_queued());
+    assert_eq!(read_aloud::speech_position(&ctx), selected);
+
+    click(left + 40., 146.);
+
+    assert!(data.get_playing());
+    assert!(data.get_preparing());
+    assert_eq!(
+        read_aloud::speech_position(&ctx),
+        Some((BookPosition { spine: 0, block: 1 }, 0))
+    );
+
+    data.invoke_command("play".into(), 0);
+
+    assert!(!data.get_playing());
+
+    data.set_follow(false);
+    click(left + 150., 267.);
+
+    let paused = Some((BookPosition { spine: 0, block: 2 }, 0));
+
+    assert_eq!(read_aloud::speech_position(&ctx), paused);
+    assert!(data.get_queued());
+    assert!(!data.get_playing());
+    assert!(!data.get_preparing());
+
+    data.invoke_command("play".into(), 0);
+
+    assert!(data.get_playing());
+    assert_eq!(read_aloud::speech_position(&ctx), paused);
+    assert!(actions.borrow().is_empty());
+
+    data.invoke_command("stop".into(), 0);
+
+    assert_eq!(read_aloud::speech_position(&ctx), None);
+    assert!(!data.get_queued());
+
+    runtime.block_on(app.shutdown());
+}
+
+#[test]
+fn choose_a_sentence_in_paged_mode() {
+    choose_sentence(1440, 900, false);
+}
+
+#[test]
+fn choose_a_sentence_in_scroll_mode() {
+    choose_sentence(1024, 640, true);
 }
