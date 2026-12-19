@@ -204,3 +204,6 @@ mod tests {
         assert!(!path.exists());
     }
 }
+
+#[cfg(test)]
+mod bench;
