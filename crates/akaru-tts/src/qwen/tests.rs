@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use tokio::runtime::Builder;
 
 use super::{
-    append_estimated_timings, load, passage, playback_rate,
+    append_estimated_timings, load, passage, tempo,
     text::{Tokenizer, check_reference},
 };
 use crate::{ModelFile, ModelId, ModelSpec, SpeechChunk, SpeechRequest, TtsError, model};
@@ -223,21 +223,23 @@ fn character_weights_preserve_utf8_offsets_across_passages() {
 }
 
 #[test]
-fn playback_speed_changes_rate_and_estimated_duration() {
-    for (speed, rate, ms) in [(0.5, 12000, 2000), (1.0, 24000, 1000), (1.25, 30000, 800)] {
+fn playback_speed_changes_estimated_duration_at_native_rate() {
+    for (speed, ms) in [(0.5, 2000), (1.0, 1000), (1.25, 800)] {
         let mut chunk = SpeechChunk {
-            sample_rate: playback_rate(24000, speed).unwrap(),
+            sample_rate: 24000,
             ..SpeechChunk::default()
         };
 
-        append_estimated_timings(&mut chunk, "Hello!", 0, 24000);
+        let samples = tempo::stretch(vec![0.; 24000], 24000, speed);
 
-        assert_eq!(chunk.sample_rate, rate);
+        append_estimated_timings(&mut chunk, "Hello!", 0, samples.len());
+
+        assert_eq!(chunk.sample_rate, 24000);
         assert_eq!(chunk.words[0].end, Duration::from_millis(ms));
     }
 
     for speed in [0.0, -1.0, f32::NAN, f32::INFINITY] {
-        assert!(playback_rate(24000, speed).is_err());
+        assert!(tempo::validate(speed).is_err());
     }
 }
 

@@ -3,6 +3,7 @@ mod decoder;
 #[cfg(target_arch = "x86_64")]
 mod packed;
 mod talker;
+mod tempo;
 mod text;
 mod transformer;
 
@@ -102,7 +103,10 @@ impl Synthesizer for Qwen {
                 model: self.spec.id,
                 voice: request.voice.clone(),
             })?;
-        let sample_rate = playback_rate(self.decoder.sample_rate, request.speed)?;
+        let sample_rate = self.decoder.sample_rate;
+
+        tempo::validate(request.speed)?;
+
         let mut chunk = SpeechChunk {
             sample_rate,
             ..SpeechChunk::default()
@@ -116,6 +120,7 @@ impl Synthesizer for Qwen {
                 let ids = self.tokenizer.encode(text)?;
                 let frames = self.talker.generate(&ids, voice, text.chars().count())?;
                 let samples = self.decoder.decode(&frames).map_err(Error::Tensor)?;
+                let samples = tempo::stretch(samples, sample_rate, request.speed);
 
                 append_estimated_timings(&mut chunk, text, start, samples.len());
                 chunk.samples.extend(samples);
@@ -147,15 +152,6 @@ fn passage(text: &str) -> &str {
         Some((index, ch)) => &prefix[..index + ch.len_utf8()],
         None => prefix,
     }
-}
-
-fn playback_rate(rate: u32, speed: f32) -> Result<u32, Error> {
-    let scaled = (rate as f32 * speed).round();
-
-    if !(1.0..=u32::MAX as f32).contains(&scaled) {
-        return Err(Error::Speed(speed));
-    }
-    Ok(scaled as u32)
 }
 
 fn append_estimated_timings(chunk: &mut SpeechChunk, text: &str, offset: usize, samples: usize) {
