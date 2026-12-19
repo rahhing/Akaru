@@ -49,6 +49,8 @@ public enum AkaruTokens {
     public static let segmentPaddingX: CGFloat = 16
     public static let segmentPaddingY: CGFloat = 8
     public static let segmentOverlap: CGFloat = 40
+    public static let capsuleToolbarHeight: CGFloat = 56
+    public static let capsuleToolbarPadding: CGFloat = 20
     public static let heroCoverWidth: CGFloat = 180
     public static let heroCoverHeight: CGFloat = 280
     public static let heroPadding: CGFloat = 24

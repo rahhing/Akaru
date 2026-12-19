@@ -130,6 +130,8 @@ pub const TOKENS: &[Token] = &[
     length("segment-padding-x", 16.0),
     length("segment-padding-y", 8.0),
     length("segment-overlap", 40.0),
+    length("capsule-toolbar-height", 56.0),
+    length("capsule-toolbar-padding", 20.0),
     length("hero-cover-width", 180.0),
     length("hero-cover-height", 280.0),
     length("hero-padding", 24.0),
