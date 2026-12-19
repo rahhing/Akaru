@@ -75,6 +75,8 @@ pub struct NowPlaying<'a> {
 
 pub struct DiscordPresence {
     runtime: Handle,
+    #[cfg(test)]
+    pub test_endpoints: RefCell<Vec<Endpoint>>,
     presence: RefCell<Option<Presence>>,
     shown: RefCell<Option<Activity>>,
     source: Cell<Source>,
@@ -88,6 +90,8 @@ impl DiscordPresence {
     pub fn new(runtime: Handle) -> Self {
         Self {
             runtime,
+            #[cfg(test)]
+            test_endpoints: RefCell::default(),
             presence: RefCell::new(None),
             shown: RefCell::new(None),
             source: Cell::new(Source::Nothing),
@@ -146,7 +150,11 @@ impl DiscordPresence {
         let mut presence = self.presence.borrow_mut();
 
         if enabled && presence.is_none() {
-            let started = Presence::start(&self.runtime, CLIENT_ID, Endpoint::discover());
+            #[cfg(test)]
+            let endpoints = self.test_endpoints.borrow().clone();
+            #[cfg(not(test))]
+            let endpoints = Endpoint::discover();
+            let started = Presence::start(&self.runtime, CLIENT_ID, endpoints);
 
             started.set(self.shared_activity());
             *presence = Some(started);

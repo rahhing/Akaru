@@ -286,3 +286,7 @@ mod mpris_test;
 #[cfg(test)]
 #[path = "review_shots.rs"]
 mod review_shots;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "presence/exit_test.rs"]
+mod presence_test;

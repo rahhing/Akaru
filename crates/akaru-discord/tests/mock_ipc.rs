@@ -303,3 +303,81 @@ async fn idle_clients_answer_pings_and_reconnect_after_a_close_on_the_same_socke
 
     assert!(read_frame(&mut next).await.is_err());
 }
+
+async fn accept(listener: &UnixListener) -> tokio::net::UnixStream {
+    let (mut client, _) = timeout(Duration::from_secs(3), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    let (opcode, _) = read_frame(&mut client).await.unwrap();
+
+    assert_eq!(opcode, Opcode::Handshake);
+
+    write_frame(&mut client, Opcode::Frame, &json!({"evt": "READY"}))
+        .await
+        .unwrap();
+    client
+}
+
+#[tokio::test]
+async fn timed_out_update_and_rejected_clear_are_retried_until_acknowledged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("discord-ipc-0");
+    let listener = UnixListener::bind(&path).unwrap();
+    let presence = Presence::start(
+        &tokio::runtime::Handle::current(),
+        "1234",
+        vec![Endpoint::Socket(path)],
+    );
+
+    presence.set(Some(Activity::new(ActivityKind::Watching, "A long film")));
+
+    let mut client = accept(&listener).await;
+
+    let (_, activity) = read_frame(&mut client).await.unwrap();
+
+    assert_eq!(activity["args"]["activity"]["details"], "A long film");
+
+    time::pause();
+    time::advance(Duration::from_secs(6)).await;
+    time::resume();
+
+    assert!(
+        timeout(Duration::from_secs(1), read_frame(&mut client))
+            .await
+            .unwrap()
+            .is_err()
+    );
+
+    presence.set(None);
+
+    let mut retry = accept(&listener).await;
+
+    let (_, clear) = read_frame(&mut retry).await.unwrap();
+
+    assert_eq!(clear["args"]["pid"], activity["args"]["pid"]);
+    assert_eq!(clear["args"].get("activity"), Some(&Value::Null));
+
+    write_frame(
+        &mut retry,
+        Opcode::Frame,
+        &json!({"evt":"ERROR","nonce":clear["nonce"]}),
+    )
+    .await
+    .unwrap();
+
+    let mut last = accept(&listener).await;
+
+    let (_, repeated) = read_frame(&mut last).await.unwrap();
+
+    assert_eq!(repeated["args"], clear["args"]);
+
+    write_frame(
+        &mut last,
+        Opcode::Frame,
+        &json!({"nonce":repeated["nonce"]}),
+    )
+    .await
+    .unwrap();
+    presence.stop().await;
+}
