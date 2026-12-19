@@ -1,24 +1,18 @@
 #![cfg(unix)]
 
-use std::{path::PathBuf, time::Duration};
+use std::{os::unix::fs::symlink, path::Path, time::Duration};
 
 use akaru_discord::{
     Activity, ActivityKind, Endpoint, Opcode, Presence, PublicImage, read_frame, write_frame,
 };
 use serde_json::{Value, json};
-use tokio::{net::UnixListener, sync::mpsc, time::timeout};
+use tokio::{
+    net::UnixListener,
+    sync::mpsc,
+    time::{self, timeout},
+};
 
-fn socket_path(name: &str) -> PathBuf {
-    let directory =
-        std::env::temp_dir().join(format!("akaru-discord-test-{}-{name}", std::process::id()));
-
-    let _ = std::fs::remove_dir_all(&directory);
-
-    std::fs::create_dir_all(&directory).unwrap();
-    directory.join("discord-ipc-0")
-}
-
-fn mock_discord(path: &PathBuf, reject: bool) -> mpsc::UnboundedReceiver<(Opcode, Value)> {
+fn mock_discord(path: &Path, reject: bool) -> mpsc::UnboundedReceiver<(Opcode, Value)> {
     let listener = UnixListener::bind(path).unwrap();
     let (frames, received) = mpsc::unbounded_channel();
 
@@ -68,7 +62,8 @@ async fn next(received: &mut mpsc::UnboundedReceiver<(Opcode, Value)>) -> (Opcod
 
 #[tokio::test(flavor = "multi_thread")]
 async fn presence_handshakes_sets_and_clears_the_activity() {
-    let path = socket_path("set");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("discord-ipc-0");
     let mut received = mock_discord(&path, false);
     let presence = Presence::start(
         &tokio::runtime::Handle::current(),
@@ -111,7 +106,8 @@ async fn presence_handshakes_sets_and_clears_the_activity() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_missing_discord_is_not_an_error_and_a_rejection_reconnects_later() {
-    let path = socket_path("reject");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("discord-ipc-0");
     let presence = Presence::start(
         &tokio::runtime::Handle::current(),
         "1234",
@@ -136,4 +132,107 @@ async fn a_missing_discord_is_not_an_error_and_a_rejection_reconnects_later() {
     assert_eq!(rejected["args"]["activity"]["type"], 2);
 
     presence.stop().await;
+}
+
+#[tokio::test]
+async fn each_socket_receives_one_update_and_clear_even_with_aliases_and_a_stalled_peer() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("discord-ipc-0");
+    let second = dir.path().join("discord-ipc-1");
+    let alias = dir.path().join("discord-ipc-2");
+    let stalled = dir.path().join("discord-ipc-3");
+    let listener = UnixListener::bind(&stalled).unwrap();
+    let mut stable = mock_discord(&first, false);
+    let mut canary = mock_discord(&second, false);
+
+    symlink(&first, &alias).unwrap();
+
+    let endpoints = [stalled, first.clone(), second, alias, first].map(Endpoint::Socket);
+    let presence = Presence::start(&tokio::runtime::Handle::current(), "1234", endpoints.into());
+
+    presence.set(Some(Activity::new(ActivityKind::Watching, "Episode 1")));
+
+    for client in [&mut stable, &mut canary] {
+        let (handshake, _) = next(client).await;
+        let (_, activity) = next(client).await;
+
+        assert_eq!(handshake, Opcode::Handshake);
+        assert_eq!(activity["args"]["activity"]["details"], "Episode 1");
+    }
+
+    presence.set(Some(Activity::new(ActivityKind::Watching, "Episode 2")));
+
+    for client in [&mut stable, &mut canary] {
+        let (_, activity) = next(client).await;
+
+        assert_eq!(activity["args"]["activity"]["details"], "Episode 2");
+    }
+
+    presence.set(None);
+
+    for client in [&mut stable, &mut canary] {
+        let (_, clear) = next(client).await;
+
+        assert_eq!(clear["args"]["activity"], Value::Null);
+    }
+
+    drop(listener);
+    presence.stop().await;
+
+    assert!(stable.try_recv().is_err());
+    assert!(canary.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn late_and_restarted_clients_get_the_current_activity_without_disturbing_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("discord-ipc-0");
+    let second = dir.path().join("discord-ipc-1");
+    let mut stable = mock_discord(&first, false);
+
+    let endpoints = [first, second.clone()].map(Endpoint::Socket);
+    let presence = Presence::start(&tokio::runtime::Handle::current(), "1234", endpoints.into());
+
+    presence.set(Some(Activity::new(ActivityKind::Playing, "Reading")));
+
+    let _ = next(&mut stable).await;
+    let (_, original) = next(&mut stable).await;
+
+    let mut late = mock_discord(&second, true);
+
+    retry().await;
+
+    let (handshake, _) = next(&mut late).await;
+    let (_, latest) = next(&mut late).await;
+
+    assert_eq!(handshake, Opcode::Handshake);
+    assert_eq!(latest, original);
+    assert!(stable.try_recv().is_err());
+
+    std::fs::remove_file(&second).unwrap();
+
+    let mut restarted = mock_discord(&second, false);
+
+    retry().await;
+
+    let (handshake, _) = next(&mut restarted).await;
+    let (_, latest) = next(&mut restarted).await;
+
+    assert_eq!(handshake, Opcode::Handshake);
+    assert_eq!(latest, original);
+    assert!(stable.try_recv().is_err());
+
+    presence.stop().await;
+
+    for receiver in [&mut stable, &mut restarted] {
+        let (_, clear) = next(receiver).await;
+
+        assert_eq!(clear["args"]["activity"], Value::Null);
+    }
+}
+
+async fn retry() {
+    time::pause();
+    time::advance(Duration::from_secs(21)).await;
+    time::resume();
 }

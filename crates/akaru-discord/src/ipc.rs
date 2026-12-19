@@ -2,7 +2,7 @@ use std::{io, path::PathBuf, time::Duration};
 
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     time,
 };
 
@@ -44,8 +44,6 @@ impl Opcode {
 
 #[derive(Debug, thiserror::Error)]
 pub enum IpcError {
-    #[error("no Discord client is listening")]
-    NotRunning,
     #[error("the Discord connection failed")]
     Io(#[from] io::Error),
     #[error("Discord sent an unknown opcode {0}")]
@@ -72,7 +70,34 @@ pub enum Endpoint {
     Pipe(String),
 }
 
+#[derive(Debug, Hash, PartialEq, Eq)]
+pub(crate) enum EndpointId {
+    #[cfg(unix)]
+    Socket(u64, u64),
+    #[cfg(windows)]
+    Pipe(String),
+}
+
 impl Endpoint {
+    pub(crate) fn identity(&self) -> Option<EndpointId> {
+        match self {
+            #[cfg(unix)]
+            Self::Socket(path) => {
+                use std::os::unix::fs::{FileTypeExt, MetadataExt};
+
+                let metadata = path.metadata().ok()?;
+
+                metadata
+                    .file_type()
+                    .is_socket()
+                    .then(|| EndpointId::Socket(metadata.dev(), metadata.ino()))
+            }
+            #[cfg(windows)]
+            Self::Pipe(name) => Some(EndpointId::Pipe(name.to_ascii_lowercase())),
+            _ => None,
+        }
+    }
+
     pub fn discover() -> Vec<Self> {
         discovered()
     }
@@ -98,7 +123,10 @@ fn discovered() -> Vec<Endpoint> {
         directories.extend([
             runtime.join("app/com.discordapp.Discord"),
             runtime.join("app/com.discordapp.DiscordCanary"),
+            runtime.join("app/dev.vencord.Vesktop"),
             runtime.join("snap.discord"),
+            runtime.join("snap.discord-canary"),
+            runtime.join(".flatpak/com.discordapp.Discord/xdg-run"),
             runtime.join(".flatpak/dev.vencord.Vesktop/xdg-run"),
             runtime,
         ]);
@@ -134,27 +162,33 @@ fn discovered() -> Vec<Endpoint> {
 }
 
 pub struct Connection {
-    transport: Box<dyn Transport>,
+    transport: BufReader<Box<dyn Transport>>,
     nonce: u64,
 }
 
 impl Connection {
-    pub async fn open(endpoints: &[Endpoint], client_id: &str) -> Result<Self, IpcError> {
-        for endpoint in endpoints {
-            let Ok(transport) = endpoint.connect().await else {
-                continue;
-            };
-            let mut connection = Self {
-                transport,
-                nonce: 0,
-            };
+    pub async fn open(endpoint: &Endpoint, client_id: &str) -> Result<Self, IpcError> {
+        let mut connection = Self {
+            transport: BufReader::new(endpoint.connect().await?),
+            nonce: 0,
+        };
 
-            if connection.handshake(client_id).await.is_ok() {
-                return Ok(connection);
-            }
+        connection.handshake(client_id).await?;
+        Ok(connection)
+    }
+
+    pub(crate) async fn readable(&mut self) -> io::Result<()> {
+        self.transport.fill_buf().await.map(|_| ())
+    }
+
+    pub(crate) async fn handle_event(&mut self) -> Result<(), IpcError> {
+        let (opcode, payload) = self.read().await?;
+
+        match opcode {
+            Opcode::Ping => self.write(Opcode::Pong, &payload).await,
+            Opcode::Close => Err(IpcError::Closed(message(&payload))),
+            _ => Ok(()),
         }
-
-        Err(IpcError::NotRunning)
     }
 
     async fn handshake(&mut self, client_id: &str) -> Result<(), IpcError> {

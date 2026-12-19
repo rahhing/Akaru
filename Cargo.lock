@@ -359,6 +359,7 @@ name = "akaru-discord"
 version = "3.0.0-dev.1"
 dependencies = [
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "url",

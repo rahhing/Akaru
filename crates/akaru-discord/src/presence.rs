@@ -1,8 +1,8 @@
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use tokio::{runtime::Handle, sync::watch, task::JoinHandle, time};
 
-use crate::{Activity, Connection, Endpoint};
+use crate::{Activity, Connection, Endpoint, IpcError, ipc::EndpointId};
 
 pub const CLIENT_ID: &str = "1583620186580189247";
 
@@ -44,34 +44,22 @@ async fn run(
     endpoints: Vec<Endpoint>,
     mut wanted: watch::Receiver<Option<Activity>>,
 ) {
-    let mut connection: Option<Connection> = None;
-    let mut shown: Option<Activity> = None;
+    let mut clients = HashMap::<EndpointId, JoinHandle<Result<(), IpcError>>>::new();
 
     loop {
-        let desired = wanted.borrow_and_update().clone();
+        let active = wanted.borrow_and_update().is_some();
 
-        if desired != shown {
-            if connection.is_none() && desired.is_some() {
-                connection = Connection::open(&endpoints, &client_id).await.ok();
-            }
+        if active {
+            clients.retain(|_, task| !task.is_finished());
 
-            if let Some(open) = connection.as_mut() {
-                match open
-                    .set_activity(desired.as_ref().map(Activity::payload))
-                    .await
-                {
-                    Ok(()) => shown = desired,
-                    Err(_) => {
-                        connection = None;
-                        shown = None;
-                    }
+            for endpoint in &endpoints {
+                if let Some(id) = endpoint.identity() {
+                    clients.entry(id).or_insert_with(|| {
+                        tokio::spawn(serve(endpoint.clone(), client_id.clone(), wanted.clone()))
+                    });
                 }
-            } else if desired.is_none() {
-                shown = None;
             }
         }
-
-        let settled = shown == *wanted.borrow();
 
         tokio::select! {
             changed = wanted.changed() => {
@@ -79,13 +67,48 @@ async fn run(
                     break;
                 }
             }
-            () = time::sleep(RETRY_AFTER), if !settled => {}
+            () = time::sleep(RETRY_AFTER), if active => {}
         }
     }
 
-    if let Some(mut open) = connection
-        && shown.is_some()
-    {
-        let _ = open.set_activity(None).await;
+    for task in clients.into_values() {
+        let _ = task.await;
     }
+}
+
+async fn serve(
+    endpoint: Endpoint,
+    client_id: String,
+    mut wanted: watch::Receiver<Option<Activity>>,
+) -> Result<(), IpcError> {
+    let mut connection = Connection::open(&endpoint, &client_id).await?;
+    let mut showing = false;
+
+    loop {
+        let activity = wanted.borrow_and_update().as_ref().map(Activity::payload);
+
+        if wanted.has_changed().is_err() {
+            break;
+        }
+        if activity.is_some() || showing {
+            showing = activity.is_some();
+            connection.set_activity(activity).await?;
+        }
+
+        loop {
+            tokio::select! {
+                _ = wanted.changed() => break,
+                ready = connection.readable() => {
+                    ready?;
+                    connection.handle_event().await?;
+                }
+            }
+        }
+    }
+
+    if showing {
+        connection.set_activity(None).await?;
+    }
+
+    Ok(())
 }
