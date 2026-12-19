@@ -80,6 +80,7 @@ pub struct DiscordPresence {
     #[cfg(test)]
     pub test_poster: RefCell<Option<tokio::sync::oneshot::Receiver<String>>>,
     presence: RefCell<Option<Presence>>,
+    enabled: Cell<bool>,
     shown: RefCell<Option<Activity>>,
     source: Cell<Source>,
     reading: Cell<bool>,
@@ -97,6 +98,7 @@ impl DiscordPresence {
             #[cfg(test)]
             test_poster: RefCell::default(),
             presence: RefCell::new(None),
+            enabled: Cell::new(false),
             shown: RefCell::new(None),
             source: Cell::new(Source::Nothing),
             reading: Cell::new(true),
@@ -115,10 +117,8 @@ impl DiscordPresence {
     }
 
     fn share_cover_art(&self, shared: bool) {
-        if self.cover_art.replace(shared) != shared
-            && let Some(presence) = self.presence.borrow().as_ref()
-        {
-            presence.set(self.shared_activity());
+        if self.cover_art.replace(shared) != shared {
+            self.update();
         }
     }
 
@@ -140,7 +140,7 @@ impl DiscordPresence {
     }
 
     pub fn allows_artwork(&self, media: &PresenceMedia) -> bool {
-        self.cover_art.get() && self.presence.borrow().is_some() && !self.hidden(media)
+        self.cover_art.get() && self.enabled.get() && !self.hidden(media)
     }
 
     fn set_private(&self, private: Option<PrivateMedia>) {
@@ -151,20 +151,20 @@ impl DiscordPresence {
     }
 
     fn enable(&self, enabled: bool) {
-        let mut presence = self.presence.borrow_mut();
+        if self.enabled.replace(enabled) == enabled {
+            return;
+        }
 
-        if enabled && presence.is_none() {
+        if enabled && self.presence.borrow().is_none() {
             #[cfg(test)]
             let endpoints = self.test_endpoints.borrow().clone();
             #[cfg(not(test))]
             let endpoints = Endpoint::discover();
             let started = Presence::start(&self.runtime, CLIENT_ID, endpoints);
 
-            started.set(self.shared_activity());
-            *presence = Some(started);
-        } else if !enabled && let Some(stopped) = presence.take() {
-            self.runtime.spawn(stopped.stop());
+            self.presence.replace(Some(started));
         }
+        self.update();
     }
 
     pub fn show(&self, playing: Option<NowPlaying<'_>>) {
@@ -237,9 +237,16 @@ impl DiscordPresence {
         }
 
         self.shown.replace(activity);
+        self.update();
+    }
 
+    fn update(&self) {
         if let Some(presence) = self.presence.borrow().as_ref() {
-            presence.set(self.shared_activity());
+            presence.set(if self.enabled.get() {
+                self.shared_activity()
+            } else {
+                None
+            });
         }
     }
 
@@ -248,6 +255,8 @@ impl DiscordPresence {
     }
 
     pub fn shutdown(&self) {
+        self.enabled.set(false);
+
         if let Some(presence) = self.presence.borrow_mut().take() {
             let runtime = self.runtime.clone();
             let _ = std::thread::spawn(move || {

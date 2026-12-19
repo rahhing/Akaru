@@ -73,6 +73,7 @@ enum Exit {
     Stop,
     Rail,
     UpNext,
+    Disable,
     Shutdown,
 }
 
@@ -190,6 +191,7 @@ fn exercise(exit: Exit, reply: Reply) {
             video.invoke_seek_to(0.94);
             wait("Up Next", &|| !video.get_up_next().is_empty());
         }
+        Exit::Disable => ctx.configure_presence(&ui, PresencePreferences::default()),
         Exit::Shutdown => {
             router.shutdown_services();
             router.leave();
@@ -244,4 +246,9 @@ fn episode_end_clears_while_up_next_is_visible() {
 #[test]
 fn shutdown_clears_even_with_a_missing_reply() {
     exercise(Exit::Shutdown, Reply::Silent);
+}
+
+#[test]
+fn disabling_sharing_clears_and_suppresses_late_artwork() {
+    exercise(Exit::Disable, Reply::Normal);
 }
