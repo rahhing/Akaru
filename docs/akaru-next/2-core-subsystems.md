@@ -937,10 +937,19 @@ A changed revision or an interrupted installation triggers verification of any c
 on retry. Deleting a model removes the entire directory, including partial files.
 
 The app loads one synthesizer on demand and replaces it when the model or thread count changes.
-Loading and synthesis run off the interface thread in a dedicated Rayon pool. Each speech chunk
-can be written as a temporary mono 16-bit PCM WAV under `tts` in the platform cache. An audio-only
-mpv session exposes its playback position for matching word timings. Dropping the playback handle
-closes the session and removes the WAV.
+Loading and synthesis run off the interface thread in a dedicated Rayon pool. An explicit thread
+limit takes precedence. Automatic mode uses up to six workers for Qwen to reduce contention on
+the small matrix products in each frame. On x86-64 processors with AVX-512 VNNI, the talker packs
+its projection weights into 8-bit blocks in memory and scales activations per block. Other CPUs
+use the dense weights. Installed checkpoint files stay unchanged.
+
+The reader synthesizes one sentence at a time and prepares up to the configured number of
+additional sentences while the current one plays. Each listening run feeds one audio-only mpv
+session through a blocking mono 16-bit PCM stream. Its sample clock covers the entire run,
+including the selected sentence or paragraph pauses. Word highlights use the sentence start
+on this clock plus the engine’s relative timings. Pause preserves the queue. Stopping or
+selecting a new line drops the queue, wakes the reader and signals the inference worker.
+WAV export is separate from playback.
 
 Both engines run on candle in pure Rust, on the processor by default; `cuda` and `metal` are
 optional build features. Kokoro-82M ports StyleTTS2 with an iSTFT decoder at 24 kHz. English text
@@ -953,12 +962,20 @@ Qwen3-TTS 0.6B and 1.7B use Qwen's CustomVoice checkpoints, which carry nine pre
 need no reference recording, with the matching 12 Hz speech tokenizer. Text goes through NFC,
 Qwen2 token splitting and byte-level BPE. The talker samples the first code of each frame and its
 code predictor the other fifteen; the decoder rebuilds 24 kHz audio, 1,920 samples a frame.
-Passages are cut at 320 characters, preferring sentence and word boundaries. The model gives no
-alignment, so word timings are estimates that share each passage's duration among its words by
-character count and can drift through pauses. Speed changes the output sample rate, so pitch moves
-with it. Loading briefly holds two copies of the checkpoint; the catalog's memory figures budget
-for that peak. On the processor, Qwen3-TTS runs slower than real time on six threads (about 1.8×
-for 0.6B and 2.1× for 1.7B), while Kokoro runs about four times faster than real time.
+The reader preserves punctuation and quotation marks in the sentence prompt. Long inputs split
+at up to 160 characters, preferring sentence and word boundaries. The 0.6B CustomVoice reference
+implementation disables style instructions. Both sizes use the text itself for expression.
+Text tokens seed the two samplers. Semantic and acoustic temperatures are capped at 0.5 and 0.75
+respectively to reduce variation between readings. This cannot guarantee a particular emotion.
+
+Qwen checks cancellation between frames and decodes each group of 20 frames with up to 25 prior
+frames of context. Playback can begin before the sentence is complete. A short holdback keeps
+unfinished audio out of the stream while edge silence is trimmed. Internal pauses remain intact.
+Speed uses waveform-similarity overlap-add at 24 kHz to preserve pitch. The model supplies no
+alignment. Word timings share the passage by character count, initially using an estimated duration
+and then the final stretched length. They can drift through pauses. Loading briefly holds two copies
+of the checkpoint. The catalog budgets for that peak. If synthesis takes longer than playback,
+the stream waits for more audio.
 
 ## 2.12 MPV integration
 

@@ -2132,6 +2132,9 @@ or restore the theme colour.
 
 **Advanced** starts collapsed. It groups the device preference, processor thread limit,
 sentence and paragraph pauses, and the number of sentences to prepare during playback.
+Speed changes the pace while preserving pitch. Qwen starts playing as the first audio becomes
+available and estimates word positions as it finishes each sentence. Choosing another sentence
+discards the previous audio queue.
 
 **Rebinding**
 - Every binding can be changed in Settings → App → Keyboard shortcuts.
