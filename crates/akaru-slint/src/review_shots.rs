@@ -61,6 +61,8 @@ mod privacy;
 mod read_aloud_shots;
 #[path = "review_shots/reading.rs"]
 mod reading_shots;
+#[path = "review_shots/season_pills.rs"]
+mod season_pills;
 #[path = "smart_backdrop_review.rs"]
 mod smart_backdrop_review;
 #[path = "review_shots/source_browser.rs"]

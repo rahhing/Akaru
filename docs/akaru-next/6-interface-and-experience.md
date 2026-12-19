@@ -1340,9 +1340,16 @@ Each row carries its source badges.
   [6.5.17](#6517-components-akaru-adds).
 
 **Seasons and movies**
-- **Seasons:** a title with several server seasons shows a segmented season row above the
-  episodes. AniList titles are one season each and link to the others through relations, as in
-  Seanime.
+- **Seasons:** a title with several server seasons shows a scrollable season row above the
+  episodes. Shows without per-season metadata keep the plain segmented switcher. When seasons carry
+  their own metadata (from the playing server's season item, TMDB `tv/{id}/season/{n}`, or matching
+  split AniList entries), each season appears as a compact pill carrying its poster thumbnail (or
+  number badge), season title, and year/episode count. Picking a season with its own metadata
+  cross-fades the title header's poster, backdrop (falling back to the show's), season subtitle,
+  year and episode count, and season overview (respecting spoiler description hiding for unseen
+  later seasons), respecting reduced motion; "All" entries keep the show's header, and specials
+  keep the show's header unless they carry their own art. AniList titles without multi-season
+  server groupings remain one season each and link to the others through relations, as in Seanime.
 - **Movies:** the episode grid becomes a list of versions, as source rows, and the info box has a
   single Play button.
 
