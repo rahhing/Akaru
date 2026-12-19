@@ -566,7 +566,7 @@ impl App {
         let profile = self
             .active_profile()
             .ok_or(DownloadError::ProfileRequired)?;
-        self.enqueue_debrid_link(profile.id, input, SourceAuth::Anonymous, None)
+        self.enqueue_debrid_link(profile.id, input, SourceAuth::Anonymous, None, None)
     }
 
     pub(crate) fn enqueue_debrid_link(
@@ -575,6 +575,7 @@ impl App {
         input: DebridDownloadRequest,
         auth: SourceAuth,
         filename: Option<&str>,
+        media_source_id: Option<String>,
     ) -> Result<EnqueueOutcome, DownloadError> {
         let tag = download_tag(&input.global_key);
         let ext = extension_from_url(filename.unwrap_or(&input.url), "mkv");
@@ -618,7 +619,7 @@ impl App {
                 server_item_id: None,
                 library_id: None,
                 library_title: Some("Debrid".to_owned()),
-                media_source_id: None,
+                media_source_id,
                 quality_label: input.quality_label,
             },
             payload: Payload::HttpFile(HttpFilePayload::single(

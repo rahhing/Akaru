@@ -32,7 +32,9 @@ use akaru_net::{ClientProfile, ScopedClient};
 use akaru_parse::habari;
 use akaru_secrets::{SecretId, SecretValue};
 use akaru_torrent::{AddTorrent, TorrentFile};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use futures_util::{StreamExt, stream};
+use sha2::{Digest, Sha256};
 use tokio::time::Instant as Deadline;
 use uuid::Uuid;
 
@@ -112,6 +114,15 @@ pub struct TorrentRelease {
     size_bytes: Option<u64>,
     published_at: Option<i64>,
     torrent: Arc<AnimeTorrent>,
+}
+
+impl TorrentRelease {
+    pub fn download_id(&self) -> String {
+        let (provider, id) = self.identity();
+        let digest = Sha256::digest(format!("{provider}\0{id}"));
+
+        format!("release:{}", URL_SAFE_NO_PAD.encode(digest))
+    }
 }
 
 #[derive(Clone)]
@@ -507,6 +518,7 @@ impl App {
             },
             auth,
             Some(&resolved.filename),
+            Some(release.download_id()),
         )?;
 
         Ok(())
@@ -587,7 +599,7 @@ impl App {
                 server_item_id: None,
                 library_id: None,
                 library_title: Some("Torrent".to_owned()),
-                media_source_id: None,
+                media_source_id: Some(release.download_id()),
                 quality_label: Some(release.resolution.clone()).filter(|value| !value.is_empty()),
             },
             payload: Payload::TorrentFile(TorrentFilePayload {

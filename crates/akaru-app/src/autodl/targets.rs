@@ -350,6 +350,7 @@ impl App {
                         },
                         auth,
                         Some(&file.path),
+                        None,
                     )
                     .map_err(|_| Failure::Download)?;
 
