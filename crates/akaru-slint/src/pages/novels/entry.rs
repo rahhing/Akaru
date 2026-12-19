@@ -4,11 +4,11 @@ use akaru_app::{
     App, BookItem, MangaTitle, NovelCategory, NovelDetails, NovelKind, NovelSearchResult,
     PresenceMedia, ReadingError, ReadingProfile, novel_chapter_item,
 };
-use slint::{ComponentHandle, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
-use super::{ImageSource, NovelsController, model};
+use super::{ImageSource, NovelsController, categories::Categories, model};
 use crate::{
-    MangaChapterRow, NovelsData,
+    MangaChapterRow, NovelSection, NovelsData,
     artwork::Kind,
     pages::books::reading_page,
     presence::{ReadingContext, ReadingKind},
@@ -37,6 +37,7 @@ pub(super) struct Entry {
     provider: String,
     kind: ReadingKind,
     novel: NovelDetails,
+    categories: Categories,
     chapters: Vec<Chapter>,
     view: ChapterView,
 }
@@ -111,27 +112,26 @@ impl Entry {
             });
         }
 
-        if !novel.categories.is_empty()
-            && !novel
-                .categories
-                .iter()
-                .any(|c| Some(&c.id) == view.category.as_ref())
-        {
-            let resume = chapters
-                .iter()
-                .rfind(|chapter| chapter.complete == Some(false))
-                .or_else(|| {
-                    chapters
-                        .iter()
-                        .any(|c| c.complete.is_some())
-                        .then(|| chapters.iter().find(|c| c.complete.is_none()))
-                        .flatten()
-                });
+        let categories = Categories::new(&novel.categories);
+        let saved = profile.novel_category(&provider, &novel.id)?;
+        let resume = chapters
+            .iter()
+            .rfind(|chapter| chapter.complete == Some(false))
+            .or_else(|| {
+                chapters
+                    .iter()
+                    .any(|c| c.complete.is_some())
+                    .then(|| chapters.iter().find(|c| c.complete.is_none()))
+                    .flatten()
+            });
 
-            view.category = resume
-                .and_then(|chapter| chapter.category.clone())
-                .or_else(|| novel.categories.first().map(|category| category.id.clone()));
-        }
+        let initial = categories.initial(
+            view.category.as_deref(),
+            saved.as_deref(),
+            resume.and_then(|chapter| chapter.category.as_deref()),
+        );
+
+        view.category = initial.map(|index| novel.categories[index].id.clone());
 
         let mut media = profile.novel_presence(&provider, &item.id)?;
         let ids = novel.anilist_id.into_iter().chain(
@@ -147,19 +147,21 @@ impl Entry {
             provider,
             kind,
             novel,
+            categories,
             chapters,
             view,
         })
     }
 
     fn reading(&self, chapter: &Chapter, art: &BTreeMap<u32, MangaTitle>) -> ReadingContext {
-        let find =
-            |id: Option<&str>| id.and_then(|id| self.novel.categories.iter().find(|c| c.id == id));
-        let category = find(chapter.category.as_deref());
-        let parent = category.and_then(|category| find(category.parent.as_deref()));
-
-        let lineage = [category, parent];
-        let groups = lineage.iter().rev().flatten();
+        let lineage = self
+            .categories
+            .index(chapter.category.as_deref())
+            .into_iter()
+            .flat_map(|index| self.categories.lineage(index))
+            .map(|index| &self.novel.categories[index])
+            .collect::<Vec<_>>();
+        let groups = lineage.iter().rev();
 
         let part = groups
             .map(|category| category.title.trim())
@@ -168,7 +170,6 @@ impl Entry {
             .join(" · ");
         let sources = lineage
             .iter()
-            .flatten()
             .map(|category| (category.cover.as_str(), category.anilist_id))
             .chain([(self.novel.cover.as_str(), self.novel.anilist_id)]);
         let artwork = sources
@@ -183,7 +184,6 @@ impl Entry {
             .find(|cover| cover.starts_with("https://"));
         let anilist = lineage
             .iter()
-            .flatten()
             .find_map(|category| category.anilist_id)
             .or(self.novel.anilist_id);
 
@@ -197,18 +197,28 @@ impl Entry {
         }
     }
 
-    fn category(&self) -> Option<(usize, &NovelCategory)> {
-        self.novel
-            .categories
-            .iter()
-            .enumerate()
-            .find(|(_, category)| Some(&category.id) == self.view.category.as_ref())
+    fn category(&self) -> Option<usize> {
+        self.categories.index(self.view.category.as_deref())
+    }
+
+    fn lineage(&self, selected: Option<usize>) -> impl Iterator<Item = &NovelCategory> {
+        selected
+            .into_iter()
+            .flat_map(|index| self.categories.lineage(index))
+            .map(|index| &self.novel.categories[index])
     }
 
     fn group(&self) -> impl DoubleEndedIterator<Item = (usize, &Chapter)> {
-        self.chapters.iter().enumerate().filter(|(_, chapter)| {
-            self.novel.categories.is_empty() || chapter.category == self.view.category
-        })
+        let selected = self.category();
+
+        self.chapters
+            .iter()
+            .enumerate()
+            .filter(move |(_, chapter)| {
+                selected.is_none_or(|index| {
+                    self.categories.includes(index, chapter.category.as_deref())
+                })
+            })
     }
 
     fn resume(&self) -> Option<usize> {
@@ -233,38 +243,72 @@ impl Entry {
             .collect()
     }
 
+    fn image(
+        &self,
+        art: &BTreeMap<u32, MangaTitle>,
+        selected: Option<usize>,
+        kind: Kind,
+    ) -> ImageSource {
+        let source = self
+            .lineage(selected)
+            .map(|c| (&c.cover, &c.banner, c.anilist_id))
+            .chain([(&self.novel.cover, &self.novel.banner, self.novel.anilist_id)])
+            .find_map(|(cover, banner, id)| {
+                let url = if kind == Kind::Banner { banner } else { cover };
+
+                if !url.is_empty() {
+                    return Some(url);
+                }
+
+                id.and_then(|id| art.get(&id))
+                    .map(|title| {
+                        if kind == Kind::Banner {
+                            &title.banner
+                        } else {
+                            &title.cover
+                        }
+                    })
+                    .filter(|url| !url.is_empty())
+            });
+
+        source
+            .map(|url| ImageSource::new(&self.provider, url))
+            .unwrap_or_default()
+    }
+
     fn images(&self, controller: &NovelsController) -> (ImageSource, ImageSource) {
         let art = controller.metadata.borrow();
-        let image = |source: &str, id: Option<u32>, kind| {
-            if !source.is_empty() {
-                return source.to_owned();
+        let image = |kind| self.image(&art, self.category(), kind);
+
+        (image(Kind::Cover), image(Kind::Banner))
+    }
+
+    fn sections(&self, controller: &NovelsController) -> Vec<NovelSection> {
+        let art = controller.metadata.borrow();
+        let mut sections = Vec::new();
+
+        for &root in &self.categories.roots {
+            let category = &self.novel.categories[root];
+            let source = self.image(&art, Some(root), Kind::Cover);
+
+            let mut section = NovelSection {
+                index: root as i32,
+                title: category.title.as_str().into(),
+                cover: controller.cached(&source),
+                ..Default::default()
+            };
+
+            for chapter in &self.chapters {
+                if self.categories.includes(root, chapter.category.as_deref()) {
+                    section.total += 1;
+                    section.read += i32::from(chapter.complete == Some(true));
+                    section.started |= chapter.complete == Some(false);
+                }
             }
-            id.and_then(|id| art.get(&id))
-                .map(|title| match kind {
-                    Kind::Banner => title.banner.clone(),
-                    _ => title.cover.clone(),
-                })
-                .unwrap_or_default()
-        };
-        let resolve = |kind| {
-            let field = |cover: &str, banner: &str, id| {
-                image(if kind == Kind::Banner { banner } else { cover }, id, kind)
-            };
-            let selected = self
-                .category()
-                .map(|(_, c)| field(&c.cover, &c.banner, c.anilist_id))
-                .unwrap_or_default();
 
-            let url = if selected.is_empty() {
-                field(&self.novel.cover, &self.novel.banner, self.novel.anilist_id)
-            } else {
-                selected
-            };
-
-            ImageSource::new(&self.provider, &url)
-        };
-
-        (resolve(Kind::Cover), resolve(Kind::Banner))
+            sections.push(section);
+        }
+        sections
     }
 
     pub(super) fn view(&self) -> ChapterView {
@@ -321,13 +365,7 @@ impl NovelsController {
                         data.set_title(novel.title.as_str().into());
                         data.set_byline(byline.into());
                         data.set_genres(novel.genres.join("   ·   ").into());
-                        data.set_categories(model(
-                            novel
-                                .categories
-                                .iter()
-                                .map(|c| SharedString::from(c.title.as_str()))
-                                .collect(),
-                        ));
+                        data.set_categories(model(entry.sections(&this)));
                         this.ctx.bind_privacy(&ui, entry.media.clone());
                         this.entry.replace(Some(entry));
                         this.show_category();
@@ -342,12 +380,65 @@ impl NovelsController {
         if let Some(entry) = self.entry.borrow_mut().as_mut()
             && let Some(category) = entry.novel.categories.get(index as usize)
         {
+            if let Err(error) =
+                self.profile
+                    .remember_novel_category(&entry.provider, &entry.novel.id, &category.id)
+            {
+                self.ctx.toast(&error.to_string());
+            }
+
             entry.view = ChapterView {
                 category: Some(category.id.clone()),
                 ..Default::default()
             };
         }
         self.show_category();
+    }
+
+    pub(super) fn choose_part(&self, part: i32) {
+        let index = self.entry.borrow().as_ref().and_then(|entry| {
+            let root = entry.categories.root(entry.category()?);
+
+            entry.categories.parts(root).nth(part as usize)
+        });
+
+        if let Some(index) = index {
+            self.choose(index as i32);
+        }
+    }
+
+    pub(super) fn request_sections(&self) {
+        let state = self.entry.borrow();
+        let Some(entry) = state.as_ref() else { return };
+
+        for &root in &entry.categories.roots {
+            let category = &entry.novel.categories[root];
+            let source = entry.image(&self.metadata.borrow(), Some(root), Kind::Cover);
+
+            if category.cover.is_empty() {
+                self.fetch_metadata(category.anilist_id, &category.cover, &category.banner);
+            }
+            self.request_image(source, Kind::Cover);
+        }
+    }
+
+    pub(super) fn paint_sections(
+        &self,
+        data: &NovelsData<'_>,
+        source: &ImageSource,
+        image: &slint::Image,
+    ) {
+        let state = self.entry.borrow();
+        let Some(entry) = state.as_ref() else { return };
+        let art = self.metadata.borrow();
+        let sections = data.get_categories();
+
+        for (index, mut section) in sections.iter().enumerate() {
+            if &entry.image(&art, Some(section.index as usize), Kind::Cover) == source {
+                section.cover = image.clone();
+                sections.set_row_data(index, section);
+            }
+        }
     }
 
     fn show_category(&self) {
@@ -360,14 +451,41 @@ impl NovelsController {
             let state = self.entry.borrow();
             let Some(entry) = state.as_ref() else { return };
             let novel = &entry.novel;
-            let mut synopsis = novel.synopsis.as_str();
+            let selected = entry.category();
 
-            if let Some((index, category)) = entry.category() {
-                data.set_category(index as i32);
-                synopsis = fallback(&category.description, synopsis);
-                self.fetch_metadata(category.anilist_id, &category.cover, &category.banner);
+            let synopsis = entry
+                .lineage(selected)
+                .map(|category| category.description.as_str())
+                .find(|description| !description.is_empty())
+                .unwrap_or(&novel.synopsis);
+
+            if let Some(index) = selected {
+                let root = entry.categories.root(index);
+                let mut parts = Vec::new();
+
+                for (i, section) in entry.categories.parts(root).enumerate() {
+                    if section == index {
+                        data.set_part(i as i32);
+                    }
+                    parts.push(SharedString::from(if i == 0 {
+                        "All"
+                    } else {
+                        &novel.categories[section].title
+                    }));
+                }
+                data.set_parts(model(parts));
+                data.set_category(
+                    entry
+                        .categories
+                        .roots
+                        .binary_search(&root)
+                        .unwrap_or_default() as i32,
+                );
             }
 
+            for category in entry.lineage(selected) {
+                self.fetch_metadata(category.anilist_id, &category.cover, &category.banner);
+            }
             self.fetch_metadata(novel.anilist_id, &novel.cover, &novel.banner);
             data.set_description(text::strip_markup(synopsis).into());
             data.set_read_label(
@@ -413,6 +531,14 @@ impl NovelsController {
                         let (cover, banner) = entry.images(&this);
 
                         this.set_images(cover, banner);
+                        if let Some(ui) = this.ctx.ui.upgrade() {
+                            let data = ui.global::<NovelsData>();
+
+                            data.set_categories(model(entry.sections(&this)));
+                            if data.get_picker_open() {
+                                this.request_sections();
+                            }
+                        }
                     }
                 }
             },
@@ -481,6 +607,7 @@ impl NovelsController {
     }
 
     pub(super) fn read(&self, index: i32, download: bool) {
+        let continuing = index < 0;
         let state = self.entry.borrow();
         let Some(entry) = state.as_ref() else { return };
         let Some(index) = usize::try_from(index).ok().or_else(|| entry.resume()) else {
@@ -508,6 +635,16 @@ impl NovelsController {
             let reading = entry.reading(chapter, &art);
 
             drop(art);
+
+            let part = continuing
+                .then(|| entry.categories.index(chapter.category.as_deref()))
+                .flatten()
+                .filter(|&part| Some(part) != entry.category());
+
+            drop(state);
+            if let Some(part) = part {
+                self.choose(part as i32);
+            }
             super::super::read_aloud::set_chapters(&self.ctx, order);
             self.ctx.open(reading_page(item, reading));
         }

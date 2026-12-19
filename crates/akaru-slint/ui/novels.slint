@@ -10,11 +10,21 @@ import { PageLayout } from "components/page-layout.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { SpotlightCopy, SpotlightMotion } from "components/hero.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
-import { Icon, SectionHeader } from "components/basics.slint";
+import { Drawer } from "components/overlay.slint";
+import { FocusRing, Icon, SectionHeader } from "components/basics.slint";
 import { ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
 import { PosterRail } from "components/poster.slint";
 import { Segmented } from "components/tabs.slint";
+
+export struct NovelSection {
+    index: int,
+    title: string,
+    cover: image,
+    total: int,
+    read: int,
+    started: bool,
+}
 
 export global NovelsData {
     in-out property <bool> entry;
@@ -30,7 +40,17 @@ export global NovelsData {
     in-out property <string> description;
     in-out property <image> cover;
     in-out property <image> banner;
-    in-out property <[string]> categories;
+    in-out property <[NovelSection]> categories;
+    in-out property <[string]> parts;
+    in-out property <int> part;
+    in-out property <bool> picker-open;
+    in-out property <[int]> matches;
+    in-out property <int> highlight;
+    callback open-picker();
+    callback dismiss-picker();
+    callback accept-picker();
+    callback find-category(string);
+    callback choose-part(int);
     in-out property <int> category;
     in-out property <bool> unread;
     in-out property <string> filter;
@@ -98,12 +118,79 @@ component BrowseHeader inherits HorizontalLayout {
     }
 }
 
+component SectionCover inherits Rectangle {
+    in property <image> cover;
+    width: self.height * Tokens.poster-aspect;
+    border-radius: 4px;
+    background: Theme.gray-900;
+    clip: true;
+    if root.cover.width == 0: Icon {
+        source: @image-url("assets/icons/book-open.svg");
+        size: min(20px, root.width - 6px);
+        tint: Theme.muted;
+    }
+    Image {
+        width: parent.width;
+        height: parent.height;
+        image-fit: ImageFit.cover;
+        source: root.cover;
+    }
+}
+
+component SectionPicker inherits Rectangle {
+    in property <length> available;
+    property <NovelSection> section: NovelsData.categories[NovelsData.category];
+    property <bool> focused: FocusState.is(Ids.novels, 1, 2);
+    height: Tokens.button-md;
+    width: min(root.available, label.preferred-width + 76px);
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.13);
+    background: Theme.ink.with-alpha(hit.has-hover || root.focused ? 0.18 : 0.10);
+    accessible-role: button;
+    accessible-label: "Choose category, " + root.section.title;
+    accessible-action-default => { NovelsData.open-picker(); }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 9px;
+        SectionCover {
+            height: 24px;
+            cross-axis-self-alignment: center;
+            cover: root.section.cover;
+        }
+        label := Text {
+            text: root.section.title;
+            color: Theme.ink;
+            font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Icon {
+            source: @image-url("assets/icons/chevron-down.svg");
+            size: 15px;
+            tint: Theme.foreground;
+            cross-axis-self-alignment: center;
+        }
+    }
+    FocusRing { shown: root.focused; radius: root.border-radius; }
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { NovelsData.open-picker(); }
+    }
+}
+
 component NovelHeader inherits SpotlightMotion {
     in property <length> available;
     property <length> cover-width: TitleMetrics.cover-width(root.available);
     property <length> heading-size: TitleMetrics.title-size(root.available);
     height: header.preferred-height;
-    identity: NovelsData.title + "-" + NovelsData.category;
+    identity: NovelsData.title + "-" + NovelsData.category + "-" + NovelsData.part;
+    property <bool> focused: FocusState.row-in(Ids.novels) == 1;
+    changed focused => { if self.focused { NovelsData.scroll = 0px; } }
 
     header := HorizontalLayout {
         spacing: 24px;
@@ -161,7 +248,7 @@ component NovelHeader inherits SpotlightMotion {
                 max-width: min(680px, root.available * 0.46);
                 max-text-height: 82px;
             }
-            if NovelsData.read-label != "" || DiscordData.enabled: HorizontalLayout {
+            if NovelsData.read-label != "" || DiscordData.enabled || NovelsData.categories.length > 1: HorizontalLayout {
                 alignment: start;
                 spacing: 8px;
                 padding-top: 6px;
@@ -177,26 +264,149 @@ component NovelHeader inherits SpotlightMotion {
                 if DiscordData.enabled: IncognitoButton {
                     clicked => { DiscordData.toggle(); }
                     focused: FocusState.is(Ids.novels, 1, 1);
-                    changed focused => { if self.focused { NovelsData.scroll = 0px; } }
+                }
+                if NovelsData.categories.length > 1: SectionPicker {
+                    available: max(170px, root.available - root.cover-width - 390px);
                 }
             }
         }
     }
 }
 
-component CategoryStrip inherits Flickable {
+component SectionCard inherits Rectangle {
+    in property <NovelSection> section;
+    in property <bool> current;
+    in property <bool> focused;
+    height: 80px;
+    border-radius: Tokens.radius-lg;
+    border-width: 1px;
+    border-color: root.current ? Theme.brand-text.with-alpha(0.5) : Theme.border;
+    background: root.current ? Theme.brand-text.with-alpha(0.10) : Theme.ink.with-alpha(hit.has-hover || root.focused ? 0.09 : 0.025);
+    accessible-role: button;
+    accessible-label: root.section.title + ", " + root.section.read + " of " + root.section.total + " read";
+    accessible-action-default => { NovelsData.choose(root.section.index); }
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 12px;
+        SectionCover { height: 60px; cover: root.section.cover; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 6px;
+            Text {
+                text: root.section.title;
+                color: Theme.ink;
+                font-size: Tokens.text-base;
+                font-weight: Tokens.weight-semibold;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.section.total + (root.section.total == 1 ? " chapter" : " chapters") + "  ·  " + root.section.read + " read";
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                if root.section.started: Text {
+                    text: "In progress";
+                    color: Theme.brand-text;
+                    font-size: Tokens.text-sm;
+                    font-weight: Tokens.weight-medium;
+                }
+            }
+            Rectangle {
+                height: 3px;
+                border-radius: 2px;
+                background: Theme.ink.with-alpha(0.10);
+                Rectangle {
+                    x: 0px;
+                    height: parent.height;
+                    width: parent.width * root.section.read / max(1, root.section.total);
+                    border-radius: 2px;
+                    background: Theme.brand-text;
+                }
+            }
+        }
+        if root.current: Icon {
+            source: @image-url("assets/icons/check.svg");
+            size: 18px;
+            tint: Theme.brand-text;
+            cross-axis-self-alignment: center;
+        }
+    }
+    FocusRing { shown: root.focused; radius: root.border-radius; spread: 0px; }
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { NovelsData.choose(root.section.index); }
+    }
+}
+
+export component NovelPicker inherits Drawer {
+    title: "Choose category";
+    property <bool> ready;
+    init => { root.ready = true; }
+    panel-width: 464px;
+    close => { NovelsData.dismiss-picker(); }
+
+    TextField {
+        placeholder: "Search categories";
+        icon: @image-url("assets/icons/search.svg");
+        has-icon: true;
+        quiet: true;
+        focused: root.ready;
+        edited(value) => { NovelsData.find-category(value); }
+        accepted => { NovelsData.accept-picker(); }
+    }
+
+    list := ScrollView {
+        height: root.height - (root.width >= 1024px ? 166px : 146px);
+        content-width: self.width;
+        property <int> active: NovelsData.highlight;
+        function reveal() {
+            let top = self.active * 88px;
+            if top < -self.content-y || top + 80px > -self.content-y + self.height {
+                self.content-y = clamp(self.height / 2 - top - 40px, min(0px, self.height - self.content-height), 0px);
+            }
+        }
+        changed active => { self.reveal(); }
+        changed content-height => { self.reveal(); }
+        VerticalLayout {
+            width: list.width - 10px;
+            spacing: 8px;
+            for index[i] in NovelsData.matches: SectionCard {
+                section: NovelsData.categories[index];
+                current: index == NovelsData.category;
+                focused: i == list.active;
+            }
+            if NovelsData.matches.length == 0: Text {
+                text: "No matching categories";
+                height: 64px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Theme.muted-highlight;
+            }
+        }
+    }
+}
+
+component PartStrip inherits Flickable {
+    property <bool> focused: FocusState.row-in(Ids.novels) == 2;
+    changed focused => { if self.focused { NovelsData.scroll = 0px; } }
     height: Tokens.chip-height + 2px;
     content-width: max(self.width, picker.width);
     content-height: self.height;
     mouse-drag-pan-enabled: true;
 
     picker := Segmented {
-        items: NovelsData.categories;
+        items: NovelsData.parts;
         section-id: Ids.novels;
         row-id: 2;
-        current <=> NovelsData.category;
+        current <=> NovelsData.part;
         x: 0px;
-        selected(index) => { NovelsData.choose(index); }
+        selected(index) => { NovelsData.choose-part(index); }
         reveal(left, span) => {
             if left < -root.content-x { root.content-x = -left; }
             else if left + span > -root.content-x + root.width { root.content-x = min(0px, root.width - left - span); }
@@ -325,7 +535,7 @@ export component NovelsPage inherits Rectangle {
 
             if !NovelsData.entry: BrowseHeader {}
             if NovelsData.entry: NovelHeader { available: root.width; }
-            if NovelsData.categories.length > 0: CategoryStrip {}
+            if NovelsData.parts.length > 1: PartStrip {}
             if NovelsData.message != "": Text {
                 text: NovelsData.message;
                 color: Theme.muted-highlight;

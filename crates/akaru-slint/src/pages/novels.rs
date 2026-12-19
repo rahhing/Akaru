@@ -1,3 +1,4 @@
+mod categories;
 mod entry;
 
 use std::{
@@ -11,7 +12,7 @@ use akaru_app::{
     AniListEntry, AniListId, AniListStatus, BookFormat, MangaTitle, NovelKind, NovelSearchResult,
     PresenceMedia, ReadingError, ReadingProfile, reading_status,
 };
-use akaru_focus::{Flow, Focus, Row, Target};
+use akaru_focus::{Direction, Flow, Focus, Intent, Row, Target};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
 use self::entry::{ChapterView, Entry};
@@ -19,6 +20,7 @@ use crate::{
     AppWindow, Ids, MangaShelf, NovelsData, Poster,
     artwork::{self, Kind},
     focus::{self, Exit, PageFocus},
+    keys::Pressed,
     navigation::Page,
     pages::{Context, Controller, Saved, books::reading_page, downloads::live::LiveDownloads},
     presence::{ReadingContext, ReadingKind},
@@ -242,6 +244,9 @@ impl NovelsController {
         data.set_description("".into());
         data.set_read_label("".into());
         data.set_shelves(Default::default());
+        data.set_picker_open(false);
+        data.set_parts(Default::default());
+        data.set_part(0);
         data.set_categories(Default::default());
         data.set_chapters(Default::default());
         data.set_category(0);
@@ -305,13 +310,65 @@ impl NovelsController {
             .ctx
             .open(Page::Extensions(Default::default())));
         callback!(on_select, |this, id| this.select(id));
-        callback!(on_choose, |this, index| this.choose(index));
+        callback!(on_open_picker, |this| this.open_picker());
+        callback!(on_dismiss_picker, |this| this.back());
+        callback!(on_find_category, |this, query| this.find_category(&query));
+        callback!(on_accept_picker, |this| this.accept_picker());
+        callback!(on_choose, |this, index| {
+            this.back();
+            this.choose(index);
+        });
+        callback!(on_choose_part, |this, index| this.choose_part(index));
         callback!(on_artwork, |this, id| this.request_cover(id));
         callback!(on_search, |this, query, unread| this
             .filter(query.to_string(), unread));
         callback!(on_paginate, |this, page| this.paginate(page));
         callback!(on_read, |this, id| this.read(id, false));
         callback!(on_download, |this, id| this.read(id, true));
+    }
+
+    fn open_picker(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<NovelsData>();
+
+        self.find_category("");
+        data.set_highlight(data.get_category());
+        data.set_picker_open(true);
+        self.request_sections();
+    }
+
+    fn find_category(&self, query: &str) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<NovelsData>();
+        let needle = query.trim().to_lowercase();
+
+        let indices = data
+            .get_categories()
+            .iter()
+            .enumerate()
+            .filter(|(_, section)| section.title.to_lowercase().contains(&needle))
+            .map(|(index, _)| index as i32)
+            .collect();
+
+        data.set_matches(model(indices));
+        data.set_highlight(0);
+    }
+
+    fn accept_picker(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<NovelsData>();
+
+        if let Some(index) = data.get_matches().row_data(data.get_highlight() as usize)
+            && let Some(section) = data.get_categories().row_data(index as usize)
+        {
+            data.invoke_choose(section.index);
+        }
     }
 
     fn browse(&self, tab: i32, query: String) {
@@ -678,6 +735,7 @@ impl NovelsController {
             data.set_banner(image.clone());
         }
 
+        self.paint_sections(&data, source, image);
         for (row, shelf) in data
             .get_shelves()
             .iter()
@@ -705,7 +763,8 @@ impl NovelsController {
             let actions = (!data.get_read_label().is_empty())
                 .then_some(0)
                 .into_iter()
-                .chain(ui.global::<crate::DiscordData>().get_enabled().then_some(1));
+                .chain(ui.global::<crate::DiscordData>().get_enabled().then_some(1))
+                .chain((data.get_categories().row_count() > 1).then_some(2));
 
             rows.push(Row::new(
                 focus::row(1),
@@ -714,11 +773,11 @@ impl NovelsController {
             ));
         }
         if data.get_entry() && !data.get_editions() {
-            if data.get_categories().row_count() > 0 {
+            if data.get_parts().row_count() > 1 {
                 rows.push(Row::new(
                     focus::row(2),
                     Flow::Horizontal,
-                    focus::indexed(data.get_categories().row_count()),
+                    focus::indexed(data.get_parts().row_count()),
                 ));
             }
             rows.push(Row::new(
@@ -759,6 +818,47 @@ impl Controller for NovelsController {
         &self.focus
     }
 
+    fn back(&self) -> bool {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return false;
+        };
+        let data = ui.global::<NovelsData>();
+
+        if !data.get_picker_open() {
+            return false;
+        }
+        data.set_picker_open(false);
+        ui.invoke_reclaim_keys();
+        true
+    }
+
+    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let data = ui.global::<NovelsData>();
+
+        if !data.get_picker_open() {
+            return None;
+        }
+
+        match pressed.routed().intent {
+            Some(Intent::Dismiss | Intent::Back) => return Some(self.back()),
+            Some(Intent::Move(direction)) => {
+                let step = if matches!(direction, Direction::Up | Direction::Left) {
+                    -1
+                } else {
+                    1
+                };
+                let count = data.get_matches().row_count() as i32;
+
+                if count > 0 {
+                    data.set_highlight((data.get_highlight() + step).rem_euclid(count));
+                }
+            }
+            Some(Intent::Activate) if !pressed.repeat => self.accept_picker(),
+            _ => {}
+        }
+        Some(true)
+    }
+
     fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
         if focus.section != self.focus.borrow().content() {
             return false;
@@ -768,10 +868,11 @@ impl Controller for NovelsController {
         let item = focus::item_value(focus);
 
         match focus.row.0 {
+            1 if data.get_entry() && item == 2 => self.open_picker(),
             1 if data.get_entry() && item == 1 => ui.global::<crate::DiscordData>().invoke_toggle(),
             1 if data.get_entry() => self.read(-1, false),
             1 => self.browse(item, String::new()),
-            2 if data.get_entry() => self.choose(item),
+            2 if data.get_entry() => self.choose_part(item),
             2 if item == 2 => data.invoke_extensions(),
             2 => self.browse(data.get_tab(), data.get_query().to_string()),
             3 if data.get_entry() && !data.get_editions() => {

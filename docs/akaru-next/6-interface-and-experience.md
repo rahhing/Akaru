@@ -2054,11 +2054,20 @@ Opening an AniList card shows title details and searches local and provider edit
 for providers without featured titles. The Extensions button opens the installed providers page.
 
 A provider title shows the cover, backdrop, author, publication status, genres and synopsis.
-The horizontal category picker changes the artwork, description and chapter table together.
-The header and backdrop transitions respect reduced motion. Readers can search by chapter
-title or number, show unread chapters, page through ten rows at a time, download a chapter
-or open it in the book reader. Continue reading resumes a chapter in progress or opens the
-first unread chapter in the selected category. Each chapter uses its own saved reading position.
+Beside the reading action, the current category opens a searchable drawer of top-level
+categories with thumbnails, chapter counts, read progress and an in-progress indicator.
+Use the arrow keys to browse, Enter to select or Back to dismiss. A single top-level category
+needs no picker. Only the selected category’s parts appear above the chapter table. **All**
+includes chapters filed directly under the parent and chapters in each part, in the order
+supplied by the provider. Flat categories have no part tabs.
+
+The artwork, description and table follow the selection. A part inherits missing artwork
+and text from its parent, then from the work. The drawer, header and backdrop respect reduced
+motion. Each profile remembers the last selection per provider and work. Without a saved
+selection, the page opens at the part in progress. **Continue reading** selects the part of
+the resumed chapter, falling back to the first unread chapter in the current selection.
+Readers can search by title or number, show unread chapters, page through ten rows at a time,
+download a chapter or open it in the book reader. Each chapter has its own saved position.
 
 **Book reader.** Open **Books** from Manga to browse library folders, Jellyfin and Emby Books
 libraries and OPDS catalogs. Find EPUBs and CBZ comics in the library,

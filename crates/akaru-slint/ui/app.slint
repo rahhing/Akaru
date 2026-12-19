@@ -14,7 +14,7 @@ export { ArtworkAccent }
 import { BackdropFeatures, BackdropFrame, BackdropFraming } from "components/banner.slint";
 export { BackdropFeatures, BackdropFrame, BackdropFraming }
 import { MangaChapterRow, MangaData, MangaImage, MangaPage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight } from "reading.slint";
-import { NovelsData, NovelsPage } from "novels.slint";
+import { NovelPicker, NovelSection, NovelsData, NovelsPage } from "novels.slint";
 import { MangaEntryPage } from "manga-entry.slint";
 import { MangaReaderPage } from "manga-reader.slint";
 import { BookParagraphData, BookReaderData, BookShelfRow, BooksData, BooksPage } from "books.slint";
@@ -71,7 +71,7 @@ import { SettingsContent, SettingsLicense, SettingsSidebar } from "settings.slin
 export { AccentOption, AppearancePreview, NavigationEdge, NavigationLook, NavigationStyleOption, SettingRow, SettingsData, SettingsPanel, ShellLayout, ThemeGroup, ThemeOption }
 export { AccountsData, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData, ListEdit, ListFilter, ListRow, ListSection, MyListsData, OnboardingData, SetupDestination, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, StatsData, StatsDay, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSelector, StatsSource, SyncRuleDraft, SyncRuleRow, TrackerCard, TrackerMark }
 export { ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData }
-export { NovelsData }
+export { NovelSection, NovelsData }
 export { MangaChapterRow, MangaData, MangaImage, MangaReaderData, MangaRow, MangaShelf, MangaSpotlight }
 export { BookParagraphData, BookReaderData, BookShelfRow, BooksData }
 export { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, FieldFocus, FocusState, Glass, HomeData, HomeRail, HoverCard, Ids, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibrariesData, LibraryData, LibraryStorageRow, LibraryTile, MatchInboxData, MenuRow, NavItem, PageBackdrop, PageKind, Poster, SeekSegment, SignInData, SignInStep, Slide, BackdropSpotlightData, Theme, TitleData, TitleHeader, TitlePersonRow, Tip, VideoData, VideoMenuKind }
@@ -866,6 +866,11 @@ export component AppWindow inherits Window {
         if root.page == PageKind.live-tv && LiveTvData.dialog > 0: LiveTvDialog {
             width: parent.width;
             height: parent.height;
+        }
+
+        if root.page == PageKind.novels && NovelsData.picker-open: NovelPicker {
+            width: root.width;
+            height: root.height;
         }
 
         if root.page == PageKind.extensions && (ExtensionsData.detail-open || ExtensionsData.modal != ""): ExtensionsOverlay {
