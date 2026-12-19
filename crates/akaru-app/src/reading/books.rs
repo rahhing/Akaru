@@ -31,6 +31,13 @@ use crate::{
 const BOOK_SETTINGS: TableSpec<&str, BookSettings> = TableSpec::new("book_reader_settings");
 const BOOK_POSITIONS: TableSpec<&str, SavedBookPosition> = TableSpec::new("book_reader_positions");
 const BOOK_WORKS: TableSpec<&str, PresenceMedia> = TableSpec::new("book_reader_works");
+const NOVEL_CATEGORIES: TableSpec<&str, SelectedCategory> = TableSpec::new("novel_categories");
+
+#[derive(Deserialize, Serialize)]
+struct SelectedCategory(String);
+
+impl Record for SelectedCategory {}
+
 const BOOK_MATCHES: TableSpec<&str, BookTarget> = TableSpec::new("book_reader_matches");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -601,6 +608,33 @@ impl ReadingProfile {
         Ok(())
     }
 
+    pub fn remember_novel_category(
+        &self,
+        provider: &str,
+        work: &str,
+        category: &str,
+    ) -> Result<(), ReadingError> {
+        let key = book_id(&[provider, work]);
+
+        self.write(
+            &NOVEL_CATEGORIES,
+            &format!("{}:{key}", self.profile_id()),
+            &SelectedCategory(category.to_owned()),
+        )
+    }
+
+    pub fn novel_category(
+        &self,
+        provider: &str,
+        work: &str,
+    ) -> Result<Option<String>, ReadingError> {
+        let key = book_id(&[provider, work]);
+
+        Ok(self
+            .read(&NOVEL_CATEGORIES, &format!("{}:{key}", self.profile_id()))?
+            .map(|category| category.0))
+    }
+
     pub fn remember_novel_edition(
         &self,
         provider: &str,
@@ -780,7 +814,37 @@ pub(super) fn completed_books(
 
 #[cfg(test)]
 mod tests {
-    use super::{Book, chapter_epub};
+    use super::{App, Book, chapter_epub};
+
+    #[tokio::test]
+    async fn novel_category_is_local_to_profile_provider_and_work() {
+        let app = App::synthetic().unwrap();
+        let first = app.create_profile("First".into(), None).await.unwrap();
+        let second = app.create_profile("Second".into(), None).await.unwrap();
+
+        app.switch_profile(first.id, None).await.unwrap();
+
+        let reading = app.reading_profile().unwrap();
+
+        reading.remember_novel_category("a", "1", "part").unwrap();
+
+        assert_eq!(
+            reading.novel_category("a", "1").unwrap().as_deref(),
+            Some("part")
+        );
+        assert_eq!(reading.novel_category("b", "1").unwrap(), None);
+        assert_eq!(reading.novel_category("a", "2").unwrap(), None);
+
+        app.switch_profile(second.id, None).await.unwrap();
+
+        assert_eq!(
+            app.reading_profile()
+                .unwrap()
+                .novel_category("a", "1")
+                .unwrap(),
+            None
+        );
+    }
 
     #[test]
     fn exported_web_chapter_keeps_inline_emphasis() {
