@@ -124,7 +124,7 @@ export component AppWindow inherits Window {
         { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: ExtensionsData.update-count > 0 ? "" + ExtensionsData.update-count : "" },
         { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg") },
         { key: 23, label: "Match Inbox", icon: @image-url("assets/icons/circle-check.svg") },
-        { key: 36, label: "Notifications · Alt+N", icon: @image-url("assets/icons/bell.svg"), badge: NoticeData.unread > 0 ? "" + NoticeData.unread : "" },
+        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: NoticeData.unread > 0 ? "" + NoticeData.unread : "" },
         { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
         { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
         { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
