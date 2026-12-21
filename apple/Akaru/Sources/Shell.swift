@@ -171,6 +171,7 @@ struct Home: View {
     @State private var view: AkaruKit.HomeView?
     @State private var failure: String?
     @State private var reload = 0
+    @State private var scrolled = false
     let open: (Card) -> Void
     let search: () -> Void
 
@@ -263,14 +264,23 @@ struct Home: View {
                 }
             }
             .background(theme.background)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 24
+            } action: { _, value in
+                scrolled = value
+            }
             .ignoresSafeArea(edges: phone ? .top : [])
             .overlay(alignment: .top) {
                 if phone {
                     phoneBar
                         .background {
-                            LinearGradient(colors: [theme.background.opacity(0.94), theme.background.opacity(0.62), .clear],
-                                startPoint: .top, endPoint: .bottom)
-                                .ignoresSafeArea(edges: .top)
+                            if scrolled {
+                                theme.background.ignoresSafeArea(edges: .top)
+                            } else {
+                                LinearGradient(colors: [theme.background.opacity(0.94), theme.background.opacity(0.62), .clear],
+                                    startPoint: .top, endPoint: .bottom)
+                                    .ignoresSafeArea(edges: .top)
+                            }
                         }
                 }
             }
