@@ -473,22 +473,14 @@ private final class MPVCore: @unchecked Sendable {
             throw PlayerError.optionRejected(name: "wid", code: widStatus)
         }
 
-        let options: [(String, String)] = [
+        let requiredOptions: [(String, String)] = [
             ("vo", "gpu-next"),
             ("gpu-api", "vulkan"),
             ("gpu-context", "moltenvk"),
             ("hwdec", "auto-safe"),
             ("video-rotate", "no"),
-            ("ytdl", "no"),
-            ("config", "no"),
-            ("load-scripts", "no"),
-            ("terminal", "no"),
-            ("input-default-bindings", "no"),
-            ("input-vo-keyboard", "no"),
-            ("osc", "no"),
             ("idle", "yes"),
             ("keep-open", "yes"),
-            ("audio-fallback-to-null", "yes"),
             ("hr-seek", "yes"),
             ("volume-max", "100"),
             ("subs-match-os-language", "yes"),
@@ -498,11 +490,26 @@ private final class MPVCore: @unchecked Sendable {
             ("demuxer-readahead-secs", "60"),
         ]
 
-        for (name, value) in options {
+        for (name, value) in requiredOptions {
             let status = mpv_set_option_string(mpv, name, value)
             if status < 0 {
                 throw PlayerError.optionRejected(name: name, code: status)
             }
+        }
+
+        let optionalOptions: [(String, String)] = [
+            ("ytdl", "no"),
+            ("config", "no"),
+            ("load-scripts", "no"),
+            ("terminal", "no"),
+            ("input-default-bindings", "no"),
+            ("input-vo-keyboard", "no"),
+            ("osc", "no"),
+            ("audio-fallback-to-null", "yes"),
+        ]
+
+        for (name, value) in optionalOptions {
+            _ = mpv_set_option_string(mpv, name, value)
         }
     }
 }
@@ -550,6 +557,7 @@ public final class MPVPlayer {
     private var isTornDown = false
 
     public init() {
+        metalLayer.frame = CGRect(x: 0, y: 0, width: 1280, height: 720)
         setupNowPlayingBindings()
         startCoreIfNeeded()
     }
@@ -571,7 +579,12 @@ public final class MPVPlayer {
     }
 
     public func load(_ request: PlayerLoadRequest) {
+        isTornDown = false
         startCoreIfNeeded()
+        guard core != nil else {
+            return
+        }
+
         nowPlaying.activate()
 
         title = request.title
@@ -665,7 +678,7 @@ public final class MPVPlayer {
         syncNowPlaying()
     }
 
-    public func seek(by deltaSeconds: TimeInterval, exact: Bool = false) {
+    public func seek(by deltaSeconds: TimeInterval, exact: Bool = true) {
         let target = max(0, duration > 0 ? min(position + deltaSeconds, duration) : position + deltaSeconds)
 
         seek(to: target, exact: exact)

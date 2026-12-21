@@ -47,4 +47,14 @@ struct AkaruPlayerTests {
         #expect(segments[1].title == "Intro")
         #expect(!segments[2].isCue)
     }
+
+    @Test
+    @MainActor
+    func initializesMPVPlayerCleanly() {
+        let player = MPVPlayer()
+        #expect(player.errorMessage == nil)
+        #expect(player.status == .idle)
+        player.teardown()
+        #expect(player.status == .closed)
+    }
 }

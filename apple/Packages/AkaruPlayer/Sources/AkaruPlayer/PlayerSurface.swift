@@ -40,6 +40,8 @@ public final class PlayerSurfaceView: UIView {
             hostedLayer?.removeFromSuperlayer()
             metalLayer.backgroundColor = UIColor.black.cgColor
             metalLayer.framebufferOnly = true
+            metalLayer.contentsGravity = .resizeAspect
+            metalLayer.masksToBounds = true
             layer.addSublayer(metalLayer)
             hostedLayer = metalLayer
         }
@@ -114,6 +116,8 @@ public final class PlayerSurfaceView: NSView {
             hostedLayer?.removeFromSuperlayer()
             metalLayer.backgroundColor = NSColor.black.cgColor
             metalLayer.framebufferOnly = true
+            metalLayer.contentsGravity = .resizeAspect
+            metalLayer.masksToBounds = true
             layer?.addSublayer(metalLayer)
             hostedLayer = metalLayer
         }
