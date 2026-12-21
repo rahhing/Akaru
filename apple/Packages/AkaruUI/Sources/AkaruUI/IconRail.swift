@@ -369,7 +369,8 @@ public struct IconRail: View {
             .font(AkaruTypography.font(size: AkaruTypography.textXs, weight: AkaruTypography.weightSemibold))
             .foregroundStyle(textColor)
             .padding(.horizontal, 5)
-            .frame(minWidth: AkaruTokens.badgeSm, height: AkaruTokens.badgeSm)
+            .frame(minWidth: AkaruTokens.badgeSm)
+            .frame(height: AkaruTokens.badgeSm)
             .background(backgroundColor, in: Capsule())
     }
 
