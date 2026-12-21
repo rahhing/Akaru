@@ -5,8 +5,9 @@ mod types;
 use std::sync::Arc;
 
 use akaru_app::{
-    App, LibraryQuery as AppLibraryQuery, LibrarySort as AppLibrarySort, ProfilePin, SecretError,
-    SecretId, SecretStore, SecretValue, VectorDiff, ViewUpdate,
+    App, LibraryQuery as AppLibraryQuery, LibrarySort as AppLibrarySort, ProfilePin,
+    SearchError as AppSearchError, SearchHit, SearchScope, SecretError, SecretId, SecretStore,
+    SecretValue, VectorDiff, ViewUpdate,
 };
 pub use errors::*;
 pub use media::*;
@@ -151,6 +152,43 @@ impl Akaru {
             .await?)
     }
 
+    pub async fn finish_profile_setup(&self) -> Result<Profile, ProfileError> {
+        Ok(self.app.finish_profile_setup().await?)
+    }
+
+    pub async fn search_server(
+        &self,
+        server: ServerId,
+        query: String,
+    ) -> Result<Vec<Card>, ServerSearchError> {
+        let filters = SearchFilters {
+            query,
+            ..SearchFilters::default()
+        };
+        let response = self
+            .app
+            .search(filters, SearchScope::Server(server))
+            .await
+            .map_err(|error| match error {
+                AppSearchError::ProfileRequired => ServerSearchError::ProfileRequired,
+                AppSearchError::ProfileClosed => ServerSearchError::ProfileClosed,
+            })?;
+
+        if !response.failures.is_empty() {
+            return Err(ServerSearchError::ServerUnavailable);
+        }
+
+        Ok(response
+            .groups
+            .into_iter()
+            .flat_map(|group| group.hits)
+            .filter_map(|hit| match hit {
+                SearchHit::Title { card, .. } => Some(*card),
+                SearchHit::Extension { .. } | SearchHit::Request(_) => None,
+            })
+            .collect())
+    }
+
     pub fn settings(&self) -> Result<ProfileSettings, ProfileError> {
         Ok(self.app.settings()?)
     }
@@ -162,6 +200,16 @@ impl Akaru {
     pub async fn shutdown(&self) {
         self.app.shutdown().await;
     }
+}
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum ServerSearchError {
+    #[error("select a profile to search")]
+    ProfileRequired,
+    #[error("the search profile closed")]
+    ProfileClosed,
+    #[error("the media server could not complete the search")]
+    ServerUnavailable,
 }
 
 #[derive(uniffi::Record)]
@@ -363,16 +411,19 @@ fn card_batch(update: ViewUpdate<Card>, length: &mut u32) -> Vec<CardDiff> {
                     cards: values.into_iter().collect(),
                 }
             }
+
             VectorDiff::Append { values } => {
                 *length += index_u32(values.len());
                 CardDiff::Append {
                     cards: values.into_iter().collect(),
                 }
             }
+
             VectorDiff::Clear => {
                 *length = 0;
                 CardDiff::Clear
             }
+
             VectorDiff::PushFront { value } => {
                 *length += 1;
                 CardDiff::Insert {
@@ -380,18 +431,22 @@ fn card_batch(update: ViewUpdate<Card>, length: &mut u32) -> Vec<CardDiff> {
                     card: value,
                 }
             }
+
             VectorDiff::PushBack { value } => {
                 *length += 1;
                 CardDiff::Append { cards: vec![value] }
             }
+
             VectorDiff::PopFront => {
                 *length -= 1;
                 CardDiff::Remove { index: 0 }
             }
+
             VectorDiff::PopBack => {
                 *length -= 1;
                 CardDiff::Truncate { length: *length }
             }
+
             VectorDiff::Insert { index, value } => {
                 *length += 1;
                 CardDiff::Insert {
@@ -399,16 +454,19 @@ fn card_batch(update: ViewUpdate<Card>, length: &mut u32) -> Vec<CardDiff> {
                     card: value,
                 }
             }
+
             VectorDiff::Set { index, value } => CardDiff::Set {
                 index: index_u32(index),
                 card: value,
             },
+
             VectorDiff::Remove { index } => {
                 *length -= 1;
                 CardDiff::Remove {
                     index: index_u32(index),
                 }
             }
+
             VectorDiff::Truncate { length: next } => {
                 *length = index_u32(next);
                 CardDiff::Truncate { length: *length }
