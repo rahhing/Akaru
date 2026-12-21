@@ -71,12 +71,14 @@ public struct SoftBadge: View {
     public var body: some View {
         let fg = tone.foregroundColor(in: theme)
         let edge = tone.borderColor(in: theme)
-        let horizontalPadding = max(10, size.height / 2)
+        let horizontalPadding = size == .md ? 10 : max(10, size.height / 2)
 
         Text(text)
             .font(AkaruTypography.badge)
             .tracking(AkaruTypography.badgeTrackingPoints(for: AkaruTypography.textXs))
             .foregroundStyle(fg)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, horizontalPadding)
             .frame(height: size.height)
             .background(fg.opacity(0.1), in: Capsule())
@@ -120,7 +122,7 @@ public struct ScoreBadge: View {
     }
 
     private var contentColor: Color {
-        score >= 70 ? OverlayColors.light : theme.ink
+        OverlayColors.light
     }
 
     public var body: some View {
@@ -132,12 +134,12 @@ public struct ScoreBadge: View {
             Text(text)
                 .font(AkaruTypography.font(size: AkaruTypography.textSm, weight: AkaruTypography.weightBold))
                 .foregroundStyle(contentColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, horizontalPadding)
-        .frame(
-            minWidth: cardCorner ? AkaruTokens.scoreBadgeWidth : nil,
-            height: cardCorner ? AkaruTokens.scoreBadgeHeight : AkaruTokens.badgeLg
-        )
+        .frame(minWidth: cardCorner ? AkaruTokens.scoreBadgeWidth : nil)
+        .frame(height: cardCorner ? AkaruTokens.scoreBadgeHeight : AkaruTokens.badgeLg)
         .background(fillColor, in: badgeShape)
         .overlay(borderOverlay)
     }
@@ -200,6 +202,8 @@ public struct AudienceScore: View {
                 .font(AkaruTypography.font(size: AkaruTypography.textSm, weight: AkaruTypography.weightSemibold))
                 .tracking(AkaruTypography.badgeTrackingPoints(for: AkaruTypography.textSm))
                 .foregroundStyle(toneColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, AkaruTokens.badgeLg / 2)
         .frame(height: AkaruTokens.badgeLg)
@@ -219,6 +223,8 @@ public struct StatusPill: View {
         Text(text)
             .font(AkaruTypography.font(size: AkaruTypography.textXs, weight: AkaruTypography.weightMedium))
             .foregroundStyle(OverlayColors.light)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8)
             .frame(height: AkaruTokens.badgeMd)
             .background(

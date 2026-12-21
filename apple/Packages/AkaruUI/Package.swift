@@ -17,7 +17,10 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "AkaruUI"
+            name: "AkaruUI",
+            resources: [
+                .process("Resources"),
+            ]
         ),
     ]
 )

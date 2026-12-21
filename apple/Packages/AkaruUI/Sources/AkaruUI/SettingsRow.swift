@@ -143,6 +143,7 @@ public struct SettingsRow: View {
     }
 
     @Environment(\.akaruTheme) private var theme
+    @FocusState private var isTextFieldFocused: Bool
     @State private var isHovered = false
     @State private var draftText = ""
     @State private var draftToggle = false
@@ -172,7 +173,7 @@ public struct SettingsRow: View {
         .frame(minHeight: AkaruTokens.settingsRowMinHeight)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isHovered ? theme.gray900 : theme.subtle.opacity(0.025))
+                .fill(isHovered ? theme.gray900 : theme.ink.opacity(0.025))
         )
         .opacity(row.isEnabled ? 1 : 0.5)
         .akaruHover { hovered in
@@ -240,7 +241,8 @@ public struct SettingsRow: View {
                     AkaruIconView(.chevronDown, size: 14, tint: theme.muted)
                 }
                 .padding(.horizontal, 12)
-                .frame(minWidth: 140, height: AkaruTokens.buttonLg)
+                .frame(minWidth: 140)
+                .frame(height: AkaruTokens.buttonLg)
                 .background(
                     RoundedRectangle(cornerRadius: AkaruTokens.radiusLg, style: .continuous)
                         .fill(theme.ink.opacity(0.035))
@@ -256,17 +258,21 @@ public struct SettingsRow: View {
             HStack(spacing: 8) {
                 TextField("", text: $draftText)
                     .textFieldStyle(.plain)
+                    .focused($isTextFieldFocused)
                     .font(AkaruTypography.font(size: AkaruTypography.textSm))
                     .foregroundStyle(theme.ink)
                     .padding(.horizontal, 12)
-                    .frame(width: 140, height: AkaruTokens.buttonLg)
+                    .frame(width: 114, height: AkaruTokens.buttonLg)
                     .background(
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(theme.ink.opacity(0.035))
+                            .fill(theme.ink.opacity(isTextFieldFocused ? 0.06 : 0.035))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(theme.ink.opacity(0.12), lineWidth: 1)
+                            .strokeBorder(
+                                isTextFieldFocused ? theme.brandText.opacity(0.65) : theme.ink.opacity(0.12),
+                                lineWidth: 1
+                            )
                     )
                     .disabled(!row.isEnabled)
 

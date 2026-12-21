@@ -27,15 +27,17 @@ public struct GenreChips: View {
     @State private var hoveredIndex: Int?
 
     public var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: AkaruTokens.chipGap) {
-                ForEach(Array(genres.enumerated()), id: \.offset) { index, genre in
-                    chipView(genre: genre, index: index)
+        GeometryReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: AkaruTokens.chipGap) {
+                    ForEach(Array(genres.enumerated()), id: \.offset) { index, genre in
+                        chipView(genre: genre, index: index)
+                    }
                 }
+                .padding(.vertical, 16)
+                .padding(.horizontal, 8)
+                .frame(minWidth: proxy.size.width, alignment: alignment)
             }
-            .padding(.vertical, 16)
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, alignment: alignment)
         }
         .frame(height: AkaruTokens.chipHeight + 32)
     }
@@ -63,26 +65,15 @@ public struct GenreChips: View {
                 )
                 .padding(.horizontal, AkaruTokens.chipPadding)
                 .frame(height: AkaruTokens.chipHeight)
-                .background(
-                    Capsule()
-                        .fill(theme.ink.opacity(isCurrent ? 0.11 : (isFocused || isHovered) ? 0.07 : 0))
-                )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(
-                            theme.ink.opacity(isCurrent ? 0.17 : isHovered ? 0.11 : 0),
-                            lineWidth: 1
-                        )
-                )
-                .overlay {
-                    FocusRing(shown: isFocused, radius: AkaruTokens.chipHeight / 2, spread: 2)
-                }
-                .animation(
-                    AkaruMotion.resolving(AkaruMotion.fadeFastAnimation, reducedMotion: reduceMotion),
-                    value: isCurrent
-                )
         }
-        .buttonStyle(GenreChipButtonStyle())
+        .buttonStyle(
+            GenreChipButtonStyle(
+                isCurrent: isCurrent,
+                isFocused: isFocused,
+                isHovered: isHovered,
+                reducedMotion: reduceMotion
+            )
+        )
         .akaruHover { hovered in
             hoveredIndex = hovered ? index : (hoveredIndex == index ? nil : hoveredIndex)
         }
@@ -90,13 +81,34 @@ public struct GenreChips: View {
 }
 
 private struct GenreChipButtonStyle: ButtonStyle {
+    let isCurrent: Bool
+    let isFocused: Bool
+    let isHovered: Bool
+    let reducedMotion: Bool
+
     @Environment(\.akaruTheme) private var theme
 
     func makeBody(configuration: Configuration) -> some View {
+        let fillAlpha: Double = configuration.isPressed
+            ? 0.17
+            : isCurrent ? 0.11 : (isFocused || isHovered) ? 0.07 : 0
+        let borderAlpha: Double = isCurrent ? 0.17 : isHovered ? 0.11 : 0
+
         configuration.label
             .background(
                 Capsule()
-                    .fill(theme.ink.opacity(configuration.isPressed ? 0.17 : 0))
+                    .fill(theme.ink.opacity(fillAlpha))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(theme.ink.opacity(borderAlpha), lineWidth: 1)
+            )
+            .overlay {
+                FocusRing(shown: isFocused, radius: AkaruTokens.chipHeight / 2, spread: 2)
+            }
+            .animation(
+                AkaruMotion.resolving(AkaruMotion.fadeFastAnimation, reducedMotion: reducedMotion),
+                value: isCurrent || isHovered || isFocused || configuration.isPressed
             )
     }
 }

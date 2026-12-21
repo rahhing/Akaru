@@ -24,15 +24,38 @@ public struct AkaruLogoMark: View {
         self.size = size
     }
 
-    @Environment(\.akaruTheme) private var theme
-
     public var body: some View {
         let cornerRadius = size * 58 / 256
 
         ZStack {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(OverlayColors.dark)
-            AkaruIconView(.sparkles, size: size * 0.5, tint: theme.brand300)
+
+            Canvas { context, canvasSize in
+                let scale = min(canvasSize.width, canvasSize.height) / 256
+                let ringRect = CGRect(
+                    x: (128 - 52) * scale,
+                    y: (128 - 52) * scale,
+                    width: 104 * scale,
+                    height: 104 * scale
+                )
+                let stemRect = CGRect(
+                    x: 167 * scale,
+                    y: 70 * scale,
+                    width: 26 * scale,
+                    height: 110 * scale
+                )
+
+                context.stroke(
+                    Path(ellipseIn: ringRect),
+                    with: .color(OverlayColors.light),
+                    lineWidth: 26 * scale
+                )
+                context.fill(
+                    Path(roundedRect: stemRect, cornerRadius: 13 * scale),
+                    with: .color(OverlayColors.light)
+                )
+            }
         }
         .frame(width: size, height: size)
         .overlay(
@@ -192,7 +215,7 @@ public struct IconRail: View {
                 .padding(.leading, 6)
         }
         .padding(.horizontal, isFloatingDock ? AkaruTokens.railDockCapPadding : AkaruTokens.railPadding)
-        .frame(height: AkaruTokens.railBarHeight)
+        .frame(height: isFloatingDock ? AkaruTokens.railBarHeight - 10 : AkaruTokens.railBarHeight)
         .background(horizontalBackground)
         .padding(.horizontal, isFloatingDock ? AkaruTokens.railDockGutter : 0)
         .padding(.vertical, isFloatingDock ? 5 : 0)
@@ -213,7 +236,7 @@ public struct IconRail: View {
             let strength = 1 - blending
             let tint = theme.background.opacity(0.38 * strength)
             ZStack {
-                if !isOpaque && blurEnabled {
+                if !isOpaque && blurEnabled && blending > 0 {
                     Rectangle().fill(.ultraThinMaterial)
                 }
                 if isOpaque {
@@ -223,6 +246,7 @@ public struct IconRail: View {
                             RoundedRectangle(cornerRadius: 23, style: .continuous)
                                 .strokeBorder(theme.border, lineWidth: 1)
                         )
+                        .shadow(color: OverlayColors.dark.opacity(0.19), radius: 6, y: 3)
                         .padding(8)
                 } else {
                     LinearGradient(
@@ -253,7 +277,7 @@ public struct IconRail: View {
         if look == .floating {
             let strength = 1 - blending
             ZStack {
-                if blurEnabled {
+                if !isOpaque && blurEnabled && blending > 0 {
                     Capsule().fill(.ultraThinMaterial)
                 }
                 Capsule()
@@ -307,15 +331,13 @@ public struct IconRail: View {
             onNavigate(item.key)
         } label: {
             ZStack(alignment: .topTrailing) {
-                HStack(spacing: 12) {
+                HStack(spacing: 0) {
                     AkaruIconView(item.icon, size: AkaruTokens.railIconSize, tint: iconTint)
                         .frame(width: AkaruTokens.railItemWidth, height: AkaruTokens.railItemHeight)
-                        .scaleEffect(isHovered && !reduceMotion ? AkaruTokens.iconTiltScale : 1)
-                        .rotationEffect(.degrees(isHovered && !reduceMotion ? AkaruTokens.iconTiltDegrees : 0))
 
                     if isExpanded && !edge.isHorizontal {
                         Text(item.label)
-                            .font(AkaruTypography.font(size: AkaruTypography.textSm, weight: AkaruTypography.weightMedium))
+                            .font(AkaruTypography.font(size: AkaruTypography.textSm))
                             .foregroundStyle(isLit ? theme.foreground : theme.mutedHighlight)
                             .lineLimit(1)
                         Spacer(minLength: 0)
@@ -369,7 +391,8 @@ public struct IconRail: View {
             .font(AkaruTypography.font(size: AkaruTypography.textXs, weight: AkaruTypography.weightSemibold))
             .foregroundStyle(textColor)
             .padding(.horizontal, 5)
-            .frame(minWidth: AkaruTokens.badgeSm, height: AkaruTokens.badgeSm)
+            .frame(minWidth: AkaruTokens.badgeSm)
+            .frame(height: AkaruTokens.badgeSm)
             .background(backgroundColor, in: Capsule())
     }
 
@@ -379,14 +402,14 @@ public struct IconRail: View {
                 Circle()
                     .fill(
                         LinearGradient(
-                            colors: [theme.brand500, theme.brand800],
+                            colors: [theme.brand400, theme.brand700],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
                 Text(String(profileInitial.prefix(1)).uppercased())
-                    .font(AkaruTypography.font(size: AkaruTypography.textSm, weight: AkaruTypography.weightBold))
-                    .foregroundStyle(OverlayColors.light)
+                    .font(AkaruTypography.font(size: AkaruTokens.buttonSm * 0.42, weight: AkaruTypography.weightSemibold))
+                    .foregroundStyle(theme.ink)
             }
             .frame(width: AkaruTokens.buttonSm, height: AkaruTokens.buttonSm)
             .overlay {

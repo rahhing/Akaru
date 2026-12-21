@@ -63,10 +63,17 @@ public struct ToastCard: View {
         }
     }
 
+    private var isCooldownEnded: Bool {
+        notice.statusText == "Cooldown ended"
+    }
+
+    private var isActiveNonFloating: Bool {
+        !isFloating && notice.statusText != nil && !isCooldownEnded
+    }
+
     public var body: some View {
         HStack(alignment: .top, spacing: 10) {
             AkaruIconView(icon, size: 18, tint: accentColor)
-                .padding(.top, 1)
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(notice.heading)
@@ -84,7 +91,7 @@ public struct ToastCard: View {
                 if let statusText = notice.statusText, !statusText.isEmpty {
                     Text(statusText)
                         .font(AkaruTypography.font(size: AkaruTypography.textXs, weight: AkaruTypography.weightMedium))
-                        .foregroundStyle(accentColor)
+                        .foregroundStyle(isCooldownEnded ? theme.mutedHighlight : accentColor)
                 }
 
                 if let actionTitle = notice.actionTitle, !actionTitle.isEmpty, let onAction {
@@ -107,7 +114,7 @@ public struct ToastCard: View {
         .padding(AkaruTokens.toastPadding)
         .background(
             RoundedRectangle(cornerRadius: AkaruTokens.radiusLg, style: .continuous)
-                .fill(isFloating ? surfaceColor : theme.subtle)
+                .fill(isFloating ? surfaceColor : (isActiveNonFloating ? accentColor.opacity(0.08) : theme.subtle))
         )
         .overlay {
             if isFloating {
@@ -156,7 +163,7 @@ public struct ToastStack: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
-        .frame(width: AkaruTokens.toastWidth)
+        .frame(maxWidth: AkaruTokens.toastWidth)
         .animation(
             AkaruMotion.resolving(.easeInOut(duration: AkaruMotion.modal), reducedMotion: reduceMotion),
             value: notices

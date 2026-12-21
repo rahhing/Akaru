@@ -1,0 +1,46 @@
+name: AkaruGallery
+options:
+  bundleIdPrefix: com.akaru
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+
+packages:
+  AkaruUI:
+    path: ../Packages/AkaruUI
+
+targets:
+  AkaruGallery:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources/Artwork
+    dependencies:
+      - package: AkaruUI
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Akaru Gallery
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleURLTypes:
+          - CFBundleURLSchemes:
+              - akarugallery
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        PRODUCT_BUNDLE_IDENTIFIER: com.akaru.gallery
+        PRODUCT_NAME: AkaruGallery

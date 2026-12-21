@@ -117,7 +117,7 @@ public struct EpisodeRow: View {
                         AkaruIconButton(
                             icon: .noticeInfo,
                             accessibilityLabel: "Movie information",
-                            intent: .grayBasic,
+                            intent: .graySubtle,
                             size: .sm,
                             action: onInfo
                         )
@@ -129,7 +129,7 @@ public struct EpisodeRow: View {
                         AkaruIconButton(
                             icon: .ellipsis,
                             accessibilityLabel: "Play from",
-                            intent: .grayBasic,
+                            intent: .graySubtle,
                             size: .sm,
                             action: onPlayFrom
                         )

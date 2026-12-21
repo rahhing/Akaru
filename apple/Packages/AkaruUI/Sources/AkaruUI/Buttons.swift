@@ -167,6 +167,8 @@ public struct AkaruButton: View {
                     Text(title)
                         .font(AkaruTypography.font(size: size.fontSize, weight: AkaruTypography.weightMedium))
                         .foregroundStyle(ink)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 if let icon, iconAfter {
                     AkaruIconView(icon, size: size.height * 0.45, tint: ink)
@@ -193,7 +195,7 @@ public struct AkaruButton: View {
                 }
             }
             .overlay {
-                if intent == .grayOutline && !glass {
+                if intent == .grayOutline {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .strokeBorder(theme.ink.opacity(isHovered && isEnabled ? 0.25 : 0.13), lineWidth: 1)
                 }
@@ -206,8 +208,8 @@ public struct AkaruButton: View {
         .buttonStyle(
             AkaruButtonInteractionStyle(
                 isEnabled: isEnabled,
-                pressScale: AkaruTokens.pressScaleButton,
-                hoverScale: AkaruTokens.hoverScaleButton,
+                pressScale: 0.985,
+                hoverScale: 1,
                 isHovered: isHovered,
                 reducedMotion: reduceMotion
             ) { pressed in
@@ -294,7 +296,7 @@ public struct AkaruIconButton: View {
                     }
                 }
                 .overlay {
-                    if intent == .grayOutline && !glass {
+                    if intent == .grayOutline {
                         Circle()
                             .strokeBorder(theme.ink.opacity(isHovered && isEnabled ? 0.25 : 0.13), lineWidth: 1)
                     }
@@ -307,8 +309,8 @@ public struct AkaruIconButton: View {
         .buttonStyle(
             AkaruButtonInteractionStyle(
                 isEnabled: isEnabled,
-                pressScale: AkaruTokens.pressScaleIconButton,
-                hoverScale: AkaruTokens.hoverScaleIconButton,
+                pressScale: 0.97,
+                hoverScale: 1,
                 isHovered: isHovered,
                 reducedMotion: reduceMotion
             ) { pressed in
@@ -366,15 +368,18 @@ public struct PillButton: View {
 public struct ToggleSwitch: View {
     private let label: String
     @Binding private var isOn: Bool
+    private let isFocused: Bool
     private let isEnabled: Bool
 
     public init(
         _ label: String,
         isOn: Binding<Bool>,
+        isFocused: Bool = false,
         isEnabled: Bool = true
     ) {
         self.label = label
         self._isOn = isOn
+        self.isFocused = isFocused
         self.isEnabled = isEnabled
     }
 
@@ -394,7 +399,9 @@ public struct ToggleSwitch: View {
                     .overlay(
                         Capsule()
                             .strokeBorder(
-                                theme.ink.opacity(isHovered && isEnabled ? 0.24 : 0.12),
+                                isFocused
+                                    ? theme.ring
+                                    : theme.ink.opacity(isHovered && isEnabled ? 0.24 : 0.12),
                                 lineWidth: 1
                             )
                     )

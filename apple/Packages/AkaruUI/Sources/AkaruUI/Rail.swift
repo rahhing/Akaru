@@ -205,6 +205,7 @@ public struct PosterRail: View {
                             .id(poster.id)
                         }
                     }
+                    .padding(4)
                 }
             }
         }
@@ -282,6 +283,7 @@ public struct EpisodeRail: View {
                             .id(episode.id)
                         }
                     }
+                    .padding(4)
                 }
             }
         }

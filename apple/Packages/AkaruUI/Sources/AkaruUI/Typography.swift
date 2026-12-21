@@ -1,7 +1,31 @@
+import CoreText
 import SwiftUI
 
 public enum AkaruTypography {
     public static let fontFamily: String = "Inter"
+
+    private static let fontFileNames: [String] = [
+        "Inter-Regular",
+        "Inter-Medium",
+        "Inter-SemiBold",
+        "Inter-Bold",
+        "Inter-ExtraBold",
+    ]
+
+    private static let fontsRegistered: Bool = {
+        for name in fontFileNames {
+            if let url = Bundle.module.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
+                ?? Bundle.module.url(forResource: name, withExtension: "ttf")
+            {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
+        }
+        return true
+    }()
+
+    public static func registerFonts() {
+        _ = fontsRegistered
+    }
 
     public static let textXs: CGFloat = AkaruTokens.textXs
     public static let textSm: CGFloat = AkaruTokens.textSm
@@ -43,7 +67,24 @@ public enum AkaruTypography {
     public static let heroStandardLineHeight: CGFloat = 37
 
     public static func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .custom(fontFamily, size: size).weight(weight)
+        registerFonts()
+
+        return .custom(postScriptName(for: weight), size: size)
+    }
+
+    private static func postScriptName(for weight: Font.Weight) -> String {
+        switch weight {
+        case .heavy, .black:
+            "Inter-ExtraBold"
+        case .bold:
+            "Inter-Bold"
+        case .semibold:
+            "Inter-SemiBold"
+        case .medium:
+            "Inter-Medium"
+        default:
+            "Inter-Regular"
+        }
     }
 
     public static func tightTracking(for size: CGFloat) -> CGFloat {
