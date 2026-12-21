@@ -66,6 +66,9 @@ public enum AkaruTokens {
     public static let heroSynopsisMax: CGFloat = 512
     public static let heroSynopsisHeight: CGFloat = 77
     public static let heroContainerHeight: CGFloat = 448
+    public static let heroCompactBreakpoint: CGFloat = 600
+    public static let heroCompactCoverWidth: CGFloat = 124
+    public static let heroCompactTop: CGFloat = 20
     public static let heroImageHeight: CGFloat = 560
     public static let heroTextTop: CGFloat = 80
     public static let heroDashHeight: CGFloat = 6
