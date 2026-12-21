@@ -6,6 +6,7 @@ struct Servers: View {
     @Environment(Session.self) private var session
     @Environment(\.akaruTheme) private var theme
     @State private var reconnecting = false
+    @State private var reconnect: Task<Void, Never>?
 
     var body: some View {
         List {
@@ -30,14 +31,18 @@ struct Servers: View {
                     Button("Reconnect", systemImage: "arrow.clockwise") {
                         reconnecting = true
 
-                        Task {
+                        reconnect = Task {
                             defer { reconnecting = false }
 
                             do {
-                                session.servers = try await session.core.reconnectServers()
+                                let result = try await session.core.reconnectServers()
+
+                                guard !Task.isCancelled else { return }
+
+                                session.servers = result
                                 session.revision += 1
                             } catch {
-                                session.failure = error.localizedDescription
+                                if !Task.isCancelled { session.failure = error.localizedDescription }
                             }
                         }
                     }
@@ -51,6 +56,7 @@ struct Servers: View {
         .scrollContentBackground(.hidden)
         .background(theme.background)
         .navigationTitle("Media servers")
+        .onDisappear { reconnect?.cancel() }
     }
 }
 
@@ -163,6 +169,7 @@ struct SignIn: View {
                         run {
                             _ = try await session.core.selectPlexServer(id: id, server: resource.id, allowLanHttp: allowHTTP)
                             flow = nil
+                            try Task.checkCancellation()
                             try await session.connected()
                         }
                     }
@@ -193,6 +200,9 @@ struct SignIn: View {
                 try await action()
             } catch {
                 cancelFlow()
+
+                guard !Task.isCancelled else { return }
+
                 challenge = nil
                 failure = "Couldn’t sign in. Check your server address, access method and credentials."
             }
@@ -218,6 +228,16 @@ struct SignIn: View {
         }
 
         while true {
+            if Task.isCancelled {
+                switch state {
+                case .plexPin(let id, _, _), .quickConnectCode(let id, _), .pending(let id), .choosePlexServer(let id, _):
+                    _ = try? await core.cancelSignIn(id: id)
+                case .connected, .expired: break
+                }
+
+                return
+            }
+
             switch state {
             case .plexPin(let id, _, _), .quickConnectCode(let id, _):
                 flow = id
