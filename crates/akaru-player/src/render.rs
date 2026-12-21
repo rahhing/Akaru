@@ -7,11 +7,9 @@ use std::{
     sync::Arc,
 };
 
-use libmpv2_sys as sys;
-
 use crate::{
     error::{MpvErrorCode, PlayerError},
-    mpv::MpvHandle,
+    mpv::{MpvHandle, sys},
 };
 
 pub type ProcAddressLoader = dyn Fn(&CStr) -> *const c_void;
@@ -450,6 +448,7 @@ impl SwRenderContext {
 
     pub fn render_rgba(&self, width: u32, height: u32) -> Result<RgbaFrame, PlayerError> {
         let mut pixels = allocate_bytes(width, height, rgba_len(width, height)?)?;
+
         self.render_rgba_into(width, height, &mut pixels)?;
         Ok(RgbaFrame {
             width,
@@ -461,6 +460,7 @@ impl SwRenderContext {
 
 fn rgba_len(width: u32, height: u32) -> Result<usize, PlayerError> {
     let invalid = PlayerError::ThumbnailSize { width, height };
+
     if width == 0
         || height == 0
         || c_int::try_from(width).is_err()
@@ -477,6 +477,7 @@ fn rgba_len(width: u32, height: u32) -> Result<usize, PlayerError> {
 
 fn allocate_bytes(width: u32, height: u32, len: usize) -> Result<Vec<u8>, PlayerError> {
     let mut bytes = Vec::new();
+
     bytes
         .try_reserve_exact(len)
         .map_err(|_| PlayerError::ThumbnailSize { width, height })?;
@@ -496,8 +497,10 @@ fn fill_opaque(
         // RGBA byte slices don't guarantee mpv's four-byte alignment. Keep
         // this copy off the normal path without reinterpreting Vec ownership.
         let mut scratch = allocate_bytes(width, height, pixels.len() + 3)?;
+
         let offset = scratch.as_ptr().align_offset(4);
         let target = &mut scratch[offset..offset + pixels.len()];
+
         fill(target)?;
         pixels.copy_from_slice(target);
     }
@@ -522,18 +525,23 @@ mod tests {
     #[test]
     fn rgb0_is_opaque_and_writes_directly_when_aligned() {
         let mut storage = [17u8; 13];
+
         let aligned = storage.as_ptr().align_offset(4);
         for offset in [aligned, aligned + 1] {
             storage.fill(17);
+
             let pixels = &mut storage[offset..offset + 8];
             let destination = pixels.as_ptr();
+
             fill_opaque(2, 1, pixels, |target| {
                 assert!(target.as_ptr().addr().is_multiple_of(4));
                 assert_eq!(target.as_ptr() == destination, offset == aligned);
+
                 target.copy_from_slice(&[11, 12, 13, 0, 21, 22, 23, 55]);
                 Ok(())
             })
             .unwrap();
+
             assert_eq!(pixels, &[11, 12, 13, 255, 21, 22, 23, 255]);
             assert!(
                 storage[..offset]

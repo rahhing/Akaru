@@ -9,8 +9,9 @@ use std::{
     },
 };
 
-use libmpv2_sys as sys;
 use parking_lot::Mutex;
+
+use crate::mpv::sys;
 
 pub trait ReadSeek: Read + Seek + Send {}
 

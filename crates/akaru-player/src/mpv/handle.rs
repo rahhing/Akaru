@@ -7,7 +7,6 @@ use std::{
     time::Duration,
 };
 
-use libmpv2_sys as sys;
 use parking_lot::Mutex;
 
 use crate::{
@@ -16,6 +15,7 @@ use crate::{
         event::{MpvEvent, convert_event},
         node::{NodeValue, convert_node},
         stream::{self, ProtocolStream, StreamRegistration},
+        sys,
     },
 };
 

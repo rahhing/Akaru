@@ -1,7 +1,8 @@
+#[cfg(not(target_os = "ios"))]
+use std::process::Command;
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    process::Command,
     sync::{Arc, mpsc},
     thread,
     time::{Duration, Instant},
@@ -41,6 +42,8 @@ pub enum ClipError {
     },
     #[error("moving {path} into place failed: {source}")]
     Rename { path: PathBuf, source: io::Error },
+    #[error("clip generation is unavailable on iOS")]
+    Unsupported,
 }
 
 #[derive(Clone, Debug)]
@@ -85,6 +88,12 @@ fn write(path: &Path, contents: &str) -> Result<(), ClipError> {
     })
 }
 
+#[cfg(target_os = "ios")]
+fn encode(_target: &Path, _args: &[&str]) -> Result<(), ClipError> {
+    Err(ClipError::Unsupported)
+}
+
+#[cfg(not(target_os = "ios"))]
 fn encode(target: &Path, args: &[&str]) -> Result<(), ClipError> {
     if target.exists() {
         return Ok(());
