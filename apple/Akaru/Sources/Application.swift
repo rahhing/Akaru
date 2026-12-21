@@ -103,9 +103,7 @@ final class Session {
 
         if servers.isEmpty {
             let sample = try await Task.detached { try Akaru.synthetic() }.value
-            let viewer = try await sample.createProfile(name: "Preview", pin: nil)
 
-            _ = try await sample.switchProfile(id: viewer.id, pin: nil)
             if let settings { try await sample.setSettings(settings: settings) }
             catalog = sample
         } else {
@@ -138,8 +136,7 @@ final class Session {
             let action = actions.first { item in
                 guard item.unavailable == nil else { return false }
                 switch item.action {
-                case .markWatched: return !card.watched
-                case .markUnwatched: return card.watched
+                case .markWatched, .markUnwatched: return true
                 default: return false
                 }
             }
@@ -189,6 +186,7 @@ struct Root: View {
         }
         .environment(\.akaruTheme, session.theme)
         .foregroundStyle(session.theme.foreground)
+        .contrast(contrast == .increased ? 1.15 : 1)
         .tint(contrast == .increased ? session.theme.foreground : session.theme.brand400)
         .font(AkaruTypography.font(size: 16))
         .background(session.theme.background.ignoresSafeArea())
@@ -216,7 +214,7 @@ struct Profiles: View {
 
                 if first || creating {
                     Text("Create a profile for your servers, preferences and watch history.")
-                        .foregroundStyle(theme.muted)
+                        .foregroundStyle(theme.foreground.opacity(0.8))
                         .multilineTextAlignment(.center)
                     TextField("Profile name", text: $name)
                         .field()
@@ -232,7 +230,8 @@ struct Profiles: View {
                                 Text(String(profile.displayName.prefix(1)).uppercased())
                                     .font(.headline)
                                     .frame(width: 42, height: 42)
-                                    .background(theme.brand600, in: Circle())
+                                    .foregroundStyle(theme.background)
+                                    .background(theme.brand400, in: Circle())
                                 Text(profile.displayName)
                                 Spacer()
                                 if profile.pinRequired { Image(systemName: "lock") }

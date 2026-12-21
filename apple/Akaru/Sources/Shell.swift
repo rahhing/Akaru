@@ -89,8 +89,10 @@ struct Page: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if section == .home {
-                    ToolbarItem(placement: .topBarLeading) {
-                        AkaruLogoMark(size: 36)
+                    if UIDevice.current.userInterfaceIdiom != .pad {
+                        ToolbarItem(placement: .topBarLeading) {
+                            AkaruLogoMark(size: 36)
+                        }
                     }
                     ToolbarItem(placement: .principal) { SourceMenu() }
                 }
@@ -189,6 +191,13 @@ struct Home: View {
 
                         if !items.contains(.airedRecently) {
                             Recent(episodes: recent, width: width)
+                        }
+
+                        if !session.demo && !session.servers.contains(where: { $0.status == .online }) {
+                            ContentUnavailableView("Servers unavailable", systemImage: "network.slash",
+                                description: Text("Check your connection, then reconnect in Media servers."))
+                            NavigationLink("Media servers", value: Destination.servers)
+                                .padding(.horizontal, gutter)
                         }
 
                         if session.demo {
@@ -318,6 +327,7 @@ struct Feature: View {
 }
 
 struct Shelf: View {
+    @Environment(Session.self) private var session
     @State private var feed = Feed()
     let rail: CatalogRail
     let width: CGFloat
@@ -334,7 +344,11 @@ struct Shelf: View {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 8) {
                         ForEach(feed.cards, id: \.key) { card in
-                            Cover(card: card, width: width < 768 ? 200 : 250, open: open)
+                            let appearance = session.settings?.appearance
+                            let size = rail.kind == .continueWatching ? appearance?.continueWatchingCardSize : appearance?.mediaCardSize
+                            let scale: CGFloat = size == .large ? 1.15 : size == .compact ? 0.85 : 1
+
+                            Cover(card: card, width: (width < 768 ? 200 : 250) * scale, open: open)
                         }
                     }
                     .padding(.horizontal, gutter)
