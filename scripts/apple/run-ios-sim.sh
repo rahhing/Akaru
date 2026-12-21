@@ -17,7 +17,7 @@ pick_device() {
     local state=$1
 
     xcrun simctl list devices available | awk -v kind="$pattern" -v state="$state" -F '[()]' \
-        '$0 ~ kind && $0 ~ state && !found { print $2; found = 1 }'
+        '$0 ~ kind && $0 ~ state && !found { print $(NF-3); found = 1 }'
 }
 
 device=${AKARU_SIMULATOR:-$(pick_device Booted)}
@@ -38,6 +38,11 @@ xcodebuild -project apple/Akaru/Akaru.xcodeproj -scheme Akaru -configuration Deb
     -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived" -quiet build
 
 xcrun simctl install "$device" "$derived/Build/Products/Debug-iphonesimulator/Akaru.app"
+if [[ "${AKARU_INSTALL_ONLY:-0}" == 1 ]]; then
+    echo "Akaru is installed on simulator $device."
+    exit 0
+fi
+
 xcrun simctl terminate "$device" "$bundle" 2>/dev/null || true
 xcrun simctl launch "$device" "$bundle" "$@"
 
