@@ -37,6 +37,7 @@ public struct HeroBanner: View {
     @Environment(\.akaruTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
+    @State private var hoveredDashIndex: Int?
 
     private var safeIndex: Int {
         guard !slides.isEmpty else { return 0 }
@@ -90,7 +91,7 @@ public struct HeroBanner: View {
                         }
                     }
                     .padding(.horizontal, gutter)
-                    .padding(.bottom, editorial && dashCount > 1 ? 36 : 24)
+                    .padding(.bottom, editorial ? (dashCount > 1 ? 36 : 22) : 24)
                     .padding(.top, AkaruTokens.heroTextTop)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: editorial ? .bottomLeading : .topLeading)
                 }
@@ -98,7 +99,7 @@ public struct HeroBanner: View {
             .frame(width: width, height: height)
             .clipped()
         }
-        .frame(height: AkaruTokens.heroContainerHeight)
+        .frame(height: slides.isEmpty ? 0 : AkaruTokens.heroContainerHeight)
         .background(theme.background)
         .akaruHover { hovered in
             isHovered = hovered
@@ -196,21 +197,28 @@ public struct HeroBanner: View {
         HStack(spacing: AkaruTokens.heroDashGap) {
             ForEach(0..<dashCount, id: \.self) { index in
                 let isCurrent = index == safeIndex
+                let isDashHovered = hoveredDashIndex == index
+
                 SwiftUI.Button {
                     advance(to: index)
                 } label: {
                     RoundedRectangle(cornerRadius: AkaruTokens.heroDashRadius, style: .continuous)
-                        .fill(isCurrent ? theme.muted : theme.subtle)
+                        .fill(isCurrent ? theme.muted : (isDashHovered ? theme.gray300 : theme.subtle))
                         .frame(
                             width: isCurrent ? AkaruTokens.heroDashActiveWidth : AkaruTokens.heroDashWidth,
                             height: AkaruTokens.heroDashHeight
                         )
+                        .frame(height: 18)
+                        .contentShape(Rectangle())
                         .animation(
                             AkaruMotion.resolving(AkaruMotion.dotsAnimation, reducedMotion: reduceMotion),
                             value: safeIndex
                         )
                 }
                 .buttonStyle(.plain)
+                .akaruHover { hovered in
+                    hoveredDashIndex = hovered ? index : (hoveredDashIndex == index ? nil : hoveredDashIndex)
+                }
                 .accessibilityLabel("Slide \(index + 1)")
             }
         }

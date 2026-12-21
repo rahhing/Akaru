@@ -61,6 +61,8 @@ public struct SegmentedControl: View {
         let isFocused = index == focusedIndex
         let isHovered = index == hoveredIndex
 
+        let segmentHeight = AkaruTokens.chipHeight - 2
+
         return SwiftUI.Button {
             withAnimation(AkaruMotion.resolving(AkaruMotion.springPill, reducedMotion: reduceMotion)) {
                 selectedIndex = index
@@ -80,7 +82,7 @@ public struct SegmentedControl: View {
                         : isHovered ? theme.foreground : theme.muted
                 )
                 .padding(.horizontal, AkaruTokens.segmentPaddingX)
-                .frame(height: AkaruTokens.chipHeight)
+                .frame(height: segmentHeight)
                 .background {
                     if isCurrent {
                         Capsule()
@@ -92,16 +94,20 @@ public struct SegmentedControl: View {
                                 }
                             }
                             .matchedGeometryEffect(id: "activeSegmentPill", in: pillNamespace)
-                    } else if isFocused || isHovered {
-                        Capsule()
-                            .fill(theme.ink.opacity(0.08))
                     }
                 }
                 .overlay {
-                    FocusRing(shown: isFocused, radius: AkaruTokens.chipHeight / 2, spread: 0)
+                    FocusRing(shown: isFocused, radius: segmentHeight / 2, spread: 0)
                 }
         }
-        .buttonStyle(SegmentedTriggerButtonStyle())
+        .buttonStyle(
+            SegmentedTriggerButtonStyle(
+                isCurrent: isCurrent,
+                isFocused: isFocused,
+                isHovered: isHovered,
+                reducedMotion: reduceMotion
+            )
+        )
         .akaruHover { hovered in
             hoveredIndex = hovered ? index : (hoveredIndex == index ? nil : hoveredIndex)
         }
@@ -109,13 +115,26 @@ public struct SegmentedControl: View {
 }
 
 private struct SegmentedTriggerButtonStyle: ButtonStyle {
+    let isCurrent: Bool
+    let isFocused: Bool
+    let isHovered: Bool
+    let reducedMotion: Bool
+
     @Environment(\.akaruTheme) private var theme
 
     func makeBody(configuration: Configuration) -> some View {
+        let fillAlpha: Double = configuration.isPressed
+            ? 0.13
+            : (isFocused || (isHovered && !isCurrent)) ? 0.08 : 0
+
         configuration.label
             .background(
                 Capsule()
-                    .fill(theme.ink.opacity(configuration.isPressed ? 0.13 : 0))
+                    .fill(theme.ink.opacity(fillAlpha))
+            )
+            .animation(
+                AkaruMotion.resolving(AkaruMotion.fadeFastAnimation, reducedMotion: reducedMotion),
+                value: isHovered || isFocused || configuration.isPressed
             )
     }
 }

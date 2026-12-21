@@ -71,7 +71,7 @@ public struct SoftBadge: View {
     public var body: some View {
         let fg = tone.foregroundColor(in: theme)
         let edge = tone.borderColor(in: theme)
-        let horizontalPadding = max(10, size.height / 2)
+        let horizontalPadding = size == .md ? 10 : max(10, size.height / 2)
 
         Text(text)
             .font(AkaruTypography.badge)
@@ -120,7 +120,7 @@ public struct ScoreBadge: View {
     }
 
     private var contentColor: Color {
-        score >= 70 ? OverlayColors.light : theme.ink
+        OverlayColors.light
     }
 
     public var body: some View {

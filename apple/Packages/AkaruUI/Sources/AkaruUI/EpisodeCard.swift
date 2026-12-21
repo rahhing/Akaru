@@ -214,10 +214,9 @@ public struct EpisodeCard: View {
                     .padding(.leading, 12)
             }
 
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-
-                if !episode.left.isEmpty {
+            if !episode.left.isEmpty {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
                     HStack {
                         Spacer(minLength: 0)
                         Text(episode.left)
@@ -227,8 +226,11 @@ public struct EpisodeCard: View {
                     .padding(.trailing, 12)
                     .padding(.bottom, 12)
                 }
+            }
 
-                if episode.progress > 0 {
+            if episode.progress > 0 {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
                     progressStrip
                 }
             }
