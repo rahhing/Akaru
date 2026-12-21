@@ -152,6 +152,14 @@ impl Akaru {
             .await?)
     }
 
+    pub async fn rename_profile(&self, name: String) -> Result<Profile, ProfileError> {
+        Ok(self.app.rename_profile(name).await?)
+    }
+
+    pub async fn set_profile_pin(&self, pin: Option<String>) -> Result<Profile, ProfileError> {
+        Ok(self.app.set_profile_pin(pin.map(ProfilePin::new)).await?)
+    }
+
     pub async fn finish_profile_setup(&self) -> Result<Profile, ProfileError> {
         Ok(self.app.finish_profile_setup().await?)
     }
