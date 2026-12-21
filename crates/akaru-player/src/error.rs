@@ -1,6 +1,6 @@
 use std::{ffi::CStr, fmt, io, path::PathBuf};
 
-use libmpv2_sys as sys;
+use crate::mpv::sys;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MpvErrorCode(pub i32);

@@ -1,7 +1,11 @@
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::process::Command;
 
-use super::{Gpu, HardwareProfile};
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+use super::Gpu;
+use super::HardwareProfile;
 
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn output(program: &str, arguments: &[&str]) -> String {
     Command::new(program)
         .args(arguments)
@@ -97,4 +101,90 @@ pub(super) fn populate(profile: &mut HardwareProfile) {
             });
         }
     }
+}
+
+#[cfg(target_os = "ios")]
+pub(super) fn populate(profile: &mut HardwareProfile) {
+    use std::{ffi::CStr, mem, ptr};
+
+    unsafe extern "C" {
+        fn os_proc_available_memory() -> usize;
+    }
+
+    fn sysctl_u64(name: &CStr) -> Option<u64> {
+        let mut value = 0u64;
+        let mut length = mem::size_of::<u64>();
+
+        let status = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                ptr::from_mut(&mut value).cast(),
+                &mut length,
+                ptr::null_mut(),
+                0,
+            )
+        };
+
+        (status == 0 && length == mem::size_of::<u64>()).then_some(value)
+    }
+
+    fn sysctl_string(name: &CStr) -> Option<String> {
+        let mut length = 0usize;
+
+        let probe = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                ptr::null_mut(),
+                &mut length,
+                ptr::null_mut(),
+                0,
+            )
+        };
+
+        if probe != 0 || length == 0 {
+            return None;
+        }
+
+        let mut buffer = vec![0u8; length];
+
+        let status = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                buffer.as_mut_ptr().cast(),
+                &mut length,
+                ptr::null_mut(),
+                0,
+            )
+        };
+
+        if status != 0 || length == 0 {
+            return None;
+        }
+
+        buffer.truncate(length);
+
+        let text = CStr::from_bytes_until_nul(&buffer)
+            .ok()?
+            .to_str()
+            .ok()?
+            .trim();
+
+        (!text.is_empty()).then(|| text.to_owned())
+    }
+
+    if let Some(machine) = sysctl_string(c"hw.machine") {
+        profile.cpu = machine;
+    }
+
+    if let Some(total) = sysctl_u64(c"hw.memsize") {
+        profile.memory_total = total;
+    }
+
+    let available = unsafe { os_proc_available_memory() } as u64;
+
+    profile.memory_available = if available > 0 {
+        available
+    } else {
+        profile.memory_total
+    };
 }

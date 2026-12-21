@@ -3,10 +3,12 @@ mod http;
 mod ipc;
 mod template;
 
+#[cfg(not(target_os = "ios"))]
+use std::process::{Command, Stdio};
 use std::{
     io,
     path::PathBuf,
-    process::{Child, Command, Stdio},
+    process::Child,
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
@@ -117,12 +119,14 @@ pub fn ipc_socket_path() -> PathBuf {
     akaru_core::runtime_directory().join(format!("{identity}.sock"))
 }
 
+#[cfg(not(target_os = "ios"))]
 fn start_seconds(media: &MediaSource) -> Option<String> {
     media
         .start
         .map(|start| format!("{:.3}", start.as_secs_f64()))
 }
 
+#[cfg(not(target_os = "ios"))]
 fn spawn(program: &PathBuf, args: Vec<String>) -> Result<Child, ExternalPlayerError> {
     Command::new(program)
         .args(args)
@@ -136,6 +140,7 @@ fn spawn(program: &PathBuf, args: Vec<String>) -> Result<Child, ExternalPlayerEr
         })
 }
 
+#[cfg(not(target_os = "ios"))]
 fn mpv_style_args(media: &MediaSource, ipc_flag: &str, socket: &std::path::Path) -> Vec<String> {
     let mut args = vec![format!("{ipc_flag}={}", socket.display())];
 
@@ -151,6 +156,15 @@ fn mpv_style_args(media: &MediaSource, ipc_flag: &str, socket: &std::path::Path)
     args
 }
 
+#[cfg(target_os = "ios")]
+pub fn launch(
+    _kind: &ExternalPlayerKind,
+    _media: &MediaSource,
+) -> Result<ExternalPlayback, ExternalPlayerError> {
+    Err(ExternalPlayerError::Unsupported("external players"))
+}
+
+#[cfg(not(target_os = "ios"))]
 pub fn launch(
     kind: &ExternalPlayerKind,
     media: &MediaSource,
@@ -232,6 +246,7 @@ pub fn launch(
     }
 }
 
+#[cfg(not(target_os = "ios"))]
 fn start_mpv(
     program: &PathBuf,
     args: Vec<String>,
@@ -250,7 +265,7 @@ fn start_mpv(
     }
 }
 
-#[cfg(any(unix, windows))]
+#[cfg(all(not(target_os = "ios"), any(unix, windows)))]
 fn ipc_progress(socket: PathBuf) -> Result<ProgressSource, ExternalPlayerError> {
     Ok(ProgressSource::MpvIpc(MpvIpcTracker::connect(
         socket,
@@ -258,7 +273,7 @@ fn ipc_progress(socket: PathBuf) -> Result<ProgressSource, ExternalPlayerError> 
     )?))
 }
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(any(target_os = "ios", unix, windows)))]
 fn ipc_progress(_socket: PathBuf) -> Result<ProgressSource, ExternalPlayerError> {
     Err(ExternalPlayerError::Unsupported("mpv JSON IPC"))
 }

@@ -1,6 +1,7 @@
-use libmpv2_sys as sys;
-
-use crate::mpv::node::{NodeValue, convert_node, string_from_c};
+use crate::mpv::{
+    node::{NodeValue, convert_node, string_from_c},
+    sys,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EndFileReason {

@@ -1,15 +1,17 @@
-use crate::{
-    AniListId, App, Availability, EpisodeCard, ServerId, ServerItemId, ServerTitleView, TitleKey,
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
+    sync::Arc,
+    time::Duration,
 };
+
 use akaru_anilist::{
     BrowseFilter, ListStatus, MediaFormat, MediaKind, MediaRelation, MediaSeason, MediaSummary,
     Page, ReleaseDate,
 };
 use akaru_ids::{CatalogId, Index, SeriesEpisode, SeriesId};
-use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
-    sync::Arc,
-    time::Duration,
+
+use crate::{
+    AniListId, App, Availability, EpisodeCard, ServerId, ServerItemId, ServerTitleView, TitleKey,
 };
 
 const NODES: usize = 48;
@@ -70,6 +72,7 @@ impl WatchEntry {
 
     pub fn state(&self) -> WatchState {
         let library = self.library.as_ref().filter(|span| span.total > 0);
+
         if self
             .list
             .is_some_and(|list| list.status == ListStatus::Completed)
@@ -77,6 +80,7 @@ impl WatchEntry {
         {
             return WatchState::Watched;
         }
+
         let listed = self.list.is_some_and(|list| {
             list.progress > 0 || matches!(list.status, ListStatus::Current | ListStatus::Repeating)
         });
@@ -109,9 +113,7 @@ impl WatchOrder {
                 .enumerate()
                 .filter(|(_, entry)| !entry.extra())
         };
-        let started = main()
-            .filter(|(_, entry)| entry.state() != WatchState::Unwatched)
-            .last();
+        let started = main().rfind(|(_, entry)| entry.state() != WatchState::Unwatched);
         match started {
             Some((index, entry)) if entry.state() == WatchState::Watching => Some(index),
             Some((index, _)) => main()
@@ -193,6 +195,7 @@ fn found(summary: &MediaSummary, adult: bool) -> Option<Found> {
     ) {
         return None;
     }
+
     let names = summary.title.as_ref()?;
     let title = [
         &names.user_preferred,
@@ -307,6 +310,7 @@ impl Graph {
             return Some((from, Vec::new()));
         };
         let mut next = Vec::new();
+
         for edge in relations.edges {
             let Some(relation) = edge.relation_type.filter(|r| kept(*r)) else {
                 continue;
@@ -318,6 +322,7 @@ impl Graph {
             let Some(to) = self.insert(node) else {
                 continue;
             };
+
             if to != from
                 && !self
                     .edges
@@ -354,6 +359,7 @@ impl Graph {
             .iter()
             .filter_map(|id| self.position(*id))
             .collect::<Vec<_>>();
+
         present.sort_by_key(|&i| (self.nodes[i].date, i));
         if let Some(&index) = present.iter().find(|&&i| tv(self.nodes[i].format)) {
             return Some(index);
@@ -380,6 +386,7 @@ impl Graph {
         };
         let mut main = vec![primary];
         let mut queue = VecDeque::from([primary]);
+
         while let Some(index) = queue.pop_front() {
             for (next, relation, _) in self.neighbours(index) {
                 if story(relation) && !main.contains(&next) {
@@ -389,13 +396,16 @@ impl Graph {
             }
         }
         main = self.story_order(&main);
+
         let step = |index: usize| main.iter().position(|&m| m == index);
 
         let mut extras: BTreeMap<usize, Vec<(usize, &'static str)>> = BTreeMap::new();
+
         for index in 0..self.nodes.len() {
             if step(index).is_some() {
                 continue;
             }
+
             let date = self.nodes[index].date;
             let direct = self
                 .neighbours(index)
@@ -403,6 +413,7 @@ impl Graph {
                     step(other).map(|s| (s, label(relation, !forward)))
                 })
                 .collect::<Vec<_>>();
+
             let anchor = direct
                 .iter()
                 .filter(|(s, _)| self.nodes[main[*s]].date <= date)
@@ -411,12 +422,15 @@ impl Graph {
                 .copied()
                 .or_else(|| self.nearest_main(index, &main));
             let (anchor, relation) = anchor.unwrap_or((main.len() - 1, "Related"));
+
             extras.entry(anchor).or_default().push((index, relation));
         }
 
         let mut order = Vec::new();
+
         for (position, &index) in main.iter().enumerate() {
             let number = position as u32 + 1;
+
             order.push((index, Some(number), None, ""));
             if let Some(list) = extras.get_mut(&position) {
                 list.sort_by_key(|&(i, _)| (self.nodes[i].date, i));
@@ -432,19 +446,24 @@ impl Graph {
         let rank = |i: usize| (self.nodes[i].date, main.iter().position(|&m| m == i));
         let mut before: HashMap<usize, BTreeSet<usize>> =
             main.iter().map(|&i| (i, BTreeSet::new())).collect();
+
         for &(a, b, relation) in &self.edges {
             if !(main.contains(&a) && main.contains(&b)) {
                 continue;
             }
+
             let (first, then) = match relation {
                 MediaRelation::Sequel => (a, b),
                 MediaRelation::Prequel => (b, a),
                 _ => continue,
             };
+
             before.entry(then).or_default().insert(first);
         }
+
         let mut order = Vec::with_capacity(main.len());
         let mut left = main.to_vec();
+
         while !left.is_empty() {
             let ready = left
                 .iter()
@@ -452,6 +471,7 @@ impl Graph {
                 .filter(|i| before[i].iter().all(|b| order.contains(b)))
                 .min_by_key(|&i| rank(i))
                 .unwrap_or_else(|| left.iter().copied().min_by_key(|&i| rank(i)).unwrap());
+
             order.push(ready);
             left.retain(|&i| i != ready);
         }
@@ -461,16 +481,19 @@ impl Graph {
     fn nearest_main(&self, start: usize, main: &[usize]) -> Option<(usize, &'static str)> {
         let mut seen = HashSet::from([start]);
         let mut queue = VecDeque::from([(start, "Related")]);
+
         while let Some((index, first)) = queue.pop_front() {
             for (next, relation, forward) in self.neighbours(index) {
                 if !seen.insert(next) {
                     continue;
                 }
+
                 let relation = if index == start {
                     label(relation, !forward)
                 } else {
                     first
                 };
+
                 if let Some(step) = main.iter().position(|&m| m == next) {
                     return Some((step, relation));
                 }
@@ -530,6 +553,7 @@ impl SpanBuilder {
 
     fn finish(mut self) -> LibrarySpan {
         self.episodes.sort();
+
         let total = self.episodes.len() as u32;
         let watched = self.episodes.iter().filter(|e| e.2).count() as u32;
         let label = match (
@@ -574,6 +598,7 @@ impl SpanBuilder {
 
 fn series_ids(links: &akaru_types::IdLinks) -> Vec<SeriesId> {
     let mut ids = Vec::new();
+
     ids.extend(links.tvdb.map(|id| SeriesId::Tvdb(id.get())));
     ids.extend(
         links
@@ -603,6 +628,7 @@ fn episode_owner(
     let (Ok(season16), Ok(number16)) = (u16::try_from(season), u16::try_from(number)) else {
         return None;
     };
+
     for &id in series {
         let episode = SeriesEpisode {
             series: id,
@@ -667,6 +693,7 @@ fn serial(format: Option<MediaFormat>) -> bool {
 
 fn owner_at(parts: &[(AniListId, Option<u32>)], position: u32) -> Option<AniListId> {
     let mut remaining = position;
+
     for &(id, count) in parts {
         match count {
             Some(count) if remaining > count => remaining -= count,
@@ -681,17 +708,21 @@ fn split_in_order(
     episodes: &[(u32, u32)],
 ) -> HashMap<(u32, u32), AniListId> {
     let mut seasons = BTreeMap::<u32, Vec<u32>>::new();
+
     for &(season, number) in episodes {
         if season > 0 && number > 0 {
             seasons.entry(season).or_default().push(number);
         }
     }
+
     let mut owners = HashMap::new();
     let mut before = 0;
+
     for (season, numbers) in seasons {
         let lowest = numbers.iter().copied().min().unwrap_or(1);
         let highest = numbers.iter().copied().max().unwrap_or(0);
         let absolute = before > 0 && lowest > before;
+
         for number in numbers {
             let position = if absolute { number } else { before + number };
             if let Some(id) = owner_at(parts, position) {
@@ -761,9 +792,11 @@ fn pick_anime(
             let released = start.and_then(|d| d.year).or(m.season_year);
             let gap = year.zip(released).map(|(a, b)| (a - b).abs());
             let near = gap.is_some_and(|gap| gap <= 1);
+
             if !((exact && (gap.is_none() || near)) || (close && near)) {
                 return None;
             }
+
             let date = (
                 released.unwrap_or(i32::MAX),
                 start.and_then(|d| d.month).unwrap_or(13),
@@ -779,6 +812,7 @@ impl App {
         if !matches!(key, TitleKey::Server { .. }) {
             return key.clone();
         }
+
         let Some(media) = self.media.as_ref().and_then(|m| m.current_profile()) else {
             return key.clone();
         };
@@ -803,6 +837,7 @@ impl App {
         let Some(item) = items.get(key) else {
             return Vec::new();
         };
+
         if let Some(id) = item.ids.anilist {
             return vec![id];
         }
@@ -818,6 +853,7 @@ impl App {
     fn provider_tree_root(&self, key: &TitleKey) -> Option<ServerTitleView> {
         let local = self.local_profile().ok()?;
         let media = self.media.as_ref()?.current_profile()?;
+
         if media.profile.cancellation().is_cancelled()
             || !self
                 .scope
@@ -826,8 +862,10 @@ impl App {
         {
             return None;
         }
+
         let items = media.items.read();
         let roots = local.server_titles.read();
+
         if matches!(key, TitleKey::Server { .. }) {
             return roots
                 .get(key)
@@ -887,24 +925,32 @@ impl App {
             TitleKey::AniList(id) => vec![id],
             _ => self.mapped_anime(show.as_ref().unwrap_or(key)),
         };
+
         if seeds.is_empty() && !self.synthetic_catalog {
             seeds = self.searched_anime(key, show.as_ref()).await;
         }
+
         let library = || {
             let root = self.provider_tree_root(key)?;
             self.provider_order(&root)
         };
+
         if seeds.is_empty() || self.synthetic_catalog {
             let result = library()?;
+
             return (!cancelled.is_cancelled()).then_some(result);
         }
+
         let Some(graph) = self.crawl(&seeds).await else {
             return library().filter(|_| !cancelled.is_cancelled());
         };
+
         if cancelled.is_cancelled() {
             return None;
         }
+
         let mut order = self.annotate(&graph, &seeds, show.as_ref());
+
         if order.entries.is_empty() {
             return library().filter(|_| !cancelled.is_cancelled());
         }
@@ -929,12 +975,14 @@ impl App {
                 .parse::<u32>()
                 .ok()
         });
+
         if let Some(id) = chosen.filter(|id| *id > 0) {
             return vec![AniListId::new(id)];
         }
         if self.is_offline_mode() {
             return Vec::new();
         }
+
         let Some((title, year, movie)) = self
             .media
             .as_ref()
@@ -959,9 +1007,11 @@ impl App {
         else {
             return Vec::new();
         };
+
         if title.is_empty() {
             return Vec::new();
         }
+
         let Some(owner) = self.scope.current_profile() else {
             return Vec::new();
         };
@@ -983,6 +1033,7 @@ impl App {
                 size: 10,
             },
         );
+
         let reply = tokio::select! {
             biased;
             () = cancelled.cancelled() => return Vec::new(),
@@ -1015,6 +1066,7 @@ impl App {
         let mut side = VecDeque::new();
         let mut visited = HashSet::new();
         let mut queries = 0;
+
         while let Some(id) = story.pop_front().or_else(|| side.pop_front()) {
             if !visited.insert(id) {
                 continue;
@@ -1027,6 +1079,7 @@ impl App {
             if !offline && self.is_offline_mode() {
                 return None;
             }
+
             let reply = tokio::select! {
                 biased;
                 () = cancelled.cancelled() => return None,
@@ -1034,15 +1087,17 @@ impl App {
             };
             let Ok(Ok(Some(page))) = reply else {
                 graph.partial = true;
-                if matches!(reply, Err(_)) {
+                if reply.is_err() {
                     break;
                 }
                 continue;
             };
+
             if page.summary.id() != id {
                 graph.partial = true;
                 continue;
             }
+
             let Some((_, next)) = graph.absorb(page, adult) else {
                 continue;
             };
@@ -1079,18 +1134,21 @@ impl App {
             .filter(|&&(i, step, ..)| step.is_some() && serial(graph.nodes[i].format))
             .map(|&(i, ..)| (graph.nodes[i].id, graph.nodes[i].episodes))
             .collect::<Vec<_>>();
+
         let Spans {
             found: spans,
             specials,
         } = self.library_spans(&wanted, &parts, opened);
         let progress = self.list_progress();
         let local = self.local_profile().ok();
+
         let mut entries = arranged
             .into_iter()
             .map(|(index, step, after, relation)| {
                 let node = &graph.nodes[index];
                 let key = TitleKey::AniList(node.id);
                 let span = spans.get(&node.id);
+
                 let available = span.is_some()
                     || local
                         .as_ref()
@@ -1116,6 +1174,7 @@ impl App {
                 }
             })
             .collect::<Vec<_>>();
+
         if let Some(specials) = specials {
             let after = entries
                 .iter()
@@ -1127,6 +1186,7 @@ impl App {
                 .iter()
                 .rposition(|e| after.is_some() && (e.step == after || e.after == after))
                 .map_or(entries.len(), |i| i + 1);
+
             entries.insert(
                 at,
                 WatchEntry {
@@ -1203,6 +1263,7 @@ impl App {
         let items = media.items.read();
         let roots = local.server_titles.read();
         let mut claimed = HashSet::new();
+
         for (show, view) in roots.iter() {
             let Some(index) = index else {
                 break;
@@ -1217,17 +1278,21 @@ impl App {
             else {
                 continue;
             };
+
             if item.kind == akaru_servers::MediaKind::Movie {
                 let TitleKey::AniList(id) =
                     crate::catalog_graph::identity(item, &item.ids, Some(index))
                 else {
                     continue;
                 };
+
                 if !wanted.contains(&id) {
                     continue;
                 }
+
                 let episodes = view.title.episodes.snapshot();
                 let builder = builders.entry(id).or_default();
+
                 builder.opened |= opened == Some(show);
                 builder.episodes.push((1, 1, item.played));
                 builder.seasons.insert(1);
@@ -1239,10 +1304,13 @@ impl App {
             if item.kind != akaru_servers::MediaKind::Series {
                 continue;
             }
+
             let whole = crate::catalog_graph::anime_ids(&item.ids, false, index);
+
             if !whole.iter().any(|id| wanted.contains(id)) && item.ids.anilist.is_none() {
                 continue;
             }
+
             let series = series_ids(&item.ids);
             for season in view.seasons.snapshot().iter() {
                 let Some(number) = season.number else {
@@ -1256,6 +1324,7 @@ impl App {
                         continue;
                     };
                     let season_number = record.season.unwrap_or(number);
+
                     let owner =
                         item.ids.anilist.filter(|_| whole.len() <= 1).or_else(|| {
                             episode_owner(index, &series, &whole, season_number, episode)
@@ -1263,16 +1332,21 @@ impl App {
                     let Some(owner) = owner.filter(|id| wanted.contains(id)) else {
                         continue;
                     };
+
                     if opened == Some(show) {
                         claimed.insert((season_number, episode));
                     }
+
                     let builder = builders.entry(owner).or_default();
+
                     builder.opened |= opened == Some(show);
                     builder.add(season_number, episode, record.played, card, &season.key);
                 }
             }
         }
+
         let mut specials = None;
+
         if let Some(
             show @ TitleKey::Server {
                 server,
@@ -1286,6 +1360,7 @@ impl App {
         {
             let seasons = view.seasons.snapshot();
             let mut listed = Vec::new();
+
             for season in seasons.iter() {
                 let Some(number) = season.number else {
                     continue;
@@ -1297,6 +1372,7 @@ impl App {
                     let Some(episode) = record.episode else {
                         continue;
                     };
+
                     let at = (record.season.unwrap_or(number), episode);
                     if !claimed.contains(&at) {
                         listed.push((at, record.played, card.clone(), season));
@@ -1313,12 +1389,15 @@ impl App {
                         continue;
                     };
                     let builder = builders.entry(*owner).or_default();
+
                     builder.opened = true;
                     builder.add(*season, *number, *played, card, &from.key);
                 }
             }
+
             let mut extra = SpanBuilder::default();
             let mut first = None;
+
             for ((season, number), played, card, from) in &listed {
                 if *season == 0 {
                     first.get_or_insert(*from);
@@ -1360,17 +1439,21 @@ impl App {
         let media = self.media.as_ref()?.current_profile()?;
         let items = media.items.read();
         let mut seasons = root.seasons.snapshot().iter().cloned().collect::<Vec<_>>();
+
         seasons.sort_by_key(|s| (s.number == Some(0), s.number, s.key.clone()));
+
         let mut order = WatchOrder {
             title: card.title.clone(),
             library_only: true,
             ..WatchOrder::default()
         };
         let mut step = 0;
+
         for season in seasons {
             if media.profile.cancellation().is_cancelled() {
                 return None;
             }
+
             let TitleKey::Server {
                 server: source,
                 item: season_id,
@@ -1378,6 +1461,7 @@ impl App {
             else {
                 continue;
             };
+
             if order.entries.len() >= NODES {
                 order.partial = true;
                 break;
@@ -1385,19 +1469,23 @@ impl App {
             if source != server || season_id == show {
                 continue;
             }
+
             let Some(item) = items.get(&season.key) else {
                 continue;
             };
+
             if item.kind != akaru_servers::MediaKind::Season
                 || item.series.as_ref().is_some_and(|id| id != show)
             {
                 continue;
             }
+
             let Some(number) = season.number else {
                 order.partial = true;
                 continue;
             };
             let mut builder = SpanBuilder::default();
+
             for episode in season.episodes.snapshot().iter() {
                 let Some(record) = episode.availability.iter().find_map(|s| {
                     let Availability::ServerItem {
@@ -1408,6 +1496,7 @@ impl App {
                     else {
                         return None;
                     };
+
                     if origin != server {
                         return None;
                     }
@@ -1418,6 +1507,7 @@ impl App {
                 }) else {
                     continue;
                 };
+
                 if record.kind != akaru_servers::MediaKind::Episode
                     || record.season.is_some_and(|n| n != number)
                     || record.series.as_ref().is_some_and(|id| id != show)
@@ -1428,11 +1518,14 @@ impl App {
                 {
                     continue;
                 }
+
                 let Some(episode_number) = record.episode else {
                     continue;
                 };
+
                 builder.add(number, episode_number, record.played, episode, &season.key);
             }
+
             let specials = number == 0;
             let fallback = if specials {
                 "Specials".to_owned()
@@ -1440,7 +1533,8 @@ impl App {
                 format!("Season {number}")
             };
             let span = (!builder.episodes.is_empty()).then(|| builder.finish());
-            let last = order.entries.iter().filter_map(|e| e.step).last();
+            let last = order.entries.iter().filter_map(|e| e.step).next_back();
+
             if !specials {
                 step += 1;
             }
@@ -1471,8 +1565,9 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::{Value, json};
+
+    use super::*;
 
     fn summary(id: u32, format: &str, year: i32, month: u32) -> Value {
         let fixture: Value = serde_json::from_str(include_str!(
@@ -1480,6 +1575,7 @@ mod tests {
         ))
         .unwrap();
         let mut node = fixture["data"]["Media"].clone();
+
         node["id"] = json!(id);
         node["isAdult"] = json!(false);
         node["format"] = json!(format);
@@ -1492,6 +1588,7 @@ mod tests {
 
     fn page(node: Value, edges: &[(&str, Value)]) -> akaru_anilist::WatchRelations {
         let mut root = node;
+
         root["relations"] = json!({"edges": edges
             .iter()
             .map(|(kind, node)| json!({"relationType": kind, "node": node}))
@@ -1506,6 +1603,7 @@ mod tests {
         let ova = summary(4, "OVA", 2016, 1);
         let alternate = summary(5, "TV", 2020, 1);
         let mut graph = Graph::default();
+
         graph.absorb(
             page(
                 second.clone(),
@@ -1536,6 +1634,7 @@ mod tests {
             .into_iter()
             .map(|(i, step, after, relation)| (graph.nodes[i].id.get(), step, after, relation))
             .collect::<Vec<_>>();
+
         assert_eq!(
             order,
             [
@@ -1552,11 +1651,13 @@ mod tests {
     fn opening_an_extra_still_builds_the_main_story_around_it() {
         let graph = seraph();
         let order = graph.arrange(&[AniListId::new(4)]);
+
         let steps = order
             .iter()
             .filter(|(_, step, ..)| step.is_some())
             .map(|&(i, ..)| graph.nodes[i].id.get())
             .collect::<Vec<_>>();
+
         assert_eq!(steps, [1, 2]);
     }
 
@@ -1597,24 +1698,31 @@ mod tests {
             entry(Some(1), None, Some((0, 12))),
             entry(Some(2), None, None),
         ]);
+
         assert_eq!(fresh.up_next(), Some(0));
+
         let finished_first = order(vec![
             entry(Some(1), None, Some((12, 12))),
             entry(None, None, None),
             entry(Some(2), Some((ListStatus::Planning, 0)), None),
         ]);
+
         assert_eq!(finished_first.up_next(), Some(2));
+
         let halfway = order(vec![
             entry(Some(1), Some((ListStatus::Completed, 12)), None),
             entry(Some(2), None, Some((9, 12))),
         ]);
+
         assert_eq!(halfway.up_next(), Some(1));
         assert!((halfway.entries[1].fraction() - 0.75).abs() < 0.001);
+
         let done = order(vec![entry(
             Some(1),
             Some((ListStatus::Completed, 12)),
             None,
         )]);
+
         assert_eq!(done.up_next(), None);
     }
 
@@ -1631,16 +1739,23 @@ mod tests {
         };
         let key = TitleKey::AniList(AniListId::new(9));
         let mut second = SpanBuilder::default();
+
         for n in 13..=24 {
             second.add(1, n, n < 22, &card, &key);
         }
+
         let span = second.finish();
+
         assert_eq!(span.label, "Season 1 · Episodes 13–24");
         assert_eq!((span.watched, span.total), (9, 12));
         assert!(span.next.is_some());
+
         let mut specials = SpanBuilder::default();
+
         specials.add(0, 3, true, &card, &key);
+
         let span = specials.finish();
+
         assert_eq!(span.label, "Specials · Episode 3");
         assert!(span.next.is_none());
     }
@@ -1652,6 +1767,7 @@ mod tests {
             month: Some(4),
             day: Some(4),
         };
+
         assert_eq!(
             release(Some(&date), Some(MediaSeason::Spring), Some(2015)),
             "Spring 2015"
@@ -1663,6 +1779,7 @@ mod tests {
     #[test]
     fn one_library_season_splits_between_the_entries_it_contains() {
         use akaru_ids::{Dataset, Entry, EntryKind, EpisodeRule, EpisodeRuleKind};
+
         let show = SeriesId::Tvdb(100);
         let cour = |anidb, offset| EpisodeRule {
             series: show,
@@ -1681,13 +1798,16 @@ mod tests {
             tvdb_season: Some(1),
             tmdb_season: None,
         };
+
         let index = Dataset::new(
             vec![entry(10, 1), entry(11, 2)],
             vec![cour(10, 0), cour(11, 12)],
         )
         .index();
         let whole = BTreeSet::from([AniListId::new(1), AniListId::new(2)]);
+
         let owner = |n| episode_owner(&index, &[show], &whole, 1, n).map(|id| id.get());
+
         assert_eq!(owner(5), Some(1));
         assert_eq!(owner(17), Some(2));
         assert_eq!(owner(30), None);
@@ -1698,24 +1818,29 @@ mod tests {
         let id = |n| AniListId::new(n);
         let parts = [(id(1), Some(12)), (id(2), Some(12))];
         let one_season = (1..=24).map(|n| (1, n)).collect::<Vec<_>>();
+
         let owners = split_in_order(&parts, &one_season);
+
         assert_eq!(owners[&(1, 12)], id(1));
         assert_eq!(owners[&(1, 13)], id(2));
         assert_eq!(owners[&(1, 24)], id(2));
 
         let two_seasons = [(1, 1), (1, 12), (2, 1), (2, 12), (0, 1)];
         let owners = split_in_order(&parts, &two_seasons);
+
         assert_eq!(owners[&(1, 12)], id(1));
         assert_eq!(owners[&(2, 1)], id(2));
         assert!(!owners.contains_key(&(0, 1)));
 
         let absolute = [(1, 1), (1, 12), (2, 13), (2, 24)];
         let owners = split_in_order(&parts, &absolute);
+
         assert_eq!(owners[&(2, 13)], id(2));
         assert_eq!(owners[&(2, 24)], id(2));
 
         let airing = [(id(1), Some(12)), (id(2), None)];
         let owners = split_in_order(&airing, &[(3, 40)]);
+
         assert_eq!(owners[&(3, 40)], id(2));
         assert!(split_in_order(&parts, &[(1, 30)]).is_empty());
     }
@@ -1724,6 +1849,7 @@ mod tests {
     fn library_titles_find_the_first_season_on_anilist() {
         let media = |id: u32, format: &str, year: i32, month: u32, romaji: &str, english: &str| {
             let mut node = summary(id, format, year, month);
+
             node["title"] = json!({
                 "romaji": romaji,
                 "english": english,
@@ -1754,6 +1880,7 @@ mod tests {
         let pick = |names: &[&str], year, movie| {
             pick_anime(names, year, movie, false, &results).map(|id| id.get())
         };
+
         assert_eq!(pick(&["Seraph of the End"], Some(2015), false), Some(1));
         assert_eq!(pick(&["Owari no Seraph"], None, false), Some(1));
         assert_eq!(pick(&["Seraph of the End"], None, false), None);

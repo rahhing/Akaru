@@ -1,6 +1,6 @@
 use std::ffi::c_char;
 
-use libmpv2_sys as sys;
+use crate::mpv::sys;
 
 pub const MAX_NODE_DEPTH: usize = 32;
 pub const MAX_NODE_ENTRIES: usize = 16_384;
@@ -27,8 +27,6 @@ impl NodeValue {
         }
     }
 
-    /// mpv can expose unknown or out-of-range timestamps from media metadata.
-    /// Keep a normal negative preroll at zero but never panic on corrupt input.
     pub(crate) fn media_time(&self) -> Option<std::time::Duration> {
         let seconds = self.as_f64().filter(|v| v.is_finite())?;
         std::time::Duration::try_from_secs_f64(seconds.max(0.0)).ok()

@@ -34,6 +34,7 @@ members = [
     "crates/akaru-store",
     "crates/akaru-theme",
     "crates/akaru-torrent",
+    "crates/akaru-torrent/dualstack-sockets",
     "crates/akaru-torrent/sha1-wrapper",
     "crates/akaru-trackers",
     "crates/akaru-tts",
@@ -86,6 +87,7 @@ thiserror = "2.0.21"
 tracing = "0.1.44"
 
 [patch.crates-io]
+librqbit-dualstack-sockets.path = "crates/akaru-torrent/dualstack-sockets"
 librqbit-sha1-wrapper.path = "crates/akaru-torrent/sha1-wrapper"
 
 [profile.release]

@@ -2,6 +2,11 @@ mod event;
 mod handle;
 mod node;
 mod stream;
+#[cfg(target_os = "ios")]
+pub(crate) mod sys;
+
+#[cfg(not(target_os = "ios"))]
+pub(crate) use libmpv2_sys as sys;
 
 pub use self::{
     event::EndFileReason,

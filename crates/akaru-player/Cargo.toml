@@ -8,7 +8,6 @@ version.workspace = true
 [dependencies]
 arc-swap = "1.9.5"
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
-libmpv2-sys = "4.0.1"
 akaru-core.workspace = true
 parking_lot = "0.13.0"
 serde_json.workspace = true
@@ -16,6 +15,9 @@ thiserror.workspace = true
 tracing.workspace = true
 sha2 = { version = "0.11.3", default-features = false }
 tempfile = { version = "3.27.0", default-features = false, features = ["getrandom"] }
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+libmpv2-sys = "4.0.1"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 khronos-egl = { version = "6.0.0", default-features = false, features = ["1_5", "dynamic"] }
