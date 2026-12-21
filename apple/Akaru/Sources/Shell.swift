@@ -162,7 +162,7 @@ struct Home: View {
                 if let view {
                     LazyVStack(alignment: .leading, spacing: AkaruLayoutMetrics.shelfGap(width: width)) {
                         if session.settings?.interface.banners.home != HomeBanner.none {
-                            SpotlightHero(collection: view.hero(), width: width, open: open)
+                            SpotlightHero(collection: view.hero(), open: open)
                         }
 
                         let rails = view.rails()
@@ -240,35 +240,53 @@ struct Home: View {
 struct SpotlightHero: View {
     @State private var feed = Feed()
     @State private var index = 0
+    @State private var covers: [TitleKey: Image] = [:]
+    @State private var backdrops: [TitleKey: Image] = [:]
     @Environment(Session.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduced
     let collection: CollectionView
-    let width: CGFloat
     let open: (Card) -> Void
 
-    var body: some View {
-        ZStack {
-            if !feed.cards.isEmpty {
-                TabView(selection: $index) {
-                    ForEach(Array(feed.cards.prefix(6).enumerated()), id: \.element.key) { i, card in
-                        Feature(card: card, width: width, open: open)
-                            .tag(i)
-                    }
-                }
-                .tabViewStyle(.page)
-                .frame(height: width < 600 ? 398 : 420)
-                .task(id: index) {
-                    guard !reduced, session.settings?.interface.accessibility.motion != .reduce, session.settings?.interface.accessibility.heroRotation == true,
-                          session.settings?.interface.tweaks.disableCarouselAutoScroll == false else { return }
+    private var cards: [Card] { Array(feed.cards.prefix(6)) }
 
-                    try? await Task.sleep(for: .seconds(9))
-                    if !Task.isCancelled && feed.cards.count > 1 {
-                        withAnimation { index = (index + 1) % min(6, feed.cards.count) }
-                    }
-                }
-            }
+    private var rotates: Bool {
+        let interface = session.settings?.interface
+
+        return !reduced && interface?.accessibility.motion != .reduce && interface?.accessibility.heroRotation == true
+            && interface?.tweaks.disableCarouselAutoScroll == false
+    }
+
+    var body: some View {
+        let cards = cards
+        let slides = cards.enumerated().map { position, card in
+            HeroSlide(id: position, title: card.title, genres: Array(card.genres.prefix(3)), score: Int(card.score ?? 0),
+                scoreText: card.score.map { "\($0)%" } ?? "", episodes: card.episodeCount > 1 ? "\(card.episodeCount) episodes" : "",
+                synopsis: session.catalog.title(key: card.key)?.overview() ?? "")
+        }
+        let choose: (HeroSlide) -> Void = { slide in
+            if cards.indices.contains(slide.id) { open(cards[slide.id]) }
+        }
+
+        HeroBanner(slides: slides, currentIndex: $index, editorial: true, previewLabel: "View title", autoRotate: rotates,
+            onOpen: choose, onPreview: choose) { slide in
+            guard cards.indices.contains(slide.id) else { return HeroArtwork() }
+
+            let key = cards[slide.id].key
+
+            return HeroArtwork(cover: covers[key], backdrop: backdrops[key])
         }
         .task { await feed.follow(collection) }
+        .task(id: cards.map(\.key)) { await loadArtwork(for: cards) }
+    }
+
+    private func loadArtwork(for cards: [Card]) async {
+        let images = session.images
+
+        for card in cards where covers[card.key] == nil {
+            if let cover = try? await images.image(card.poster) { covers[card.key] = Image(decorative: cover, scale: 1) }
+            if let backdrop = try? await images.image(card.banner) { backdrops[card.key] = Image(decorative: backdrop, scale: 1) }
+            if Task.isCancelled { return }
+        }
     }
 }
 
