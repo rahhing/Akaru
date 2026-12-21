@@ -87,8 +87,6 @@ pub enum DownloadErrorClass {
     MissingSource,
     #[error("server {server} is not connected, so its credentials are unavailable")]
     CredentialsUnavailable { server: ServerId },
-    #[error("this download source is not supported on this platform")]
-    PlatformUnsupported,
 }
 
 impl DownloadErrorClass {
@@ -107,7 +105,6 @@ impl DownloadErrorClass {
                 | Self::ChecksumMismatch
                 | Self::InvalidPath
                 | Self::MissingSource
-                | Self::PlatformUnsupported
         )
     }
 

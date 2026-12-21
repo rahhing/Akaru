@@ -1,55 +1,39 @@
-#[cfg(not(target_os = "ios"))]
 mod index;
-#[cfg(not(target_os = "ios"))]
 mod peek;
-#[cfg(not(target_os = "ios"))]
 mod priority;
 
-#[cfg(not(target_os = "ios"))]
 use std::{
     collections::{HashMap, HashSet},
-    io::{Read, Seek, SeekFrom},
+    io::{self, Read, Seek, SeekFrom},
     net::SocketAddr,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
 };
-use std::{io, path::PathBuf};
 
-use akaru_player::PlayerError;
-#[cfg(not(target_os = "ios"))]
-use akaru_player::{MediaSource, PlayerSession, ProtocolStream, StreamProtocol};
-#[cfg(not(target_os = "ios"))]
+use akaru_player::{MediaSource, PlayerError, PlayerSession, ProtocolStream, StreamProtocol};
 pub use librqbit::{AddTorrent, AddTorrentOptions, DhtSessionConfig, SessionOptions};
-#[cfg(not(target_os = "ios"))]
 use librqbit::{AddTorrentResponse, Api, ManagedTorrent, Session, api::TorrentIdOrHash};
 pub use librqbit_core::{Id20, magnet::Magnet};
-#[cfg(not(target_os = "ios"))]
 use parking_lot::Mutex;
 pub use reqwest::Url;
-#[cfg(not(target_os = "ios"))]
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt},
-    runtime::{Handle, RuntimeFlavor},
+    runtime::{Handle, RuntimeFlavor, TryCurrentError},
     sync::{OwnedSemaphorePermit, Semaphore},
-    time::{self, MissedTickBehavior},
+    time::{self, MissedTickBehavior, error::Elapsed},
 };
-use tokio::{runtime::TryCurrentError, time::error::Elapsed};
-#[cfg(not(target_os = "ios"))]
 use tokio_util::sync::CancellationToken;
 
-#[cfg(not(target_os = "ios"))]
 use crate::{
     index::await_index,
     priority::{FileGeometry, Prefetch},
 };
 
-#[cfg(not(target_os = "ios"))]
 const SCHEME: &str = "akaru-torrent";
-#[cfg(not(target_os = "ios"))]
 const IO_TIMEOUT: Duration = Duration::from_secs(20);
 pub const IMMEDIATE_BYTES: u64 = 8 * 1024 * 1024;
 pub const READ_AHEAD_BYTES: u64 = 24 * 1024 * 1024;
@@ -65,7 +49,6 @@ pub enum TorrentError {
     Session(#[source] anyhow::Error),
     #[error("could not add torrent")]
     Add(#[source] anyhow::Error),
-    #[cfg(not(target_os = "ios"))]
     #[error("could not read metadata for torrent {0:?}")]
     Metadata(Id20, #[source] librqbit::ApiError),
     #[error("torrent was listed without being added")]
@@ -103,11 +86,8 @@ pub enum TorrentError {
     Index(&'static str),
     #[error("could not register torrent playback")]
     Protocol(#[from] PlayerError),
-    #[error("built-in torrent engine is unavailable on this platform")]
-    PlatformUnsupported,
 }
 
-#[cfg(not(target_os = "ios"))]
 type ReadyFiles = Arc<Mutex<HashMap<(Id20, usize), Weak<ReadyFile>>>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,7 +97,6 @@ pub struct TorrentFile {
     pub bytes: u64,
 }
 
-#[cfg(not(target_os = "ios"))]
 pub struct TorrentSession {
     session: Arc<Session>,
     runtime: Handle,
@@ -141,7 +120,6 @@ pub fn magnet_from_torrent(bytes: &[u8]) -> Option<String> {
     Some(Magnet::from_id20(torrent.info_hash, trackers, None).to_string())
 }
 
-#[cfg(not(target_os = "ios"))]
 pub async fn download_file(
     magnet: &str,
     file: usize,
@@ -213,7 +191,6 @@ pub async fn download_file(
     Ok(bytes)
 }
 
-#[cfg(not(target_os = "ios"))]
 struct ReadyFile {
     torrent: Arc<ManagedTorrent>,
     file: usize,
@@ -222,18 +199,15 @@ struct ReadyFile {
     seeks: AtomicU64,
 }
 
-#[cfg(not(target_os = "ios"))]
 impl ReadyFile {
     fn uri(&self) -> String {
         format!("{SCHEME}://{:?}/{}", self.torrent.info_hash(), self.file)
     }
 }
 
-#[cfg(not(target_os = "ios"))]
 #[derive(Clone)]
 pub struct PreparedTorrent(Arc<ReadyFile>);
 
-#[cfg(not(target_os = "ios"))]
 impl PreparedTorrent {
     pub fn media_source(&self) -> MediaSource {
         MediaSource::new(self.0.uri())
@@ -252,7 +226,6 @@ impl PreparedTorrent {
     }
 }
 
-#[cfg(not(target_os = "ios"))]
 impl TorrentSession {
     pub async fn start(
         directory: PathBuf,
@@ -552,14 +525,12 @@ impl TorrentSession {
     }
 }
 
-#[cfg(not(target_os = "ios"))]
 fn parse_uri(uri: &str) -> Option<(Id20, usize)> {
     let (hash, file) = uri.strip_prefix("akaru-torrent://")?.split_once('/')?;
 
     Some((hash.parse().ok()?, file.parse().ok()?))
 }
 
-#[cfg(not(target_os = "ios"))]
 async fn open_file(
     torrent: &Arc<ManagedTorrent>,
     file: usize,
@@ -574,7 +545,6 @@ async fn open_file(
         })
 }
 
-#[cfg(not(target_os = "ios"))]
 struct Reader<S> {
     runtime: Handle,
     stream: S,
@@ -584,7 +554,6 @@ struct Reader<S> {
     _slot: OwnedSemaphorePermit,
 }
 
-#[cfg(not(target_os = "ios"))]
 async fn io_until_cancelled<T>(
     cancellation: &CancellationToken,
     operation: impl Future<Output = io::Result<T>>,
@@ -597,7 +566,6 @@ async fn io_until_cancelled<T>(
     }
 }
 
-#[cfg(not(target_os = "ios"))]
 impl<S: AsyncRead + Unpin> Read for Reader<S> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if buf.is_empty() {
@@ -618,7 +586,6 @@ impl<S: AsyncRead + Unpin> Read for Reader<S> {
     }
 }
 
-#[cfg(not(target_os = "ios"))]
 impl<S: AsyncSeek + Unpin> Seek for Reader<S> {
     fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
         let result = self.runtime.block_on(io_until_cancelled(
