@@ -31,20 +31,23 @@ form factor.
 
 - **iPhone:** the native tab bar (decision D15) with Home, Libraries, Search and Settings. Each
   tab owns a `NavigationStack`; the title page, library grids and the server list push onto it.
-  The top bar carries the Akaru mark, the source menu and the profile button.
-- **iPad:** `IconRail` at every width (6.3.2), with the page beside it. The top menu is not shown,
-  matching 6.3.2 for 640 to 1023 pt; wider windows use the same layout in this milestone.
+  Home floats a 56 pt bar over the hero with the Akaru mark, source menu, Search and profile
+  button. The bar gains an opaque background as the rails scroll underneath.
+- **iPad:** `IconRail` remains beside the page. At 1024 pt and wider, `TopMenu` also shows the
+  available destinations (6.3.2, screenshot 20).
 - **Breakpoints** follow Seanime's viewport widths, not the content width beside the rail: poster
   rails use 200 pt cards below 768 pt and 250 pt from 768 pt (6.5.6), Aired Recently shows one
   episode card per view below 768 pt, and grids take their column count from 6.5.7.
 - **Spotlight:** Home uses AkaruUI `HeroBanner` in editorial mode with core-decoded artwork.
   Below 600 pt it stacks the cover, title, genres, score and episode row, synopsis and button,
-  so nothing truncates on a phone.
+  with up to three lines of synopsis. The active slide loads its overview through
+  `spotlight_overview`, which uses the server cache and can resolve an episode’s parent series.
 
 ### Data flow
 
 - `Session` starts the core with `Akaru.start` and the Keychain platform services, loads profiles
-  and settings, calls `restore_servers`, and picks the catalog: the profile's servers, or the
+  and settings, shows the picker at startup for multiple profiles or a locked profile,
+  calls `restore_servers` after profile selection, and picks the catalog: the profile's servers, or the
   core's synthetic catalog (`Akaru.synthetic()`) as the demo library when none is connected.
 - `Feed` subscribes to a `CollectionView` with `subscribe` and `subscribe_paging`, applies
   `CardDiff`s, reports the visible range with `set_viewport` and asks for pages with `load_more`.
@@ -60,7 +63,9 @@ form factor.
   external subtitles on the same origin and cue markers. `MPVPlayer.onProgress` events map to
   `PlaybackEvent`s and go back through `PlaybackSession.report`, serialised per session.
   Profile player settings (speed, volume, audio and subtitle language, subtitle scale) apply on
-  start.
+  start. The first file-loaded event starts reporting. Each part converts seconds to milliseconds
+  and adds its timeline offset. The core retains the full duration for multipart and offset streams.
+  Completion and manual close each end a session once.
 
 ## Commands
 
@@ -75,7 +80,8 @@ python3 -I scripts/apple/media-server-fixture.py --kind emby --port 18187
 ```
 
 `run-ios-sim.sh` uses a booted simulator of the requested family, otherwise boots the first
-available one. It needs Xcode, XcodeGen, Homebrew `mpv` (for the host build of the bindings
+available one. Set `AKARU_INSTALL_ONLY=1` to leave the launch to an external device runner.
+It needs Xcode, XcodeGen, Homebrew `mpv` (for the host build of the bindings
 generator) and the Rust iOS targets. Host `cargo test --workspace` needs
 `AKARU_MPV_LIB_DIR=$(brew --prefix mpv)/lib`, as `build-akarukit.sh` sets, so `akaru-player`
 can link libmpv.
@@ -103,10 +109,13 @@ Run on iPhone 18 Pro and iPad Pro 11-inch (M5) simulators, iOS 27.2. Screenshots
 | Libraries and grids with paging (06, 07) | yes | yes | Both grids kept filling while scrolling: the synthetic grid well past its first 24-card page, the server grid past its first 36 items. |
 | Title page, actions, mark watched (08) | yes | yes | Mark watched toggled to Mark unwatched and back through `perform`. |
 | Search / Spotlight (09, 18) | yes | yes | Per-server results with a source filter. |
-| Player, progress, resume (10, 16) | yes | yes | The fixture item started at its 1.2 s resume point; `Playing` and `Stopped` at 5.96 s reached the server. |
+| Player, progress, resume (10, 16) | yes | yes | The fixture received a start at 1.200 s and one stop at 5.958 s. A separate pause and resume run stopped at 2.208 s on manual close. |
+| Wide iPad navigation (20) | | yes | Rotating from 834 to 1210 pt revealed the top menu. Libraries opened from it. |
 
-No real Plex, Jellyfin or Emby server was configured for the simulator on this Mac, so every
-server path ran against the fixture server.
+A fresh iPhone 17e simulator profile also completed Jellyfin Quick Connect, restored the fixture
+on relaunch and retained the Plum theme. Jellyfin and Emby checks used local fixtures. Plex
+verification ended at the browser authorization page. Real multipart playback, streamed subtitle
+selection and long-running periodic reports still need representative media.
 
 ## What the FFI gained
 
@@ -115,6 +124,7 @@ All in `crates/akaru-ffi`, following its existing patterns:
 - `Akaru::rename_profile(name)`, `Akaru::set_profile_pin(pin)` and
   `Akaru::finish_profile_setup()` for first run, returning `Profile` or `ProfileError`.
 - `Akaru::search_server(server, query) -> Vec<Card>` with the typed `ServerSearchError`.
+- `Akaru::spotlight_overview(key) -> Option<String>` for the visible slide.
 - arm64 iOS and simulator static libraries wrapped as `AkaruKit.xcframework`, and the Swift
   bindings test (`tests/swift_bindings.rs`) checking the new exports.
 
@@ -145,15 +155,15 @@ Against the desktop app:
 | Picture in Picture | Not possible with MPVKit's Metal rendering path, which has no `AVSampleBufferDisplayLayer` output. Needs a different render path; no workaround is attempted. |
 | Storyboard scrub thumbnails | The FFI exposes no seek previews, so the scrubber shows no thumbnails. The core already loads them for the desktop player (`akaru-app` playback, `akaru-plex` previews); milestone 2 should expose them through a view. |
 | Plex server choice after sign-in | Implemented (`select_plex_server`) but unverified without a Plex account. |
-| Top bar over the banner | The phone top bar is the system navigation bar above the banner, not transparent over it (6.3.3). |
-| iPad top menu | Hidden at every width; 6.3.2 shows it from 1024 pt. |
 | Title page | No source picker, version or track choice, cast, related titles or list editor yet. |
 | Settings | Only the profile settings listed in the Settings page; no server-specific, download, tracker or extension settings. |
 | Card hover popups | Out of scope on touch (6.3.2, 6.3.3). |
 
-Known issues:
+## Review checks on macOS
 
-- Synopses in the server-backed spotlight are empty: `Card` has no overview and server titles are
-  not resolvable through `title(key)` without a `server_title` call per slide.
-- In `cargo test --workspace`, five timing-sensitive `akaru-anilist` tests can fail under full
-  workspace load; `cargo test -p akaru-anilist` passes. Nothing on this branch touches that crate.
+The Swift player tests, FFI tests, generated token check and both iOS Clippy targets passed.
+Workspace Clippy reported two existing Slint warnings. The full workspace test run on this Mac
+also exercised unrelated targets. AniList and tracker loopback tests timed out, the library
+fixture could not create a non-UTF-8 filename, and three Slint read-aloud and spoiler assertions
+failed. Running with a canonical temporary directory resolved the extension test’s path mismatch.
+The tracker suite passed separately. AniList failures also occurred in isolation.
