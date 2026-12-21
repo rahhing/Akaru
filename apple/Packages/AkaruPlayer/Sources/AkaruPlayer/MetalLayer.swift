@@ -1,5 +1,9 @@
 import QuartzCore
 
+private struct LayerReference: Sendable {
+    let layer: AkaruMetalLayer
+}
+
 final class AkaruMetalLayer: CAMetalLayer, @unchecked Sendable {
     override var drawableSize: CGSize {
         get {
@@ -20,8 +24,10 @@ final class AkaruMetalLayer: CAMetalLayer, @unchecked Sendable {
             if Thread.isMainThread {
                 super.wantsExtendedDynamicRangeContent = newValue
             } else {
+                let reference = LayerReference(layer: self)
+
                 DispatchQueue.main.sync {
-                    self.setExtendedDynamicRange(newValue)
+                    reference.layer.setExtendedDynamicRange(newValue)
                 }
             }
         }

@@ -50,6 +50,31 @@ struct AkaruPlayerTests {
 
     @Test
     @MainActor
+    func closingTwiceReleasesThePlayerAndReportsOnce() {
+        weak var released: MPVPlayer?
+        var reasons: [PlayerProgressEvent.Reason] = []
+        var closes = 0
+
+        do {
+            let player = MPVPlayer()
+
+            released = player
+            player.onProgress = { reasons.append($0.reason) }
+            player.onClose = { closes += 1 }
+
+            player.close()
+            player.close()
+
+            #expect(player.status == .closed)
+        }
+
+        #expect(reasons == [.close])
+        #expect(closes == 1)
+        #expect(released == nil)
+    }
+
+    @Test
+    @MainActor
     func initializesMPVPlayerCleanly() {
         let player = MPVPlayer()
         #expect(player.errorMessage == nil)

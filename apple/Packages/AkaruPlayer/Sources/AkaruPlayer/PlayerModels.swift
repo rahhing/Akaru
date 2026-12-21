@@ -205,7 +205,9 @@ public enum PlayerStatus: String, Sendable, Hashable {
 
 public struct PlayerProgressEvent: Sendable, Hashable {
     public enum Reason: String, Sendable, Hashable {
+        case loaded
         case periodic
+        case resume
         case pause
         case seek
         case end

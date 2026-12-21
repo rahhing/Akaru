@@ -521,7 +521,8 @@ public final class MPVPlayer {
     private let nowPlaying = NowPlayingController()
     private var pendingExternalSubtitles: [PlayerExternalSubtitle] = []
     private var lastPeriodicReportDate: Date?
-    private var periodicTask: Task<Void, Never>?
+    private var subtitlesEnabled = true
+    private var preferredSubtitleLanguage = ""
     private var hasReportedEnd = false
     private var isTornDown = false
 
@@ -595,7 +596,6 @@ public final class MPVPlayer {
 
         core?.command(args)
         syncNowPlaying()
-        startPeriodicTimerIfNeeded()
     }
 
     public func load(
@@ -622,11 +622,17 @@ public final class MPVPlayer {
 
     public func play() {
         core?.setFlag("pause", value: false)
+
+        guard isPaused else { return }
+
         isPaused = false
+        emitProgress(reason: .resume)
         syncNowPlaying()
     }
 
     public func pause() {
+        guard !isPaused else { return }
+
         core?.setFlag("pause", value: true)
         isPaused = true
         emitProgress(reason: .pause)
@@ -667,6 +673,9 @@ public final class MPVPlayer {
     }
 
     public func configureTracks(audioLanguage: String, subtitleLanguage: String, subtitles: Bool, scale: Double) {
+        subtitlesEnabled = subtitles
+        preferredSubtitleLanguage = subtitleLanguage
+
         core?.setOptionString("alang", value: audioLanguage)
         core?.setOptionString("slang", value: subtitleLanguage)
         core?.setOptionString("sid", value: subtitles ? "auto" : "no")
@@ -720,9 +729,10 @@ public final class MPVPlayer {
     public func addExternalSubtitle(
         url: URL,
         title: String? = nil,
-        language: String? = nil
+        language: String? = nil,
+        select: Bool = true
     ) {
-        var args = ["sub-add", url.absoluteString, "select"]
+        var args = ["sub-add", url.absoluteString, select ? "select" : "auto"]
 
         if let title, !title.isEmpty {
             args.append(title)
@@ -756,6 +766,8 @@ public final class MPVPlayer {
     }
 
     public func close() {
+        guard !isTornDown else { return }
+
         emitProgress(reason: .close)
         teardown()
         onClose?()
@@ -767,8 +779,6 @@ public final class MPVPlayer {
         }
 
         isTornDown = true
-        periodicTask?.cancel()
-        periodicTask = nil
         nowPlaying.teardown()
         core?.shutdown()
         core = nil
@@ -835,12 +845,13 @@ public final class MPVPlayer {
                 status = .ready
                 isBuffering = false
                 attachPendingSubtitles()
+                emitProgress(reason: .loaded)
                 shouldUpdateNowPlaying = true
             case .endFile(let reason, let errorCode):
                 if errorCode < 0 {
                     status = .failed
                     errorMessage = String(cString: mpv_error_string(errorCode))
-                } else if reason == 0 {
+                } else if reason == 0 && status == .ready {
                     hasEnded = true
                     status = .ended
                     if !hasReportedEnd {
@@ -927,8 +938,13 @@ public final class MPVPlayer {
         let items = pendingExternalSubtitles
         pendingExternalSubtitles.removeAll()
 
-        for item in items {
-            addExternalSubtitle(url: item.url, title: item.title, language: item.language)
+        let preferred = items.firstIndex {
+            $0.language?.caseInsensitiveCompare(preferredSubtitleLanguage) == .orderedSame
+        }
+
+        for (index, item) in items.enumerated() {
+            addExternalSubtitle(url: item.url, title: item.title, language: item.language,
+                select: subtitlesEnabled && preferred == index)
         }
     }
 
@@ -951,22 +967,6 @@ public final class MPVPlayer {
         )
     }
 
-    private func startPeriodicTimerIfNeeded() {
-        periodicTask?.cancel()
-        periodicTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                let interval = max(1.0, self?.progressReportInterval ?? 10.0)
-                try? await Task.sleep(for: .seconds(interval))
-                guard !Task.isCancelled, let self, !self.isTornDown else {
-                    break
-                }
-                if self.status == .ready && !self.isPaused && !self.isBuffering {
-                    self.emitProgress(reason: .periodic)
-                }
-            }
-        }
-    }
-
     private func maybeEmitPeriodicProgress() {
         guard status == .ready, !isPaused else {
             return
@@ -983,7 +983,7 @@ public final class MPVPlayer {
     }
 
     private func emitProgress(reason: PlayerProgressEvent.Reason) {
-        guard status == .ready || status == .loading || status == .ended else {
+        guard reason == .close || status == .ready || status == .ended else {
             return
         }
 
