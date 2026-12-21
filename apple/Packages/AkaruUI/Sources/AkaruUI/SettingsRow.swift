@@ -240,7 +240,8 @@ public struct SettingsRow: View {
                     AkaruIconView(.chevronDown, size: 14, tint: theme.muted)
                 }
                 .padding(.horizontal, 12)
-                .frame(minWidth: 140, height: AkaruTokens.buttonLg)
+                .frame(minWidth: 140)
+                .frame(height: AkaruTokens.buttonLg)
                 .background(
                     RoundedRectangle(cornerRadius: AkaruTokens.radiusLg, style: .continuous)
                         .fill(theme.ink.opacity(0.035))

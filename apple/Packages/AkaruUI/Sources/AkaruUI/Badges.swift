@@ -134,10 +134,8 @@ public struct ScoreBadge: View {
                 .foregroundStyle(contentColor)
         }
         .padding(.horizontal, horizontalPadding)
-        .frame(
-            minWidth: cardCorner ? AkaruTokens.scoreBadgeWidth : nil,
-            height: cardCorner ? AkaruTokens.scoreBadgeHeight : AkaruTokens.badgeLg
-        )
+        .frame(minWidth: cardCorner ? AkaruTokens.scoreBadgeWidth : nil)
+        .frame(height: cardCorner ? AkaruTokens.scoreBadgeHeight : AkaruTokens.badgeLg)
         .background(fillColor, in: badgeShape)
         .overlay(borderOverlay)
     }
