@@ -77,6 +77,24 @@ final class GalleryModel {
         selectedTheme = theme
     }
 
+    func handleURL(_ url: URL) {
+        guard url.scheme == "akarugallery" else {
+            return
+        }
+
+        let slug = url.host == "page" ? url.pathComponents.dropFirst().first : url.host
+        if let slug, let page = GalleryPage(rawValue: slug) {
+            selectedPage = page
+        }
+
+        if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let themeID = components.queryItems?.first(where: { $0.name == "theme" })?.value,
+           let theme = Theme.all.first(where: { $0.id == themeID })
+        {
+            selectedTheme = theme
+        }
+    }
+
     func recordAction(_ message: String) {
         lastActionMessage = message
     }
@@ -115,6 +133,9 @@ struct AkaruGalleryApp: App {
             GalleryRootView(model: model)
                 .akaruTheme(model.selectedTheme)
                 .preferredColorScheme(model.selectedTheme.isDark ? .dark : .light)
+                .onOpenURL { url in
+                    model.handleURL(url)
+                }
         }
     }
 }

@@ -12,7 +12,7 @@ struct HeroBannerPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AkaruTokens.sectionGap) {
-            SectionHeader("Hero, Segmented & Genre Chips")
+            SectionHeader("Hero & Chips")
 
             GalleryGroupCard("HeroBanner (Standard Carousel)") {
                 HeroBanner(

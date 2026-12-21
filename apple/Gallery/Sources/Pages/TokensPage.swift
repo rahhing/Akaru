@@ -6,7 +6,7 @@ struct TokensPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AkaruTokens.sectionGap) {
-            SectionHeader("Tokens & Typography", count: "Inter + Scale")
+            SectionHeader("Tokens", count: "Inter + Scale")
 
             GalleryGroupCard("Surface & Semantic Colors") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 10)], spacing: 10) {

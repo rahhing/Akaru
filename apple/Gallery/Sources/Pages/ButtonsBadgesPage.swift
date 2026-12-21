@@ -10,7 +10,7 @@ struct ButtonsBadgesPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AkaruTokens.sectionGap) {
-            SectionHeader("Buttons & Badges", count: "All intents & states")
+            SectionHeader("Buttons", count: "All intents")
 
             GalleryGroupCard("Button Intents & States") {
                 VStack(alignment: .leading, spacing: 12) {

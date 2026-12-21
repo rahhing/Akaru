@@ -101,41 +101,45 @@ struct NavigationPage: View {
             }
 
             GalleryGroupCard("Horizontal Dock & Top Bar") {
-                VStack(alignment: .leading, spacing: 14) {
-                    IconRail(
-                        topItems: Array(SampleData.navTopItems.prefix(4)),
-                        bottomItems: Array(SampleData.navBottomItems.suffix(1)),
-                        currentKey: railKey,
-                        edge: .top,
-                        look: .classic,
-                        onNavigate: { key in railKey = key }
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: AkaruTokens.radius, style: .continuous))
-
-                    ZStack {
-                        if let heroURL = SampleData.artworkURL("hero-1") {
-                            AsyncImage(url: heroURL) { phase in
-                                if case .success(let image) = phase {
-                                    image.resizable().scaledToFill()
-                                } else {
-                                    theme.gray800
-                                }
-                            }
-                            .frame(height: 86)
-                            .clipped()
-                        }
-
+                ScrollView(.horizontal, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
                         IconRail(
                             topItems: Array(SampleData.navTopItems.prefix(4)),
                             bottomItems: Array(SampleData.navBottomItems.suffix(1)),
                             currentKey: railKey,
-                            edge: .bottom,
-                            look: .floating,
-                            transparency: 0.4,
+                            edge: .top,
+                            look: .classic,
                             onNavigate: { key in railKey = key }
                         )
+                        .frame(width: 440)
+                        .clipShape(RoundedRectangle(cornerRadius: AkaruTokens.radius, style: .continuous))
+
+                        ZStack {
+                            if let heroURL = SampleData.artworkURL("hero-1") {
+                                AsyncImage(url: heroURL) { phase in
+                                    if case .success(let image) = phase {
+                                        image.resizable().scaledToFill()
+                                    } else {
+                                        theme.gray800
+                                    }
+                                }
+                                .frame(width: 440, height: 86)
+                                .clipped()
+                            }
+
+                            IconRail(
+                                topItems: Array(SampleData.navTopItems.prefix(4)),
+                                bottomItems: Array(SampleData.navBottomItems.suffix(1)),
+                                currentKey: railKey,
+                                edge: .bottom,
+                                look: .floating,
+                                transparency: 0.4,
+                                onNavigate: { key in railKey = key }
+                            )
+                            .frame(width: 440)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: AkaruTokens.radiusLg, style: .continuous))
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: AkaruTokens.radiusLg, style: .continuous))
                 }
             }
         }
