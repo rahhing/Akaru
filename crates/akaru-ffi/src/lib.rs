@@ -98,6 +98,18 @@ impl Akaru {
         self.app.title(&key).map(|view| Arc::new(TitleView(view)))
     }
 
+    pub async fn spotlight_overview(&self, key: TitleKey) -> Option<String> {
+        if matches!(key, TitleKey::Server { .. }) {
+            return self
+                .app
+                .load_spotlight_title(key)
+                .await
+                .map(|(_, overview)| overview);
+        }
+
+        self.app.title(&key).map(|view| view.overview)
+    }
+
     pub fn spotlight(&self, query: String) -> Arc<SpotlightView> {
         Arc::new(SpotlightView(self.app.spotlight(query)))
     }

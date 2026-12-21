@@ -64,7 +64,12 @@ fn generates_swift_bindings_from_compiled_exports() -> Result<(), Box<dyn std::e
     assert!(swift.contains("func searchServer"));
     assert!(swift.contains("enum ServerSearchError"));
     assert!(swift.contains("func startPlexSignIn"));
+    assert!(swift.contains("func spotlightOverview"));
     assert!(swift.contains("func preparePlayback"));
+    assert!(swift.contains("func report("));
+    assert!(swift.contains("struct PlaybackPart"));
+    assert!(swift.contains("var startInPart:"));
+    assert!(swift.contains("var timelineOffset:"));
     assert!(swift.contains("func serverLibrary"));
     assert!(swift.contains("protocol PagingListener"));
     assert!(swift.contains("struct ArtworkFile"));
