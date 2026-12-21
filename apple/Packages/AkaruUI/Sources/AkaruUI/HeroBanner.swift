@@ -57,10 +57,12 @@ public struct HeroBanner: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let height = max(proxy.size.height, AkaruTokens.heroContainerHeight)
-            let gutter = AkaruLayoutMetrics.gutter(width: width)
-            let coverWidth: CGFloat = editorial
+            let isNarrow = width < 520
+            let gutter = isNarrow ? min(AkaruLayoutMetrics.gutter(width: width), 16) : AkaruLayoutMetrics.gutter(width: width)
+            let baseCoverWidth: CGFloat = editorial
                 ? min(max(width * 0.084, 92), 156)
                 : min(AkaruTokens.heroCoverWidth, max(110, (height - AkaruTokens.heroTextTop - 35) * 0.64))
+            let coverWidth = isNarrow ? min(baseCoverWidth, max(82, width * 0.26)) : baseCoverWidth
             let coverHeight = coverWidth * 14 / 9
 
             ZStack(alignment: .bottomLeading) {
@@ -72,7 +74,7 @@ public struct HeroBanner: View {
                             dashRow
                         }
 
-                        HStack(alignment: .center, spacing: AkaruTokens.heroGap) {
+                        HStack(alignment: .center, spacing: isNarrow ? 14 : AkaruTokens.heroGap) {
                             coverButton(for: slide, width: coverWidth, height: coverHeight)
                             metadataColumn(for: slide, width: width)
                         }

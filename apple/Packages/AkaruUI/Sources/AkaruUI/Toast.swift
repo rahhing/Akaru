@@ -163,7 +163,7 @@ public struct ToastStack: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
-        .frame(width: AkaruTokens.toastWidth)
+        .frame(maxWidth: AkaruTokens.toastWidth)
         .animation(
             AkaruMotion.resolving(.easeInOut(duration: AkaruMotion.modal), reducedMotion: reduceMotion),
             value: notices

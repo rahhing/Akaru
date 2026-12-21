@@ -77,6 +77,8 @@ public struct SoftBadge: View {
             .font(AkaruTypography.badge)
             .tracking(AkaruTypography.badgeTrackingPoints(for: AkaruTypography.textXs))
             .foregroundStyle(fg)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, horizontalPadding)
             .frame(height: size.height)
             .background(fg.opacity(0.1), in: Capsule())
@@ -132,6 +134,8 @@ public struct ScoreBadge: View {
             Text(text)
                 .font(AkaruTypography.font(size: AkaruTypography.textSm, weight: AkaruTypography.weightBold))
                 .foregroundStyle(contentColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, horizontalPadding)
         .frame(minWidth: cardCorner ? AkaruTokens.scoreBadgeWidth : nil)
@@ -198,6 +202,8 @@ public struct AudienceScore: View {
                 .font(AkaruTypography.font(size: AkaruTypography.textSm, weight: AkaruTypography.weightSemibold))
                 .tracking(AkaruTypography.badgeTrackingPoints(for: AkaruTypography.textSm))
                 .foregroundStyle(toneColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, AkaruTokens.badgeLg / 2)
         .frame(height: AkaruTokens.badgeLg)
@@ -217,6 +223,8 @@ public struct StatusPill: View {
         Text(text)
             .font(AkaruTypography.font(size: AkaruTypography.textXs, weight: AkaruTypography.weightMedium))
             .foregroundStyle(OverlayColors.light)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8)
             .frame(height: AkaruTokens.badgeMd)
             .background(

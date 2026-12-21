@@ -167,6 +167,8 @@ public struct AkaruButton: View {
                     Text(title)
                         .font(AkaruTypography.font(size: size.fontSize, weight: AkaruTypography.weightMedium))
                         .foregroundStyle(ink)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 if let icon, iconAfter {
                     AkaruIconView(icon, size: size.height * 0.45, tint: ink)
