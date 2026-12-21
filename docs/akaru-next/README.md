@@ -18,6 +18,7 @@ ecosystem that can consume the Seanime marketplace.
 | 4 | [Current codebase audit](4-current-codebase-audit.md) | Every architectural flaw, bottleneck and piece of debt found in Satra 2, with evidence and the rewrite's fix; behaviours that must survive |
 | 5 | [Roadmap](5-roadmap.md) | Phases with exit criteria, the feature parity matrix, v2 to v3 data migration, cutover, risks |
 | 6 | [Interface and experience](6-interface-and-experience.md) | The Seanime-based interface: information architecture, shell per form factor, visual language, components, pages, player chrome, interaction, settings, and how fidelity is checked |
+| 7 | [iOS and iPadOS app](7-ios-app.md) | Milestone 1 of the native iPhone and iPad app: layout, commands, verification, FFI additions and the gaps for milestone 2 |
 
 ## Executive summary
 
