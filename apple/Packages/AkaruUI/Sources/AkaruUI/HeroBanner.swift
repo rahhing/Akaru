@@ -16,6 +16,7 @@ public struct HeroBanner: View {
     @Binding private var currentIndex: Int
     private let eyebrow: String?
     private let editorial: Bool
+    private let topInset: CGFloat
     private let previewLabel: String
     private let autoRotate: Bool
     private let isPreviewFocused: Bool
@@ -28,6 +29,7 @@ public struct HeroBanner: View {
         currentIndex: Binding<Int>,
         eyebrow: String? = nil,
         editorial: Bool = false,
+        topInset: CGFloat = 0,
         previewLabel: String = "Preview",
         autoRotate: Bool = true,
         isPreviewFocused: Bool = false,
@@ -39,6 +41,7 @@ public struct HeroBanner: View {
         self._currentIndex = currentIndex
         self.eyebrow = eyebrow
         self.editorial = editorial
+        self.topInset = topInset
         self.previewLabel = previewLabel
         self.autoRotate = autoRotate
         self.isPreviewFocused = isPreviewFocused
@@ -117,7 +120,7 @@ public struct HeroBanner: View {
                 }
             }
             .padding(.horizontal, gutter)
-            .padding(.top, AkaruTokens.heroCompactTop)
+            .padding(.top, AkaruTokens.heroCompactTop + topInset)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity)
             .background {
@@ -259,7 +262,7 @@ public struct HeroBanner: View {
                     }
                     .padding(.horizontal, gutter)
                     .padding(.bottom, editorial ? (dashCount > 1 ? 36 : 22) : 24)
-                    .padding(.top, AkaruTokens.heroTextTop)
+                    .padding(.top, max(AkaruTokens.heroTextTop, topInset))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: editorial ? .bottomLeading : .topLeading)
                 }
             }

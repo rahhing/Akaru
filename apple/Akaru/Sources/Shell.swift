@@ -71,14 +71,21 @@ struct Shell: View {
                     onNavigate: { section = SectionID(rawValue: $0) ?? .home },
                     onProfileTap: { session.showProfiles = true }
                 )
-                Page(section: section)
-                    .id(section)
+                VStack(spacing: 0) {
+                    if viewport >= 1024 {
+                        TopMenu(items: SectionID.allCases.map { TopMenuOption(id: $0.rawValue, label: $0.title) },
+                            currentID: section.rawValue, onSelect: { section = SectionID(rawValue: $0) ?? .home })
+                    }
+
+                    Page(section: section, selection: $section)
+                        .id(section)
+                }
             }
         } else {
             TabView(selection: $section) {
                 ForEach(SectionID.allCases, id: \.self) { tab in
                     Tab(tab.title, systemImage: tab.symbol, value: tab) {
-                        Page(section: tab)
+                        Page(section: tab, selection: $section)
                     }
                 }
             }
@@ -90,12 +97,13 @@ struct Page: View {
     @Environment(Session.self) private var session
     @State private var path: [Destination] = []
     let section: SectionID
+    @Binding var selection: SectionID
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
                 switch section {
-                case .home: Home(open: open)
+                case .home: Home(open: open, search: { selection = .search })
                 case .libraries: Libraries()
                 case .search: Search(open: open)
                 case .settings: Preferences()
@@ -103,13 +111,9 @@ struct Page: View {
             }
             .navigationTitle(section == .home ? "" : section.title)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(section == .home && UIDevice.current.userInterfaceIdiom == .phone ? .hidden : .automatic, for: .navigationBar)
             .toolbar {
                 if section == .home {
-                    if UIDevice.current.userInterfaceIdiom != .pad {
-                        ToolbarItem(placement: .topBarLeading) {
-                            AkaruLogoMark(size: 36)
-                        }
-                    }
                     ToolbarItem(placement: .principal) { SourceMenu() }
                 }
 
@@ -168,17 +172,42 @@ struct Home: View {
     @State private var failure: String?
     @State private var reload = 0
     let open: (Card) -> Void
+    let search: () -> Void
+
+    private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    private var phoneBar: some View {
+        HStack(spacing: 8) {
+            AkaruLogoMark(size: 36)
+            Spacer(minLength: 0)
+            SourceMenu().lineLimit(1)
+            Spacer(minLength: 0)
+            Button("Search", systemImage: "magnifyingglass", action: search)
+                .frame(width: 44, height: 44)
+            Button("Profiles", systemImage: "person.crop.circle") { session.showProfiles = true }
+                .frame(width: 44, height: 44)
+        }
+        .labelStyle(.iconOnly)
+        .font(.title3)
+        .tint(theme.ink)
+        .padding(.horizontal, 16)
+        .frame(height: 56)
+    }
 
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
+            let inset = phone ? geo.safeAreaInsets.top + 56 : 0
             let gutter = AkaruLayoutMetrics.gutter(width: width)
 
             ScrollView {
                 if let view {
                     LazyVStack(alignment: .leading, spacing: AkaruLayoutMetrics.shelfGap(width: width)) {
                         if session.settings?.interface.banners.home != HomeBanner.none {
-                            SpotlightHero(collection: view.hero(), open: open)
+                            SpotlightHero(collection: view.hero(), topInset: inset, open: open)
+                                .frame(minHeight: inset)
+                        } else if phone {
+                            Color.clear.frame(height: inset)
                         }
 
                         let rails = view.rails()
@@ -236,6 +265,17 @@ struct Home: View {
                 }
             }
             .background(theme.background)
+            .ignoresSafeArea(edges: phone ? .top : [])
+            .overlay(alignment: .top) {
+                if phone {
+                    phoneBar
+                        .background {
+                            LinearGradient(colors: [theme.background.opacity(0.94), theme.background.opacity(0.62), .clear],
+                                startPoint: .top, endPoint: .bottom)
+                                .ignoresSafeArea(edges: .top)
+                        }
+                }
+            }
             .refreshable { reload += 1 }
             .task(id: "\(reload)-\(session.revision)-\(session.selectedServer ?? "")") {
                 view = nil
@@ -256,11 +296,13 @@ struct Home: View {
 struct SpotlightHero: View {
     @State private var feed = Feed()
     @State private var index = 0
+    @State private var overviews: [TitleKey: String] = [:]
     @State private var covers: [TitleKey: Image] = [:]
     @State private var backdrops: [TitleKey: Image] = [:]
     @Environment(Session.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduced
     let collection: CollectionView
+    let topInset: CGFloat
     let open: (Card) -> Void
 
     private var cards: [Card] { Array(feed.cards.prefix(6)) }
@@ -274,16 +316,18 @@ struct SpotlightHero: View {
 
     var body: some View {
         let cards = cards
+        let active = cards.indices.contains(index) ? cards[index].key : cards.first?.key
+        let hideScores = session.settings?.interface.content.hideAudienceScore == true
         let slides = cards.enumerated().map { position, card in
-            HeroSlide(id: position, title: card.title, genres: Array(card.genres.prefix(3)), score: Int(card.score ?? 0),
+            HeroSlide(id: position, title: card.title, genres: Array(card.genres.prefix(3)), score: hideScores ? 0 : Int(card.score ?? 0),
                 scoreText: card.score.map { "\($0)%" } ?? "", episodes: card.episodeCount > 1 ? "\(card.episodeCount) episodes" : "",
-                synopsis: session.catalog.title(key: card.key)?.overview() ?? "")
+                synopsis: overviews[card.key] ?? "")
         }
         let choose: (HeroSlide) -> Void = { slide in
             if cards.indices.contains(slide.id) { open(cards[slide.id]) }
         }
 
-        HeroBanner(slides: slides, currentIndex: $index, editorial: true, previewLabel: "View title", autoRotate: rotates,
+        HeroBanner(slides: slides, currentIndex: $index, editorial: true, topInset: topInset, previewLabel: "View title", autoRotate: rotates,
             onOpen: choose, onPreview: choose) { slide in
             guard cards.indices.contains(slide.id) else { return HeroArtwork() }
 
@@ -292,16 +336,29 @@ struct SpotlightHero: View {
             return HeroArtwork(cover: covers[key], backdrop: backdrops[key])
         }
         .task { await feed.follow(collection) }
+        .task(id: active) {
+            guard let active, overviews[active] == nil else { return }
+
+            let overview = await session.catalog.spotlightOverview(key: active)
+
+            if !Task.isCancelled { overviews[active] = overview }
+        }
         .task(id: cards.map(\.key)) { await loadArtwork(for: cards) }
     }
 
     private func loadArtwork(for cards: [Card]) async {
         let images = session.images
 
-        for card in cards where covers[card.key] == nil {
-            if let cover = try? await images.image(card.poster) { covers[card.key] = Image(decorative: cover, scale: 1) }
-            if let backdrop = try? await images.image(card.banner) { backdrops[card.key] = Image(decorative: backdrop, scale: 1) }
-            if Task.isCancelled { return }
+        for card in cards {
+            if covers[card.key] == nil, let cover = try? await images.image(card.poster), !Task.isCancelled {
+                covers[card.key] = Image(decorative: cover, scale: 1)
+            }
+
+            guard !Task.isCancelled else { return }
+
+            if backdrops[card.key] == nil, let backdrop = try? await images.image(card.banner), !Task.isCancelled {
+                backdrops[card.key] = Image(decorative: backdrop, scale: 1)
+            }
         }
     }
 }
