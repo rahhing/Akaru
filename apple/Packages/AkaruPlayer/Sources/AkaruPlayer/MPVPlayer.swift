@@ -83,13 +83,13 @@ private enum CoreEvent: Sendable {
 private final class MPVCore: @unchecked Sendable {
     private let lock = NSLock()
     private var handle: OpaquePointer?
-    private var thread: Thread?
+    private let metalLayer: AkaruMetalLayer
     private var isShuttingDown = false
-    private let stoppedSemaphore = DispatchSemaphore(value: 0)
     private let onBatch: @Sendable ([CoreEvent]) -> Void
 
     init(metalLayer: AkaruMetalLayer, onBatch: @escaping @Sendable ([CoreEvent]) -> Void) throws {
         self.onBatch = onBatch
+        self.metalLayer = metalLayer
 
         setlocale(LC_NUMERIC, "C")
 
@@ -118,25 +118,19 @@ private final class MPVCore: @unchecked Sendable {
 
         self.handle = mpv
 
-        let worker = Thread { [weak self] in
-            self?.runEventLoop()
+        let worker = Thread { [self] in
+            runEventLoop()
         }
         worker.name = "akaru-mpv-events"
         worker.qualityOfService = .userInitiated
-        self.thread = worker
         worker.start()
-    }
-
-    deinit {
-        shutdown()
     }
 
     func command(_ args: [String]) {
         lock.lock()
-        let mpv = isShuttingDown ? nil : handle
-        lock.unlock()
+        defer { lock.unlock() }
 
-        guard let mpv else {
+        guard !isShuttingDown, let mpv = handle else {
             return
         }
 
@@ -159,10 +153,9 @@ private final class MPVCore: @unchecked Sendable {
 
     func setFlag(_ name: String, value: Bool) {
         lock.lock()
-        let mpv = isShuttingDown ? nil : handle
-        lock.unlock()
+        defer { lock.unlock() }
 
-        guard let mpv else {
+        guard !isShuttingDown, let mpv = handle else {
             return
         }
 
@@ -174,10 +167,9 @@ private final class MPVCore: @unchecked Sendable {
 
     func setDouble(_ name: String, value: Double) {
         lock.lock()
-        let mpv = isShuttingDown ? nil : handle
-        lock.unlock()
+        defer { lock.unlock() }
 
-        guard let mpv else {
+        guard !isShuttingDown, let mpv = handle else {
             return
         }
 
@@ -189,10 +181,9 @@ private final class MPVCore: @unchecked Sendable {
 
     func setInt64(_ name: String, value: Int64) {
         lock.lock()
-        let mpv = isShuttingDown ? nil : handle
-        lock.unlock()
+        defer { lock.unlock() }
 
-        guard let mpv else {
+        guard !isShuttingDown, let mpv = handle else {
             return
         }
 
@@ -204,10 +195,9 @@ private final class MPVCore: @unchecked Sendable {
 
     func setString(_ name: String, value: String) {
         lock.lock()
-        let mpv = isShuttingDown ? nil : handle
-        lock.unlock()
+        defer { lock.unlock() }
 
-        guard let mpv else {
+        guard !isShuttingDown, let mpv = handle else {
             return
         }
 
@@ -221,10 +211,9 @@ private final class MPVCore: @unchecked Sendable {
 
     func setOptionString(_ name: String, value: String) {
         lock.lock()
-        let mpv = isShuttingDown ? nil : handle
-        lock.unlock()
+        defer { lock.unlock() }
 
-        guard let mpv else {
+        guard !isShuttingDown, let mpv = handle else {
             return
         }
 
@@ -233,47 +222,26 @@ private final class MPVCore: @unchecked Sendable {
 
     func shutdown() {
         lock.lock()
-        if isShuttingDown {
-            lock.unlock()
-            return
-        }
+        defer { lock.unlock() }
+
+        guard !isShuttingDown, let handle else { return }
+
         isShuttingDown = true
-        let mpv = handle
-        let hasThread = thread != nil
-        lock.unlock()
-
-        guard let mpv else {
-            return
-        }
-
-        mpv_wakeup(mpv)
-
-        if hasThread && Thread.current != thread {
-            stoppedSemaphore.wait()
-        }
-
-        lock.lock()
-        let destroyTarget = handle
-        handle = nil
-        thread = nil
-        lock.unlock()
-
-        if let destroyTarget {
-            mpv_terminate_destroy(destroyTarget)
-        }
+        mpv_wakeup(handle)
     }
 
     private func runEventLoop() {
+        guard let mpv = lock.withLock({ handle }) else { return }
+
         defer {
-            stoppedSemaphore.signal()
-        }
+            lock.withLock {
+                isShuttingDown = true
+                handle = nil
+            }
 
-        lock.lock()
-        let mpv = handle
-        lock.unlock()
-
-        guard let mpv else {
-            return
+            withExtendedLifetime(metalLayer) {
+                mpv_terminate_destroy(mpv)
+            }
         }
 
         while true {
@@ -548,7 +516,8 @@ public final class MPVPlayer {
 
     let metalLayer = AkaruMetalLayer()
 
-    private var core: MPVCore?
+    @ObservationIgnored private var core: MPVCore?
+    private var generation = 0
     private let nowPlaying = NowPlayingController()
     private var pendingExternalSubtitles: [PlayerExternalSubtitle] = []
     private var lastPeriodicReportDate: Date?
@@ -560,6 +529,10 @@ public final class MPVPlayer {
         metalLayer.frame = CGRect(x: 0, y: 0, width: 1280, height: 720)
         setupNowPlayingBindings()
         startCoreIfNeeded()
+    }
+
+    deinit {
+        core?.shutdown()
     }
 
     public var progressFraction: Double {
@@ -797,7 +770,6 @@ public final class MPVPlayer {
         periodicTask?.cancel()
         periodicTask = nil
         nowPlaying.teardown()
-        core?.command(["stop"])
         core?.shutdown()
         core = nil
         status = .closed
@@ -809,9 +781,15 @@ public final class MPVPlayer {
         }
 
         do {
+            generation += 1
+
+            let current = generation
+
             core = try MPVCore(metalLayer: metalLayer) { [weak self] events in
-                Task { @MainActor [weak self] in
-                    self?.apply(events)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, generation == current else { return }
+
+                    apply(events)
                 }
             }
         } catch {

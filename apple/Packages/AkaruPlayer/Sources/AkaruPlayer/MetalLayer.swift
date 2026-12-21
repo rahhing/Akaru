@@ -1,9 +1,5 @@
 import QuartzCore
 
-private struct UncheckedLayerBox: @unchecked Sendable {
-    let layer: AkaruMetalLayer
-}
-
 final class AkaruMetalLayer: CAMetalLayer, @unchecked Sendable {
     override var drawableSize: CGSize {
         get {
@@ -24,9 +20,8 @@ final class AkaruMetalLayer: CAMetalLayer, @unchecked Sendable {
             if Thread.isMainThread {
                 super.wantsExtendedDynamicRangeContent = newValue
             } else {
-                let box = UncheckedLayerBox(layer: self)
                 DispatchQueue.main.sync {
-                    box.layer.setExtendedDynamicRange(newValue)
+                    self.setExtendedDynamicRange(newValue)
                 }
             }
         }
