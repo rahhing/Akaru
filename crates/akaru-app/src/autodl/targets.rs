@@ -1,8 +1,9 @@
+#[cfg(not(target_os = "ios"))]
+use std::time::Duration;
 use std::{
     collections::HashSet,
     path::{Component, Path, PathBuf},
     sync::Arc,
-    time::Duration,
 };
 
 use akaru_autodl::{
@@ -10,14 +11,18 @@ use akaru_autodl::{
     Repository, Target, Ticket, Transition, file_episode,
 };
 use akaru_debrid::{AddMode, DebridProvider, TorrentId, TorrentSource, TorrentState};
+#[cfg(not(target_os = "ios"))]
 use akaru_downloads::{
-    DownloadItemMetadata, DownloadMediaKind, DownloadState, EnqueueRequest, Payload, SourceAuth,
-    SourceKind, TorrentFilePayload, download_tag, episode_relative_path, movie_relative_path,
+    DownloadItemMetadata, DownloadMediaKind, EnqueueRequest, Payload, SourceKind,
+    TorrentFilePayload, download_tag, episode_relative_path, movie_relative_path,
     normalize_extension,
 };
+use akaru_downloads::{DownloadState, SourceAuth};
 use akaru_net::{ClientProfile, FetchRequest, ScopedClient};
 use akaru_secrets::{SecretId, SecretValue};
-use akaru_torrent::{AddTorrent, Magnet, TorrentFile, magnet_from_torrent};
+#[cfg(not(target_os = "ios"))]
+use akaru_torrent::{AddTorrent, TorrentFile};
+use akaru_torrent::{Magnet, magnet_from_torrent};
 use akaru_types::{EpisodeRef, ProfileId, Timestamp};
 use futures_util::future::join_all;
 
@@ -203,6 +208,17 @@ impl App {
         Ok(magnet)
     }
 
+    #[cfg(target_os = "ios")]
+    async fn autodl_builtin(
+        &self,
+        _owner: &ProfileId,
+        _item: &QueueItem,
+        _magnet: String,
+    ) -> Result<Ticket, Failure> {
+        Err(Failure::ClientConfiguration)
+    }
+
+    #[cfg(not(target_os = "ios"))]
     async fn autodl_builtin(
         &self,
         owner: &ProfileId,
@@ -602,6 +618,7 @@ fn episode_number(episode: &EpisodeRef) -> Option<u32> {
     }
 }
 
+#[cfg(not(target_os = "ios"))]
 fn torrent_request(
     owner: &ProfileId,
     item: &QueueItem,

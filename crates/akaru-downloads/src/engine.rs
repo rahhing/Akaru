@@ -1798,6 +1798,20 @@ async fn execute_payload(
     Ok(())
 }
 
+#[cfg(target_os = "ios")]
+async fn execute_torrent(
+    _inner: &EngineInner,
+    _job: &mut DownloadJob,
+    _torrent: &TorrentFilePayload,
+    _root: &Path,
+    _settings: &EngineSettings,
+    _speed: &mut SpeedMeter,
+    _last_emit: &mut Instant,
+) -> Result<(), WorkerStop> {
+    Err(DownloadErrorClass::PlatformUnsupported.into())
+}
+
+#[cfg(not(target_os = "ios"))]
 async fn execute_torrent(
     inner: &EngineInner,
     job: &mut DownloadJob,

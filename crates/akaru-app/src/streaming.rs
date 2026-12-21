@@ -15,9 +15,13 @@ use akaru_ext_seanime::{ExtensionKind, ProviderError, types::FuzzyDate};
 use akaru_library::CandidateFormat;
 use akaru_net::{ClientProfile, ScopedClient};
 use akaru_secrets::{MemorySecretStore, SecretId, SecretStore, SecretValue};
+#[cfg(not(target_os = "ios"))]
 use akaru_torrent::SessionOptions;
-pub use akaru_torrent::{PreparedTorrent, TorrentError, TorrentFile, TorrentSession};
+#[cfg(not(target_os = "ios"))]
+pub use akaru_torrent::{PreparedTorrent, TorrentSession};
+pub use akaru_torrent::{TorrentError, TorrentFile};
 use parking_lot::Mutex;
+#[cfg(not(target_os = "ios"))]
 use tokio::sync::OnceCell;
 use url::Url;
 use uuid::Uuid;
@@ -192,6 +196,7 @@ impl fmt::Debug for StreamSelection {
 
 pub enum ResolvedStream {
     Online(OnlineStream),
+    #[cfg(not(target_os = "ios"))]
     Torrent {
         session: Arc<TorrentSession>,
         prepared: PreparedTorrent,
@@ -204,6 +209,7 @@ pub(crate) struct StreamingState {
     online: online::OnlineCache,
     torrent_results: Mutex<torrents::SearchCache>,
     torrent_preferences: tokio::sync::Mutex<()>,
+    #[cfg(not(target_os = "ios"))]
     torrent_session: OnceCell<Arc<TorrentSession>>,
     debrid: Mutex<HashMap<(ProfileId, ProviderKind), Arc<dyn DebridProvider>>>,
 }
@@ -215,11 +221,13 @@ impl StreamingState {
             online: online::OnlineCache::default(),
             torrent_results: Mutex::default(),
             torrent_preferences: tokio::sync::Mutex::default(),
+            #[cfg(not(target_os = "ios"))]
             torrent_session: OnceCell::new(),
             debrid: Mutex::default(),
         }
     }
     pub(crate) async fn stop(&self) {
+        #[cfg(not(target_os = "ios"))]
         if let Some(session) = self.torrent_session.get() {
             session.stop().await;
         }
@@ -589,6 +597,7 @@ impl App {
         }
     }
 
+    #[cfg(not(target_os = "ios"))]
     pub(crate) async fn torrent_session(&self) -> Result<Arc<TorrentSession>, StreamingError> {
         let root = self.downloads.root().join(".stream-cache");
 

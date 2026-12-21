@@ -31,7 +31,9 @@ use akaru_ext_seanime::{
 use akaru_net::{ClientProfile, ScopedClient};
 use akaru_parse::habari;
 use akaru_secrets::{SecretId, SecretValue};
-use akaru_torrent::{AddTorrent, TorrentFile};
+#[cfg(not(target_os = "ios"))]
+use akaru_torrent::AddTorrent;
+use akaru_torrent::TorrentFile;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use futures_util::{StreamExt, stream};
 use sha2::{Digest, Sha256};
@@ -50,7 +52,9 @@ use crate::{
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(25);
 const SEARCH_TTL: Duration = Duration::from_secs(90);
 const MAX_SEARCH_PAGES: usize = 128;
+#[cfg(not(target_os = "ios"))]
 const METADATA_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(not(target_os = "ios"))]
 const TORRENT_STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const CACHED_WAIT: Duration = Duration::from_secs(25);
 const TRANSFER_WAIT: Duration = Duration::from_secs(600);
@@ -159,6 +163,7 @@ impl SearchCache {
             self.generation = self.generation.wrapping_add(1);
             self.pages.remove(key);
         }
+
         let saved = self
             .pages
             .get(key)
@@ -222,7 +227,9 @@ impl App {
         let settings = self.settings()?.streaming;
         let extensions = self.extensions()?;
         let mut available = providers(&extensions, StreamingSource::Torrent)?;
+
         let mut failed_providers = query.select_providers(&mut available)?;
+
         let searched = available.len() + failed_providers.len();
         let preferred = query.provider.clone().unwrap_or(settings.torrent_provider);
         let key = SearchKey {
@@ -237,6 +244,7 @@ impl App {
         };
 
         let (generation, saved) = self.streaming.torrent_results.lock().lookup(&key, refresh);
+
         if let Some(saved) = saved {
             self.ensure_streaming_profile(&profile)?;
             return Ok(TorrentSearch {
@@ -273,13 +281,16 @@ impl App {
             .buffer_unordered(4)
             .collect::<Vec<_>>()
             .await;
+
         results.sort_unstable_by_key(|(index, _, _)| *index);
 
         self.ensure_streaming_profile(&profile)?;
+
         let current = providers(&extensions, StreamingSource::Torrent)?;
         let mut releases = Vec::new();
         let mut failure = None;
         let mut responded = false;
+
         for (_, provider, result) in results {
             if !current.contains(&provider) {
                 failed_providers.push(provider.name.clone());
@@ -318,6 +329,7 @@ impl App {
             // Clone display fields outside the shared lock. The provider payloads
             // are immutable and may contain large links, so share them with the UI.
             let snapshot = Arc::from(releases.as_slice());
+
             self.streaming
                 .torrent_results
                 .lock()
@@ -331,6 +343,18 @@ impl App {
         })
     }
 
+    #[cfg(target_os = "ios")]
+    pub async fn torrent_files(
+        &self,
+        release: &TorrentRelease,
+    ) -> Result<Vec<TorrentFile>, StreamingError> {
+        let _ = self.streaming_profile()?;
+        let _ = self.torrent_magnet(release).await?;
+
+        Err(akaru_torrent::TorrentError::PlatformUnsupported.into())
+    }
+
+    #[cfg(not(target_os = "ios"))]
     pub async fn torrent_files(
         &self,
         release: &TorrentRelease,
@@ -356,6 +380,17 @@ impl App {
         Ok(files)
     }
 
+    #[cfg(target_os = "ios")]
+    pub(super) async fn play_torrent(
+        &self,
+        _episode: &StreamingEpisode,
+        _release: &TorrentRelease,
+        _file: Option<usize>,
+    ) -> Result<ResolvedStream, StreamingError> {
+        Err(akaru_torrent::TorrentError::PlatformUnsupported.into())
+    }
+
+    #[cfg(not(target_os = "ios"))]
     pub(super) async fn play_torrent(
         &self,
         episode: &StreamingEpisode,
@@ -363,6 +398,7 @@ impl App {
         file: Option<usize>,
     ) -> Result<ResolvedStream, StreamingError> {
         release.check_episode(episode.number)?;
+
         let files = self.torrent_files(release).await?;
         let selected = choose_file(&files, episode, file)?;
         let magnet = self.torrent_magnet(release).await?;
@@ -388,6 +424,7 @@ impl App {
         allow_uncached: bool,
     ) -> Result<DebridStream, StreamingError> {
         release.check_episode(episode.number)?;
+
         let profile = self.streaming_profile()?;
         let (account, provider) = self.debrid_provider(&profile)?;
         let magnet = self.torrent_magnet(release).await?;
@@ -532,7 +569,9 @@ impl App {
         file: Option<usize>,
     ) -> Result<(), StreamingError> {
         let anime = self.streaming_episode(series, episode)?;
+
         release.check_episode(anime.number)?;
+
         let client = self.settings()?.streaming.torrent_client;
 
         if client != TorrentClient::BuiltIn {
@@ -754,6 +793,7 @@ async fn searches(
             batch: query.batch == BatchFilter::Batches,
             ..AnimeSmartSearchOptions::default()
         };
+
         if query.batch != BatchFilter::Any {
             return Ok(
                 provider_call(deadline, extension.smart_search_torrents(&request))
@@ -761,6 +801,7 @@ async fn searches(
                     .into(),
             );
         }
+
         let batch = AnimeSmartSearchOptions {
             batch: true,
             ..request.clone()
@@ -771,6 +812,7 @@ async fn searches(
             provider_call(deadline, extension.smart_search_torrents(&request)),
             provider_call(deadline, extension.smart_search_torrents(&batch)),
         );
+
         return ProviderPage::merge(episodes, batches);
     }
 
@@ -882,6 +924,7 @@ fn choose_file<'a>(
         }
     }
     .ok_or(StreamingError::FileRequired)?;
+
     check_file_episode(&candidate.path.to_string_lossy(), episode)?;
     Ok(candidate)
 }
@@ -893,6 +936,7 @@ fn check_file_episode(path: &str, episode: &StreamingEpisode) -> Result<(), Stre
     if episode.media.format.eq_ignore_ascii_case("MOVIE") {
         return Ok(());
     }
+
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let parsed = habari::parse(name);
     let mut numbers = parsed
@@ -901,6 +945,7 @@ fn check_file_episode(path: &str, episode: &StreamingEpisode) -> Result<(), Stre
         .chain(&parsed.episode_number_alt)
         .filter_map(|value| value.parse::<u32>().ok())
         .peekable();
+
     if numbers.peek().is_some() && !numbers.any(|n| n == episode.number) {
         return Err(StreamingError::EpisodeMismatch);
     }
