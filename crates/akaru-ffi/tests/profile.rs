@@ -1,4 +1,4 @@
-use akaru_ffi::{Akaru, ProfileError, ServerId};
+use akaru_ffi::{Akaru, ProfileError, ServerId, ServerSearchError};
 
 #[tokio::test]
 async fn setup_and_pin_survive_switching_profiles() -> Result<(), Box<dyn std::error::Error>> {
@@ -43,7 +43,8 @@ async fn setup_and_pin_survive_switching_profiles() -> Result<(), Box<dyn std::e
 }
 
 #[tokio::test]
-async fn blank_server_search_has_no_hits() -> Result<(), Box<dyn std::error::Error>> {
+async fn server_search_distinguishes_empty_results_from_a_closed_profile()
+-> Result<(), Box<dyn std::error::Error>> {
     let core = Akaru::synthetic()?;
     let cards = core
         .search_server(ServerId::new("fixture"), " ".into())
@@ -52,6 +53,12 @@ async fn blank_server_search_has_no_hits() -> Result<(), Box<dyn std::error::Err
     assert!(cards.is_empty());
 
     core.shutdown().await;
+
+    assert!(matches!(
+        core.search_server(ServerId::new("fixture"), "Glass".into())
+            .await,
+        Err(ServerSearchError::ProfileClosed)
+    ));
 
     Ok(())
 }
