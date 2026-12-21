@@ -31,15 +31,12 @@ public struct TopMenu<Trailing: View>: View {
 
     public var body: some View {
         HStack(alignment: .center, spacing: AkaruTokens.topBarGap) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(items) { item in
-                        menuButton(item)
-                    }
-                }
+            ViewThatFits(in: .horizontal) {
+                itemRow(compact: isCompact)
+                itemRow(compact: true)
+                overflowMenu
             }
-
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             trailing
         }
@@ -47,11 +44,45 @@ public struct TopMenu<Trailing: View>: View {
         .frame(height: AkaruTokens.topBarHeight)
     }
 
-    private func menuButton(_ item: TopMenuOption) -> some View {
+    private func itemRow(compact: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(items) { item in
+                menuButton(item, compact: compact)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var overflowMenu: some View {
+        Menu {
+            Picker(selection: Binding(get: { currentID }, set: { onSelect($0) })) {
+                ForEach(items) { item in
+                    Text(item.label).tag(item.id)
+                }
+            } label: {
+                EmptyView()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(items.first { $0.id == currentID }?.label ?? items.first?.label ?? "")
+                    .font(AkaruTypography.topMenu)
+                    .foregroundStyle(theme.ink)
+                    .lineLimit(1)
+                AkaruIconView(.chevronDown, size: 16, tint: theme.muted)
+            }
+            .padding(.horizontal, AkaruTokens.topMenuCompactItemPadding)
+            .frame(height: AkaruTokens.topMenuItemHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Navigation")
+    }
+
+    private func menuButton(_ item: TopMenuOption, compact: Bool) -> some View {
         let isCurrent = item.id == currentID
         let isFocused = item.id == focusedID
         let isHovered = item.id == hoveredID
-        let horizontalPadding = isCompact
+        let horizontalPadding = compact
             ? AkaruTokens.topMenuCompactItemPadding
             : AkaruTokens.topMenuItemPadding
 
@@ -65,6 +96,8 @@ public struct TopMenu<Trailing: View>: View {
                         ? theme.ink
                         : (isHovered || isFocused) ? theme.foreground : theme.muted
                 )
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, horizontalPadding)
                 .frame(height: AkaruTokens.topMenuItemHeight)
                 .background(
