@@ -1,10 +1,15 @@
 import AkaruUI
 import SwiftUI
 
+#if os(iOS)
+import UIKit
+#endif
+
 @MainActor
 public struct PlayerView: View {
     @Bindable private var player: MPVPlayer
     private let allowsExternalSubtitleInput: Bool
+    private let prefersLandscape: Bool
 
     @Environment(\.akaruTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -28,10 +33,12 @@ public struct PlayerView: View {
 
     public init(
         player: MPVPlayer,
-        allowsExternalSubtitleInput: Bool = true
+        allowsExternalSubtitleInput: Bool = true,
+        prefersLandscape: Bool = true
     ) {
         self.player = player
         self.allowsExternalSubtitleInput = allowsExternalSubtitleInput
+        self.prefersLandscape = prefersLandscape
     }
 
     public var body: some View {
@@ -58,6 +65,7 @@ public struct PlayerView: View {
                 chromeOverlay(isCompactWidth: isCompactWidth)
                     .opacity(controlsVisible ? 1 : 0)
                     .allowsHitTesting(controlsVisible)
+                    .accessibilityHidden(!controlsVisible)
                     .animation(
                         AkaruMotion.resolving(AkaruMotion.zoomAnimation, reducedMotion: reduceMotion),
                         value: controlsVisible
@@ -68,6 +76,7 @@ public struct PlayerView: View {
         .statusBarHidden(!controlsVisible)
         #endif
         .onAppear {
+            requestPreferredOrientationIfNeeded()
             scheduleAutoHide()
         }
         .onDisappear {
@@ -272,6 +281,7 @@ public struct PlayerView: View {
                 AkaruIconView(.arrowLeft, size: isCompactWidth ? 20 : 22, tint: OverlayColors.light)
                     .frame(width: 44, height: 44)
                     .background(OverlayColors.dark.opacity(0.45), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close player")
@@ -303,6 +313,7 @@ public struct PlayerView: View {
                 )
                 .frame(width: 44, height: 44)
                 .background(OverlayColors.dark.opacity(0.45), in: Circle())
+                .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(player.isVideoFill ? "Fit to screen" : "Fill screen")
@@ -320,6 +331,7 @@ public struct PlayerView: View {
                     .foregroundStyle(OverlayColors.light)
                     .frame(width: 56, height: 56)
                     .background(OverlayColors.dark.opacity(0.45), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Skip back 10 seconds")
@@ -339,6 +351,7 @@ public struct PlayerView: View {
                     Circle()
                         .strokeBorder(OverlayColors.light.opacity(0.22), lineWidth: 1)
                 )
+                .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(player.isPaused ? "Play" : "Pause")
@@ -352,6 +365,7 @@ public struct PlayerView: View {
                     .foregroundStyle(OverlayColors.light)
                     .frame(width: 56, height: 56)
                     .background(OverlayColors.dark.opacity(0.45), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Skip forward 10 seconds")
@@ -417,6 +431,7 @@ public struct PlayerView: View {
                         tint: OverlayColors.light
                     )
                     .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isMuted ? "Unmute" : "Mute")
@@ -595,7 +610,7 @@ public struct PlayerView: View {
             return "\(Int(rate.rounded()))×"
         }
 
-        return String(format: "%.2g×", rate)
+        return String(format: "%.3g×", rate)
     }
 
     private func toggleControls() {
@@ -648,6 +663,23 @@ public struct PlayerView: View {
             skipFeedbackSide = nil
             skipFeedbackAmount = 0
         }
+    }
+
+    private func requestPreferredOrientationIfNeeded() {
+        #if os(iOS)
+        guard prefersLandscape,
+              let windowScene = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .first else {
+            return
+        }
+
+        windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .allButUpsideDown))
+        }
+        #endif
     }
 }
 
