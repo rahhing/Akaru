@@ -2,6 +2,10 @@ import AkaruKit
 import AkaruUI
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var viewportWidth: CGFloat = 0
+}
+
 enum Destination: Hashable {
     case title(Card)
     case library(ServerLibrary?)
@@ -38,10 +42,22 @@ struct Shell: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var section = SectionID.home
+    @State private var viewport: CGFloat = 0
     let profile: Profile
     let settings: ProfileSettings
 
     var body: some View {
+        navigation
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { width in
+                viewport = width
+            }
+            .environment(\.viewportWidth, viewport)
+    }
+
+    @ViewBuilder
+    private var navigation: some View {
         if UIDevice.current.userInterfaceIdiom == .pad {
             HStack(spacing: 0) {
                 IconRail(
@@ -346,6 +362,7 @@ struct Feature: View {
 
 struct Shelf: View {
     @Environment(Session.self) private var session
+    @Environment(\.viewportWidth) private var viewport
     @State private var feed = Feed()
     let rail: CatalogRail
     let width: CGFloat
@@ -366,7 +383,7 @@ struct Shelf: View {
                             let size = rail.kind == .continueWatching ? appearance?.continueWatchingCardSize : appearance?.mediaCardSize
                             let scale: CGFloat = size == .large ? 1.15 : size == .compact ? 0.85 : 1
 
-                            Cover(card: card, width: (width < 768 ? 200 : 250) * scale, open: open)
+                            Cover(card: card, width: (max(viewport, width) < 768 ? 200 : 250) * scale, open: open)
                         }
                     }
                     .padding(.horizontal, gutter)
@@ -380,13 +397,14 @@ struct Shelf: View {
 
 struct Recent: View {
     @Environment(Session.self) private var session
+    @Environment(\.viewportWidth) private var viewport
     let episodes: [AkaruKit.EpisodeCard]
     let width: CGFloat
 
     var body: some View {
         if !episodes.isEmpty {
             let gutter = AkaruLayoutMetrics.gutter(width: width)
-            let size = width < 768 ? width - 2 * gutter : AkaruLayoutMetrics.episodeWidthForRail(width: width - 2 * gutter)
+            let size = max(viewport, width) < 768 ? width - 2 * gutter : AkaruLayoutMetrics.episodeWidthForRail(width: width - 2 * gutter)
 
             Text("Aired Recently")
                 .font(AkaruTypography.font(size: 21, weight: .bold))

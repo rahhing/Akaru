@@ -208,6 +208,7 @@ struct Cover: View {
 
 struct GridShelf: View {
     @Environment(Session.self) private var session
+    @Environment(\.viewportWidth) private var viewport
     let feed: Feed
     let open: (Card) -> Void
 
@@ -216,7 +217,7 @@ struct GridShelf: View {
             let width = max(1, geo.size.width - 36)
             let cardSize = session.settings?.appearance.mediaCardSize
             let scale: CGFloat = cardSize == .large ? 1.15 : cardSize == .compact ? 0.85 : 1
-            let count = width < 600 ? 2 : AkaruLayoutMetrics.gridColumns(width: width, mediaCardScale: scale)
+            let count = AkaruLayoutMetrics.gridColumns(width: max(viewport, width), mediaCardScale: scale)
             let size = max(1, AkaruLayoutMetrics.gridCardWidth(width: width, columns: count))
 
             ScrollView {
