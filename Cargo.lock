@@ -892,6 +892,7 @@ dependencies = [
  "fancy-regex 0.21.0",
  "fastrand",
  "hound",
+ "libc",
  "rayon",
  "regex",
  "serde",
