@@ -9,11 +9,12 @@ enum PlaybackFailure: Error {
 @MainActor
 final class Playback: Identifiable {
     let id = UUID()
-    let player = MPVPlayer()
+    private(set) lazy var player = MPVPlayer()
     private let session: PlaybackSession?
     private let source: PlaybackSource?
     private let requests: [PlayerLoadRequest]
     private var part: Int
+    private var changingPart = false
     private var started = false
     private var ended = false
     private var pending: Task<Void, Never>?
@@ -34,7 +35,7 @@ final class Playback: Identifiable {
                 let headers = Dictionary(part.headers.map { ($0.name, $0.value) }, uniquingKeysWith: { _, last in last })
                 let start = index == source.initialPart ? Double(source.startInPart) / 1000 : 0
                 let markers = source.cues.compactMap { cue -> PlayerMarker? in
-                    guard cue.start >= part.timelineOffset else { return nil }
+                    guard cue.start >= part.timelineOffset, cue.end > cue.start else { return nil }
 
                     let kind = PlayerMarker.Kind(rawValue: cue.kind.lowercased()) ?? .other
 
@@ -67,16 +68,18 @@ final class Playback: Identifiable {
     func start() {
         player.onProgress = { [weak self] event in self?.receive(event) }
         player.onClose = { [weak self] in self?.owner?.playback = nil }
-        player.load(requests[part])
-
         if let settings = owner?.settings?.player {
             player.setSpeed(Double(settings.speedPercent) / 100)
             player.setVolume(Double(settings.volume))
-            if !settings.subtitlesEnabled { player.selectSubtitleTrack(id: nil) }
+            player.configureTracks(audioLanguage: settings.audioLanguage, subtitleLanguage: settings.subtitleLanguage,
+                subtitles: settings.subtitlesEnabled, scale: Double(settings.subtitleScalePercent) / 100)
         }
+
+        player.load(requests[part])
     }
 
     func ready() {
+        changingPart = false
         guard !started else { return }
 
         started = true
@@ -94,9 +97,16 @@ final class Playback: Identifiable {
         case .close: kind = .stopped
         case .end:
             if requests.indices.contains(part + 1) {
-                part += 1
-                player.load(requests[part])
-                player.play()
+                guard !changingPart else { return }
+
+                changingPart = true
+                Task { [weak self] in
+                    guard let self, !ended else { return }
+
+                    part += 1
+                    player.load(requests[part])
+                    player.play()
+                }
                 return
             }
             kind = .completed
@@ -134,6 +144,8 @@ extension Session {
     func play(key: TitleKey, title: String) async {
         guard playback == nil, !preparing else { return }
 
+        let active = profile?.id
+
         preparing = true
         defer { preparing = false }
 
@@ -141,6 +153,7 @@ extension Session {
             let options = PlayOptions(version: nil, maxBitrate: nil, start: nil, audioStream: nil, subtitleStream: nil, burnSubtitles: false)
             let session = demo ? nil : try await core.preparePlayback(key: key, options: options)
 
+            guard profile?.id == active else { return }
             playback = try Playback(owner: self, title: title, session: session)
         } catch {
             failure = "Couldn’t prepare this item for playback."

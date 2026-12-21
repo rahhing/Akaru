@@ -693,6 +693,13 @@ public final class MPVPlayer {
         seek(to: duration * clamped, exact: exact)
     }
 
+    public func configureTracks(audioLanguage: String, subtitleLanguage: String, subtitles: Bool, scale: Double) {
+        core?.setOptionString("alang", value: audioLanguage)
+        core?.setOptionString("slang", value: subtitleLanguage)
+        core?.setOptionString("sid", value: subtitles ? "auto" : "no")
+        core?.setOptionString("sub-scale", value: String(min(2, max(0.5, scale))))
+    }
+
     public func setSpeed(_ newSpeed: Double) {
         let clamped = min(max(newSpeed, 0.25), 4.0)
 
