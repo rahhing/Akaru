@@ -28,6 +28,7 @@ public struct PosterCard: View {
     private let scoreStyle: PosterScoreStyle
     private let progressColor: Color?
     private let emptyIcon: AkaruIcon?
+    private let artwork: Image?
     private let onOpen: () -> Void
 
     public init(
@@ -40,6 +41,7 @@ public struct PosterCard: View {
         scoreStyle: PosterScoreStyle = .audience,
         progressColor: Color? = nil,
         emptyIcon: AkaruIcon? = .film,
+        artwork: Image? = nil,
         onOpen: @escaping () -> Void = {}
     ) {
         self.poster = poster
@@ -51,6 +53,7 @@ public struct PosterCard: View {
         self.scoreStyle = scoreStyle
         self.progressColor = progressColor
         self.emptyIcon = emptyIcon
+        self.artwork = artwork
         self.onOpen = onOpen
     }
 
@@ -146,7 +149,11 @@ public struct PosterCard: View {
 
     @ViewBuilder
     private func artworkLayer(posterHeight: CGFloat) -> some View {
-        if let coverURL = poster.coverURL {
+        if let artwork {
+            artwork.resizable().scaledToFill()
+                .frame(width: width, height: posterHeight)
+                .clipped()
+        } else if let coverURL = poster.coverURL {
             AsyncImage(url: coverURL) { phase in
                 switch phase {
                 case .success(let image):

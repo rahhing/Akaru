@@ -42,6 +42,7 @@ public struct EpisodeCard: View {
     private let hideSpoilerThumbnails: Bool
     private let hideSpoilerTitles: Bool
     private let progressColor: Color?
+    private let artwork: Image?
     private let onOpen: () -> Void
 
     public init(
@@ -53,6 +54,7 @@ public struct EpisodeCard: View {
         hideSpoilerThumbnails: Bool = false,
         hideSpoilerTitles: Bool = false,
         progressColor: Color? = nil,
+        artwork: Image? = nil,
         onOpen: @escaping () -> Void = {}
     ) {
         self.episode = episode
@@ -63,6 +65,7 @@ public struct EpisodeCard: View {
         self.hideSpoilerThumbnails = hideSpoilerThumbnails
         self.hideSpoilerTitles = hideSpoilerTitles
         self.progressColor = progressColor
+        self.artwork = artwork
         self.onOpen = onOpen
     }
 
@@ -149,6 +152,10 @@ public struct EpisodeCard: View {
                     AkaruIconView(.lock, size: 23, tint: theme.foreground)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+            } else if let artwork {
+                artwork.resizable().scaledToFill()
+                    .frame(width: width, height: imageHeight)
+                    .clipped()
             } else if let thumbnailURL = episode.thumbnailURL {
                 AsyncImage(url: thumbnailURL) { phase in
                     switch phase {
