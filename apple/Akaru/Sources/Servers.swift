@@ -58,6 +58,7 @@ struct SignIn: View {
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.akaruTheme) private var theme
+    @Environment(\.openURL) private var openURL
     @State private var backend = ServerBackend.plex
     @State private var address = ""
     @State private var username = ""
@@ -85,7 +86,7 @@ struct SignIn: View {
                         .pickerStyle(.segmented)
 
                         if backend == .plex {
-                            Text("Get a PIN, then sign in with Plex in your browser. Return here to choose your server.")
+                            Text("Sign in through plex.tv in your browser, then choose your server here.")
                         } else {
                             TextField("https://server.example", text: $address)
                                 .keyboardType(.URL)
@@ -117,14 +118,14 @@ struct SignIn: View {
                     .disabled(busy)
                     .listRowBackground(theme.paper)
 
-                    Button(backend == .plex ? "Get Plex PIN" : quick && backend == .jellyfin ? "Get code" : "Sign in") {
+                    Button(backend == .plex ? "Sign in with Plex" : quick && backend == .jellyfin ? "Get code" : "Sign in") {
                         run { try await begin() }
                     }
                     .disabled(busy || (backend != .plex && address.isEmpty))
                     .listRowBackground(theme.paper)
                 }
 
-                if busy { ProgressView() }
+                if busy && challenge == nil { ProgressView() }
                 if let failure { Text(failure).foregroundStyle(theme.statusError) }
             }
             .scrollContentBackground(.hidden)
@@ -142,10 +143,17 @@ struct SignIn: View {
     private func challengePanel(_ challenge: SignInState) -> some View {
         Section {
             switch challenge {
-            case .plexPin(_, let code, let url):
-                Text(code).font(.largeTitle.monospaced()).textSelection(.enabled)
-                if let link = URL(string: url) { Link("Open Plex", destination: link) }
-                Text("Waiting for authorization…")
+            case .plexPin(_, _, let url):
+                Text("Akaru opens plex.tv in your browser. Sign in there and allow Akaru to use your account; this screen continues by itself.")
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Waiting for plex.tv…").foregroundStyle(theme.muted)
+                }
+                if let link = URL(string: url) {
+                    Button("Open plex.tv again", systemImage: "safari") { openURL(link) }
+                        .task(id: url) { openURL(link) }
+                    Button("Copy link", systemImage: "doc.on.doc") { UIPasteboard.general.url = link }
+                }
             case .quickConnectCode(_, let code):
                 Text(code).font(.largeTitle.monospaced()).textSelection(.enabled)
                 Text("Enter this code in Quick Connect on a signed-in Jellyfin device.")
