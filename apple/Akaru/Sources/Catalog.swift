@@ -3,6 +3,28 @@ import AkaruUI
 import ImageIO
 import SwiftUI
 
+extension Akaru {
+    func itemActions(for key: TitleKey) async throws -> [ItemAction] {
+        try actions(key: key)
+    }
+
+    func catalogTitle(for key: TitleKey) async -> TitleView? {
+        title(key: key)
+    }
+
+    func demoLibrary(_ query: LibraryQuery) async -> CollectionView {
+        library(query: query)
+    }
+
+    func demoSearch(_ query: String) async -> CollectionView {
+        spotlight(query: query).results()
+    }
+
+    func demoHome() async -> AkaruKit.HomeView {
+        home()
+    }
+}
+
 enum Slot: String {
     case poster, hero, still
 
@@ -33,6 +55,8 @@ actor ImageLoader {
     }
 
     func image(_ request: Artwork) async throws -> CGImage? {
+        try Task.checkCancellation()
+
         let slot = request.slot
         let url: URL
 
@@ -108,8 +132,14 @@ final class Feed {
     var failure: String?
     var loading = true
     private var collection: CollectionView?
+    private var connection = 0
 
     func follow(_ view: CollectionView) async {
+        guard !Task.isCancelled else { return }
+
+        connection += 1
+
+        let current = connection
         let (stream, continuation) = AsyncStream<Update>.makeStream()
         let listener = Listener(continuation)
 
@@ -117,17 +147,22 @@ final class Feed {
         failure = nil
         status = view.pagingState()
 
+        defer {
+            continuation.finish()
+            if connection == current { collection = nil }
+        }
+
         do {
             let changes = try view.subscribe(listener: listener)
+
+            defer { changes.cancel() }
+
             let pages = try view.subscribePaging(listener: listener)
 
-            defer {
-                changes.cancel()
-                pages?.cancel()
-            }
+            defer { pages?.cancel() }
 
             for await update in stream {
-                if Task.isCancelled { break }
+                if Task.isCancelled || connection != current { break }
 
                 switch update {
                 case .cards(let diffs):

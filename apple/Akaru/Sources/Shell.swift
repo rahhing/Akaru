@@ -223,9 +223,7 @@ struct Home: View {
                             case .airedRecently:
                                 Recent(episodes: recent, width: width)
                             case .centeredTitle(let key):
-                                if let card = session.catalog.title(key: key)?.card() {
-                                    Feature(card: card, width: width, open: open)
-                                }
+                                CenteredTitle(key: key, width: width, open: open)
                             default: EmptyView()
                             }
                         }
@@ -282,7 +280,7 @@ struct Home: View {
                 failure = nil
 
                 do {
-                    let result = session.demo ? session.catalog.home() : try await session.core.serverHome(server: session.selectedServer)
+                    let result = session.demo ? await session.catalog.demoHome() : try await session.core.serverHome(server: session.selectedServer)
 
                     if !Task.isCancelled { view = result }
                 } catch {
@@ -359,6 +357,31 @@ struct SpotlightHero: View {
             if backdrops[card.key] == nil, let backdrop = try? await images.image(card.banner), !Task.isCancelled {
                 backdrops[card.key] = Image(decorative: backdrop, scale: 1)
             }
+        }
+    }
+}
+
+struct CenteredTitle: View {
+    @Environment(Session.self) private var session
+    @State private var card: Card?
+    let key: TitleKey
+    let width: CGFloat
+    let open: (Card) -> Void
+
+    var body: some View {
+        Group {
+            if let card { Feature(card: card, width: width, open: open) }
+        }
+        .task(id: key) {
+            let result: Card?
+
+            if case .server = key {
+                result = try? await session.core.serverTitle(key: key).title().card()
+            } else {
+                result = await session.catalog.catalogTitle(for: key)?.card()
+            }
+
+            if !Task.isCancelled { card = result }
         }
     }
 }
@@ -455,6 +478,8 @@ struct Shelf: View {
 struct Recent: View {
     @Environment(Session.self) private var session
     @Environment(\.viewportWidth) private var viewport
+    @State private var seriesTitles: [TitleKey: String] = [:]
+    @State private var preparation: Task<Void, Never>?
     let episodes: [AkaruKit.EpisodeCard]
     let width: CGFloat
 
@@ -470,7 +495,7 @@ struct Recent: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 12) {
                     ForEach(episodes, id: \.self) { episode in
-                        let series = session.catalog.title(key: episode.titleKey)?.card().title ?? ""
+                        let series = seriesTitles[episode.titleKey] ?? ""
                         let item = EpisodeItem(id: episode.hashValue, unseen: true, series: series, title: episode.title)
 
                         Art(request: Artwork(key: episode.titleKey, path: episode.thumbnail, slot: .still)) { image in
@@ -478,7 +503,7 @@ struct Recent: View {
                                 hideSpoilerThumbnails: session.settings?.interface.content.hideSpoilers == true && session.settings?.interface.content.hideSpoilerThumbnails == true,
                                 hideSpoilerTitles: session.settings?.interface.content.hideSpoilers == true && session.settings?.interface.content.hideSpoilerTitles == true,
                                 artwork: image) {
-                                Task { await session.play(key: episode.playKey, title: episode.title) }
+                                preparation = Task { await session.play(key: episode.playKey, title: episode.title) }
                             }
                         }
                     }
@@ -486,6 +511,16 @@ struct Recent: View {
                 .padding(.horizontal, gutter)
                 .scrollTargetLayout()
             }
+            .task(id: episodes.map(\.titleKey)) {
+                for episode in episodes where seriesTitles[episode.titleKey] == nil {
+                    let result = await session.catalog.catalogTitle(for: episode.titleKey)
+
+                    guard !Task.isCancelled else { return }
+
+                    seriesTitles[episode.titleKey] = result?.card().title
+                }
+            }
+            .onDisappear { preparation?.cancel() }
             .scrollTargetBehavior(.viewAligned)
             .scrollIndicators(.hidden)
         }

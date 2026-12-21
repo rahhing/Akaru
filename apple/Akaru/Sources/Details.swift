@@ -30,6 +30,7 @@ struct Details: View {
     @State private var actions: [ItemAction] = []
     @State private var failed = false
     @State private var retry = 0
+    @State private var preparation: Task<Void, Never>?
     let card: Card
 
     private var current: Card { view?.card() ?? card }
@@ -85,6 +86,7 @@ struct Details: View {
             }
         }
         .background(theme.background)
+        .onDisappear { preparation?.cancel() }
         .task(id: [retry, session.revision]) {
             failed = false
 
@@ -96,12 +98,22 @@ struct Details: View {
                     view = result.title()
                     seasons = result.seasons()
                 } else {
-                    view = session.catalog.title(key: card.key)
+                    let result = await session.catalog.catalogTitle(for: card.key)
+
+                    guard !Task.isCancelled else { return }
+
+                    view = result
                 }
 
-                actions = try session.catalog.actions(key: current.key)
+                let available = try await session.catalog.itemActions(for: current.key)
+
+                guard !Task.isCancelled else { return }
+
+                actions = available
                 failed = view == nil
             } catch {
+                guard !Task.isCancelled else { return }
+
                 failed = true
             }
         }
@@ -162,7 +174,7 @@ struct Details: View {
                 AkaruButton(session.demo ? "Play sample" : resume == nil ? "Play" : "Resume", icon: .play, intent: .white, size: .lg, rounded: true) {
                     let key = current.kind == .movie ? current.key : next?.playKey ?? current.key
 
-                    Task { await session.play(key: key, title: current.title) }
+                    preparation = Task { await session.play(key: key, title: current.title) }
                 }
             }
 
@@ -180,6 +192,7 @@ struct Details: View {
 struct EpisodeLine: View {
     @Environment(Session.self) private var session
     @Environment(\.akaruTheme) private var theme
+    @State private var preparation: Task<Void, Never>?
     let episode: AkaruKit.EpisodeCard
 
     var body: some View {
@@ -187,7 +200,7 @@ struct EpisodeLine: View {
         let hide = content?.hideSpoilers == true
 
         Button {
-            Task { await session.play(key: episode.playKey, title: episode.title) }
+            preparation = Task { await session.play(key: episode.playKey, title: episode.title) }
         } label: {
             HStack(spacing: 14) {
                 Art(request: Artwork(key: episode.titleKey, path: episode.thumbnail, slot: .still)) { image in
@@ -215,5 +228,6 @@ struct EpisodeLine: View {
         }
         .buttonStyle(.plain)
         .disabled(episode.availability.isEmpty && !session.demo)
+        .onDisappear { preparation?.cancel() }
     }
 }

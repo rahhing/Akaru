@@ -56,8 +56,12 @@ struct ServerLibraries: View {
             failed = false
 
             do {
-                libraries = try await session.core.serverLibraries(server: server.id)
+                let result = try await session.core.serverLibraries(server: server.id)
+
+                if !Task.isCancelled { libraries = result }
             } catch {
+                guard !Task.isCancelled else { return }
+
                 libraries = nil
                 failed = true
             }
@@ -101,7 +105,7 @@ struct Library: View {
                     } else {
                         let order: CatalogSort = sort == .title ? .title : sort == .newest ? .newest : .catalogOrder
 
-                        view = session.catalog.library(query: LibraryQuery(search: "", genre: nil, kind: nil, sort: order, pageSize: 24))
+                        view = await session.catalog.demoLibrary(LibraryQuery(search: "", genre: nil, kind: nil, sort: order, pageSize: 24))
                     }
 
                     await current.follow(view)
@@ -207,7 +211,7 @@ struct Search: View {
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
 
             if session.demo {
-                await current.follow(session.catalog.spotlight(query: text).results())
+                await current.follow(session.catalog.demoSearch(text))
             } else {
                 let core = session.core
 

@@ -156,7 +156,7 @@ final class Playback: Identifiable {
 
 extension Session {
     func play(key: TitleKey, title: String) async {
-        guard playback == nil, !preparing else { return }
+        guard playback == nil, !preparing, !Task.isCancelled else { return }
 
         let active = profile?.id
 
@@ -167,9 +167,11 @@ extension Session {
             let options = PlayOptions(version: nil, maxBitrate: nil, start: nil, audioStream: nil, subtitleStream: nil, burnSubtitles: false)
             let session = demo ? nil : try await core.preparePlayback(key: key, options: options)
 
-            guard profile?.id == active else { return }
+            guard profile?.id == active, !Task.isCancelled else { return }
             playback = try Playback(owner: self, title: title, session: session)
         } catch {
+            guard !Task.isCancelled, profile?.id == active else { return }
+
             failure = "Couldn’t prepare this item for playback."
         }
     }

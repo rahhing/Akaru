@@ -41,7 +41,7 @@ struct AkaruApplication: App {
                     let core = try await Akaru.start(config: config, platform: Keychain())
                     let model = Session(core: core)
 
-                    try await model.load()
+                    try await model.load(atStartup: true)
                     session = model
                 } catch {
                     failure = error.localizedDescription
@@ -78,11 +78,17 @@ final class Session {
     var demo: Bool { catalog !== core }
     var theme: Theme { settings?.interface.theme.preset.theme ?? .default }
 
-    func load() async throws {
+    func load(atStartup: Bool = false) async throws {
         profiles = try await core.listProfiles()
-        profile = core.activeProfile()
 
-        guard profile?.setUp == true else { return }
+        guard !atStartup || profiles.count <= 1 else { return }
+
+        let active = core.activeProfile()
+
+        guard active?.setUp == true else {
+            profile = active
+            return
+        }
 
         settings = try core.settings()
         selectedServer = nil
@@ -96,6 +102,7 @@ final class Session {
         }
 
         try await updateCatalog()
+        profile = active
     }
 
     func updateCatalog() async throws {
@@ -118,6 +125,10 @@ final class Session {
     func activate(id: ProfileId, pin: String?) async throws {
         let active = try await core.switchProfile(id: id, pin: pin)
 
+        profile = nil
+        servers = []
+        settings = nil
+
         if !active.setUp { _ = try await core.finishProfileSetup() }
 
         try await load()
@@ -132,7 +143,12 @@ final class Session {
 
     func toggleWatched(_ card: Card) async {
         do {
-            let actions = try catalog.actions(key: card.key)
+            let active = profile?.id
+            let catalog = catalog
+            let actions = try await catalog.itemActions(for: card.key)
+
+            guard profile?.id == active, catalog === self.catalog else { return }
+
             let action = actions.first { item in
                 guard item.unavailable == nil else { return false }
                 switch item.action {
@@ -271,6 +287,7 @@ struct Profiles: View {
             .frame(maxWidth: .infinity)
         }
         .background(theme.background.ignoresSafeArea())
+        .interactiveDismissDisabled(busy)
     }
 
     private func submit() {
