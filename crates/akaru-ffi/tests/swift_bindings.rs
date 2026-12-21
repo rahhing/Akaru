@@ -58,6 +58,11 @@ fn generates_swift_bindings_from_compiled_exports() -> Result<(), Box<dyn std::e
     assert!(swift.contains("struct ProfileSettings"));
     assert!(swift.contains("enum Route"));
     assert!(swift.contains("enum SignInState"));
+    assert!(swift.contains("func renameProfile"));
+    assert!(swift.contains("func setProfilePin"));
+    assert!(swift.contains("func finishProfileSetup"));
+    assert!(swift.contains("func searchServer"));
+    assert!(swift.contains("enum ServerSearchError"));
     assert!(swift.contains("func startPlexSignIn"));
     assert!(swift.contains("func preparePlayback"));
     assert!(swift.contains("func serverLibrary"));

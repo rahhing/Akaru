@@ -2,10 +2,15 @@
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-stubs="$(mktemp -d "${TMPDIR:-/tmp}/akaru-ios-stubs.XXXXXXXX")"
-trap 'rm -rf -- "$stubs"' EXIT
 
-cat > "$stubs/cc" <<'EOF'
+if [[ "$(uname -s)" == Darwin ]]; then
+    export IPHONEOS_DEPLOYMENT_TARGET=18.0
+    export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS="${CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS:-} -C target-feature=+fp16"
+else
+    stubs="$(mktemp -d "${TMPDIR:-/tmp}/akaru-ios-stubs.XXXXXXXX")"
+    trap 'rm -rf -- "$stubs"' EXIT
+
+    cat > "$stubs/cc" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 out=""
@@ -27,7 +32,7 @@ if [[ -n "$out" ]]; then
 fi
 EOF
 
-cat > "$stubs/ar" <<'EOF'
+    cat > "$stubs/ar" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 for arg in "$@"; do
@@ -41,13 +46,14 @@ for arg in "$@"; do
 done
 EOF
 
-chmod +x "$stubs/cc" "$stubs/ar"
+    chmod +x "$stubs/cc" "$stubs/ar"
 
-export CC_aarch64_apple_ios="$stubs/cc"
-export AR_aarch64_apple_ios="$stubs/ar"
-export CC_aarch64_apple_ios_sim="$stubs/cc"
-export AR_aarch64_apple_ios_sim="$stubs/ar"
-export SDKROOT="${SDKROOT:-$stubs}"
+    export CC_aarch64_apple_ios="$stubs/cc"
+    export AR_aarch64_apple_ios="$stubs/ar"
+    export CC_aarch64_apple_ios_sim="$stubs/cc"
+    export AR_aarch64_apple_ios_sim="$stubs/ar"
+    export SDKROOT="${SDKROOT:-$stubs}"
+fi
 
 cd -- "$root"
 cargo clippy --locked -p akaru-ffi --all-targets --target aarch64-apple-ios -- -D warnings
