@@ -1,0 +1,84 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "generated/theme.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Motion } from "components/motion.slint";
+
+export component PageHeading inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+
+    spacing: 12px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 4px;
+
+        Text {
+            height: 40px;
+            text: root.title;
+            color: Theme.ink;
+            font-size: 30px;
+            font-weight: Tokens.weight-bold;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.subtitle != "": Text {
+            text: root.subtitle;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+        }
+    }
+
+    @children
+}
+
+export component Arrival inherits Rectangle {
+    property <bool> starting;
+    out property <float> progress: root.starting ? 0 : 1;
+    animate progress { duration: root.starting ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+
+    public function restart() {
+        if Motion.on {
+            root.starting = true;
+            if root.progress == 0 { root.starting = false; }
+        }
+    }
+}
+
+export component PageScroll inherits ScrollView {
+    in property <length> bottom-inset;
+    property <length> start;
+    property <length> target;
+    property <length> last;
+    property <bool> moving;
+
+    transition := Arrival {
+        changed progress => {
+            if root.moving && abs(root.content-y - root.last) < 1px {
+                root.last = root.start + (root.target - root.start) * self.progress;
+                if self.progress == 1 { root.moving = false; }
+                root.content-y = root.last;
+            } else {
+                root.moving = false;
+            }
+        }
+    }
+
+    public function reveal(y: length, height: length) {
+        let top = y - root.absolute-position.y;
+        let space = root.visible-height - root.bottom-inset;
+        let delta = top < 8px || height > space - 16px ? 8px - top
+            : min(0px, space - top - height - 8px);
+        root.start = root.content-y;
+        root.target = clamp(root.start + delta, min(0px, root.visible-height - root.content-height), 0px);
+        root.moving = Motion.on && root.start != root.target;
+        if root.moving {
+            root.last = root.start;
+            transition.restart();
+        } else {
+            root.content-y = root.target;
+        }
+    }
+}

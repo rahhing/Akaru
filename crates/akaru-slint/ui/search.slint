@@ -1,3 +1,4 @@
+import { Arrival, PageHeading, PageScroll } from "pages-frame.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Icon } from "components/basics.slint";
@@ -8,7 +9,7 @@ import { FieldFocus, HoverCard } from "state.slint";
 import { Poster } from "data.slint";
 import { PosterCard, PosterMetrics } from "components/poster.slint";
 import { SelectField } from "components/field.slint";
-import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 
 export struct SearchRow {
     title: string,
@@ -46,6 +47,8 @@ export global SearchData {
     in-out property <bool> adult;
     in-out property <bool> has-more;
     in-out property <bool> busy;
+    in-out property <int> result-revision;
+    in-out property <int> active-filters;
     in-out property <int> refocus;
     callback edited();
     callback submitted();
@@ -85,7 +88,7 @@ component SearchField inherits Rectangle {
 
     height: root.compact ? Tokens.button-lg : 48px;
     background: root.compact ? Theme.ink.with-alpha(0.025) : Theme.gray-900;
-    border-radius: Tokens.radius-md;
+    border-radius: root.compact ? 12px : Tokens.radius-md;
     border-width: 1px;
     border-color: input.has-focus ? Theme.ring : Theme.border;
 
@@ -288,141 +291,168 @@ export component SearchPage inherits Rectangle {
     property <int> focus-request: SearchData.refocus;
     property <bool> input-active: field.editing;
     property <length> page-inset: PageLayout.gutter(root.width);
-    property <length> rail-width: clamp(root.width * 0.165, 154px, 260px);
-    property <length> column-gap: root.width < 720px ? 12px : 22px;
-    property <length> top: ShellLayout.page-top + 22px;
+    property <length> rail-width: min(260px, root.width * 0.36);
+    property <length> column-gap: root.width < 1100px ? 22px : 32px;
+    property <int> revision: SearchData.result-revision;
+    property <bool> empty: SearchData.cards.length == 0;
+    background: Theme.background;
 
     changed input-active => { SearchData.field-active = self.input-active; }
     changed focus-request => { field.activate(); }
-    init => { field.activate(); }
-
-    discover-button := Button {
-        x: root.page-inset;
-        y: root.top;
-        text: "Discover";
-        rounded: true;
-        intent: ButtonIntent.gray-outline;
-        has-icon: true;
-        icon: @image-url("assets/icons/discover.svg");
-        clicked => { SearchData.discover(); }
+    changed revision => { arrival.restart(); }
+    init => {
+        field.activate();
+        if !root.empty { arrival.restart(); }
     }
 
-    Button {
-        x: discover-button.x + discover-button.width + 8px;
-        y: root.top;
-        text: "Manage sources";
-        rounded: true;
-        intent: ButtonIntent.gray-outline;
-        has-icon: true;
-        icon: @image-url("assets/icons/server.svg");
-        clicked => { SearchData.manage-sources(); }
-    }
+    arrival := Arrival { }
 
-    Text {
+    heading := PageHeading {
         x: root.page-inset;
-        y: root.top + 44px;
+        y: ShellLayout.page-top + 20px;
+        height: 40px;
         width: root.width - 2 * root.page-inset;
-        height: 36px;
-        vertical-alignment: center;
-        text: SearchData.heading;
-        color: Theme.ink;
-        font-size: Tokens.text-3xl;
-        font-weight: Tokens.weight-bold;
-        overflow: elide;
+        title: SearchData.heading;
+
+        Button {
+            text: "Discover";
+            rounded: true;
+            size: 40px;
+            intent: ButtonIntent.gray-outline;
+            has-icon: true;
+            icon: @image-url("assets/icons/discover.svg");
+            clicked => { SearchData.discover(); }
+        }
+
+        Button {
+            text: "Manage sources";
+            rounded: true;
+            size: 40px;
+            intent: ButtonIntent.gray-outline;
+            has-icon: true;
+            icon: @image-url("assets/icons/server.svg");
+            clicked => { SearchData.manage-sources(); }
+        }
     }
 
     field := SearchField {
         x: root.page-inset;
-        y: root.top + 91px;
+        y: heading.y + heading.height + 24px;
         width: root.rail-width;
         compact: true;
         query <=> SearchData.query;
-        placeholder: "Title";
+        placeholder: "Search by title";
         edited => { SearchData.edited(); }
         submitted => { SearchData.submitted(); }
     }
 
     ScrollView {
         x: root.page-inset;
-        y: field.y + field.height + 8px;
+        y: field.y + field.height + 12px;
         width: root.rail-width;
-        height: max(0px, root.height - self.y - 16px);
+        height: max(0px, root.height - self.y - 16px - ShellLayout.bottom-overlay);
         content-width: self.width;
         content-height: filters.preferred-height;
+        accessible-role: search;
+        accessible-label: "Search filters";
+
         filters := VerticalLayout {
             width: parent.width;
-            padding-bottom: 5px;
-            spacing: 8px;
+            padding-bottom: 8px;
+            spacing: 12px;
+
             SelectField {
                 model: SearchData.sources;
                 current-index: SearchData.source;
                 has-icon: true;
                 icon: @image-url("assets/icons/server.svg");
+                accessible-label: "Source";
                 selected(index) => {
                     SearchData.source = index;
                     SearchData.source-changed();
                 }
             }
 
-            for facet[index] in SearchData.facets: SelectField {
-                has-icon: true;
-                icon: facet.icon == "sort" ? @image-url("assets/icons/lists.svg")
-                    : facet.icon == "genre" ? @image-url("assets/icons/discover.svg")
-                    : facet.icon == "tag" ? @image-url("assets/icons/extensions.svg")
-                    : facet.icon == "format" ? @image-url("assets/icons/film.svg")
-                    : facet.icon == "release" ? @image-url("assets/icons/signal-tower.svg")
-                    : facet.icon == "score" ? @image-url("assets/icons/star.svg")
-                    : @image-url("assets/icons/schedule.svg");
-                model: facet.options;
-                current-index: facet.selection;
-                enabled: facet.options.length > 1;
-                selected(option) => { SearchData.facet-changed(index, option); }
+            if SearchData.facets.length > 0: HorizontalLayout {
+                height: 36px;
+                Text {
+                    text: SearchData.active-filters > 0 ? "Filters (" + SearchData.active-filters + ")" : "Filters";
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: Tokens.weight-semibold;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                if SearchData.active-filters > 0: Button {
+                    text: "Clear all";
+                    rounded: true;
+                    size: 36px;
+                    intent: ButtonIntent.gray-subtle;
+                    clicked => { SearchData.reset(); }
+                }
+            }
+
+            for facet[index] in SearchData.facets: HorizontalLayout {
+                spacing: 6px;
+                SelectField {
+                    has-icon: true;
+                    icon: facet.icon == "sort" ? @image-url("assets/icons/lists.svg")
+                        : facet.icon == "genre" ? @image-url("assets/icons/discover.svg")
+                        : facet.icon == "tag" ? @image-url("assets/icons/extensions.svg")
+                        : facet.icon == "format" ? @image-url("assets/icons/film.svg")
+                        : facet.icon == "release" ? @image-url("assets/icons/signal-tower.svg")
+                        : facet.icon == "score" ? @image-url("assets/icons/star.svg")
+                        : @image-url("assets/icons/schedule.svg");
+                    model: facet.options;
+                    current-index: facet.selection;
+                    accessible-label: facet.options[0];
+                    enabled: facet.options.length > 1;
+                    selected(option) => { SearchData.facet-changed(index, option); }
+                }
+                if facet.selection > 0: IconButton {
+                    size: 40px;
+                    tip: "Clear " + facet.options[facet.selection];
+                    icon: @image-url("assets/icons/close.svg");
+                    clicked => { SearchData.facet-changed(index, 0); }
+                }
             }
 
             if SearchData.ani-filters: HorizontalLayout {
-                height: 24px;
-                alignment: start;
-                spacing: 9px;
-                ToggleSwitch {
-                    label: "Include adult titles";
-                    checked: SearchData.adult;
-                    toggled => { SearchData.adult-changed(!self.checked); }
-                }
+                height: 36px;
+                spacing: 12px;
                 Text {
-                    text: "Adult";
+                    text: "Include adult titles";
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     vertical-alignment: center;
+                    horizontal-stretch: 1;
                 }
-            }
-
-            HorizontalLayout {
-                alignment: start;
-                Button {
-                    text: "Reset filters";
-                    rounded: true;
-                    has-icon: true;
-                    icon: @image-url("assets/icons/trash.svg");
-                    clicked => { SearchData.reset(); }
+                ToggleSwitch {
+                    cross-axis-self-alignment: center;
+                    label: "Include adult titles";
+                    checked: SearchData.adult;
+                    toggled => { SearchData.adult-changed(!self.checked); }
                 }
             }
         }
     }
 
-    results := ScrollView {
+    results := PageScroll {
         x: root.page-inset + root.rail-width + root.column-gap;
         y: field.y;
         width: root.width - self.x - root.page-inset;
         height: max(0px, root.height - self.y - 12px);
         content-width: self.visible-width;
         content-y <=> SearchData.scroll;
-        content-height: max(self.visible-height, self.header-height + self.rows * self.row-size + (SearchData.has-more ? 60px : 12px) + ShellLayout.bottom-overlay);
-        property <int> columns: clamp(floor((self.visible-width + 12px) / (PosterMetrics.scaled-width(152px) + 12px)), 1, PosterMetrics.column-limit(8));
-        property <length> card-width: max(16px, (self.visible-width - 5px - (self.columns - 1) * 12px) / self.columns);
-        property <length> row-size: PosterMetrics.card-height(self.card-width) + 10px;
+        bottom-inset: ShellLayout.bottom-overlay;
+        content-height: max(self.visible-height, self.header-height + self.rows * self.row-size + (SearchData.has-more ? 60px : 12px) + self.bottom-inset);
+        property <length> gap: 16px;
+        property <int> columns: PageLayout.columns(self.visible-width, PosterMetrics.scaled-width(168px), self.gap, PosterMetrics.column-limit(9));
+        property <length> card-width: max(16px, (self.visible-width - (self.columns - 1) * self.gap) / self.columns);
+        property <length> row-size: PosterMetrics.card-height(self.card-width) + self.gap;
         property <int> rows: ceil(SearchData.cards.length / self.columns);
-        property <length> header-height: SearchData.status != "" && SearchData.notice != "" ? 54px : SearchData.status != "" || SearchData.notice != "" ? 28px : 2px;
-        property <int> first: max(0, floor((-self.content-y - self.header-height) / self.row-size) * self.columns);
+        property <length> header-height: header.preferred-height + (header.preferred-height > 0px ? 14px : 0px);
+        property <int> first: max(0, floor((-self.content-y - self.header-height) / self.row-size) - 1) * self.columns;
         property <int> end: min(SearchData.cards.length, (ceil((self.visible-height - self.content-y) / self.row-size) + 1) * self.columns);
 
         function warm() { SearchData.visible-cards(self.first, self.end); }
@@ -432,52 +462,106 @@ export component SearchPage inherits Rectangle {
         property <int> selected-card: SearchData.selected-card;
         changed selected-card => {
             if self.selected-card >= 0 {
-                self.reveal(self.selected-card);
-            }
-        }
-        function reveal(index: int) {
-            let top = self.header-height + floor(index / self.columns) * self.row-size;
-            if top + self.content-y < 0px {
-                self.content-y = -top;
-            } else if top + self.row-size + self.content-y > self.visible-height - ShellLayout.bottom-overlay {
-                self.content-y = min(0px, self.visible-height - ShellLayout.bottom-overlay - top - self.row-size);
+                let top = self.header-height + floor(self.selected-card / self.columns) * self.row-size;
+                self.reveal(self.absolute-position.y + self.content-y + top, self.row-size - self.gap);
             }
         }
 
-        if SearchData.status != "": Text {
+        header := VerticalLayout {
             x: 0px;
             y: 0px;
-            text: SearchData.status;
             width: parent.width;
-            height: 25px;
-            color: Theme.muted-highlight;
-            font-size: Tokens.text-sm;
-            overflow: elide;
-        }
-        if SearchData.notice != "": Text {
-            x: 0px;
-            y: SearchData.status == "" ? 0px : 25px;
-            width: parent.width;
-            height: 25px;
-            text: SearchData.notice;
-            color: Theme.muted-highlight;
-            font-size: Tokens.text-xs;
-            overflow: elide;
+            height: self.preferred-height;
+            spacing: 6px;
+            if (!root.empty || SearchData.busy) && SearchData.status != "": Text {
+                text: SearchData.status;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                wrap: word-wrap;
+            }
+            if !root.empty && SearchData.notice != "": Text {
+                text: SearchData.notice;
+                color: Theme.muted-highlight;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
         }
 
-        for card[index] in SearchData.cards: PosterCard {
-            x: Math.mod(index, results.columns) * (results.card-width + 12px);
-            y: results.header-height + floor(index / results.columns) * results.row-size;
-            width: results.card-width;
-            owner: 3;
-            poster: card.poster;
-            focused: SearchData.selected-card == card.row;
-            list-badges: true;
-            show-empty-icon: true;
-            empty-icon: @image-url("assets/icons/film.svg");
-            open(id) => {
-                HoverCard.dismiss-for-click();
-                SearchData.open-row(id);
+        if root.empty && SearchData.busy: Rectangle {
+            y: results.header-height;
+            height: results.row-size;
+            for k in results.columns: Rectangle {
+                x: k * (results.card-width + results.gap);
+                width: results.card-width;
+                height: PosterMetrics.body-height(results.card-width);
+                y: 0px;
+                border-radius: 12px;
+                background: Theme.subtle;
+            }
+        }
+
+        if root.empty && !SearchData.busy: VerticalLayout {
+            y: 0px;
+            height: results.visible-height - results.bottom-inset;
+            width: parent.width;
+            alignment: center;
+            spacing: 14px;
+            Icon {
+                cross-axis-self-alignment: center;
+                size: 32px;
+                source: @image-url("assets/icons/search.svg");
+                tint: Theme.muted;
+            }
+            Text {
+                text: SearchData.status;
+                color: Theme.foreground;
+                font-size: 15px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if SearchData.notice != "": Text {
+                text: SearchData.notice;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Button {
+                cross-axis-self-alignment: center;
+                text: SearchData.active-filters > 0 ? "Clear filters" : SearchData.query != "" ? "Clear search" : "Browse Discover";
+                rounded: true;
+                size: 40px;
+                clicked => {
+                    if SearchData.active-filters > 0 { SearchData.reset(); }
+                    else if SearchData.query != "" {
+                        SearchData.query = "";
+                        field.activate();
+                        SearchData.edited();
+                    } else { SearchData.discover(); }
+                }
+            }
+        }
+
+        if !root.empty: Rectangle {
+            y: results.header-height + floor(results.first / results.columns) * results.row-size;
+            height: ceil(max(0, results.end - results.first) / results.columns) * results.row-size;
+            opacity: arrival.progress;
+            for slot in max(0, results.end - results.first): PosterCard {
+                property <int> index: results.first + slot;
+                property <SearchCard> card: SearchData.cards[self.index];
+                x: mod(self.index, results.columns) * (results.card-width + results.gap);
+                y: floor(slot / results.columns) * results.row-size;
+                width: results.card-width;
+                owner: 3;
+                poster: self.card.poster;
+                focused: SearchData.selected-card == self.card.row;
+                list-badges: true;
+                show-empty-icon: true;
+                empty-icon: @image-url("assets/icons/film.svg");
+                open(id) => {
+                    HoverCard.dismiss-for-click();
+                    SearchData.open-row(id);
+                }
             }
         }
 

@@ -392,6 +392,7 @@ impl SearchController {
         } else {
             scope
         };
+
         let source = scopes
             .iter()
             .position(|(_, option)| option == scope)
@@ -401,6 +402,7 @@ impl SearchController {
             focus::section(ui.global::<Ids>().get_search()),
             Exit::ToRail,
         );
+
         focus.set_rows([Row::new(FIELD_ROW, Flow::Horizontal, focus::indexed(1))]);
 
         let this = Rc::new(Self {
@@ -424,6 +426,7 @@ impl SearchController {
             generation: Cell::new(0),
         });
         let data = ui.global::<SearchData>();
+
         data.set_sources(options(this.scopes.iter().map(|(label, _)| label.clone())));
         data.set_source(source as i32);
         data.set_query(filters.query.as_str().into());
@@ -438,6 +441,7 @@ impl SearchController {
                 });
             }};
         }
+
         callback!(on_edited, |this| this.begin(false));
         callback!(on_source_changed, |this| this.change_source());
         callback!(on_facet_changed, |this, index, option| this
@@ -448,9 +452,6 @@ impl SearchController {
         });
         callback!(on_reset, |this| {
             this.filters.replace(SearchFilters::default());
-            if let Some(ui) = this.ctx.ui.upgrade() {
-                ui.global::<SearchData>().set_query("".into());
-            }
             this.begin(false);
         });
         callback!(on_more, |this| {
@@ -494,12 +495,14 @@ impl SearchController {
             .get(data.get_source() as usize)
             .map(|(_, scope)| scope.clone())
             .unwrap_or_default();
+
         filters.query = data.get_query().to_string();
         Query { filters, scope }
     }
 
     fn change_source(self: &Rc<Self>) {
         let mut filters = self.filters.borrow_mut();
+
         filters.kinds.clear();
         filters.format = None;
         filters.tag = None;
@@ -516,10 +519,13 @@ impl SearchController {
         let filters = &query.filters;
         let ani = anilist_kind(&query.scope);
         let extensions = query.scope == SearchScope::Extensions;
+
         data.set_ani_filters(ani.is_some());
         data.set_adult(filters.include_adult.unwrap_or(false));
+
         let mut kinds = Vec::new();
         let mut visible = Vec::new();
+
         let mut add = |facet, icon: &str, values, selection| {
             kinds.push(facet);
             visible.push(SearchFacet {
@@ -528,6 +534,7 @@ impl SearchController {
                 selection,
             });
         };
+
         if !extensions {
             let empty = query.filters.query.trim().is_empty();
             let order = available_orders(&query.scope, empty);
@@ -536,6 +543,7 @@ impl SearchController {
             } else {
                 "Best match"
             };
+
             add(
                 Facet::Order,
                 "sort",
@@ -544,6 +552,7 @@ impl SearchController {
             );
             if query.scope != SearchScope::Requests {
                 let genres = self.available_genres(ani.is_some());
+
                 add(
                     Facet::Genre,
                     "genre",
@@ -553,13 +562,16 @@ impl SearchController {
             }
             if let Some(ani) = ani {
                 let tags = self.tags.borrow();
+
                 add(
                     Facet::Tag,
                     "tag",
                     names("All tags", &tags),
                     string_index(&tags, filters.tag.as_ref()),
                 );
+
                 let formats = formats(ani);
+
                 add(
                     Facet::Format,
                     "format",
@@ -576,6 +588,7 @@ impl SearchController {
                 }
             } else {
                 let kinds = title_kinds(&query.scope);
+
                 add(
                     Facet::Kind,
                     "format",
@@ -583,7 +596,9 @@ impl SearchController {
                     index_of(&kinds, filters.kinds.first().copied()),
                 );
             }
+
             let years = years(filters.year);
+
             add(
                 Facet::Year,
                 "year",
@@ -613,12 +628,17 @@ impl SearchController {
                 );
             }
         }
+
+        let selected = visible.iter().filter(|facet| facet.selection > 0).count() as i32;
+
+        data.set_active_filters(selected + i32::from(data.get_ani_filters() && data.get_adult()));
         self.facets.replace(kinds);
         data.set_facets(ModelRc::new(VecModel::from(visible)));
     }
 
     fn available_genres(&self, catalog: bool) -> Vec<String> {
         let mut genres = self.genres.borrow().clone();
+
         if !catalog {
             genres.extend(
                 [
@@ -650,9 +670,11 @@ impl SearchController {
         let selection = usize::try_from(option - 1).unwrap_or(usize::MAX);
         let mut filters = self.filters.borrow_mut();
         let ani = anilist_kind(&scope);
+
         match facet {
             Facet::Order => {
                 let empty = ui.global::<SearchData>().get_query().trim().is_empty();
+
                 filters.order =
                     pick(&available_orders(&scope, empty), selection).unwrap_or_default();
             }
@@ -682,8 +704,10 @@ impl SearchController {
         if self.facets_started.replace(true) || self.ctx.app.is_offline_mode() {
             return;
         }
+
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
+
         let task = self.ctx.spawn(
             async move { app.anilist_search_facets().await },
             move |result| {
@@ -691,6 +715,7 @@ impl SearchController {
                 let Ok((genres, mut tags)) = result else {
                     return;
                 };
+
                 tags.sort_unstable_by_key(|tag| tag.to_lowercase());
                 tags.dedup();
                 this.tags.replace(tags);
@@ -702,6 +727,7 @@ impl SearchController {
                 }
             },
         );
+
         self.facet_task.replace(Some(task));
     }
 
@@ -711,14 +737,18 @@ impl SearchController {
         self.cards.set_vec(Vec::new());
         self.previews.borrow_mut().clear();
         self.next.set(2);
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+
         ui.global::<HoverCard>().set_open(false);
+
         let data = ui.global::<SearchData>();
         let query = self.query(&ui);
         let has_text = !query.filters.query.trim().is_empty();
         let ani = anilist_kind(&query.scope);
+
         data.set_rows(ModelRc::default());
         data.set_selected(-1);
         data.set_selected_card(-1);
@@ -737,6 +767,7 @@ impl SearchController {
             data.set_status("Enter a title to search this source.".into());
             return;
         }
+        data.set_busy(true);
         data.set_status(
             if has_text {
                 "Searching…"
@@ -749,6 +780,7 @@ impl SearchController {
             self.run(1);
         } else {
             let weak = Rc::downgrade(self);
+
             self.timer.start(TimerMode::SingleShot, DEBOUNCE, move || {
                 if let Some(this) = weak.upgrade() {
                     this.run(1);
@@ -772,16 +804,19 @@ impl SearchController {
                 saved.query == query && saved.page == page && saved.at.elapsed() < BROWSE_TTL
             })
             .map(|saved| saved.found.clone());
+
         if let Some(found) = cached {
             self.receive(&ui, query, page, Ok(Found::Browse(found)), false);
             return;
         }
         data.set_busy(true);
         data.set_notice("".into());
+
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
         let generation = self.generation.get();
         let searched = query.clone();
+
         let task = self.ctx.spawn(
             async move {
                 if let Some(kind) = mode {
@@ -808,12 +843,14 @@ impl SearchController {
                 let Some(ui) = this.ctx.ui.upgrade() else {
                     return;
                 };
+
                 this.receive(&ui, query, page, result, true);
                 if mode.is_some() {
                     this.load_facets();
                 }
             },
         );
+
         self.task.replace(Some(task));
     }
 
@@ -826,11 +863,13 @@ impl SearchController {
         store: bool,
     ) {
         let data = ui.global::<SearchData>();
+
         data.set_busy(false);
         match result {
             Ok(Found::Browse(found)) => {
                 if store {
                     let mut cache = self.cache.borrow_mut();
+
                     if cache.len() >= BROWSE_CACHE_SIZE {
                         cache.pop_front();
                     }
@@ -841,16 +880,19 @@ impl SearchController {
                         found: found.clone(),
                     });
                 }
+
                 let mut seen = self
                     .entries
                     .borrow()
                     .iter()
                     .filter_map(|entry| entry.page.clone())
                     .collect::<Vec<_>>();
+
                 for hit in found.hits {
                     let Ok(target) = Page::from_route(hit.route) else {
                         continue;
                     };
+
                     if seen.contains(&target) {
                         continue;
                     }
@@ -858,7 +900,9 @@ impl SearchController {
                     if let Page::Title(akaru_app::TitleKey::AniList(id)) = &target {
                         self.previews.borrow_mut().insert(*id, hit.card.clone());
                     }
+
                     let mut poster = self.ctx.cards.poster(&hit.card, Fetch::Later);
+
                     poster.releasing = hit.releasing;
                     poster.alt_title = hit.alternate_title.unwrap_or_default().into();
                     poster.season = caption(hit.season, &hit.card);
@@ -880,7 +924,9 @@ impl SearchController {
                                 (progress as f32 / hit.card.episode_count as f32).min(1.0);
                         }
                     }
+
                     let entry = Entry::page(&hit.card.title, &poster.season, "title", target);
+
                     self.push(entry, poster);
                 }
                 self.next.set(page.saturating_add(1));
@@ -896,7 +942,9 @@ impl SearchController {
             }
             Ok(Found::Search(mut response)) => {
                 sort_hits(&mut response, query.filters.order);
+
                 let notice = entries_notice(&response);
+
                 for group in response.groups {
                     let source = source_name(&group.source);
                     for hit in group.hits {
@@ -905,19 +953,24 @@ impl SearchController {
                                 let Ok(target) = Page::from_route(route) else {
                                     continue;
                                 };
+
                                 if let Page::Title(akaru_app::TitleKey::AniList(id)) = &target {
                                     self.previews.borrow_mut().insert(*id, (*card).clone());
                                 }
+
                                 let mut poster = self.ctx.cards.poster(&card, Fetch::Later);
                                 let year = if card.year == 0 {
                                     "".to_owned()
                                 } else {
                                     format!("{} · ", card.year)
                                 };
+
                                 poster.season = format!("{year}{source}").into();
                                 poster.action = "Open".into();
+
                                 let entry =
                                     Entry::page(&card.title, &poster.season, "title", target);
+
                                 self.push(entry, poster);
                             }
                             SearchHit::Extension { id, name, kind } => {
@@ -927,6 +980,7 @@ impl SearchController {
                                     "extension",
                                     Page::InstalledExtension(id),
                                 );
+
                                 self.push(
                                     entry,
                                     Poster {
@@ -947,6 +1001,7 @@ impl SearchController {
                                 );
                                 let url = seerr::poster_url(summary.poster_path.as_deref());
                                 let cover = self.ctx.cards.artwork.cached(&url);
+
                                 self.push(
                                     entry,
                                     Poster {
@@ -962,7 +1017,9 @@ impl SearchController {
                         }
                     }
                 }
+
                 let count = self.cards.row_count();
+
                 data.set_status(
                     match count {
                         0 => "No results match this search.".to_owned(),
@@ -978,6 +1035,9 @@ impl SearchController {
         }
         data.set_rows(rows(&self.entries.borrow()));
         if page == 1 {
+            if self.cards.row_count() > 0 {
+                data.set_result_revision(data.get_result_revision().wrapping_add(1));
+            }
             self.warm(0, 24);
             if data.get_query().trim() != "" && self.cards.row_count() > 0 {
                 data.set_selected(0);
@@ -990,6 +1050,7 @@ impl SearchController {
 
     fn push(&self, entry: Entry, mut poster: Poster) {
         let row = self.entries.borrow().len() as i32;
+
         poster.id = row;
         self.entries.borrow_mut().push(entry);
         self.cards.push(SearchCard { row, poster });
@@ -1116,6 +1177,7 @@ fn heading(query: &Query) -> String {
     if !query.filters.query.trim().is_empty() || anilist_kind(&query.scope).is_none() {
         return "Search".to_owned();
     }
+
     let kind = if query.scope == SearchScope::Manga {
         "manga"
     } else {
@@ -1195,6 +1257,7 @@ impl Controller for SearchController {
     fn activate(&self, ui: &AppWindow, target: Focus) -> bool {
         if self.field(target) {
             let data = ui.global::<SearchData>();
+
             data.set_refocus(data.get_refocus() + 1);
             return true;
         }
@@ -1207,10 +1270,12 @@ impl Controller for SearchController {
 
     fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
         let data = ui.global::<SearchData>();
+
         if let Some(direction) = keyboard_step(pressed.focus_key())
             && data.get_field_active()
         {
             let selected = move_selection(&data.get_rows(), data.get_selected(), direction);
+
             data.set_selected(selected);
             data.set_selected_card(selected);
             return Some(true);
