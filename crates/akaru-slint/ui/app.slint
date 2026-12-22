@@ -187,7 +187,7 @@ export component AppWindow inherits Window {
     in property <[Poster]> trending;
     in property <[Episode]> aired;
     in property <bool> is-maximized;
-    in property <bool> window-buttons: true;
+    in-out property <bool> window-buttons <=> ShellLayout.window-buttons;
     in property <bool> native-frame;
     in property <string> status;
     in-out property <bool> route-loading;

@@ -793,6 +793,7 @@ dependencies = [
  "axum",
  "block2 0.6.2",
  "futures-util",
+ "i-slint-core",
  "image",
  "jiff 1.1.1",
  "objc2 0.6.5",

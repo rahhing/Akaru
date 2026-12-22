@@ -29,7 +29,9 @@ export global ShellLayout {
     in-out property <length> titlebar-inset;
     in-out property <length> titlebar-leading;
     out property <bool> floating-top: self.edge == NavigationEdge.top;
-    out property <length> page-top: self.floating-top ? 84px : Tokens.top-bar-height;
+    in-out property <bool> window-buttons: true;
+    out property <length> strip-height: self.window-buttons ? 48px : self.titlebar-inset;
+    out property <length> page-top: self.floating-top ? 84px : self.strip-height;
     out property <length> bar-height: 60px;
     out property <length> left: self.edge == NavigationEdge.left ? (self.pinned-navigation ? Tokens.rail-expanded-width : Tokens.rail-width) : 0px;
     out property <length> right: self.edge == NavigationEdge.right ? (self.pinned-navigation ? Tokens.rail-expanded-width : Tokens.rail-width) : 0px;

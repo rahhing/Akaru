@@ -11,6 +11,7 @@ use akaru_app::{
 use akaru_theme::{
     PRESETS, Rgb as ColorValue, Rgba, Scheme, Shade, Theme as Palette, ThemeInput, preset,
 };
+use i_slint_core::{MotionPreference as SlintMotion, window::WindowInner};
 use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
 
 use crate::{
@@ -316,7 +317,17 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     )));
     layout.set_continue_card_scale(card_scale(settings.appearance.continue_watching_card_size));
     layout.set_media_card_scale(card_scale(settings.appearance.media_card_size));
-    layout.set_reduced_motion(interface.accessibility.motion == MotionPreference::Reduce);
+
+    let reduced = interface.accessibility.motion == MotionPreference::Reduce;
+
+    layout.set_reduced_motion(reduced);
+    WindowInner::from_pub(ui.window())
+        .context()
+        .set_motion_preference(if reduced {
+            SlintMotion::Reduced
+        } else {
+            SlintMotion::NoPreference
+        });
     data.set_preview(preview(&palette));
     data.set_hide_genre(interface.tweaks.remove_genre_selector);
     data.set_hero_rotation(

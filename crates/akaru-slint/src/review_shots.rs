@@ -431,19 +431,17 @@ fn review_navigation_transparency(shots: &Shots) {
     crate::pages::home::show_banner(&home, lockers());
     shots.pump.run_for(Duration::from_secs(2));
 
-    for (name, solid, percent) in [
-        ("13-nav-solid.png", true, 0.0),
-        ("13-nav-clear-0.png", false, 0.0),
-        ("13-nav-clear-100.png", false, 100.0),
+    for (name, percent) in [
+        ("13-nav-solid.png", 0.0),
+        ("13-nav-default.png", 40.0),
+        ("13-nav-clear-100.png", 100.0),
     ] {
-        layout.set_opaque_navigation(solid);
         layout.set_navigation_transparency(percent);
         shots.advance(Duration::from_millis(400));
         shots.take(name);
     }
 
-    layout.set_opaque_navigation(false);
-    layout.set_navigation_transparency(0.0);
+    layout.set_navigation_transparency(40.0);
     crate::pages::home::show_banner(&home, Image::default());
 }
 
@@ -1126,7 +1124,10 @@ fn review_rail_expansion(shots: &Shots) {
         position: LogicalPosition::new(x, y),
     };
 
-    layout.set_expand_navigation(true);
+    let edge = layout.get_edge();
+    let labels = layout.get_navigation_labels();
+    layout.set_edge(crate::NavigationEdge::Left);
+    layout.set_navigation_labels(crate::NavigationLabels::OnHover);
     shots.ui.window().dispatch_event(point(40.0, 300.0));
     shots.advance(Duration::from_millis(400));
     shots.advance(Duration::from_millis(400));
@@ -1138,13 +1139,13 @@ fn review_rail_expansion(shots: &Shots) {
     shots.advance(Duration::from_millis(400));
     shots.take("12-rail-collapsed.png");
 
-    layout.set_keep_navigation_expanded(true);
+    layout.set_navigation_labels(crate::NavigationLabels::Always);
     shots.advance(Duration::from_millis(400));
     shots.advance(Duration::from_millis(400));
     shots.take("12-rail-pinned.png");
 
-    layout.set_keep_navigation_expanded(false);
-    layout.set_expand_navigation(false);
+    layout.set_navigation_labels(labels);
+    layout.set_edge(edge);
 }
 
 fn hover_seek_bar(shots: &Shots, fraction: f32) {
@@ -2213,7 +2214,7 @@ fn every_bar_position_insets_the_content_on_its_own_edge() {
         let insets = [
             layout.get_left(),
             layout.get_right(),
-            layout.get_top(),
+            layout.get_page_top() - layout.get_strip_height(),
             layout.get_bottom(),
         ];
         let occupied: Vec<_> = insets.iter().map(|inset| *inset > 0.0).collect();
@@ -2225,6 +2226,10 @@ fn every_bar_position_insets_the_content_on_its_own_edge() {
         };
 
         assert_eq!(occupied, expected, "{position:?}");
+        assert_eq!(layout.get_top(), 0.0);
+        ui.set_window_buttons(false);
+        assert_eq!(layout.get_page_top(), if position == NavigationPosition::Top { 84.0 } else { 0.0 });
+        ui.set_window_buttons(true);
     }
 }
 
