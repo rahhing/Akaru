@@ -2,7 +2,10 @@ import { DownloadStatus } from "data.slint";
 import { DownloadButton } from "components/download-button.slint";
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
 import { FocusState, Ids } from "state.slint";
-import { Icon } from "components/basics.slint";
+import { FocusRing, Icon } from "components/basics.slint";
+import { ReadingSpotlight } from "reading.slint";
+import { Motion } from "components/motion.slint";
+import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -33,6 +36,7 @@ export struct BookParagraphData {
 
 export global BooksData {
     in-out property <[BookShelfRow]> rows;
+    in-out property <int> featured: -1;
     in-out property <string> heading;
     in-out property <string> status;
     in-out property <bool> source-page;
@@ -88,34 +92,50 @@ export global BookReaderData {
 export component BooksPage inherits Rectangle {
     background: Theme.background;
 
-    ScrollView {
-        y: 58px;
+    property <bool> linking: BooksData.link-book;
+    changed linking => { if self.linking { page.content-y = 0px; } }
+
+    page := ScrollView {
+        y: ShellLayout.page-top;
+        content-width: self.width;
         width: parent.width;
         height: parent.height - self.y;
 
         VerticalLayout {
             alignment: start;
-            padding-top: 24px;
-            padding-bottom: 32px;
+            width: page.width;
+            padding-top: 16px;
+            padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
             spacing: 10px;
 
             HorizontalLayout {
                 spacing: 8px;
-                Text { text: BooksData.heading; color: Theme.ink; font-size: Tokens.text-3xl; font-weight: Tokens.weight-semibold; horizontal-stretch: 1; }
-                if BooksData.source-page: Button { text: "Sources"; clicked => { BooksData.action("home", 0); } }
-                if !BooksData.source-page: Button { text: "Manga"; clicked => { BooksData.action("manga", 0); } }
-                if !BooksData.source-page: Button { text: "Add OPDS catalog"; clicked => { BooksData.action("catalog-form", 0); } }
+                Text { text: BooksData.heading; color: Theme.ink; font-size: Tokens.text-3xl; font-weight: Tokens.weight-bold; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                if BooksData.source-page: Button { rounded: true; size: 40px; text: "Sources"; clicked => { BooksData.action("home", 0); } }
+                if !BooksData.source-page: Button { rounded: true; size: 40px; text: "Manga"; clicked => { BooksData.action("manga", 0); } }
+                if !BooksData.source-page: Button { rounded: true; size: 40px; intent: ButtonIntent.white; text: BooksData.add-catalog ? "Close" : "Add OPDS catalog"; clicked => { BooksData.action("catalog-form", 0); } }
+            }
+
+            if BooksData.featured >= 0 && !BooksData.source-page && !BooksData.link-book && !BooksData.add-catalog: VerticalLayout {
+                padding-top: 14px;
+                ReadingSpotlight {
+                    property <BookShelfRow> featured: BooksData.rows[BooksData.featured];
+                    item: { name: self.featured.title, detail: self.featured.detail, index: self.featured.index };
+                    action: "Open book";
+                    viewport: root.height * 0.8;
+                    open => { BooksData.action("open", self.item.index); }
+                }
             }
 
             if BooksData.add-catalog: Rectangle {
                 min-height: 120px;
                 background: Theme.gray-900;
-                border-radius: 8px;
+                border-radius: 22px;
 
                 VerticalLayout {
-                    padding: 12px;
+                    padding: 18px;
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 8px;
@@ -142,10 +162,10 @@ export component BooksPage inherits Rectangle {
             if BooksData.link-book: Rectangle {
                 min-height: 128px;
                 background: Theme.gray-900;
-                border-radius: 8px;
+                border-radius: 22px;
 
                 VerticalLayout {
-                    padding: 12px;
+                    padding: 18px;
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 8px;
@@ -174,29 +194,48 @@ export component BooksPage inherits Rectangle {
             if BooksData.status != "": Text { text: BooksData.status; color: Theme.muted-highlight; wrap: word-wrap; }
 
             for entry in BooksData.rows: Rectangle {
-                min-height: entry.heading ? 44px : 62px;
-                background: entry.heading ? transparent : hit.has-hover ? Theme.gray-800 : Theme.gray-900;
-                border-radius: 8px;
-
-                hit := TouchArea { enabled: !entry.heading; clicked => { BooksData.action("open", entry.index); } }
+                height: entry.heading ? 58px : 68px;
+                property <bool> focused: FocusState.row-in(Ids.manga) == entry.index + 1;
+                changed focused => {
+                    if self.focused && (self.y + page.content-y < 0px || self.y + self.height + page.content-y > page.height - ShellLayout.bottom-overlay) {
+                        page.content-y = clamp(page.height / 2 - self.y, min(0px, page.height - page.content-height), 0px);
+                    }
+                }
+                background: entry.heading ? transparent : Theme.ink.with-alpha(hit.has-hover || self.focused ? 0.09 : 0.04);
+                border-radius: 12px;
+                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+                accessible-role: button;
+                accessible-label: entry.title;
+                accessible-action-default => { if !entry.heading { BooksData.action("open", entry.index); } }
+                FocusRing { shown: FocusState.is(Ids.manga, entry.index + 1, 0); radius: 12px; }
+                hit := TouchArea { enabled: !entry.heading; mouse-cursor: pointer; clicked => { BooksData.action("open", entry.index); } }
 
                 HorizontalLayout {
                     padding-left: entry.heading ? 0px : 12px;
                     padding-right: 12px;
                     spacing: 8px;
 
+                    if !entry.heading: Icon {
+                        source: entry.book ? @image-url("assets/icons/book-open.svg") : @image-url("assets/icons/libraries.svg");
+                        tint: Theme.muted-highlight;
+                        size: 24px;
+                        cross-axis-self-alignment: center;
+                    }
+
                     VerticalLayout {
+                        padding-top: entry.heading ? 24px : 0px;
+                        padding-left: entry.heading ? 0px : 8px;
                         alignment: center;
                         horizontal-stretch: 1;
                         spacing: 4px;
                         Text {
                             text: entry.title;
                             color: Theme.ink;
-                            font-size: entry.heading ? Tokens.text-xl : Tokens.text-base;
+                            font-size: entry.heading ? 22px : 15px;
                             font-weight: Tokens.weight-semibold;
                             overflow: elide;
                         }
-                        if entry.detail != "": Text { text: entry.detail; color: Theme.muted-highlight; font-size: Tokens.text-sm; overflow: elide; }
+                        if entry.detail != "": Text { text: entry.detail; color: Theme.muted-highlight; font-size: 13px; overflow: elide; }
                     }
 
                     if DiscordData.enabled && entry.book: IncognitoButton {

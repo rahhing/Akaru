@@ -5,7 +5,7 @@ import { Tokens } from "generated/tokens.slint";
 import { FocusState, HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { TitleMetrics } from "title.slint";
-import { MangaChapterRow, MangaShelf } from "reading.slint";
+import { MangaChapterRow, MangaShelf, ReadingShelf, ReadingSpotlight } from "reading.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { SpotlightCopy, SpotlightMotion } from "components/hero.slint";
@@ -14,7 +14,7 @@ import { Drawer } from "components/overlay.slint";
 import { FocusRing, Icon, SectionHeader } from "components/basics.slint";
 import { ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
-import { PosterRail } from "components/poster.slint";
+import { Motion, SoftLight } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
 
 export struct NovelSection {
@@ -27,6 +27,7 @@ export struct NovelSection {
 }
 
 export global NovelsData {
+    in-out property <int> featured: -1;
     in-out property <bool> entry;
     in-out property <bool> editions;
     in-out property <int> tab;
@@ -504,7 +505,7 @@ export component NovelsPage inherits Rectangle {
     property <int> focused: FocusState.index-in(Ids.novels, 4);
     background: Theme.background;
 
-    MediaBackdrop {
+    if NovelsData.entry: MediaBackdrop {
         x: 0px;
         y: 0px;
         width: root.width;
@@ -512,12 +513,6 @@ export component NovelsPage inherits Rectangle {
         source: NovelsData.banner;
         scroll: -NovelsData.scroll;
         fixed-menu: true;
-    }
-
-    if !NovelsData.entry: Rectangle {
-        height: 230px;
-        y: 0px;
-        background: @linear-gradient(180deg, Theme.background.with-alpha(0.12) 0%, Theme.background.with-alpha(0.56) 60%, transparent 100%);
     }
 
     page := ScrollView {
@@ -534,9 +529,9 @@ export component NovelsPage inherits Rectangle {
             alignment: start;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            padding-top: root.width >= 1024px ? 32px : 20px;
+            padding-top: NovelsData.entry ? 32px : 16px;
             padding-bottom: Tokens.section-gap-wide + ShellLayout.bottom-overlay;
-            spacing: 22px;
+            spacing: 24px;
 
             if !NovelsData.entry: BrowseHeader {}
             if NovelsData.entry: NovelHeader { available: root.width; }
@@ -574,26 +569,30 @@ export component NovelsPage inherits Rectangle {
                 }
             }
 
-            for shelf[index] in NovelsData.shelves: VerticalLayout {
-                property <bool> focused: FocusState.row-in(Ids.novels) == index + 3;
-                changed focused => {
-                    if self.focused {
-                        page.content-y = clamp(16px - self.y, min(0px, page.height - page.content-height), 0px);
-                    }
+            if NovelsData.shelves.length > 0: VerticalLayout {
+                spacing: 36px;
+                if !NovelsData.entry && NovelsData.featured >= 0: ReadingSpotlight {
+                    item: {
+                        name: NovelsData.title, detail: NovelsData.byline,
+                        description: NovelsData.description,
+                        cover: NovelsData.cover, banner: NovelsData.banner,
+                        index: NovelsData.featured,
+                    };
+                    viewport: root.height;
+                    open => { NovelsData.select(self.item.index); }
                 }
-                SectionHeader { text: shelf.title; }
-                PosterRail {
-                    pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
-                    posters: shelf.entries;
-                    section-id: Ids.novels;
+
+                for shelf[index] in NovelsData.shelves: ReadingShelf {
+                    shelf: shelf;
+                    novel: true;
                     row-id: index + 3;
-                    owner: 6;
-                    auto-advance: false;
-                    show-date-icon: false;
-                    lazy-art: true;
-                    viewport-top: ShellLayout.page-top;
-                    viewport-height: page.height;
-                    need-art(i) => { NovelsData.artwork(shelf.entries[i].id); }
+                    order: index + 1;
+                    viewport: page.height;
+                    reveal => {
+                        page.content-y = clamp(16px - self.y - parent.y, min(0px, page.height - page.content-height), 0px);
+                    }
+                    pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
+                    need-art(id) => { NovelsData.artwork(id); }
                     open(id) => { NovelsData.select(id); }
                 }
             }

@@ -538,8 +538,8 @@ impl BooksController {
             {
                 row.transfer = self.downloads.reading(&book.key);
             }
+            row.book = matches!(item, Some(Item::Book(_)));
             if discord && let Some(Item::Book(book)) = item {
-                row.book = true;
                 row.hidden = self
                     .profile
                     .book_presence(book)
@@ -554,17 +554,23 @@ impl BooksController {
                 Row::new(
                     focus::row(row.index + 1),
                     Flow::Horizontal,
-                    focus::indexed(if row.book { 2 } else { 1 }),
+                    focus::indexed(if discord && row.book { 2 } else { 1 }),
                 )
             });
 
         self.focus.borrow_mut().set_rows(focus_rows);
         self.focus.borrow().sync(&ui);
 
-        ui.global::<BooksData>()
-            .set_rows(ModelRc::new(VecModel::from(
-                rows.iter().map(|(row, _)| row.clone()).collect::<Vec<_>>(),
-            )));
+        let data = ui.global::<BooksData>();
+
+        data.set_featured(
+            rows.iter()
+                .find(|(row, _)| row.book)
+                .map_or(-1, |(row, _)| row.index),
+        );
+        data.set_rows(ModelRc::new(VecModel::from(
+            rows.iter().map(|(row, _)| row.clone()).collect::<Vec<_>>(),
+        )));
         *self.rows.borrow_mut() = rows;
     }
 }

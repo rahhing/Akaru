@@ -62,7 +62,6 @@ pub struct MangaController {
     request: Cell<u64>,
     covers: RefCell<VisibleRows>,
     me: std::rc::Weak<Self>,
-    rotation: Timer,
     hover_debounce: Timer,
     choices: RefCell<Vec<(AniListId, i32)>>,
     rotating: Cell<usize>,
@@ -111,7 +110,6 @@ impl MangaController {
             request: Cell::default(),
             covers: RefCell::default(),
             me: weak.clone(),
-            rotation: Timer::default(),
             hover_debounce: Timer::default(),
             choices: RefCell::default(),
             rotating: Cell::default(),
@@ -152,19 +150,7 @@ impl MangaController {
         data.set_banner(Image::default());
         data.set_scroll(0.0);
         data.set_spotlight(MangaSpotlight::default());
-        if id.is_none() {
-            let weak = Rc::downgrade(&controller);
-
-            controller
-                .rotation
-                .start(TimerMode::Repeated, Duration::from_secs(8), move || {
-                    if let Some(this) = weak.upgrade()
-                        && this.hovered.get().is_none()
-                    {
-                        this.cycle(1);
-                    }
-                });
-        }
+        data.set_can_cycle(false);
         data.set_matches(ModelRc::default());
         data.set_providers(ModelRc::default());
         data.set_languages(ModelRc::default());
@@ -215,6 +201,16 @@ impl MangaController {
 
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<MangaData>();
+        let weak = Rc::downgrade(self);
+
+        data.on_cycle(move || {
+            if let Some(this) = weak.upgrade()
+                && this.hovered.get().is_none()
+            {
+                this.cycle(1);
+            }
+        });
+
         let weak = Rc::downgrade(self);
 
         data.on_preview(move |index| {
@@ -1248,19 +1244,29 @@ impl MangaController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
-        let focus_rows = rows
-            .iter()
-            .filter(|(row, _)| !row.heading)
-            .map(|(row, _)| Row::new(focus::row(row.index + 1), Flow::Vertical, focus::indexed(1)));
-
-        self.focus.borrow_mut().set_rows(focus_rows);
-        self.focus.borrow().sync(&ui);
 
         for (row, cover) in &mut rows {
             row.cover = self.ctx.cards.artwork.image(cover, Kind::Cover);
         }
 
-        publish_rows(&ui.global::<MangaData>(), &rows);
+        let data = ui.global::<MangaData>();
+
+        publish_rows(&data, &rows);
+
+        let header = Row::new(focus::row(0), Flow::Horizontal, focus::indexed(1));
+        let shelves = data.get_shelves();
+        let focus_rows = shelves.iter().enumerate().map(|(index, shelf)| {
+            Row::new(
+                focus::row(index as i32 + 1),
+                Flow::Horizontal,
+                focus::keyed(shelf.entries.iter().map(|poster| poster.id)),
+            )
+        });
+
+        self.focus
+            .borrow_mut()
+            .set_rows([header].into_iter().chain(focus_rows));
+        self.focus.borrow().sync(&ui);
         *self.covers.borrow_mut() = rows;
         if self.id.is_none() {
             self.refresh_spotlight();
@@ -1296,6 +1302,9 @@ impl MangaController {
             .and_then(|id| choices.iter().position(|choice| choice.0 == id))
             .unwrap_or_default();
 
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<MangaData>().set_can_cycle(choices.len() > 1);
+        }
         self.rotating.set(position);
         self.choices.replace(choices);
         self.show_spotlight(self.hovered.get().or_else(|| self.rotation_choice()));
@@ -1306,6 +1315,7 @@ impl MangaController {
             .borrow()
             .get(self.rotating.get())
             .map(|choice| choice.1)
+            .or_else(|| (!self.items.borrow().is_empty()).then_some(0))
     }
 
     fn cycle(&self, direction: i32) {
@@ -1345,9 +1355,6 @@ impl MangaController {
             move || {
                 if let Some(this) = weak.upgrade() {
                     this.show_spotlight(target.or_else(|| this.rotation_choice()));
-                    if target.is_none() {
-                        this.rotation.restart();
-                    }
                 }
             },
         );
@@ -1451,8 +1458,7 @@ impl MangaController {
                 }
             }
         }
-        // A hover initially uses the saved cover; a real landscape can
-        // arrive later alongside the same title’s spotlight metadata.
+
         let hover = ui.global::<HoverCard>();
         let mut poster = hover.get_poster();
 
@@ -1695,8 +1701,10 @@ impl Controller for MangaController {
             if let Some(chapter) = chapter {
                 self.select(chapter as i32);
             }
+        } else if row == 0 {
+            self.ctx.open(Page::Books);
         } else {
-            self.select(row as i32 - 1);
+            self.select(focus::item_value(focus));
         }
         true
     }

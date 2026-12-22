@@ -238,6 +238,7 @@ impl NovelsController {
         data.set_entry(entry);
         data.set_editions(editions);
         data.set_scroll(0.0);
+        data.set_featured(-1);
         data.set_title("".into());
         data.set_byline("".into());
         data.set_genres("".into());
@@ -396,6 +397,7 @@ impl NovelsController {
         data.set_query(query.as_str().into());
         data.set_shelves(Default::default());
         if !editions {
+            data.set_featured(-1);
             self.request.replace(NovelRequest::Browse {
                 tab,
                 query: query.clone(),
@@ -557,15 +559,15 @@ impl NovelsController {
         let data = ui.global::<NovelsData>();
         let shelves = self.shelves.borrow();
         let mut id = 0;
-        let mut banner = ImageSource::default();
+        let mut featured = None;
         let mut rows = Vec::new();
 
         for shelf in shelves.values().flatten() {
             let mut cards = Vec::new();
 
             for card in &shelf.cards {
-                if banner.url.is_empty() && !card.banner.url.is_empty() {
-                    banner = card.banner.clone();
+                if featured.is_none() && !card.banner.url.is_empty() {
+                    featured = Some((id, card));
                 }
                 cards.push(Poster {
                     id,
@@ -603,7 +605,33 @@ impl NovelsController {
         data.set_shelves(model(rows));
         data.set_message(message.into());
         if !data.get_entry() {
-            self.set_images(Default::default(), banner);
+            if let Some((id, card)) = featured.or_else(|| {
+                shelves
+                    .values()
+                    .flatten()
+                    .flat_map(|shelf| &shelf.cards)
+                    .next()
+                    .map(|card| (0, card))
+            }) {
+                let description = match &card.page {
+                    Page::Novel(request) => match request.as_ref() {
+                        NovelRequest::Provider { item, .. } => {
+                            crate::text::strip_markup(&item.synopsis)
+                        }
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+
+                data.set_featured(id);
+                data.set_title(card.title.as_str().into());
+                data.set_byline(card.detail.as_str().into());
+                data.set_description(description.into());
+                self.set_images(card.cover.clone(), card.banner.clone());
+            } else {
+                data.set_featured(-1);
+                self.set_images(Default::default(), Default::default());
+            }
         }
         self.sync_focus(ui);
         if self.pending.get() == 0 {

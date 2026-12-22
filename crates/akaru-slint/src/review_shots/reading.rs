@@ -531,3 +531,171 @@ fn manga_progress_bar_seeks_and_escape_closes_settings_first() {
     assert!(!manga.get_controls());
     assert!(!dismiss_overlay(&manga));
 }
+
+fn reading_gallery(width: u32, height: u32) {
+    use slint::{Model, PhysicalSize};
+
+    use crate::{
+        BookShelfRow, BooksData, MangaData, MangaShelf, NovelSection, NovelsData, Poster,
+        navigation::Page,
+    };
+
+    let shots = super::motion::motion_shots(
+        &format!("{width}x{height}"),
+        PhysicalSize::new(width, height),
+    )
+    .unwrap();
+    let ui = &shots.ui;
+    let books = ui.global::<BooksData>();
+    let novel = ui.global::<NovelsData>();
+    let titles = [
+        "The Midnight Atlas",
+        "The Star Cartographer",
+        "The Brass Observatory",
+        "A Letter at Dawn",
+        "The Crossing",
+        "Windward",
+        "Last Light",
+        "Cloudline Dispatch",
+        "Letters from Meridian",
+        "The Harbor",
+    ];
+    let cards = titles
+        .iter()
+        .enumerate()
+        .map(|(index, title)| Poster {
+            id: index as i32,
+            title: (*title).into(),
+            cover: super::music_art(index, false),
+            format_line: "Lighthouse Editions".into(),
+            season: "Lighthouse Editions".into(),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
+
+    ui.set_rail_current(Page::Manga.rail_key());
+    ui.set_page(PageKind::Books);
+    books.set_heading("Books".into());
+    books.set_featured(1);
+    books.set_rows(ModelRc::new(VecModel::from(
+        std::iter::once(BookShelfRow {
+            title: "Local library".into(),
+            heading: true,
+            ..Default::default()
+        })
+        .chain(
+            titles
+                .iter()
+                .enumerate()
+                .map(|(index, title)| BookShelfRow {
+                    index: index as i32 + 1,
+                    title: (*title).into(),
+                    detail: "EPUB  ·  Lighthouse Editions".into(),
+                    book: true,
+                    linkable: true,
+                    ..Default::default()
+                }),
+        )
+        .collect::<Vec<_>>(),
+    )));
+    shots.take("books.png");
+    books.set_add_catalog(true);
+    shots.take("catalog.png");
+
+    ui.set_page(PageKind::Novels);
+    ui.set_rail_current(Page::Novels.rail_key());
+    novel.set_title(titles[0].into());
+    novel.set_byline("Lighthouse Editions  ·  Adventure  ·  Fantasy".into());
+    novel.set_description(
+        "A young cartographer follows an unfinished map to the edge of the sea.".into(),
+    );
+    novel.set_banner(super::still(126));
+    novel.set_cover(cards[0].cover.clone());
+    novel.set_featured(0);
+    novel.set_shelves(ModelRc::new(VecModel::from(vec![MangaShelf {
+        title: "Continue reading".into(),
+        entries: ModelRc::new(VecModel::from(cards)),
+    }])));
+    shots.take("novels.png");
+
+    novel.set_entry(true);
+    novel.set_shelves(Default::default());
+    novel.set_read_label("Continue chapter 8".into());
+    novel.set_groups(ModelRc::new(VecModel::from(vec![
+        "Main story".into(),
+        "Side stories".into(),
+        "What if".into(),
+    ])));
+    novel.set_parts(ModelRc::new(VecModel::from(vec![
+        "All".into(),
+        "Departure".into(),
+        "The voyage".into(),
+        "The return".into(),
+    ])));
+    novel.set_categories(ModelRc::new(VecModel::from(
+        (0..4)
+            .map(|index| NovelSection {
+                index,
+                title: format!("Volume {}", index + 1).into(),
+                cover: super::music_art(index as usize, false),
+                total: 10,
+                read: if index == 0 { 7 } else { 0 },
+                started: index == 0,
+            })
+            .collect::<Vec<_>>(),
+    )));
+    novel.set_matches(ModelRc::new(VecModel::from(vec![0, 1, 2, 3])));
+    novel.set_total(10);
+    novel.set_states(ModelRc::new(VecModel::from(
+        (1..=10)
+            .map(|index| {
+                slint::SharedString::from(if index <= 7 {
+                    "Read"
+                } else if index == 8 {
+                    "In progress"
+                } else {
+                    "Unread"
+                })
+            })
+            .collect::<Vec<_>>(),
+    )));
+    novel.set_chapters(ModelRc::new(VecModel::from(
+        titles
+            .iter()
+            .enumerate()
+            .map(|(index, title)| crate::MangaChapterRow {
+                index: index as i32,
+                name: (*title).into(),
+                number: (index + 1).to_string().into(),
+                read: index < 7,
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    shots.take("novel-title.png");
+    novel.set_part(2);
+    if width == 1024 {
+        shots.strip("parts", 15);
+    }
+    novel.set_picker_open(true);
+    shots.take("novel-picker.png");
+    novel.set_picker_open(false);
+    novel.set_scroll(-380.);
+    shots.take("novel-chapters.png");
+    ui.set_rail_current(Page::Manga.rail_key());
+    review_manga(&shots);
+    review_books(&shots);
+
+    let data = ui.global::<MangaData>();
+
+    assert_eq!(data.get_chapter_rows().row_count(), 5);
+}
+
+#[test]
+#[ignore = "renders reading pages with synthetic artwork"]
+fn review_reading_gallery() {
+    let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1440x900".into());
+    let (width, height) = dimensions.split_once('x').unwrap();
+
+    reading_gallery(width.parse().unwrap(), height.parse().unwrap());
+}
