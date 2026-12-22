@@ -1,4 +1,8 @@
 import { BrowseMemory, HoverCard, PageBackdrop } from "../state.slint";
+import { Icon } from "basics.slint";
+import { Motion } from "motion.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
 import { ShellLayout } from "../settings-data.slint";
 
 enum Axis { undecided, horizontal, vertical }
@@ -13,7 +17,46 @@ export component RailPage inherits Flickable {
     mouse-drag-pan-enabled: RailPointer.hovered == 0;
     init => { RailPointer.hovered = 0; }
 
+    property <length> destination;
+    property <length> travel: root.destination;
+    property <length> last-y;
+    property <bool> gliding;
+    animate travel { duration: root.gliding ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+
+    changed travel => {
+        if root.gliding && root.last-y == root.content-y {
+            root.content-y = root.travel;
+            root.last-y = root.content-y;
+        } else {
+            root.gliding = false;
+        }
+    }
+
+    public function glide-to(target: length) {
+        let end = clamp(target, min(0px, root.height - root.content-height), 0px);
+        if !Motion.on {
+            root.content-y = end;
+            return;
+        }
+        root.gliding = false;
+        root.destination = root.content-y;
+        root.last-y = root.travel;
+        root.gliding = true;
+        root.destination = end;
+    }
+
+    public function reveal(top: length, height: length) {
+        let start = top - ShellLayout.page-top - 8px;
+        let end = top + height + 24px + ShellLayout.bottom-overlay;
+        if start < -root.content-y {
+            root.glide-to(-start);
+        } else if end > root.height - root.content-y {
+            root.glide-to(root.height - end);
+        }
+    }
+
     public function pan(delta: length) {
+        root.gliding = false;
         self.content-y = clamp(self.content-y + delta, min(0px, self.height - self.content-height), 0px);
     }
 }
@@ -46,8 +89,106 @@ export component RailTouch inherits TouchArea {
     }
 }
 
+export component ShelfHeading inherits Rectangle {
+    in property <string> text;
+    in property <bool> expandable;
+    callback open();
+    height: 28px;
+    preferred-width: title.preferred-width + (root.expandable ? 26px : 0px);
+    min-width: 0px;
+
+    title := Text {
+        x: 0px;
+        width: min(self.preferred-width, max(0px, root.width - (root.expandable ? 26px : 0px)));
+        text: root.text;
+        color: Theme.ink;
+        font-size: 22px;
+        font-weight: Tokens.weight-semibold;
+        letter-spacing: -0.4px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    if root.expandable: Rectangle {
+        x: 0px;
+        width: title.width + 26px;
+        height: 36px;
+        accessible-role: button;
+        accessible-label: "Open " + root.text;
+        accessible-action-default => { root.open(); }
+        Icon {
+            x: title.width + (touch.has-hover ? 10px : 8px);
+            size: 18px;
+            source: @image-url("../assets/icons/chevron-right.svg");
+            tint: Theme.ink.with-alpha(touch.has-hover ? 0.95 : 0.48);
+            animate x, tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.open(); }
+        }
+    }
+}
+
+export component CardPicture inherits Image {
+    in property <bool> hovered;
+    in property <bool> pressed;
+    image-fit: cover;
+    opacity: root.source.width > 0 ? 1 : 0;
+    transform-scale: root.pressed ? Motion.press-scale : root.hovered && Motion.on ? 1.02 : 1;
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate opacity { duration: root.source.width > 0 ? Motion.base : 0ms; easing: Tokens.ease-calm; }
+}
+
+export component PlayHint inherits Rectangle {
+    in property <bool> shown;
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    background: #00000066;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+    Icon {
+        source: @image-url("../assets/icons/play.svg");
+        tint: #ffffff;
+        size: 24px;
+    }
+}
+
+export component ShelfArrow inherits Rectangle {
+    in property <bool> next;
+    in property <bool> shown;
+    out property <bool> hovered: touch.has-hover;
+    callback turn();
+    width: 36px;
+    height: 44px;
+    accessible-role: button;
+    accessible-label: root.next ? "Next page" : "Previous page";
+    accessible-action-default => { root.turn(); }
+
+    Rectangle {
+        width: 34px;
+        height: 34px;
+        border-radius: 17px;
+        background: Theme.ink.with-alpha(root.hovered ? 0.17 : 0.08);
+        transform-scale: touch.pressed ? Motion.press-scale : 1;
+        opacity: root.shown || root.hovered ? 1 : 0;
+        animate background, transform-scale, opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+        Icon {
+            source: root.next ? @image-url("../assets/icons/chevron-right.svg") : @image-url("../assets/icons/chevron-left.svg");
+            tint: Theme.ink;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.turn(); }
+    }
+}
+
 export component RailViewport inherits Rectangle {
     in property <length> content-width;
+    in property <bool> arrows;
+    in property <length> arrow-center: root.height / 2;
     in property <int> section-id: -1;
     in property <int> row-id;
     in property <int> focused-index: -1;
@@ -60,14 +201,17 @@ export component RailViewport inherits Rectangle {
         attached: true,
         scrollable: root.scrollable,
         dragging: root.dragging,
-        moving: root.dragging || root.coasting || settle.running,
+        moving: root.dragging || root.coasting || root.offset != root.destination || settle.running,
     };
     out property <length> content-x: clamp(root.offset, root.limit, 0px);
     callback pan-page(length);
     callback scrolled(int, length);
 
     property <length> limit: min(0px, root.width - root.content-width);
-    property <length> offset;
+    property <length> destination;
+    property <duration> travel-time;
+    property <length> offset: root.destination;
+    animate offset { duration: root.travel-time; easing: Tokens.ease-calm; }
     property <int> history-revision: BrowseMemory.revision;
     property <int> hover-id;
     property <Axis> axis;
@@ -81,17 +225,26 @@ export component RailViewport inherits Rectangle {
     property <duration> coast-duration: 220ms;
     property <bool> reduced: ShellLayout.reduced-motion;
 
-    clip: true;
+    function move-to(target: length, duration: duration) {
+        root.coasting = false;
+        root.travel-time = duration;
+        root.destination = clamp(target, root.limit, 0px);
+    }
 
     public function scroll-to(target: length) {
-        root.coasting = false;
-        root.offset = clamp(target, root.limit, 0px);
+        root.move-to(target, 0ms);
+    }
+
+    function turn(direction: int) {
+        root.dismiss();
+        let count = max(1, floor((root.width + root.pitch - root.card-width + 0.1px) / root.pitch));
+        root.move-to((round(root.destination / root.pitch) + direction * count) * root.pitch, Motion.base);
     }
 
     public function reveal(index: int) {
         if index < 0 { return; }
         let left = index * root.pitch;
-        root.scroll-to(clamp(root.content-x, root.width - left - root.card-width, -left));
+        root.move-to(clamp(root.destination, root.width - left - root.card-width, -left), Motion.base);
     }
 
     function restore() {
@@ -103,9 +256,9 @@ export component RailViewport inherits Rectangle {
     init => { root.restore(); }
     changed history-revision => { root.restore(); }
     changed scrollable => { root.restore(); }
-    changed limit => { if root.offset < root.limit { root.scroll-to(root.limit); } }
+    changed limit => { if root.destination < root.limit { root.scroll-to(root.limit); } }
     changed focused-index => { root.reveal(root.focused-index); }
-    changed reduced => { if root.reduced { root.coasting = false; } }
+    changed reduced => { if root.reduced { root.scroll-to(root.destination); } }
     changed content-x => {
         if root.scrollable && root.section-id >= 0 {
             BrowseMemory.remember(root.section-id, root.row-id, root.content-x);
@@ -155,7 +308,7 @@ export component RailViewport inherits Rectangle {
         }
         if event.button != PointerEventButton.left { return; }
         if event.kind == PointerEventKind.down {
-            root.coasting = false;
+            root.scroll-to(root.content-x);
             root.axis = Axis.undecided;
             root.last-x = x;
             root.last-y = y;
@@ -163,7 +316,7 @@ export component RailViewport inherits Rectangle {
             root.last-sample = animation-tick();
         } else if event.kind == PointerEventKind.up {
             if abs(x - root.last-x) > 0.1px || abs(y - root.last-y) > 0.1px { root.move-pointer(x, y); }
-            if root.axis == Axis.horizontal && !root.reduced && abs(root.velocity) > 0.1
+            if root.axis == Axis.horizontal && Motion.on && abs(root.velocity) > 0.1
                 && animation-tick() - root.last-sample < 80ms {
                 root.coast-origin = root.content-x;
                 root.coast-start = animation-tick();
@@ -180,7 +333,7 @@ export component RailViewport inherits Rectangle {
         triggered => {
             let t = clamp((animation-tick() - root.coast-start) / root.coast-duration, 0, 1);
             let distance = root.velocity * (root.coast-duration / 1ms) * 0.5px;
-            root.offset = clamp(root.coast-origin + distance * t * (2 - t), root.limit, 0px);
+            root.destination = clamp(root.coast-origin + distance * t * (2 - t), root.limit, 0px);
             if t >= 1 || root.offset == root.limit || root.offset == 0px { root.coasting = false; }
         }
     }
@@ -191,35 +344,53 @@ export component RailViewport inherits Rectangle {
         triggered => { self.running = false; }
     }
 
-    surface := RailTouch {
-        rail: root.interaction;
-        input(event, x, y) => { root.input(event, x, y); }
-        changed has-hover => {
-            if self.has-hover {
-                RailPointer.serial += 1;
-                root.hover-id = RailPointer.serial;
-                RailPointer.hovered = root.hover-id;
-            } else if RailPointer.hovered == root.hover-id {
-                RailPointer.hovered = 0;
+    Rectangle {
+        clip: true;
+        surface := RailTouch {
+            rail: root.interaction;
+            input(event, x, y) => { root.input(event, x, y); }
+            changed has-hover => {
+                if self.has-hover {
+                    RailPointer.serial += 1;
+                    root.hover-id = RailPointer.serial;
+                    RailPointer.hovered = root.hover-id;
+                } else if RailPointer.hovered == root.hover-id {
+                    RailPointer.hovered = 0;
+                }
+            }
+            scroll-event(event) => {
+                let horizontal = abs(event.delta-x) > abs(event.delta-y);
+                if !horizontal && !event.modifiers.shift { return EventResult.reject; }
+                if !root.scrollable { return EventResult.reject; }
+                root.dismiss();
+                settle.running = false;
+                settle.running = true;
+                root.move-to(root.destination + (horizontal ? event.delta-x : event.delta-y), Motion.quick);
+                return EventResult.accept;
+            }
+
+            Rectangle {
+                x: root.content-x;
+                y: 0px;
+                width: root.content-width;
+                height: root.height;
+                @children
             }
         }
-        scroll-event(event) => {
-            let horizontal = abs(event.delta-x) > abs(event.delta-y);
-            if !horizontal && !event.modifiers.shift { return EventResult.reject; }
-            if !root.scrollable { return EventResult.reject; }
-            root.dismiss();
-            settle.running = false;
-            settle.running = true;
-            root.scroll-to(root.content-x + (horizontal ? event.delta-x : event.delta-y));
-            return EventResult.accept;
-        }
+    }
 
-        Rectangle {
-            x: root.content-x;
-            y: 0px;
-            width: root.content-width;
-            height: root.height;
-            @children
-        }
+    if root.arrows && root.content-x < -0.1px: ShelfArrow {
+        x: -self.width;
+        y: root.arrow-center - self.height / 2;
+        shown: root.hovered;
+        turn => { root.turn(1); }
+    }
+
+    if root.arrows && root.content-x > root.limit + 0.1px: ShelfArrow {
+        x: root.width;
+        y: root.arrow-center - self.height / 2;
+        next: true;
+        shown: root.hovered;
+        turn => { root.turn(-1); }
     }
 }

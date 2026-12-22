@@ -1,4 +1,5 @@
-import { RailState, RailTouch, RailViewport } from "carousel.slint";
+import { Motion } from "motion.slint";
+import { CardPicture, PlayHint, RailState, RailTouch, RailViewport, ShelfHeading } from "carousel.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Button, ButtonIntent, IconButton } from "buttons.slint";
@@ -6,10 +7,10 @@ import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Poster } from "../data.slint";
 import { FocusState, HoverCard, Ids, PageBackdrop, TitleMenu } from "../state.slint";
-import { AudienceScore, FocusRing, Icon, PillButton, SectionHeader } from "basics.slint";
+import { AudienceScore, FocusRing, Icon } from "basics.slint";
 
 export global PosterMetrics {
-    out property <length> caption-height: Tokens.poster-caption-top + 2 * 20px + Tokens.poster-caption-gap + 20px;
+    out property <length> caption-height: 48px;
 
     public pure function scaled-width(width: length) -> length {
         return width * ShellLayout.media-card-scale;
@@ -20,7 +21,7 @@ export global PosterMetrics {
     }
 
     public pure function body-height(width: length) -> length {
-        return width / Tokens.poster-aspect;
+        return width * 1.45;
     }
 
     public pure function card-height(width: length) -> length {
@@ -43,7 +44,7 @@ component AiringBadge inherits Rectangle {
 
 component StatusPill inherits Rectangle {
     in property <string> text;
-    width: label.preferred-width + 16px;
+    width: round(label.preferred-width / 1px) * 1px + 16px;
     height: 24px;
     border-radius: self.height / 2;
     background: #101016dc;
@@ -58,7 +59,7 @@ component StatusPill inherits Rectangle {
 }
 
 export component ConcealedCard inherits Rectangle {
-    background: Theme.gray-900;
+    background: Theme.subtle-highlight;
     border-radius: 8px;
     Text {
         text: "Hidden";
@@ -89,28 +90,22 @@ export component PosterCard inherits Rectangle {
     in property <bool> preview-date-icon;
     callback pointer-preview(int);
 
-    width: PosterMetrics.scaled-width(Tokens.poster-width-wide);
+    width: PosterMetrics.scaled-width(190px);
     height: PosterMetrics.card-height(self.width);
 
     property <length> poster-height: PosterMetrics.body-height(root.width);
-    property <bool> replaced-by-preview: root.popups && HoverCard.open
-        && HoverCard.owner == root.owner
-        && HoverCard.poster.id == root.poster.id
-        && abs(root.absolute-position.x - HoverCard.x) < 0.5px
-        && abs(root.absolute-position.y - HoverCard.y) < 0.5px;
-
     property <bool> concealed: TitleMenu.hidden(root.owner, root.poster.id, root.poster.title, TitleMenu.revision);
     if root.concealed: ConcealedCard { }
-    if !root.concealed && !root.replaced-by-preview: Rectangle {
+    if !root.concealed: Rectangle {
         width: root.width;
         height: root.height;
         Rectangle {
             y: 0;
             width: parent.width;
             height: root.poster-height;
-            border-radius: Tokens.radius;
+            border-radius: Tokens.radius-lg;
             clip: true;
-            background: Theme.gray-900;
+            background: Theme.subtle-highlight;
 
             if root.show-empty-icon && root.poster.cover.width == 0: Icon {
                 source: root.empty-icon;
@@ -118,23 +113,20 @@ export component PosterCard inherits Rectangle {
                 tint: Theme.muted;
             }
 
-            Image {
-                property <float> zoom: root.hovered ? Tokens.poster-zoom : 1;
-
+            CardPicture {
+                width: parent.width;
+                height: parent.height;
+                hovered: root.hovered;
+                pressed: touch.pressed && !root.rail.dragging;
                 source: root.poster.cover;
-                width: parent.width * self.zoom;
-                height: parent.height * self.zoom;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                image-fit: cover;
-
-                animate zoom { duration: ShellLayout.reduced-motion ? 0ms : Tokens.zoom; easing: ease-out; }
             }
 
-            Rectangle {
-                y: parent.height / 2;
-                height: parent.height / 2;
-                background: @linear-gradient(0deg, #0c0c0ce6 0%, #0c0c0c00 100%);
+            if root.owner == 0: PlayHint { shown: root.hovered; }
+
+            if root.list-badges: Rectangle {
+                y: parent.height - 52px;
+                height: 52px;
+                background: @linear-gradient(0deg, #000000aa 0%, transparent 100%);
             }
 
             if root.list-badges && root.poster.progress > 0: Rectangle {
@@ -172,48 +164,36 @@ export component PosterCard inherits Rectangle {
         }
 
         FocusRing {
-            x: -self.spread;
-            y: -self.spread;
-            width: root.width + 2 * self.spread;
-            height: root.poster-height + 2 * self.spread;
+            y: 0px;
+            height: root.poster-height;
+            radius: Tokens.radius-lg;
+            spread: 0px;
             shown: root.focused;
         }
 
         VerticalLayout {
             y: root.poster-height;
             height: PosterMetrics.caption-height;
-            padding-top: Tokens.poster-caption-top;
-            spacing: Tokens.poster-caption-gap;
+            padding-top: 9px;
+            spacing: 2px;
 
             Text {
-                height: 2 * 20px;
+                height: 20px;
                 text: root.poster.title;
-                color: Theme.foreground;
-                font-size: Tokens.text-base;
-                font-weight: Tokens.weight-medium;
-                wrap: word-wrap;
+                color: Theme.ink.with-alpha(0.94);
+                font-size: 15px;
+                font-weight: Tokens.weight-semibold;
                 overflow: elide;
-                vertical-alignment: top;
+                vertical-alignment: center;
             }
 
-            if root.poster.season != "": HorizontalLayout {
-                height: 20px;
-                spacing: 4px;
-                alignment: start;
-
-                if root.show-date-icon: Icon {
-                    source: @image-url("../assets/icons/schedule.svg");
-                    size: 14px;
-                    tint: Theme.muted;
-                    y: (parent.height - self.height) / 2;
-                }
-
-                Text {
-                    text: root.poster.season;
-                    color: Theme.muted;
-                    font-size: Tokens.text-sm;
-                    vertical-alignment: center;
-                }
+            Text {
+                height: 17px;
+                text: root.show-date-icon && root.poster.format-line != "" ? root.poster.format-line : root.poster.season;
+                color: Theme.ink.with-alpha(0.56);
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
             }
         }
     }
@@ -269,45 +249,15 @@ export component PosterCard inherits Rectangle {
     }
 }
 
-component Dots inherits HorizontalLayout {
-    in property <int> count;
-    in property <int> current;
-    callback picked(int);
-
-    spacing: 0;
-    alignment: end;
-
-    for dot[index] in root.count: Rectangle {
-        width: Tokens.dot-hit;
-        height: Tokens.dot-hit;
-
-        Rectangle {
-            width: touch.has-hover ? Tokens.dot-bar-hover : Tokens.dot-bar;
-            height: self.width;
-            border-radius: self.height / 2;
-            background: index == root.current ? #ffffff : Theme.gray-600.with-alpha(0.5);
-
-            animate width, background { duration: Tokens.dots; }
-        }
-
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.picked(index);
-            }
-        }
-    }
-}
-
 export component PosterRail inherits Rectangle {
     in property <[Poster]> posters;
     in property <int> section-id;
     in property <int> row-id;
     in property <bool> show-date-icon: true;
     in property <int> reset-scroll-key;
-    in property <length> card-width: PosterMetrics.scaled-width(Tokens.poster-width-wide);
+    in property <length> card-width: PosterMetrics.scaled-width(190px);
     in property <int> owner;
-    in property <bool> auto-advance: true;
+    in property <bool> auto-advance;
     in property <bool> focus-by-id;
     in property <bool> lazy-art;
     in property <length> viewport-top;
@@ -318,40 +268,30 @@ export component PosterRail inherits Rectangle {
     callback scrolled(int, length);
     callback pan-page(length);
 
-    property <length> pitch: root.card-width + 2 * Tokens.poster-margin;
+    property <length> pitch: root.card-width + 20px;
     property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
-    property <length> strip-width: max(0px, root.posters.length * root.pitch - 2 * Tokens.poster-margin);
-    property <int> visible-count: max(1, floor(root.width / root.pitch));
+    property <length> strip-width: max(0px, root.posters.length * root.pitch - 20px);
+    property <int> visible-count: max(1, floor((root.width + 20px) / root.pitch));
     property <int> positions: max(1, root.posters.length - root.visible-count + 1);
     property <int> position: clamp(round(-strip.content-x / root.pitch), 0, root.positions - 1);
     property <bool> hovered: strip.hovered || strip.interaction.moving || HoverCard.open;
 
-    height: Tokens.poster-top + PosterMetrics.card-height(root.card-width);
+    height: PosterMetrics.card-height(root.card-width);
 
     changed reset-scroll-key => { strip.scroll-to(0px); }
 
     Timer {
         interval: Tokens.carousel-interval;
-        running: root.auto-advance && root.positions > 1 && !root.hovered && root.focused-index < 0;
+        running: Motion.on && root.visible && root.auto-advance && root.positions > 1 && !root.hovered && root.focused-index < 0;
         triggered => {
             strip.scroll-to(-mod(root.position + 1, root.positions) * root.pitch);
         }
     }
 
-    if root.positions > 1 && root.positions <= 30: Dots {
-        width: self.preferred-width;
-        x: root.width - self.width;
-        y: (Tokens.poster-top - Tokens.dot-hit) / 2;
-        height: Tokens.dot-hit;
-        count: root.positions;
-        current: root.position;
-        picked(index) => {
-            strip.scroll-to(-index * root.pitch);
-        }
-    }
-
     strip := RailViewport {
-        y: Tokens.poster-top;
+        arrows: true;
+        arrow-center: PosterMetrics.body-height(root.card-width) / 2;
+        y: 0px;
         width: root.width;
         height: PosterMetrics.card-height(root.card-width);
         content-width: root.strip-width;
@@ -411,9 +351,9 @@ export component ProviderPosterShelf inherits VerticalLayout {
 
     property <bool> focused: FocusState.row-in(Ids.content) == root.row-id;
     changed focused => { if self.focused { self.reveal(self.y, self.height); } }
-    spacing: 8px;
+    spacing: 14px;
     alignment: start;
-    SectionHeader { text: root.heading; }
+    ShelfHeading { text: root.heading; }
     PosterRail {
         posters: root.posters;
         owner: root.owner;
@@ -442,7 +382,7 @@ export component HoverPopup inherits Rectangle {
     property <bool> narrow: root.width < 170px;
     property <length> preview-padding: root.narrow ? 8px : 10px;
     property <length> thumbnail-height: (root.width - 2 * root.preview-padding) / 2.15;
-    property <length> action-height: root.narrow ? Tokens.button-sm : Tokens.button-md;
+    property <length> action-height: Tokens.button-md;
 
     property <bool> banner-ready: root.poster.has-banner && root.poster.banner.width > 0;
     property <string> art-key: root.owner + ":" + root.poster.id;
@@ -454,13 +394,15 @@ export component HoverPopup inherits Rectangle {
     Timer {
         interval: 850ms;
         running: root.waiting-for-banner;
-        triggered => { root.use-cover = root.poster.cover.width > 0; }
+        triggered => { root.use-cover = true; }
     }
 
-    background: Theme.popup.with-alpha(1.0);
-    border-radius: Tokens.radius-popup;
+    in property <float> presence: 1;
+    background: Theme.paper.with-alpha(0.62);
+    backdrop-blur: root.presence * 28px;
+    border-radius: 20px;
     border-width: 1px;
-    border-color: #ffffff0d;
+    border-color: Theme.ink.with-alpha(0.12);
     clip: true;
 
     touch := TouchArea {
@@ -490,15 +432,15 @@ export component HoverPopup inherits Rectangle {
 
             Rectangle {
                 height: root.thumbnail-height;
-                border-radius: Tokens.radius;
+                border-radius: Tokens.radius-lg;
                 clip: true;
-                background: Theme.gray-900;
+                background: Theme.subtle-highlight;
 
-                if !root.waiting-for-banner: Image {
-                    source: root.banner-ready && !root.use-cover ? root.poster.banner : root.poster.cover;
+                CardPicture {
+                    source: root.waiting-for-banner ? @image-url("") : root.banner-ready ? root.poster.banner : root.poster.cover;
                     width: parent.width;
                     height: parent.height;
-                    image-fit: root.banner-ready && !root.use-cover ? cover : contain;
+                    image-fit: root.banner-ready ? cover : contain;
                 }
 
                 Rectangle {
@@ -545,8 +487,8 @@ export component HoverPopup inherits Rectangle {
 
                 Text {
                     text: root.poster.title;
-                    color: Theme.brand-200;
-                    font-size: Tokens.text-base;
+                    color: Theme.ink;
+                    font-size: 15px;
                     font-weight: Tokens.weight-semibold;
                     horizontal-alignment: center;
                     wrap: word-wrap;
@@ -633,6 +575,7 @@ export component HoverPopup inherits Rectangle {
 }
 
 export component HoverViewport inherits Rectangle {
+    in property <float> presence: 1;
     callback open(int);
     callback edit(int, length, length);
     callback menu(int, string, length, length);
@@ -664,6 +607,7 @@ export component HoverViewport inherits Rectangle {
         clip: true;
 
         HoverPopup {
+            presence: root.presence;
             x: root.panel-x - root.left;
             y: root.panel-y - root.top;
             width: root.panel-width;

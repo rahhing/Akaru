@@ -1,12 +1,10 @@
-// Shared geometry for desktop browsing surfaces. Navigation and readers
-// keep their own chrome; this only positions content inside the page.
 export global PageLayout {
     public pure function gutter(width: length) -> length {
-        return clamp(width * 0.032, 18px, 68px);
+        return clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px);
     }
 
     public pure function shelf-gap(width: length) -> length {
-        return clamp(width * 0.019, 22px, 36px);
+        return clamp(round(width * 0.019 / 1px) * 1px, 34px, 36px);
     }
 
     public pure function feature-end(viewport: length) -> length {

@@ -31,9 +31,6 @@ const ART_RETRY: Duration = Duration::from_secs(60);
 const MAX_SEQUEL_SOURCES: usize = 24;
 const SEQUEL_CACHE_AGE: Duration = Duration::from_secs(4 * 60 * 60);
 const GENRE_LIMIT: usize = 14;
-const POSTER_WIDTH: f32 = 250.0;
-const POSTER_PITCH: f32 = 266.0;
-const POSTER_BODY: f32 = POSTER_WIDTH * 4.0 / 3.0;
 
 #[derive(Clone, Copy)]
 struct Graph {
@@ -1239,14 +1236,19 @@ impl Shell {
         #[cfg(test)]
         self.focus_graph_builds
             .set(self.focus_graph_builds.get() + 1);
+
         let graph = self.graph;
         let Some(ui) = self.ui.upgrade() else {
             return;
         };
         let offsets = self.offsets.borrow();
         let offset = |row: RowId| offsets.get(&row).copied().unwrap_or_default();
+        let poster_width = 190.0 * ui.global::<crate::ShellLayout>().get_media_card_scale();
+        let poster_pitch = poster_width + 20.;
+        let poster_body = poster_width * 1.45;
         let seerr = ui.global::<SeerrData>();
         let plex = ui.global::<crate::PlexDiscoverData>();
+
         let provider_tab = (plex.get_tab_index() >= 0 && ui.get_tab() == plex.get_tab_index())
             || (seerr.get_discover_tab() >= 0 && ui.get_tab() == seerr.get_discover_tab());
         let visible_tabs = if provider_tab {
@@ -1261,12 +1263,13 @@ impl Shell {
 
         if plex.get_tab_index() >= 0 && ui.get_tab() == plex.get_tab_index() {
             drop(offsets);
+
             let models = plex.get_rails();
             let rails = models.iter().enumerate().map(|(index, rail)| {
                 let items = rail.entries.iter().enumerate().map(|(col, item)| {
                     Item::at(
                         item_key(item.id),
-                        Rect::new(col as f32 * POSTER_PITCH, 0.0, POSTER_WIDTH, POSTER_BODY),
+                        Rect::new(col as f32 * poster_pitch, 0.0, poster_width, poster_body),
                     )
                 });
                 Row::new(RowId(80 + index as u64), Flow::Horizontal, items)
@@ -1274,6 +1277,7 @@ impl Shell {
             let section = Section::new(graph.content)
                 .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
                 .with_rows(rails);
+
             self.install_content(
                 &ui,
                 section,
@@ -1294,7 +1298,7 @@ impl Shell {
                 let cards = (0..rail.cards.row_count()).map(|card| {
                     Item::at(
                         ItemKey(card as u64),
-                        Rect::new(card as f32 * POSTER_PITCH, 0.0, POSTER_WIDTH, POSTER_BODY),
+                        Rect::new(card as f32 * poster_pitch, 0.0, poster_width, poster_body),
                     )
                 });
 
@@ -1309,6 +1313,7 @@ impl Shell {
             } else {
                 graph.seerr_row(0)
             };
+
             self.install_content(&ui, section, preferred);
             return;
         }
@@ -1317,6 +1322,7 @@ impl Shell {
             let columns = self.schedule_columns.get();
             let dates = self.schedule.borrow();
             let mut rows = Vec::new();
+
             for day in dates.iter() {
                 let cards = day.model.iter().collect::<Vec<_>>();
                 for (line, cards) in cards.chunks(columns).enumerate() {
@@ -1327,10 +1333,12 @@ impl Shell {
                     ));
                 }
             }
+
             let preferred = dates.first().map_or(graph.tabs_row, |day| day.first_row);
             let section = Section::new(graph.content)
                 .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
                 .with_rows(rows);
+
             drop(dates);
             drop(offsets);
             self.install_content(&ui, section, preferred);
@@ -1339,6 +1347,7 @@ impl Shell {
 
         let manga_tab = ui.get_tab() == 2;
         let shelves = self.shelves.borrow();
+
         let shelf_rows = shelves
             .iter()
             .filter(|shelf| shelf.kind.manga() == manga_tab)
@@ -1352,16 +1361,17 @@ impl Shell {
                         Item::at(
                             item_key(poster.id),
                             Rect::new(
-                                index as f32 * POSTER_PITCH + row_offset,
+                                index as f32 * poster_pitch + row_offset,
                                 0.0,
-                                POSTER_WIDTH,
-                                POSTER_BODY,
+                                poster_width,
+                                poster_body,
                             ),
                         )
                     }),
                 )
             })
             .collect::<Vec<_>>();
+
         if manga_tab {
             let preferred = shelves
                 .iter()
@@ -1373,20 +1383,22 @@ impl Shell {
                 .with_row(Row::new(graph.tabs_row, Flow::Horizontal, tabs))
                 .with_row(Row::new(graph.chips_row, Flow::Horizontal, chips))
                 .with_rows(shelf_rows);
+
             drop(shelves);
             drop(offsets);
             self.install_content(&ui, section, preferred);
             return;
         }
+
         let chips = (0..self.genres.row_count()).map(|index| Item::new(ItemKey(index as u64)));
 
         let trending_offset = offset(graph.trending_row);
         let trending = self.trending.iter().enumerate().map(|(index, poster)| {
-            let x = index as f32 * POSTER_PITCH + trending_offset;
+            let x = index as f32 * poster_pitch + trending_offset;
 
             Item::at(
                 item_key(poster.id),
-                Rect::new(x, 0.0, POSTER_WIDTH, POSTER_BODY),
+                Rect::new(x, 0.0, poster_width, poster_body),
             )
         });
         let episode_width = ui.get_browse_episode_size();
@@ -1398,7 +1410,7 @@ impl Shell {
 
             Item::at(
                 item_key(episode.key),
-                Rect::new(x, 0.0, episode_width, episode_width / 2.0),
+                Rect::new(x, 0.0, episode_width, episode_width * 9.0 / 16.0),
             )
         });
         let section = Section::new(graph.content)

@@ -18,8 +18,8 @@ use crate::{
     ShellLayout,
 };
 
-const EPISODES: f32 = 270.;
-const POSTERS: f32 = 580.;
+const EPISODES: f32 = 240.;
+const POSTERS: f32 = 540.;
 
 struct Shelves {
     pump: Pump,
@@ -234,6 +234,9 @@ fn short_pulls_do_not_open_cards_but_clicks_do() {
 #[test]
 fn preview_yields_to_drag_and_returns_over_the_new_poster() {
     let s = Shelves::new(1440, 900);
+
+    s.ui.global::<crate::Motion>().set_live(true);
+
     let hover = s.ui.global::<HoverCard>();
 
     s.press(490., POSTERS);
@@ -280,7 +283,7 @@ fn preview_yields_to_drag_and_returns_over_the_new_poster() {
 fn dragging_a_preview_action_or_a_gap_never_plays_a_title() {
     let s = Shelves::new(1440, 900);
     let hover = s.ui.global::<HoverCard>();
-    let action_y = 720.;
+    let action_y = 650.;
 
     s.ui.global::<ShellLayout>().set_reduced_motion(true);
     s.press(490., action_y);
@@ -294,16 +297,16 @@ fn dragging_a_preview_action_or_a_gap_never_plays_a_title() {
     assert_eq!(s.opened.get(), 0);
 
     s.advance(200);
-    s.press(286., POSTERS);
-    s.move_to(232., POSTERS);
-    s.release(232., POSTERS);
+    s.press(238., POSTERS);
+    s.move_to(184., POSTERS);
+    s.release(184., POSTERS);
     s.check_x(POSTERS, -146.);
 
     assert_eq!(s.opened.get(), 0);
 
     s.advance(200);
-    s.press(390., action_y);
-    s.release(390., action_y);
+    s.press(340., action_y);
+    s.release(340., action_y);
 
     assert_eq!(s.opened.get(), 2);
 }
@@ -311,6 +314,8 @@ fn dragging_a_preview_action_or_a_gap_never_plays_a_title() {
 #[test]
 fn grabbing_a_coasting_row_stops_it_and_a_paused_release_stays_put() {
     let s = Shelves::new(1440, 900);
+
+    s.ui.global::<crate::Motion>().set_live(true);
 
     s.press(755., EPISODES);
     s.move_to(683., EPISODES);
@@ -501,4 +506,106 @@ fn review_carousel_drag() {
         )
         .unwrap();
     }
+}
+
+#[test]
+#[ignore = "times offline Home shelves and a 2000 title library"]
+fn review_browse_scroll() {
+    use slint::Model;
+
+    let s = Shelves::new(1440, 900);
+    let home = s.ui.global::<HomeData>();
+    let library = s.ui.global::<crate::LibraryData>();
+    let rails = home.get_rails();
+    let posters = rails.row_data(1).unwrap().posters;
+    let art = super::lockers();
+
+    s.ui.global::<crate::Motion>().set_live(true);
+    s.ui.global::<ShellLayout>()
+        .set_edge(crate::NavigationEdge::Top);
+    home.set_banner(art.clone());
+    home.set_rails(ModelRc::new(VecModel::from(
+        (0..10)
+            .map(|i| HomeRail {
+                row: i,
+                ..rails.row_data(i as usize % 2).unwrap()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    library.set_banner(art.clone());
+    library.set_posters(ModelRc::new(VecModel::from(
+        (0..2000)
+            .map(|id| Poster {
+                id,
+                ..posters.row_data(id as usize % posters.row_count()).unwrap()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    s.ui.global::<crate::BackdropSpotlightData>()
+        .set_item(crate::Slide {
+            id: 1,
+            title: "Night Train".into(),
+            synopsis: "A train disappears on a winter night.".into(),
+            banner: art,
+            cover: reading_art(60),
+            ..Default::default()
+        });
+
+    for page in [PageKind::Home, PageKind::Library] {
+        s.ui.set_page(page);
+        for _ in 0..6 {
+            s.advance(400);
+        }
+
+        let mut times = Vec::new();
+
+        for frame in 0..100 {
+            let start = std::time::Instant::now();
+            let y = -(frame as f32 * 24.);
+
+            if page == PageKind::Home {
+                home.set_scroll(y);
+            } else {
+                library.set_scroll(y);
+            }
+            s.pump.window.request_redraw();
+            s.pump.step();
+            times.push(start.elapsed());
+        }
+        println!("{page:?} {}", crate::bench::Spread::of(times).unwrap());
+    }
+}
+
+#[test]
+fn shelf_arrows_move_a_page_and_keyboard_reveal_glides_back() {
+    let s = Shelves::new(1440, 900);
+    let focus = s.ui.global::<FocusState>();
+    let ids = s.ui.global::<Ids>();
+    let pitch = s.ui.get_browse_episode_pitch();
+
+    let page = (s.ui.get_browsing_content_width() / pitch).round() * pitch;
+
+    s.ui.global::<crate::Motion>().set_live(true);
+    s.move_to(1220., EPISODES);
+    s.press(1400., EPISODES);
+    s.release(1400., EPISODES);
+    s.advance(90);
+
+    assert!((-page..0.).contains(&s.x(EPISODES)));
+
+    s.advance(480);
+    s.check_x(EPISODES, -page);
+    focus.set_section(ids.get_home());
+    focus.set_row(ids.get_home_continue_row());
+    focus.set_index(0);
+    focus.set_visible(true);
+    s.pump.step();
+    s.advance(90);
+
+    assert!(s.x(EPISODES) > -page && s.x(EPISODES) < 0.);
+
+    s.advance(480);
+    s.check_x(EPISODES, 0.);
+
+    assert_eq!(s.opened.get(), 0);
 }
