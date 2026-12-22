@@ -3,7 +3,7 @@ import { Overlay, Tokens } from "generated/tokens.slint";
 import { MenuRow, SeekSegment } from "data.slint";
 import { FocusState, Ids } from "state.slint";
 import { Icon } from "components/basics.slint";
-import { VideoMenu } from "components/overlay.slint";
+import { Motion, Reveal } from "components/motion.slint";
 
 export enum VideoMenuKind { none, subtitles, audio, settings, shaders, picture, chapters }
 
@@ -17,27 +17,35 @@ export struct VideoFrostRect {
 }
 
 component ControlButton inherits Rectangle {
+    in property <string> label;
     in property <image> icon;
     in property <bool> focused;
     in property <bool> enabled: true;
     callback clicked();
 
-    width: 40px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    width: 44px;
     height: 48px;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     opacity: root.enabled ? 1 : 0.4;
 
     Rectangle {
         width: 44px;
         height: 44px;
         border-radius: self.height / 2;
-        background: root.focused ? Overlay.light.with-alpha(0.15) : transparent;
+        background: Overlay.light.with-alpha(root.focused ? 0.16 : touch.has-hover ? 0.10 : 0);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
         border-width: root.focused ? 1px : 0px;
         border-color: Overlay.light.with-alpha(0.4);
     }
 
     Icon {
         source: root.icon;
-        size: 30px;
+        size: 26px;
         tint: touch.has-hover || root.focused ? Overlay.light : Overlay.light.with-alpha(0.9);
         y: (parent.height - self.height) / 2;
     }
@@ -62,8 +70,10 @@ component PlaybackButton inherits Rectangle {
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
     min-width: root.fluid ? 0px : caption.preferred-width + 28px;
-    height: 36px;
-    border-radius: Tokens.radius;
+    height: 40px;
+    border-radius: self.height / 2;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     border-width: root.focused ? 2px : 0px;
     border-color: Theme.media-accent;
     background: root.primary ? Overlay.light.with-alpha(touch.has-hover ? 1 : 0.88) : Overlay.light.with-alpha(touch.has-hover ? 0.2 : 0.1);
@@ -85,7 +95,6 @@ component PlaybackButton inherits Rectangle {
     }
 }
 
-// One focus order and one hit surface whether or not a credits marker is active.
 component UpNextCard inherits Rectangle {
     in property <bool> choose-source;
     in property <string> episode;
@@ -105,12 +114,11 @@ component UpNextCard inherits Rectangle {
     property <length> copy-x: root.illustrated ? root.art-width + 24px : 12px;
     property <length> action-width: (root.width - 24px - (root.skip == "" ? 8px : 16px)) / (root.skip == "" ? 2 : 3);
     height: root.illustrated || root.detail != "" || root.named ? 149px : 124px;
-    border-radius: Tokens.radius-lg;
+    border-radius: 22px;
     border-width: 1px;
     border-color: Overlay.light.with-alpha(0.20);
-    background: #101218f5;
+    background: Overlay.dark.with-alpha(0.76);
 
-    // The video surface underneath must not toggle pause on an incidental click.
     TouchArea { }
     if root.illustrated: Rectangle {
         x: 12px;
@@ -145,7 +153,7 @@ component UpNextCard inherits Rectangle {
             text: root.countdown > 0 ? "Up next in " + root.countdown + "s" : "Up next";
             font-size: Tokens.text-sm;
             font-weight: Tokens.weight-semibold;
-            color: #b6ccff;
+            color: Overlay.light.with-alpha(0.8);
             overflow: elide;
         }
 
@@ -168,14 +176,14 @@ component UpNextCard inherits Rectangle {
             height: 18px;
             text: copy.subtitle;
             font-size: Tokens.text-sm;
-            color: #c5c7d0;
+            color: Overlay.light.with-alpha(0.72);
             overflow: elide;
         }
     }
 
     if root.skip != "": PlaybackButton {
         x: 12px;
-        y: parent.height - 48px;
+        y: parent.height - 52px;
         width: root.action-width;
         fluid: true;
         label: root.skip;
@@ -184,7 +192,7 @@ component UpNextCard inherits Rectangle {
     }
     PlaybackButton {
         x: 12px + (root.skip == "" ? 0px : root.action-width + 8px);
-        y: parent.height - 48px;
+        y: parent.height - 52px;
         width: root.action-width;
         fluid: true;
         label: root.choose-source ? (root.action-width < 126px ? "Sources" : "Choose source") : "Play now";
@@ -194,7 +202,7 @@ component UpNextCard inherits Rectangle {
     }
     PlaybackButton {
         x: parent.width - self.width - 12px;
-        y: parent.height - 48px;
+        y: parent.height - 52px;
         width: root.action-width;
         fluid: true;
         label: "Cancel";
@@ -253,7 +261,14 @@ component SeekBar inherits Rectangle {
     callback hover(float);
     callback left();
 
-    height: 28px;
+    height: 36px;
+    accessible-role: slider;
+    accessible-label: "Seek";
+    accessible-value: root.shown * 100;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-action-increment => { root.seek(min(1, root.shown + 0.01)); }
+    accessible-action-decrement => { root.seek(max(0, root.shown - 0.01)); }
 
     if root.segments.length == 0: SeekTrack {
         y: (root.height - self.height) / 2;
@@ -264,7 +279,7 @@ component SeekBar inherits Rectangle {
         buffered: root.buffered;
         hover: root.hover-fraction;
 
-        animate height { duration: Tokens.fade-fast; }
+        animate height { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     for segment[index] in root.segments: SeekTrack {
@@ -282,7 +297,7 @@ component SeekBar inherits Rectangle {
         buffered: root.buffered;
         hover: root.hover-fraction;
 
-        animate height { duration: Tokens.fade-fast; }
+        animate height { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     Rectangle {
@@ -295,7 +310,7 @@ component SeekBar inherits Rectangle {
         drop-shadow-blur: 6px;
         drop-shadow-color: Overlay.dark.with-alpha(0.5);
 
-        animate width { duration: Tokens.fade-fast; }
+        animate width { duration: Motion.quick; easing: Tokens.ease-calm; }
     }
 
     touch := TouchArea {
@@ -326,27 +341,99 @@ component SeekBar inherits Rectangle {
     }
 }
 
-component ScrollableVideoMenu inherits Flickable {
+component PlayerMenu inherits Rectangle {
     in property <[MenuRow]> rows;
     in property <int> focused-index;
+    in property <bool> interactive;
+    in property <length> available;
     callback picked(int);
 
-    content-width: self.width;
-    content-height: list.height;
+    width: 320px;
+    height: min(list.preferred-height, root.available, 424px);
+    border-radius: 20px;
+    border-color: Overlay.light.with-alpha(0.12);
+    border-width: 1px;
+    background: Overlay.dark.with-alpha(0.62);
+    drop-shadow-color: #00000066;
+    drop-shadow-offset-y: 10px;
+    drop-shadow-blur: 24px;
+    clip: true;
 
-    changed focused-index => {
-        if root.focused-index >= 0 {
-            let top = 12px + root.focused-index * 40px;
-            let visible = -root.content-y;
-            let offset = top < visible ? top : max(visible, top + 40px - root.height);
-            root.content-y = -clamp(offset, 0px, max(0px, root.content-height - root.height));
+    TouchArea { enabled: root.interactive; }
+
+    scroll := Flickable {
+        interactive: root.interactive;
+        content-width: self.width;
+        content-height: list.preferred-height;
+        property <int> selected: root.focused-index;
+        changed selected => {
+            if self.selected >= 0 {
+                let top = self.selected * 40px;
+                let visible = -self.content-y;
+                let offset = top < visible ? top : max(visible, top + 64px - self.height);
+                self.content-y = -clamp(offset, 0px, max(0px, self.content-height - self.height));
+            }
         }
-    }
+        animate content-y { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    list := VideoMenu {
-        rows: root.rows;
-        focused-index: root.focused-index;
-        picked(key) => { root.picked(key); }
+        list := VerticalLayout {
+            padding: 12px;
+            if root.rows.length == 0: Text {
+                height: 40px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "No tracks available";
+                color: Overlay.light.with-alpha(0.75);
+                font-size: 14px;
+            }
+            for row[index] in root.rows: Rectangle {
+                height: row.heading ? 32px : 40px;
+                border-radius: 12px;
+                background: Overlay.light.with-alpha(!row.heading && (touch.has-hover || index == root.focused-index) ? 0.12 : 0);
+                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+                accessible-role: button;
+                accessible-label: row.label + " " + row.detail;
+                accessible-enabled: touch.enabled;
+                accessible-action-default => { if touch.enabled { root.picked(row.key); } }
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: row.label;
+                        color: Overlay.light.with-alpha(row.heading ? 0.68 : 1);
+                        font-size: row.heading ? 13px : 14px;
+                        font-weight: row.heading || row.selected ? Tokens.weight-semibold : Tokens.weight-regular;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    if row.detail != "": Text {
+                        max-width: 116px;
+                        text: row.detail;
+                        color: Overlay.light.with-alpha(0.75);
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    if row.selected: Icon {
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("assets/icons/check.svg");
+                        tint: Overlay.light;
+                        size: 16px;
+                    }
+                }
+                touch := TouchArea {
+                    enabled: root.interactive && !row.heading;
+                    mouse-cursor: pointer;
+                    clicked => { root.picked(row.key); }
+                }
+            }
+        }
     }
 }
 
@@ -408,9 +495,8 @@ export component PlayerPage inherits Rectangle {
 
     property <[VideoFrostRect]> frost-regions: [
         seek-preview.visible ? root.frost-rect(seek-preview.absolute-position, seek-preview.width, seek-preview.height, seek-preview.border-radius) : {},
-        diagnostics-panel.visible ? root.frost-rect(diagnostics-panel.absolute-position, diagnostics-panel.width, diagnostics-panel.height, diagnostics-panel.border-radius) : {},
-        menu-panel.visible ? root.frost-rect(menu-panel.absolute-position, menu-panel.width, menu-panel.height, menu-panel.border-radius) : {},
-        shader-panel.visible ? root.frost-rect(shader-panel.absolute-position, shader-panel.width, shader-panel.height, Tokens.radius-lg) : {},
+        diagnostics-panel.visible ? root.panel-frost(diagnostics-panel.x, diagnostics-panel.y, diagnostics-panel.width, diagnostics-panel.height, diagnostics-panel.border-radius) : {},
+        menu-panel.visible ? root.panel-frost(menu-panel.x, menu-panel.y, menu-panel.width, menu-panel.height, menu-panel.border-radius) : {},
         next-panel.visible ? root.frost-rect(next-panel.absolute-position, next-panel.width, next-panel.height, next-panel.border-radius) : {},
         toast-panel.visible ? root.frost-rect(toast-panel.absolute-position, toast-panel.width, toast-panel.height, toast-panel.border-radius) : {},
     ];
@@ -419,15 +505,38 @@ export component PlayerPage inherits Rectangle {
         return { x: position.x, y: position.y, width: width, height: height, radius: radius, scale: 1px };
     }
 
+    function panel-frost(x: length, y: length, width: length, height: length, radius: length) -> VideoFrostRect {
+        let scale = root.menu-scale;
+        let origin = root.absolute-position;
+        return root.frost-rect({ x: origin.x + x + width * (1 - scale) / 2, y: origin.y + y + height * (1 - scale) / 2 },
+            width * scale, height * scale, radius * scale);
+    }
+
     changed frost-regions => {
         root.frost-changed(root.frost-regions);
     }
 
     property <int> control-focus: FocusState.row-in(Ids.player) == Ids.player-controls-row ? FocusState.item : -1;
     property <int> menu-focus: FocusState.index-in(Ids.player, Ids.player-menu-row);
-    property <bool> volume-open: volume-zone.has-hover || root.control-focus == 4;
+    property <bool> menu-open: root.menu != VideoMenuKind.none;
+    property <bool> settings-shown;
+    init => { root.settings-shown = root.menu == VideoMenuKind.settings; }
+    changed menu => { if root.menu-open { root.settings-shown = root.menu == VideoMenuKind.settings; } }
+    property <float> menu-presence: root.menu-open ? 1 : 0;
+    property <float> menu-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.menu-presence;
+    property <bool> shown: root.controls-visible || root.menu-open;
+    property <float> presence: root.shown ? 1 : 0;
+    property <length> shift: (1 - root.presence) * Motion.lift;
+    property <bool> volume-open: volume-zone.has-hover || volume-touch.pressed || root.control-focus == 4;
+    property <float> volume-presence: root.volume-open ? 1 : 0;
     property <length> zone: 112px;
-    property <length> menu-bottom: root.height - root.zone + (root.can-seek ? root.zone - 48px - 6px - 28px : root.zone - 48px) - 4px;
+    property <length> menu-bottom: root.height - (root.can-seek ? 100px : 64px);
+    property <float> next-presence: root.up-next != "" ? 1 : 0;
+
+    animate presence { duration: root.shown ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    animate menu-presence { duration: root.menu-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    animate volume-presence { duration: root.volume-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    animate next-presence { duration: Motion.base; easing: Tokens.ease-calm; }
 
     Image {
         visible: !root.pip-active;
@@ -440,7 +549,8 @@ export component PlayerPage inherits Rectangle {
     surface := TouchArea {
         mouse-cursor: root.controls-visible ? MouseCursor.default : MouseCursor.none;
         clicked => {
-            root.toggle-pause();
+            if root.menu-open { root.open-menu(VideoMenuKind.none); }
+            else { root.toggle-pause(); }
         }
         double-clicked => {
             if root.compact {
@@ -502,9 +612,11 @@ export component PlayerPage inherits Rectangle {
         height: 96px;
         border-radius: self.width / 2;
         background: Overlay.dark.with-alpha(0.6);
-        opacity: root.flash-visible ? 1 : 0;
-
-        animate opacity { duration: Tokens.menu; }
+        property <float> pulse: root.flash-visible ? 1 : 0;
+        visible: self.pulse > 0;
+        opacity: self.pulse;
+        transform-scale: Motion.on ? (root.flash-visible ? 0.91 + 0.09 * self.pulse : 1 + 0.08 * (1 - self.pulse)) : 1;
+        animate pulse { duration: root.flash-visible ? Motion.quick : Motion.exit; easing: Tokens.ease-calm; }
 
         Icon {
             source: root.paused ? @image-url("assets/icons/pause.svg") : @image-url("assets/icons/play.svg");
@@ -514,23 +626,29 @@ export component PlayerPage inherits Rectangle {
     }
 
     chrome := Rectangle {
-        visible: !root.compact;
-        opacity: root.controls-visible || root.menu != VideoMenuKind.none ? 1 : 0;
+        visible: !root.compact && root.presence > 0;
+        opacity: root.presence;
 
-        animate opacity { duration: Tokens.zoom; }
+        Rectangle {
+            visible: !root.embedded;
+            y: -root.shift;
+            height: 144px;
+            background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.6) 0%, transparent 100%);
+        }
 
         HorizontalLayout {
-            x: 24px;
-            y: 24px;
+            x: 16px;
+            y: 16px - root.shift;
+            width: parent.width - 96px;
             height: 56px;
             visible: !root.embedded;
-            spacing: 16px;
-            alignment: start;
+            spacing: 12px;
 
             VerticalLayout {
                 alignment: center;
 
                 ControlButton {
+                    label: "Back";
                     icon: @image-url("assets/icons/arrow-left.svg");
                     focused: root.control-focus == 0;
                     clicked => {
@@ -545,12 +663,14 @@ export component PlayerPage inherits Rectangle {
 
                 Text {
                     text: root.series-title;
-                    color: Overlay.light.with-alpha(0.5);
+                    overflow: elide;
+                    color: Overlay.light.with-alpha(0.72);
                     font-size: Tokens.text-sm;
                 }
 
                 Text {
                     text: root.episode-title;
+                    overflow: elide;
                     color: Overlay.light;
                     font-size: Tokens.text-xl;
                     font-weight: Tokens.weight-bold;
@@ -559,14 +679,14 @@ export component PlayerPage inherits Rectangle {
         }
 
         Rectangle {
-            y: parent.height - root.zone;
+            y: parent.height - root.zone + root.shift;
             height: root.zone;
-            background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.4) 0%, transparent 100%);
+            background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.70) 0%, transparent 100%);
 
             seek-bar := SeekBar {
                 visible: root.can-seek;
                 x: 24px;
-                y: root.zone - 48px - 6px - self.height;
+                y: root.zone - 54px - self.height;
                 width: parent.width - 48px;
                 segments: root.segments;
                 progress: root.progress;
@@ -590,6 +710,7 @@ export component PlayerPage inherits Rectangle {
                 spacing: 4px;
 
                 ControlButton {
+                    label: root.paused ? "Play" : "Pause";
                     icon: root.paused ? @image-url("assets/icons/play.svg") : @image-url("assets/icons/pause.svg");
                     focused: root.control-focus == 1;
                     clicked => {
@@ -598,6 +719,7 @@ export component PlayerPage inherits Rectangle {
                 }
 
                 ControlButton {
+                    label: "Previous channel";
                     icon: @image-url("assets/icons/skip-back.svg");
                     focused: root.control-focus == 2;
                     enabled: root.live;
@@ -605,6 +727,7 @@ export component PlayerPage inherits Rectangle {
                 }
 
                 ControlButton {
+                    label: root.live ? "Next channel" : "Next episode";
                     icon: @image-url("assets/icons/skip-forward.svg");
                     focused: root.control-focus == 3;
                     enabled: root.can-advance;
@@ -612,14 +735,14 @@ export component PlayerPage inherits Rectangle {
                 }
 
                 volume-zone := TouchArea {
-                    width: root.volume-open ? 40px + 96px + 8px : 40px;
+                    width: 44px + 104px * root.volume-presence;
 
-                    animate width { duration: Tokens.zoom; }
-
-                    HorizontalLayout {
-                        spacing: 8px;
+                    Rectangle {
+                        clip: true;
 
                         ControlButton {
+                            label: root.muted ? "Unmute" : "Mute";
+                            x: 0;
                             icon: root.muted || root.volume <= 0 ? @image-url("assets/icons/volume-off.svg") : @image-url("assets/icons/volume.svg");
                             focused: root.control-focus == 4;
                             clicked => {
@@ -628,8 +751,9 @@ export component PlayerPage inherits Rectangle {
                         }
 
                         slider := Rectangle {
+                            x: 52px;
                             width: 96px;
-                            opacity: root.volume-open ? 1 : 0;
+                            opacity: root.volume-presence;
                             clip: true;
 
                             Rectangle {
@@ -646,7 +770,8 @@ export component PlayerPage inherits Rectangle {
                                 }
                             }
 
-                            TouchArea {
+                            volume-touch := TouchArea {
+                                enabled: root.volume-open;
                                 mouse-cursor: pointer;
                                 clicked => {
                                     root.set-volume(max(0, min(1, self.mouse-x / slider.width)) * 100);
@@ -663,6 +788,7 @@ export component PlayerPage inherits Rectangle {
 
                 Text {
                     text: root.time-text;
+                    overflow: elide;
                     color: Overlay.light;
                     font-size: Tokens.text-sm;
                     vertical-alignment: center;
@@ -673,12 +799,14 @@ export component PlayerPage inherits Rectangle {
                 }
 
                 ControlButton {
+                    label: "Settings";
                     icon: @image-url("assets/icons/settings.svg");
                     focused: root.control-focus == 8;
                     clicked => { root.open-menu(VideoMenuKind.settings); }
                 }
 
                 ControlButton {
+                    label: "Subtitles";
                     icon: @image-url("assets/icons/captions.svg");
                     focused: root.control-focus == 5;
                     clicked => {
@@ -687,6 +815,7 @@ export component PlayerPage inherits Rectangle {
                 }
 
                 ControlButton {
+                    label: "Audio";
                     icon: @image-url("assets/icons/audio-lines.svg");
                     focused: root.control-focus == 6;
                     clicked => {
@@ -695,6 +824,7 @@ export component PlayerPage inherits Rectangle {
                 }
 
                 ControlButton {
+                    label: root.pip-active ? "Restore video" : "Picture in picture";
                     icon: root.pip-active ? @image-url("assets/icons/picture-in-picture-exit.svg") : @image-url("assets/icons/picture-in-picture.svg");
                     focused: root.control-focus == 12;
                     clicked => {
@@ -703,6 +833,7 @@ export component PlayerPage inherits Rectangle {
                 }
 
                 ControlButton {
+                    label: root.fullscreen ? "Exit full screen" : "Full screen";
                     icon: root.fullscreen ? @image-url("assets/icons/minimize.svg") : @image-url("assets/icons/maximize.svg");
                     focused: root.control-focus == 7;
                     clicked => {
@@ -720,9 +851,10 @@ export component PlayerPage inherits Rectangle {
             property <length> caption-height: root.preview-chapter != "" ? 44px : 28px;
             property <length> anchor-x: 24px + seek-bar.width * max(0, seek-bar.hover-fraction);
 
-            visible: chrome.opacity > 0 && seek-bar.visible && seek-bar.hovering && root.preview-time != "";
+            visible: chrome.visible && root.shown && !root.menu-open && seek-bar.visible && seek-bar.hovering && root.preview-time != "";
             x: max(8px, min(parent.width - self.width - 8px, self.anchor-x - self.width / 2));
-            y: parent.height - root.zone + seek-bar.y + 4px - self.height;
+            animate x { duration: self.visible ? Motion.quick : 0ms; easing: Tokens.ease-calm; }
+            y: parent.height - root.zone + seek-bar.y + root.shift - self.height;
             width: self.framed ? self.frame-width + 8px : min(parent.width - 16px, max(72px, chapter.preferred-width + 24px, time.preferred-width + 24px));
             height: (self.framed ? self.frame-height + 4px : 0px) + self.caption-height;
             border-radius: Tokens.radius;
@@ -775,13 +907,17 @@ export component PlayerPage inherits Rectangle {
     }
 
     diagnostics-panel := Rectangle {
-        visible: root.menu == VideoMenuKind.settings && root.diagnostics != "";
+        visible: menu-panel.visible && root.settings-shown && root.diagnostics != "";
+        opacity: root.menu-presence;
+        transform-scale: root.menu-scale;
         x: menu-panel.x;
         y: menu-panel.y - self.height - 6px;
         width: menu-panel.width;
         height: diagnostic-text.preferred-height + 20px;
-        border-radius: Tokens.radius;
-        background: Overlay.dark.with-alpha(0.72);
+        border-radius: min(20px, self.height / 2);
+        border-width: 1px;
+        border-color: Overlay.light.with-alpha(0.12);
+        background: Overlay.dark.with-alpha(0.62);
 
         diagnostic-text := Text {
             x: 12px;
@@ -794,41 +930,39 @@ export component PlayerPage inherits Rectangle {
         }
     }
 
-    menu-panel := VideoMenu {
-        visible: root.menu == VideoMenuKind.settings;
+    menu-panel := PlayerMenu {
+        visible: root.menu-presence > 0 && !root.compact;
+        interactive: root.menu-open;
         x: parent.width - self.width - 24px;
-        y: root.menu-bottom - self.height;
+        y: root.menu-bottom - self.height + (1 - root.menu-presence) * Motion.rise;
+        available: max(64px, root.menu-bottom - 16px - (diagnostics-panel.visible ? diagnostics-panel.height + 6px : 0px));
+        opacity: root.menu-presence;
+        transform-scale: root.menu-scale;
         rows: root.menu-rows;
         focused-index: root.menu-focus;
-        picked(key) => { root.pick(key); }
+        picked(key) => { if root.menu-open { root.pick(key); } }
     }
 
-    shader-panel := ScrollableVideoMenu {
-        visible: root.menu != VideoMenuKind.settings && root.menu != VideoMenuKind.none;
-        x: parent.width - self.width - 24px;
-        y: root.menu-bottom - self.height;
-        width: 320px;
-        height: min(root.menu-rows.length * 40px + 24px, max(40px, root.menu-bottom - 16px), 424px);
-        rows: root.menu-rows;
-        focused-index: root.menu-focus;
-        picked(key) => { root.pick(key); }
-    }
-
-    if root.skip-label != "" && root.up-next == "" && root.menu == VideoMenuKind.none && !root.compact && !seek-preview.visible: PlaybackButton {
+    if root.skip-label != "" && root.up-next == "" && !root.menu-open && !root.compact && !seek-preview.visible: Reveal {
         x: parent.width - self.width - 24px;
         y: parent.height - root.zone - self.height - 16px;
-        width: self.min-width;
-        label: root.skip-label;
-        primary: true;
-        focused: root.control-focus == 9;
-        clicked => { root.skip-marker(); }
+        width: skip.min-width;
+        height: skip.height;
+        skip := PlaybackButton {
+            width: self.min-width;
+            label: root.skip-label;
+            primary: true;
+            focused: root.control-focus == 9;
+            clicked => { root.skip-marker(); }
+        }
     }
 
     next-panel := UpNextCard {
         visible: root.up-next != "" && root.menu == VideoMenuKind.none && !root.compact
             && (!seek-preview.visible || seek-preview.x + seek-preview.width <= self.x);
         x: parent.width - self.width - (parent.width >= 500px ? 24px : 8px);
-        y: max(4px, parent.height - root.zone - self.height - 16px);
+        y: max(4px, parent.height - root.zone - self.height - 16px) + (1 - root.next-presence) * Motion.rise;
+        opacity: root.next-presence;
         width: max(0px, min(432px, parent.width - 16px));
         episode: root.up-next;
         title: root.next-title;
@@ -844,12 +978,11 @@ export component PlayerPage inherits Rectangle {
     }
 
     if root.compact: Rectangle {
-        opacity: root.controls-visible ? 1 : 0;
-
-        animate opacity { duration: Tokens.zoom; }
+        visible: root.presence > 0;
+        opacity: root.presence;
 
         Rectangle {
-            y: 0;
+            y: -root.shift;
             height: 48px;
             background: @linear-gradient(180deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
 
@@ -868,6 +1001,7 @@ export component PlayerPage inherits Rectangle {
                 alignment: space-between;
 
                 ControlButton {
+                    label: "Close";
                     icon: @image-url("assets/icons/close.svg");
                     clicked => {
                         root.back();
@@ -875,6 +1009,7 @@ export component PlayerPage inherits Rectangle {
                 }
 
                 ControlButton {
+                    label: "Restore video";
                     icon: @image-url("assets/icons/picture-in-picture-exit.svg");
                     clicked => {
                         root.toggle-pip();
@@ -893,6 +1028,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         ControlButton {
+            label: root.paused ? "Play" : "Pause";
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             icon: root.paused ? @image-url("assets/icons/play.svg") : @image-url("assets/icons/pause.svg");
@@ -910,7 +1046,7 @@ export component PlayerPage inherits Rectangle {
             clicked => { root.skip-marker(); }
         }
 
-        if root.can-seek && root.controls-visible: SeekBar {
+        if root.can-seek: SeekBar {
             x: 8px;
             width: parent.width - 16px;
             y: parent.height - self.height;

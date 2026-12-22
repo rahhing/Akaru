@@ -53,6 +53,8 @@ mod download_rings;
 mod episode_playback;
 #[path = "review_shots/live_tv.rs"]
 mod live_tv_shots;
+#[path = "review_shots/media.rs"]
+mod media;
 #[path = "review_shots/player_continuation.rs"]
 mod player_continuation;
 #[path = "review_shots/privacy.rs"]
