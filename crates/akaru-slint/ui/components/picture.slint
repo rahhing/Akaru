@@ -1,0 +1,17 @@
+export component FillPicture inherits Rectangle {
+    in property <image> source;
+    in property <float> focus-y: 0.28;
+    property <bool> taller-than-frame: root.source.width > 0 && root.height > 0px
+        && root.source.height * root.width / 1px > root.source.width * root.height / 1px;
+
+    clip: true;
+
+    Image {
+        x: 0px;
+        y: root.taller-than-frame ? (parent.height - self.height) * root.focus-y : 0px;
+        width: parent.width;
+        height: root.taller-than-frame ? root.width * root.source.height / max(1, root.source.width) : parent.height;
+        source: root.source;
+        image-fit: cover;
+    }
+}
