@@ -29,10 +29,12 @@ export global ShellLayout {
     in-out property <float> media-card-scale: 1;
     in-out property <length> titlebar-inset;
     in-out property <length> titlebar-leading;
+    out property <bool> floating-top: self.edge == NavigationEdge.top;
+    out property <length> page-top: self.floating-top ? 84px : Tokens.top-bar-height;
     out property <length> bar-height: 60px;
     out property <length> left: self.edge == NavigationEdge.left ? (self.pinned-navigation ? Tokens.rail-expanded-width : Tokens.rail-width) : 0px;
     out property <length> right: self.edge == NavigationEdge.right ? (self.pinned-navigation ? Tokens.rail-expanded-width : Tokens.rail-width) : 0px;
-    out property <length> top: self.edge == NavigationEdge.top ? self.bar-height : 0px;
+    out property <length> top: 0px;
     out property <length> bottom: self.edge == NavigationEdge.bottom ? self.bar-height : 0px;
 }
 

@@ -290,7 +290,7 @@ export component SearchPage inherits Rectangle {
     property <length> page-inset: PageLayout.gutter(root.width);
     property <length> rail-width: clamp(root.width * 0.165, 154px, 260px);
     property <length> column-gap: root.width < 720px ? 12px : 22px;
-    property <length> top: ShellLayout.hide-top-menu ? 22px : Tokens.top-bar-height + 22px;
+    property <length> top: ShellLayout.hide-top-menu ? 22px : ShellLayout.page-top + 22px;
 
     changed input-active => { SearchData.field-active = self.input-active; }
     changed focus-request => { field.activate(); }

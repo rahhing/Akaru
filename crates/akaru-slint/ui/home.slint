@@ -12,7 +12,6 @@ import { Button, ButtonIntent } from "components/buttons.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeRail, EpisodeRailSection } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
-import { TopBar } from "components/top-bar.slint";
 
 export global SmartHome {
     in-out property <string> mood;
@@ -63,10 +62,6 @@ component HomeControlRow inherits Rectangle {
 }
 
 export component HomePage inherits Rectangle {
-    in property <[string]> menu;
-    in property <int> menu-current;
-    in property <bool> maximized;
-    in property <bool> window-buttons;
     in property <image> banner;
     in property <bool> backdrop-enabled: true;
     in property <bool> managed-layout;
@@ -84,18 +79,13 @@ export component HomePage inherits Rectangle {
     callback open-panel(int);
     callback add-source(int);
     callback panel-action(int, int);
-    callback menu-navigate(int);
-    callback drag();
-    callback minimize();
-    callback toggle-maximize();
-    callback close();
     callback open-title(int);
     callback open-library(int);
     callback open-episode(int);
     callback scrolled(int, length);
 
     property <bool> has-spotlight: root.backdrop-enabled && BackdropSpotlightData.item.title != "";
-    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.backdrop-enabled && root.banner.width > 0 ? PageLayout.feature-end(root.height) : Tokens.top-bar-height + 24px;
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.backdrop-enabled && root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + 24px;
     property <length> column-x: PageLayout.gutter(root.width);
     property <length> column-width: max(0px, root.width - 2 * root.column-x);
     property <int> content-row: FocusState.row-in(Ids.home);
@@ -122,7 +112,6 @@ export component HomePage inherits Rectangle {
         y: 0;
         width: root.width;
         viewport-height: root.height;
-        menu-end: hero-menu.backdrop-menu-end;
         visible: root.backdrop-enabled;
         source: root.backdrop-enabled ? root.banner : @image-url("");
         scroll: -page.content-y;
@@ -139,38 +128,13 @@ export component HomePage inherits Rectangle {
             Tip.open = false;
         }
 
-        hero-menu := TopBar {
-            x: 0px;
-            y: 0;
-            width: root.width;
-            menu: root.menu;
-            current: root.menu-current;
-            maximized: root.maximized;
-            window-buttons: root.window-buttons;
-            navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close();
-            }
-        }
-
         spotlight := BackdropSpotlight {
             editorial: true;
             x: 0px;
             y: 0px;
             width: parent.width;
             height: PageLayout.feature-end(root.height);
-            top-inset: Tokens.top-bar-height + 14px;
+            top-inset: ShellLayout.page-top + 14px;
             item: root.backdrop-enabled ? BackdropSpotlightData.item : { };
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;

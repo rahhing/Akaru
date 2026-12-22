@@ -501,7 +501,6 @@ component NovelTable inherits Rectangle {
 }
 
 export component NovelsPage inherits Rectangle {
-    in property <length> menu-end;
     property <int> focused: FocusState.index-in(Ids.novels, 4);
     background: Theme.background;
 
@@ -510,7 +509,6 @@ export component NovelsPage inherits Rectangle {
         y: 0px;
         width: root.width;
         viewport-height: root.height;
-        menu-end: root.menu-end;
         source: NovelsData.banner;
         scroll: -NovelsData.scroll;
         fixed-menu: true;
@@ -524,7 +522,7 @@ export component NovelsPage inherits Rectangle {
 
     page := ScrollView {
         x: 0px;
-        y: Tokens.top-bar-height;
+        y: ShellLayout.page-top;
         width: root.width;
         height: root.height - self.y;
         content-width: self.width;
@@ -593,7 +591,7 @@ export component NovelsPage inherits Rectangle {
                     auto-advance: false;
                     show-date-icon: false;
                     lazy-art: true;
-                    viewport-top: Tokens.top-bar-height;
+                    viewport-top: ShellLayout.page-top;
                     viewport-height: page.height;
                     need-art(i) => { NovelsData.artwork(shelf.entries[i].id); }
                     open(id) => { NovelsData.select(id); }

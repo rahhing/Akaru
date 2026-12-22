@@ -734,7 +734,7 @@ export component SchedulePage inherits Rectangle {
     page := ScrollView {
         x: 0px;
         width: parent.width - self.x;
-        y: Tokens.top-bar-height;
+        y: ShellLayout.page-top;
         height: parent.height - self.y;
         content-y <=> ScheduleData.scroll;
         content-width: self.width;
@@ -1145,7 +1145,7 @@ export component SchedulePage inherits Rectangle {
 
     if ScheduleData.settings-open: Rectangle {
         x: 0px;
-        y: Tokens.top-bar-height;
+        y: ShellLayout.page-top;
         width: parent.width - self.x;
         height: parent.height - self.y;
 
@@ -1163,7 +1163,7 @@ export component SchedulePage inherits Rectangle {
 
     if ScheduleData.day-modal-open: Modal {
         x: 0px;
-        y: Tokens.top-bar-height;
+        y: ShellLayout.page-top;
         width: parent.width - self.x;
         height: parent.height - self.y;
         title: ScheduleData.day-modal-title;
@@ -1179,7 +1179,7 @@ export component SchedulePage inherits Rectangle {
         }
 
         if ScheduleData.day-modal-entries.length > 0: modal-scroll := ScrollView {
-            height: min(440px, root.height - Tokens.top-bar-height - 120px, modal-list.preferred-height);
+            height: min(440px, root.height - ShellLayout.page-top - 120px, modal-list.preferred-height);
 
             modal-list := VerticalLayout {
                 spacing: 8px;

@@ -1,0 +1,377 @@
+import { Theme } from "../generated/theme.slint";
+import { Hues, Tokens } from "../generated/tokens.slint";
+import { NavItem } from "../data.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { FocusState, Ids, Tip } from "../state.slint";
+import { Avatar, ProfilesData } from "../profiles.slint";
+import { Icon } from "basics.slint";
+import { AkaruLogo } from "logo.slint";
+import { Motion, SoftLight } from "motion.slint";
+
+export global NavState {
+    in-out property <bool> more-open;
+    in-out property <length> more-anchor;
+    in-out property <length> bar-end;
+    in-out property <length> bar-bottom;
+}
+
+component Badge inherits Rectangle {
+    in property <string> text;
+    in property <bool> quiet;
+
+    height: 16px;
+    width: max(self.height, count.preferred-width + 8px);
+    border-radius: self.height / 2;
+    background: root.quiet ? Hues.amber-300 : Hues.red-500;
+
+    count := Text {
+        text: root.text;
+        color: root.quiet ? #291b08 : white;
+        font-size: 10px;
+        font-weight: Tokens.weight-bold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component NavLink inherits Rectangle {
+    in property <NavItem> item;
+    in property <bool> current;
+    in property <bool> labelled;
+    in property <bool> trailing-chevron;
+    in property <length> side-padding;
+    callback activated(int);
+    callback placed(length, length);
+
+    property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, root.item.key);
+    property <color> ink: root.current ? Theme.ink
+        : touch.has-hover || root.focused ? Theme.ink.with-alpha(0.92) : Theme.ink.with-alpha(0.6);
+
+    function report() {
+        if root.current { root.placed(root.x, root.width); }
+    }
+
+    init => { root.report(); }
+    changed x => { root.report(); }
+    changed width => { root.report(); }
+    changed current => { root.report(); }
+
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-description: root.item.badge;
+    accessible-action-default => { root.activated(root.item.key); }
+
+    height: 38px;
+    width: root.labelled ? label.preferred-width + 2 * root.side-padding + (root.trailing-chevron ? 18px : 0px) : 38px;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 1px : 0px;
+    border-color: Theme.ring;
+    background: root.focused ? Theme.ink.with-alpha(0.08) : transparent;
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+
+    animate background { duration: Motion.quick; }
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    label := Text {
+        x: root.side-padding;
+        visible: root.labelled;
+        height: parent.height;
+        text: root.item.label;
+        color: root.ink;
+        font-size: 14px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+
+        animate color { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+
+    if root.trailing-chevron && root.labelled: Icon {
+        x: parent.width - self.width - root.side-padding + 3px;
+        source: @image-url("../assets/icons/chevron-down.svg");
+        size: 14px;
+        tint: root.ink;
+        transform-rotation: NavState.more-open ? 180deg : 0deg;
+
+        animate transform-rotation { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+
+    if !root.labelled: Icon {
+        source: root.item.icon;
+        size: 18px;
+        tint: root.ink;
+
+        animate tint { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+
+    if root.item.badge != "": Badge {
+        x: parent.width - self.width * 0.8;
+        y: 1px;
+        text: root.item.badge;
+        quiet: root.item.key == 36;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Tip.open = false;
+            root.activated(root.item.key);
+        }
+        changed has-hover => {
+            if self.has-hover && !root.labelled {
+                Tip.text = root.item.label;
+                Tip.side = 2;
+                Tip.x = root.absolute-position.x + root.width / 2;
+                Tip.y = root.absolute-position.y + root.height + 10px;
+                Tip.open = true;
+            } else if Tip.text == root.item.label {
+                Tip.open = false;
+            }
+        }
+    }
+}
+
+export component NavBar inherits Rectangle {
+    in property <[NavItem]> places;
+    in property <[NavItem]> tools;
+    in property <int> current;
+    in property <string> more-badge;
+    in property <bool> more-current;
+    in property <length> window-width;
+    in property <length> trailing-clearance;
+    callback navigate(int);
+    callback drag();
+    callback toggle-maximize();
+
+    property <bool> labelled: root.window-width >= 1240px;
+    property <length> side-padding: root.window-width >= 1400px ? 15px : 11px;
+    property <length> light-x;
+    property <length> light-width;
+
+    x: max(12px, min((root.window-width - self.width) / 2, root.window-width - root.trailing-clearance - self.width));
+    y: 18px;
+    width: row.preferred-width;
+    height: 48px;
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.1);
+    background: Theme.paper-lighter.with-alpha(1 - ShellLayout.navigation-blend * 0.8);
+    backdrop-blur: ShellLayout.navigation-blend > 0 ? 18px : 0px;
+    drop-shadow-blur: 26px;
+    drop-shadow-offset-y: 10px;
+    drop-shadow-color: #00000080;
+
+    function sync-edges() {
+        NavState.bar-end = root.x + root.width;
+        NavState.bar-bottom = root.y + root.height;
+    }
+
+    function sync-more() {
+        NavState.more-anchor = root.x + more.x + more.width / 2;
+    }
+
+    init => { root.sync-edges(); root.sync-more(); }
+    changed x => { root.sync-edges(); root.sync-more(); }
+    changed width => { root.sync-edges(); }
+
+    TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.drag();
+            }
+        }
+        double-clicked => { root.toggle-maximize(); }
+    }
+
+    SoftLight {
+        width: parent.width;
+        height: parent.height;
+        selection: root.current;
+        shown: root.light-width > 0;
+        target-x: root.light-x;
+        target-y: 5px;
+        target-width: root.light-width;
+        target-height: 38px;
+    }
+
+    row := HorizontalLayout {
+        padding: 5px;
+        spacing: 2px;
+
+        VerticalLayout {
+            alignment: center;
+            padding-left: 4px;
+            padding-right: 6px;
+
+            AkaruLogo {
+                width: 30px;
+                border-radius: self.width / 2;
+            }
+        }
+
+        for item in root.places: NavLink {
+            item: item;
+            current: item.key == root.current;
+            labelled: root.labelled;
+            side-padding: root.side-padding;
+            placed(x, width) => { root.light-x = x; root.light-width = width; }
+            activated(key) => { root.navigate(key); }
+        }
+
+        more := NavLink {
+            item: { key: -2, label: "More", icon: @image-url("../assets/icons/ellipsis.svg"), badge: root.more-badge };
+            current: root.more-current;
+            labelled: root.labelled;
+            trailing-chevron: true;
+            side-padding: root.side-padding;
+            placed(x, width) => { root.light-x = x; root.light-width = width; }
+            changed x => { root.sync-more(); }
+            changed width => { root.sync-more(); }
+            activated => {
+                NavState.more-open = !NavState.more-open;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            padding-left: 6px;
+            padding-right: 6px;
+
+            Rectangle {
+                width: 1px;
+                height: 20px;
+                background: Theme.ink.with-alpha(0.13);
+            }
+        }
+
+        for item in root.tools: NavLink {
+            item: item;
+            current: item.key == root.current;
+            placed(x, width) => { root.light-x = x; root.light-width = width; }
+            activated(key) => { root.navigate(key); }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            padding-left: 4px;
+            padding-right: 4px;
+
+            portrait := Rectangle {
+                width: 32px;
+                height: 32px;
+                transform-scale: portrait-touch.pressed ? Motion.press-scale : 1;
+
+                animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+                Avatar {
+                    profile: ProfilesData.current;
+                    size: 32px;
+                }
+
+                Rectangle {
+                    x: -2px;
+                    y: -2px;
+                    width: parent.width + 4px;
+                    height: parent.height + 4px;
+                    border-radius: self.width / 2;
+                    border-width: 1.5px;
+                    border-color: Theme.ink.with-alpha(0.5);
+                    opacity: portrait-touch.has-hover || ProfilesData.menu-open ? 1 : 0;
+
+                    animate opacity { duration: Motion.quick; }
+                }
+
+                portrait-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: ProfilesData.current.name;
+                    accessible-action-default => { ProfilesData.menu-open = !ProfilesData.menu-open; }
+                    clicked => { ProfilesData.menu-open = !ProfilesData.menu-open; }
+                }
+            }
+        }
+    }
+}
+
+export component NavMoreMenu inherits Rectangle {
+    in property <[NavItem]> items;
+    in property <int> current;
+    in property <float> presence: 1;
+    callback navigate(int);
+
+    TouchArea {
+        enabled: NavState.more-open;
+        clicked => { NavState.more-open = false; }
+    }
+
+    panel := Rectangle {
+        x: clamp(NavState.more-anchor - self.width / 2, 12px, root.width - self.width - 12px);
+        y: NavState.bar-bottom + 12px - (1 - root.presence) * Motion.rise;
+        width: 290px;
+        height: list.preferred-height;
+        border-radius: 20px;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.12);
+        background: Theme.paper-lighter.with-alpha(0.62);
+        backdrop-blur: root.presence * 28px;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000a6;
+        opacity: root.presence;
+        transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
+        transform-origin: { x: self.width / 2, y: 0px };
+
+        TouchArea { }
+
+        list := VerticalLayout {
+            padding: 8px;
+
+            for item in root.items: entry := Rectangle {
+                property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, item.key);
+                visible: !item.hidden;
+                height: item.hidden ? 0px : 42px;
+                border-radius: 13px;
+                background: Theme.ink.with-alpha(entry-touch.pressed ? 0.14 : entry-touch.has-hover || self.focused ? 0.09 : 0);
+                accessible-role: button;
+                accessible-label: item.label;
+                accessible-action-default => { NavState.more-open = false; root.navigate(item.key); }
+
+                animate background { duration: Motion.quick; }
+
+                HorizontalLayout {
+                    padding-left: 13px;
+                    padding-right: 13px;
+                    spacing: 13px;
+
+                    Icon {
+                        y: (parent.height - self.height) / 2;
+                        source: item.icon;
+                        size: 18px;
+                        tint: item.key == root.current ? Theme.ink : Theme.ink.with-alpha(0.76);
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: item.label;
+                        color: item.key == root.current ? Theme.ink : Theme.ink.with-alpha(0.76);
+                        font-size: 14px;
+                        font-weight: Tokens.weight-semibold;
+                        vertical-alignment: center;
+                    }
+
+                    if item.badge != "": VerticalLayout {
+                        alignment: center;
+                        Badge { text: item.badge; }
+                    }
+                }
+
+                entry-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        NavState.more-open = false;
+                        root.navigate(item.key);
+                    }
+                }
+            }
+        }
+    }
+}

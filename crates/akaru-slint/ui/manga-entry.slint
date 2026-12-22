@@ -441,7 +441,6 @@ component MatchDialog inherits Modal {
 }
 
 export component MangaEntryPage inherits Rectangle {
-    in property <length> menu-end;
 
     property <length> gutter: PageLayout.gutter(root.width);
     property <length> column-width: root.width - 2 * root.gutter;
@@ -470,7 +469,6 @@ export component MangaEntryPage inherits Rectangle {
         y: 0px;
         width: root.width;
         viewport-height: root.height;
-        menu-end: root.menu-end;
         fixed-menu: true;
         source: MangaData.banner;
         scroll: -page.content-y;
@@ -478,7 +476,7 @@ export component MangaEntryPage inherits Rectangle {
 
     page := ScrollView {
         x: 0px;
-        y: Tokens.top-bar-height;
+        y: ShellLayout.page-top;
         width: root.width;
         height: root.height - self.y;
         content-width: self.width;

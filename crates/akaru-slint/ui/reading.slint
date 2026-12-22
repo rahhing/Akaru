@@ -213,7 +213,6 @@ export component ReadingRow inherits Rectangle {
 }
 
 export component MangaPage inherits Rectangle {
-    in property <length> menu-end;
     background: Theme.background;
     property <bool> featured: MangaData.spotlight.name != "";
 
@@ -222,7 +221,6 @@ export component MangaPage inherits Rectangle {
         y: 0px;
         width: root.width;
         viewport-height: root.height;
-        menu-end: root.menu-end;
         fixed-menu: true;
         source: MangaData.spotlight.banner;
         scroll: -MangaData.scroll;
@@ -230,7 +228,7 @@ export component MangaPage inherits Rectangle {
 
     page := ScrollView {
         x: 0px;
-        y: Tokens.top-bar-height;
+        y: ShellLayout.page-top;
         content-width: self.width;
         content-y <=> MangaData.scroll;
         changed content-y => { if HoverCard.owner == 2 { HoverCard.open = false; } MangaData.preview(-1); }
@@ -247,7 +245,7 @@ export component MangaPage inherits Rectangle {
             spacing: 14px;
 
             if root.featured: BackdropSpotlight {
-                height: max(234px, PageLayout.feature-end(root.height) - Tokens.top-bar-height - 30px);
+                height: max(234px, PageLayout.feature-end(root.height) - ShellLayout.page-top - 30px);
                 editorial: true;
                 content-x: 0px;
                 top-inset: 0px;

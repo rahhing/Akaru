@@ -15,7 +15,6 @@ import { EpisodeRailSection } from "components/episode.slint";
 import { TextField } from "components/field.slint";
 import { GridMetrics, VirtualGrid } from "components/grid.slint";
 import { GenreChips, Segmented } from "components/tabs.slint";
-import { TopBar } from "components/top-bar.slint";
 
 component Tile inherits Rectangle {
     in property <LibraryTile> tile;
@@ -106,26 +105,17 @@ component Tile inherits Rectangle {
 }
 
 export component LibrariesPage inherits Rectangle {
-    in property <[string]> menu;
-    in property <int> menu-current;
-    in property <bool> maximized;
-    in property <bool> window-buttons;
     in property <string> heading;
     in property <image> banner;
     in property <[LibraryTile]> tiles;
     in property <StatsSource> inventory-dashboard;
     in property <string> storage-status;
     in-out property <length> scroll;
-    callback menu-navigate(int);
-    callback drag();
-    callback minimize();
-    callback toggle-maximize();
-    callback close();
     callback open-library(int);
     callback focus-backdrop(string);
 
     property <bool> has-spotlight: BackdropSpotlightData.item.title != "";
-    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : Tokens.top-bar-height + 24px;
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + 24px;
     property <length> column-x: PageLayout.gutter(root.width);
     property <length> column-width: max(0px, root.width - 2 * root.column-x);
     out property <int> columns: PageLayout.columns(root.column-width, 230px, 16px, 5);
@@ -139,7 +129,6 @@ export component LibrariesPage inherits Rectangle {
         y: 0;
         width: root.width;
         viewport-height: root.height;
-        menu-end: overview-menu.backdrop-menu-end;
         source: root.banner;
         scroll: -page.content-y;
     }
@@ -149,38 +138,13 @@ export component LibrariesPage inherits Rectangle {
         changed content-y => { PageBackdrop.leave(); Tip.open = false; }
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
-        overview-menu := TopBar {
-            x: 0px;
-            y: 0;
-            width: root.width;
-            menu: root.menu;
-            current: root.menu-current;
-            maximized: root.maximized;
-            window-buttons: root.window-buttons;
-            navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close();
-            }
-        }
-
         spotlight := BackdropSpotlight {
             editorial: true;
             x: 0px;
             y: 0px;
             width: parent.width;
             height: PageLayout.feature-end(root.height);
-            top-inset: Tokens.top-bar-height + 14px;
+            top-inset: ShellLayout.page-top + 14px;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;
@@ -238,10 +202,6 @@ export component LibrariesPage inherits Rectangle {
 }
 
 export component LibraryPage inherits Rectangle {
-    in property <[string]> menu;
-    in property <int> menu-current;
-    in property <bool> maximized;
-    in property <bool> window-buttons;
     in property <string> name;
     in property <string> count;
     in property <image> banner;
@@ -255,11 +215,6 @@ export component LibraryPage inherits Rectangle {
     in-out property <string> search;
     in-out property <length> scroll;
     out property <int> columns: GridMetrics.columns(root.column-width);
-    callback menu-navigate(int);
-    callback drag();
-    callback minimize();
-    callback toggle-maximize();
-    callback close();
     callback open-title(int);
     callback open-episode(int);
     callback focus-backdrop(string);
@@ -269,7 +224,7 @@ export component LibraryPage inherits Rectangle {
     callback field-claimed(int);
 
     property <bool> has-spotlight: BackdropSpotlightData.item.title != "";
-    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : Tokens.top-bar-height + 24px;
+    property <length> feature-end: root.has-spotlight ? max(PageLayout.feature-end(root.height), spotlight.content-bottom + 20px) : root.banner.width > 0 ? PageLayout.feature-end(root.height) : ShellLayout.page-top + 24px;
     property <length> column-x: PageLayout.gutter(root.width);
     property <length> column-width: max(0px, root.width - 2 * root.column-x);
     property <int> content-row: FocusState.row-in(Ids.library);
@@ -318,7 +273,6 @@ export component LibraryPage inherits Rectangle {
         y: 0;
         width: root.width;
         viewport-height: root.height;
-        menu-end: library-menu.backdrop-menu-end;
         pointer-preview: HoverCard.open && HoverCard.poster.banner-url != "";
         source: root.banner;
         scroll: -page.content-y;
@@ -334,38 +288,13 @@ export component LibraryPage inherits Rectangle {
             Tip.open = false;
         }
 
-        library-menu := TopBar {
-            x: 0px;
-            y: 0;
-            width: root.width;
-            menu: root.menu;
-            current: root.menu-current;
-            maximized: root.maximized;
-            window-buttons: root.window-buttons;
-            navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close();
-            }
-        }
-
         spotlight := BackdropSpotlight {
             editorial: true;
             x: 0px;
             y: 0px;
             width: parent.width;
             height: PageLayout.feature-end(root.height);
-            top-inset: Tokens.top-bar-height + 14px;
+            top-inset: ShellLayout.page-top + 14px;
             item: BackdropSpotlightData.item;
             marks: BackdropSpotlightData.count;
             active-mark: BackdropSpotlightData.index;

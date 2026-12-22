@@ -46,7 +46,7 @@ component BackdropArt inherits Rectangle {
     out property <color> accent: root.features.accent;
     property <BackdropFeatures> features: BackdropFraming.features(root.source);
     property <length> safe-top: self.menu-end > 0px
-        ? min(Tokens.top-bar-height * 0.72, self.surface-height * 0.15) * self.menu-strength : 0px;
+        ? min(ShellLayout.page-top * 0.72, self.surface-height * 0.15) * self.menu-strength : 0px;
     property <BackdropFrame> framing: BackdropFraming.frame(root.features,
         root.surface-width, root.surface-height, root.safe-top, root.menu-end);
     property <bool> framed: self.framing.width > 0 && self.framing.height > 0;
@@ -241,7 +241,7 @@ export component MediaBackdrop inherits Rectangle {
     property <image> front;
     property <image> back;
     property <bool> front-active: true;
-    property <float> menu-strength: root.fixed-menu ? 1 : clamp(1 - root.scroll / Tokens.top-bar-height, 0, 1);
+    property <float> menu-strength: root.fixed-menu ? 1 : clamp(1 - root.scroll / ShellLayout.page-top, 0, 1);
     property <float> image-strength: root.scroll > 100px ? root.pointer-preview ? 0.55 : 0.05 : 1;
     // Animate the intended contribution of each image, not its raw
     // opacity. The front layer already attenuates the back by (1 - front).

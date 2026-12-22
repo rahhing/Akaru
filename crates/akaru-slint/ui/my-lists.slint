@@ -299,7 +299,7 @@ export component MyListsPage inherits Rectangle {
     scroll := ScrollView {
         x: 0px;
         width: parent.width;
-        y: Tokens.top-bar-height;
+        y: ShellLayout.page-top;
         height: parent.height - self.y;
         content-width: self.width;
         content-y <=> MyListsData.scroll;
@@ -486,7 +486,7 @@ export component MyListsPage inherits Rectangle {
         background: #000000a6;
         x: 0px;
         width: parent.width - self.x;
-        y: Tokens.top-bar-height;
+        y: ShellLayout.page-top;
         height: parent.height - self.y;
 
         TouchArea {

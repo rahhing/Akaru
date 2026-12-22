@@ -1,3 +1,4 @@
+import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -302,7 +303,7 @@ export component ExtensionsPage inherits Rectangle {
     VerticalLayout {
         x: 0px;
         width: parent.width - self.x;
-        y: Tokens.top-bar-height;
+        y: ShellLayout.page-top;
         height: parent.height - self.y;
         padding-top: 37px;
         spacing: 22px;

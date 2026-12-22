@@ -9,6 +9,9 @@ import { TtsData, TtsSheet, TtsModelRow, TtsVoiceRow, TtsPanel } from "read-alou
 export { TtsData, TtsModelRow, TtsVoiceRow, TtsPanel }
 import { RewatchData, RewatchSheet } from "rewatch.slint";
 export { RewatchData }
+import { Motion } from "components/motion.slint";
+import { NavBar, NavMoreMenu, NavState } from "components/nav-bar.slint";
+export { Motion, NavState }
 import { ArtworkAccent } from "components/artwork-accent.slint";
 export { ArtworkAccent }
 import { BackdropFeatures, BackdropFrame, BackdropFraming } from "components/banner.slint";
@@ -129,6 +132,54 @@ export component AppWindow inherits Window {
         { key: 31, label: "Auto Downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
         { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
     ];
+    property <int> update-count: ExtensionsData.update-count + (AutoDownloaderData.available ? AutoDownloaderData.pending : 0);
+    property <[NavItem]> bar-places: [
+        { key: 0, label: "Home", icon: @image-url("assets/icons/home.svg") },
+        { key: 1, label: "Libraries", icon: @image-url("assets/icons/libraries.svg") },
+        { key: 6, label: "Discover", icon: @image-url("assets/icons/discover.svg") },
+        { key: 4, label: "Schedule", icon: @image-url("assets/icons/schedule.svg") },
+        { key: 9, label: "Manga", icon: @image-url("assets/icons/book-open.svg") },
+        { key: 10, label: "Novels", icon: @image-url("assets/icons/novels.svg") },
+        { key: 3, label: "Music", icon: @image-url("assets/icons/music.svg") },
+        { key: 5, label: "My lists", icon: @image-url("assets/icons/lists.svg") },
+    ];
+    property <[NavItem]> bar-more: [
+        { key: 35, label: "Stats", icon: @image-url("assets/icons/stats.svg") },
+        { key: 2, label: "Live TV", icon: @image-url("assets/icons/live-tv.svg"), hidden: !root.live-tv-enabled },
+        { key: 20, label: "Extensions", icon: @image-url("assets/icons/extensions.svg"), badge: ExtensionsData.update-count > 0 ? "" + ExtensionsData.update-count : "" },
+        { key: 23, label: "Match inbox", icon: @image-url("assets/icons/circle-check.svg") },
+        { key: 31, label: "Auto downloader", icon: @image-url("assets/icons/rss.svg"), badge: AutoDownloaderData.pending > 0 ? "" + AutoDownloaderData.pending : "", hidden: !AutoDownloaderData.available },
+        { key: 34, label: "akaru Link", icon: @image-url("assets/icons/users.svg"), badge: LinkData.connected > 0 ? "" + LinkData.connected : "", hidden: !LinkData.enabled },
+        { key: 8, label: "Refresh this page", icon: @image-url("assets/icons/refresh.svg") },
+    ];
+    property <[NavItem]> bar-tools: [
+        { key: 7, label: "Search", icon: @image-url("assets/icons/search.svg") },
+        { key: 21, label: "Downloads", icon: @image-url("assets/icons/downloads.svg") },
+        { key: 36, label: "Notifications", icon: @image-url("assets/icons/bell.svg"), badge: NoticeData.unread > 0 ? "" + NoticeData.unread : "" },
+        { key: 22, label: "Settings", icon: @image-url("assets/icons/settings.svg") },
+    ];
+    property <int> navigation-current: NoticeData.open ? 36 : root.rail-current;
+    property <bool> more-current: root.navigation-current == 35 || root.navigation-current == 2 || root.navigation-current == 20 || root.navigation-current == 23 || root.navigation-current == 31 || root.navigation-current == 34;
+    property <float> more-presence: NavState.more-open && root.chrome ? 1 : 0;
+
+    animate more-presence { duration: NavState.more-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
+    property <PageKind> held-page: root.page;
+    property <PageKind> shown-page: Motion.on ? root.held-page : root.page;
+    property <bool> page-settled: true;
+    property <float> page-presence: root.page-settled ? 1 : 0;
+
+    animate page-presence { duration: root.page-settled ? Motion.base : Motion.page-exit; easing: Tokens.ease-calm; }
+
+    function show-page() {
+        if !Motion.on || root.page == PageKind.player || root.held-page == PageKind.player || root.held-page == root.page {
+            root.held-page = root.page;
+            root.page-settled = true;
+        } else {
+            root.page-settled = false;
+        }
+    }
+
     out property <[string]> menu: ShellLayout.hide-top-menu ? [] : ["Home", "Libraries", root.live-tv-enabled ? "Live TV" : "", "Music", "Schedule", "Manga", "Novels", "My lists", "Stats", "Discover"];
     in-out property <[string]> tabs: ["Anime", "Schedule", "Manga"];
     in property <[Slide]> slides;
@@ -188,6 +239,8 @@ export component AppWindow inherits Window {
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
     out property <bool> chrome: root.page != PageKind.player && root.page != PageKind.sign-in && root.page != PageKind.profiles && root.page != PageKind.onboarding && root.page != PageKind.manga-reader && root.page != PageKind.book-reader;
     changed page => {
+        root.show-page();
+        NavState.more-open = false;
         ArtworkAccent.sampled = transparent;
         HoverCard.open = false;
         HoverCard.closing = false;
@@ -195,6 +248,15 @@ export component AppWindow inherits Window {
         HoverCard.blocked-id = -1;
         MyListsData.menu-open = false;
     }
+    Timer {
+        interval: Tokens.motion-page-exit;
+        running: !root.page-settled;
+        triggered => {
+            root.held-page = root.page;
+            root.page-settled = true;
+        }
+    }
+
     changed chrome => {
         if !self.chrome { NoticeData.open = false; }
     }
@@ -258,13 +320,15 @@ export component AppWindow inherits Window {
             width: root.width - self.x - (root.chrome ? ShellLayout.right : 0px);
             height: root.height - self.y - (root.chrome ? ShellLayout.bottom - (keys.under-bottom-nav ? ShellLayout.bottom-overlay : 0px) : 0px);
 
-        if root.page == PageKind.home: HomePage {
+        pages := Rectangle {
+            y: root.page-settled ? (1 - root.page-presence) * Motion.rise : (root.page-presence - 1) * Motion.lift;
             width: parent.width;
             height: parent.height;
-            menu: root.menu;
-            menu-current: root.menu-current;
-            maximized: root.is-maximized;
-            window-buttons: root.window-buttons;
+            opacity: root.page-presence;
+
+        if root.shown-page == PageKind.home: HomePage {
+            width: parent.width;
+            height: parent.height;
             banner: HomeData.banner;
             backdrop-enabled: HomeData.backdrop-enabled;
             managed-layout: HomeData.managed-layout;
@@ -283,21 +347,6 @@ export component AppWindow inherits Window {
             panel-action(row, action) => { HomeData.panel-action(row, action); }
             open-library(row) => { HomeData.open-library(row); }
             scroll <=> HomeData.scroll;
-            menu-navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close-window();
-            }
             open-title(id) => {
                 HomeData.open-title(id);
             }
@@ -309,13 +358,9 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.page == PageKind.libraries: LibrariesPage {
+        if root.shown-page == PageKind.libraries: LibrariesPage {
             width: parent.width;
             height: parent.height;
-            menu: root.menu;
-            menu-current: root.menu-current;
-            maximized: root.is-maximized;
-            window-buttons: root.window-buttons;
             heading: LibrariesData.heading;
             banner: LibrariesData.banner;
             tiles: LibrariesData.tiles;
@@ -323,33 +368,14 @@ export component AppWindow inherits Window {
             storage-status: LibrariesData.storage-status;
             focus-backdrop(url) => { LibrariesData.focus-backdrop(url); }
             scroll <=> LibrariesData.scroll;
-            menu-navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close-window();
-            }
             open-library(key) => {
                 LibrariesData.open-library(key);
             }
         }
 
-        if root.page == PageKind.library: LibraryPage {
+        if root.shown-page == PageKind.library: LibraryPage {
             width: parent.width;
             height: parent.height;
-            menu: root.menu;
-            menu-current: root.menu-current;
-            maximized: root.is-maximized;
-            window-buttons: root.window-buttons;
             name: LibraryData.name;
             count: LibraryData.count;
             status: LibraryData.status;
@@ -367,21 +393,6 @@ export component AppWindow inherits Window {
             }
             changed columns => {
                 LibraryData.columns = self.columns;
-            }
-            menu-navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close-window();
             }
             open-title(id) => {
                 LibraryData.open-title(id);
@@ -406,13 +417,9 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.page == PageKind.match-inbox: MatchInboxPage {
+        if root.shown-page == PageKind.match-inbox: MatchInboxPage {
             width: parent.width;
             height: parent.height;
-            menu: root.menu;
-            menu-current: root.menu-current;
-            maximized: root.is-maximized;
-            window-buttons: root.window-buttons;
             tabs: MatchInboxData.tabs;
             groups: MatchInboxData.groups;
             scan-rows: MatchInboxData.scan-rows;
@@ -436,20 +443,11 @@ export component AppWindow inherits Window {
             add-root(path) => { MatchInboxData.add-root(path); }
             remove-root(index) => { MatchInboxData.remove-root(index); }
             scan-root(index) => { MatchInboxData.scan-root(index); }
-            menu-navigate(index) => { root.menu-navigate(index); }
-            drag => { root.drag(); }
-            minimize => { root.minimize(); }
-            toggle-maximize => { root.toggle-maximize(); }
-            close => { root.close-window(); }
         }
 
-        if root.page == PageKind.title || root.trailer-sheet: TitlePage {
+        if root.shown-page == PageKind.title || root.trailer-sheet: TitlePage {
             width: parent.width;
             height: parent.height;
-            menu: root.menu;
-            menu-current: root.menu-current;
-            maximized: root.is-maximized;
-            window-buttons: root.window-buttons;
             header: TitleData.header;
             characters: TitleData.characters;
             actions: TitleData.actions;
@@ -472,21 +470,6 @@ export component AppWindow inherits Window {
                 TitleData.select-season(index);
             }
             scroll <=> TitleData.scroll;
-            menu-navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close-window();
-            }
             play => {
                 TitleData.play();
             }
@@ -537,7 +520,7 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.page == PageKind.player: PlayerPage {
+        if root.shown-page == PageKind.player: PlayerPage {
             width: root.trailer-sheet ? root.trailer-width : parent.width;
             height: root.trailer-sheet ? root.trailer-height : parent.height;
             x: (parent.width - self.width) / 2;
@@ -635,9 +618,9 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.page == PageKind.sign-in || root.page == PageKind.settings-server-sign-in: SignInPage {
-            x: root.page == PageKind.settings-server-sign-in ? 240px : 0px;
-            y: root.page == PageKind.settings-server-sign-in ? Tokens.top-bar-height : 0px;
+        if root.shown-page == PageKind.sign-in || root.shown-page == PageKind.settings-server-sign-in: SignInPage {
+            x: root.shown-page == PageKind.settings-server-sign-in ? 240px : 0px;
+            y: root.shown-page == PageKind.settings-server-sign-in ? ShellLayout.page-top : 0px;
             width: parent.width - self.x;
             height: parent.height - self.y;
             step: SignInData.step;
@@ -669,14 +652,10 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.page == PageKind.discover: DiscoverPage {
+        if root.shown-page == PageKind.discover: DiscoverPage {
             width: parent.width;
             height: parent.height;
             slides: root.slides;
-            menu: root.menu;
-            menu-current: root.menu-current;
-            maximized: root.is-maximized;
-            window-buttons: root.window-buttons;
             tabs: root.tabs;
             genres: root.genres;
             trending: root.trending;
@@ -686,21 +665,6 @@ export component AppWindow inherits Window {
             tab <=> root.tab;
             reclaim => { root.reclaim-keys(); }
             genre <=> root.genre;
-            menu-navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close-window();
-            }
             tab-selected(index) => {
                 root.tab-selected(index);
             }
@@ -718,118 +682,117 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.page == PageKind.accounts: AccountsPage {
+        if root.shown-page == PageKind.accounts: AccountsPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.settings && SettingsData.panel == SettingsPanel.accounts && !SettingsData.searching: AccountsPage {
+        if root.shown-page == PageKind.settings && SettingsData.panel == SettingsPanel.accounts && !SettingsData.searching: AccountsPage {
             x: 240px;
-            y: Tokens.top-bar-height;
+            y: ShellLayout.page-top;
             width: parent.width - self.x;
             height: parent.height - self.y;
             embedded: true;
         }
 
-        if root.page == PageKind.settings && (SettingsData.panel != SettingsPanel.accounts || SettingsData.searching): SettingsContent {
+        if root.shown-page == PageKind.settings && (SettingsData.panel != SettingsPanel.accounts || SettingsData.searching): SettingsContent {
             x: 240px;
-            y: Tokens.top-bar-height;
+            y: ShellLayout.page-top;
             width: parent.width - self.x;
             height: parent.height - self.y;
             heading: SettingsData.heading;
             description: SettingsData.description;
         }
 
-        if root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in: SettingsSidebar {
+        if root.shown-page == PageKind.settings || root.shown-page == PageKind.settings-server-sign-in: SettingsSidebar {
             x: 0px;
-            y: Tokens.top-bar-height;
+            y: ShellLayout.page-top;
             height: parent.height - self.y;
         }
 
-        if root.page == PageKind.stats: StatsPage {
+        if root.shown-page == PageKind.stats: StatsPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.my-lists: MyListsPage {
+        if root.shown-page == PageKind.my-lists: MyListsPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.live-tv: LiveTvPage {
+        if root.shown-page == PageKind.live-tv: LiveTvPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.schedule: SchedulePage {
+        if root.shown-page == PageKind.schedule: SchedulePage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.extensions: ExtensionsPage {
+        if root.shown-page == PageKind.extensions: ExtensionsPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.downloads: DownloadsPage {
+        if root.shown-page == PageKind.downloads: DownloadsPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.music: MusicPage {
+        if root.shown-page == PageKind.music: MusicPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.search: SearchPage {
+        if root.shown-page == PageKind.search: SearchPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.manga: MangaPage {
-            width: parent.width;
-            height: parent.height;
-            menu-end: shared-top-menu.backdrop-menu-end;
-        }
-
-        if root.page == PageKind.manga-title: MangaEntryPage {
-            width: parent.width;
-            height: parent.height;
-            menu-end: shared-top-menu.backdrop-menu-end;
-        }
-
-        if root.page == PageKind.auto-downloader: AutoDownloaderPage {
+        if root.shown-page == PageKind.manga: MangaPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.manga-reader: MangaReaderPage {
+        if root.shown-page == PageKind.manga-title: MangaEntryPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.novels: NovelsPage {
-            width: parent.width;
-            height: parent.height;
-            menu-end: shared-top-menu.backdrop-menu-end;
-        }
-
-        if root.page == PageKind.books: BooksPage {
+        if root.shown-page == PageKind.auto-downloader: AutoDownloaderPage {
             width: parent.width;
             height: parent.height;
         }
 
-        if root.page == PageKind.book-reader: BookReaderPage {
+        if root.shown-page == PageKind.manga-reader: MangaReaderPage {
             width: parent.width;
             height: parent.height;
+        }
+
+        if root.shown-page == PageKind.novels: NovelsPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.shown-page == PageKind.books: BooksPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.shown-page == PageKind.book-reader: BookReaderPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
         }
 
         shared-top-menu := TopBar {
-            visible: root.page == PageKind.books || root.page == PageKind.manga || root.page == PageKind.novels || root.page == PageKind.manga-title || root.page == PageKind.auto-downloader || root.page == PageKind.search || root.page == PageKind.music || root.page == PageKind.accounts || root.page == PageKind.my-lists || root.page == PageKind.stats || root.page == PageKind.schedule || root.page == PageKind.downloads || root.page == PageKind.extensions || root.page == PageKind.settings || root.page == PageKind.settings-server-sign-in;
+            visible: root.chrome;
             x: 0;
             y: 0;
             width: parent.width;
-            menu: root.menu;
+            menu: ShellLayout.floating-top ? [] : root.menu;
             current: root.menu-current;
             maximized: root.is-maximized;
             window-buttons: root.window-buttons;
@@ -842,7 +805,29 @@ export component AppWindow inherits Window {
 
         }
 
-        if root.chrome: Rail {
+        if root.chrome && ShellLayout.floating-top: NavBar {
+            window-width: root.width;
+            trailing-clearance: root.window-buttons ? 164px : 12px;
+            places: root.bar-places;
+            tools: root.bar-tools;
+            current: root.navigation-current;
+            more-current: root.more-current;
+            more-badge: root.update-count > 0 ? "" + root.update-count : "";
+            navigate(key) => { root.navigate(key); }
+            drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        if root.more-presence > 0: NavMoreMenu {
+            width: root.width;
+            height: root.height;
+            items: root.bar-more;
+            current: root.navigation-current;
+            presence: root.more-presence;
+            navigate(key) => { root.navigate(key); }
+        }
+
+        if root.chrome && !ShellLayout.floating-top: Rail {
             x: ShellLayout.edge == NavigationEdge.right ? root.width - self.width : 0px;
             y: ShellLayout.edge == NavigationEdge.bottom ? root.height - self.height : 0px;
             width: self.horizontal ? root.width : self.target-width;
@@ -905,10 +890,10 @@ export component AppWindow inherits Window {
         if root.chrome && ProfilesData.menu-open: ProfileMenu {
             width: root.width;
             height: root.height;
-            anchor-x: ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 284px - ShellLayout.right;
+            anchor-x: ShellLayout.floating-top ? NavState.bar-end - 272px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 284px - ShellLayout.right;
             anchor-bottom: root.height - 12px - ShellLayout.bottom;
             below: ShellLayout.edge == NavigationEdge.top;
-            anchor-top: ShellLayout.top + 6px;
+            anchor-top: NavState.bar-bottom + 12px;
         }
 
         if SettingsData.license != "": SettingsLicense {
@@ -933,7 +918,7 @@ export component AppWindow inherits Window {
 
         if HoverCard.open && !(root.page == PageKind.my-lists && (MyListsData.editing || MyListsData.menu-open)): HoverViewport {
             x: ShellLayout.left;
-            y: ShellLayout.top + ((!ShellLayout.hide-top-menu || root.window-buttons) ? Tokens.top-bar-height : 0px);
+            y: ShellLayout.top + ((!ShellLayout.hide-top-menu || root.window-buttons) ? ShellLayout.page-top : 0px);
             width: max(0px, root.width - self.x - ShellLayout.right);
             height: max(0px, root.height - self.y - ShellLayout.bottom);
             open(id) => {
@@ -1053,8 +1038,8 @@ export component AppWindow inherits Window {
         if NoticeData.open && root.chrome: NotificationPanel {
             width: min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
-            x: ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
-            y: root.height - ShellLayout.bottom - self.height - 16px;
+            x: ShellLayout.floating-top ? max(16px, NavState.bar-end - self.width) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
+            y: ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px;
         }
 
         if NoticeData.toasts.length > 0 && !NoticeData.open: NotificationStack {

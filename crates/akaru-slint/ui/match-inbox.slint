@@ -5,7 +5,6 @@ import { Ids } from "state.slint";
 import { Button, ButtonIntent, SoftBadge } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
-import { TopBar } from "components/top-bar.slint";
 
 export global InboxPreview {
     in-out property <[string]> changes;
@@ -121,10 +120,6 @@ component InboxFile inherits VerticalLayout {
 }
 
 export component MatchInboxPage inherits Rectangle {
-    in property <[string]> menu;
-    in property <int> menu-current;
-    in property <bool> maximized;
-    in property <bool> window-buttons;
     in property <[string]> tabs;
     in property <[InboxGroupRow]> groups;
     in property <[InboxScanRow]> scan-rows;
@@ -139,11 +134,6 @@ export component MatchInboxPage inherits Rectangle {
     in-out property <string> search;
     in-out property <string> target;
     in-out property <string> directory;
-    callback menu-navigate(int);
-    callback drag();
-    callback minimize();
-    callback toggle-maximize();
-    callback close();
     callback select-tab(int);
     callback filter();
     callback toggle-file(int, int);
@@ -435,20 +425,6 @@ export component MatchInboxPage inherits Rectangle {
         }
     }
 
-    TopBar {
-        x: 0px;
-        y: 0;
-        width: root.width - self.x;
-        menu: root.menu;
-        current: root.menu-current;
-        maximized: root.maximized;
-        window-buttons: root.window-buttons;
-        navigate(index) => { root.menu-navigate(index); }
-        drag => { root.drag(); }
-        minimize => { root.minimize(); }
-        toggle-maximize => { root.toggle-maximize(); }
-        close => { root.close(); }
-    }
     if InboxPreview.changes.length > 0: Rectangle {
         background: #000000a0;
         TouchArea { clicked => { root.decide(90); } }

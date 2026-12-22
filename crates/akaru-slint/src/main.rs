@@ -536,6 +536,7 @@ fn run_window(
     let ui = AppWindow::new()?;
 
     ui.global::<Glass>().set_live(!options.software);
+    ui.global::<Motion>().set_live(true);
 
     ui.window().set_size(slint::LogicalSize::new(
         options.width as f32,

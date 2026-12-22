@@ -12,7 +12,6 @@ import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeRail } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
 import { GenreChips, Segmented } from "components/tabs.slint";
-import { TopBar } from "components/top-bar.slint";
 import { SeerrData, SeerrRails } from "seerr.slint";
 import { PlexDiscoverData, PlexDiscoverPane } from "plex-discover.slint";
 import { TitleMenuPopup } from "metadata.slint";
@@ -159,10 +158,6 @@ component AiringCard inherits Rectangle {
 
 export component DiscoverPage inherits Rectangle {
     in property <[Slide]> slides;
-    in property <[string]> menu;
-    in property <int> menu-current;
-    in property <bool> maximized;
-    in property <bool> window-buttons;
     in property <[string]> tabs;
     in property <[string]> genres;
     in property <[Poster]> trending;
@@ -171,11 +166,6 @@ export component DiscoverPage inherits Rectangle {
     in-out property <int> slide-index;
     in-out property <int> tab;
     in-out property <int> genre;
-    callback menu-navigate(int);
-    callback drag();
-    callback minimize();
-    callback toggle-maximize();
-    callback close();
     callback tab-selected(int);
     callback genre-selected(int);
     callback open-title(int);
@@ -234,7 +224,6 @@ export component DiscoverPage inherits Rectangle {
         y: 0px;
         width: root.width;
         viewport-height: root.height;
-        menu-end: discover-menu.backdrop-menu-end > 0px ? root.content-x + discover-menu.backdrop-menu-end : 0px;
         visible: !root.schedule;
         scroll: -page.content-y;
         property <Slide> feature: root.plex ? PlexDiscoverData.featured[PlexDiscoverData.featured-index]
@@ -314,7 +303,7 @@ export component DiscoverPage inherits Rectangle {
             width: root.width;
             height: root.feature-end;
             editorial: true;
-            top-inset: Tokens.top-bar-height + 14px;
+            top-inset: ShellLayout.page-top + 14px;
             content-x: root.column-x;
             preview-focused: FocusState.is(Ids.content, Ids.tabs-row, -2);
             slides: root.active-slides;
@@ -334,7 +323,7 @@ export component DiscoverPage inherits Rectangle {
             width: root.width;
             height: root.feature-end;
             editorial: true;
-            top-inset: Tokens.top-bar-height + 14px;
+            top-inset: ShellLayout.page-top + 14px;
             content-x: root.column-x;
             slides: root.plex ? PlexDiscoverData.featured : [];
             index <=> PlexDiscoverData.featured-index;
@@ -351,7 +340,7 @@ export component DiscoverPage inherits Rectangle {
             width: root.width;
             height: root.feature-end;
             editorial: true;
-            top-inset: Tokens.top-bar-height + 14px;
+            top-inset: ShellLayout.page-top + 14px;
             content-x: root.column-x;
             slides: root.movies ? SeerrData.featured : [];
             index <=> SeerrData.featured-index;
@@ -608,31 +597,6 @@ export component DiscoverPage inherits Rectangle {
                         }
                     }
                 }
-            }
-        }
-
-        discover-menu := TopBar {
-            x: root.content-x;
-            y: 0;
-            width: root.width - root.content-x;
-            menu: root.menu;
-            current: root.menu-current;
-            maximized: root.maximized;
-            window-buttons: root.window-buttons;
-            navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close();
             }
         }
 

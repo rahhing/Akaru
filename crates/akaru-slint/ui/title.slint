@@ -20,7 +20,6 @@ import { Modal } from "components/overlay.slint";
 import { Button, ButtonIntent, IconButton, SoftBadge } from "components/buttons.slint";
 import { EpisodeRail, WatchedEpisodeTreatment, WatchedLabel } from "components/episode.slint";
 import { Segmented } from "components/tabs.slint";
-import { TopBar } from "components/top-bar.slint";
 
 export global TitleMetrics {
     public pure function cover-width(width: length) -> length {
@@ -693,10 +692,6 @@ component MovieFeature inherits VerticalLayout {
 }
 
 export component TitlePage inherits Rectangle {
-    in property <[string]> menu;
-    in property <int> menu-current;
-    in property <bool> maximized;
-    in property <bool> window-buttons;
     in property <TitleHeader> header;
     in property <[TitlePersonRow]> characters;
     in property <[ActionItem]> actions;
@@ -712,11 +707,6 @@ export component TitlePage inherits Rectangle {
     in property <string> source-episode;
     in property <[EpisodeSourceRow]> source-rows;
     in property <int> source-index;
-    callback menu-navigate(int);
-    callback drag();
-    callback minimize();
-    callback toggle-maximize();
-    callback close();
     callback play();
     callback act(int);
     callback play-episode(int);
@@ -734,7 +724,7 @@ export component TitlePage inherits Rectangle {
     property <length> column-width: root.width - root.column-x - root.page-padding;
     property <length> cover-width: TitleMetrics.cover-width(root.width);
     property <length> cover-height: root.cover-width / Tokens.poster-aspect;
-    property <length> hero-top: Tokens.top-bar-height + (root.width >= 1024px ? 22px : 14px) + min(32px, BackdropLayout.showcase-inset(root.height));
+    property <length> hero-top: ShellLayout.page-top + (root.width >= 1024px ? 22px : 14px) + min(32px, BackdropLayout.showcase-inset(root.height));
     property <bool> single-film: root.header.kind == "Movie";
     property <bool> rich-seasons: !root.single-film && root.header.kind != "Manga" && root.header.season-items.length > 1;
     property <bool> protecting: SettingsData.protecting;
@@ -823,7 +813,6 @@ export component TitlePage inherits Rectangle {
         y: 0;
         width: root.width;
         viewport-height: root.height;
-        menu-end: title-menu.backdrop-menu-end;
         source: root.header.banner;
         scroll: -page.content-y;
     }
@@ -835,31 +824,6 @@ export component TitlePage inherits Rectangle {
         changed content-y => {
             HoverCard.open = false;
             Tip.open = false;
-        }
-
-        title-menu := TopBar {
-            x: 0px;
-            y: 0;
-            width: root.width;
-            menu: root.menu;
-            current: root.menu-current;
-            maximized: root.maximized;
-            window-buttons: root.window-buttons;
-            navigate(index) => {
-                root.menu-navigate(index);
-            }
-            drag => {
-                root.drag();
-            }
-            minimize => {
-                root.minimize();
-            }
-            toggle-maximize => {
-                root.toggle-maximize();
-            }
-            close => {
-                root.close();
-            }
         }
 
         info := SpotlightMotion {

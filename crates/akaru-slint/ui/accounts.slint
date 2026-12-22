@@ -1,3 +1,4 @@
+import { ShellLayout } from "settings-data.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -43,7 +44,7 @@ export component AccountsPage inherits Rectangle {
     ScrollView {
         x: 0px;
         width: parent.width - self.x;
-        y: root.embedded ? 0px : Tokens.top-bar-height;
+        y: root.embedded ? 0px : ShellLayout.page-top;
         height: parent.height - self.y;
         content-width: self.width;
 
