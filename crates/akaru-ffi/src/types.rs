@@ -14,7 +14,7 @@ pub use akaru_app::{
         AccessibilitySettings, AppearanceSettings, BannerPosition, BannerSettings, BingeSettings,
         CardSize, ContentSettings, ContinueWatchingSort, HomeBanner, HomeItem, HomeLayout,
         HomeLibrarySource, HomeRailFilter, InterfaceSettings, InterfaceTweaks, KeyBinding,
-        LibraryPresentation, LibrarySort, ListStatus, MenuItem, MotionPreference,
+        LibraryPresentation, LibrarySort, ListStatus, MenuItem, MotionPreference, NavigationLabels,
         NavigationPosition, NavigationSettings, NavigationStyle, Palette, PlayerSettings,
         Preloading, ProfileSettings, Rgb, ShortcutOverride, SortingSettings, TextSize, ThemePreset,
         ThemeScheme, ThemeSettings, TitleBanner, TitleBannerSize,
@@ -121,6 +121,7 @@ remote_enums! {
         DownloadsAndOffline, LiveTv, AkaruLink, RemoteControl, Discord, Requests, LogsAndCache,
         Appearance, KeyboardShortcuts, ExportAndImport, About, AutoDownloader, Home,
     }
+    NavigationLabels { IconsOnly, OnHover, Always }
     NavigationPosition { Left, Right, Top, Bottom }
     NavigationStyle { Classic, Floating }
     CardSize { Compact, Default, Large }
@@ -512,7 +513,6 @@ pub struct AppearanceSettings {
     pub media_card_size: CardSize,
     pub navigation_style: NavigationStyle,
     pub navigation_transparency: u8,
-    pub navigation_blur: bool,
 }
 
 #[uniffi::remote(Record)]
@@ -612,10 +612,7 @@ pub struct InterfaceTweaks {
 
 #[uniffi::remote(Record)]
 pub struct NavigationSettings {
-    pub expand_sidebar_on_hover: bool,
-    pub keep_sidebar_expanded: bool,
-    pub disable_sidebar_transparency: bool,
-    pub hide_top_navbar: Option<bool>,
+    pub labels: NavigationLabels,
     pub unpinned_items: Vec<MenuItem>,
     pub preloading: Preloading,
 }
