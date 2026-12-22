@@ -15,22 +15,23 @@ export global NavState {
     in-out property <length> bar-bottom;
 }
 
-component Badge inherits Rectangle {
+export component CountBadge inherits Rectangle {
     in property <string> text;
     in property <bool> quiet;
+    property <length> glyph-nudge: root.text == "1" ? -0.75px : 0px;
 
-    height: 16px;
-    width: max(self.height, count.preferred-width + 8px);
+    height: 18px;
+    width: max(self.height, ceil((count.preferred-width + 10px) / 1px) * 1px);
     border-radius: self.height / 2;
     background: root.quiet ? Hues.amber-300 : Hues.red-500;
 
     count := Text {
+        x: (parent.width - self.width) / 2 + root.glyph-nudge;
+        y: (parent.height - self.height) / 2;
         text: root.text;
         color: root.quiet ? #291b08 : white;
-        font-size: 10px;
+        font-size: 11px;
         font-weight: Tokens.weight-bold;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
 }
 
@@ -103,9 +104,9 @@ component NavLink inherits Rectangle {
         animate tint { duration: Motion.base; easing: Tokens.ease-calm; }
     }
 
-    if root.item.badge != "": Badge {
-        x: parent.width - self.width * 0.8;
-        y: 1px;
+    if root.item.badge != "": CountBadge {
+        x: floor((parent.width - self.width + 4px) / 1px) * 1px;
+        y: 0px;
         text: root.item.badge;
         quiet: root.item.key == 36;
     }
@@ -360,7 +361,7 @@ export component NavMoreMenu inherits Rectangle {
 
                     if item.badge != "": VerticalLayout {
                         alignment: center;
-                        Badge { text: item.badge; }
+                        CountBadge { text: item.badge; }
                     }
                 }
 
