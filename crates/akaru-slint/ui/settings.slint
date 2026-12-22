@@ -372,7 +372,7 @@ component NavigationTransparencySlider inherits HorizontalLayout {
         minimum: 0;
         maximum: 100;
         step: 5;
-        enabled: !ShellLayout.opaque-navigation && !SettingsData.working;
+        enabled: !SettingsData.working;
         horizontal-stretch: 1;
         changed(value) => { ShellLayout.navigation-transparency = round(value); }
         released(value) => { SettingsData.change("appearance.navigation-transparency", "" + round(value)); }
@@ -380,7 +380,7 @@ component NavigationTransparencySlider inherits HorizontalLayout {
 
     Text {
         width: 76px;
-        text: ShellLayout.opaque-navigation ? "Solid" : "" + round(ShellLayout.navigation-transparency) + "%";
+        text: "" + round(ShellLayout.navigation-transparency) + "%";
         color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         horizontal-alignment: right;
@@ -418,30 +418,8 @@ component AppearancePanel inherits VerticalLayout {
         }
 
         AppearanceSubheading { text: "Transparency"; }
-        SettingsDescription {
-            text: ShellLayout.opaque-navigation
-                ? "Turn off Solid navigation background in App settings to use transparency."
-                : "Let some artwork show through the bar. Icons and labels stay clear.";
-        }
+        SettingsDescription { text: "0% is solid. Higher values let more of the page show through."; }
         NavigationTransparencySlider { width: min(parent.width, 420px); }
-
-        HorizontalLayout {
-            spacing: 12px;
-            width: min(parent.width, 420px);
-            Text {
-                text: "Blur behind navigation";
-                font-size: Tokens.text-base;
-                color: Theme.ink;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-            }
-            ToggleSwitch {
-                label: "Blur behind navigation";
-                checked: ShellLayout.navigation-blur;
-                toggled => { SettingsData.change("appearance.navigation-blur", self.checked ? "false" : "true"); }
-            }
-        }
-        SettingsDescription { text: "Blur applies only when the navigation is transparent."; }
 
         AppearanceSubheading { text: "Position"; }
         SettingsDescription { text: "Place the navigation bar on any edge."; }

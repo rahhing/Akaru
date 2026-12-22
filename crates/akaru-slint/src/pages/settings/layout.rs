@@ -7,6 +7,7 @@ use crate::{SettingRow, appearance};
 
 pub(super) fn home_choices(state: &State) -> Vec<HomeLibraryChoice> {
     let mut choices = state.home_libraries.clone();
+
     for item in state.home.items() {
         let HomeSection::Library { source, name } = &item.section else {
             continue;
@@ -33,6 +34,7 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
     let mut positions = (1..=state.home.items().len())
         .map(|index| format!("Position {index}"))
         .collect::<Vec<_>>();
+
     positions.push("Hidden".to_owned());
 
     rows.extend(state.home.items().iter().enumerate().map(|(index, item)| {
@@ -60,7 +62,9 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
         "Libraries on Home",
         "Turn on any library to add a poster row. Its place can be changed above.",
     ));
+
     let choices = home_choices(state);
+
     if choices.is_empty() && !state.home_loading {
         rows.push(row(
             "home.no-libraries",
@@ -104,6 +108,7 @@ pub(super) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
         .iter()
         .find(|(style, _, _)| *style == settings.appearance.navigation_style)
         .map_or("Classic", |(_, label, _)| *label);
+
     let mut rows = vec![choice(
         "appearance.navigation-style",
         "Navigation",
@@ -115,6 +120,7 @@ pub(super) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
             .map(|(_, label, _)| label.to_owned())
             .collect(),
     )];
+
     rows.push(SettingRow {
         kind: 5,
         ..row(
@@ -124,13 +130,6 @@ pub(super) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
             "Let artwork show through the navigation surface without fading its controls.",
         )
     });
-    rows.push(toggle(
-        "appearance.navigation-blur",
-        "Navigation",
-        "Blur behind navigation",
-        "Soften the page beneath a translucent navigation bar.",
-        settings.appearance.navigation_blur,
-    ));
     rows.extend(card_size_rows(settings));
     rows.push(toggle(
         "appearance.hide-spoilers",
@@ -191,8 +190,11 @@ mod tests {
                 .unwrap()
                 .checked
         };
+
         assert!(!enabled(&settings));
+
         settings.interface.content.hide_spoilers = true;
+
         assert!(enabled(&settings));
         assert!(!enabled(&ProfileSettings::default()));
     }
@@ -201,13 +203,13 @@ mod tests {
     fn layout_choices_keep_the_public_setting_ids() {
         let home = home_rows(&State::default());
         let appearance = appearance_rows(&ProfileSettings::default());
+
         for id in ["home.backdrop", "home.refresh", "home.reset"] {
             assert_eq!(home.iter().filter(|row| row.id == id).count(), 1);
         }
         for id in [
             "appearance.navigation-style",
             "appearance.navigation-transparency",
-            "appearance.navigation-blur",
             "appearance.continue-card-size",
             "appearance.media-card-size",
             "appearance.hide-spoilers",

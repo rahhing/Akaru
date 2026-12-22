@@ -960,9 +960,6 @@ impl SettingsHub {
             "appearance.hide-spoilers" => self.update(ui, move |settings| {
                 settings.interface.content.hide_spoilers = on;
             }),
-            "appearance.navigation-blur" => self.update(ui, move |settings| {
-                settings.appearance.navigation_blur = on;
-            }),
             "appearance.navigation-transparency" => {
                 if let Ok(value) = value.parse::<u8>()
                     && value <= 100
@@ -1000,18 +997,13 @@ impl SettingsHub {
                 });
             }
             "link.enabled" | "link.library" | "link.remote" => self.change_link(ui, id, value),
-            "navigation.expand" => self.update(ui, move |settings| {
-                settings.interface.navigation.expand_sidebar_on_hover = on;
-            }),
-            "navigation.keep-expanded" => self.update(ui, move |settings| {
-                settings.interface.navigation.keep_sidebar_expanded = on;
-            }),
-            "navigation.solid" => self.update(ui, move |settings| {
-                settings.interface.navigation.disable_sidebar_transparency = on;
-            }),
-            "navigation.hide-menu" => self.update(ui, move |settings| {
-                settings.interface.navigation.hide_top_navbar = Some(on);
-            }),
+            "navigation.labels" => {
+                let value = value.to_owned();
+
+                self.update(ui, move |settings| {
+                    settings.interface.navigation.set_label_choice(&value);
+                });
+            }
             "motion.reduce" => self.update(ui, move |settings| {
                 settings.interface.accessibility.motion = if on {
                     MotionPreference::Reduce
@@ -2213,39 +2205,18 @@ pub(crate) fn app_rows(
     let navigation = &settings.interface.navigation;
     let reduced = settings.interface.accessibility.motion == MotionPreference::Reduce;
 
-    let mut rows = vec![toggle(
-        "navigation.expand",
+    let mut rows = vec![choice(
+        "navigation.labels",
         "Navigation",
-        "Expand the navigation on hover",
-        "Shows labels beside the icons while the pointer rests on the bar.",
-        navigation.expand_sidebar_on_hover,
+        "Labels",
+        "Show names beside the icons when there is room.",
+        navigation.label_choice().to_owned(),
+        ["Icons only", "On hover", "Always"]
+            .map(str::to_owned)
+            .to_vec(),
     )];
 
-    if navigation.expand_sidebar_on_hover {
-        rows.push(toggle(
-            "navigation.keep-expanded",
-            "",
-            "Keep the navigation expanded",
-            "Always shows the labels and moves the page over to make room.",
-            navigation.keep_sidebar_expanded,
-        ));
-    }
-
     rows.extend([
-        toggle(
-            "navigation.solid",
-            "",
-            "Solid navigation background",
-            "Turns off the bar's transparency.",
-            navigation.disable_sidebar_transparency,
-        ),
-        toggle(
-            "navigation.hide-menu",
-            "",
-            "Hide the top menu",
-            "Every page stays reachable from the navigation bar.",
-            navigation.hides_top_navbar(false),
-        ),
         toggle(
             "motion.reduce",
             "Motion",
@@ -2826,23 +2797,19 @@ mod tests {
         assert_eq!(cover(preferences), Some(false));
     }
 
-    fn keep_expanded(settings: &ProfileSettings) -> Option<bool> {
-        app_rows(settings, PresencePreferences::default())
-            .into_iter()
-            .find(|row| row.id == "navigation.keep-expanded")
-            .map(|row| row.checked)
-    }
-
     #[test]
-    fn keeping_the_navigation_expanded_is_offered_only_with_expand_on_hover() {
+    fn label_choices_reflect_the_saved_navigation_setting() {
         let mut settings = ProfileSettings::default();
 
-        settings.interface.navigation.keep_sidebar_expanded = true;
+        for choice in ["Icons only", "On hover", "Always"] {
+            settings.interface.navigation.set_label_choice(choice);
 
-        assert_eq!(keep_expanded(&settings), None);
+            let row = app_rows(&settings, PresencePreferences::default())
+                .into_iter()
+                .find(|row| row.id == "navigation.labels")
+                .unwrap();
 
-        settings.interface.navigation.expand_sidebar_on_hover = true;
-
-        assert_eq!(keep_expanded(&settings), Some(true));
+            assert_eq!(row.value, choice);
+        }
     }
 }
