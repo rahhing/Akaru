@@ -4,8 +4,8 @@ use akaru_app::{
     App, ProfileSettings,
     extensions::InstalledPalette,
     settings::{
-        CardSize, MotionPreference, NavigationPosition, NavigationStyle, Rgb, ThemePreset,
-        ThemeScheme,
+        CardSize, MotionPreference, NavigationLabels, NavigationPosition, NavigationStyle, Rgb,
+        ThemePreset, ThemeScheme,
     },
 };
 use akaru_theme::{
@@ -299,7 +299,11 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     layout.set_edge(edge(settings.appearance.navigation_position));
     layout.set_navigation_look(navigation_look(settings.appearance.navigation_style));
     layout.set_navigation_transparency(f32::from(settings.appearance.navigation_transparency));
-    layout.set_navigation_blur(settings.appearance.navigation_blur);
+    layout.set_navigation_labels(match interface.navigation.labels {
+        NavigationLabels::IconsOnly => crate::NavigationLabels::IconsOnly,
+        NavigationLabels::OnHover => crate::NavigationLabels::OnHover,
+        NavigationLabels::Always => crate::NavigationLabels::Always,
+    });
     data.set_navigation_styles(ModelRc::new(VecModel::from(
         NAVIGATION_STYLES
             .into_iter()
@@ -312,10 +316,6 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     )));
     layout.set_continue_card_scale(card_scale(settings.appearance.continue_watching_card_size));
     layout.set_media_card_scale(card_scale(settings.appearance.media_card_size));
-    layout.set_hide_top_menu(interface.navigation.hides_top_navbar(false));
-    layout.set_opaque_navigation(interface.navigation.disable_sidebar_transparency);
-    layout.set_expand_navigation(interface.navigation.expand_sidebar_on_hover);
-    layout.set_keep_navigation_expanded(interface.navigation.keep_sidebar_expanded);
     layout.set_reduced_motion(interface.accessibility.motion == MotionPreference::Reduce);
     data.set_preview(preview(&palette));
     data.set_hide_genre(interface.tweaks.remove_genre_selector);
@@ -437,7 +437,7 @@ pub fn choices(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Install
         )
         .collect();
     let groups: Vec<_> = themes
-        .chunks(4)
+        .chunks(5)
         .map(|options| ThemeGroup {
             options: ModelRc::new(VecModel::from(options.to_vec())),
         })

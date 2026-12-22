@@ -1,6 +1,7 @@
 import { Tokens } from "generated/tokens.slint";
 
 export enum NavigationEdge { left, right, top, bottom }
+export enum NavigationLabels { icons-only, on-hover, always }
 export enum NavigationLook { classic, floating }
 
 export struct NavigationStyleOption {
@@ -10,20 +11,18 @@ export struct NavigationStyleOption {
 }
 
 export global ShellLayout {
-    in-out property <NavigationEdge> edge;
+    in-out property <NavigationEdge> edge: NavigationEdge.top;
+    in-out property <NavigationLabels> navigation-labels: NavigationLabels.on-hover;
     in-out property <NavigationLook> navigation-look;
-    in-out property <float> navigation-transparency;
-    in-out property <bool> navigation-blur;
-    out property <float> navigation-blend: self.opaque-navigation ? 0 : clamp(self.navigation-transparency / 100, 0, 1);
-    out property <length> navigation-blur-radius: self.navigation-blur && self.navigation-blend > 0 ? 14px : 0px;
+    in-out property <float> navigation-transparency: 40;
+    out property <float> navigation-blend: clamp(self.navigation-transparency / 100, 0, 1);
+    out property <length> navigation-blur-radius: self.navigation-blend > 0 ? 28px : 0px;
     out property <bool> floating-navigation: self.navigation-look == NavigationLook.floating;
-    // The full page may paint here, but trailing controls still get this clearance.
     out property <length> bottom-overlay: self.floating-navigation || self.navigation-blend > 0 ? self.bottom : 0px;
-    in-out property <bool> hide-top-menu;
-    in-out property <bool> opaque-navigation;
-    in-out property <bool> expand-navigation;
-    in-out property <bool> keep-navigation-expanded;
-    out property <bool> pinned-navigation: self.expand-navigation && self.keep-navigation-expanded && (self.edge == NavigationEdge.left || self.edge == NavigationEdge.right);
+    out property <bool> opaque-navigation: self.navigation-blend == 0;
+    out property <bool> expand-navigation: self.navigation-labels != NavigationLabels.icons-only;
+    out property <bool> pinned-navigation: self.navigation-labels == NavigationLabels.always && (self.edge == NavigationEdge.left || self.edge == NavigationEdge.right);
+    out property <bool> hide-top-menu: true;
     in-out property <bool> reduced-motion;
     in-out property <float> continue-card-scale: 1;
     in-out property <float> media-card-scale: 1;
