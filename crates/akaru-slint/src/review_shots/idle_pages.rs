@@ -118,7 +118,6 @@ pub(super) fn show_library(shots: &Shots) {
     data.set_name("All titles".into());
     data.set_count("60 titles".into());
     data.set_searchable(true);
-    data.set_tabs(strings(&["Library"]));
     data.set_sorts(strings(&["Catalog order", "Title", "Newest", "Score"]));
     data.set_banner(lockers());
     data.set_continue_watching(rail(1, 0, "Continue Watching", episodes(6)));
