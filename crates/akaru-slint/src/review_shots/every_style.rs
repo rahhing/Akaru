@@ -21,11 +21,7 @@ use super::{
 };
 use crate::{
     HomeData, MusicData, NavState, PageKind, appearance,
-    navigation::{
-        RAIL_AUTO_DOWNLOADER, RAIL_DISCOVER, RAIL_DOWNLOADS, RAIL_EXTENSIONS, RAIL_HOME,
-        RAIL_LIBRARIES, RAIL_LISTS, RAIL_LIVE_TV, RAIL_MANGA, RAIL_MATCH_INBOX, RAIL_MUSIC,
-        RAIL_NOVELS, RAIL_SCHEDULE, RAIL_SEARCH, RAIL_SETTINGS, RAIL_STATS,
-    },
+    navigation::Place,
     smart_backdrop,
     styles::{self, STYLES},
 };
@@ -316,25 +312,25 @@ const fn page(
 
 fn place_in_bar(kind: PageKind) -> i32 {
     match kind {
-        PageKind::Home | PageKind::Title => RAIL_HOME,
-        PageKind::Libraries | PageKind::Library => RAIL_LIBRARIES,
-        PageKind::Discover => RAIL_DISCOVER,
-        PageKind::Schedule => RAIL_SCHEDULE,
-        PageKind::MyLists => RAIL_LISTS,
-        PageKind::Stats => RAIL_STATS,
-        PageKind::Search => RAIL_SEARCH,
-        PageKind::Manga | PageKind::MangaTitle | PageKind::Books => RAIL_MANGA,
-        PageKind::Novels => RAIL_NOVELS,
-        PageKind::Music => RAIL_MUSIC,
-        PageKind::LiveTv => RAIL_LIVE_TV,
-        PageKind::Downloads => RAIL_DOWNLOADS,
-        PageKind::Extensions => RAIL_EXTENSIONS,
-        PageKind::AutoDownloader => RAIL_AUTO_DOWNLOADER,
-        PageKind::MatchInbox => RAIL_MATCH_INBOX,
+        PageKind::Home | PageKind::Title => Place::Home.key(),
+        PageKind::Libraries | PageKind::Library => Place::Libraries.key(),
+        PageKind::Discover => Place::Discover.key(),
+        PageKind::Schedule => Place::Schedule.key(),
+        PageKind::MyLists => Place::Lists.key(),
+        PageKind::Stats => Place::Stats.key(),
+        PageKind::Search => Place::Search.key(),
+        PageKind::Manga | PageKind::MangaTitle | PageKind::Books => Place::Manga.key(),
+        PageKind::Novels => Place::Novels.key(),
+        PageKind::Music => Place::Music.key(),
+        PageKind::LiveTv => Place::LiveTv.key(),
+        PageKind::Downloads => Place::Downloads.key(),
+        PageKind::Extensions => Place::Extensions.key(),
+        PageKind::AutoDownloader => Place::AutoDownloader.key(),
+        PageKind::MatchInbox => Place::MatchInbox.key(),
         PageKind::Accounts
         | PageKind::Settings
         | PageKind::SettingsServerSignIn
-        | PageKind::SignIn => RAIL_SETTINGS,
+        | PageKind::SignIn => Place::Settings.key(),
         PageKind::Player
         | PageKind::MangaReader
         | PageKind::BookReader
