@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, path::Path};
 
 use akaru_net::{ClientProfile, ScopedClient};
 use serde::Deserialize;
+use tokio::sync::Semaphore;
 
 use super::{
     Aired, CACHE_LIFETIME, STALE_LIFETIME, SchedulePage, Title, anilist_discover_document, save,
@@ -70,14 +71,29 @@ pub(crate) async fn weeks(
     ranges: &[(i64, i64)],
     online: bool,
 ) -> (Vec<Aired>, bool) {
-    static LOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let client = online
+        .then(|| ScopedClient::new(ClientProfile::default()).ok())
+        .flatten();
+    let client = client.as_ref();
+
+    weeks_with(directory, ranges, client.is_some(), |body| async move {
+        anilist_discover_document(client?, body).await.ok()
+    })
+    .await
+}
+
+async fn weeks_with<Fut: Future<Output = Option<Vec<u8>>>>(
+    directory: &Path,
+    ranges: &[(i64, i64)],
+    online: bool,
+    fetch: impl Fn(Vec<u8>) -> Fut,
+) -> (Vec<Aired>, bool) {
+    static LOAD: Semaphore = Semaphore::const_new(1);
 
     let saved = saved_schedule(directory).unwrap_or_default();
     let mut entries = Vec::new();
     let mut missing = false;
-    let mut client = online
-        .then(|| ScopedClient::new(ClientProfile::default()).ok())
-        .flatten();
+    let mut available = online;
 
     for &(start, end) in ranges {
         let covered = saved.schedule_available
@@ -103,7 +119,11 @@ pub(crate) async fn weeks(
         }
 
         let path = directory.join(format!("anilist-week-{start}-{end}.json"));
-        let _guard = LOAD.lock().await;
+        let _slot = if available {
+            LOAD.acquire().await.ok()
+        } else {
+            None
+        };
         let age = std::fs::metadata(&path)
             .ok()
             .and_then(|meta| meta.modified().ok()?.elapsed().ok());
@@ -117,15 +137,15 @@ pub(crate) async fn weeks(
             entries.extend(rows);
             continue;
         }
-        if let Some(http) = client.as_ref() {
-            if let Ok(body) = anilist_discover_document(http, request(start, end)).await
+        if available {
+            if let Some(body) = fetch(request(start, end)).await
                 && let Some(rows) = read(&body)
             {
                 save(directory, &path, &body);
                 entries.extend(rows);
                 continue;
             }
-            client = None;
+            available = false;
         }
         missing = true;
         entries.extend(discover());
@@ -138,6 +158,40 @@ pub(crate) async fn weeks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn concurrent_months_share_discover_coverage_and_fetch_each_missing_week_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let body = br#"{"data":{"trending":{"media":[]},"aired":{"airingSchedules":[]},"airing1":{"airingSchedules":[
+          {"airingAt":90,"episode":1,"media":{"type":"ANIME","id":9,"countryOfOrigin":"JP","title":{"english":"First"}}},
+          {"airingAt":105,"episode":2,"media":{"type":"ANIME","id":9,"countryOfOrigin":"JP","title":{"english":"First"}}},
+          {"airingAt":210,"episode":3,"media":{"type":"ANIME","id":9,"countryOfOrigin":"JP","title":{"english":"First"}}}
+        ]}}}"#;
+
+        std::fs::write(dir.path().join(super::super::CACHE_FILE), body).unwrap();
+
+        let calls = std::cell::Cell::new(0);
+        let calls = &calls;
+        let fetch = |body: Vec<u8>| async move {
+            let query: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+            assert_eq!(query["variables"]["since"], 199);
+            assert_eq!(query["variables"]["until"], 300);
+
+            calls.set(calls.get() + 1);
+            tokio::task::yield_now().await;
+            Some(br#"{"data":{"p1":{"airingSchedules":[]}}}"#.to_vec())
+        };
+        let load = || weeks_with(dir.path(), &[(100, 200), (200, 300)], true, fetch);
+        let (one, two) = tokio::join!(load(), load());
+
+        assert_eq!(calls.get(), 1);
+        for (events, missing) in [one, two] {
+            assert!(!missing);
+            assert_eq!(events.len(), 1);
+            assert_eq!(events[0].aired_at, 105);
+        }
+    }
 
     #[tokio::test]
     async fn weekly_schedule_reuses_fresh_cache_and_filters_adult_titles() {
