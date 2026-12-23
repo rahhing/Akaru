@@ -9,6 +9,7 @@ account sync and writes still use their own live paths.
 | --- | --- | --- |
 | Public AniList title details and My Lists card metadata | 24 hours | Yes |
 | AniList Discover and Manga trending | 6 hours | Yes |
+| Cinemeta popular series and movie releases | 6 hours per catalog, including manual refresh | Yes, reduced release data only |
 | Plex Discover shelves | 30 minutes | Yes, per local profile and Plex account |
 | Visible Plex Discover artwork | Reuse the requested size in the artwork cache | Yes |
 | Cacheable media-server browsing reads | 30 seconds; server changes and successful writes invalidate the cache | No |

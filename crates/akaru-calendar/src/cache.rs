@@ -63,6 +63,11 @@ impl FeedCache {
         Self { store, client, ttl }
     }
 
+    pub(crate) fn with_ttl(mut self, ttl: Duration) -> Self {
+        self.ttl = ttl;
+        self
+    }
+
     pub fn read_feed(&self, key: &str) -> Result<Option<CachedFeed>, CalendarError> {
         let transaction = self.store.read()?;
 
@@ -135,6 +140,18 @@ impl FeedCache {
         &self,
         url: &str,
     ) -> Result<(CachedFeed, bool), CalendarError> {
+        self.fetch_reduced(url, |body| {
+            serde_json::from_slice::<T>(body)?;
+            Ok(body.to_vec())
+        })
+        .await
+    }
+
+    pub(crate) async fn fetch_reduced(
+        &self,
+        url: &str,
+        reduce: impl FnOnce(&[u8]) -> serde_json::Result<Vec<u8>>,
+    ) -> Result<(CachedFeed, bool), CalendarError> {
         let key = (Arc::as_ptr(&self.store) as usize, url.to_owned());
         let gate = {
             let mut requests = FEED_REQUESTS.lock();
@@ -163,13 +180,11 @@ impl FeedCache {
             .transpose()?
             .flatten();
 
-        if let Some(existing) = &cached
-            && self.is_fresh(existing.fetched_at, now)
+        if cached
+            .as_ref()
+            .is_some_and(|feed| self.is_fresh(feed.fetched_at, now))
+            || last_failure.is_some_and(|failure| self.is_fresh(failure.0, now))
         {
-            return Ok((existing.clone(), true));
-        }
-
-        if last_failure.is_some_and(|failure| self.is_fresh(failure.0, now)) {
             return cached
                 .map(|feed| (feed, true))
                 .ok_or_else(|| CalendarError::FeedBackoff {
@@ -177,7 +192,7 @@ impl FeedCache {
                 });
         }
 
-        match self.refresh_feed::<T>(url, now, cached.as_ref()).await {
+        match self.refresh_feed(url, now, cached.as_ref(), reduce).await {
             Ok(feed) => Ok((feed, false)),
             Err(error) => {
                 let transaction = self.store.write()?;
@@ -192,11 +207,12 @@ impl FeedCache {
         }
     }
 
-    async fn refresh_feed<T: DeserializeOwned>(
+    async fn refresh_feed(
         &self,
         url: &str,
         now: Timestamp,
         cached: Option<&CachedFeed>,
+        reduce: impl FnOnce(&[u8]) -> serde_json::Result<Vec<u8>>,
     ) -> Result<CachedFeed, CalendarError> {
         let mut request = FetchRequest::get(url);
 
@@ -227,18 +243,16 @@ impl FeedCache {
                 body: existing.body.clone(),
             }
         } else if response.is_success() {
-            serde_json::from_slice::<T>(&response.body).map_err(|source| {
-                CalendarError::FeedJson {
-                    url: url.to_owned(),
-                    source,
-                }
+            let body = reduce(&response.body).map_err(|source| CalendarError::FeedJson {
+                url: url.to_owned(),
+                source,
             })?;
 
             CachedFeed {
                 fetched_at: now,
                 etag,
                 last_modified,
-                body: response.body.to_vec(),
+                body,
             }
         } else {
             return Err(CalendarError::FeedStatus {

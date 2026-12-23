@@ -58,8 +58,9 @@ use std::{path::PathBuf, sync::Arc};
 pub use actions::{ActionError, ActionOutcome, ActionUnavailable, ItemAction, MediaAction};
 pub use activity::{ActivityCategory, ActivityStats, PlaybackUsage, WatchView};
 pub use akaru_calendar::{
-    CalendarEntry, CalendarError, CalendarSourceKind, DEFAULT_FEED_TTL, DubEndpoints,
-    ReleaseFilter, ReleaseFlags, ReleaseKind, TimeRange, merge_and_filter,
+    CalendarEntry, CalendarError, CalendarSourceKind, DEFAULT_FEED_TTL, DubEndpoints, PopularKind,
+    PopularRelease, PopularSchedule, ReleaseFilter, ReleaseFlags, ReleaseKind, TimeRange,
+    merge_and_filter,
 };
 use akaru_core::{
     AppScope, ProfileSession, ViewScope, bridge::FirstLaunchImport, diagnostics::Diagnostics,
@@ -528,7 +529,6 @@ impl App {
         self.collection(cards, page_size, &profile)
     }
 
-    /// Sample the entire indexed local shelf, not just its first display page.
     pub fn local_library_cover_candidates(
         &self,
         query: &LibraryQuery,
