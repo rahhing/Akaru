@@ -82,9 +82,9 @@ component ColumnEntry inherits NavigationTarget {
 export component StyleNavigation inherits NavigationFrame {
     property <bool> pinned: ShellLayout.navigation-labels == NavigationLabels.always && root.width >= 1200px;
     property <bool> focused: FocusState.row-in(Ids.rail) >= 0;
-    property <int> hovered-entries;
-    property <bool> inside: root.hovered-entries > 0 || column.has-hover;
+    property <bool> inside: column.has-hover;
     property <bool> lingering;
+    property <bool> spent;
     property <bool> covered: NavState.more-open || ProfilesData.menu-open || NoticeData.open;
     property <bool> opened: root.pinned || (ShellLayout.expand-navigation && !root.covered && (root.focused || root.lingering));
     property <float> presence: root.opened ? 1 : 0;
@@ -113,18 +113,27 @@ export component StyleNavigation inherits NavigationFrame {
 
     animate presence { duration: root.opened ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
 
-    function follow(hovered: bool) {
-        root.hovered-entries += hovered ? 1 : -1;
+    function retire() {
+        root.lingering = false;
+        root.spent = root.inside;
     }
 
     function pick(key: int) {
-        root.lingering = false;
+        root.retire();
         root.open(key);
     }
 
+    changed inside => {
+        if !root.inside {
+            root.spent = false;
+            if root.focused { FocusState.visible = false; }
+        }
+    }
+    changed covered => { if root.covered { root.retire(); } }
+
     Timer {
         interval: Motion.quick;
-        running: root.inside && !root.lingering && !column.pressed;
+        running: root.inside && !root.lingering && !root.spent && !column.pressed;
         triggered => { root.lingering = true; }
     }
 
@@ -175,7 +184,6 @@ export component StyleNavigation inherits NavigationFrame {
             current: item.key == Navigation.current;
             presence: root.presence;
             chosen(key) => { root.pick(key); }
-            changed hovered => { root.follow(self.hovered); }
         }
 
         ColumnEntry {
@@ -185,7 +193,6 @@ export component StyleNavigation inherits NavigationFrame {
             current: Navigation.in-others;
             presence: root.presence;
             changed y => { NavState.side-anchor = self.absolute-position.y + self.height / 2; }
-            changed hovered => { root.follow(self.hovered); }
         }
 
         for item[index] in Navigation.tools: ColumnEntry {
@@ -195,7 +202,6 @@ export component StyleNavigation inherits NavigationFrame {
             current: item.key == Navigation.current;
             presence: root.presence;
             chosen(key) => { root.pick(key); }
-            changed hovered => { root.follow(self.hovered); }
         }
 
         ColumnEntry {
@@ -205,10 +211,9 @@ export component StyleNavigation inherits NavigationFrame {
             pictured: true;
             presence: root.presence;
             chosen => {
-                root.lingering = false;
+                root.retire();
                 ProfilesData.menu-open = !ProfilesData.menu-open;
             }
-            changed hovered => { root.follow(self.hovered); }
 
             Avatar {
                 x: (ColumnMetrics.sign - self.width) / 2;
