@@ -1,5 +1,6 @@
-use std::{path::PathBuf, time::Duration};
+use std::{ops::ControlFlow, path::PathBuf, time::Duration};
 
+use i_slint_core::{items::ImageItem, properties::PropertyTracker, window::WindowInner};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{super::super::FRAME, SIZE, pages, settle, step, window};
@@ -326,6 +327,46 @@ fn reduced_motion_costs_almost_nothing() {
         measure(shots, "still selection", WITHOUT_MOTION, |shots| {
             shots.ui.set_rail_current(6);
         });
+    });
+}
+
+#[test]
+fn scrolling_keeps_the_same_cover_until_its_poster_changes() {
+    stage(|shots| {
+        pages::show_library(shots);
+        settle(&shots.pump, FRAME).expect("the Library settles");
+
+        let library = shots.ui.global::<LibraryData>();
+        let rows = library.get_posters();
+        let mut poster = rows.row_data(0).unwrap();
+        let root = WindowInner::from_pub(shots.ui.window())
+            .window_item_rc()
+            .unwrap();
+
+        let cover = root
+            .visit_descendants(|item| {
+                if let Some(image) = item.downcast::<ImageItem>()
+                    && image.as_pin_ref().source() == poster.cover
+                {
+                    return ControlFlow::Break(image);
+                }
+                ControlFlow::Continue(())
+            })
+            .expect("the first poster has a cover");
+        let cached = Box::pin(PropertyTracker::<false>::default());
+
+        cached.as_ref().evaluate(|| cover.as_pin_ref().source());
+        library.set_scroll(-24.0);
+        step(&shots.pump, FRAME);
+
+        assert!(!cached.is_dirty());
+
+        poster.cover = reading_art(42);
+        rows.set_row_data(0, poster.clone());
+        step(&shots.pump, FRAME);
+
+        assert!(cached.is_dirty());
+        assert_eq!(cover.as_pin_ref().source(), poster.cover);
     });
 }
 
