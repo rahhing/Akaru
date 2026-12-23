@@ -282,6 +282,8 @@ mod tests {
             ],
             lead: 0,
             lead_first: 0,
+            lanes: None,
+            day: None,
         });
 
         assert_eq!(

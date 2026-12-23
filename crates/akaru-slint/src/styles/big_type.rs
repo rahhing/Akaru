@@ -64,7 +64,10 @@ fn words(total: usize, first: usize, shown: usize) -> Vec<Item> {
 mod tests {
     use akaru_focus::RowId;
 
-    use super::{super::Shelf, *};
+    use super::{
+        super::{Shelf, ShelfState},
+        *,
+    };
 
     const FEATURE: RowId = RowId(0);
     const WORDS: RowId = RowId(1);
@@ -83,14 +86,18 @@ mod tests {
                 Shelf {
                     section: Some(HomeSection::Movies),
                     row: row(MOVIES, 4),
+                    state: ShelfState::Ready,
                 },
                 Shelf {
                     section: Some(HomeSection::Today(TodayRow::ContinueWatching)),
                     row: row(WORDS, continuing),
+                    state: ShelfState::Ready,
                 },
             ],
             lead,
             lead_first,
+            lanes: None,
+            day: None,
         }
     }
 

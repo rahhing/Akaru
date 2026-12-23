@@ -87,7 +87,10 @@ mod tests {
     use akaru_focus::{Flow, RowId};
 
     use super::*;
-    use crate::{focus, styles::Shelf};
+    use crate::{
+        focus,
+        styles::{Shelf, ShelfState},
+    };
 
     fn row(id: u64, count: usize) -> Row {
         Row::new(RowId(id), Flow::Horizontal, focus::indexed(count))
@@ -97,6 +100,7 @@ mod tests {
         let shelf = |section: Option<TodayRow>, row| Shelf {
             section: section.map(HomeSection::Today),
             row,
+            state: ShelfState::Ready,
         };
 
         Stops {

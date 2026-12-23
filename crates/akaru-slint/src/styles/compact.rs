@@ -96,12 +96,16 @@ mod tests {
     use akaru_focus::RowId;
 
     use super::*;
-    use crate::{focus, styles::Shelf};
+    use crate::{
+        focus,
+        styles::{Shelf, ShelfState},
+    };
 
     fn shelf(row: u64, count: usize) -> Shelf {
         Shelf {
             section: None,
             row: Row::new(RowId(row), Flow::Horizontal, focus::indexed(count)),
+            state: ShelfState::Ready,
         }
     }
 
