@@ -5,7 +5,7 @@ Date: 2026-12-21
 
 The first native Akaru app for iPhone and iPad. SwiftUI draws every page; the Rust core in
 `crates/akaru-ffi` owns state, persistence, server sessions, catalog views and playback decisions
-([part 1, 1.6 to 1.9.1](1-architecture-and-ffi.md)). The Slint app under `crates/akaru-slint/ui/`
+([part 1, 1.6 to 1.9.1](1-architecture-and-ffi.md)). The Slint app under `crates/akaru-ui/ui/`
 is the reference for each page, and [part 6](6-interface-and-experience.md) sets the shell per
 form factor.
 

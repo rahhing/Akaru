@@ -39,6 +39,7 @@ members = [
     "crates/akaru-trackers",
     "crates/akaru-tts",
     "crates/akaru-types",
+    "crates/akaru-ui",
     "tools/akaru-ext",
     "tools/akaru-i18n",
     "tools/akaru-ids-build",

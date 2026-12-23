@@ -1,0 +1,16 @@
+[package]
+name = "akaru-ui"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+slint = {
+    version = "1.19.1",
+    default-features = false,
+    features = ["accessibility", "compat-1-2", "std"]
+}
+
+[build-dependencies]
+slint-build = "1.19.1"

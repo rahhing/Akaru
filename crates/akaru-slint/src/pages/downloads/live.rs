@@ -400,12 +400,6 @@ impl LiveDownloads {
     }
 }
 
-impl DownloadPhase {
-    pub fn unfinished(self) -> bool {
-        matches!(self, Self::Queued | Self::Running)
-    }
-}
-
 pub(crate) fn selectable(phase: DownloadPhase) -> bool {
     matches!(phase, DownloadPhase::Idle | DownloadPhase::Rejected)
 }

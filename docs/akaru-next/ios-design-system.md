@@ -1,6 +1,6 @@
 # iOS & iPadOS Design System (`AkaruUI`)
 
-`apple/Packages/AkaruUI` translates the Slint desktop design system (`crates/akaru-slint/ui/` and `crates/akaru-theme/`) into SwiftUI for iOS 18, macOS 15, and tvOS 18. All views are `@MainActor` and consume plain `Sendable` value models defined inside `AkaruUI` (`Models.swift`), keeping the package decoupled from UniFFI / `akaru-app` core records.
+`apple/Packages/AkaruUI` translates the Slint desktop design system (`crates/akaru-ui/ui/` and `crates/akaru-theme/`) into SwiftUI for iOS 18, macOS 15, and tvOS 18. All views are `@MainActor` and consume plain `Sendable` value models defined inside `AkaruUI` (`Models.swift`), keeping the package decoupled from UniFFI / `akaru-app` core records.
 
 ## Slint to Swift Mapping
 
@@ -34,7 +34,7 @@
 
 ## Icon Families in the Slint App
 
-The Slint UI uses 69 SVG assets under `crates/akaru-slint/ui/assets/icons/` drawn from the families recorded in `assets/licenses/`:
+The Slint UI uses 69 SVG assets under `crates/akaru-ui/ui/assets/icons/` drawn from the families recorded in `assets/licenses/`:
 
 - **Lucide** (ISC, primary family, used for all Akaru-specific slots such as `libraries`, `live-tv`, `music`, `novels`, `downloads`, plus player/media/UI controls)
 - **BoxIcons** (MIT: `chevron-left`, `chevron-right`, `extensions`, `heart`, `star`, `star-solid`)
@@ -49,7 +49,7 @@ All 69 names are mapped to SF Symbols in `Icons.swift` (`AkaruIcon`).
 ## Deviations from Slint and Reasons
 
 1. **Icons mapped to SF Symbols (`Icons.swift`)**: `AkaruUI` does not bundle the 69 Slint SVGs into an Xcode asset catalog yet, so `AkaruIcon` maps each Slint asset name to a standard SF Symbol available across iOS 18, macOS 15, and tvOS 18. Brand/flag assets without SF Symbol equivalents (`anilist`, `flag-us`) map to `a.square.fill` and `flag`.
-2. **Akaru mark vector (`AkaruLogoMark` in `IconRail.swift`)**: Rather than bundling `crates/akaru-slint/ui/assets/logo/mark.svg` as a separate asset, `AkaruLogoMark` draws the exact `mark.svg` geometry (circle `r = 52`, `stroke-width = 26` and rounded stem `x = 167, y = 70, 26×110, rx = 13` in a `256×256` coordinate space) via SwiftUI `Canvas`, preserving the `40×40` frame, `size * 58 / 256` continuous corner radius, `#000000` fill, and `white.opacity(0.16)` border.
+2. **Akaru mark vector (`AkaruLogoMark` in `IconRail.swift`)**: Rather than bundling `crates/akaru-ui/ui/assets/logo/mark.svg` as a separate asset, `AkaruLogoMark` draws the exact `mark.svg` geometry (circle `r = 52`, `stroke-width = 26` and rounded stem `x = 167, y = 70, 26×110, rx = 13` in a `256×256` coordinate space) via SwiftUI `Canvas`, preserving the `40×40` frame, `size * 58 / 256` continuous corner radius, `#000000` fill, and `white.opacity(0.16)` border.
 3. **Button naming (`AkaruButton`, `AkaruIconButton`)**: Slint names its components `Button` and `IconButton`. SwiftUI reserves `Button` in its core namespace, so `AkaruButton` and `AkaruIconButton` avoid shadowing `SwiftUI.Button`.
 4. **Native SwiftUI springs (`Motion.swift`)**: Slint lacks spring easing and fits `spring-pill`, `spring-page`, and `spring-hero` to `cubic-bezier` curves (`crates/akaru-theme/src/tokens.rs`). `AkaruMotion` uses the exact `(mass, stiffness, damping)` tuples directly via SwiftUI `.interpolatingSpring(mass:stiffness:damping:)`.
 5. **System blur materials (`Buttons.swift`, `SegmentedControl.swift`, `IconRail.swift`)**: Slint applies a raw `backdrop-blur` radius (`24px` for glass buttons/segments, `14px` for translucent navigation) with a tinted fill. `AkaruUI` layers `.ultraThinMaterial` beneath `Theme.background.opacity(...)` so Apple's Reduce Transparency and platform backdrop compositing work automatically.
@@ -66,7 +66,7 @@ All 69 names are mapped to SF Symbols in `Icons.swift` (`AkaruIcon`).
 ## Verification & Slint Alignment Fixes
 
 - **Swift 6 compilation (`Badges.swift`, `SettingsRow.swift`, `IconRail.swift`)**: Replaced invalid mixed `.frame(minWidth:height:)` calls with chained `.frame(minWidth:)` + `.frame(height:)` so `swift build` (macOS 15) and `xcodebuild` (iOS 18 Simulator, tvOS 18 Simulator) build with Swift 6 strict concurrency and zero warnings.
-- **Bundled `Inter` font faces (`Package.swift`, `Typography.swift`, `Resources/Fonts/Inter-*.ttf`)**: Copied the five `Inter` static TTF faces (`Regular`, `Medium`, `SemiBold`, `Bold`, `ExtraBold`) from `crates/akaru-slint/ui/assets/fonts/` into `AkaruUI` resources, registered them once via `CTFontManagerRegisterFontsForURL`, and mapped `AkaruTypography.font(size:weight:)` to their exact PostScript face names.
+- **Bundled `Inter` font faces (`Package.swift`, `Typography.swift`, `Resources/Fonts/Inter-*.ttf`)**: Copied the five `Inter` static TTF faces (`Regular`, `Medium`, `SemiBold`, `Bold`, `ExtraBold`) from `crates/akaru-ui/ui/assets/fonts/` into `AkaruUI` resources, registered them once via `CTFontManagerRegisterFontsForURL`, and mapped `AkaruTypography.font(size:weight:)` to their exact PostScript face names.
 - **Buttons & toggles (`Buttons.swift`)**: Restored `1 px` `grayOutline` border when `glass: true` (matching `buttons.slint`), matched Slint press scales (`0.985` / `0.97`, `1.0` hover), added `isFocused` `theme.ring` border to `ToggleSwitch`, and added `.lineLimit(1)` + `.fixedSize(horizontal: true, vertical: false)` on button labels to prevent wrapping in narrow containers.
 - **Badges (`Badges.swift`)**: Set `.md` `SoftBadge` horizontal padding to `10 pt` (`label.preferred-width + 20px` in `buttons.slint`), set `ScoreBadge` text/star tint to `OverlayColors.light` across all tiers for light-theme (`Paper`) contrast and Slint parity, and applied `.lineLimit(1)` + `.fixedSize(horizontal: true, vertical: false)` to badge labels.
 - **Cards & rows (`EpisodeCard.swift`, `EpisodeRow.swift`)**: Pinned `EpisodeCard`'s `episode.left` label independently `12 pt` from the bottom edge (matching `episode.slint`), and switched film-mode `Info` / `PlayFrom` buttons in `EpisodeRow` to `.graySubtle` (matching `title.slint`).

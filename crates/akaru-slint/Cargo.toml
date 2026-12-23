@@ -27,6 +27,7 @@ akaru-discord.workspace = true
 akaru-focus.workspace = true
 akaru-net.workspace = true
 akaru-player.workspace = true
+akaru-ui.path = "../akaru-ui"
 akaru-theme = { path = "../akaru-theme", default-features = false }
 akaru-present.path = "../akaru-present"
 serde.workspace = true
@@ -68,9 +69,6 @@ rfd = { version = "0.18.0", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus = { version = "6.6.0", default-features = false, features = ["proxy"] }
-
-[build-dependencies]
-slint-build = "1.19.1"
 
 [dev-dependencies]
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

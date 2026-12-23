@@ -7,7 +7,7 @@ struct GeneratedFile {
 
 fn generated_files() -> Vec<GeneratedFile> {
     let crates = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let slint = crates.join("akaru-slint/ui/generated");
+    let slint = crates.join("akaru-ui/ui/generated");
     let swift = crates.join("../apple/Packages/AkaruUI/Sources/AkaruUI");
 
     vec![

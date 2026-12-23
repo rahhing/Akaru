@@ -49,6 +49,7 @@ use akaru_app::{
 };
 use akaru_net::FetchError;
 use akaru_player::{StoryboardStore, storyboard};
+use akaru_ui::*;
 use slint::{ComponentHandle, Timer, TimerMode, winit_030::WinitWindowAccessor};
 use tokio::runtime::Runtime;
 
@@ -62,8 +63,6 @@ use crate::{
     router::{Router, Video},
     shell::Shell,
 };
-
-slint::include_modules!();
 
 const SYNTHETIC_SOURCE: &str = "akaru-synthetic";
 const DEFAULT_TITLE: &str = "1";
