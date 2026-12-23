@@ -32,7 +32,7 @@ pub use streaming::{
 };
 pub use validate::SettingsError;
 
-use self::legacy::ProfileSettingsV10;
+use self::legacy::{ProfileSettingsV10, ProfileSettingsV11, StyleMark};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ProfileSettings {
@@ -54,7 +54,15 @@ impl ProfileSettings {
     }
 
     pub fn import(input: &[u8]) -> Result<Self, SettingsTransferError> {
-        match akaru_export::import_profile_settings(input) {
+        let precedes_styles = akaru_export::import_profile_settings::<StyleMark>(input)
+            .is_ok_and(|mark| mark.is_missing());
+        let current = if precedes_styles {
+            akaru_export::import_profile_settings::<ProfileSettingsV11>(input).map(Self::from)
+        } else {
+            akaru_export::import_profile_settings(input)
+        };
+
+        match current {
             Err(SettingsTransferError::Decode(error)) => {
                 akaru_export::import_profile_settings::<ProfileSettingsV10>(input)
                     .map(|old| old.migrate(10))

@@ -65,13 +65,7 @@ fn version_two_records_keep_player_and_appearance_settings() {
     let payload = postcard::to_allocvec(&old).unwrap();
     let upgraded = ProfileSettings::upgrade(2, &payload).unwrap();
 
-    assert_eq!(
-        upgraded.appearance,
-        AppearanceSettings {
-            navigation_position: NavigationPosition::Style,
-            ..old.appearance.into()
-        }
-    );
+    assert_eq!(upgraded.appearance, old.appearance.into());
     assert_eq!(upgraded.player, old.player.clone().into());
     assert_eq!(upgraded.player.volume, 39);
     assert_eq!(upgraded.streaming, Default::default());
@@ -151,13 +145,7 @@ fn version_five_card_sizes_default_to_unchanged() {
     let payload = postcard::to_allocvec(&old).unwrap();
     let upgraded = ProfileSettings::upgrade(5, &payload).unwrap();
 
-    assert_eq!(
-        upgraded.appearance,
-        AppearanceSettings {
-            navigation_position: NavigationPosition::Style,
-            ..old.appearance.into()
-        }
-    );
+    assert_eq!(upgraded.appearance, old.appearance.into());
     assert_eq!(
         upgraded.appearance.continue_watching_card_size,
         CardSize::Default
@@ -186,7 +174,6 @@ fn version_six_keeps_card_sizes_and_defaults_to_classic_navigation() {
     assert_eq!(
         upgraded.appearance,
         AppearanceSettings {
-            navigation_position: NavigationPosition::Style,
             navigation_transparency: 40,
             ..expected
         }
@@ -221,7 +208,7 @@ fn version_seven_preserves_style_and_opens_up_the_navigation() {
     assert_eq!(upgraded.appearance.navigation_transparency, 40);
     assert_eq!(
         upgraded.appearance.navigation_position,
-        NavigationPosition::Style
+        NavigationPosition::Right
     );
 }
 
@@ -265,7 +252,7 @@ fn old_navigation_migrates_in_stored_profiles_and_backups() {
             assert_eq!(upgraded.appearance.navigation_transparency, expected);
             assert_eq!(
                 upgraded.appearance.navigation_position,
-                NavigationPosition::Style
+                NavigationPosition::Right
             );
             assert_eq!(upgraded.player.volume, 55);
 
@@ -275,6 +262,31 @@ fn old_navigation_migrates_in_stored_profiles_and_backups() {
                 assert_eq!(ProfileSettings::import(&backup).unwrap(), upgraded);
             }
         }
+    }
+}
+
+#[test]
+fn a_place_nobody_chose_becomes_match_the_style() {
+    use NavigationPosition::{Bottom, Left, Right, Style, Top};
+
+    for (stored, expected) in [(Left, Style), (Right, Right), (Top, Top), (Bottom, Bottom)] {
+        let mut old = ProfileSettingsV10::default();
+
+        old.appearance.navigation_position = stored;
+
+        let upgraded = ProfileSettings::upgrade(10, &postcard::to_allocvec(&old).unwrap()).unwrap();
+
+        assert_eq!(upgraded.appearance.navigation_position, expected);
+    }
+
+    for (stored, expected) in [(Top, Style), (Left, Left), (Right, Right), (Bottom, Bottom)] {
+        let mut old = ProfileSettingsV11::default();
+
+        old.appearance.navigation_position = stored;
+
+        let upgraded = ProfileSettings::upgrade(11, &postcard::to_allocvec(&old).unwrap()).unwrap();
+
+        assert_eq!(upgraded.appearance.navigation_position, expected);
     }
 }
 
@@ -362,7 +374,7 @@ fn removed_navigation_styles_load_as_classic_without_losing_profile_settings() {
         assert_eq!(stored.appearance.navigation_style, NavigationStyle::Classic);
         assert_eq!(
             stored.appearance.navigation_position,
-            NavigationPosition::Style
+            NavigationPosition::Bottom
         );
         assert_eq!(stored.appearance.navigation_transparency, 48);
         assert_eq!(stored.appearance.accent, Some(Rgb(31, 83, 177)));
@@ -391,13 +403,7 @@ fn version_eight_keeps_navigation_transparency() {
     };
     let upgraded = ProfileSettings::upgrade(8, &postcard::to_allocvec(&old).unwrap()).unwrap();
 
-    assert_eq!(
-        upgraded.appearance,
-        AppearanceSettings {
-            navigation_position: NavigationPosition::Style,
-            ..old.appearance.into()
-        }
-    );
+    assert_eq!(upgraded.appearance, old.appearance.into());
     assert_eq!(upgraded.appearance.navigation_transparency, 75);
 }
 

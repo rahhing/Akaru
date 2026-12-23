@@ -48,12 +48,45 @@ pub(super) struct ProfileSettingsV11 {
     pub(super) streaming: StreamingSettings,
 }
 
+#[derive(Deserialize)]
+pub(super) struct StyleMark {
+    appearance: AppearanceStyleMark,
+}
+
+#[derive(Deserialize)]
+struct AppearanceStyleMark {
+    #[serde(default)]
+    style: Option<String>,
+}
+
+impl StyleMark {
+    pub(super) fn is_missing(&self) -> bool {
+        self.appearance.style.is_none()
+    }
+}
+
+fn unless_default(
+    chosen: NavigationPosition,
+    former_default: NavigationPosition,
+) -> NavigationPosition {
+    if chosen == former_default {
+        NavigationPosition::Style
+    } else {
+        chosen
+    }
+}
+
 impl From<ProfileSettingsV11> for ProfileSettings {
     fn from(old: ProfileSettingsV11) -> Self {
+        let mut appearance = AppearanceSettings::from(old.appearance);
+
+        appearance.navigation_position =
+            unless_default(appearance.navigation_position, NavigationPosition::Top);
+
         Self {
             interface: old.interface,
             home: old.home,
-            appearance: old.appearance.into(),
+            appearance,
             player: old.player.into(),
             shortcuts: old.shortcuts,
             streaming: old.streaming,
@@ -84,7 +117,8 @@ impl<A: Into<AppearanceSettings>, N: Into<NavigationSettingsV2>, P: Into<PlayerS
         let interface = self.interface;
         let old = interface.navigation.into();
 
-        appearance.navigation_position = NavigationPosition::Style;
+        appearance.navigation_position =
+            unless_default(appearance.navigation_position, NavigationPosition::Left);
         appearance.navigation_transparency = match appearance.navigation_transparency {
             _ if old.disable_sidebar_transparency => 0,
             0 if version < 10 => DEFAULT_NAVIGATION_TRANSPARENCY,
