@@ -106,7 +106,6 @@ fn check_grid(width: u32, height: u32) {
     pump.run_for(Duration::from_millis(420));
     let reference = frame("reference");
     let w = width as usize;
-    // Locate the first sunset thumbnail by its flat sky, independent of shell gutters.
     let sky = |p: &slint::Rgb8Pixel| {
         p.r.abs_diff(246) < 4 && p.g.abs_diff(131) < 4 && p.b.abs_diff(82) < 4
     };
@@ -125,18 +124,18 @@ fn check_grid(width: u32, height: u32) {
         (22..=60).contains(&delta),
         "mild art tint at {width}: {delta}"
     );
-    let status_pixels = |frame: &[slint::Rgb8Pixel]| {
+    let mark_pixels = |frame: &[slint::Rgb8Pixel]| {
         frame
             .chunks_exact(w)
-            .skip(y0.saturating_sub(22))
-            .take(125)
-            .flat_map(|row| &row[x + 100..x + 340])
-            .filter(|p| p.g > 130 && p.g.saturating_sub(p.r) > 35 && p.g.saturating_sub(p.b) > 16)
+            .skip(y0)
+            .take(60)
+            .flat_map(|row| &row[x - 55..x + 130])
+            .filter(|p| p.r > 245 && p.g > 245 && p.b > 245)
             .count()
     };
     assert!(
-        status_pixels(&idle) > status_pixels(&reference) + 20,
-        "watched metadata label at {width}"
+        mark_pixels(&idle) > mark_pixels(&reference) + 100,
+        "watched mark at {width}"
     );
     let pointer = |x: usize, y: usize| {
         let position = LogicalPosition::new(x as f32, y as f32);

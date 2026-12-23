@@ -106,17 +106,19 @@ fn populated_browser_dispatches_visible_cards_and_masks_reused_names() {
         pump.step();
     };
     pump.step();
-    // Hit the release body, not the action next to it.
-    click(585., 200.);
+
+    let page_top = ui.global::<ShellLayout>().get_page_top();
+
+    click(585., page_top + 176.);
     assert_eq!(*chosen.borrow(), [(0, false)]);
     browser.set_focused_result(15);
     pump.step();
     pump.step();
-    click(585., 520.);
+    click(585., 560.);
     assert_eq!(*chosen.borrow(), [(0, false), (15, false)]);
     browser.set_busy(true);
     pump.step();
-    click(585., 520.);
+    click(585., 560.);
     assert_eq!(chosen.borrow().len(), 2, "busy rows must not play twice");
 
     // A replacement row can arrive after this episode becomes unseen.
@@ -149,9 +151,9 @@ fn populated_browser_dispatches_visible_cards_and_masks_reused_names() {
     browser.set_cached_debrid(false);
     browser.set_focused_result(-1);
     pump.step();
-    click(585., 200.);
+    click(585., page_top + 176.);
     assert_eq!(chosen.borrow().len(), 2);
-    click(935., 200.);
+    click(935., page_top + 155.);
     assert_eq!(
         chosen.borrow().len(),
         3,
@@ -159,7 +161,7 @@ fn populated_browser_dispatches_visible_cards_and_masks_reused_names() {
     );
     browser.set_cached_debrid(true);
     pump.step();
-    click(585., 200.);
+    click(585., page_top + 176.);
     assert_eq!(chosen.borrow().len(), 4);
     assert_eq!(chosen.borrow().last(), Some(&(0, false)));
 }

@@ -4423,21 +4423,8 @@ fn review_release_calendar() {
     });
 }
 
-fn first_episode_card(ui: &AppWindow, width: u32, columns: f32) -> (f32, f32) {
-    const GAP: f32 = 16.0;
-
-    let layout = ui.global::<ShellLayout>();
-    let content = ui.get_browsing_content_width();
-    let page = width as f32 - layout.get_left() - layout.get_right();
-
-    let start = layout.get_left() + (page - content) / 2.0;
-    let end = start + (content + GAP) / columns - GAP;
-
-    (start, end)
-}
-
 #[test]
-fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
+fn film_header_offers_every_action_and_its_cover_plays() {
     use slint::platform::PointerEventButton;
 
     let size = PhysicalSize::new(1440, 900);
@@ -4472,7 +4459,6 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
 
     data.set_episodes(ModelRc::new(VecModel::from(vec![episode.clone()])));
     pump.step();
-    data.set_scroll(-200.0);
     pump.run_for(Duration::from_millis(330));
 
     let primary_played = Rc::new(std::cell::Cell::new(0));
@@ -4526,95 +4512,60 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
         pump.step();
     };
 
-    let (origin, tail) = first_episode_card(&ui, size.width, 3.0);
-    let tip = ui.global::<crate::Tip>();
-    let action_at = |x: f32, label: &str| {
-        let hits: Vec<_> = (170..900)
-            .step_by(4)
-            .filter(|&y| {
-                hover(x, y as f32);
-                tip.get_open() && tip.get_text() == label
-            })
-            .collect();
+    let origin = layout.get_left() + 46.0;
+    let right = size.width as f32 - layout.get_right() - 46.0;
+    let hero = layout.get_page_top() + 26.0;
+    let poster = LogicalPosition::new(origin + 100.0, hero + 160.0);
 
-        assert!(!hits.is_empty(), "expected {label} at x={x}");
-        LogicalPosition::new(x, hits[hits.len() / 2] as f32)
-    };
-
-    let download_at = action_at(tail - 65.0, "Download movie");
-    let source_at = action_at(tail - 28.0, "Play from…");
-
-    assert!((download_at.y - source_at.y).abs() <= 4.0);
-
-    click(download_at);
-
+    for x in (0..300).step_by(12) {
+        click(LogicalPosition::new(
+            origin + 260.0 + x as f32,
+            hero + 145.0,
+        ));
+        if download.get() >= 0 {
+            break;
+        }
+    }
     assert_eq!(download.get(), 42);
+    assert!(primary_played.get() > 0, "the main button plays the film");
 
-    click(source_at);
-
+    click(LogicalPosition::new(right - 60.0, hero + 314.0 + 34.0 + 24.0));
     assert_eq!(source.get(), 42);
-    assert_eq!(played.get(), -1, "controls should not also play the card");
+    assert_eq!(played.get(), -1, "header controls must not play an episode");
+    primary_played.set(0);
 
-    click(LogicalPosition::new(origin + 224.0, download_at.y));
-
-    assert_eq!(
-        played.get(),
-        -1,
-        "episode metadata should not start playback"
-    );
-
-    let art = LogicalPosition::new(origin + 74.0, download_at.y);
-
-    click(art);
-
-    assert_eq!(played.get(), 42);
-
-    let art_pixel = || {
-        hover(8.0, 60.0);
+    let cover_frame = |position: LogicalPosition| {
+        hover(position.x, position.y);
         pump.run_for(Duration::from_millis(250));
-        pump.pixels.borrow()[art.y as usize * size.width as usize + art.x as usize]
+        pump.pixels.borrow().clone()
     };
-    let backdrop_pixel = art_pixel();
-
-    assert!(
-        backdrop_pixel.b > backdrop_pixel.g.saturating_add(45),
-        "the movie image should carry the landscape fixture’s blue channel"
-    );
+    let away = LogicalPosition::new(8.0, 60.0);
+    let plain = cover_frame(away);
+    let brightest = (hero as usize + 20..hero as usize + 290)
+        .flat_map(|y| (origin as usize + 20..origin as usize + 190).map(move |x| (x, y)))
+        .map(|(x, y)| y * size.width as usize + x)
+        .max_by_key(|&index| plain[index].g)
+        .unwrap();
 
     data.set_episodes(ModelRc::new(VecModel::from(vec![crate::EpisodeRow {
         watched: true,
         ..episode
     }])));
 
-    let watched_pixel = art_pixel();
-    // Composite the requested neutral 22% tint with a small software-renderer
-    // rounding allowance. A minimum dimming threshold alone rewards over-darkening.
+    let watched = cover_frame(away)[brightest];
+    let hovered = cover_frame(poster)[brightest];
     let tinted =
         |channel: u8, alpha: f32| (f32::from(channel) * (1.0 - alpha) + 62.0 * alpha).round() as u8;
 
     assert!(
-        watched_pixel.b.abs_diff(tinted(backdrop_pixel.b, 0.22)) <= 3
-            && watched_pixel.g.abs_diff(tinted(backdrop_pixel.g, 0.22)) <= 3
-            && watched_pixel.b.saturating_sub(watched_pixel.g) + 15
-                < backdrop_pixel.b.saturating_sub(backdrop_pixel.g),
-        "watched art should be dimmed and more neutral: {backdrop_pixel:?} vs {watched_pixel:?}"
+        watched.g.abs_diff(tinted(plain[brightest].g, 0.22)) <= 3,
+        "{:?} vs {watched:?}",
+        plain[brightest]
     );
-
-    hover(art.x, art.y);
-    pump.run_for(Duration::from_millis(250));
-
-    let hovered_pixel = pump.pixels.borrow()[art.y as usize * size.width as usize + art.x as usize];
-
     assert!(
-        hovered_pixel.b > watched_pixel.b + 5
-            && hovered_pixel.b.abs_diff(tinted(backdrop_pixel.b, 0.04)) <= 4,
-        "watched art should lighten on hover: {watched_pixel:?} vs {hovered_pixel:?}"
+        hovered.g > watched.g + 5 && hovered.g.abs_diff(tinted(plain[brightest].g, 0.04)) <= 4,
+        "{watched:?} vs {hovered:?}"
     );
-
-    played.set(-1);
-    click(art);
-
-    assert_eq!(played.get(), 42, "watched episodes must still play");
 
     let chosen = Rc::new(std::cell::Cell::new(None));
 
@@ -4640,33 +4591,21 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
     }])));
     data.set_source_drawer(true);
     pump.run_for(Duration::from_millis(330));
+    let row = hero + 527.0;
 
-    let center = (size.width as f32 + layout.get_left() - layout.get_right()) / 2.0;
-
-    click(LogicalPosition::new(
-        center - 100.0,
-        size.height as f32 / 2.0 + 34.0,
-    ));
-
+    click(LogicalPosition::new(right - 420.0, row));
     assert_eq!(
         chosen.get(),
         Some((0, false)),
-        "playback picker must be centered"
+        "the source menu opens under its button"
     );
-
-    click(LogicalPosition::new(
-        center + 186.0,
-        size.height as f32 / 2.0 + 34.0,
-    ));
-
+    click(LogicalPosition::new(right - 48.0, row));
     assert_eq!(
         chosen.get(),
         Some((0, true)),
         "source pin remains available"
     );
-
-    click(LogicalPosition::new(center, 120.0));
-
+    click(LogicalPosition::new(size.width as f32 / 2.0, 120.0));
     assert!(
         !data.get_source_drawer(),
         "clicking outside closes the picker"
@@ -4675,7 +4614,6 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
     data.set_scroll(0.0);
     pump.run_for(Duration::from_millis(330));
 
-    // Let the scroll-driven fade settle before comparing hover frames.
     let sample = || {
         let pixels = pump.pixels.borrow();
         (390..980)
@@ -4688,8 +4626,6 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
     pump.run_for(Duration::from_millis(850));
 
     let before = sample();
-    let poster = LogicalPosition::new(origin + 100.0, 200.0);
-
     hover(poster.x, poster.y);
     pump.run_for(Duration::from_millis(850));
 
@@ -4711,15 +4647,6 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
         primary_played.get(),
         1,
         "the movie poster should play or resume"
-    );
-
-    played.set(-1);
-    click(LogicalPosition::new(origin + 110.0, 610.0));
-
-    assert_eq!(
-        played.get(),
-        42,
-        "the featured movie thumbnail should play the exact item"
     );
 
     let mut provider_movie = title.clone();
@@ -4750,11 +4677,11 @@ fn title_episode_actions_stay_inside_card_and_films_use_title_art() {
 
     show.kind = "Show".into();
     data.set_header(show);
-    data.set_scroll(-200.0);
     pump.run_for(Duration::from_millis(330));
 
+    let thumbnail_top = hero as usize + 314 + 34 + 48 + 16 + 12;
     let placeholder = pump.pixels.borrow()
-        [(art.y as usize).saturating_sub(223) * size.width as usize + art.x as usize];
+        [(thumbnail_top + 20) * size.width as usize + origin as usize + 24];
 
     assert!(
         placeholder.b < placeholder.g.saturating_add(30),
@@ -4797,7 +4724,7 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
                 number: id,
                 label: format!("Episode {id}").into(),
                 title: format!("After school, part {id}").into(),
-                summary: if long && id <= 4 {
+                summary: if long && id <= 2 {
                     text.repeat(30).into()
                 } else {
                     text.into()
@@ -4841,10 +4768,9 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
 
     let layout = ui.global::<ShellLayout>();
     let surface = size.width as f32 - layout.get_left() - layout.get_right();
-    let content = ui.get_browsing_content_width();
-
-    let inset = (surface - content) / 2.0;
-    let x = layout.get_left() + inset + (content - 48.0) / 4.0 - 29.0;
+    let gutter = (surface * 0.032).clamp(18.0, 68.0).round();
+    let card = (surface - 2.0 * gutter - 20.0) / 2.0;
+    let x = layout.get_left() + gutter + card - 26.0;
     let tip = ui.global::<crate::Tip>();
     let hover = |x, y| {
         let position = LogicalPosition::new(x, y);
@@ -4854,8 +4780,7 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
         pump.step();
         position
     };
-
-    let hits: Vec<_> = (650..1152)
+    let hits: Vec<_> = (300..1152)
         .step_by(5)
         .filter(|&y| {
             hover(x, y as f32);
@@ -4870,8 +4795,6 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
         .iter()
         .find(|&&y| y > first + 70)
         .expect("second row is reachable");
-    // The three 16px glyphs sit in transparent 32px hit areas with a 2px gap.
-    // Check the empty padding, then click it (not the glyph) for each action.
     hover(5.0, 60.0);
     pump.run_for(Duration::from_millis(250));
 
@@ -4895,8 +4818,8 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
 
     data.on_download_episode(move |key| log.borrow_mut().push(("download", key)));
     for (offset, label) in [
-        (34, "Play from…"),
-        (68, "Download episode"),
+        (72, "Play from…"),
+        (36, "Download episode"),
         (0, "Episode information"),
     ] {
         let y = first + 14 + offset;
@@ -6337,9 +6260,17 @@ fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
             .map(|y| px(1245, top + y))
             .to_vec();
         let mut baseline = baseline.borrow_mut();
-        if let Some(first) = baseline.as_ref() {
+        if let Some(home) = baseline.as_ref() {
+            if name == "title" {
+                assert_eq!(signature[..2], home[..2], "{name}: the open picture matches Home");
+                assert!(
+                    signature.iter().zip(home).all(|(title, home)| title <= home),
+                    "{name}: the backdrop fades out by the tab row"
+                );
+                return;
+            }
             assert_eq!(
-                signature, *first,
+                signature, *home,
                 "{name}: full-height backdrop must match Libraries"
             );
         } else {

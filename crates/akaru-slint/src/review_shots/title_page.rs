@@ -89,8 +89,10 @@ fn description_stays_readable_on_a_white_backdrop() {
     pump.run_for(Duration::from_secs(1));
 
     let pixels = pump.pixels.borrow();
-    let brightest_unlettered = (900..940)
-        .flat_map(|x| (120..320).map(move |y| (x, y)))
+    let title_top = ui.global::<ShellLayout>().get_page_top() as usize + 38;
+
+    let brightest_unlettered = (700..970)
+        .flat_map(|x| (title_top..title_top + 36).map(move |y| (x, y)))
         .map(|(x, y)| pixels[y * 1440 + x].r)
         .max()
         .unwrap();
@@ -107,6 +109,11 @@ fn source_panel_keeps_its_rows_until_it_has_left() {
     let browser = ui.global::<StreamingData>();
     let closed = Rc::new(Cell::new(0));
     let count = closed.clone();
+    let advance = |frames| {
+        for _ in 0..frames {
+            pump.step();
+        }
+    };
 
     ui.global::<Motion>().set_live(true);
     show_series(&ui, still(120));
@@ -114,16 +121,16 @@ fn source_panel_keeps_its_rows_until_it_has_left() {
     browser.set_available(true);
     set_releases(&ui, 2);
     data.set_source_drawer(true);
-    pump.run_for(Duration::from_secs(1));
+    advance(60);
 
     assert_eq!(closed.get(), 0);
 
     data.set_source_drawer(false);
-    pump.run_for(Duration::from_millis(60));
+    advance(3);
 
     assert_eq!(closed.get(), 0);
 
-    pump.run_for(Duration::from_millis(400));
+    advance(30);
 
     assert_eq!(closed.get(), 1);
 }
