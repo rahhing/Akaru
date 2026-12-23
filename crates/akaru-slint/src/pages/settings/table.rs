@@ -171,6 +171,32 @@ impl<S> Setting<S> {
     }
 }
 
+pub(super) trait Described {
+    fn words(self, words: &str) -> Self;
+    fn belongs_to(self, group: &str) -> Self;
+    fn width(self, width: f32) -> Self;
+}
+
+impl Described for SettingRow {
+    fn words(self, words: &str) -> Self {
+        Self {
+            words: words.into(),
+            ..self
+        }
+    }
+
+    fn belongs_to(self, group: &str) -> Self {
+        Self {
+            belongs_to: group.into(),
+            ..self
+        }
+    }
+
+    fn width(self, width: f32) -> Self {
+        Self { width, ..self }
+    }
+}
+
 pub(super) fn find<S>(table: &'static [Setting<S>], id: &str) -> Option<&'static Setting<S>> {
     table.iter().find(|setting| setting.id == id)
 }

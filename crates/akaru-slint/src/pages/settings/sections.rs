@@ -259,7 +259,6 @@ pub(super) fn keywords(id: &str) -> &'static str {
         "open.servers" => "plex jellyfin emby sign in log in login server",
         "open.requests" => "overseerr jellyseerr seerr requests server sign in",
         "live-tv.enabled" => "tv guide channels tuner dvr recordings",
-        "read-aloud" => "tts text to speech narration voices",
         "streaming.dub" => "language dubbing dubbed audio",
         "streaming.client" => "qbittorrent transmission",
         "downloads.free" => "disk reserve storage minimum space",

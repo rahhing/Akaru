@@ -6,9 +6,9 @@ use std::{
 };
 
 use akaru_app::{
-    BookMode, BookSettings, BookTheme, ConnectionStatus, DebridProvider, EngineSettings,
-    HomeLibrary, HomePageLayout, LibraryRoot, MangaFit, MangaMode, MangaReaderSettings,
-    PlaybackPreferences, PresencePreferences, ProfileId, ProfileSettings, SettingsTab,
+    BookSettings, ConnectionStatus, DebridProvider, EngineSettings, HomeLibrary, HomePageLayout,
+    LibraryRoot, MangaReaderSettings, PlaybackPreferences, PresencePreferences, ProfileId,
+    ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
     link::LinkPreferences,
     settings::NavigationPosition,
@@ -35,6 +35,7 @@ mod inventory;
 mod layout;
 mod look;
 mod playback;
+mod reading;
 #[cfg(test)]
 pub(crate) mod record;
 mod sections;
@@ -45,6 +46,7 @@ use layout::{home_choices, home_rows};
 pub(crate) use look::appearance_rows;
 use playback::playback;
 pub(crate) use playback::player_rows;
+pub(crate) use reading::reading_rows;
 use sections::{SECTION_ORDER, anchor, results, section};
 pub(crate) use sections::{heading, present};
 pub use sections::{panel, parse_tab, tab};
@@ -1116,7 +1118,9 @@ impl SettingsHub {
     }
 
     fn change_table(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) -> bool {
-        self.change_playback(ui, id, value) || self.change_look(ui, id, value)
+        self.change_playback(ui, id, value)
+            || self.change_look(ui, id, value)
+            || self.change_reading(ui, id, value)
     }
 
     fn change_profile<S>(
@@ -1226,8 +1230,6 @@ impl SettingsHub {
             }
             "discord.cover-art" => self.set_presence(ui, |preferences| preferences.cover_art = on),
             "discord.reading" => self.set_presence(ui, |preferences| preferences.reading = on),
-            id if id.starts_with("manga.") => self.change_manga(ui, id, value),
-            id if id.starts_with("books.") => self.change_books(ui, id, value),
             "streaming.active-debrid" => {
                 let connected = self.state.borrow().debrid_keys.unwrap_or_default();
                 if let Some((_, (account, _))) = DEBRID_ACCOUNTS
@@ -1690,109 +1692,6 @@ impl SettingsHub {
         );
     }
 
-    fn change_manga(&self, ui: &AppWindow, id: &str, value: &str) {
-        let app = self.ctx.app.clone();
-        let Some(profile) = app.active_profile() else {
-            return;
-        };
-        let mut settings = self.state.borrow().manga;
-
-        match id {
-            "manga.mode" => {
-                settings.mode = match value {
-                    "Single page" => MangaMode::Single,
-                    "Double page" => MangaMode::Double,
-                    _ => MangaMode::Strip,
-                }
-            }
-            "manga.fit" => {
-                settings.fit = match value {
-                    "Fit larger edge" => MangaFit::Larger,
-                    "Cover" => MangaFit::Cover,
-                    "True size" => MangaFit::TrueSize,
-                    _ => MangaFit::Contain,
-                }
-            }
-            "manga.rtl" => settings.rtl = value == "true",
-            "manga.stretch" => settings.stretch = value == "true",
-            "manga.gap" => settings.gap = value == "true",
-            "manga.gap-shadow" => settings.gap_shadow = value == "true",
-            "manga.progress" => settings.progress_bar = value == "true",
-            "manga.offset" => settings.offset = value == "true",
-            "manga.zoom" => settings.zoom = value.trim_end_matches('%').parse().unwrap_or(100),
-            _ => return,
-        }
-
-        self.state.borrow_mut().manga = settings;
-        self.render(ui);
-
-        let window = self.ctx.ui.clone();
-        let previous = self.write.borrow_mut().take();
-        let task = self.ctx.runtime.spawn(async move {
-            if let Some(previous) = previous {
-                let _ = previous.await;
-            }
-            if let Err(error) = app.set_manga_reader_settings(profile.id, settings).await {
-                let _ = window.upgrade_in_event_loop(move |ui| {
-                    ui.global::<SettingsData>()
-                        .set_message(error.to_string().into());
-                });
-            }
-        });
-
-        *self.write.borrow_mut() = Some(task);
-    }
-
-    fn change_books(&self, ui: &AppWindow, id: &str, value: &str) {
-        let app = self.ctx.app.clone();
-        let Some(profile) = app.active_profile() else {
-            return;
-        };
-        let mut settings = self.state.borrow().books;
-        let amount = value.trim_end_matches('%').parse::<u16>();
-
-        match id {
-            "books.mode" => {
-                settings.mode = if value == "Scroll" {
-                    BookMode::Scroll
-                } else {
-                    BookMode::Paginated
-                }
-            }
-            "books.theme" => {
-                settings.theme = match value {
-                    "Sepia" => BookTheme::Sepia,
-                    "Light" => BookTheme::Light,
-                    _ => BookTheme::Dark,
-                }
-            }
-            "books.size" => settings.font_size = amount.unwrap_or(settings.font_size),
-            "books.line" => settings.line_height = amount.unwrap_or(settings.line_height),
-            "books.margins" => settings.margins = amount.unwrap_or(settings.margins),
-            "books.width" => settings.width = amount.unwrap_or(settings.width),
-            _ => return,
-        }
-
-        self.state.borrow_mut().books = settings;
-        self.render(ui);
-
-        let window = self.ctx.ui.clone();
-        let previous = self.write.borrow_mut().take();
-        let task = self.ctx.runtime.spawn(async move {
-            if let Some(previous) = previous {
-                let _ = previous.await;
-            }
-            if let Err(error) = app.set_book_settings(profile.id, settings).await {
-                let _ = window.upgrade_in_event_loop(move |ui| {
-                    ui.global::<SettingsData>()
-                        .set_message(error.to_string().into());
-                });
-            }
-        });
-
-        *self.write.borrow_mut() = Some(task);
-    }
-
     fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
         let mut settings = self.ctx.app.download_settings();
 
@@ -2220,14 +2119,7 @@ fn choice(
         .unwrap_or_default();
     let amount = matches!(
         id,
-        "books.size"
-            | "books.line"
-            | "books.margins"
-            | "books.width"
-            | "manga.zoom"
-            | "downloads.concurrency"
-            | "downloads.per-server"
-            | "downloads.free"
+        "downloads.concurrency" | "downloads.per-server" | "downloads.free"
     );
 
     SettingRow {
@@ -2332,8 +2224,6 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
 
         let extra = match row.id.as_str() {
             _ if row.belongs_to.starts_with(MORE) => Some(row.belongs_to.as_str()),
-            "manga.stretch" => Some("more:manga"),
-            "books.line" => Some("more:books"),
             "downloads.per-server" => Some("more:downloads"),
             _ => None,
         };
@@ -2612,151 +2502,6 @@ pub(crate) fn app_rows(presence: PresencePreferences) -> Vec<SettingRow> {
     }
 
     rows
-}
-
-pub(crate) fn reading_rows(manga: MangaReaderSettings, book: BookSettings) -> Vec<SettingRow> {
-    let mut rows = vec![button(
-        "read-aloud",
-        "Read aloud",
-        "Voices and highlighting",
-        "Download voices and choose how words are highlighted.",
-        "Manage",
-    )];
-
-    rows.extend(manga_rows(manga));
-    rows.extend(book_rows(book));
-    rows
-}
-
-fn manga_rows(settings: MangaReaderSettings) -> Vec<SettingRow> {
-    let modes = ["Long strip", "Single page", "Double page"];
-    let fits = ["Contain", "Fit larger edge", "Cover", "True size"];
-
-    vec![
-        choice(
-            "manga.mode",
-            "Manga",
-            "Reading mode",
-            "",
-            modes[settings.mode as usize].into(),
-            modes.map(String::from).to_vec(),
-        ),
-        choice(
-            "manga.fit",
-            "",
-            "Page fit",
-            "",
-            fits[settings.fit as usize].into(),
-            fits.map(String::from).to_vec(),
-        ),
-        toggle("manga.rtl", "", "Read right to left", "", settings.rtl),
-        toggle("manga.stretch", "", "Stretch pages", "", settings.stretch),
-        toggle("manga.gap", "", "Show page gaps", "", settings.gap),
-        toggle(
-            "manga.gap-shadow",
-            "",
-            "Shadow between pages",
-            "",
-            settings.gap_shadow,
-        ),
-        toggle(
-            "manga.progress",
-            "",
-            "Show the page progress bar",
-            "",
-            settings.progress_bar,
-        ),
-        toggle(
-            "manga.offset",
-            "",
-            "Show the cover on its own",
-            "",
-            settings.offset,
-        ),
-        choice(
-            "manga.zoom",
-            "",
-            "Zoom",
-            "",
-            format!("{}%", settings.zoom),
-            (50..=300)
-                .step_by(10)
-                .map(|zoom| format!("{zoom}%"))
-                .collect(),
-        ),
-    ]
-}
-
-fn book_rows(settings: BookSettings) -> Vec<SettingRow> {
-    let themes = ["Dark", "Sepia", "Light"];
-    let modes = ["Paginated", "Scroll"];
-    let numeric = |id, label, amount: u16, values: Vec<u16>, suffix| {
-        let mut choices = values;
-
-        if !choices.contains(&amount) {
-            choices.push(amount);
-            choices.sort_unstable();
-        }
-
-        choice(
-            id,
-            "",
-            label,
-            "",
-            format!("{amount}{suffix}"),
-            choices
-                .into_iter()
-                .map(|value| format!("{value}{suffix}"))
-                .collect(),
-        )
-    };
-
-    vec![
-        choice(
-            "books.mode",
-            "Books",
-            "Reading mode",
-            "",
-            modes[settings.mode as usize].into(),
-            modes.map(String::from).to_vec(),
-        ),
-        choice(
-            "books.theme",
-            "",
-            "Page theme",
-            "",
-            themes[settings.theme as usize].into(),
-            themes.map(String::from).to_vec(),
-        ),
-        numeric(
-            "books.size",
-            "Font size",
-            settings.font_size,
-            (12..=48).step_by(2).collect(),
-            "",
-        ),
-        numeric(
-            "books.line",
-            "Line height",
-            settings.line_height,
-            (100..=220).step_by(10).collect(),
-            "%",
-        ),
-        numeric(
-            "books.margins",
-            "Margins",
-            settings.margins,
-            vec![12, 24, 40, 56, 72, 96],
-            "",
-        ),
-        numeric(
-            "books.width",
-            "Text width",
-            settings.width,
-            vec![300, 480, 640, 720, 880, 1000, 1200],
-            "",
-        ),
-    ]
 }
 
 fn library_rows(roots: &[LibraryRoot]) -> Vec<SettingRow> {
