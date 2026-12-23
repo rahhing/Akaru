@@ -458,3 +458,53 @@ fn choose_a_sentence_in_paged_mode() {
 fn choose_a_sentence_in_scroll_mode() {
     choose_sentence(1024, 640, true);
 }
+
+pub(super) fn reading_motion(shots: &Shots) {
+    use super::reading_shots::take;
+
+    let ui = &shots.ui;
+    let data = ui.global::<TtsData>();
+    let book = ui.global::<BookReaderData>();
+    let layout = ui.global::<crate::ShellLayout>();
+    let reduced = layout.get_reduced_motion();
+
+    fixture(ui);
+    layout.set_reduced_motion(reduced);
+    take(shots, "tts-setup.png");
+
+    let rows = data.get_models();
+    let mut row = rows.row_data(1).unwrap();
+
+    row.installed = true;
+    row.status = "Installed  ·  1.5 GB".into();
+    rows.set_row_data(1, row);
+    data.set_active(1);
+    data.set_voice(0);
+    data.set_voice_name("Willow".into());
+    data.set_panel(TtsPanel::Voices);
+    take(shots, "tts-voices.png");
+    data.set_panel(TtsPanel::Settings);
+    take(shots, "tts-settings.png");
+    data.set_advanced(true);
+    take(shots, "tts-advanced.png");
+    data.set_picker(true);
+    take(shots, "tts-colour.png");
+    data.set_picker(false);
+    data.set_panel(TtsPanel::Closed);
+    data.set_controls(true);
+    data.set_reader(true);
+    data.set_playing(true);
+    data.set_section(0);
+    book.set_font_size(21.);
+    data.set_paragraph(1);
+    data.set_start(3);
+    data.set_end(6);
+    take(shots, "tts-reader.png");
+    data.set_paragraph(2);
+    data.set_start(25);
+    data.set_end(33);
+    if shots.size.width == 1024 {
+        shots.strip("spoken-line", 10);
+    }
+    take(shots, "tts-next.png");
+}

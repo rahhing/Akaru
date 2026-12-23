@@ -8,7 +8,7 @@ use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecM
 use super::Shots;
 use crate::PageKind;
 
-fn take(shots: &Shots, name: &str) {
+pub(super) fn take(shots: &Shots, name: &str) {
     if shots.ui.global::<crate::Motion>().get_live() {
         shots.pump.step();
         shots.advance(Duration::from_millis(220));
@@ -256,10 +256,42 @@ fn manga_reader(shots: &Shots, title: &str) {
     data.set_page(1);
     take(shots, "54b-manga-progress-bar.png");
 
+    let motion = shots.ui.global::<crate::Motion>().get_live();
+    let strip = motion && shots.size.width == 1024;
+
+    if motion {
+        data.set_menu(1);
+        take(shots, "manga-picker.png");
+        data.set_menu(0);
+    }
     data.set_controls(true);
+    if strip {
+        shots.strip("sheet-open", 11);
+    }
     take(shots, "54c-manga-reader-settings.png");
     data.set_controls(false);
+    if strip {
+        shots.strip("sheet-close", 5);
+    }
     data.set_progress_bar(false);
+    if strip {
+        data.set_chrome(false);
+        shots.strip("bar-hide", 5);
+        take(shots, "manga-hidden.png");
+        data.set_chrome(true);
+        shots.strip("bar-show", 10);
+        data.set_zoom(1.3);
+        shots.strip("zoom", 10);
+        data.set_zoom(1.0);
+        take(shots, "manga-fit.png");
+        data.set_page(2);
+        data.set_page_label("3-4".into());
+        data.set_spread(ModelRc::new(VecModel::from(pages[2..4].to_vec())));
+        shots.strip("turn", 10);
+        data.set_preview(3);
+        take(shots, "manga-preview.png");
+        data.set_preview(-1);
+    }
 }
 
 pub(super) fn review_books(shots: &Shots) {
@@ -339,6 +371,21 @@ pub(super) fn review_books(shots: &Shots) {
     data.set_options(true);
     take(shots, "58-book-settings.png");
     data.set_options(false);
+    if shots.ui.global::<crate::Motion>().get_live() {
+        data.set_contents_open(true);
+        take(shots, "book-contents.png");
+        data.set_contents_open(false);
+        if shots.size.width == 1024 {
+            data.set_scroll(false);
+            take(shots, "book-start.png");
+            data.set_direction(1);
+            data.set_turn_serial(1);
+            shots.strip("book-turn", 10);
+            data.set_chrome(false);
+            take(shots, "book-hidden.png");
+            data.set_chrome(true);
+        }
+    }
 }
 
 #[test]
@@ -558,13 +605,19 @@ fn reading_gallery(width: u32, height: u32) {
         navigation::Page,
     };
 
+    let reduced = std::env::var_os("AKARU_REVIEW_REDUCED").is_some();
+    let suffix = if reduced { "-reduced" } else { "" };
     let shots = super::motion::motion_shots(
-        &format!("{width}x{height}"),
+        &format!("{width}x{height}{suffix}"),
         PhysicalSize::new(width, height),
     )
     .unwrap();
     let shots = &shots;
     let ui = &shots.ui;
+
+    ui.global::<crate::ShellLayout>()
+        .set_reduced_motion(reduced);
+
     let books = ui.global::<BooksData>();
     let novel = ui.global::<NovelsData>();
     let titles = [
@@ -715,6 +768,8 @@ fn reading_gallery(width: u32, height: u32) {
     let data = ui.global::<MangaData>();
 
     assert_eq!(data.get_chapter_rows().row_count(), 5);
+
+    super::read_aloud_shots::reading_motion(shots);
 }
 
 #[test]
@@ -724,4 +779,271 @@ fn review_reading_gallery() {
     let (width, height) = dimensions.split_once('x').unwrap();
 
     reading_gallery(width.parse().unwrap(), height.parse().unwrap());
+}
+
+#[test]
+fn manga_gestures_keep_swipes_wheel_seeking_and_previews_separate() {
+    use std::{cell::RefCell, rc::Rc};
+
+    use slint::{
+        LogicalPosition,
+        platform::{PointerEventButton, WindowEvent},
+    };
+
+    use crate::{MangaReaderData, pages::manga_reader::dismiss_overlay};
+
+    let (pump, ui, _context) = super::review_window(1440, 900);
+    let data = ui.global::<MangaReaderData>();
+    let turns = Rc::new(RefCell::new(Vec::new()));
+    let seeks = Rc::new(RefCell::new(Vec::new()));
+    let log = turns.clone();
+
+    data.on_turn(move |direction| log.borrow_mut().push(direction));
+
+    let log = seeks.clone();
+
+    data.on_seek(move |page| log.borrow_mut().push(page));
+    data.set_chrome(true);
+    data.set_mode(1);
+    data.set_zoom(1.);
+    data.set_page_count(28);
+    ui.set_page(PageKind::MangaReader);
+    pump.step();
+    pump.step();
+
+    let dispatch = |event| {
+        ui.window().dispatch_event(event);
+        pump.step();
+    };
+    let button = PointerEventButton::Left;
+
+    let drag = |from, to| {
+        dispatch(WindowEvent::PointerMoved { position: from });
+        dispatch(WindowEvent::PointerPressed {
+            position: from,
+            button,
+        });
+        dispatch(WindowEvent::PointerMoved { position: to });
+        dispatch(WindowEvent::PointerReleased {
+            position: to,
+            button,
+        });
+    };
+    let left = LogicalPosition::new(300., 200.);
+    let right = LogicalPosition::new(1000., 200.);
+
+    drag(left, left);
+    drag(right, left);
+    drag(left, right);
+    drag(left, LogicalPosition::new(305., 400.));
+    data.set_rtl(true);
+    dispatch(WindowEvent::PointerScrolled {
+        position: left,
+        delta_x: 0.,
+        delta_y: -100.,
+    });
+    data.set_zoom(1.2);
+    dispatch(WindowEvent::PointerScrolled {
+        position: left,
+        delta_x: 0.,
+        delta_y: -100.,
+    });
+
+    assert_eq!(*turns.borrow(), [-1, 1, -1, -1]);
+
+    let from = LogicalPosition::new(610., 876.);
+    let to = LogicalPosition::new(860., 876.);
+
+    dispatch(WindowEvent::PointerMoved { position: from });
+    dispatch(WindowEvent::PointerPressed {
+        position: from,
+        button,
+    });
+    dispatch(WindowEvent::PointerMoved { position: to });
+
+    assert!(data.get_preview() > 0);
+    assert!(seeks.borrow().is_empty());
+    assert!(dismiss_overlay(&data));
+
+    dispatch(WindowEvent::PointerReleased {
+        position: to,
+        button,
+    });
+
+    assert!(seeks.borrow().is_empty());
+
+    drag(from, to);
+
+    assert_eq!(seeks.borrow().len(), 1);
+    assert_eq!(data.get_preview(), -1);
+
+    data.set_menu(1);
+
+    assert!(dismiss_overlay(&data));
+    assert_eq!(data.get_menu(), 0);
+    assert!(!dismiss_overlay(&data));
+}
+
+#[test]
+fn reader_animation_does_not_change_position_or_continue_at_rest() {
+    use std::{cell::RefCell, rc::Rc};
+
+    use crate::{BookParagraphData, BookReaderData, Motion, ShellLayout};
+
+    let (pump, ui, _context) = super::review_window(1024, 640);
+    let data = ui.global::<BookReaderData>();
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let recorded = calls.clone();
+
+    data.on_scrolled(move |_, block| recorded.borrow_mut().push(block));
+    crate::pages::book_reader::set_book_appearance(&data, Default::default());
+    data.set_scroll(false);
+    data.set_blocks(ModelRc::new(VecModel::from(
+        (0..50)
+            .map(|index| BookParagraphData {
+                text: format!(
+                    "Paragraph {index}. The distant lights were just visible from the coast."
+                )
+                .into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_page(PageKind::BookReader);
+    ui.global::<Motion>().set_live(true);
+
+    let advance = |millis| {
+        pump.clock
+            .set(pump.clock.get() + Duration::from_millis(millis));
+        pump.step();
+    };
+    let turn = |serial| {
+        data.set_direction(1);
+        data.set_turn_serial(serial);
+        pump.step();
+        pump.step();
+    };
+
+    pump.step();
+    advance(300);
+    advance(1000);
+    advance(1000);
+    calls.borrow_mut().clear();
+    turn(1);
+
+    let moved = calls.borrow().clone();
+
+    assert_eq!(moved.len(), 1);
+    assert!(moved[0] > 0);
+    assert!(ui.window().has_active_animations());
+
+    advance(100);
+    advance(650);
+    data.set_chrome(false);
+    advance(40);
+    advance(650);
+
+    assert_eq!(*calls.borrow(), moved);
+    assert!(!ui.window().has_active_animations());
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    turn(2);
+
+    assert_eq!(calls.borrow().len(), 2);
+    assert!(!ui.window().has_active_animations());
+
+    advance(1000);
+    pump.clock.set(pump.clock.get() + Duration::from_secs(2));
+    slint::platform::update_timers_and_animations();
+
+    assert!(!pump.window.draw_if_needed(|_| {}));
+}
+
+#[test]
+fn following_the_voice_and_scrolling_glide_without_moving_the_saved_position_twice() {
+    use std::{cell::RefCell, rc::Rc};
+
+    use crate::{BookParagraphData, BookReaderData, Motion, TtsData};
+
+    let (pump, ui, _context) = super::review_window(1024, 640);
+    let data = ui.global::<BookReaderData>();
+    let speech = ui.global::<TtsData>();
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let recorded = calls.clone();
+
+    data.on_scrolled(move |_, block| recorded.borrow_mut().push(block));
+    crate::pages::book_reader::set_book_appearance(&data, Default::default());
+    data.set_scroll(true);
+    data.set_section(0);
+    data.set_blocks(ModelRc::new(VecModel::from(
+        (0..50)
+            .map(|index| BookParagraphData {
+                text: format!("Paragraph {index}. The harbor lights went out one by one.").into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_page(PageKind::BookReader);
+    ui.global::<Motion>().set_live(true);
+
+    let advance = |millis| {
+        pump.clock
+            .set(pump.clock.get() + Duration::from_millis(millis));
+        pump.step();
+    };
+    let settle = || {
+        for _ in 0..4 {
+            advance(600);
+        }
+    };
+
+    pump.step();
+    settle();
+    calls.borrow_mut().clear();
+    data.set_direction(1);
+    data.set_turn_serial(1);
+    pump.step();
+    pump.step();
+
+    let turned = calls.borrow().clone();
+
+    assert_eq!(turned.len(), 1);
+    assert!(ui.window().has_active_animations());
+
+    settle();
+
+    assert_eq!(*calls.borrow(), turned);
+    assert!(!ui.window().has_active_animations());
+
+    speech.set_controls(true);
+    speech.set_highlight(true);
+    speech.set_follow(true);
+    settle();
+    calls.borrow_mut().clear();
+    speech.set_section(0);
+    speech.set_paragraph(40);
+    speech.set_start(0);
+    speech.set_end(9);
+    pump.step();
+    pump.step();
+
+    let followed = calls.borrow().clone();
+
+    assert_eq!(followed.len(), 1);
+    assert!(followed[0] > turned[0]);
+    assert!(ui.window().has_active_animations());
+
+    settle();
+
+    assert_eq!(*calls.borrow(), followed);
+    assert!(!ui.window().has_active_animations());
+
+    ui.global::<crate::ShellLayout>().set_reduced_motion(true);
+    pump.step();
+    speech.set_paragraph(10);
+    pump.step();
+    pump.step();
+
+    assert_eq!(calls.borrow().len(), 2);
+    assert!(!ui.window().has_active_animations());
 }

@@ -178,6 +178,8 @@ impl MangaReader {
 
         data.set_title(reader.request.title.as_str().into());
         data.set_chrome(true);
+        data.set_menu(0);
+        data.set_preview(-1);
         data.set_controls(false);
         reader.show_settings(&data);
         reader.connect(&data);
@@ -371,7 +373,7 @@ impl MangaReader {
         let first = page.saturating_sub(3);
 
         let last = total.min(page + 7);
-        // Fast scrubbing must not leave the whole chapter queued for decoding.
+
         self.pending.borrow_mut().retain(|index, task| {
             let keep = (first..last).contains(index);
 
@@ -422,8 +424,6 @@ impl MangaReader {
                     };
                     let data = ui.global::<MangaReaderData>();
 
-                    // A completed task can still have a UI callback queued after
-                    // a seek away and back. Never remove the replacement request.
                     if reader
                         .pending
                         .borrow()
@@ -495,15 +495,18 @@ impl MangaReader {
         data.set_page_count(total as i32);
         data.set_page_label(page_label(page, total, settings).into());
 
-        // Slint still instantiates repeaters in hidden ScrollViews. Only build
-        // the active model; a page turn must not rebuild every page in a strip.
         if settings.mode != MangaMode::Strip {
             let mut spread: Vec<_> = visible_pages(page, total, settings).map(page_at).collect();
 
             if settings.rtl {
                 spread.reverse();
             }
-            data.set_spread(ModelRc::new(VecModel::from(spread)));
+
+            let current = data.get_spread();
+
+            if !update_pages(&current, &spread) {
+                data.set_spread(ModelRc::new(VecModel::from(spread)));
+            }
             data.set_strip_length(0.0);
             data.set_pages(ModelRc::default());
             return;
@@ -530,7 +533,12 @@ impl MangaReader {
             .collect();
 
         data.set_strip_length(offset);
-        data.set_pages(ModelRc::new(VecModel::from(pages)));
+
+        let current = data.get_pages();
+
+        if !update_pages(&current, &pages) {
+            data.set_pages(ModelRc::new(VecModel::from(pages)));
+        }
     }
 
     fn seek(&self, page: usize, jump: bool) {
@@ -667,7 +675,11 @@ impl MangaReader {
                 self.record(true);
                 self.change_chapter(1);
             }
-            "b" => data.set_chrome(!data.get_chrome()),
+            "b" => {
+                data.set_preview(-1);
+                data.set_menu(0);
+                data.set_chrome(!data.get_chrome());
+            }
             "controls" => data.set_controls(!data.get_controls()),
             "m" => {
                 settings.mode = match settings.mode {
@@ -719,11 +731,23 @@ impl MangaReader {
             },
         }
 
-        if self.settings.replace(settings) != settings {
+        let previous = self.settings.replace(settings);
+
+        if previous != settings {
             self.show_settings(&data);
-            self.render(&data);
-            data.set_adjustment(0.0);
-            data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
+            if previous.mode != settings.mode
+                || previous.offset != settings.offset
+                || previous.rtl != settings.rtl
+            {
+                self.render(&data);
+            }
+            if previous.mode != settings.mode
+                || previous.gap != settings.gap
+                || previous.fit != settings.fit
+            {
+                data.set_adjustment(0.0);
+                data.set_jump_serial(data.get_jump_serial().wrapping_add(1));
+            }
             self.write(Write::Settings(settings));
         }
 
@@ -807,11 +831,30 @@ impl Controller for MangaReader {
     }
 }
 
-pub(crate) fn dismiss_overlay(data: &MangaReaderData<'_>) -> bool {
-    let open = data.get_controls();
+fn update_pages(current: &ModelRc<MangaImage>, pages: &[MangaImage]) -> bool {
+    if current.row_count() != pages.len() {
+        return false;
+    }
 
-    data.set_controls(false);
-    open
+    for (index, page) in pages.iter().enumerate() {
+        if current.row_data(index).as_ref() != Some(page) {
+            current.set_row_data(index, page.clone());
+        }
+    }
+    true
+}
+
+pub(crate) fn dismiss_overlay(data: &MangaReaderData<'_>) -> bool {
+    if data.get_preview() >= 0 {
+        data.set_preview(-1);
+    } else if data.get_menu() != 0 {
+        data.set_menu(0);
+    } else if data.get_controls() {
+        data.set_controls(false);
+    } else {
+        return false;
+    }
+    true
 }
 
 fn chapter_number(chapter: &MangaChapter) -> String {
@@ -847,9 +890,6 @@ fn page_label(page: usize, total: usize, settings: MangaReaderSettings) -> Strin
     }
 }
 
-// A single boundary for each pair avoids overlapping or missing "current"
-// pages when a short panel sits between two long ones. The strip already
-// stores sorted offsets, so scrolling needs only logarithmically many probes.
 fn strip_page(
     pages: &impl Model<Data = MangaImage>,
     top: f32,

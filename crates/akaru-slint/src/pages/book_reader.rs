@@ -202,6 +202,8 @@ impl BookReader {
         data.set_can_narrate(false);
         data.set_title(reader.heading(&reader.item.title).into());
         data.set_place(reader.item.title.as_str().into());
+        data.set_chrome(true);
+        data.set_contents_open(false);
         data.set_preview(-1);
         data.set_author("".into());
         data.set_chapter("".into());
@@ -638,6 +640,11 @@ impl BookReader {
                 }
             }
             "options" => data.set_options(!data.get_options()),
+            "chrome" => {
+                data.set_preview(-1);
+                data.set_contents_open(false);
+                data.set_chrome(!data.get_chrome());
+            }
             "previous" | "next" => {
                 data.set_direction(if action == "next" { 1 } else { -1 });
                 data.set_turn_serial(data.get_turn_serial().wrapping_add(1));
@@ -707,6 +714,8 @@ impl Controller for BookReader {
 
         let action = if key(Key::Escape) {
             "close"
+        } else if character.eq_ignore_ascii_case(&'b') {
+            "chrome"
         } else if key(Key::PageDown) || key(Key::RightArrow) || character == ' ' {
             "next"
         } else if key(Key::PageUp) || key(Key::LeftArrow) {
@@ -736,6 +745,8 @@ impl Controller for BookReader {
 pub(crate) fn dismiss_overlay(data: &BookReaderData<'_>) -> bool {
     if data.get_preview() >= 0 {
         data.set_preview(-1);
+    } else if data.get_contents_open() {
+        data.set_contents_open(false);
     } else if data.get_options() {
         data.set_options(false);
     } else {

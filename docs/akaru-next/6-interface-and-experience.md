@@ -2095,8 +2095,16 @@ settings button. Settings opens Seanime's drawer: Reading Mode, Offset (double p
 Zoom, Page Stretch, Reset defaults, Page Gap, Page Gap Shadow, Reading Direction, Progress Bar
 and the keyboard shortcuts. The progress bar is a row of page segments above the bottom bar on
 windows 1024 px and wider. The reader saves the current page and settings to the active profile
-and advances chapter progress on the last page or when you press U. Escape closes the settings
-drawer first, then returns to the page that opened the reader.
+and advances chapter progress on the last page or when you press U. Escape closes the open
+preview, picker or settings sheet first, then returns to the page that opened the reader.
+
+Both readers share their motion. The bottom bar fades and slides out with B and returns when
+the pointer reaches the bottom edge. Settings and pickers open as blurred sheets, and choices
+use the soft light. In paged mode a drag moves the page with the pointer; a drag of 40 px, a
+click on either half or a wheel step turns it, and the new page slides in. Key scrolling glides.
+Dragging the scrubber previews a page and only the release moves to it. The stored position
+changes once, at the turn: every slide, glide and zoom only shifts what is drawn. Reduced
+motion makes all of them instant, and nothing redraws while a page is still.
 
 
 **Novels** sits beside Manga in the top menu and rail. **Light Novels** groups AniList novels
@@ -2163,9 +2171,10 @@ Paragraphs with inline emphasis use the start of the paragraph. In paged mode th
 and arrow keys still turn pages. Closing the controls restores click-to-turn across the page.
 
 The reader offers pause, resume, sentence navigation, voice selection and speed in a
-56 px floating `CapsuleToolbar` pill. Narration
+60 px floating `CapsuleToolbar` pill. Narration
 skips illustrations and continues through the book’s sections and the provider’s chapter
-list. Follow text keeps the spoken line visible. The current word uses the theme’s
+list. Follow text keeps the spoken line visible and glides to it. A faint band marks the spoken
+line and glides to the next one. The current word uses the theme’s
 brand accent with contrasting text. Each profile can disable highlighting, pick a colour
 or restore the theme colour.
 

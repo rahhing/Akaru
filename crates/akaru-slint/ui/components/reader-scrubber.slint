@@ -1,7 +1,9 @@
 import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Motion } from "motion.slint";
+import { ReaderSurface } from "reader-chrome.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 
-// A drag previews locally. Only a release commits a jump to reading history.
 export component ReaderScrubber inherits Rectangle {
     in property <int> count;
     in property <int> current;
@@ -23,49 +25,65 @@ export component ReaderScrubber inherits Rectangle {
     property <float> fraction: clamp(root.shown / max(1, root.count - 1), 0, 1);
     property <int> target: round(clamp(touch.mouse-x / max(1px, root.width), 0, 1) * max(0, root.count - 1));
     changed count => { root.preview = -1; }
+    property <float> presence: root.preview >= 0 ? 1 : 0;
+    animate presence { duration: root.preview >= 0 ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    property <string> preview-caption;
+    property <image> preview-thumbnail;
+    property <float> preview-fraction;
+    changed preview => {
+        if root.preview >= 0 {
+            root.preview-caption = root.caption;
+            root.preview-thumbnail = root.thumbnail;
+            root.preview-fraction = root.fraction;
+        }
+    }
+    property <float> position: root.fraction;
+    animate position { duration: root.preview >= 0 ? 0ms : Motion.quick; easing: Tokens.ease-calm; }
 
     Rectangle {
         y: (parent.height - self.height) / 2;
-        height: 5px;
+        height: 4px;
+        clip: true;
         border-radius: 3px;
         background: root.ink.with-alpha(0.26);
         Rectangle {
-            x: 0px;
-            width: parent.width * root.fraction;
+            x: parent.width * (root.position - 1);
+            width: parent.width;
             background: root.accent;
             border-radius: 3px;
         }
     }
     Rectangle {
-        x: (parent.width - self.width) * root.fraction;
+        x: round((parent.width - self.width) * root.position / 1px) * 1px;
         y: (parent.height - self.height) / 2;
         height: self.width;
-        width: root.preview >= 0 ? 16px : 12px;
+        width: 12px;
+        transform-scale: root.preview >= 0 ? 1.33 : touch.has-hover ? 1.16 : 1;
+        animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
         border-radius: self.width / 2;
         background: root.count > 1 ? root.accent : root.ink.with-alpha(0.4);
     }
-    if root.preview >= 0: Rectangle {
-        x: clamp(root.width * root.fraction - self.width / 2, 0px, root.width - self.width);
-        y: -self.height - 4px;
+    if root.presence > 0: ReaderSurface {
+        presence: root.presence;
+        active: false;
+        x: clamp(root.width * root.preview-fraction - self.width / 2, 0px, root.width - self.width);
+        y: -self.height - 14px + (1 - root.presence) * Motion.rise;
         width: min(root.width, 212px);
-        height: root.thumbnail.width > 0 ? 144px : 38px;
-        border-radius: 9px;
-        background: #17191f;
-        border-color: #ffffff40;
-        border-width: 1px;
-        if root.thumbnail.width > 0: Image {
+        height: root.preview-thumbnail.width > 0 ? 148px : 40px;
+        if root.preview-thumbnail.width > 0: Image {
             y: 7px;
             width: parent.width;
             height: 104px;
-            source: root.thumbnail;
+            source: root.preview-thumbnail;
             image-fit: contain;
         }
         Text {
             x: 8px; width: parent.width - 16px;
             y: parent.height - self.height;
-            height: 36px;
-            text: root.caption;
-            color: #ffffff;
+            height: 40px;
+            text: root.preview-caption;
+            font-size: 13px;
+            color: Theme.ink;
             horizontal-alignment: center;
             vertical-alignment: center;
             overflow: elide;

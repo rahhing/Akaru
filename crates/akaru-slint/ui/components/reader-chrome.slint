@@ -127,6 +127,19 @@ export component PageGesture inherits TouchArea {
     }
 }
 
+export component ScrollGlide inherits Rectangle {
+    property <length> target;
+    property <length> eased: self.target;
+    out property <length> offset: Motion.on ? root.target - root.eased : 0px;
+    animate eased { duration: Motion.base; easing: Tokens.ease-calm; }
+    width: 0px;
+    height: 0px;
+
+    public function moved(from: length, to: length) {
+        if Motion.on { self.target += from - to; }
+    }
+}
+
 export component FieldLabel inherits Text {
     color: Theme.foreground;
     font-size: Tokens.text-sm;
