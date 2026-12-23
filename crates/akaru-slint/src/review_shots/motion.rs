@@ -1,11 +1,13 @@
 use std::{path::PathBuf, time::Duration};
 
-use slint::{ComponentHandle, LogicalPosition, PhysicalSize, platform::WindowEvent};
+use slint::{
+    ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel, platform::WindowEvent,
+};
 
-use super::{Shots, lockers, review_window};
+use super::{Shots, lockers, review_window, still, wide};
 use crate::{
-    ExtensionsData, HomeData, Motion, NavState, NavigationEdge, NavigationLabels, NoticeData,
-    PageKind, ShellLayout,
+    Episode, ExtensionsData, HomeData, HomeRail, Motion, NavState, NavigationEdge,
+    NavigationLabels, NoticeData, PageKind, ShellLayout,
 };
 
 const FRAME: Duration = Duration::from_millis(40);
@@ -80,6 +82,29 @@ fn floating_navigation(folder: &str, width: u32, height: u32) {
     shots.take("schedule.png");
 }
 
+fn shelves() -> ModelRc<HomeRail> {
+    let shelves: Vec<_> = (0..6)
+        .map(|row| {
+            let episodes: Vec<_> = (0..6)
+                .map(|card| Episode {
+                    thumbnail: still((row * 40 + card * 12) as u8),
+                    ..wide(row * 6 + card, "Glass Harbor", 1, card + 1, "Fixture", 0.4)
+                })
+                .collect();
+
+            HomeRail {
+                row,
+                kind: 1,
+                title: format!("Shelf {}", row + 1).into(),
+                episodes: ModelRc::new(VecModel::from(episodes)),
+                ..Default::default()
+            }
+        })
+        .collect();
+
+    ModelRc::new(VecModel::from(shelves))
+}
+
 fn navigation_positions(folder: &str, width: u32, height: u32) {
     let shots = motion_shots(folder, PhysicalSize::new(width, height)).unwrap();
     let nav = shots.ui.global::<NavState>();
@@ -87,6 +112,7 @@ fn navigation_positions(folder: &str, width: u32, height: u32) {
 
     shots.ui.set_page(PageKind::Home);
     crate::pages::home::show_banner(&shots.ui.global::<HomeData>(), lockers());
+    shots.ui.global::<HomeData>().set_rails(shelves());
     shots.ui.set_live_tv_enabled(true);
     shots.ui.global::<ExtensionsData>().set_update_count(1);
     shots.ui.global::<NoticeData>().set_unread(12);
