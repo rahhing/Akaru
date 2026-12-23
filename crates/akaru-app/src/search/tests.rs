@@ -19,7 +19,7 @@ fn server(id: &str, hits: Value, status: u16) -> Replay {
         "method": "GET",
         "path": "/Items",
         "headers": {"x-emby-token": "test-token"},
-        "query": {"SearchTerm": "The Orbit", "IncludeItemTypes": "Movie,Series,Episode", "Limit": "48"},
+        "query": {"SearchTerm": "The Orbit", "IncludeItemTypes": "Movie,Series", "Limit": "48"},
         "status": status
     });
 
@@ -181,6 +181,7 @@ fn ranked_search_maps_the_complete_anilist_filter_and_keeps_best_match_when_typi
         ..Default::default()
     };
     let default = super::browse_filter(&filters, MediaKind::Anime, true);
+
     assert_eq!(default.search, None);
     assert_eq!(default.sort, [MediaSort::ScoreDesc]);
     assert_eq!(default.formats, [MediaFormat::Tv]);
@@ -197,6 +198,7 @@ fn ranked_search_maps_the_complete_anilist_filter_and_keeps_best_match_when_typi
         ..filters
     };
     let search = super::browse_filter(&query, MediaKind::Anime, true);
+
     assert_eq!(search.search.as_deref(), Some("Frieren"));
     assert_eq!(search.sort, [MediaSort::SearchMatch]);
 }
@@ -212,6 +214,7 @@ fn ranking_reuses_scratch_without_changing_unicode_or_alias_priority() {
         ("Voyage", "Different title", "", 4),
         ("---", "Different title", "", 4),
     ];
+
     for (query, name, alias, expected) in examples {
         assert_eq!(
             super::rank(&super::normalize(query), name, [alias], &mut scratch),
@@ -219,6 +222,7 @@ fn ranking_reuses_scratch_without_changing_unicode_or_alias_priority() {
             "{query:?} in {name:?}",
         );
     }
+
     assert_eq!(super::normalize("ΟΣ"), "ος");
 }
 
@@ -236,9 +240,12 @@ fn merge_keeps_the_best_duplicate_and_fills_the_result_limit() {
     let mut hits = (0..100)
         .map(|n| hit(n.to_string(), format!("Title {n}")))
         .collect::<Vec<_>>();
+
     hits.push(hit("0".to_owned(), "Query".to_owned()));
+
     let response = merge("query", vec![(SearchSource::InstalledExtensions, Ok(hits))]);
     let hits = &response.groups[0].hits;
+
     assert_eq!(hits.len(), 48);
     assert_eq!(hits[0].title(), "Query");
     assert_eq!(hits[1].title(), "Title 1");

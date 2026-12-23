@@ -11,6 +11,8 @@ use serde_json::Value;
 
 use crate::{PlexClient, container, lookup::ids_from, rows};
 
+const WIDEST_SEARCH: u32 = 768;
+
 pub(crate) fn kind(value: &Value) -> MediaKind {
     match value.as_str().unwrap_or_default() {
         "movie" => MediaKind::Movie,
@@ -293,42 +295,68 @@ impl PlexClient {
                 _ => "movies,tv",
             }
         };
-        let limit = if people {
-            query.limit.max(100)
-        } else {
-            query.limit
-        };
+        let wanted = |item: &Item| {
+            let titled = people
+                || query.kind.map_or(
+                    matches!(item.kind, MediaKind::Movie | MediaKind::Series),
+                    |kind| item.kind == kind,
+                );
+            let shelved = query
+                .library
+                .as_ref()
+                .is_none_or(|library| item.library.as_ref() == Some(library));
 
-        let request = MediaRequest::get("/library/search")
-            .param("query", term)
-            .param("limit", limit)
-            .param("searchTypes", search_types)
-            .param("X-Plex-Container-Size", limit)
-            .param("includeCollections", u8::from(people))
-            .param("includeExternalMedia", u8::from(people));
-        let response = self.connection.json(request, "Plex search").await?;
-        let mut seen = BTreeSet::new();
+            titled && shelved
+        };
         let fallback = if people {
             MediaKind::Person
         } else {
             MediaKind::Unknown
         };
         let key = if people { "Directory" } else { "Metadata" };
+        let mut limit = if people {
+            query.limit.max(100)
+        } else {
+            query.limit
+        };
+        let mut previous_rows = 0;
 
-        Ok(rows(&container(&response)["SearchResult"])
-            .iter()
-            .filter(|entry| !people || matches!(number(&entry[key]["tagType"]), Some(4 | 6)))
-            .filter_map(|entry| map_item(self.connection.id(), &entry[key], fallback))
-            .filter(|item| {
-                query
-                    .library
-                    .as_ref()
-                    .is_none_or(|library| item.library.as_ref() == Some(library))
-            })
-            .filter(|item| people || query.kind.is_none_or(|kind| item.kind == kind))
-            .filter(|item| seen.insert(item.id.clone()))
-            .take(query.limit as usize)
-            .collect())
+        loop {
+            let request = MediaRequest::get("/library/search")
+                .param("query", term)
+                .param("limit", limit)
+                .param("searchTypes", search_types)
+                .param("X-Plex-Container-Size", limit)
+                .param("includeCollections", u8::from(people))
+                .param("includeExternalMedia", u8::from(people));
+            let response = self.connection.json(request, "Plex search").await?;
+
+            let entries = rows(&container(&response)["SearchResult"]);
+            let items = entries
+                .iter()
+                .filter(|entry| !people || matches!(number(&entry[key]["tagType"]), Some(4 | 6)))
+                .filter_map(|entry| map_item(self.connection.id(), &entry[key], fallback))
+                .collect::<Vec<_>>();
+            let received = items.len();
+            let mut seen = BTreeSet::new();
+
+            let mut matches = items.into_iter().filter(wanted).collect::<Vec<_>>();
+
+            let hidden = received > matches.len();
+
+            matches.retain(|item| seen.insert(item.id.clone()));
+
+            let filled = matches.len() >= query.limit as usize;
+            let exhausted = entries.len() < limit as usize || entries.len() <= previous_rows;
+
+            if people || filled || !hidden || exhausted || limit >= WIDEST_SEARCH {
+                matches.truncate(query.limit as usize);
+                return Ok(matches);
+            }
+
+            previous_rows = entries.len();
+            limit = limit.saturating_mul(4).min(WIDEST_SEARCH);
+        }
     }
 }
 

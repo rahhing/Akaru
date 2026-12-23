@@ -307,6 +307,33 @@ async fn searches_plex_library_titles_and_preserves_artwork() {
 }
 
 #[tokio::test]
+async fn title_search_widens_until_episodes_no_longer_crowd_out_shows() {
+    let replay = Replay::start(include_str!(
+        "../../../fixtures/servers/plex/search-episodes.json"
+    ));
+    let client = plex(&replay).await;
+    let query = SearchQuery {
+        term: "the".to_owned(),
+        library: None,
+        kind: None,
+        limit: 4,
+    };
+
+    let titles = client.search_items(&query).await.unwrap();
+    let names = titles
+        .iter()
+        .map(|item| item.title.as_str())
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        names,
+        ["The Orbit", "The Return", "The Signal", "The Harbour"]
+    );
+
+    replay.finish();
+}
+
+#[tokio::test]
 async fn malformed_library_pages_are_retried_and_only_valid_json_is_cached() {
     let replay = Replay::start(
         r#"[

@@ -431,7 +431,7 @@ impl Search for MediaBrowserClient {
                 query
                     .kind
                     .and_then(wire_kind)
-                    .unwrap_or("Movie,Series,Episode"),
+                    .unwrap_or("Movie,Series"),
             );
         }
 
