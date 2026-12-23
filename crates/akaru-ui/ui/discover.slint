@@ -13,6 +13,7 @@ import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeRail } from "components/episode.slint";
 import { PosterRail } from "components/poster.slint";
 import { GenreChips, Segmented } from "components/tabs.slint";
+import { TitleSummary } from "components/title-summary.slint";
 import { SeerrData, SeerrRails } from "seerr.slint";
 import { PlexDiscoverData, PlexDiscoverPane } from "plex-discover.slint";
 import { TitleMenuPopup } from "metadata.slint";
@@ -699,7 +700,6 @@ export component DiscoverPage inherits Rectangle {
     if entry-menu.mounted: TitleMenuPopup {
         active: entry-menu.open;
         presence: entry-menu.amount;
-        outlined: false;
         anchor-x: root.schedule-x;
         anchor-y: root.schedule-y;
         title: root.schedule-entry.title;
@@ -719,39 +719,19 @@ export component DiscoverPage inherits Rectangle {
     if entry-preview.mounted: Modal {
         active: entry-preview.open;
         presence: entry-preview.amount;
-        outlined: false;
         title: root.schedule-entry.title;
         panel-width: 640px;
         close => { root.schedule-preview = false; }
-        HorizontalLayout {
-            spacing: 16px;
-            if root.schedule-entry.thumbnail.width > 0: Rectangle {
-                width: 108px;
-                height: 152px;
-                border-radius: Tokens.radius;
-                clip: true;
-                Image { source: root.schedule-entry.thumbnail; image-fit: cover; }
-            }
-            VerticalLayout {
-                spacing: 10px;
-                Text {
-                    text: root.schedule-entry.time;
-                    color: Theme.brand-text;
-                    font-size: Tokens.text-sm;
-                }
-                if root.schedule-entry.synopsis != "": Text {
-                    text: root.schedule-entry.synopsis;
-                    color: Theme.foreground;
-                    font-size: Tokens.text-sm;
-                    wrap: word-wrap;
-                    overflow: elide;
-                    max-height: 140px;
-                }
-            }
+        TitleSummary {
+            cover: root.schedule-entry.thumbnail;
+            detail: root.schedule-entry.time;
+            text: root.schedule-entry.synopsis;
+            compact: root.height < 760px;
         }
         HorizontalLayout {
             alignment: end;
             Button {
+        dismiss-outside: true;
                 text: "Open title";
                 rounded: true;
                 intent: ButtonIntent.white;

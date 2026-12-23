@@ -109,12 +109,15 @@ impl PlexDiscoverUi {
             let Some(ui) = this.ctx.ui.upgrade() else {
                 return;
             };
-            let Some(card) = usize::try_from(id)
+            let Some(mut card) = usize::try_from(id)
                 .ok()
                 .and_then(|index| this.details.borrow().get(index).cloned())
             else {
                 return;
             };
+
+            card.poster = this.poster(id);
+
             let data = ui.global::<PlexDiscoverData>();
 
             data.set_selected(card);
@@ -402,6 +405,16 @@ impl PlexDiscoverUi {
             },
         );
         artwork
+    }
+
+    fn poster(&self, id: i32) -> Image {
+        self.rows
+            .borrow()
+            .iter()
+            .flat_map(|row| row.iter())
+            .find(|poster| poster.id == id)
+            .map(|poster| poster.cover)
+            .unwrap_or_default()
     }
 
     fn clear_art(&self) {

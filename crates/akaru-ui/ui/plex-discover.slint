@@ -8,6 +8,7 @@ import { Button, ButtonIntent } from "components/buttons.slint";
 import { Modal } from "components/overlay.slint";
 import { FocusState, HoverCard, Ids } from "state.slint";
 import { ProviderPosterShelf } from "components/poster.slint";
+import { TitleSummary } from "components/title-summary.slint";
 
 export struct PlexDiscoverCard { id: int, name: string, detail: string, summary: string, poster: image }
 export struct PlexDiscoverRail { name: string, entries: [Poster] }
@@ -43,7 +44,6 @@ export component PlexDiscoverPane inherits VerticalLayout {
         ShelfHeading { text: "Plex Discover"; horizontal-stretch: 1; cross-axis-self-alignment: center; }
         Button {
             text: PlexDiscoverData.loading ? "Loading…" : "Refresh";
-            rounded: true;
             size: Tokens.chip-height;
             icon: @image-url("assets/icons/refresh.svg");
             has-icon: true;
@@ -85,11 +85,26 @@ export component PlexDiscoverPane inherits VerticalLayout {
 
 export component PlexDiscoverDetails inherits Modal {
     title: PlexDiscoverData.selected.name;
+    panel-width: 640px;
+    dismiss-outside: true;
     close => { PlexDiscoverData.details-open = false; }
-    VerticalLayout {
-        spacing: 12px;
-        Text { text: PlexDiscoverData.selected.detail; color: Theme.muted-highlight; }
-        if PlexDiscoverData.selected.summary != "": Text { text: PlexDiscoverData.selected.summary; color: Theme.foreground; wrap: word-wrap; }
-        Button { interactive: root.active; keyboard: true; text: "Open in Plex"; intent: ButtonIntent.white; clicked => { PlexDiscoverData.open-in-plex(); } }
+
+    TitleSummary {
+        cover: PlexDiscoverData.selected.poster;
+        detail: PlexDiscoverData.selected.detail;
+        text: PlexDiscoverData.selected.summary;
+        compact: root.height < 760px;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+
+        Button {
+            interactive: root.active;
+            keyboard: true;
+            text: "Open in Plex";
+            intent: ButtonIntent.white;
+            clicked => { PlexDiscoverData.open-in-plex(); }
+        }
     }
 }

@@ -1,7 +1,7 @@
 import { Motion } from "components/motion.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
-import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
@@ -11,6 +11,7 @@ import { FocusState, HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Poster, Slide } from "data.slint";
 import { ProviderPosterShelf } from "components/poster.slint";
+import { TitleSummary } from "components/title-summary.slint";
 import { Notice, NoticeKind, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
 import { WaitingShelf } from "components/waiting.slint";
 
@@ -100,7 +101,7 @@ export global SeerrData {
 
 component Heading inherits Text {
     color: Theme.ink;
-    font-size: 20px;
+    font-size: 22px;
     font-weight: Tokens.weight-semibold;
 }
 
@@ -111,7 +112,7 @@ component Note inherits Text {
 }
 
 component Panel inherits Rectangle {
-    border-radius: 10px;
+    border-radius: 12px;
     background: Theme.paper;
     border-width: 1px;
     border-color: Theme.border;
@@ -119,16 +120,15 @@ component Panel inherits Rectangle {
 
 component Pill inherits Rectangle {
     in property <string> text;
-    in property <bool> good;
 
     height: 22px;
     width: label.preferred-width + 16px;
     border-radius: self.height / 2;
-    background: root.good ? Hues.green-600.with-alpha(0.9) : Hues.amber-700.with-alpha(0.9);
+    background: Theme.ink.with-alpha(0.10);
 
     label := Text {
         text: root.text;
-        color: Overlay.light;
+        color: Theme.ink;
         font-size: 12px;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -142,6 +142,12 @@ component Cover inherits Rectangle {
     border-radius: 6px;
     clip: true;
     background: Theme.gray-900;
+
+    if root.source.width == 0: Icon {
+        source: @image-url("assets/icons/film.svg");
+        tint: Theme.muted;
+        size: 20px;
+    }
 
     Image {
         width: parent.width;
@@ -380,22 +386,17 @@ export component SeerrSettingsPanel inherits ScrollView {
             spacing: 8px;
 
             Heading {
-                vertical-alignment: bottom;
+                vertical-alignment: center;
                 horizontal-stretch: 1;
                 text: "My requests";
             }
 
-            VerticalLayout {
-                alignment: end;
-
-                Button {
-                    text: SeerrData.requests-loading ? "Loading…" : "Refresh";
-                    intent: ButtonIntent.gray-outline;
-                    enabled: !SeerrData.requests-loading;
-                    clicked => {
-                        SeerrData.refresh-requests();
-                    }
-                }
+            Button {
+                cross-axis-self-alignment: center;
+                text: SeerrData.requests-loading ? "Loading…" : "Refresh";
+                intent: ButtonIntent.gray-outline;
+                enabled: !SeerrData.requests-loading;
+                clicked => { SeerrData.refresh-requests(); }
             }
         }
 
@@ -441,7 +442,6 @@ export component SeerrSettingsPanel inherits ScrollView {
 
                     Pill {
                         text: request.status;
-                        good: !request.cancellable;
                     }
                 }
 
@@ -557,7 +557,6 @@ component Choice inherits VerticalLayout {
     callback chosen(string);
 
     spacing: 6px;
-    horizontal-stretch: 1;
 
     Text {
         text: root.label;
@@ -578,49 +577,26 @@ component Choice inherits VerticalLayout {
 export component SeerrSheet inherits Modal {
     title: SeerrData.sheet-title;
     panel-width: 640px;
+    dismiss-outside: true;
     close => {
         SeerrData.close-sheet();
     }
 
-    HorizontalLayout {
-        spacing: 16px;
+    TitleSummary {
+        cover: SeerrData.sheet-poster;
+        detail: SeerrData.sheet-subtitle;
+        text: SeerrData.sheet-overview;
+        compact: root.height < 760px;
 
-        Cover {
-            width: root.height < 760px ? 80px : 120px;
-            height: root.height < 760px ? 120px : 180px;
-            source: SeerrData.sheet-poster;
-        }
-
-        VerticalLayout {
-            spacing: 8px;
+        if SeerrData.sheet-status != "": HorizontalLayout {
             alignment: start;
 
-            Note {
-                text: SeerrData.sheet-subtitle;
-            }
-
-            if SeerrData.sheet-status != "": HorizontalLayout {
-                alignment: start;
-
-                Pill {
-                    text: SeerrData.sheet-status;
-                    good: !SeerrData.sheet-requestable;
-                }
-            }
-
-            Text {
-                text: SeerrData.sheet-overview;
-                color: Theme.foreground;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
-                overflow: elide;
-                max-height: root.height < 760px ? 60px : 110px;
-            }
+            Pill { text: SeerrData.sheet-status; }
         }
     }
 
     if SeerrData.sheet-loading: Note {
-        text: "Loading what the server has…";
+        text: "Checking what is on your server…";
     }
 
     if SeerrData.sheet-pick-seasons: HorizontalLayout {
@@ -686,6 +662,7 @@ export component SeerrSheet inherits Modal {
         spacing: 10px;
 
         Choice {
+            width: (parent.width - 20px) / 3;
             label: "Server";
             options: SeerrData.sheet-servers;
             value: SeerrData.sheet-server;
@@ -695,6 +672,7 @@ export component SeerrSheet inherits Modal {
         }
 
         Choice {
+            width: (parent.width - 20px) / 3;
             label: "Quality";
             options: SeerrData.sheet-profiles;
             value: SeerrData.sheet-profile;
@@ -704,6 +682,7 @@ export component SeerrSheet inherits Modal {
         }
 
         Choice {
+            width: (parent.width - 20px) / 3;
             label: "Folder";
             options: SeerrData.sheet-folders;
             value: SeerrData.sheet-folder;
