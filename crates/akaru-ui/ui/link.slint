@@ -198,8 +198,7 @@ component PairForm inherits VerticalLayout {
             Detail { text: "Scan the QR code on your phone, or share the invite and enter this code on the other device."; }
             CodeText {
                 text: LinkData.invite-code;
-                letter-spacing: 2px;
-                font-size: 32px;
+                tight: true;
             }
 
             HorizontalLayout {

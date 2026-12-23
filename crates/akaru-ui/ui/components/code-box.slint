@@ -4,12 +4,13 @@ import { Look } from "../styles.slint";
 import { Pane } from "pane.slint";
 
 export component CodeText inherits Text {
+    in property <bool> tight;
     property <bool> long: root.text.character-count > 10;
 
     color: Theme.ink;
-    font-size: root.long ? 24px : 44px;
+    font-size: root.long ? 24px : root.tight ? 32px : 44px;
     font-weight: Look.page-weight;
-    letter-spacing: root.long ? 2px : 12px;
+    letter-spacing: root.long || root.tight ? 2px : 12px;
     vertical-alignment: center;
     overflow: elide;
 }
