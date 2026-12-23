@@ -4,7 +4,8 @@ use regex::Regex;
 use serde::Deserialize;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-use super::{Error, numbers};
+use super::{Error, guess::guess};
+use crate::script::numbers;
 
 static TOKENS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
@@ -202,7 +203,12 @@ impl Lexicon {
         if let Some(known) = self.lookup(word, next_vowel.is_none()) {
             return known.to_owned();
         }
-        self.inflected(&lower).unwrap_or_else(|| self.spell(word))
+
+        let acronym = word.len() > 1 && word.chars().all(|c| c.is_ascii_uppercase());
+
+        self.inflected(&lower)
+            .or_else(|| guess(word).filter(|_| !acronym))
+            .unwrap_or_else(|| self.spell(word))
     }
 
     fn pronounce(&self, token: &str, next_vowel: Option<bool>) -> String {

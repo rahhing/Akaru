@@ -7,7 +7,7 @@ use std::{
 };
 
 use akaru_player::{PlaybackPhase, profile::AudioOutput};
-use akaru_tts::{ModelId, SpeechRequest, load_synthesizer, model};
+use akaru_tts::{Accelerator, ModelId, SpeechRequest, load_synthesizer, model};
 use rayon::ThreadPoolBuilder;
 use tokio::{sync::mpsc, time::sleep};
 
@@ -36,7 +36,9 @@ async fn measure_read_aloud() {
             .build()
             .unwrap();
 
-        let synth = pool.install(|| load_synthesizer(spec, &directory)).unwrap();
+        let synth = pool
+            .install(|| load_synthesizer(spec, &directory, Accelerator::Automatic))
+            .unwrap();
 
         eprintln!(
             "threads={} load={:.3}s",
@@ -45,9 +47,9 @@ async fn measure_read_aloud() {
         );
         for (name, text) in LINES {
             let request = SpeechRequest {
-                voice: "ryan".into(),
-                text: text.into(),
                 speed,
+                early: name == LINES[0].0,
+                ..SpeechRequest::new(text, "ryan")
             };
             let begin = Instant::now();
             let chunk = pool

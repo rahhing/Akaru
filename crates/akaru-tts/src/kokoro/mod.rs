@@ -3,8 +3,8 @@ mod assets;
 mod decoder;
 mod encoder;
 mod english;
+mod guess;
 mod layers;
-mod numbers;
 mod signal;
 #[cfg(test)]
 mod tests;
@@ -21,11 +21,12 @@ use candle_nn::VarBuilder;
 
 pub(crate) use self::assets::{DICTIONARIES, FILES, MISAKI_REVISION, VOICES};
 use self::{alignment::Config, english::Lexicon};
-use crate::{ModelSpec, SpeechChunk, SpeechRequest, Synthesizer, TtsError};
+use crate::{ModelSpec, Script, SpeechChunk, SpeechRequest, Synthesizer, TtsError, WordTiming};
 
 const SAMPLE_RATE: u32 = 24_000;
 const FRAMES_PER_SECOND: usize = 40;
 const SAMPLES_PER_FRAME: usize = SAMPLE_RATE as usize / FRAMES_PER_SECOND;
+const SILENT_LINE: Duration = Duration::from_millis(450);
 const MAX_PHONEMES: usize = 510;
 
 #[derive(Debug, thiserror::Error)]
@@ -122,6 +123,17 @@ pub fn load(spec: &'static ModelSpec, directory: &Path) -> Result<Box<dyn Synthe
     }))
 }
 
+fn join_same_source(mut words: Vec<WordTiming>, word: WordTiming) -> Vec<WordTiming> {
+    match words.last_mut() {
+        Some(last) if last.text.end > word.text.start => {
+            last.text.end = last.text.end.max(word.text.end);
+            last.end = word.end;
+        }
+        _ => words.push(word),
+    }
+    words
+}
+
 impl Synthesizer for Kokoro {
     fn model(&self) -> &'static ModelSpec {
         self.spec
@@ -147,7 +159,13 @@ impl Synthesizer for Kokoro {
         } else {
             &self.american
         };
-        let segments = self.config.segments(lexicon.units(&request.text), speed)?;
+        let script = Script::new(&request.text, &request.corrections);
+
+        if script.is_silent() {
+            return Ok(SpeechChunk::silence(SAMPLE_RATE, SILENT_LINE));
+        }
+
+        let segments = self.config.segments(lexicon.units(script.text()), speed)?;
         let speaker = weights::voice(&self.directory, voice)?;
         let mut chunk = SpeechChunk {
             sample_rate: SAMPLE_RATE,
@@ -162,6 +180,16 @@ impl Synthesizer for Kokoro {
             segment.align(&durations, offset, &mut chunk.words);
             chunk.samples.extend(samples);
         }
+        chunk.words = chunk
+            .words
+            .into_iter()
+            .filter_map(|word| {
+                Some(WordTiming {
+                    text: script.source(word.text)?,
+                    ..word
+                })
+            })
+            .fold(Vec::new(), join_same_source);
 
         Ok(chunk)
     }

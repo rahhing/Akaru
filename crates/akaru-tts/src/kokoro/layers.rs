@@ -1,5 +1,8 @@
 use candle_core::{D, Module, Result, Tensor};
 use candle_nn::{VarBuilder, linear, ops};
+use rayon::prelude::*;
+
+use crate::waves;
 
 pub(super) fn layer_norm(weights: VarBuilder<'_>, x: &Tensor, epsilon: f32) -> Result<Tensor> {
     let channels = x.dim(D::Minus1)?;
@@ -95,6 +98,32 @@ pub(super) fn residual(weights: VarBuilder<'_>, x: &Tensor, style: &Tensor) -> R
     (y + shortcut)? * std::f64::consts::FRAC_1_SQRT_2
 }
 
+fn style_and_wave(
+    weights: VarBuilder<'_>,
+    x: &Tensor,
+    style: &Tensor,
+    alpha: &Tensor,
+) -> Result<Tensor> {
+    let (_, channels, length) = x.dims3()?;
+    let parameters = linear(128, channels * 2, weights.pp("fc"))?
+        .forward(style)?
+        .flatten_all()?
+        .to_vec1::<f32>()?;
+
+    let (scales, shifts) = parameters.split_at(channels);
+    let alphas = alpha.flatten_all()?.to_vec1::<f32>()?;
+    let mut values = x.flatten_all()?.to_vec1::<f32>()?;
+
+    values
+        .par_chunks_mut(length)
+        .zip(scales.par_iter().zip(shifts).zip(&alphas))
+        .for_each(|(row, ((scale, shift), &alpha))| {
+            waves::instance_style(row, scale + 1.0, *shift);
+            waves::snake(row, alpha, alpha.recip());
+        });
+    Tensor::from_vec(values, (1, channels, length), x.device())
+}
+
 pub(super) fn harmonics(weights: VarBuilder<'_>, x: &Tensor, style: &Tensor) -> Result<Tensor> {
     let mut output = x.clone();
 
@@ -104,17 +133,10 @@ pub(super) fn harmonics(weights: VarBuilder<'_>, x: &Tensor, style: &Tensor) -> 
         for (stage, spacing) in [(1, dilation), (2, 1)] {
             let norm = weights.pp(format!("adain{stage}")).pp(i);
             let alpha = weights.get((1, x.dim(1)?, 1), &format!("alpha{stage}.{i}"))?;
-            let normalized = adaptive_norm(norm, &y, style, true)?;
-
-            let snake = normalized
-                .broadcast_mul(&alpha)?
-                .sin()?
-                .sqr()?
-                .broadcast_div(&alpha)?;
 
             y = conv(
                 weights.pp(format!("convs{stage}")).pp(i),
-                &(normalized + snake)?,
+                &style_and_wave(norm, &y, style, &alpha)?,
                 1,
                 spacing,
             )?;
@@ -123,6 +145,8 @@ pub(super) fn harmonics(weights: VarBuilder<'_>, x: &Tensor, style: &Tensor) -> 
     }
     Ok(output)
 }
+
+const TILE: usize = 1024;
 
 fn same_length_conv(
     x: &Tensor,
@@ -141,22 +165,24 @@ fn same_length_conv(
     let input = x.flatten_all()?.to_vec1::<f32>()?;
     let mut outputs = Vec::new();
 
-    for start in (0..length).step_by(2048) {
-        let count = (length - start).min(2048);
+    for start in (0..length).step_by(TILE) {
+        let count = (length - start).min(TILE);
         let mut columns = vec![0.0; channels * width * count];
 
-        for (c, row) in input.chunks_exact(length).enumerate() {
-            for tap in 0..width {
-                let position = start + tap * dilation;
-                let left = padding.saturating_sub(position).min(count);
-                let from = position.saturating_sub(padding).min(length);
+        columns
+            .par_chunks_mut(width * count)
+            .zip(input.par_chunks(length))
+            .for_each(|(taps, row)| {
+                for (tap, target) in taps.chunks_exact_mut(count).enumerate() {
+                    let position = start + tap * dilation;
+                    let left = padding.saturating_sub(position).min(count);
+                    let from = position.saturating_sub(padding).min(length);
 
-                let len = (count - left).min(length - from);
-                let index = (c * width + tap) * count + left;
+                    let len = (count - left).min(length - from);
 
-                columns[index..index + len].copy_from_slice(&row[from..from + len]);
-            }
-        }
+                    target[left..left + len].copy_from_slice(&row[from..from + len]);
+                }
+            });
 
         let block = Tensor::from_vec(columns, (channels * width, count), x.device())?;
 
@@ -168,8 +194,48 @@ fn same_length_conv(
 #[cfg(test)]
 mod tests {
     use candle_core::{Device, Result, Tensor};
+    use candle_nn::VarBuilder;
 
-    use super::same_length_conv;
+    use super::{adaptive_norm, same_length_conv, style_and_wave};
+
+    #[test]
+    fn styled_waves_match_the_separate_tensor_operations() -> Result<()> {
+        let device = Device::Cpu;
+        let weights = VarBuilder::from_tensors(
+            [
+                (
+                    "fc.weight".to_owned(),
+                    Tensor::randn(0.0f32, 0.1, (6, 128), &device)?,
+                ),
+                (
+                    "fc.bias".to_owned(),
+                    Tensor::randn(0.0f32, 0.1, 6, &device)?,
+                ),
+            ]
+            .into(),
+            candle_core::DType::F32,
+            &device,
+        );
+        let input = Tensor::randn(0.1f32, 0.4, (1, 3, 75), &device)?;
+        let style = Tensor::randn(0.0f32, 1.0, (1, 128), &device)?;
+        let alpha = Tensor::new(&[[[0.7f32], [1.3], [2.0]]], &device)?;
+
+        let styled = adaptive_norm(weights.clone(), &input, &style, true)?;
+        let wave = styled
+            .broadcast_mul(&alpha)?
+            .sin()?
+            .sqr()?
+            .broadcast_div(&alpha)?;
+        let actual = style_and_wave(weights, &input, &style, &alpha)?;
+
+        let difference = (actual - (styled + wave)?)?
+            .abs()?
+            .max_all()?
+            .to_scalar::<f32>()?;
+
+        assert!(difference < 1e-4, "{difference}");
+        Ok(())
+    }
 
     #[test]
     fn tiled_convolution_matches_candle_across_padding_and_tile_edges() -> Result<()> {

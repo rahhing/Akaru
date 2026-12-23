@@ -9,43 +9,52 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 pub(super) struct Config {
     pub hidden_size: usize,
-    intermediate_size: usize,
-    num_hidden_layers: usize,
-    num_attention_heads: usize,
-    num_key_value_heads: usize,
-    head_dim: usize,
-    rms_norm_eps: f64,
+    pub intermediate_size: usize,
+    pub num_hidden_layers: usize,
+    pub num_attention_heads: usize,
+    pub num_key_value_heads: usize,
+    pub head_dim: usize,
+    pub rms_norm_eps: f64,
     rope_theta: f64,
-    sliding_window: Option<usize>,
+    pub sliding_window: Option<usize>,
 }
 
-pub(super) enum Projection {
-    Dense(Tensor),
-    #[cfg(target_arch = "x86_64")]
-    Packed(super::packed::Packed),
+impl Config {
+    fn angles(&self, positions: usize) -> Vec<f32> {
+        let frequencies: Vec<_> = (0..self.head_dim)
+            .step_by(2)
+            .map(|i| 1.0 / self.rope_theta.powf(i as f64 / self.head_dim as f64) as f32)
+            .collect();
+
+        (0..positions)
+            .flat_map(|i| frequencies.iter().map(move |f| i as f32 * f))
+            .collect()
+    }
+
+    pub fn rotation(&self, positions: usize) -> Vec<f32> {
+        self.angles(positions)
+            .chunks_exact(self.head_dim / 2)
+            .flat_map(|row| {
+                let cosines = row.iter().map(|angle| angle.cos());
+
+                cosines.chain(row.iter().map(|angle| angle.sin()))
+            })
+            .collect()
+    }
 }
+
+pub(super) struct Projection(Tensor);
 
 impl Projection {
     pub fn load(input: usize, output: usize, vb: VarBuilder) -> Result<Self> {
-        let weights = vb.get((output, input), "weight")?;
-
-        #[cfg(target_arch = "x86_64")]
-        if let Some(matrix) = super::packed::Packed::from_weights(&weights, input) {
-            return Ok(Self::Packed(matrix));
-        }
-
-        Ok(Self::Dense(weights))
+        Ok(Self(vb.get((output, input), "weight")?))
     }
 }
 
 impl Module for Projection {
     fn forward(&self, x: &Tensor) -> Result<Tensor> {
         let (rows, width) = x.dims2()?;
-        let matrix = match self {
-            Self::Dense(matrix) => matrix,
-            #[cfg(target_arch = "x86_64")]
-            Self::Packed(matrix) => return matrix.project(x),
-        };
+        let matrix = &self.0;
         let (output, input) = matrix.dims2()?;
 
         if rows <= 2
@@ -318,15 +327,7 @@ impl Transformer {
             vb.dtype()
         };
         let dim = config.head_dim;
-        let frequencies: Vec<_> = (0..dim)
-            .step_by(2)
-            .map(|i| 1.0 / config.rope_theta.powf(i as f64 / dim as f64) as f32)
-            .collect();
-        let angles: Vec<_> = (0..positions)
-            .flat_map(|i| frequencies.iter().map(move |f| i as f32 * f))
-            .collect();
-
-        let angles = Tensor::from_vec(angles, (positions, dim / 2), vb.device())?;
+        let angles = Tensor::from_vec(config.angles(positions), (positions, dim / 2), vb.device())?;
         let layers = (0..config.num_hidden_layers)
             .map(|i| Layer::load(config, vb.pp("layers").pp(i), compute))
             .collect::<Result<_>>()?;
