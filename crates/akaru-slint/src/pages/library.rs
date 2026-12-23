@@ -107,6 +107,7 @@ pub struct LibraryController {
     generation: Cell<u64>,
     window: Cell<Window>,
     columns: Cell<usize>,
+    cover: Cell<Kind>,
     pictured: RefCell<BTreeSet<usize>>,
     backdrop: Rc<Backdrop>,
     pending_scroll: Cell<Option<f32>>,
@@ -116,6 +117,10 @@ fn ui_search(ctx: &Context) -> bool {
     ctx.ui
         .upgrade()
         .is_some_and(|ui| !ui.global::<LibraryData>().get_search().is_empty())
+}
+
+fn cover_kind(ui: &AppWindow) -> Kind {
+    Kind::for_card(u32::try_from(ui.get_library_cover_pixels()).unwrap_or_default())
 }
 
 impl LibraryController {
@@ -201,6 +206,7 @@ impl LibraryController {
                 generation: Cell::new(0),
                 window: Cell::new(Window::default()),
                 columns: Cell::new(usize::try_from(data.get_columns()).unwrap_or(1).max(1)),
+                cover: Cell::new(cover_kind(ui)),
                 pictured: RefCell::new(BTreeSet::new()),
                 backdrop,
                 pending_scroll: Cell::new(None),
@@ -280,6 +286,14 @@ impl LibraryController {
         data.on_window_changed(move |first, last| {
             if let Some(controller) = weak.upgrade() {
                 controller.window_changed(first, last);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_covers_resized(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.covers_resized();
             }
         });
 
@@ -425,7 +439,12 @@ impl LibraryController {
         self.paging.borrow_mut().take();
         self.pictured.borrow_mut().clear();
         *self.binding.borrow_mut() = bind(&self.model, collection.view(), move |card| {
-            cards.poster(&card, Fetch::Later)
+            let mut poster = cards.poster(&card, Fetch::Later);
+
+            if poster.cover.size().width == 0 {
+                poster.cover = cards.artwork.card_stand_in(&poster.cover_url);
+            }
+            poster
         })
         .ok();
 
@@ -573,6 +592,18 @@ impl LibraryController {
         }
     }
 
+    fn covers_resized(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let cover = cover_kind(&ui);
+
+        if self.cover.replace(cover) != cover {
+            self.pictured.borrow_mut().clear();
+            self.picture();
+        }
+    }
+
     fn picture(&self) {
         let columns = self.columns.get();
         let len = self.model.len();
@@ -581,6 +612,7 @@ impl LibraryController {
         let fetch = window.fetch(columns, len);
         let keep = window.keep(columns, len);
         let artwork = &self.ctx.cards.artwork;
+        let cover = self.cover.get();
         let mut pictured = self.pictured.borrow_mut();
 
         let released: Vec<usize> = pictured
@@ -616,9 +648,9 @@ impl LibraryController {
                 continue;
             };
 
-            match artwork.get(&url) {
+            match artwork.picture(&url, cover) {
                 Some(image) => ready.push((row, image)),
-                None => artwork.request(&url, Kind::Cover),
+                None => artwork.request(&url, cover),
             }
         }
 
@@ -748,13 +780,14 @@ impl Controller for LibraryController {
 
     fn artwork(&self, url: &str, image: &Image) {
         let keep = self.window.get().keep(self.columns.get(), self.model.len());
+        let cover = self.cover.get();
         let mut pictured = self.pictured.borrow_mut();
+
         let matching: Vec<usize> = keep
             .filter(|row| {
-                self.model
-                    .rows()
-                    .get(*row)
-                    .is_some_and(|poster| poster.cover_url == url)
+                self.model.rows().get(*row).is_some_and(|poster| {
+                    poster.cover_url == url || cover.key(&poster.cover_url) == url
+                })
             })
             .collect();
 

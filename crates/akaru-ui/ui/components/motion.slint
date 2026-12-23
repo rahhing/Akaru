@@ -24,6 +24,7 @@ export global Motion {
     out property <length> rise: self.on ? 10px : 0px;
     out property <length> lift: self.on ? 6px : 0px;
     out property <float> press-scale: self.on ? 0.97 : 1;
+    out property <float> card-zoom: 1.02;
     out property <float> panel-scale: self.on ? 0.96 : 1;
 
     public pure function stagger(index: int) -> duration {

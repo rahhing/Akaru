@@ -372,7 +372,7 @@ impl Cards {
             score_text: card.score.map(text::score_text).unwrap_or_default().into(),
             genres: ModelRc::from(Rc::new(VecModel::from(genres))),
             synopsis: overview.into(),
-            cover: self.artwork.image(&cover_url, Kind::Cover),
+            cover: self.artwork.large_cover(&cover_url),
             banner: self.artwork.image(&banner_url, Kind::Banner),
             cover_url: cover_url.into(),
             banner_url: banner_url.into(),

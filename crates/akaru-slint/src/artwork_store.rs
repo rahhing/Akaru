@@ -13,7 +13,7 @@ use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use tokio::{runtime::Handle, sync::Semaphore};
 
 use crate::{
-    artwork::{ArtworkCache, Job, Kind},
+    artwork::{ArtworkCache, CardWidth, Job, Kind},
     picture_queue::PictureQueue,
 };
 
@@ -41,7 +41,7 @@ struct ServerArtwork {
 
 fn server_image_size(kind: Kind) -> ImageSize {
     let (width, height) = match kind {
-        Kind::Cover => (480, 720),
+        Kind::Cover | Kind::Card(_) => (480, 720),
         Kind::Square => (480, 480),
         Kind::Banner => (1920, 1080),
         Kind::Still => (960, 540),
@@ -51,7 +51,7 @@ fn server_image_size(kind: Kind) -> ImageSize {
         height,
         fit: match kind {
             Kind::Banner | Kind::Still => ImageFit::Contain,
-            Kind::Cover | Kind::Square => ImageFit::Cover,
+            Kind::Cover | Kind::Square | Kind::Card(_) => ImageFit::Cover,
         },
         blurred: false,
     }
@@ -290,19 +290,42 @@ impl ArtworkStore {
         }
     }
 
+    pub fn picture(&self, url: &str, kind: Kind) -> Option<Image> {
+        self.get(&kind.key(url)).or_else(|| self.get(url))
+    }
+
+    pub fn large_cover(&self, url: &str) -> Image {
+        let cover = self.image(url, Kind::Cover);
+
+        if cover.size().width > 0 {
+            cover
+        } else {
+            self.card_stand_in(url)
+        }
+    }
+
+    pub fn card_stand_in(&self, url: &str) -> Image {
+        CardWidth::ALL
+            .into_iter()
+            .find_map(|width| self.get(&Kind::Card(width).key(url)))
+            .unwrap_or_default()
+    }
+
     pub fn prefer_new_requests(&self) {
         self.queue.prefer_new();
     }
 
     pub fn request(&self, url: &str, kind: Kind) {
-        if url.is_empty()
-            || self.images.borrow().contains_key(url)
-            || self.failed.borrow_mut().blocked(url, Instant::now())
-        {
+        let key = kind.key(url);
+
+        if url.is_empty() || self.holds(&key, url) {
             return;
         }
-        if !self.pending.borrow_mut().insert(url.to_owned()) {
-            self.queue.raise(url);
+        if self.failed.borrow_mut().blocked(&key, Instant::now()) {
+            return;
+        }
+        if !self.pending.borrow_mut().insert(key.to_string()) {
+            self.queue.raise(&key);
             return;
         }
 
@@ -317,6 +340,12 @@ impl ArtworkStore {
         }
     }
 
+    fn holds(&self, key: &str, url: &str) -> bool {
+        let images = self.images.borrow();
+
+        images.contains_key(key) || images.contains_key(url)
+    }
+
     fn start_worker(&self) {
         let queue = self.queue.clone();
         let cache = Arc::clone(&self.cache);
@@ -325,14 +354,14 @@ impl ArtworkStore {
 
         self.runtime.spawn(async move {
             while let Some(job) = queue.next() {
-                let url = job.url.clone();
-                let server = servers.lock().get(&url).cloned();
+                let key = job.key().into_owned();
+                let server = servers.lock().get(&job.url).cloned();
                 let pixels = load_pixels(&app, &cache, job, server).await;
                 let origin = Arc::clone(&cache);
 
                 let _queued = slint::invoke_from_event_loop(move || {
                     if let Some(store) = Self::current_for(&origin) {
-                        store.arrived(url, pixels);
+                        store.arrived(key, pixels);
                     }
                 });
             }
@@ -402,6 +431,23 @@ impl ArtworkStore {
 }
 
 async fn load_pixels(
+    app: &App,
+    cache: &ArtworkCache,
+    job: Job,
+    server: Option<ServerArtwork>,
+) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let kind = job.kind;
+    let pixels = load_whole(app, cache, job, server).await?;
+    let Kind::Card(width) = kind else {
+        return Some(pixels);
+    };
+
+    tokio::task::spawn_blocking(move || width.shrink(&pixels).unwrap_or(pixels))
+        .await
+        .ok()
+}
+
+async fn load_whole(
     app: &App,
     cache: &ArtworkCache,
     job: Job,
@@ -499,6 +545,43 @@ mod backdrop_size_tests {
     }
 
     #[test]
+    fn a_card_cover_never_replaces_the_large_one() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let app = Arc::new(App::synthetic().unwrap());
+
+        let store = ArtworkStore::install(runtime.handle().clone(), app).unwrap();
+        let url = "https://image.tmdb.org/poster.jpg";
+        let card = Kind::Card(CardWidth::Middle);
+        let width = |image: Option<Image>| image.map(|image| image.size().width);
+
+        store.arrived(
+            card.key(url).into_owned(),
+            Some(SharedPixelBuffer::new(320, 480)),
+        );
+
+        assert_eq!(width(store.picture(url, card)), Some(320));
+        assert_eq!(width(store.picture(url, Kind::Cover)), None);
+        assert_eq!(width(Some(store.cached(url))), Some(0));
+        assert_eq!(width(Some(store.card_stand_in(url))), Some(320));
+
+        store.request(url, card);
+
+        assert_eq!(store.pending(), 0);
+
+        store.arrived(url.to_owned(), Some(SharedPixelBuffer::new(480, 720)));
+
+        assert_eq!(width(store.picture(url, card)), Some(320));
+        assert_eq!(width(Some(store.large_cover(url))), Some(480));
+
+        store.request(url, Kind::Card(CardWidth::Small));
+
+        assert_eq!(store.pending(), 0);
+    }
+
+    #[test]
     fn server_banner_preserves_source_composition() {
         let size = server_image_size(Kind::Banner);
 
@@ -511,7 +594,7 @@ mod backdrop_size_tests {
         assert!(matches!(still.fit, ImageFit::Contain));
         assert!(still.width * still.height * 4 <= size.width * size.height);
 
-        for kind in [Kind::Cover, Kind::Square] {
+        for kind in [Kind::Cover, Kind::Square, Kind::Card(CardWidth::Small)] {
             assert!(matches!(server_image_size(kind).fit, ImageFit::Cover));
         }
     }

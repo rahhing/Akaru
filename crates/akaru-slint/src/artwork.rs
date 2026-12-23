@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     fs,
     io::{self, Cursor, Read, Write},
     path::{Path, PathBuf},
@@ -16,10 +17,17 @@ use crate::catalog::Catalog;
 const COVER_WIDTH: u32 = 500;
 const BANNER_WIDTH: u32 = 1920;
 const STILL_WIDTH: u32 = 960;
+const CARD_HEIGHT_PER_WIDTH: f64 = 1.5;
 const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_IMAGE_EDGE: u32 = 8192;
 const DISK_BUDGET: u64 = 512 * 1024 * 1024;
 static DISK_WRITE: Mutex<()> = Mutex::new(());
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum CardWidth {
+    Small,
+    Middle,
+}
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum Kind {
@@ -27,6 +35,7 @@ pub enum Kind {
     Banner,
     Still,
     Square,
+    Card(CardWidth),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,13 +72,76 @@ pub struct ArtworkCache {
     directory: PathBuf,
 }
 
+impl CardWidth {
+    pub const ALL: [Self; 2] = [Self::Middle, Self::Small];
+
+    pub const fn pixels(self) -> u32 {
+        match self {
+            Self::Small => 240,
+            Self::Middle => 320,
+        }
+    }
+
+    pub fn shrink(
+        self,
+        picture: &SharedPixelBuffer<Rgba8Pixel>,
+    ) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+        let (width, height) = (picture.width(), picture.height());
+        let wanted = f64::from(self.pixels());
+
+        let factor =
+            (wanted / f64::from(width)).max(wanted * CARD_HEIGHT_PER_WIDTH / f64::from(height));
+
+        if factor >= 1.0 {
+            return None;
+        }
+
+        let source =
+            image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(width, height, picture.as_bytes())?;
+        let small = image::imageops::resize(
+            &source,
+            (f64::from(width) * factor).round() as u32,
+            (f64::from(height) * factor).round() as u32,
+            FilterType::Triangle,
+        );
+
+        Some(SharedPixelBuffer::clone_from_slice(
+            small.as_raw(),
+            small.width(),
+            small.height(),
+        ))
+    }
+}
+
 impl Kind {
+    pub fn for_card(pixels: u32) -> Self {
+        match pixels {
+            0 => Self::Cover,
+            _ if pixels <= CardWidth::Small.pixels() => Self::Card(CardWidth::Small),
+            _ if pixels <= CardWidth::Middle.pixels() => Self::Card(CardWidth::Middle),
+            _ => Self::Cover,
+        }
+    }
+
+    pub fn key(self, url: &str) -> Cow<'_, str> {
+        match self {
+            Self::Card(width) => Cow::Owned(format!("{url}#card-{}", width.pixels())),
+            Self::Cover | Self::Banner | Self::Still | Self::Square => Cow::Borrowed(url),
+        }
+    }
+
     const fn max_width(self) -> u32 {
         match self {
-            Self::Cover | Self::Square => COVER_WIDTH,
+            Self::Cover | Self::Square | Self::Card(_) => COVER_WIDTH,
             Self::Banner => BANNER_WIDTH,
             Self::Still => STILL_WIDTH,
         }
+    }
+}
+
+impl Job {
+    pub fn key(&self) -> Cow<'_, str> {
+        self.kind.key(&self.url)
     }
 }
 
@@ -358,6 +430,39 @@ mod tests {
 
         assert_eq!((normal.width(), normal.height()), (16, 1));
         assert!(decode(&png(MAX_IMAGE_EDGE + 1), 16).is_err());
+    }
+
+    #[test]
+    fn a_card_takes_the_smallest_step_that_is_wide_enough() {
+        let widths = [0, 208, 240, 241, 320, 321, 900].map(Kind::for_card);
+
+        assert_eq!(
+            widths,
+            [
+                Kind::Cover,
+                Kind::Card(CardWidth::Small),
+                Kind::Card(CardWidth::Small),
+                Kind::Card(CardWidth::Middle),
+                Kind::Card(CardWidth::Middle),
+                Kind::Cover,
+                Kind::Cover,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shrunk_cover_still_fills_its_card() {
+        let shrunk = |width, height| {
+            CardWidth::Middle
+                .shrink(&SharedPixelBuffer::new(width, height))
+                .map(|small| (small.width(), small.height()))
+        };
+
+        assert_eq!(shrunk(480, 720), Some((320, 480)));
+        assert_eq!(shrunk(500, 500), Some((480, 480)));
+        assert_eq!(shrunk(400, 800), Some((320, 640)));
+        assert_eq!(shrunk(320, 480), None);
+        assert_eq!(shrunk(200, 900), None);
     }
 
     #[test]

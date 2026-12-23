@@ -147,6 +147,7 @@ export global HoverCard {
     in-out property <bool> editable;
     in-out property <bool> date-icon;
     callback load-banner(string);
+    callback load-cover(string);
     property <string> backdrop-target: self.open && self.owner == 0 ? self.poster.banner-url : "";
 
     changed backdrop-target => { PageBackdrop.popup(self.backdrop-target); }
@@ -207,6 +208,9 @@ export global HoverCard {
         self.open = true;
         if poster.has-banner && poster.banner.width == 0 && poster.banner-url != "" {
             self.load-banner(poster.banner-url);
+        }
+        if !poster.has-banner && poster.cover-url != "" {
+            self.load-cover(poster.cover-url);
         }
     }
 }

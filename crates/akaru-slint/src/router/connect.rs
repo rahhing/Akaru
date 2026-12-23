@@ -2,12 +2,13 @@ use std::rc::Rc;
 
 use akaru_app::{AniListId, AniListKind, TitleKey};
 use akaru_player::keymap::Modifiers;
-use slint::{ComponentHandle, Image};
+use slint::{ComponentHandle, Image, SharedString};
 
 use super::Router;
 use crate::{
     AppWindow, BrowseMemory, HoverCard, PlaybackFailure, SpotlightData, TitleData, TitleMenu,
     artwork::Kind,
+    artwork_store::ArtworkStore,
     bind::{bind, bind_ui},
     keys::Pressed,
     navigation::{Page, PlayRequest},
@@ -153,23 +154,11 @@ impl Router {
             }
         });
 
-        let artwork = Rc::downgrade(&self.ctx.cards.artwork);
-        let hover_ui = ui.as_weak();
+        let artwork = &self.ctx.cards.artwork;
+        let hover = ui.global::<HoverCard>();
 
-        ui.global::<HoverCard>().on_load_banner(move |url| {
-            let Some(artwork) = artwork.upgrade() else {
-                return;
-            };
-
-            match artwork.get(&url) {
-                Some(image) => {
-                    if let Some(ui) = hover_ui.upgrade() {
-                        show_hover_art(&ui, &url, &image);
-                    }
-                }
-                None => artwork.request(&url, Kind::Banner),
-            }
-        });
+        hover.on_load_banner(load_hover_art(artwork, ui, Kind::Banner));
+        hover.on_load_cover(load_hover_art(artwork, ui, Kind::Cover));
     }
 
     fn follow(&self, command: Command) {
@@ -300,6 +289,30 @@ fn pressed(text: &str, repeat: bool, modifiers: Modifiers) -> Pressed {
         text: text.to_owned(),
         repeat,
         modifiers,
+    }
+}
+
+fn load_hover_art(
+    artwork: &Rc<ArtworkStore>,
+    ui: &AppWindow,
+    kind: Kind,
+) -> impl Fn(SharedString) + 'static + use<> {
+    let artwork = Rc::downgrade(artwork);
+    let ui = ui.as_weak();
+
+    move |url| {
+        let Some(artwork) = artwork.upgrade() else {
+            return;
+        };
+
+        match artwork.get(&url) {
+            Some(image) => {
+                if let Some(ui) = ui.upgrade() {
+                    show_hover_art(&ui, &url, &image);
+                }
+            }
+            None => artwork.request(&url, kind),
+        }
     }
 }
 

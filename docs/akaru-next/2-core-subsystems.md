@@ -760,6 +760,13 @@ a separate request index, and caps the disk cache at 512 MiB by default. A 32 Mi
 same image share the cache fill. Slint can copy the RGBA bytes into its image buffer on the
 UI thread. UniFFI returns a file path and dimensions for the native image loader.
 
+The desktop asks for covers at 480 × 720 and stores them on disk in that size. Only the library grid
+hands the graphics card a smaller copy: 240 or 320 pixels wide, or the whole cover when a card needs
+more. The step is the wider of a grid card and the hero cover, times the scale factor and the hover
+zoom, so a picture is never enlarged. It follows a change of the window, the scale factor and the card
+size. The copy is made on the loading threads and is held under its own key beside the whole cover,
+so the title page, the hover preview and every other page load and show the whole one.
+
 ## 2.9 Downloads and offline
 
 **Engine (`crates/akaru-downloads`).** A self-contained Rust download engine independent of the UI, persisted in `akaru-store` (redb) records. The state machine persists snake-case string states (`queued`, `waiting`, `running`, `paused`, `failed`, `completed`) with typed `WaitReason` values (`ServerLimit`, `HostLimit`, `GlobalLimit`, `Offline`, `DiskFull`, `RateLimited`) and typed `DownloadErrorClass` values. 401, 403, 404 and other 4xx responses, invalid URLs or playlists, encrypted HLS, checksum mismatches and invalid paths are permanent. DNS failures, refused connections, timeouts, 5xx responses, 429 (`RateLimited`) and `CredentialsUnavailable` are retried with backoff, because a home server is often only briefly unreachable.

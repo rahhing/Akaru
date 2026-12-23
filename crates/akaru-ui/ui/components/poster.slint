@@ -470,7 +470,10 @@ export component HoverPopup inherits Rectangle {
     Timer {
         interval: 850ms;
         running: root.waiting;
-        triggered => { root.waited = true; }
+        triggered => {
+            root.waited = true;
+            HoverCard.load-cover(root.poster.cover-url);
+        }
     }
 
     in property <float> presence: 1;

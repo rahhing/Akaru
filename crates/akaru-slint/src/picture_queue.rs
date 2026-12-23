@@ -53,7 +53,7 @@ impl PictureQueue {
         start
     }
 
-    pub fn raise(&self, url: &str) {
+    pub fn raise(&self, key: &str) {
         let mut state = self.state.lock();
 
         let batch = state.batch;
@@ -62,7 +62,7 @@ impl PictureQueue {
         if let Some(waiting) = state
             .waiting
             .iter_mut()
-            .find(|waiting| waiting.job.url == url && waiting.batch < batch)
+            .find(|waiting| waiting.job.key() == key && waiting.batch < batch)
         {
             waiting.batch = batch;
             waiting.order = order;

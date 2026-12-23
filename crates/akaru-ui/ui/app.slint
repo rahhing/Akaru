@@ -65,6 +65,7 @@ export { PlexDiscoverData, PlexDiscoverRail, PlexDiscoverCard }
 import { HomePage } from "home.slint";
 import { PageHead, PageLayout } from "components/page-layout.slint";
 import { EpisodeMetrics } from "components/episode.slint";
+import { GridMetrics } from "components/grid.slint";
 import { LibrariesPage, LibraryPage } from "libraries.slint";
 import { HomeData, LibrariesData, LibraryData, LibraryStorageRow, MatchInboxData, SignInData, BackdropSpotlightData, PlayerEpisode, PlayerStyle, TitleData, TrackRow, VideoData } from "pages.slint";
 import { PlayerPage } from "player.slint";
@@ -273,6 +274,10 @@ export component AppWindow inherits Window {
     out property <length> browse-episode-pitch: root.browse-episode-size + EpisodeMetrics.gap;
     out property <int> library-tile-columns: EpisodeMetrics.columns(root.browsing-content-width);
     changed library-tile-columns => { LibrariesData.grid-resized(self.library-tile-columns); }
+    property <length> library-card-width: GridMetrics.card-width(root.browsing-content-width, GridMetrics.columns(root.browsing-content-width));
+    property <physical-length> library-cover-width: max(root.library-card-width, Tokens.hero-cover-width) * Motion.card-zoom;
+    out property <int> library-cover-pixels: ceil(root.library-cover-width / 1phx);
+    changed library-cover-pixels => { LibraryData.covers-resized(); }
 
     title: "akaru";
     icon: @image-url("../../../assets/akaru.svg");
