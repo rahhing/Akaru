@@ -4,12 +4,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::PlayerController;
 use akaru_app::{SeriesTracks, TrackSignature};
 use akaru_player::{
     PlayerCommand, PlayerSnapshot, TrackTarget,
     tracks::{Track, TrackId, TrackKind, language_matches},
 };
+
+use super::PlayerController;
 
 fn normalized(value: Option<&str>) -> Option<String> {
     let v = value?.trim();
@@ -173,7 +174,7 @@ impl PlayerController {
         };
         match scope.set_tracks(tracks.clone()) {
             Ok(()) => self.track_memory.borrow_mut().saved = tracks,
-            Err(error) => self.ctx.toast(&error.to_string()),
+            Err(error) => self.ctx.toast(&crate::text::explain(&error)),
         }
     }
 

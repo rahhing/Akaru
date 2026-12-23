@@ -1,10 +1,12 @@
 //! Only the resolved item owns this preview. Never borrow the playing video's
 //! still or a frame indexed by a series-level title key.
-use super::{Binge, NextItem, PlayerController};
-use crate::{VideoData, artwork::Kind};
+use std::{rc::Rc, time::Duration};
+
 use akaru_app::{Availability, EpisodeRef, TitleKey};
 use slint::{Image, SharedString};
-use std::{rc::Rc, time::Duration};
+
+use super::{Binge, NextItem, PlayerController};
+use crate::{VideoData, artwork::Kind};
 
 #[derive(Default)]
 pub(super) struct Card {
@@ -79,7 +81,7 @@ fn labels(
         (if name.is_empty() { series } else { name }.to_owned(), "")
     };
     if let Some(seconds) = duration.map(|d| d.as_secs()).filter(|s| *s > 0) {
-        detail.push(format!("{} min", seconds.div_ceil(60)));
+        detail.push(crate::text::length(seconds.div_ceil(60)));
     }
     if title.is_empty() && !series.is_empty() && !series.eq_ignore_ascii_case(&episode) {
         detail.push(series.to_owned());
@@ -278,7 +280,8 @@ mod tests {
         );
         assert_eq!(card.episode.as_str(), "Episode 20");
         assert_eq!(card.title.as_str(), "One more day");
-        assert_eq!(card.detail.as_str(), "Season 2 · 24 min");
+        assert_eq!(card.detail.as_str(), "Season 2 · 24m");
+
         let generic = labels("Episode 20", "Series", None, Some(20), None);
         assert!(generic.title.is_empty());
         assert_eq!(generic.detail.as_str(), "Series");

@@ -423,7 +423,7 @@ impl PlayerController {
                         return;
                     }
                     Err(error) => {
-                        controller.ctx.toast(&error.to_string());
+                        controller.ctx.toast(&crate::text::explain(&error));
                         return;
                     }
                 };
@@ -438,7 +438,7 @@ impl PlayerController {
                         };
 
                         if let Err(error) = controller.ctx.app.play_next(item) {
-                            controller.ctx.toast(&error.to_string());
+                            controller.ctx.toast(&crate::text::explain(&error));
                             return;
                         }
                     }

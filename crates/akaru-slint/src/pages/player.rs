@@ -81,11 +81,11 @@ const PICTURE_IN_PICTURE: i32 = 12;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayerSetupError {
-    #[error("the player could not start")]
+    #[error("the player couldn’t start. Try again")]
     Player(#[from] PlayerError),
-    #[error("the video presenter could not attach")]
+    #[error("the player couldn’t show the video. Restart Akaru")]
     Presenter(#[from] DesktopPresenterError),
-    #[error("the torrent protocol could not be registered")]
+    #[error("the player couldn’t open torrents. Restart Akaru")]
     TorrentProtocol(#[source] akaru_app::streaming::TorrentError),
 }
 
@@ -376,7 +376,7 @@ impl PlayerHost {
         let data = ui.global::<VideoData>();
 
         if let Some(error) = &*self.attach_error.borrow() {
-            data.set_status(error.to_string().into());
+            data.set_status(crate::text::explain(&error).into());
             return;
         }
 
@@ -997,7 +997,7 @@ impl PlayerController {
         data.set_fullscreen(controller.entry_mode.fullscreen);
         data.set_thumbnails_ready(false);
         data.set_still(Image::default());
-        data.set_status("Loading".into());
+        data.set_status("Loading…".into());
         data.set_subsurface(false);
         data.set_diagnostics("".into());
         up_next::clear(&data);
@@ -1316,11 +1316,11 @@ impl PlayerController {
                         binge.ready = Some(ready);
                     }
                     Ok(None) if binge.play_when_ready => {
-                        controller.ctx.toast("No next episode is available");
+                        controller.ctx.toast("There is no next episode.");
                     }
-                    Err(_) if binge.play_when_ready => {
-                        controller.ctx.toast("Could not start the next item.")
-                    }
+                    Err(_) if binge.play_when_ready => controller
+                        .ctx
+                        .toast("Couldn’t play what comes next. Try again."),
                     _ => {}
                 }
 
@@ -1369,7 +1369,7 @@ impl PlayerController {
                 return;
             }
             Err(error) => {
-                self.ctx.toast(&error.to_string());
+                self.ctx.toast(&crate::text::explain(&error));
                 return;
             }
         }
@@ -1382,8 +1382,7 @@ impl PlayerController {
     fn play_stream_next(&self, item: StreamItem) {
         self.cancel_next();
         if self.ctx.offline.get() || !item.target.available(&self.ctx.app) {
-            self.ctx
-                .toast("Reopen the title to choose a playback source.");
+            self.ctx.toast("Open the title again to choose a source.");
             return;
         }
         if item.requires_choice() {
@@ -1439,7 +1438,7 @@ impl PlayerController {
             && let Some(host) = &self.host
             && let Err(error) = host.register_torrent(torrent)
         {
-            self.ctx.toast(&error.to_string());
+            self.ctx.toast(&crate::text::explain(&error));
             return;
         }
 
@@ -1497,7 +1496,7 @@ impl PlayerController {
 
         if count < 2 {
             drop(playback);
-            self.ctx.toast("No other channel is available");
+            self.ctx.toast("There is no other channel.");
             return true;
         }
 
@@ -1537,10 +1536,10 @@ impl PlayerController {
                     Err(error) => {
                         if let Some(ui) = controller.ctx.ui.upgrade() {
                             ui.global::<VideoData>()
-                                .set_episode_title("Channel unavailable".into());
+                                .set_episode_title("Channel not available".into());
                         }
 
-                        controller.ctx.toast(&error.to_string());
+                        controller.ctx.toast(&crate::text::explain(&error));
                     }
                 }
             },
@@ -1716,7 +1715,7 @@ impl PlayerController {
             detail: if self.shaders_supported() {
                 self.shaders.borrow().preset.name.into()
             } else {
-                "Unavailable".into()
+                "Not available".into()
             },
             selected: false,
             heading: false,
@@ -1738,9 +1737,9 @@ impl PlayerController {
             rows.push(MenuRow {
                 key: TRACK_MEMORY_ROW,
                 label: if playback.episode.is_empty() {
-                    "Remember tracks for title"
+                    "Remember tracks for this title"
                 } else {
-                    "Remember tracks for series"
+                    "Remember tracks for this show"
                 }
                 .into(),
                 detail: if enabled { "On" } else { "Off" }.into(),
@@ -1756,7 +1755,7 @@ impl PlayerController {
         {
             rows.push(MenuRow {
                 key: CHAPTERS_ROW,
-                label: "Chapters & markers".into(),
+                label: "Chapters and markers".into(),
                 detail: chrome.spans.len().to_string().into(),
                 selected: false,
                 heading: false,
@@ -1787,7 +1786,7 @@ impl PlayerController {
                 .and_then(BuiltinShaderPreset::from_id)
                 .unwrap_or(&OFF),
             Err(error) => {
-                self.ctx.toast(&error.to_string());
+                self.ctx.toast(&crate::text::explain(&error));
                 &OFF
             }
         };
@@ -1802,7 +1801,7 @@ impl PlayerController {
                     shaders.last_enabled = preset;
                 }
             }
-            Err(error) => self.ctx.toast(&error.to_string()),
+            Err(error) => self.ctx.toast(&crate::text::explain(&error)),
         }
 
         self.shaders.replace(shaders);
@@ -1812,7 +1811,7 @@ impl PlayerController {
         let chain = match preset.materialize() {
             Ok(chain) => chain,
             Err(error) => {
-                self.ctx.toast(&error.to_string());
+                self.ctx.toast(&crate::text::explain(&error));
                 return;
             }
         };
@@ -1825,7 +1824,7 @@ impl PlayerController {
             && let Some(preferences) = playback.shader_preferences()
             && let Err(error) = preferences.set((!preset.is_off()).then_some(preset.id))
         {
-            self.ctx.toast(&error.to_string());
+            self.ctx.toast(&crate::text::explain(&error));
             return;
         }
 
@@ -1936,7 +1935,7 @@ impl PlayerController {
                             }
                         }
                     }
-                    Err(error) => controller.ctx.toast(&error.to_string()),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -2018,10 +2017,12 @@ impl PlayerController {
                 self.play_next();
             }
             PlayerAction::PreviousEpisode | PlayerAction::NextEpisode => {
-                self.ctx.toast("No adjacent episode is available");
+                self.ctx.toast("There is no other episode.");
             }
             PlayerAction::TogglePictureInPicture => self.toggle_pip(),
-            PlayerAction::CharacterStrip => self.ctx.toast("The character list is not available yet"),
+            PlayerAction::CharacterStrip => {
+                self.ctx.toast("The character list isn’t available yet")
+            }
             _ => self.show_controls(),
         }
     }
@@ -2567,9 +2568,9 @@ impl PlayerController {
             }
         };
         let status = match snapshot.phase {
-            PlaybackPhase::Idle | PlaybackPhase::Loading => "Loading",
-            PlaybackPhase::Failed => "This file could not be played",
-            PlaybackPhase::Ready | PlaybackPhase::Ended if snapshot.buffering => "Buffering",
+            PlaybackPhase::Idle | PlaybackPhase::Loading => "Loading…",
+            PlaybackPhase::Failed => "Couldn’t play this file",
+            PlaybackPhase::Ready | PlaybackPhase::Ended if snapshot.buffering => "Buffering…",
             _ => "",
         };
 
@@ -2784,7 +2785,7 @@ impl PlayerController {
             return;
         };
         let Some(host) = &self.host else {
-            self.ctx.toast("Picture in picture is not available here");
+            self.ctx.toast("Picture in picture doesn’t work here.");
             return;
         };
         let snapshot = self.session.snapshot();
@@ -2821,7 +2822,7 @@ impl PlayerController {
                 self.pip.replace(Some(pip::Pip::Compact(compact)));
                 self.show_controls();
             }
-            None => self.ctx.toast("Picture in picture is not available"),
+            None => self.ctx.toast("Picture in picture doesn’t work here."),
         }
     }
 

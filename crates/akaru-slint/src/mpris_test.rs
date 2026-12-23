@@ -153,7 +153,7 @@ fn private_mpris_bus_exports_metadata_and_dispatches_commands() {
 
     std::fs::write(&artwork, b"artwork").unwrap();
 
-    metadata.artist = Some("Northern Signal · S01E01".to_owned());
+    metadata.artist = Some("Northern Signal · S1 E1".to_owned());
     metadata.album = Some("Northern Signal".to_owned());
     metadata.length = Some(Duration::from_secs(120));
     metadata.artwork = Some(artwork.clone());
@@ -240,7 +240,7 @@ fn private_mpris_bus_exports_metadata_and_dispatches_commands() {
         );
         assert_eq!(
             Vec::<String>::try_from(values["xesam:artist"].clone()).unwrap(),
-            ["Northern Signal · S01E01"]
+            ["Northern Signal · S1 E1"]
         );
         assert_eq!(
             <&str>::try_from(&values["xesam:album"]).unwrap(),
