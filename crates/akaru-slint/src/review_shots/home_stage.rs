@@ -213,8 +213,9 @@ impl Stage {
             .chunks(width)
             .position(|line| {
                 let pixel = line[FIRST as usize - 100];
+                let half_green = pixel.g / 2;
 
-                pixel.g > 40 && pixel.g > pixel.r * 2 && pixel.g > pixel.b * 2
+                pixel.g > 40 && half_green > pixel.r && half_green > pixel.b
             })
             .map_or(SIZE.height as i32, |top| top as i32)
     }
