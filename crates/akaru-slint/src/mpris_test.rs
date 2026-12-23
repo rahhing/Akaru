@@ -44,7 +44,7 @@ const PATH: &str = "/org/mpris/MediaPlayer2";
 const ROOT: &str = "org.mpris.MediaPlayer2";
 pub(super) const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const WAIT: Duration = Duration::from_secs(8);
-const CLIP: &[u8] =
+pub(super) const CLIP: &[u8] =
     include_bytes!("../../../fixtures/local-library/Orbit of Ash - 01 [360p H264].mp4");
 
 pub(super) struct PrivateBus(Child);
@@ -74,7 +74,7 @@ impl Drop for PrivateBus {
     }
 }
 
-fn software_window() -> (Pump, AppWindow) {
+pub(super) fn software_window() -> (Pump, AppWindow) {
     let (sender, events) = channel();
     let (width, height) = (400, 240);
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -100,7 +100,7 @@ fn software_window() -> (Pump, AppWindow) {
     (pump, ui)
 }
 
-fn wait_for(pump: &Pump, what: &str, predicate: impl Fn() -> bool) {
+pub(super) fn wait_for(pump: &Pump, what: &str, predicate: impl Fn() -> bool) {
     let deadline = Instant::now() + WAIT;
 
     loop {

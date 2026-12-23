@@ -1,0 +1,380 @@
+use std::{
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use akaru_app::{App, MemorySecretStore, StartConfig};
+use akaru_player::{StoryboardStore, storyboard};
+use slint::{
+    ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel,
+    platform::{Key, WindowEvent},
+};
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
+
+use crate::{
+    AppWindow, FocusState, PageKind, PlayerStyle, VideoData, VideoMenuKind,
+    artwork_store::ArtworkStore,
+    cards::Cards,
+    focus::{self, Step},
+    frames::Frames,
+    keys::Pressed,
+    navigation::PlayRequest,
+    pages::{
+        Context, Controller,
+        player::{PlayerController, Surface},
+    },
+    playback, prepare_profile,
+    screenshot::{
+        Pump,
+        mpris_test::{CLIP, software_window, wait_for},
+    },
+    ui_runtime,
+};
+
+const WIDTH: u32 = 1440;
+const HEIGHT: u32 = 900;
+const BUTTON_LINE: f32 = 840.0;
+const LONG_ENOUGH_TO_HIDE: Duration = Duration::from_millis(1600);
+
+struct Stage {
+    player: Rc<PlayerController>,
+    _ctx: Rc<Context>,
+    _dir: TempDir,
+    ui: AppWindow,
+    pump: Pump,
+    _runtime: Runtime,
+}
+
+impl Stage {
+    fn open(style: PlayerStyle) -> Self {
+        let (mut pump, ui) = software_window();
+        let runtime = ui_runtime().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("Orbit of Ash.mp4");
+
+        pump.width = WIDTH as usize;
+        pump.pixels
+            .replace(vec![Rgb8Pixel::default(); (WIDTH * HEIGHT) as usize]);
+        pump.window.set_size(PhysicalSize::new(WIDTH, HEIGHT));
+        std::fs::write(&clip, CLIP).unwrap();
+
+        let (app, prepared) = runtime.block_on(async {
+            let app = App::start(
+                StartConfig {
+                    database_path: dir.path().join("test.redb"),
+                    synthetic_catalog: false,
+                },
+                Arc::new(MemorySecretStore::default()),
+            )
+            .await
+            .unwrap();
+
+            prepare_profile(&app).await.unwrap();
+
+            let prepared = playback::prepare(&app, PlayRequest::Local(clip), None)
+                .await
+                .unwrap();
+
+            (Arc::new(app), prepared)
+        });
+        let artwork = ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+
+        let ctx = Context::new(
+            &ui,
+            app,
+            runtime.handle().clone(),
+            Cards::new(artwork, Frames::open(dir.path().join("frames"))),
+            StoryboardStore::new(dir.path().join("storyboards"), storyboard::DEFAULT_BUDGET),
+            None,
+            true,
+        );
+
+        let player = PlayerController::open(&ctx, &ui, prepared, Surface::Headless).unwrap();
+        let video = ui.global::<VideoData>();
+
+        ui.set_page(PageKind::Player);
+        video.set_style(style);
+        wait_for(&pump, "the clip to load", || {
+            video.get_status().is_empty() && video.get_can_seek() && video.get_progress() > 0.0
+        });
+
+        Self {
+            player,
+            _ctx: ctx,
+            _dir: dir,
+            ui,
+            pump,
+            _runtime: runtime,
+        }
+    }
+
+    fn video(&self) -> VideoData<'_> {
+        self.ui.global::<VideoData>()
+    }
+
+    fn point(&self, x: f32, y: f32) {
+        self.pump.window.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        });
+        self.pump.step();
+    }
+
+    fn press(&self, pressed: &Pressed) {
+        if self.player.key(&self.ui, pressed).is_none()
+            && let Step::Activate(focus) = self.focus_step(pressed)
+        {
+            self.player.activate(&self.ui, focus);
+        }
+        self.pump.step();
+    }
+
+    fn focus_step(&self, pressed: &Pressed) -> Step {
+        self.player.focus().borrow_mut().handle(&self.ui, pressed)
+    }
+
+    fn special(&self, key: Key) {
+        self.press(&Pressed::plain(char::from(key)));
+    }
+
+    fn show_focus(&self) {
+        self.ui.global::<FocusState>().set_visible(true);
+    }
+
+    fn row(&self, row: i32) -> bool {
+        self.player
+            .focus()
+            .borrow()
+            .focus()
+            .is_some_and(|focus| focus.row == focus::row(row))
+    }
+
+    fn focused_item(&self) -> i32 {
+        focus::item_value(self.player.focus().borrow().focus().unwrap())
+    }
+
+    fn settle(&self) {
+        self.pump.run_for(LONG_ENOUGH_TO_HIDE);
+    }
+}
+
+impl Drop for Stage {
+    fn drop(&mut self) {
+        self.player.leave();
+    }
+}
+
+fn controls_answer_the_pointer(style: PlayerStyle) {
+    let stage = Stage::open(style);
+    let video = stage.video();
+
+    stage.point(600.0, 400.0);
+    stage.settle();
+
+    assert!(!video.get_controls_visible(), "{style:?} never hid");
+
+    for step in 0..10 {
+        stage.point(500.0 + 10.0 * step as f32, BUTTON_LINE);
+    }
+
+    assert!(
+        video.get_controls_visible(),
+        "{style:?} stayed hidden while the pointer moved along its buttons"
+    );
+
+    let on_a_control = (40..WIDTH as i32 - 40)
+        .step_by(12)
+        .find(|&x| {
+            stage.point(x as f32, BUTTON_LINE);
+            stage.pump.step();
+            video.get_pointer_on_controls()
+        })
+        .unwrap_or_else(|| panic!("{style:?} has no control on its button line"));
+
+    video.invoke_seek_to(0.0);
+    stage.pump.run_for(LONG_ENOUGH_TO_HIDE * 2);
+
+    assert!(
+        video.get_controls_visible(),
+        "{style:?} hid under a pointer resting at {on_a_control}"
+    );
+
+    video.invoke_seek_to(0.0);
+    stage.point(600.0, 400.0);
+    stage.settle();
+
+    assert!(!video.get_pointer_on_controls());
+    assert!(!video.get_controls_visible(), "{style:?} stayed for ever");
+}
+
+#[test]
+fn islands_answer_the_pointer() {
+    controls_answer_the_pointer(PlayerStyle::Islands);
+}
+
+#[test]
+fn floating_controls_answer_the_pointer() {
+    controls_answer_the_pointer(PlayerStyle::Floating);
+}
+
+#[test]
+fn big_type_controls_answer_the_pointer() {
+    controls_answer_the_pointer(PlayerStyle::BigType);
+}
+
+fn every_button_opens_its_own_menu(style: PlayerStyle) {
+    let stage = Stage::open(style);
+    let video = stage.video();
+    let kinds = [
+        (5, VideoMenuKind::Subtitles),
+        (6, VideoMenuKind::Audio),
+        (8, VideoMenuKind::Settings),
+    ];
+
+    stage.show_focus();
+
+    let mut opened = Vec::new();
+
+    for _ in 0..16 {
+        let item = stage.focused_item();
+
+        if let Some((_, kind)) = kinds.iter().find(|(key, _)| *key == item) {
+            stage.special(Key::Return);
+
+            assert_eq!(video.get_menu(), *kind, "{style:?} button {item}");
+
+            stage.player.back();
+            stage.pump.step();
+
+            assert_eq!(video.get_menu(), VideoMenuKind::None);
+
+            opened.push(item);
+        }
+        stage.special(Key::RightArrow);
+    }
+
+    let expected: &[i32] = if style == PlayerStyle::BigType {
+        &[5, 6, 8]
+    } else {
+        &[5, 8]
+    };
+
+    assert_eq!(opened, expected, "{style:?}");
+}
+
+#[test]
+fn every_islands_button_opens_its_own_menu() {
+    every_button_opens_its_own_menu(PlayerStyle::Islands);
+}
+
+#[test]
+fn every_floating_button_opens_its_own_menu() {
+    every_button_opens_its_own_menu(PlayerStyle::Floating);
+}
+
+#[test]
+fn every_big_type_button_opens_its_own_menu() {
+    every_button_opens_its_own_menu(PlayerStyle::BigType);
+}
+
+#[test]
+fn arrows_walk_between_sound_text_and_tuning() {
+    let stage = Stage::open(PlayerStyle::Islands);
+    let ids = stage.ui.global::<crate::Ids>();
+
+    stage.video().invoke_open_menu(VideoMenuKind::Subtitles);
+    stage.pump.step();
+
+    assert!(stage.row(ids.get_player_subtitles_row()));
+
+    stage.special(Key::LeftArrow);
+
+    assert!(stage.row(ids.get_player_audio_row()));
+
+    stage.special(Key::RightArrow);
+
+    assert!(stage.row(ids.get_player_subtitles_row()));
+
+    for _ in 0..stage.video().get_subtitle_tracks().row_count() {
+        stage.special(Key::DownArrow);
+    }
+
+    assert!(stage.row(ids.get_player_tuning_row()));
+
+    stage.special(Key::RightArrow);
+
+    assert!(stage.row(ids.get_player_tuning_row()));
+    assert_eq!(stage.focused_item(), 1);
+}
+
+#[test]
+fn a_pause_rests_after_a_moment_and_ends_with_any_key() {
+    let stage = Stage::open(PlayerStyle::Islands);
+    let video = stage.video();
+    let paused = Instant::now();
+
+    video.invoke_toggle_pause();
+    wait_for(&stage.pump, "the pause screen", || video.get_resting());
+
+    assert!(paused.elapsed() >= Duration::from_millis(1400));
+
+    stage.special(Key::RightArrow);
+
+    assert!(!video.get_resting());
+
+    stage.ui.global::<FocusState>().set_visible(false);
+    wait_for(&stage.pump, "the second pause screen", || {
+        video.get_resting()
+    });
+    video.invoke_toggle_pause();
+    stage.pump.step();
+
+    assert!(!video.get_resting());
+}
+
+#[test]
+fn a_held_key_stops_at_full_volume() {
+    let stage = Stage::open(PlayerStyle::Islands);
+    let video = stage.video();
+
+    let reach = |volume: f32| {
+        wait_for(&stage.pump, "the volume to change", || {
+            (video.get_volume() - volume).abs() < 0.01
+        });
+    };
+    let held = |repeat: bool| {
+        stage.press(&Pressed {
+            repeat,
+            ..Pressed::plain(char::from(Key::UpArrow))
+        });
+    };
+
+    assert_eq!(video.get_volume_limit(), 150.0);
+
+    video.invoke_set_volume(95.0);
+    reach(95.0);
+    held(false);
+    reach(100.0);
+
+    for _ in 0..8 {
+        held(true);
+        stage.pump.run_for(Duration::from_millis(40));
+    }
+
+    assert_eq!(video.get_volume(), 100.0);
+
+    stage.pump.run_for(Duration::from_millis(500));
+    held(false);
+    reach(105.0);
+
+    video.invoke_toggle_mute();
+    wait_for(&stage.pump, "the sound to stop", || video.get_muted());
+    video.invoke_toggle_mute();
+    wait_for(&stage.pump, "the sound to return", || !video.get_muted());
+
+    assert_eq!(video.get_volume(), 105.0);
+
+    video.invoke_set_volume(400.0);
+    reach(150.0);
+}

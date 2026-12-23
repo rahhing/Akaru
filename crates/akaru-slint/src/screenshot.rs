@@ -293,6 +293,10 @@ mod skeleton_test;
 #[path = "mpris_test.rs"]
 mod mpris_test;
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "player_test.rs"]
+mod player_test;
+
 #[cfg(test)]
 #[path = "review_shots.rs"]
 pub(crate) mod review_shots;
