@@ -3024,6 +3024,7 @@ without a page show a toast that names the destination.
   [6.8.4](#684-transitions-and-scroll) requires. Escape (Back on a remote) asks the page first
   (close a menu, leave fullscreen, step back inside sign-in) and pops the stack only if the page
   does not consume it. Alt+Left and Alt+Right move through history from any page.
+  Pressed again while the page still loads, they go on from that page.
 - **Deferred navigation.** Pages request navigation through `Context::open` and
   `Context::back`. These run on a zero-delay timer, so a controller is never replaced inside one of
   its own callbacks.

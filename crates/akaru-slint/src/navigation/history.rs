@@ -29,6 +29,10 @@ impl<S: Default> History<S> {
         &self.current.page
     }
 
+    pub fn depth(&self) -> usize {
+        self.back.len()
+    }
+
     pub fn place(&self) -> Place {
         std::iter::once(&self.current)
             .chain(self.back.iter().rev())
