@@ -13,7 +13,7 @@ use super::{
 use crate::{
     DayPlan, DayStop, Episode, FocusState, HomeData, HomeRail, Ids, Motion, NavigationEdge,
     NavigationLabels, PageKind, Poster, ShelfLanes, ShellLayout, Styles, WeekDay,
-    pages::home::day::line::Line,
+    pages::home::day::{line::Line, room},
 };
 
 const SIZES: [(u32, u32); 3] = [(1024, 640), (1440, 900), (1920, 1080)];
@@ -53,13 +53,24 @@ const EPISODES: [(&str, i32, i32, &str, f32, &str); 9] = [
     ("Paper Chronicle", 1, 2, "Recapture of the Fort", 0.0, ""),
     ("Steel Run", 1, 11, "The Day It Stood Still", 0.0, ""),
 ];
-const DAY: [(&str, i32, bool, usize); 6] = [
-    ("01:30", 90, true, 9),
-    ("09:00", 540, true, 2),
-    ("14:30", 870, true, 3),
-    ("16:00", 960, false, 0),
-    ("17:30", 1050, false, 4),
-    ("23:00", 1380, false, 1),
+type Airing = (i32, usize);
+
+const DAY: &[Airing] = &[(90, 9), (540, 2), (870, 3), (960, 0), (1050, 4), (1380, 1)];
+const ONE_AIRING: &[Airing] = &[(960, 0)];
+const SAME_MINUTE: &[Airing] = &[(540, 2), (960, 0), (960, 4)];
+const FULL_DAY: &[Airing] = &[
+    (90, 9),
+    (540, 2),
+    (870, 3),
+    (930, 5),
+    (960, 0),
+    (960, 6),
+    (990, 7),
+    (1050, 4),
+    (1080, 8),
+    (1200, 10),
+    (1380, 1),
+    (1410, 11),
 ];
 const WEEK: [(&str, &str, &[usize]); 7] = [
     ("Tomorrow", "24", &[5, 8, 10]),
@@ -163,33 +174,25 @@ fn set_shelves(shots: &Shots, resumable: usize, posters_each: usize) {
     ]));
 }
 
-fn set_day(shots: &Shots, episodes: usize) {
+fn set_day(shots: &Shots, day: &[Airing]) {
     let today = shots.ui.global::<DayPlan>();
-    let picked = &DAY[..episodes];
-    let minutes = picked
-        .iter()
-        .map(|(_, minute, _, _)| *minute)
-        .collect::<Vec<_>>();
+    let minutes = day.iter().map(|(minute, _)| *minute).collect::<Vec<_>>();
 
-    let line = Line::new(
-        &minutes,
-        today.get_room(),
-        today.get_pitch(),
-        today.get_gap(),
-    );
+    let line = Line::new(&minutes, room(&today));
 
     today.set_line_width(line.width);
-    today.set_now(if episodes == 0 { -1.0 } else { line.at(NOW) });
-    today.set_posters(rows(picked.iter().enumerate().map(
-        |(order, (_, _, _, index))| poster(*index, &format!("Episode {}", order * 4 + 3)),
-    )));
-    today.set_stops(rows(picked.iter().zip(&line.stops).map(
-        |((time, _, past, _), x)| DayStop {
-            time: (*time).into(),
+    today.set_step(line.step);
+    today.set_now(if day.is_empty() { -1.0 } else { line.at(NOW) });
+    today.set_posters(rows(day.iter().enumerate().map(|(order, (_, index))| {
+        poster(*index, &format!("Episode {}", order * 4 + 3))
+    })));
+    today.set_stops(rows(minutes.iter().zip(&line.stops).map(|(minute, x)| {
+        DayStop {
+            time: format!("{:02}:{:02}", minute / 60, minute % 60).into(),
             x: *x,
-            past: *past,
-        },
-    )));
+            past: *minute <= NOW,
+        }
+    })));
 }
 
 fn set_week(shots: &Shots) {
@@ -220,7 +223,7 @@ fn show(shots: &Shots, style: &str) {
     today.set_detail("Next in 48 minutes, The Lantern Diaries".into());
     set_week(shots);
     settle(&shots.pump, FRAME);
-    set_day(shots, DAY.len());
+    set_day(shots, DAY);
 }
 
 fn focus(shots: &Shots, row: i32, index: i32) {
@@ -267,12 +270,12 @@ fn every_state(shots: &Shots, style: &str) {
     home.set_scroll(0.0);
 
     set_shelves(shots, 1, 1);
-    set_day(shots, 1);
+    set_day(shots, ONE_AIRING);
     today.set_heading("1 episode today".into());
     shots.take("one-item.png");
 
     set_shelves(shots, 0, 20);
-    set_day(shots, 0);
+    set_day(shots, &[]);
     today.set_heading("Nothing airs today".into());
     today.set_detail("Next is Saturday 26 December, with 6 episodes".into());
     shots.take("quiet.png");
@@ -440,6 +443,48 @@ fn review(name: &str) {
             point(&shots, 2.0, 2.0);
             shots.ui.global::<HomeData>().set_scroll(-500.0);
             shots.take("scrolled.png");
+        }
+    }
+}
+
+#[test]
+#[ignore = "writes pictures into AKARU_REVIEW_SHOTS"]
+fn review_days() {
+    let folder = PathBuf::from(env::var_os("AKARU_REVIEW_SHOTS").expect("a folder for pictures"));
+    let days = [
+        ("one", ONE_AIRING),
+        ("six", DAY),
+        ("same-minute", SAME_MINUTE),
+        ("twelve", FULL_DAY),
+    ];
+
+    for (width, height) in SIZES {
+        let output = folder.join(format!("days-{width}"));
+        let size = PhysicalSize::new(width, height);
+        let (pump, ui, _context) = window(size);
+
+        std::fs::create_dir_all(&output).unwrap();
+
+        let shots = Shots {
+            pump,
+            ui,
+            output,
+            size,
+        };
+
+        show(&shots, TODAY);
+
+        for (name, day) in days {
+            focus(&shots, -1, -1);
+            set_day(&shots, day);
+            settle(&shots.pump, FRAME).expect("the day settles");
+            shots.take(&format!("{name}.png"));
+            focus(
+                &shots,
+                shots.ui.global::<DayPlan>().get_day_row(),
+                i32::try_from(day.len()).unwrap() - 1,
+            );
+            shots.take(&format!("{name}-last.png"));
         }
     }
 }

@@ -30,19 +30,22 @@ export global DayPlan {
     in-out property <length> line-width;
     in-out property <length> now: -1px;
     in-out property <length> room;
-    in-out property <length> pitch;
+    in-out property <length> card;
     in-out property <length> gap;
+    in-out property <length> least-gap;
+    in-out property <length> step;
     in-out property <bool> stacked;
     in-out property <bool> live;
     callback measured();
     callback watched();
     callback open-schedule();
 
-    public function measure(room: length, pitch: length, gap: length) {
-        if self.room != room || self.pitch != pitch || self.gap != gap {
+    public function measure(room: length, card: length, gap: length, least-gap: length) {
+        if self.room != room || self.card != card || self.gap != gap || self.least-gap != least-gap {
             self.room = room;
-            self.pitch = pitch;
+            self.card = card;
             self.gap = gap;
+            self.least-gap = least-gap;
             self.measured();
         }
     }

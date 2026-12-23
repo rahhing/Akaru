@@ -11,7 +11,7 @@ use akaru_focus::{Flow, Focus, Row};
 use jiff::{Timestamp as Instant, ToSpan, ZonedDateTime, civil::Date, tz::TimeZone};
 use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode};
 
-use self::line::Line;
+use self::line::{Line, Room};
 use super::{HomeController, airing::Release};
 use crate::{
     AppWindow, DayPlan, DayStop, Poster, WeekDay,
@@ -172,6 +172,15 @@ impl Day {
                 (None, None) => String::new(),
             },
         }
+    }
+}
+
+pub(crate) fn room(data: &DayPlan) -> Room {
+    Room {
+        width: data.get_room(),
+        card: data.get_card(),
+        gap: data.get_gap(),
+        least_gap: data.get_least_gap(),
     }
 }
 
@@ -439,9 +448,10 @@ impl HomeController {
             .map(|stop| stop.minute)
             .collect::<Vec<_>>();
 
-        let line = Line::new(&minutes, data.get_room(), data.get_pitch(), data.get_gap());
+        let line = Line::new(&minutes, room(&data));
 
         data.set_line_width(line.width);
+        data.set_step(line.step);
         self.day.line.replace(line);
         self.draw_the_minute(&ui, &ZonedDateTime::now());
     }
