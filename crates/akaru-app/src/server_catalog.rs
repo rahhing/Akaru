@@ -7,7 +7,6 @@ use std::{
 use akaru_ids::Index;
 use akaru_servers::{
     BrowseQuery, Hub, HubKind, Item, MediaKind, Page, PageRequest, ServerSession, SortBy,
-    duration_millis,
 };
 use akaru_types::{IdLinks, SeasonMetadata};
 use futures_util::{StreamExt, stream};
@@ -15,10 +14,11 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     ArtworkSet, Availability, Card, CatalogRail, CollectionView, EpisodeCard, EpisodeRef, HomeView,
-    LibraryId, MediaDuration, MediaError, Progress, RailKind, SeriesEpisode, ServerBackend,
-    ServerId, ServerItemId, TitleKey, TitleKind, TitleView, View,
+    LibraryId, MediaError, Progress, RailKind, SeriesEpisode, ServerBackend, ServerId,
+    ServerItemId, TitleKey, TitleKind, TitleView, View,
     catalog::{RemotePage, apply_server_watch},
     catalog_graph::{identity, shelf_title_kind},
+    context::{capability, media_time},
     media::{Media, MediaProfile},
     season_metadata::server_item_season_metadata,
 };
@@ -1097,17 +1097,6 @@ pub(crate) async fn all_children(
             _ => return Ok(items),
         }
     }
-}
-
-pub(crate) fn capability(session: &ServerSession, capability: &'static str) -> MediaError {
-    MediaError::Capability {
-        server: session.id.clone(),
-        capability,
-    }
-}
-
-pub(crate) fn media_time(time: Duration) -> MediaDuration {
-    MediaDuration::from_millis(duration_millis(time))
 }
 
 fn availability(item: &Item) -> Vec<Availability> {

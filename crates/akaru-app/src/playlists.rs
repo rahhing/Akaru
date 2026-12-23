@@ -4,7 +4,7 @@ use akaru_servers::{Item, MediaKind, Page, PageRequest, ServerResult};
 use futures_util::{StreamExt, stream};
 
 use crate::{
-    App, MediaError, QueueItem, ServerId, TitleKey, media::MediaProfile, server_catalog::capability,
+    App, MediaError, QueueItem, ServerId, TitleKey, context::capability, media::MediaProfile,
 };
 
 const PAGE_SIZE: u32 = 100;
@@ -20,54 +20,50 @@ impl App {
         &self,
         server: Option<ServerId>,
     ) -> Result<Vec<ServerPlaylist>, MediaError> {
-        let (media, profile) = self.media_profile()?;
-        let owner = profile.clone();
+        self.with_media(|media, owner| async move {
+            owner.restore(&media).await?;
 
-        profile
-            .run(async move {
-                owner.restore(&media).await?;
+            let sessions = match server {
+                Some(server) => vec![owner.session(&server)?],
+                None => owner.sessions(),
+            };
+            let fetches = stream::iter(sessions.into_iter().map(|session| async move {
+                let browse = session
+                    .source
+                    .browse()
+                    .ok_or_else(|| capability(&session, "playlist browsing"))?;
 
-                let sessions = match server {
-                    Some(server) => vec![owner.session(&server)?],
-                    None => owner.sessions(),
-                };
-                let fetches = stream::iter(sessions.into_iter().map(|session| async move {
-                    let browse = session
-                        .source
-                        .browse()
-                        .ok_or_else(|| capability(&session, "playlist browsing"))?;
+                playlist_pages(|page| browse.playlists(page)).await
+            }))
+            .buffered(4);
+            let mut playlists = Vec::new();
+            let mut first_error = None;
+            let mut succeeded = false;
 
-                    playlist_pages(|page| browse.playlists(page)).await
-                }))
-                .buffered(4);
-                let mut playlists = Vec::new();
-                let mut first_error = None;
-                let mut succeeded = false;
+            futures_util::pin_mut!(fetches);
 
-                futures_util::pin_mut!(fetches);
-
-                while let Some(result) = fetches.next().await {
-                    match result {
-                        Ok(items) => {
-                            succeeded = true;
-                            playlists.extend(items.into_iter().map(|item| ServerPlaylist {
-                                key: item.key,
-                                name: item.title,
-                            }));
-                        }
-                        Err(error) => {
-                            first_error.get_or_insert(error);
-                        }
+            while let Some(result) = fetches.next().await {
+                match result {
+                    Ok(items) => {
+                        succeeded = true;
+                        playlists.extend(items.into_iter().map(|item| ServerPlaylist {
+                            key: item.key,
+                            name: item.title,
+                        }));
+                    }
+                    Err(error) => {
+                        first_error.get_or_insert(error);
                     }
                 }
+            }
 
-                if let Some(error) = first_error.filter(|_| !succeeded) {
-                    return Err(error);
-                }
+            if let Some(error) = first_error.filter(|_| !succeeded) {
+                return Err(error);
+            }
 
-                Ok(playlists)
-            })
-            .await
+            Ok(playlists)
+        })
+        .await
     }
 
     pub async fn server_playlist_items(&self, key: TitleKey) -> Result<Vec<QueueItem>, MediaError> {

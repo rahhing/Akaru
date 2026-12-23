@@ -9,6 +9,7 @@ mod calendar;
 mod catalog;
 mod catalog_graph;
 mod connected_stats;
+mod context;
 mod inventory;
 pub use akaru_plex::DiscoverHub as PlexDiscoverHub;
 pub use akaru_servers::LibraryInventory;
@@ -107,6 +108,7 @@ pub use connected_stats::{
     ConnectedHistory, HistoryChart, HistoryChartKind, HistoryMetric, HistoryPoint, HistoryProvider,
     stats_duration,
 };
+pub use context::ProfilePreferenceError;
 pub use continuity::{Continuity, ContinuityError, EpisodeWatchState, ResumePoint};
 pub use downloads::{
     DebridDownloadRequest, DownloadError, FileSetDownloadFile, FileSetDownloadRequest,
@@ -151,7 +153,7 @@ pub use title_metadata::{
 };
 pub use today::{
     HomeLibrary, HomePageLayout, HomeSection, HomeSectionItem, PlaybackPreferences,
-    ProfilePreferenceError, ShelfPick, SmartShelf, TodayItem, TodayLayout, TodayRow,
+    ShelfPick, SmartShelf, TodayItem, TodayLayout, TodayRow,
 };
 pub use tracking::{
     DeviceAuthorization, DevicePoll, MalAuthorization, MalListEntry, MalListPatch, MalListStatus,

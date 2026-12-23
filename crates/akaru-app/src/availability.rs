@@ -169,7 +169,7 @@ impl App {
         // The polling task already budgets 35s for the whole rule. Slow
         // multi-season titles must be allowed to use that shared budget.
         let page =
-            crate::media_api::scoped_read(&profile.scope, self.catalog_title(rule.key.clone()))
+            crate::context::scoped_read(&profile.scope, self.catalog_title(rule.key.clone()))
                 .await?
                 .ok()?;
         profile.check_open().ok()?;
@@ -202,7 +202,7 @@ impl App {
                 continue;
             };
             // Do not let one unresponsive source starve the rest of the batch.
-            let Ok(Ok(editions)) = crate::media_api::scoped_read(
+            let Ok(Ok(editions)) = crate::context::scoped_read(
                 &profile.scope,
                 tokio::time::timeout(
                     std::time::Duration::from_secs(5),

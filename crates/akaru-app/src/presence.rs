@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     App, EpisodeRef, MangaMatch, PlaybackSession, ProfileId, ProfilePreferenceError, TitleKey,
-    shader_preferences::title_scope,
+    context::title_scope,
 };
 
 const PRESENCE: TableSpec<&str, PresencePreferences> = TableSpec::new("presence_preferences");

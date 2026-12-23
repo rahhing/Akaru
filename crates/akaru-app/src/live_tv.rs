@@ -18,7 +18,7 @@ use url::Url;
 pub use self::guide::{Guide, GuideCell, GuideViewport, GuideWindow, NowNext};
 use crate::{
     App, LiveChannel, LiveLink, MediaError, ProfileError, ProfileId, ProfilePreferenceError,
-    RequestHeader, ServerId, ServerItemId, media::MediaProfile, server_catalog::capability,
+    RequestHeader, ServerId, ServerItemId, context::capability, media::MediaProfile,
 };
 
 const LIVE_TV_SETTINGS: TableSpec<&str, LiveTvSettings> = TableSpec::new("live_tv_settings");

@@ -1,3 +1,5 @@
+mod anilist_card;
+
 use std::{collections::BTreeSet, future::Future, pin::Pin, sync::Arc, vec::IntoIter};
 
 use akaru_core::{DomainEvent, ProfileSession, ScopeClosed, ViewScope};
@@ -8,6 +10,7 @@ use akaru_types::{
 use parking_lot::Mutex;
 use tokio::sync::broadcast::error::RecvError;
 
+pub(crate) use self::anilist_card::anilist_card;
 use crate::{MediaError, Subscription, View, ViewSubscription, ViewUpdate};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1053,7 +1053,7 @@ impl App {
                                 .map(|session| (session, item))
                         })
                 {
-                    let location = crate::binge::EpisodeLocation {
+                    let location = crate::playback::EpisodeLocation {
                         kind: if episode.reference == EpisodeRef::Movie {
                             MediaKind::Movie
                         } else {

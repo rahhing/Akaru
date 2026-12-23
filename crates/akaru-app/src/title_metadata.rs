@@ -393,7 +393,7 @@ impl App {
                     .into_iter()
                     .filter_map(|media| {
                         let (card, aliases) =
-                            crate::search::anilist_card(media, AniListKind::Anime)?;
+                            crate::catalog::anilist_card(media, AniListKind::Anime)?;
 
                         Some(anilist_candidate(card, aliases))
                     })

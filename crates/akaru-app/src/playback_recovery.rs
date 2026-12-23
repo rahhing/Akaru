@@ -2,7 +2,7 @@
 //! Discovery reads metadata only; playback starts only on confirmation.
 use crate::{
     App, MediaDuration, MediaError, PlayOptions, PlaybackSession, TitleKey, VersionId,
-    media::MediaProfile, server_catalog::media_time,
+    context::media_time, media::MediaProfile,
 };
 use akaru_servers::{AvailableEdition, Health, IdLinks, MediaKind, ServerSession};
 use akaru_types::{ServerBackend, TmdbKind};

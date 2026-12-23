@@ -1,3 +1,5 @@
+mod cues;
+
 use std::{
     sync::{Arc, Weak},
     time::{Duration, Instant},
@@ -17,15 +19,16 @@ use tokio::sync::Mutex;
 use url::Url;
 use uuid::Uuid;
 
+pub(crate) use self::cues::{EpisodeLocation, SkipKind};
+use self::cues::{aniskip_cues, merge_cues};
 use crate::{
     ArtworkSet, MediaDuration, MediaError, PlaybackIdentity, ProfileId, SeriesEpisode,
     ServerBackend, ServerError, ServerId, ServerItemId, Timestamp, TitleKey,
     TitleShaderPreferences, TmdbKind, TrackingPlayback, VersionId,
-    binge::{EpisodeLocation, aniskip_cues, merge_cues},
     catalog_graph::cached_roots,
+    context::{capability, media_time, scope_keys},
     media::{Media, MediaProfile},
-    server_catalog::{capability, media_time},
-    shader_preferences::{scope_keys, server_title},
+    shader_preferences::server_title,
 };
 
 const REPORT_INTERVAL: Duration = Duration::from_secs(10);

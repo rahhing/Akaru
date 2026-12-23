@@ -14,8 +14,7 @@ pub use self::{
     queue::{MusicQueue, RepeatMode},
 };
 use crate::{
-    App, ArtworkSet, MediaDuration, MediaError, TitleKey, media::MediaProfile,
-    server_catalog::capability,
+    App, ArtworkSet, MediaDuration, MediaError, TitleKey, context::capability, media::MediaProfile,
 };
 
 const RECENT_LIMIT: u32 = 12;
@@ -93,99 +92,90 @@ pub struct MusicDetail {
 
 impl App {
     pub async fn music_home(&self) -> Result<MusicHome, MediaError> {
-        let (media, profile) = self.media_profile()?;
-        let owner = profile.clone();
+        self.with_media(|media, owner| async move {
+            owner.restore(&media).await?;
 
-        profile
-            .run(async move {
-                owner.restore(&media).await?;
+            let sessions = owner
+                .sessions()
+                .into_iter()
+                .filter(|session| session.source.music().is_some());
+            let fetches =
+                stream::iter(sessions.map(|session| recent_on_server(session, &owner))).buffered(4);
+            let mut played = Vec::new();
+            let mut added = Vec::new();
+            let mut first_error = None;
+            let mut succeeded = false;
 
-                let sessions = owner
-                    .sessions()
-                    .into_iter()
-                    .filter(|session| session.source.music().is_some());
-                let fetches =
-                    stream::iter(sessions.map(|session| recent_on_server(session, &owner)))
-                        .buffered(4);
-                let mut played = Vec::new();
-                let mut added = Vec::new();
-                let mut first_error = None;
-                let mut succeeded = false;
+            futures_util::pin_mut!(fetches);
 
-                futures_util::pin_mut!(fetches);
-
-                while let Some(result) = fetches.next().await {
-                    match result {
-                        Ok((server_played, server_added)) => {
-                            succeeded = true;
-                            played.extend(server_played);
-                            added.extend(server_added);
-                        }
-                        Err(error) => {
-                            first_error.get_or_insert(error);
-                        }
+            while let Some(result) = fetches.next().await {
+                match result {
+                    Ok((server_played, server_added)) => {
+                        succeeded = true;
+                        played.extend(server_played);
+                        added.extend(server_added);
+                    }
+                    Err(error) => {
+                        first_error.get_or_insert(error);
                     }
                 }
+            }
 
-                if let Some(error) = first_error.filter(|_| !succeeded) {
-                    return Err(error);
-                }
+            if let Some(error) = first_error.filter(|_| !succeeded) {
+                return Err(error);
+            }
 
-                Ok(MusicHome {
-                    recently_played: recent(played, |item| item.last_played.as_deref()),
-                    recently_added: recent(added, |item| item.date_added.as_deref()),
-                })
+            Ok(MusicHome {
+                recently_played: recent(played, |item| item.last_played.as_deref()),
+                recently_added: recent(added, |item| item.date_added.as_deref()),
             })
-            .await
+        })
+        .await
     }
 
     pub async fn music_items(&self, tab: MusicTab) -> Result<Vec<MusicItem>, MediaError> {
-        let (media, profile) = self.media_profile()?;
-        let owner = profile.clone();
+        self.with_media(|media, owner| async move {
+            owner.restore(&media).await?;
 
-        profile
-            .run(async move {
-                owner.restore(&media).await?;
+            let sessions = owner
+                .sessions()
+                .into_iter()
+                .filter(|session| session.source.music().is_some());
+            let fetches =
+                stream::iter(sessions.map(|session| items_on_server(session, &owner, tab)))
+                    .buffered(4);
+            let mut items = Vec::new();
+            let mut first_error = None;
+            let mut succeeded = false;
 
-                let sessions = owner
-                    .sessions()
-                    .into_iter()
-                    .filter(|session| session.source.music().is_some());
-                let fetches =
-                    stream::iter(sessions.map(|session| items_on_server(session, &owner, tab)))
-                        .buffered(4);
-                let mut items = Vec::new();
-                let mut first_error = None;
-                let mut succeeded = false;
+            futures_util::pin_mut!(fetches);
 
-                futures_util::pin_mut!(fetches);
-
-                while let Some(result) = fetches.next().await {
-                    match result {
-                        Ok(server_items) => {
-                            succeeded = true;
-                            items.extend(server_items);
-                        }
-                        Err(error) => {
-                            first_error.get_or_insert(error);
-                        }
+            while let Some(result) = fetches.next().await {
+                match result {
+                    Ok(server_items) => {
+                        succeeded = true;
+                        items.extend(server_items);
+                    }
+                    Err(error) => {
+                        first_error.get_or_insert(error);
                     }
                 }
+            }
 
-                if let Some(error) = first_error.filter(|_| !succeeded) {
-                    return Err(error);
-                }
+            if let Some(error) = first_error.filter(|_| !succeeded) {
+                return Err(error);
+            }
 
-                let mut seen = HashSet::new();
+            let mut seen = HashSet::new();
 
-                let mut items = music_items(items)
-                    .filter(|item| seen.insert(item.key.clone()))
-                    .collect::<Vec<_>>();
+            let mut items = music_items(items)
+                .filter(|item| seen.insert(item.key.clone()))
+                .collect::<Vec<_>>();
 
-                items.sort_by_cached_key(|item| item.title.to_lowercase());
-                Ok(items)
-            })
-            .await
+            items.sort_by_cached_key(|item| item.title.to_lowercase());
+            Ok(items)
+        })
+        .await
     }
 
     pub async fn music_detail(
@@ -193,78 +183,74 @@ impl App {
         key: TitleKey,
         kind: MusicKind,
     ) -> Result<MusicDetail, MediaError> {
-        let (media, profile) = self.media_profile()?;
-        let owner = profile.clone();
+        self.with_media(|media, owner| async move {
+            owner.restore(&media).await?;
 
-        profile
-            .run(async move {
-                owner.restore(&media).await?;
+            let (session, id) = owner.target(&key)?;
+            let music = session
+                .source
+                .music()
+                .ok_or_else(|| capability(&session, "music"))?;
+            let browse = session
+                .source
+                .browse()
+                .ok_or_else(|| capability(&session, "music browsing"))?;
 
-                let (session, id) = owner.target(&key)?;
-                let music = session
-                    .source
-                    .music()
-                    .ok_or_else(|| capability(&session, "music"))?;
-                let browse = session
-                    .source
-                    .browse()
-                    .ok_or_else(|| capability(&session, "music browsing"))?;
-
-                let header = async {
-                    let item = match kind {
-                        MusicKind::Playlist => music.music_playlist(&id).await?,
-                        _ => browse.item(&id).await?,
-                    };
-
-                    item.and_then(MusicItem::from_item)
-                        .filter(|item| item.kind == kind)
-                        .ok_or_else(|| MediaError::UnknownTitle(key.clone()))
+            let header = async {
+                let item = match kind {
+                    MusicKind::Playlist => music.music_playlist(&id).await?,
+                    _ => browse.item(&id).await?,
                 };
-                let content = async {
-                    match kind {
-                        MusicKind::Artist => {
-                            tokio::try_join!(music.albums(&id), music.artist_tracks(&id, Some(12)))
-                        }
-                        MusicKind::Album => Ok((Vec::new(), music.tracks(&id).await?)),
-                        MusicKind::Playlist => Ok((
-                            Vec::new(),
-                            collect_music_pages(|page| browse.playlist_items(&id, page)).await?,
-                        )),
-                        MusicKind::Track => Ok((Vec::new(), Vec::new())),
+
+                item.and_then(MusicItem::from_item)
+                    .filter(|item| item.kind == kind)
+                    .ok_or_else(|| MediaError::UnknownTitle(key.clone()))
+            };
+            let content = async {
+                match kind {
+                    MusicKind::Artist => {
+                        tokio::try_join!(music.albums(&id), music.artist_tracks(&id, Some(12)))
                     }
-                    .map_err(MediaError::from)
-                };
+                    MusicKind::Album => Ok((Vec::new(), music.tracks(&id).await?)),
+                    MusicKind::Playlist => Ok((
+                        Vec::new(),
+                        collect_music_pages(|page| browse.playlist_items(&id, page)).await?,
+                    )),
+                    MusicKind::Track => Ok((Vec::new(), Vec::new())),
+                }
+                .map_err(MediaError::from)
+            };
 
-                let (item, (albums, tracks)) = tokio::try_join!(header, content)?;
+            let (item, (albums, tracks)) = tokio::try_join!(header, content)?;
 
-                owner.ensure_current(&session)?;
+            owner.ensure_current(&session)?;
 
-                let tracks = track_items(tracks)
-                    .map(|mut track| {
-                        if kind == MusicKind::Album {
-                            track.album.get_or_insert_with(|| item.title.clone());
+            let tracks = track_items(tracks)
+                .map(|mut track| {
+                    if kind == MusicKind::Album {
+                        track.album.get_or_insert_with(|| item.title.clone());
 
-                            if track.artist.is_none() {
-                                track.artist.clone_from(&item.artist);
-                            }
-                            if track.artwork.poster.is_none() {
-                                track.artwork.poster.clone_from(&item.artwork.poster);
-                            }
+                        if track.artist.is_none() {
+                            track.artist.clone_from(&item.artist);
                         }
+                        if track.artwork.poster.is_none() {
+                            track.artwork.poster.clone_from(&item.artwork.poster);
+                        }
+                    }
 
-                        track
-                    })
-                    .collect();
-
-                Ok(MusicDetail {
-                    item,
-                    albums: music_items(albums)
-                        .filter(|item| item.kind == MusicKind::Album)
-                        .collect(),
-                    tracks,
+                    track
                 })
+                .collect();
+
+            Ok(MusicDetail {
+                item,
+                albums: music_items(albums)
+                    .filter(|item| item.kind == MusicKind::Album)
+                    .collect(),
+                tracks,
             })
-            .await
+        })
+        .await
     }
 
     pub async fn music_artist_tracks(&self, key: TitleKey) -> Result<Vec<MusicItem>, MediaError> {
@@ -280,53 +266,45 @@ impl App {
         key: TitleKey,
         artist: bool,
     ) -> Result<Vec<MusicItem>, MediaError> {
-        let (media, profile) = self.media_profile()?;
-        let owner = profile.clone();
+        self.with_media(|media, owner| async move {
+            owner.restore(&media).await?;
 
-        profile
-            .run(async move {
-                owner.restore(&media).await?;
+            let (session, id) = owner.target(&key)?;
+            let music = session
+                .source
+                .music()
+                .ok_or_else(|| capability(&session, "music"))?;
 
-                let (session, id) = owner.target(&key)?;
-                let music = session
-                    .source
-                    .music()
-                    .ok_or_else(|| capability(&session, "music"))?;
+            let tracks = if artist {
+                music.artist_tracks(&id, None).await?
+            } else {
+                music.instant_mix(&id).await?
+            };
 
-                let tracks = if artist {
-                    music.artist_tracks(&id, None).await?
-                } else {
-                    music.instant_mix(&id).await?
-                };
-
-                owner.ensure_current(&session)?;
-                Ok(track_items(tracks).collect())
-            })
-            .await
+            owner.ensure_current(&session)?;
+            Ok(track_items(tracks).collect())
+        })
+        .await
     }
 
     pub async fn music_lyrics(&self, key: TitleKey) -> Result<Option<Lyrics>, MediaError> {
-        let (media, profile) = self.media_profile()?;
-        let owner = profile.clone();
+        self.with_media(|media, owner| async move {
+            owner.restore(&media).await?;
 
-        profile
-            .run(async move {
-                owner.restore(&media).await?;
+            let (session, id) = owner.target(&key)?;
+            let music = session
+                .source
+                .music()
+                .ok_or_else(|| capability(&session, "music"))?;
 
-                let (session, id) = owner.target(&key)?;
-                let music = session
-                    .source
-                    .music()
-                    .ok_or_else(|| capability(&session, "music"))?;
+            let lyrics = music.lyrics(&id).await?;
 
-                let lyrics = music.lyrics(&id).await?;
-
-                owner.ensure_current(&session)?;
-                Ok(lyrics
-                    .map(|text| Lyrics::parse(&text))
-                    .filter(|lyrics| !lyrics.lines().is_empty()))
-            })
-            .await
+            owner.ensure_current(&session)?;
+            Ok(lyrics
+                .map(|text| Lyrics::parse(&text))
+                .filter(|lyrics| !lyrics.lines().is_empty()))
+        })
+        .await
     }
 }
 
