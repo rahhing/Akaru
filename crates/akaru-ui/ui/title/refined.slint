@@ -5,11 +5,12 @@ import { TitleData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Surfaces } from "../components/surface.slint";
 import { Reveal } from "../components/motion.slint";
-import { Look } from "../styles.slint";
+import { EpisodeForm, Look } from "../styles.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
 import { TitleForm } from "form.slint";
 import { TitleActions, TitleCover, TitleFacts, TitleProgress, TitleStory } from "header.slint";
 import { ShownTitle } from "model.slint";
+import { EpisodeTable, TableMetrics } from "table.slint";
 import { SeasonStrip, SourceButton, TitleMetrics, TitleTabs } from "parts.slint";
 
 component RefinedHeader inherits Rectangle {
@@ -106,7 +107,7 @@ component EpisodeTile inherits EpisodeBase {
             width: parent.width - (root.protected-episode ? 66px : 0px);
             x: 0;
             height: 18px;
-            text: root.identity + (root.item.length != "" ? " · " + root.item.length : "");
+            text: root.identity + (root.timing != "" ? " · " + root.timing : "");
             color: Theme.ink.with-alpha(0.56);
             font-size: 13px;
             font-weight: Tokens.weight-medium;
@@ -172,7 +173,11 @@ component EpisodeGrid inherits Rectangle {
 }
 
 export component RefinedForm inherits TitleForm {
-    columns: TitleMetrics.episode-columns(root.width);
+    property <bool> tabled: Look.episodes == EpisodeForm.table;
+    property <length> pitch: root.tabled ? TableMetrics.row : TitleMetrics.pitch;
+    property <length> bleed: root.tabled ? TableMetrics.inset : 0px;
+
+    columns: root.tabled ? 1 : TitleMetrics.episode-columns(root.width);
     picture-height: header.y + (root.compact ? 394px : 492px);
     shade-end: header.x + header.text-end;
     seasons-top: header.y + header.height + (root.compact ? 18px : root.height >= 1000px ? 52px : 34px);
@@ -180,9 +185,9 @@ export component RefinedForm inherits TitleForm {
     tabs-top: root.seasons-top + root.seasons-height + (ShownTitle.selectable ? 14px : 0px);
     tabs-height: 48px;
     body-top: root.tabs-top + root.tabs-height + 16px;
-    episodes-height: ceil(TitleData.episodes.length / root.columns) * TitleMetrics.pitch;
-    episode-span: TitleMetrics.row;
-    episode-top(index) => { root.body-top + floor(index / root.columns) * TitleMetrics.pitch }
+    episodes-height: ceil(TitleData.episodes.length / root.columns) * root.pitch;
+    episode-span: root.tabled ? TableMetrics.row : TitleMetrics.row;
+    episode-top(index) => { root.body-top + floor(index / root.columns) * root.pitch }
 
     header := RefinedHeader {
         x: root.gutter;
@@ -205,20 +210,30 @@ export component RefinedForm inherits TitleForm {
     }
 
     if ShownTitle.section == 0: Rectangle {
-        x: root.gutter;
+        x: root.gutter - root.bleed;
         y: root.panel-y;
-        width: root.column-width;
+        width: root.column-width + 2 * root.bleed;
         height: root.panel-height;
         clip: true;
 
         Reveal {
-            if root.fading && root.incoming < 1: EpisodeGrid {
+            if root.tabled && root.fading && root.incoming < 1: EpisodeTable {
+                rows: TitleData.previous-episodes;
+                leaving: true;
+                opacity: 1 - root.incoming;
+            }
+            if root.tabled: EpisodeTable {
+                rows: TitleData.episodes;
+                offset: root.panel-offset;
+                opacity: root.incoming;
+            }
+            if !root.tabled && root.fading && root.incoming < 1: EpisodeGrid {
                 columns: root.columns;
                 rows: TitleData.previous-episodes;
                 leaving: true;
                 opacity: 1 - root.incoming;
             }
-            EpisodeGrid {
+            if !root.tabled: EpisodeGrid {
                 columns: root.columns;
                 rows: TitleData.episodes;
                 offset: root.panel-offset;

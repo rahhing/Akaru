@@ -135,15 +135,11 @@ fn action_label(action: &MediaAction) -> &'static str {
     }
 }
 
-fn append_date(row: &mut EpisodeRow, dates: &HashMap<u32, String>) -> bool {
+fn set_date(row: &mut EpisodeRow, dates: &HashMap<u32, String>) -> bool {
     if let Some(date) = dates.get(&(row.number as u32))
         && row.label.starts_with("Episode ")
     {
-        row.length = if row.length.is_empty() {
-            date.as_str().into()
-        } else {
-            format!("{} · {date}", row.length).into()
-        };
+        row.date = date.as_str().into();
         return true;
     }
     false
@@ -675,7 +671,7 @@ impl TitleController {
                     return;
                 };
 
-                page.episodes.patch(|row| append_date(row, &dates));
+                page.episodes.patch(|row| set_date(row, &dates));
                 *page.dates.borrow_mut() = dates;
             },
         );
@@ -1304,7 +1300,7 @@ impl TitleController {
             {
                 row.progress = fraction(progress.position, progress.duration);
             }
-            append_date(&mut row, &dates.borrow());
+            set_date(&mut row, &dates.borrow());
 
             set_copies(&mut row, &app, &episode);
             row.transfer = downloads.episode(&card.key, &episode);
@@ -2794,7 +2790,7 @@ mod tests {
     }
 
     #[test]
-    fn cached_air_dates_only_extend_matching_numbered_episodes() {
+    fn cached_air_dates_only_reach_matching_numbered_episodes() {
         let dates = HashMap::from([(1, "Dec 2, 2026".to_owned())]);
         let mut row = EpisodeRow {
             number: 1,
@@ -2803,12 +2799,15 @@ mod tests {
             ..Default::default()
         };
 
-        assert!(append_date(&mut row, &dates));
-        assert_eq!(row.length, "24 min · Dec 2, 2026");
+        assert!(set_date(&mut row, &dates));
+        assert_eq!(
+            (row.length.as_str(), row.date.as_str()),
+            ("24 min", "Dec 2, 2026")
+        );
 
         row.label = "Special".into();
 
-        assert!(!append_date(&mut row, &dates));
+        assert!(!set_date(&mut row, &dates));
     }
 
     #[test]

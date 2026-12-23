@@ -1625,6 +1625,11 @@ default and is what the sections above and below describe.
   the tabs. The marker is `TabLight`, the same one the other pages use.
 - **Episode tiles:** in `refined`, a style with the `tile` surface puts every episode in its own
   tile, spaced by `Look.grid-gap`.
+- **Episode table:** in `refined`, `Look.episodes` set to `table` draws one line per episode
+  (`title/table.slint`): number, name, air date, length, watched or progress, and download. It has no
+  still, always one column, and rows of `Look.row-height`, at least 38 px. The other values of
+  `Look.episodes` change nothing here, because the form already decides between columns, cards and
+  numbered rows.
 - **Titles that are too long** shrink to at most half size, wrap to two lines and then end in an
   ellipsis.
 - **Related titles** are searched for when their panel comes into view.

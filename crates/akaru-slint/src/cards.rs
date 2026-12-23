@@ -332,6 +332,7 @@ impl Cards {
             thumbnail: self.image(&thumbnail_url, Kind::Banner, Fetch::Now),
             thumbnail_url: thumbnail_url.into(),
             length: episode.duration.map(length_text).unwrap_or_default().into(),
+            date: Default::default(),
             progress: 0.0,
             watched,
             playable: !episode.availability.is_empty(),

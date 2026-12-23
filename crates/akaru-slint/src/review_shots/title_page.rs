@@ -16,8 +16,8 @@ use super::{
     strings,
 };
 use crate::{
-    AppWindow, EpisodeRow, FocusState, Ids, Look, Motion, PageKind, SeasonPill, ShellLayout,
-    StreamingData, TitleData, TitleForm, TitleForms, TitleHeader,
+    AppWindow, EpisodeForm, EpisodeRow, FocusState, Ids, Look, Motion, PageKind, SeasonPill,
+    ShellLayout, StreamingData, TitleData, TitleForm, TitleForms, TitleHeader,
 };
 
 pub(super) const FORMS: [TitleForm; 3] = [TitleForm::Refined, TitleForm::Cinema, TitleForm::Type];
@@ -245,9 +245,15 @@ fn every_form_reaches_everything(width: u32, height: u32) {
 
     let reached = record_commands(&ui);
 
-    for form in FORMS {
+    let drawings = FORMS
+        .map(|form| (form, EpisodeForm::Columns))
+        .into_iter()
+        .chain([(TitleForm::Refined, EpisodeForm::Table)]);
+
+    for (form, rows) in drawings {
         *reached.borrow_mut() = Reached::default();
         choose_form(&ui, form);
+        ui.global::<Look>().set_episodes(rows);
         data.set_scroll(0.0);
         pump.run_for(Duration::from_millis(300));
         click_everywhere(&pump, &ui, width, height);
@@ -269,11 +275,17 @@ fn every_form_reaches_everything(width: u32, height: u32) {
             assert_eq!(
                 reached.commands.iter().copied().collect::<Vec<_>>(),
                 expected,
-                "{form:?}"
+                "{form:?} {rows:?}"
             );
-            assert!(reached.episodes.len() >= 3, "{form:?}: {reached:?}");
-            assert!(reached.seasons.contains(&1), "{form:?}: {reached:?}");
-            assert!(reached.tabs.contains(&4), "{form:?}: {reached:?}");
+            assert!(
+                reached.episodes.len() >= 3,
+                "{form:?} {rows:?}: {reached:?}"
+            );
+            assert!(
+                reached.seasons.contains(&1),
+                "{form:?} {rows:?}: {reached:?}"
+            );
+            assert!(reached.tabs.contains(&4), "{form:?} {rows:?}: {reached:?}");
         }
 
         focus.set_section(ids.get_title());
@@ -287,8 +299,11 @@ fn every_form_reaches_everything(width: u32, height: u32) {
         reached.borrow_mut().episodes.clear();
         click_everywhere(&pump, &ui, width, height);
 
-        assert!(reached.borrow().episodes.contains(&150), "{form:?}");
-        assert!(!pump.window.has_active_animations(), "{form:?}");
+        assert!(
+            reached.borrow().episodes.contains(&150),
+            "{form:?} {rows:?}"
+        );
+        assert!(!pump.window.has_active_animations(), "{form:?} {rows:?}");
 
         focus.set_visible(false);
         focus.set_row(-1);
@@ -337,6 +352,25 @@ fn every_form_tells_its_focus_order() {
         assert_eq!(order, expected, "{form:?}");
         assert_eq!(forms.get_across(), form == TitleForm::Cinema, "{form:?}");
     }
+}
+
+#[test]
+fn table_rows_stand_in_one_column() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let look = ui.global::<Look>();
+    let forms = ui.global::<TitleForms>();
+
+    let columns = |rows| {
+        look.set_episodes(rows);
+        pump.step();
+        pump.step();
+        forms.get_columns()
+    };
+
+    show_series(&ui, still(120));
+
+    assert_eq!(columns(EpisodeForm::Columns), 2);
+    assert_eq!(columns(EpisodeForm::Table), 1);
 }
 
 #[test]

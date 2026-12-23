@@ -39,6 +39,10 @@ export global ShownTitle {
     in-out property <bool> anchored;
     callback section-seen();
 
+    public pure function timing(row: EpisodeRow) -> string {
+        return row.length + (row.length != "" && row.date != "" ? " · " : "") + row.date;
+    }
+
     public function choose-source() {
         self.anchored = true;
         TitleData.play-from(TitleData.film && TitleData.episodes.length > 0 ? self.movie.key : -1);

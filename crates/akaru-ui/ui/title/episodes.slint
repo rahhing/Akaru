@@ -41,6 +41,7 @@ export component EpisodeBase inherits Rectangle {
     out property <bool> hide-summary: root.masked && SettingsData.hide-spoiler-descriptions;
     out property <string> identity: root.item.label != "" ? root.item.label : root.item.number > 0 ? "Episode " + root.item.number : "Episode";
     out property <string> name: root.hide-name ? "Title hidden" : root.item.title != "" ? root.item.title : root.identity;
+    out property <string> timing: ShownTitle.timing(root.item);
     out property <bool> hot: hit.has-hover || root.focused || controls.has-hover;
     out property <bool> pressed: hit.pressed && root.playable;
     property <string> menu-name: root.hide-name ? root.identity : root.name;

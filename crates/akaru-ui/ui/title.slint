@@ -165,6 +165,7 @@ component TitlePanel inherits Rectangle {
 export component TitlePage inherits Rectangle {
     property <bool> protecting: SettingsData.protecting;
     property <bool> info-masked: root.protecting && !TitleData.film && !TitleData.episode-info.watched && TitleData.revealed-episode != TitleData.episode-info.key;
+    property <string> info-timing: ShownTitle.timing(TitleData.episode-info);
     property <int> form-revision: TitleForms.revision;
     property <float> source-presence: TitleData.source-drawer ? 1 : 0;
     property <float> info-presence: TitleData.episode-info-open ? 1 : 0;
@@ -192,8 +193,8 @@ export component TitlePage inherits Rectangle {
         panel-width: 660px;
         cursor: true;
         close => { TitleData.episode-info-open = false; }
-        if TitleData.episode-info.label != "" || TitleData.episode-info.length != "": Text {
-            text: TitleData.episode-info.label + (TitleData.episode-info.label != "" && TitleData.episode-info.length != "" ? " · " : "") + TitleData.episode-info.length;
+        if TitleData.episode-info.label != "" || root.info-timing != "": Text {
+            text: TitleData.episode-info.label + (TitleData.episode-info.label != "" && root.info-timing != "" ? " · " : "") + root.info-timing;
             color: Theme.muted-highlight;
             font-size: 14px;
         }

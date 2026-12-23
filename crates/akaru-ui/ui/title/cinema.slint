@@ -98,7 +98,7 @@ component EpisodeCard inherits EpisodeBase {
         y: still.height + 33px;
         width: parent.width;
         height: 38px;
-        text: root.item.length + (root.item.length != "" && !root.hide-summary && root.item.summary != "" ? " · " : "")
+        text: root.timing + (root.timing != "" && !root.hide-summary && root.item.summary != "" ? " · " : "")
             + (root.hide-summary ? "" : root.item.summary != "" ? root.item.summary : root.hide-name ? "" : root.item.file);
         color: Theme.ink.with-alpha(0.59);
         font-size: 13px;
