@@ -38,6 +38,7 @@ mod playback;
 mod reading;
 #[cfg(test)]
 pub(crate) mod record;
+mod search;
 mod sections;
 mod table;
 
@@ -47,7 +48,8 @@ pub(crate) use look::appearance_rows;
 use playback::playback;
 pub(crate) use playback::player_rows;
 pub(crate) use reading::reading_rows;
-use sections::{SECTION_ORDER, anchor, results, section};
+use search::results;
+use sections::{SECTION_ORDER, anchor, section};
 pub(crate) use sections::{heading, present};
 pub use sections::{panel, parse_tab, tab};
 use table::{Setting, find};
@@ -286,8 +288,22 @@ impl SettingsHub {
         data.set_heading(heading.into());
         data.set_description(description.into());
         self.render(ui);
-        data.set_highlight(target.into());
+        data.set_highlight(self.reachable(ui, &target).into());
         data.set_revision(data.get_revision().wrapping_add(1));
+    }
+
+    fn reachable<'a>(&self, ui: &AppWindow, target: &'a str) -> &'a str {
+        let shown = ui
+            .global::<SettingsData>()
+            .get_rows()
+            .iter()
+            .any(|row| row.id == target);
+
+        if shown {
+            target
+        } else {
+            parent(target).unwrap_or(target)
+        }
     }
 
     fn select(self: &Rc<Self>, ui: &AppWindow, panel: SettingsPanel, target: &str) {
@@ -1038,7 +1054,7 @@ impl SettingsHub {
                 let mut rows = library_rows(&state.roots);
 
                 rows.extend(live_tv_rows(
-                    app.live_tv_enabled() || held("live-tv.enabled"),
+                    all || app.live_tv_enabled() || held("live-tv.enabled"),
                 ));
                 rows
             }
@@ -1065,8 +1081,8 @@ impl SettingsHub {
                 let mut presence = state.presence;
                 let mut link = app.link_preferences().unwrap_or_default();
 
-                presence.discord |= held("discord");
-                link.enabled |= held("link.enabled");
+                presence.discord |= all || held("discord");
+                link.enabled |= all || held("link.enabled");
 
                 let mut rows = app_rows(presence);
 
@@ -2223,7 +2239,7 @@ fn parent(id: &str) -> Option<&'static str> {
     Some(match id {
         "discord.cover-art" | "discord.reading" => "discord",
         "live-tv.servers" | "live-tv.guide" => "live-tv.enabled",
-        "link.open" => "link.enabled",
+        "link.library" | "link.remote" | "link.open" => "link.enabled",
         _ => return None,
     })
 }
@@ -2752,31 +2768,33 @@ pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) ->
             "Show akaru Link in the navigation bar.",
             preferences.enabled,
         ),
-        choice(
-            "link.library",
-            "",
-            "Shared local library",
-            "Paired devices can browse and play files from this folder.",
-            selected,
-            options,
-        ),
-        toggle(
-            "link.remote",
-            "",
-            "Allow remote control",
-            "Allow paired devices you approve to play and pause this device.",
-            preferences.companion_remote,
-        ),
     ];
 
     if preferences.enabled {
-        rows.push(button(
-            "link.open",
-            "",
-            "Paired devices",
-            "Review devices and their remote permissions.",
-            "Open akaru Link",
-        ));
+        rows.extend([
+            choice(
+                "link.library",
+                "",
+                "Shared local library",
+                "Paired devices can browse and play files from this folder.",
+                selected,
+                options,
+            ),
+            toggle(
+                "link.remote",
+                "",
+                "Allow remote control",
+                "Allow paired devices you approve to play and pause this device.",
+                preferences.companion_remote,
+            ),
+            button(
+                "link.open",
+                "",
+                "Paired devices",
+                "Review devices and their remote permissions.",
+                "Open akaru Link",
+            ),
+        ]);
     }
 
     rows

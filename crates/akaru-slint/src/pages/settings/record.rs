@@ -18,7 +18,7 @@ use serde_json::Value;
 use slint::{ComponentHandle, Model};
 use tokio::runtime::Runtime;
 
-use super::{SECTION_ORDER, SettingsHub, heading, is_group, sections::keywords};
+use super::{SECTION_ORDER, SettingsHub, heading, is_group, search::keywords};
 use crate::{
     AppWindow, NavigationEdge, SettingControl, SettingRow, SettingsData, SettingsPanel,
     artwork_store::ArtworkStore,

@@ -1,5 +1,5 @@
 use akaru_app::SettingsTab;
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::{AppWindow, SettingCard, SettingControl, SettingRow, SettingsData, SettingsPanel};
 
@@ -154,7 +154,7 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
     }
 }
 
-fn introduction(title: &str) -> &'static str {
+pub(super) fn introduction(title: &str) -> &'static str {
     match title {
         "Theme" => "See how each theme looks with your colours.",
         "Navigation" => "Choose where the bar goes and how it looks.",
@@ -247,94 +247,6 @@ pub(crate) fn present(ui: &AppWindow, panel: SettingsPanel, rows: Vec<SettingRow
     data.set_section_index(place(panel));
     data.set_rows(ModelRc::new(VecModel::from(rows)));
     data.set_cards(ModelRc::new(VecModel::from(cards)));
-}
-
-pub(super) fn keywords(id: &str) -> &'static str {
-    match id {
-        "home.backdrop" => "banner hero featured background artwork",
-        "home.libraries" => "pin library shelf poster",
-        "open.accounts" => {
-            "anilist myanimelist mal trakt simkl mdblist tracking tracker rewatch sign in log in login token sync"
-        }
-        "open.servers" => "plex jellyfin emby sign in log in login server",
-        "open.requests" => "overseerr jellyseerr seerr requests server sign in",
-        "live-tv.enabled" => "tv guide channels tuner dvr recordings",
-        "streaming.dub" => "language dubbing dubbed audio",
-        "streaming.client" => "qbittorrent transmission",
-        "downloads.free" => "disk reserve storage minimum space",
-        "downloads.concurrency" | "downloads.per-server" => "speed concurrent limits",
-        "discord" => "rich presence status privacy activity",
-        "link.remote" => "companion remote control",
-        "transfer.export" | "transfer.import" => "restore backup json",
-        id if id.starts_with("home.section:") => {
-            "layout order reorder visibility show hide shelves"
-        }
-        id if id.starts_with("shortcut:") => "keyboard key binding shortcut hotkey",
-        _ => "",
-    }
-}
-
-pub(super) fn results(
-    catalog: &[(SettingsPanel, Vec<SettingRow>)],
-    query: &str,
-) -> Vec<SettingRow> {
-    let mut results = Vec::new();
-
-    for (panel, rows) in catalog {
-        let name = heading(*panel).0;
-        let mut group = "";
-        let mut first = true;
-
-        for row in rows {
-            if !row.section.is_empty() {
-                group = &row.section;
-            }
-
-            let mut searchable = format!(
-                "{name} {group} {} {} {} {} {} {} {} {}",
-                introduction(group),
-                row.label,
-                row.detail,
-                row.value,
-                row.action,
-                row.id,
-                row.words,
-                keywords(&row.id)
-            );
-
-            for option in row.options.iter() {
-                searchable.push(' ');
-                searchable.push_str(&option);
-            }
-
-            let searchable = searchable.to_lowercase();
-
-            if !query
-                .split_whitespace()
-                .all(|word| searchable.contains(word))
-            {
-                continue;
-            }
-
-            let mut result = row.clone();
-
-            result.kind = SettingControl::Result;
-            result.panel = *panel;
-            result.section = if first { name.into() } else { "".into() };
-            result.detail = if group == name || group.is_empty() {
-                name.into()
-            } else {
-                format!("{name}  ·  {group}").into()
-            };
-            if row.kind == SettingControl::Disclosure {
-                result.label = format!("{group} options").into();
-            }
-            first = false;
-            results.push(result);
-        }
-    }
-
-    results
 }
 
 #[cfg(test)]
