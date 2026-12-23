@@ -111,7 +111,7 @@ component AutoRuleCard inherits Row {
             spacing: 4px;
 
             RowText { text: root.entry.title; }
-            SmallText { text: root.entry.enabled ? root.entry.detail : "Paused  ·  " + root.entry.detail; }
+            SmallText { text: root.entry.enabled ? root.entry.detail : "Paused · " + root.entry.detail; }
         }
 
         VerticalLayout {
@@ -313,7 +313,7 @@ export component AutoDownloaderPage inherits Rectangle {
                     }
 
                     if AutoDownloaderData.tab == 1: Button {
-                        text: "New profile";
+                        text: "New scoring profile";
                         size: Tokens.button-lg;
                         has-icon: true;
                         icon: @image-url("assets/icons/plus.svg");
@@ -382,7 +382,7 @@ export component AutoDownloaderPage inherits Rectangle {
                 alignment: start;
 
                 Segmented {
-                    items: ["Rules", "Profiles", "Queue", "Settings"];
+                    items: ["Rules", "Scoring", "Queue", "Settings"];
                     current <=> AutoDownloaderData.tab;
                     section-id: Ids.auto-downloader;
                     row-id: 0;
@@ -433,9 +433,9 @@ export component AutoDownloaderPage inherits Rectangle {
                 if AutoDownloaderData.profiles.length == 0: EmptyState {
                     height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
                     icon: @image-url("assets/icons/rss.svg");
-                    title: "No scoring profiles";
+                    title: "No scoring profiles yet";
                     help: "A profile decides which release is best. Many rules can share one.";
-                    action: "New profile";
+                    action: "New scoring profile";
                     pressed => { AutoDownloaderData.action("edit-profile", ""); }
                 }
 
@@ -454,7 +454,7 @@ export component AutoDownloaderPage inherits Rectangle {
                     icon: @image-url("assets/icons/rss.svg");
                     title: "Nothing in the queue";
                     help: "Releases that match your rules show up here.";
-                    action: AutoDownloaderData.available ? "Check now" : "Open rules";
+                    action: AutoDownloaderData.available ? "Check now" : "Show rules";
                     pressed => {
                         if AutoDownloaderData.available {
                             AutoDownloaderData.action("check-now", "");

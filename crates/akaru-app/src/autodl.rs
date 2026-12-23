@@ -43,45 +43,45 @@ pub enum AutoDownloadError {
     Profile(#[from] ProfileError),
     #[error(transparent)]
     Preference(#[from] ProfilePreferenceError),
-    #[error("the active profile changed")]
+    #[error("you switched profile, so this stopped")]
     ProfileChanged,
     #[error(transparent)]
     Storage(#[from] StoreError),
-    #[error("the Auto Downloader credential could not be accessed")]
+    #[error("couldn’t read the saved password. Unlock your keyring and try again")]
     Secret(#[from] SecretError),
-    #[error("enter an HTTP or HTTPS RSS URL")]
+    #[error("enter an RSS address starting with http:// or https://")]
     FeedUrl,
-    #[error("enter an AniList title ID and title name")]
+    #[error("enter an AniList ID and a title")]
     RuleTitle,
-    #[error("episode range ends at {last} before it starts at {first}")]
+    #[error("the last episode can’t be lower than the first")]
     RuleRange { first: u32, last: u32 },
-    #[error("the maximum size of {max} bytes is below the minimum of {min} bytes")]
+    #[error("the largest size can’t be smaller than the smallest size")]
     RuleSize { min: u64, max: u64 },
-    #[error("the selected scoring profile was not found")]
+    #[error("that scoring profile no longer exists. Choose another one")]
     UnknownScoringProfile,
-    #[error("remove the scoring profile from its rules before deleting it")]
+    #[error("some rules still use this scoring profile. Change them before you delete it")]
     ProfileInUse,
-    #[error("the queue item was not found")]
+    #[error("that download is no longer in the queue")]
     UnknownItem,
     #[error(transparent)]
     Queue(#[from] InvalidTransition),
-    #[error("enable a torrent provider or add an RSS feed")]
+    #[error("turn on a torrent provider or add an RSS feed first")]
     SourcesRequired,
-    #[error("none of the selected inputs returned results")]
+    #[error("none of the sources answered. Check your connection and try again")]
     SourcesFailed,
-    #[error("add a folder in Settings → Local Library")]
+    #[error("add a folder in Settings → Library and servers first")]
     RootRequired,
-    #[error("the configured library folder was not found")]
+    #[error("the chosen library folder is gone. Choose another one")]
     UnknownRoot,
-    #[error("Auto Downloader is unavailable in offline mode")]
+    #[error("turn off offline mode to use Auto downloader")]
     Offline,
     #[error(transparent)]
     Root(#[from] LocalLibraryError),
-    #[error("the completed file could not be fingerprinted")]
+    #[error("couldn’t check the finished file")]
     Fingerprint(#[source] std::io::Error),
     #[error(transparent)]
     Library(#[from] LibraryError),
-    #[error("the Auto Downloader HTTP client could not be initialized")]
+    #[error("Auto downloader couldn’t start. Restart Akaru")]
     Network(#[source] FetchError),
     #[error(transparent)]
     Extension(#[from] ExtensionError),
@@ -91,9 +91,9 @@ pub enum AutoDownloadError {
     Download(#[from] DownloadError),
     #[error(transparent)]
     DownloadsEngine(#[from] akaru_downloads::DownloadEngineError),
-    #[error("the scoring profile needs a name")]
+    #[error("enter a name for the scoring profile")]
     ProfileName,
-    #[error("the RSS feed needs a name")]
+    #[error("enter a name for the RSS feed")]
     FeedName,
 }
 

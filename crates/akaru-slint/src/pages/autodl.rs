@@ -42,16 +42,16 @@ const EPISODES: [&str; 6] = [
     "Batches only",
     "Movie",
 ];
-const COMPARISON: [&str; 2] = ["Likely match", "Contains"];
+const COMPARISON: [&str; 2] = ["Likely match", "Contains the title"];
 const YES_NO: [&str; 2] = ["On", "Off"];
 pub(super) const TARGETS: [&str; 4] = ["Built-in", "qBittorrent", "Transmission", "Debrid"];
-const ROOT_DEFAULT: &str = "First library folder";
+const ROOT_DEFAULT: &str = "First folder in the library";
 const PROFILE_DEFAULT: &str = "No scoring profile";
-const MODES: [&str; 3] = ["Score", "Required", "Block"];
+const MODES: [&str; 3] = ["Adds points", "Required", "Blocked"];
 const CONDITIONS: [&str; 8] = [
     "Release group",
     "Resolution",
-    "Term",
+    "Word in the name",
     "Seeders",
     "Minimum size (MB)",
     "Maximum size (MB)",
@@ -238,7 +238,7 @@ impl AutoDownloaderController {
                 *self.snapshot.borrow_mut() = Some(snapshot);
             }
             Err(error) => {
-                data.set_notice(error.to_string().into());
+                data.set_notice(crate::text::explain(&error).into());
             }
         }
     }
@@ -298,7 +298,7 @@ impl AutoDownloaderController {
             "add-condition" | "remove-condition" => {
                 let mut conditions = match self.profile_conditions() {
                     Ok(conditions) => conditions,
-                    Err(error) => return data.set_notice(error.to_string().into()),
+                    Err(error) => return data.set_notice(crate::text::explain(&error).into()),
                 };
 
                 if action == "add-condition" {
@@ -336,7 +336,7 @@ impl AutoDownloaderController {
                 };
                 let rule = match self.read_rule(snapshot) {
                     Ok(rule) => rule,
-                    Err(error) => return data.set_notice(error.to_string().into()),
+                    Err(error) => return data.set_notice(crate::text::explain(&error).into()),
                 };
 
                 if action == "simulate" {
@@ -362,7 +362,7 @@ impl AutoDownloaderController {
                         },
                         true,
                     ),
-                    Err(error) => data.set_notice(error.to_string().into()),
+                    Err(error) => data.set_notice(crate::text::explain(&error).into()),
                 }
             }
             "check-now" => self.work(
@@ -467,7 +467,7 @@ impl AutoDownloaderController {
 
                     controller.refresh(&ui, data.get_tab() == 3);
                 }
-                Err(error) => data.set_notice(error.to_string().into()),
+                Err(error) => data.set_notice(crate::text::explain(&error).into()),
             }
         });
     }
@@ -496,7 +496,7 @@ impl AutoDownloaderController {
 
                 match result {
                     Ok(results) => show_simulation(&data, &results),
-                    Err(error) => data.set_notice(error.to_string().into()),
+                    Err(error) => data.set_notice(crate::text::explain(&error).into()),
                 }
             },
         );
@@ -623,7 +623,7 @@ impl AutoDownloaderController {
             name: self.value("name").trim().to_owned(),
             cover,
             aliases: list(&self.value("aliases")),
-            comparison: if self.value("comparison") == "Contains" {
+            comparison: if self.value("comparison") == "Contains the title" {
                 TitleComparison::Contains
             } else {
                 TitleComparison::Likely
@@ -641,9 +641,9 @@ impl AutoDownloaderController {
                     .collect::<Result<_, _>>()?,
                 terms: list(&self.value("terms")),
                 excluded_terms: list(&self.value("excluded")),
-                min_seeders: number(&self.value("seeders"), "Minimum seeders")?,
-                min_bytes: megabytes(&self.value("min-size"), "Minimum size")?,
-                max_bytes: megabytes(&self.value("max-size"), "Maximum size")?,
+                min_seeders: number(&self.value("seeders"), "Fewest seeders")?,
+                min_bytes: megabytes(&self.value("min-size"), "Smallest size in bytes")?,
+                max_bytes: megabytes(&self.value("max-size"), "Largest size in bytes")?,
             },
             providers: list(&self.value("providers")),
             profile: profiles
@@ -658,7 +658,7 @@ impl AutoDownloaderController {
         Ok(ScoringProfile {
             id: self.editor.get(),
             name: self.value("profile-name"),
-            minimum_score: number(&self.value("minimum-score"), "Minimum score")?
+            minimum_score: number(&self.value("minimum-score"), "Lowest score")?
                 .unwrap_or_default(),
             delay_minutes: number(&self.value("delay"), "Delay in minutes")?.unwrap_or_default(),
             conditions: self.profile_conditions()?,
@@ -672,7 +672,7 @@ impl AutoDownloaderController {
                 let value = self.value(&format!("condition-value-{index}"));
                 let mode = match self.value(&format!("condition-mode-{index}")).as_str() {
                     "Required" => ConditionMode::Required,
-                    "Block" => ConditionMode::Blocking,
+                    "Blocked" => ConditionMode::Blocking,
                     _ => ConditionMode::Score,
                 };
 
@@ -684,14 +684,14 @@ impl AutoDownloaderController {
                         number(&value, "Seeders")?.ok_or(DraftError::Field("Seeders"))?,
                     ),
                     "Minimum size (MB)" => Condition::MinBytes(
-                        megabytes(&value, "Minimum size")?
-                            .ok_or(DraftError::Field("Minimum size"))?,
+                        megabytes(&value, "Smallest size in bytes")?
+                            .ok_or(DraftError::Field("Smallest size in bytes"))?,
                     ),
                     "Maximum size (MB)" => Condition::MaxBytes(
-                        megabytes(&value, "Maximum size")?
-                            .ok_or(DraftError::Field("Maximum size"))?,
+                        megabytes(&value, "Largest size in bytes")?
+                            .ok_or(DraftError::Field("Largest size in bytes"))?,
                     ),
-                    "Term" if !value.is_empty() => Condition::Term(value),
+                    "Word in the name" if !value.is_empty() => Condition::Term(value),
                     "Release group" if !value.is_empty() => Condition::Group(value),
                     "Provider" if !value.is_empty() => Condition::Provider(value),
                     "Batch" => Condition::Batch,
@@ -842,14 +842,16 @@ pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) {
             refresh(&ctx, &ui);
 
             let (message, tone) = match event.kind {
-                AutoDownloadEventKind::Queued => {
-                    (format!("Queued · {}", event.name), crate::NoticeTone::Info)
-                }
-                AutoDownloadEventKind::Started => {
-                    (format!("Started · {}", event.name), crate::NoticeTone::Info)
-                }
+                AutoDownloadEventKind::Queued => (
+                    format!("Waiting to download · {}", event.name),
+                    crate::NoticeTone::Info,
+                ),
+                AutoDownloadEventKind::Started => (
+                    format!("Downloading · {}", event.name),
+                    crate::NoticeTone::Info,
+                ),
                 AutoDownloadEventKind::Finished => (
-                    format!("Finished · {}", event.name),
+                    format!("Downloaded · {}", event.name),
                     crate::NoticeTone::Success,
                 ),
                 AutoDownloadEventKind::Failed(error) => (
@@ -868,7 +870,7 @@ pub fn bind_auto_downloads(ctx: &Rc<Context>, ui: &AppWindow) {
 
 #[derive(Debug, thiserror::Error)]
 enum DraftError {
-    #[error("Check the value for {0}")]
+    #[error("check what you typed for “{0}”")]
     Field(&'static str),
 }
 
@@ -973,13 +975,13 @@ pub(crate) fn profile_row(profile: &ScoringProfile) -> AutoListRow {
         id: profile.id.to_string().into(),
         title: profile.name.clone().into(),
         detail: format!(
-            "{}   ·   Minimum score {}   ·   {} min delay",
+            "{} · Minimum score {} · Waits {}",
             match profile.conditions.len() {
                 1 => "1 condition".to_owned(),
                 count => format!("{count} conditions"),
             },
             profile.minimum_score,
-            profile.delay_minutes
+            crate::text::length(profile.delay_minutes.into())
         )
         .into(),
         ..Default::default()
@@ -994,13 +996,17 @@ pub(crate) fn queue_row(item: &QueueItem) -> AutoListRow {
             0,
             false,
             format!(
-                "{} · {} min left",
+                "{} · {} left",
                 item.release,
-                (item.ready_at.unix_millis() - now.unix_millis()).saturating_add(59_999) / 60_000
+                crate::text::length(
+                    (item.ready_at.unix_millis() - now.unix_millis())
+                        .unsigned_abs()
+                        .div_ceil(60_000)
+                )
             ),
         ),
         QueueState::Queued => ("Queued", 0, false, item.release.clone()),
-        QueueState::Preparing => ("Preparing", 1, false, item.release.clone()),
+        QueueState::Preparing => ("Getting ready", 1, false, item.release.clone()),
         QueueState::Running(_) => ("Downloading", 1, false, item.release.clone()),
         QueueState::Finished => ("Finished", 2, false, item.release.clone()),
         QueueState::Failed { reason, .. } => {
@@ -1020,9 +1026,9 @@ pub(crate) fn queue_row(item: &QueueItem) -> AutoListRow {
 
 pub(crate) fn show_simulation(data: &AutoDownloaderData, results: &[Decision]) {
     data.set_simulation_summary(match results.len() {
-        0 => "No releases matched".into(),
-        1 => "1 matching release".into(),
-        count => format!("{count} matching releases").into(),
+        0 => "No release matches".into(),
+        1 => "1 release matches".into(),
+        count => format!("{count} releases match").into(),
     });
     data.set_simulation(model(results.iter().take(6).map(|decision| {
         AutoListRow {
@@ -1125,9 +1131,9 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
             text("name", "Title", rule.name.as_str(), ""),
             text(
                 "aliases",
-                "Alternate titles",
+                "Other titles",
                 rule.aliases.join(", "),
-                "Comma separated",
+                "Separate with commas",
             ),
             choice("comparison", "Compare titles", compare, COMPARISON),
         ],
@@ -1156,19 +1162,19 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
             text("resolutions", "Resolutions", resolutions, "e.g. 1080, 720"),
             text(
                 "terms",
-                "Required terms",
+                "Words that must be in the name",
                 rule.filters.terms.join(", "),
-                "Comma separated",
+                "Separate with commas",
             ),
             text(
                 "excluded",
-                "Excluded terms",
+                "Words that must not be in the name",
                 rule.filters.excluded_terms.join(", "),
-                "Comma separated",
+                "Separate with commas",
             ),
             text(
                 "seeders",
-                "Minimum seeders",
+                "Fewest seeders",
                 rule.filters
                     .min_seeders
                     .map(|seeders| seeders.to_string())
@@ -1211,7 +1217,7 @@ pub(crate) fn scoring_fields(profile: &ScoringProfile) -> Vec<AutoField> {
         text("profile-name", "Name", profile.name.as_str(), ""),
         text(
             "minimum-score",
-            "Minimum score",
+            "Lowest score",
             profile.minimum_score.to_string(),
             "0",
         ),
@@ -1262,7 +1268,7 @@ pub(crate) fn condition_fields(conditions: &[ProfileCondition]) -> Vec<AutoField
                     &format!("condition-value-{index}"),
                     "Value",
                     value,
-                    "Leave blank for Batch",
+                    "Leave empty for a batch",
                 ),
                 text(
                     &format!("condition-points-{index}"),
@@ -1335,7 +1341,7 @@ pub(crate) fn settings_fields(snapshot: &AutoDownloadSnapshot) -> Vec<AutoField>
             "client-directory",
             "This folder, as your torrent app sees it",
             settings.client_directory.as_str(),
-            "Same path as Akaru",
+            "Same path as in Akaru",
         ),
     ]
 }
@@ -1363,14 +1369,23 @@ mod size_tests {
             (734_003_201, "734.003201"),
         ] {
             assert_eq!(megabyte_text(bytes), text);
-            assert_eq!(megabytes(text, "Minimum size").unwrap(), Some(bytes));
+            assert_eq!(
+                megabytes(text, "Smallest size in bytes").unwrap(),
+                Some(bytes)
+            );
         }
 
-        assert_eq!(megabytes(" 1,5 ", "Minimum size").unwrap(), Some(1_500_000));
-        assert_eq!(megabytes("", "Minimum size").unwrap(), None);
+        assert_eq!(
+            megabytes(" 1,5 ", "Smallest size in bytes").unwrap(),
+            Some(1_500_000)
+        );
+        assert_eq!(megabytes("", "Smallest size in bytes").unwrap(), None);
 
         for wrong in ["-1", "1.2345678", "1.x", "large", "99999999999999999999"] {
-            assert!(megabytes(wrong, "Minimum size").is_err(), "{wrong}");
+            assert!(
+                megabytes(wrong, "Smallest size in bytes").is_err(),
+                "{wrong}"
+            );
         }
     }
 }
