@@ -16,7 +16,7 @@ use akaru_app::{
 };
 use akaru_focus::{Flow, Focus, Intent, Row};
 use slint::{
-    Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
+    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
 };
 
 use crate::{
@@ -43,7 +43,7 @@ const KINDS: [(&str, &str); 11] = [
 ];
 const GROUPS: [&str; 14] = [
     "Needs permissions",
-    "Invalid",
+    "Not working",
     "Disabled",
     "Plugins",
     "Catalog sources",
@@ -57,12 +57,6 @@ const GROUPS: [&str; 14] = [
     "Novels",
     "Other",
 ];
-const NEUTRAL: u32 = 0xffb7b7bf;
-const GREEN: u32 = 0xff8adab0;
-const AMBER: u32 = 0xfffcd34d;
-const ORANGE: u32 = 0xffebad7d;
-const LAVENDER: u32 = 0xffc7c2ff;
-const BLUE: u32 = 0xffb8cdea;
 
 #[derive(Default)]
 pub struct ExtensionsBadge {
@@ -467,7 +461,7 @@ impl ExtensionsController {
                     } else {
                         repository.url.as_str().into()
                     },
-                    trust: trust(repository.trust).0.into(),
+                    trust: trust(repository.trust).into(),
                     removable: !repository.url.is_empty(),
                 })
                 .collect(),
@@ -487,8 +481,7 @@ impl ExtensionsController {
         installed: Option<&InstalledExtension>,
     ) -> ExtensionCardData {
         let image = self.icon_cache.borrow().get(&entry.icon).cloned().flatten();
-        let (trust, trust_tone) = trust(entry.trust);
-        let (status, status_tone) = card_status(entry, installed);
+        let (status, blocked) = card_status(entry, installed);
 
         ExtensionCardData {
             key,
@@ -504,10 +497,9 @@ impl ExtensionsController {
             icon_kind: kind_index(&entry.kind),
             has_icon: image.is_some(),
             icon: image.unwrap_or_default(),
-            trust: trust.into(),
-            trust_tone: tone(trust_tone),
+            trust: trust(entry.trust).into(),
             status: status.into(),
-            status_tone: tone(status_tone),
+            blocked,
             installed: installed.is_some(),
             update: installed.is_some_and(|item| item.update.is_some()),
             broken: installed.is_some_and(|item| item.broken),
@@ -918,7 +910,7 @@ impl ExtensionsController {
             || entry.version.clone(),
             |previous| format!("{previous} → {}", entry.version),
         );
-        let trust = trust(entry.trust).0;
+        let trust = trust(entry.trust);
         let remaining = self.updates.borrow().len();
         let text = if remaining > 0 {
             format!("{version} · {trust} · {remaining} more to review")
@@ -1239,39 +1231,39 @@ fn matches_filter(entry: &MarketplaceExtension, kind: i32, search: &str) -> bool
 fn card_status(
     entry: &MarketplaceExtension,
     installed: Option<&InstalledExtension>,
-) -> (&'static str, u32) {
+) -> (&'static str, bool) {
     if let Some(item) = installed {
         if item.broken {
-            return ("Invalid", ORANGE);
+            return ("Not working", true);
         }
         if item.update.is_some() {
-            return ("Update available", GREEN);
+            return ("Update available", false);
         }
         if item.repository_removed {
-            return ("Source removed", AMBER);
+            return ("Source removed", false);
         }
         if !item.enabled {
-            return ("Disabled", NEUTRAL);
+            return ("Disabled", false);
         }
-        return ("Enabled", GREEN);
+        return ("Enabled", false);
     }
 
     match entry.compatibility.as_str() {
-        "requires-browser" => ("Requires browser", ORANGE),
-        "unsupported" => ("Unsupported", ORANGE),
-        _ if !entry.available => ("Unavailable", ORANGE),
-        "native" => ("Native", GREEN),
-        "compatible" => ("Compatible", GREEN),
-        "partial" => ("Partial", AMBER),
-        _ => ("Review on install", NEUTRAL),
+        "requires-browser" => ("Requires browser", true),
+        "unsupported" => ("Unsupported", true),
+        _ if !entry.available => ("Unavailable", true),
+        "native" => ("Native", false),
+        "compatible" => ("Compatible", false),
+        "partial" => ("Partial", false),
+        _ => ("Review on install", false),
     }
 }
 
-fn trust(trust: ExtensionTrust) -> (&'static str, u32) {
+fn trust(trust: ExtensionTrust) -> &'static str {
     match trust {
-        ExtensionTrust::Bundled => ("Bundled", LAVENDER),
-        ExtensionTrust::TrustedRepository => ("Trusted", BLUE),
-        ExtensionTrust::Unverified => ("Unverified", AMBER),
+        ExtensionTrust::Bundled => "Bundled",
+        ExtensionTrust::TrustedRepository => "Trusted",
+        ExtensionTrust::Unverified => "Unverified",
     }
 }
 
@@ -1279,7 +1271,7 @@ fn permission_notes(entry: &MarketplaceExtension) -> Vec<ExtensionNote> {
     let mut notes = Vec::new();
 
     if entry.public_network {
-        notes.push(note("Connect to public websites", NEUTRAL));
+        notes.push(note("Connect to public websites", false));
     }
 
     if !entry.permissions.network_domains.is_empty() {
@@ -1288,26 +1280,26 @@ fn permission_notes(entry: &MarketplaceExtension) -> Vec<ExtensionNote> {
                 "Known domains · {}",
                 entry.permissions.network_domains.join(", ")
             ),
-            NEUTRAL,
+            false,
         ));
     }
 
     if !entry.network_reason.is_empty() {
-        notes.push(note(&entry.network_reason, NEUTRAL));
+        notes.push(note(&entry.network_reason, false));
     }
 
     notes.extend(entry.permissions.declared.iter().map(|scope| {
         let label = permission_label(scope);
 
         if sensitive(scope) {
-            note(format!("Sensitive · {label}"), AMBER)
+            note(format!("Sensitive · {label}"), true)
         } else {
-            note(label, NEUTRAL)
+            note(label, false)
         }
     }));
 
     if notes.is_empty() {
-        notes.push(note("No permissions declared", NEUTRAL));
+        notes.push(note("No permissions declared", false));
     }
 
     notes
@@ -1320,7 +1312,7 @@ fn consent_notes(consent: &ExtensionConsent) -> Vec<ExtensionNote> {
     if entry.trust == ExtensionTrust::Unverified {
         notes.push(note(
             "The repository’s identity and publisher have not been verified.",
-            AMBER,
+            true,
         ));
     }
 
@@ -1328,32 +1320,32 @@ fn consent_notes(consent: &ExtensionConsent) -> Vec<ExtensionNote> {
         let diff = consent.permission_diff();
 
         if diff.is_empty() {
-            notes.push(note("No permission changes", GREEN));
+            notes.push(note("No permission changes", false));
         }
 
         for domain in &diff.added_domains {
-            notes.push(note(format!("Added domain · {domain}"), GREEN));
+            notes.push(note(format!("Added domain · {domain}"), false));
         }
         for scope in &diff.added_scopes {
             let label = permission_label(scope);
 
             notes.push(if sensitive(scope) {
-                note(format!("Added sensitive permission · {label}"), AMBER)
+                note(format!("Added sensitive permission · {label}"), true)
             } else {
-                note(format!("Added · {label}"), GREEN)
+                note(format!("Added · {label}"), false)
             });
         }
         for domain in &diff.removed_domains {
-            notes.push(note(format!("Removed domain · {domain}"), NEUTRAL));
+            notes.push(note(format!("Removed domain · {domain}"), false));
         }
         for scope in &diff.removed_scopes {
             notes.push(note(
                 format!("Removed · {}", permission_label(scope)),
-                NEUTRAL,
+                false,
             ));
         }
 
-        notes.push(note("Requested by this version", LAVENDER));
+        notes.push(note("Requested by this version", false));
     }
 
     notes.extend(permission_notes(entry));
@@ -1509,15 +1501,11 @@ fn decode_icon(bytes: Vec<u8>) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
     ))
 }
 
-fn note(text: impl Into<SharedString>, color: u32) -> ExtensionNote {
+fn note(text: impl Into<SharedString>, warning: bool) -> ExtensionNote {
     ExtensionNote {
         text: text.into(),
-        tone: tone(color),
+        warning,
     }
-}
-
-fn tone(color: u32) -> Color {
-    Color::from_argb_encoded(color)
 }
 
 fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {

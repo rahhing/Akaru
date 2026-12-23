@@ -3,10 +3,11 @@ import { PageLayout } from "components/page-layout.slint";
 import { PageHeading, PageScroll } from "pages-frame.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
-import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
+import { Modal } from "components/overlay.slint";
 import { Segmented } from "components/tabs.slint";
 import { Icon } from "components/basics.slint";
 import { FocusState, Ids } from "state.slint";
@@ -22,9 +23,8 @@ export struct ExtensionCardData {
     icon: image,
     has-icon: bool,
     trust: string,
-    trust-tone: color,
     status: string,
-    status-tone: color,
+    blocked: bool,
     installed: bool,
     update: bool,
     broken: bool,
@@ -39,7 +39,7 @@ export struct ExtensionGroupData {
 
 export struct ExtensionNote {
     text: string,
-    tone: color,
+    warning: bool,
 }
 
 export struct ExtensionPreferenceData {
@@ -118,18 +118,18 @@ export global ExtensionsData {
 
 component Pill inherits Rectangle {
     in property <string> label;
-    in property <color> tone: Theme.muted-highlight;
+    in property <bool> warning;
 
     height: 24px;
     width: ceil((tag.preferred-width + 16px) / 1px) * 1px;
     border-radius: self.height / 2;
-    background: root.tone.with-alpha(0.12);
+    background: Theme.ink.with-alpha(0.08);
 
     tag := Text {
         x: floor((parent.width - self.width) / 2 / 1px) * 1px;
         y: floor((parent.height - self.height) / 2 / 1px) * 1px;
         text: root.label;
-        color: root.tone;
+        color: root.warning ? Theme.status-error : Theme.muted-highlight;
         font-size: Tokens.text-xs;
         font-weight: Tokens.weight-medium;
     }
@@ -168,15 +168,13 @@ component ExtensionIcon inherits Rectangle {
 component Card inherits Rectangle {
     in property <ExtensionCardData> card;
 
-    property <bool> unavailable: root.card.status == "Unavailable" || root.card.status == "Unsupported" || root.card.status == "Requires browser";
+    property <bool> unavailable: root.card.blocked && !root.card.installed;
 
-    height: 204px;
+    height: 196px;
     border-radius: 12px;
     background: hover.has-hover ? Theme.gray-800 : Theme.paper;
     border-width: 1px;
     border-color: FocusState.is(Ids.extensions, 3, root.card.key) ? Theme.ring
-        : root.card.broken ? Hues.orange-400.with-alpha(0.6)
-        : root.card.update ? Hues.green-400.with-alpha(0.55)
         : hover.has-hover ? Theme.ink.with-alpha(0.2) : Theme.border;
     transform-scale: hover.pressed ? Motion.press-scale : hover.has-hover ? 1.01 : 1;
 
@@ -204,25 +202,12 @@ component Card inherits Rectangle {
                 alignment: center;
                 spacing: 3px;
 
-                HorizontalLayout {
-                    spacing: 8px;
-
-                    Text {
-                        horizontal-stretch: 1;
-                        text: root.card.name;
-                        color: Theme.ink;
-                        font-size: 15px;
-                        font-weight: Tokens.weight-semibold;
-                        overflow: elide;
-                    }
-
-                    if root.card.update: Rectangle {
-                        width: 8px;
-                        height: 8px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 4px;
-                        background: Hues.green-400;
-                    }
+                Text {
+                    text: root.card.name;
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: Tokens.weight-semibold;
+                    overflow: elide;
                 }
 
                 Text {
@@ -260,12 +245,12 @@ component Card inherits Rectangle {
 
                 VerticalLayout {
                     alignment: center;
-                    Pill { label: root.card.trust; tone: root.card.trust-tone; }
+                    Pill { label: root.card.trust; }
                 }
 
                 if root.card.status != "": VerticalLayout {
                     alignment: center;
-                    Pill { label: root.card.status; tone: root.card.status-tone; }
+                    Pill { label: root.card.status; warning: root.card.blocked; }
                 }
             }
 
@@ -320,13 +305,13 @@ component ExtensionGroup inherits VerticalLayout {
     }
 
     Rectangle {
-        height: ceil(root.group.cards.length / (1.0 * root.columns)) * (204px + root.gap) - root.gap;
+        height: ceil(root.group.cards.length / (1.0 * root.columns)) * (196px + root.gap) - root.gap;
 
         for item[index] in root.group.cards: Card {
             property <length> span: (parent.width + root.gap) / root.columns;
 
             x: Math.mod(index, root.columns) * self.span;
-            y: floor(index / (1.0 * root.columns)) * (204px + root.gap);
+            y: floor(index / (1.0 * root.columns)) * (196px + root.gap);
             width: self.span - root.gap;
             card: item;
         }
@@ -408,13 +393,14 @@ export component ExtensionsPage inherits Rectangle {
                     current <=> ExtensionsData.tab;
                     section-id: Ids.extensions;
                     row-id: 1;
-                    y: (parent.height - self.height) / 2;
+                    cross-axis-self-alignment: center;
                     selected(index) => { ExtensionsData.tab-selected(index); }
                 }
 
                 Rectangle { horizontal-stretch: 1; }
 
                 TextField {
+                    cross-axis-self-alignment: center;
                     width: min(240px, root.width * 0.22);
                     placeholder: "Search extensions";
                     has-icon: true;
@@ -425,6 +411,7 @@ export component ExtensionsPage inherits Rectangle {
                 }
 
                 SelectField {
+                    cross-axis-self-alignment: center;
                     width: 176px;
                     horizontal-stretch: 0;
                     accessible-label: "Kind";
@@ -440,7 +427,7 @@ export component ExtensionsPage inherits Rectangle {
                     intent: ButtonIntent.gray-outline;
                     enabled: !ExtensionsData.busy;
                     focused: FocusState.is(Ids.extensions, 2, 3);
-                    y: (parent.height - self.height) / 2;
+                    cross-axis-self-alignment: center;
                     clicked => { ExtensionsData.refresh(); }
                 }
             }
@@ -453,7 +440,7 @@ export component ExtensionsPage inherits Rectangle {
                     y: 14px;
                     width: parent.width;
                     text: ExtensionsData.message;
-                    color: ExtensionsData.failed ? Hues.orange-200 : Theme.muted-highlight;
+                    color: ExtensionsData.failed ? Theme.status-error : Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     wrap: word-wrap;
                 }
@@ -551,7 +538,7 @@ export component ExtensionsPage inherits Rectangle {
 
                 for group in ExtensionsData.groups: ExtensionGroup {
                     group: group;
-                    columns: self.width >= 1190px ? 4 : 3;
+                    columns: self.width >= 1322px ? 4 : self.width >= 988px ? 3 : 2;
                 }
             }
         }
@@ -565,7 +552,7 @@ component Notes inherits VerticalLayout {
 
     for note in root.items: Text {
         text: note.text;
-        color: note.tone;
+        color: note.warning ? Theme.status-error : Theme.muted-highlight;
         font-size: 13px;
         wrap: word-wrap;
     }
@@ -645,7 +632,7 @@ component Preference inherits Rectangle {
             TextField {
                 horizontal-stretch: 1;
                 password: root.item.kind == 3;
-                placeholder: root.item.kind == 3 ? (root.item.has-secret ? "Saved in secret store" : "Enter a value") : "";
+                placeholder: root.item.kind == 3 ? (root.item.has-secret ? "Saved securely" : "Enter a value") : "";
                 text <=> root.value;
                 accepted => { root.submit(); }
             }
@@ -660,7 +647,7 @@ component Preference inherits Rectangle {
 
             if root.item.kind == 3 && root.item.has-secret: IconButton {
                 icon: @image-url("assets/icons/trash.svg");
-                tip: "Clear saved secret";
+                tip: "Clear the saved value";
                 size: Tokens.button-lg;
                 enabled: root.active && !ExtensionsData.busy;
                 intent: ButtonIntent.gray-outline;
@@ -670,69 +657,13 @@ component Preference inherits Rectangle {
     }
 }
 
-component FrostedSheet inherits Rectangle {
-    in property <length> sheet-width: 600px;
-    in property <float> presence: 1;
-    in property <bool> active: true;
-    in property <bool> closable: true;
-    callback close();
-
-    background: Overlay.dark.with-alpha(0.74 * root.presence);
-
-    TouchArea {
-        enabled: root.active;
-        clicked => {
-            if root.closable {
-                root.close();
-            }
-        }
-    }
-
-    panel := Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: max(24px, (parent.height - self.height) / 2) + (1 - root.presence) * Motion.rise;
-        width: min(root.sheet-width, parent.width - 48px);
-        height: min(body.preferred-height, parent.height - 48px);
-        border-radius: 24px;
-        background: Theme.paper.with-alpha(0.86);
-        backdrop-blur: root.presence * 28px;
-        border-width: 1px;
-        border-color: Theme.ink.with-alpha(0.12);
-        drop-shadow-blur: 48px;
-        drop-shadow-offset-y: 20px;
-        drop-shadow-color: #000000a6;
-        opacity: root.presence;
-        transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
-        clip: true;
-
-        TouchArea {
-            enabled: root.active;
-        }
-
-        body := VerticalLayout {
-            padding: 24px;
-            spacing: 16px;
-            @children
-        }
-
-        if root.closable: IconButton {
-            x: parent.width - self.width - 18px;
-            y: 18px;
-            size: Tokens.button-md;
-            icon: @image-url("assets/icons/close.svg");
-            tip: "Close";
-            enabled: root.active;
-            clicked => { root.close(); }
-        }
-    }
-}
-
-component ExtensionSheet inherits FrostedSheet {
-    sheet-width: 640px;
+component ExtensionSheet inherits Modal {
+    title: ExtensionsData.detail.name;
+    panel-width: 640px;
+    dismiss-outside: true;
     close => { ExtensionsData.close-detail(); }
 
     HorizontalLayout {
-        padding-right: 44px;
         spacing: 14px;
 
         ExtensionIcon { card: ExtensionsData.detail; }
@@ -740,15 +671,7 @@ component ExtensionSheet inherits FrostedSheet {
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
-            spacing: 4px;
-
-            Text {
-                text: ExtensionsData.detail.name;
-                color: Theme.ink;
-                font-size: 22px;
-                font-weight: Tokens.weight-semibold;
-                overflow: elide;
-            }
+            spacing: 6px;
 
             Text {
                 text: ExtensionsData.detail.author != ""
@@ -758,45 +681,30 @@ component ExtensionSheet inherits FrostedSheet {
                 font-size: 13px;
                 overflow: elide;
             }
-        }
-    }
 
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
 
-        VerticalLayout {
-            alignment: center;
-            Pill { label: ExtensionsData.detail.trust; tone: ExtensionsData.detail.trust-tone; }
-        }
-
-        if ExtensionsData.detail.status != "": VerticalLayout {
-            alignment: center;
-            Pill { label: ExtensionsData.detail.status; tone: ExtensionsData.detail.status-tone; }
-        }
-
-        if ExtensionsData.detail.docs: VerticalLayout {
-            alignment: center;
-
-            Button {
-                text: "Docs";
-                size: Tokens.button-md;
-                intent: ButtonIntent.gray-outline;
-                enabled: root.active;
-                clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, false); }
+                Pill { label: ExtensionsData.detail.trust; }
+                if ExtensionsData.detail.status != "": Pill { label: ExtensionsData.detail.status; warning: ExtensionsData.detail.blocked; }
             }
         }
 
-        if ExtensionsData.detail.code: VerticalLayout {
-            alignment: center;
+        if ExtensionsData.detail.docs: Button {
+            cross-axis-self-alignment: center;
+            text: "Docs";
+            intent: ButtonIntent.gray-outline;
+            interactive: root.active;
+            clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, false); }
+        }
 
-            Button {
-                text: "Code";
-                size: Tokens.button-md;
-                intent: ButtonIntent.gray-outline;
-                enabled: root.active;
-                clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, true); }
-            }
+        if ExtensionsData.detail.code: Button {
+            cross-axis-self-alignment: center;
+            text: "Code";
+            intent: ButtonIntent.gray-outline;
+            interactive: root.active;
+            clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, true); }
         }
     }
 
@@ -869,7 +777,7 @@ component ExtensionSheet inherits FrostedSheet {
                 }
 
                 if ExtensionsData.settings-loading || ExtensionsData.provider-summary != "": Text {
-                    text: ExtensionsData.settings-loading ? "Loading provider settings…" : ExtensionsData.provider-summary;
+                    text: ExtensionsData.settings-loading ? "Loading settings…" : ExtensionsData.provider-summary;
                     color: Theme.muted-highlight;
                     font-size: 13px;
                     wrap: word-wrap;
@@ -885,7 +793,7 @@ component ExtensionSheet inherits FrostedSheet {
 
     if ExtensionsData.detail-notice != "": Text {
         text: ExtensionsData.detail-notice;
-        color: Hues.orange-200;
+        color: Theme.status-error;
         font-size: Tokens.text-sm;
         wrap: word-wrap;
     }
@@ -897,7 +805,8 @@ component ExtensionSheet inherits FrostedSheet {
             text: ExtensionsData.detail-enabled ? "Disable" : "Enable";
             size: Tokens.button-md;
             intent: ButtonIntent.gray-outline;
-            enabled: root.active && !ExtensionsData.busy;
+            interactive: root.active;
+            enabled: !ExtensionsData.busy;
             clicked => { ExtensionsData.toggle(); }
         }
 
@@ -905,7 +814,8 @@ component ExtensionSheet inherits FrostedSheet {
             text: "Uninstall";
             size: Tokens.button-md;
             intent: ButtonIntent.gray-outline;
-            enabled: root.active && !ExtensionsData.busy;
+            interactive: root.active;
+            enabled: !ExtensionsData.busy;
             clicked => { ExtensionsData.uninstall(); }
         }
 
@@ -915,12 +825,13 @@ component ExtensionSheet inherits FrostedSheet {
             text: "Review update";
             size: Tokens.button-md;
             intent: ButtonIntent.white;
-            enabled: root.active && !ExtensionsData.busy;
+            interactive: root.active;
+            enabled: !ExtensionsData.busy;
             clicked => { ExtensionsData.update(); }
         }
 
         if !ExtensionsData.detail-installed: Button {
-            text: ExtensionsData.can-install ? "Review & install" : "Unavailable";
+            text: ExtensionsData.can-install ? "Review and install" : "Unavailable";
             size: Tokens.button-md;
             intent: ButtonIntent.white;
             enabled: root.active && ExtensionsData.can-install && !ExtensionsData.busy;
@@ -929,22 +840,12 @@ component ExtensionSheet inherits FrostedSheet {
     }
 }
 
-component ConsentDialog inherits FrostedSheet {
-    sheet-width: 580px;
+component ConsentDialog inherits Modal {
+    title: ExtensionsData.modal-title;
+    panel-width: 580px;
+    dismiss-outside: true;
     closable: !ExtensionsData.busy;
     close => { ExtensionsData.close-modal(); }
-
-    HorizontalLayout {
-        padding-right: 40px;
-
-        Text {
-            text: ExtensionsData.modal-title;
-            color: Theme.ink;
-            font-size: 22px;
-            font-weight: Tokens.weight-semibold;
-            wrap: word-wrap;
-        }
-    }
 
     Text {
         text: ExtensionsData.modal-subtitle;
@@ -965,7 +866,7 @@ component ConsentDialog inherits FrostedSheet {
 
     if ExtensionsData.modal-notice != "": Text {
         text: ExtensionsData.modal-notice;
-        color: Hues.orange-200;
+        color: Theme.status-error;
         font-size: Tokens.text-sm;
         wrap: word-wrap;
     }
@@ -978,7 +879,8 @@ component ConsentDialog inherits FrostedSheet {
             text: "Cancel";
             size: Tokens.button-md;
             intent: ButtonIntent.gray-outline;
-            enabled: root.active && !ExtensionsData.busy;
+            interactive: root.active;
+            enabled: !ExtensionsData.busy;
             clicked => { ExtensionsData.close-modal(); }
         }
 
@@ -986,45 +888,37 @@ component ConsentDialog inherits FrostedSheet {
             text: ExtensionsData.modal-action;
             size: Tokens.button-md;
             intent: ExtensionsData.modal == "uninstall" ? ButtonIntent.danger : ButtonIntent.white;
-            enabled: root.active && !ExtensionsData.busy;
+            interactive: root.active;
+            enabled: !ExtensionsData.busy;
             clicked => { ExtensionsData.approve(); }
         }
     }
 }
 
-component RepositoriesDialog inherits FrostedSheet {
-    sheet-width: 640px;
+component RepositoriesDialog inherits Modal {
+    title: "Add repository";
+    panel-width: 640px;
+    dismiss-outside: true;
     closable: !ExtensionsData.busy;
     close => { ExtensionsData.close-modal(); }
 
-    HorizontalLayout {
-        padding-right: 40px;
-
-        Text {
-            text: "Add repository";
-            color: Theme.ink;
-            font-size: 22px;
-            font-weight: Tokens.weight-semibold;
-        }
-    }
-
     TextField {
-        label: "Repository or manifest URL";
+        label: "Repository address";
         placeholder: "https://example.org/extensions/index.json";
         text <=> ExtensionsData.repository-url;
         accepted => { ExtensionsData.add-repository(ExtensionsData.repository-url, ExtensionsData.repository-key); }
     }
 
     TextField {
-        label: "Minisign public key";
-        placeholder: "Base64 Ed25519 key for signed akaru indexes";
+        label: "Public key (optional)";
+        placeholder: "Only for repositories that are signed";
         text <=> ExtensionsData.repository-key;
         accepted => { ExtensionsData.add-repository(ExtensionsData.repository-url, ExtensionsData.repository-key); }
     }
 
     if ExtensionsData.modal-notice != "": Text {
         text: ExtensionsData.modal-notice;
-        color: Hues.orange-200;
+        color: Theme.status-error;
         font-size: Tokens.text-sm;
         wrap: word-wrap;
     }
@@ -1044,7 +938,7 @@ component RepositoriesDialog inherits FrostedSheet {
     Rectangle { height: 1px; background: Theme.border; }
 
     Text {
-        text: "Configured repositories";
+        text: "Your repositories";
         color: Theme.ink;
         font-size: 15px;
         font-weight: Tokens.weight-semibold;
@@ -1086,7 +980,8 @@ component RepositoriesDialog inherits FrostedSheet {
                         tip: "Remove repository";
                         size: Tokens.button-md;
                         intent: ButtonIntent.gray-outline;
-                        enabled: root.active && !ExtensionsData.busy;
+                        interactive: root.active;
+                        enabled: !ExtensionsData.busy;
                         y: (parent.height - self.height) / 2;
                         clicked => { ExtensionsData.remove-repository(item.key); }
                     }

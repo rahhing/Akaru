@@ -1840,13 +1840,14 @@ external clients. External client and debrid credentials use Streaming settings.
   kind filters.
 - **Installed** groups extensions that need permission review, invalid extensions and disabled
   extensions, followed by enabled extensions grouped by kind.
-- Cards use a responsive three- or four-column grid with 48 px icons, trust and state badges,
-  and green or orange borders for updates and errors. **Info** opens the detail drawer.
+- Cards use a grid of two to four columns with 48 px icons, trust and state badges.
+  Badges are neutral; only a state that stops the extension is red. A card
+  opens its details in the shared dialog.
   Installed cards also offer **Preferences**. **Docs** and **Code** appear when the entry supplies
   the corresponding links.
-- The drawer shows details, permissions, per-profile preferences and supported provider
+- The dialog shows details, permissions, per-profile preferences and supported provider
   features. It offers install, update, enable, disable and uninstall as applicable. Install,
-  update and enable ask for consent. **Update all** reviews available updates in sequence.
+  update and enable ask for consent, with sensitive permissions in red. **Update all** reviews available updates in sequence.
 - **Add repository** accepts a marketplace index or manifest URL, takes a public key for signed
   indexes, and lists removable repositories. **Marketplace** includes the bundled catalog and
   the profile's added sources. [Marketplace formats and trust](3-extensions-and-marketplace.md#37-marketplace-client)

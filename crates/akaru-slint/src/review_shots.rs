@@ -825,11 +825,6 @@ fn review_screens() {
 
 fn review_extensions(shots: &Shots) {
     let data = shots.ui.global::<ExtensionsData>();
-    let lavender = slint::Color::from_argb_encoded(0xffc7c2ff);
-    let green = slint::Color::from_argb_encoded(0xff8adab0);
-    let amber = slint::Color::from_argb_encoded(0xfffcd34d);
-    let orange = slint::Color::from_argb_encoded(0xffebad7d);
-    let gray = slint::Color::from_argb_encoded(0xffb7b7bf);
 
     let archive = ExtensionCardData {
         key: 0,
@@ -841,9 +836,8 @@ fn review_extensions(shots: &Shots) {
             "Search seasonal releases and browse recent uploads from the community archive.".into(),
         icon_kind: 1,
         trust: "Bundled".into(),
-        trust_tone: lavender,
         status: "Update available".into(),
-        status_tone: green,
+        blocked: false,
         installed: true,
         update: true,
         docs: true,
@@ -859,9 +853,8 @@ fn review_extensions(shots: &Shots) {
         description: "Stream episodes with configurable audio and subtitle preferences.".into(),
         icon_kind: 2,
         trust: "Trusted".into(),
-        trust_tone: slint::Color::from_argb_encoded(0xffb8cdea),
         status: "Enabled".into(),
-        status_tone: green,
+        blocked: false,
         installed: true,
         ..Default::default()
     };
@@ -874,9 +867,8 @@ fn review_extensions(shots: &Shots) {
         description: "Find chapters across community translations in multiple languages.".into(),
         icon_kind: 3,
         trust: "Unverified".into(),
-        trust_tone: amber,
-        status: "Invalid".into(),
-        status_tone: orange,
+        status: "Not working".into(),
+        blocked: true,
         installed: true,
         broken: true,
         ..Default::default()
@@ -890,9 +882,8 @@ fn review_extensions(shots: &Shots) {
         description: "A slate palette with indigo accents and warmer interface text.".into(),
         icon_kind: 9,
         trust: "Bundled".into(),
-        trust_tone: lavender,
         status: "Disabled".into(),
-        status_tone: gray,
+        blocked: false,
         installed: true,
         ..Default::default()
     };
@@ -900,9 +891,9 @@ fn review_extensions(shots: &Shots) {
         title: title.into(),
         cards: ModelRc::new(VecModel::from(cards)),
     };
-    let note = |text: &str, tone| ExtensionNote {
+    let note = |text: &str, warning| ExtensionNote {
         text: text.into(),
-        tone,
+        warning,
     };
 
     shots.ui.set_page(PageKind::Extensions);
@@ -916,7 +907,7 @@ fn review_extensions(shots: &Shots) {
     data.set_update_count(1);
     data.set_groups(ModelRc::new(VecModel::from(vec![
         group("Needs permissions", vec![archive.clone()]),
-        group("Invalid", vec![chapters.clone()]),
+        group("Not working", vec![chapters.clone()]),
         group("Disabled", vec![palette.clone()]),
         group("Online streaming", vec![subtitles.clone()]),
     ])));
@@ -929,9 +920,9 @@ fn review_extensions(shots: &Shots) {
     data.set_detail_open(true);
     data.set_language("English · Multi".into());
     data.set_permissions(ModelRc::new(VecModel::from(vec![
-        note("Connect to public websites", gray),
-        note("Known domains · archive.example.org", gray),
-        note("Save data for this extension", gray),
+        note("Connect to public websites", false),
+        note("Known domains · archive.example.org", false),
+        note("Save data for this extension", false),
     ])));
     data.set_provider_summary("Smart search".into());
     data.set_preferences(ModelRc::new(VecModel::from(vec![
@@ -966,13 +957,13 @@ fn review_extensions(shots: &Shots) {
     data.set_modal_subtitle("2.4.0 → 2.5.0 · Bundled".into());
     data.set_modal_action("Update".into());
     data.set_consent_notes(ModelRc::new(VecModel::from(vec![
-        note("Added domain · cdn.example.org", green),
-        note("Added sensitive permission · Access app settings", amber),
-        note("Removed domain · archive.example.org", gray),
-        note("Requested by this version", lavender),
-        note("Connect to public websites", gray),
-        note("Known domains · cdn.example.org", gray),
-        note("Sensitive · Access app settings", amber),
+        note("Added domain · cdn.example.org", false),
+        note("Added sensitive permission · Access app settings", true),
+        note("Removed domain · archive.example.org", false),
+        note("Requested by this version", false),
+        note("Connect to public websites", false),
+        note("Known domains · cdn.example.org", false),
+        note("Sensitive · Access app settings", true),
     ])));
     shots.take("33-extensions-update-consent.png");
 
@@ -991,7 +982,7 @@ fn review_extensions(shots: &Shots) {
     data.set_modal_action("Enable".into());
     data.set_consent_notes(ModelRc::new(VecModel::from(vec![note(
         "No permissions declared",
-        gray,
+        false,
     )])));
     shots.take("35-extensions-enable-consent.png");
 
@@ -1006,7 +997,7 @@ fn review_extensions(shots: &Shots) {
             card.update = false;
             card.broken = false;
             card.status = "Compatible".into();
-            card.status_tone = green;
+            card.blocked = false;
 
             card
         })
@@ -1035,7 +1026,7 @@ fn review_extensions(shots: &Shots) {
     data.set_language("English".into());
     data.set_permissions(ModelRc::new(VecModel::from(vec![note(
         "Connect to public websites",
-        gray,
+        false,
     )])));
     shots.take("38-extensions-marketplace-detail.png");
 
@@ -1045,9 +1036,9 @@ fn review_extensions(shots: &Shots) {
     data.set_consent_notes(ModelRc::new(VecModel::from(vec![
         note(
             "The repository’s identity and publisher have not been verified.",
-            amber,
+            true,
         ),
-        note("Connect to public websites", gray),
+        note("Connect to public websites", false),
     ])));
     data.set_modal("consent".into());
     shots.take("39-extensions-install-consent.png");

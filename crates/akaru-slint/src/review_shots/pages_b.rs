@@ -89,11 +89,6 @@ fn populate_downloads(shots: &Shots) {
 
 fn populate_extensions(shots: &Shots) {
     let data = shots.ui.global::<ExtensionsData>();
-    let lavender = Color::from_argb_encoded(0xffc7c2ff);
-    let green = Color::from_argb_encoded(0xff8adab0);
-    let amber = Color::from_argb_encoded(0xfffcd34d);
-    let orange = Color::from_argb_encoded(0xffebad7d);
-    let gray = Color::from_argb_encoded(0xffb7b7bf);
 
     let archive = ExtensionCardData {
         key: 0,
@@ -105,9 +100,8 @@ fn populate_extensions(shots: &Shots) {
             "Search seasonal releases and browse recent uploads from the community archive.".into(),
         icon_kind: 1,
         trust: "Bundled".into(),
-        trust_tone: lavender,
         status: "Update available".into(),
-        status_tone: green,
+        blocked: false,
         installed: true,
         update: true,
         docs: true,
@@ -123,9 +117,8 @@ fn populate_extensions(shots: &Shots) {
         description: "Stream episodes with configurable audio and subtitle preferences.".into(),
         icon_kind: 2,
         trust: "Trusted".into(),
-        trust_tone: Color::from_argb_encoded(0xffb8cdea),
         status: "Enabled".into(),
-        status_tone: green,
+        blocked: false,
         installed: true,
         ..Default::default()
     };
@@ -138,9 +131,8 @@ fn populate_extensions(shots: &Shots) {
         description: "Find chapters across community translations in multiple languages.".into(),
         icon_kind: 3,
         trust: "Unverified".into(),
-        trust_tone: amber,
-        status: "Invalid".into(),
-        status_tone: orange,
+        status: "Not working".into(),
+        blocked: true,
         installed: true,
         broken: true,
         ..Default::default()
@@ -154,9 +146,8 @@ fn populate_extensions(shots: &Shots) {
         description: "A slate palette with indigo accents and warmer interface text.".into(),
         icon_kind: 9,
         trust: "Bundled".into(),
-        trust_tone: lavender,
         status: "Disabled".into(),
-        status_tone: gray,
+        blocked: false,
         installed: true,
         ..Default::default()
     };
@@ -180,11 +171,11 @@ fn populate_extensions(shots: &Shots) {
     data.set_permissions(ModelRc::new(VecModel::from(vec![
         ExtensionNote {
             text: "Connect to public websites".into(),
-            tone: gray,
+            warning: false,
         },
         ExtensionNote {
             text: "Known domains · archive.example.org".into(),
-            tone: gray,
+            warning: false,
         },
     ])));
     data.set_provider_summary("Smart search".into());
@@ -270,12 +261,16 @@ fn populate_autodl(shots: &Shots) {
         field("groups", "Release groups", "North"),
         field("resolutions", "Resolutions", "1080"),
     ])));
-    data.set_sources(ModelRc::new(VecModel::from(vec![
-        field("providers", "Provider IDs", "rss:4"),
-    ])));
-    data.set_settings(ModelRc::new(VecModel::from(vec![
-        field("client-directory", "External client path", "/shared/anime"),
-    ])));
+    data.set_sources(ModelRc::new(VecModel::from(vec![field(
+        "providers",
+        "Provider IDs",
+        "rss:4",
+    )])));
+    data.set_settings(ModelRc::new(VecModel::from(vec![field(
+        "client-directory",
+        "External client path",
+        "/shared/anime",
+    )])));
     data.set_feed_form(ModelRc::new(VecModel::from(vec![
         field("feed-name", "Name", "North releases"),
         field("feed-url", "Feed URL", "https://example.org/rss"),
