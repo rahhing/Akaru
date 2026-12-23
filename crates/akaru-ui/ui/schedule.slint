@@ -14,6 +14,7 @@ import { FocusRing, Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { FocusState, Ids } from "state.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
 import { ShellLayout } from "settings-data.slint";
 
 export struct CalendarCellEntry {
@@ -56,6 +57,9 @@ export global ScheduleData {
     in-out property <[CalendarCellEntry]> upcoming;
     in-out property <[CalendarCellEntry]> recent;
     in-out property <bool> loading;
+    in-out property <Notice> notice;
+    out property <bool> bare: !self.loading && self.tracked-count == 0 && self.upcoming.length == 0 && self.recent.length == 0
+        && self.notice.kind != NoticeKind.none && self.notice.kind != NoticeKind.loading;
     in-out property <bool> refreshing;
     in-out property <bool> anilist-signed-in;
     in-out property <int> tracked-count;
@@ -664,10 +668,9 @@ export component SchedulePage inherits Rectangle {
 
                 heading := PageHeading {
                     title: "Schedule";
-                    subtitle: !ScheduleData.loading && !ScheduleData.anilist-signed-in && ScheduleData.tracked-count == 0
-                        ? "Connect AniList to see new episodes from your lists." : ScheduleData.status-line;
+                    subtitle: ScheduleData.bare ? "" : ScheduleData.status-line;
 
-                    if !ScheduleData.anilist-signed-in && !ScheduleData.loading: Button {
+                    if !ScheduleData.anilist-signed-in && !ScheduleData.loading && !ScheduleData.bare: Button {
                         text: "Connect AniList";
                         intent: ButtonIntent.gray-outline;
                         size: 40px;
@@ -726,7 +729,19 @@ export component SchedulePage inherits Rectangle {
                     }
                 }
 
-                Rectangle {
+                if ScheduleData.bare: PageNotice {
+                    height: PageLayout.free(page.height, PageLayout.heading-top + PageLayout.heading-height + 68px + ShellLayout.bottom-overlay);
+                    icon: @image-url("assets/icons/schedule.svg");
+                    notice: ScheduleData.notice;
+                    section-id: Ids.schedule;
+                }
+
+                if !ScheduleData.bare && Notices.visible(ScheduleData.notice): NoticeLine {
+                    notice: ScheduleData.notice;
+                    section-id: Ids.schedule;
+                }
+
+                if !ScheduleData.bare: Rectangle {
                     height: month.preferred-height;
 
                     month := VerticalLayout {
@@ -913,7 +928,7 @@ export component SchedulePage inherits Rectangle {
                 }
             }
 
-            VerticalLayout {
+            if !ScheduleData.bare: VerticalLayout {
                 spacing: 14px;
 
                 CountHeading {
@@ -931,25 +946,11 @@ export component SchedulePage inherits Rectangle {
                     }
                 }
 
-                if !ScheduleData.loading && ScheduleData.upcoming.length == 0: Surface {
-                    height: 68px;
-
-                    HorizontalLayout {
-                        alignment: center;
-                        spacing: 14px;
-                        Text {
-                            text: "No upcoming episodes. Change the filter to see more.";
-                            color: Theme.muted-highlight;
-                            font-size: 14px;
-                            vertical-alignment: center;
-                        }
-                        Button {
-                            cross-axis-self-alignment: center;
-                            text: "Calendar settings";
-                            size: 38px;
-                            clicked => { ScheduleData.toggle-settings(); }
-                        }
-                    }
+                if !ScheduleData.loading && ScheduleData.upcoming.length == 0: RowNotice {
+                    text: "No upcoming episodes match your calendar settings";
+                    action: "Calendar settings";
+                    warning: false;
+                    pressed => { ScheduleData.toggle-settings(); }
                 }
 
                 if !ScheduleData.loading && ScheduleData.upcoming.length > 0: VerticalLayout {

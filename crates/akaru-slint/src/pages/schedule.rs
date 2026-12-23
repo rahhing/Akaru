@@ -13,12 +13,13 @@ use jiff::{Timestamp as JiffTimestamp, ToSpan, ZonedDateTime, civil::Date, tz::T
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, CalendarCellEntry, CalendarDayCell, Ids, ScheduleData,
+    AppWindow, CalendarCellEntry, CalendarDayCell, Ids, Notice, NoticeAct, NoticeKind,
+    ScheduleData,
     artwork::Kind,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
-    pages::{Context, Controller, Saved},
+    pages::{Context, Controller, Saved, notice},
 };
 
 const CELL_COUNT: usize = 42;
@@ -394,6 +395,28 @@ impl ScheduleController {
                 let should_refresh = !offline && has_titles;
 
                 data.set_loading(should_refresh && !has_cache);
+                controller.notify(if should_refresh {
+                    Notice::default()
+                } else if offline && !has_cache {
+                    notice::offline()
+                } else if !has_titles && !data.get_anilist_signed_in() {
+                    notice::note(
+                        NoticeKind::Setup,
+                        "Your schedule is empty",
+                        "Connect AniList to see new episodes from your lists.",
+                        "Connect AniList",
+                        NoticeAct::Accounts,
+                    )
+                } else if !has_titles {
+                    notice::empty(
+                        "Your schedule is empty",
+                        "Episodes appear here when you follow a show that is airing.",
+                        "Discover anime",
+                        NoticeAct::Discover,
+                    )
+                } else {
+                    Notice::default()
+                });
                 data.set_refreshing(should_refresh && has_cache);
                 controller.sync_focus_rows();
 
@@ -404,6 +427,13 @@ impl ScheduleController {
         );
 
         *self.pending.borrow_mut() = Some(task);
+    }
+
+    fn notify(&self, notice: Notice) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<ScheduleData>().set_notice(notice.clone());
+            notice::offer(&self.focus, &ui, &notice);
+        }
     }
 
     fn refresh_month(&self, ranges: Vec<TimeRange>, generation: u64, force: bool) {
@@ -430,7 +460,13 @@ impl ScheduleController {
 
                 match result {
                     Ok(snapshot) => controller.apply_snapshot(snapshot),
-                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
+                    Err(error) => {
+                        controller.notify(notice::partly(
+                            "New episodes couldn’t be loaded",
+                            "The schedule",
+                            &error,
+                        ));
+                    }
                 }
             },
         );
@@ -647,7 +683,7 @@ impl ScheduleController {
         let data = ui.global::<ScheduleData>();
         let mut rows = Vec::new();
 
-        if !data.get_anilist_signed_in() && !data.get_loading() {
+        if !data.get_anilist_signed_in() && !data.get_loading() && !data.get_bare() {
             rows.push(Row::new(
                 focus::row(CONNECT_ROW),
                 Flow::Horizontal,
@@ -659,6 +695,12 @@ impl ScheduleController {
             Flow::Horizontal,
             focus::indexed(5),
         ));
+
+        if data.get_bare() {
+            self.focus.borrow_mut().set_rows(rows);
+            self.focus.borrow().sync(&ui);
+            return;
+        }
 
         if data.get_compact() {
             let days = data.get_days();

@@ -12,10 +12,11 @@ use jiff::{Timestamp as JiffTimestamp, ZonedDateTime, civil::Date, tz::TimeZone}
 use slint::{ComponentHandle, Image, ModelRc, SharedString};
 
 use crate::{
-    AppWindow, Ids, StatsData, StatsMetric, StatsPlot, StatsPlotKind, StatsPoint, StatsSource,
+    AppWindow, Ids, Notice, NoticeAct, NoticeKind, StatsData, StatsMetric, StatsPlot,
+    StatsPlotKind, StatsPoint, StatsSource,
     focus::{self, Exit, PageFocus},
     pages::{
-        Context, Controller,
+        Context, Controller, notice,
         schedule::{format_entry_time, short_month},
     },
 };
@@ -103,6 +104,12 @@ impl StatsController {
             .set_sections(ModelRc::from(sections.as_slice()));
     }
 
+    fn notify(&self, notice: Notice) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            ui.global::<StatsData>().set_notice(notice);
+        }
+    }
+
     fn refresh(self: &Rc<Self>) {
         if self.loading.replace(true) {
             return;
@@ -114,8 +121,8 @@ impl StatsController {
         let data = ui.global::<StatsData>();
 
         data.set_busy(true);
-        data.set_notice(SharedString::new());
-        data.set_history_status("Getting your history…".into());
+        data.set_notice(Notice::default());
+        data.set_history_notice(Notice::default());
 
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
@@ -140,10 +147,8 @@ impl StatsController {
                         this.state.borrow_mut().local = Some(stats);
                         this.rebuild();
                     }
-                    Ok(Err(error)) => data.set_notice(crate::text::explain(&error).into()),
-                    Err(_) => {
-                        data.set_notice("Your activity on this computer couldn’t be read.".into())
-                    }
+                    Ok(Err(error)) => this.notify(notice::failure("Your stats", &error)),
+                    Err(error) => this.notify(notice::failure("Your stats", &error)),
                 }
             },
         );
@@ -168,19 +173,36 @@ impl StatsController {
                 data.set_connected_ready(true);
                 match result {
                     Ok(sources) => {
-                        let message = if this.ctx.app.is_offline_mode() {
-                            "You’re offline. This is the activity from this device."
+                        let notice = if this.ctx.app.is_offline_mode() {
+                            Notice {
+                                title:
+                                    "Offline mode is on. Only activity from this device is shown."
+                                        .into(),
+                                ..notice::offline()
+                            }
                         } else if sources.is_empty() {
-                            "Connect a media server or tracker in Settings to see its stats."
+                            notice::note(
+                                NoticeKind::Setup,
+                                "Connect a media server or tracker to see its stats here too",
+                                "",
+                                "Open media servers",
+                                NoticeAct::Servers,
+                            )
                         } else {
-                            ""
+                            Notice::default()
                         };
 
                         this.state.borrow_mut().sources = sources;
-                        data.set_history_status(message.into());
+                        data.set_history_notice(notice);
                         this.rebuild();
                     }
-                    Err(error) => data.set_history_status(crate::text::explain(&error).into()),
+                    Err(error) => {
+                        data.set_history_notice(notice::partly(
+                            "Stats from your servers and trackers couldn’t be loaded",
+                            "Connected stats",
+                            &error,
+                        ));
+                    }
                 }
             },
         );

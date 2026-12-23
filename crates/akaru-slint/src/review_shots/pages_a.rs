@@ -150,7 +150,13 @@ fn review_lists_page() {
     settled(&shots, "after-removal.png");
 
     data.set_sections(ModelRc::default());
-    data.set_notice("No titles match these filters".into());
+    data.set_page_notice(crate::pages::notice::note(
+        crate::NoticeKind::NoMatch,
+        "No titles match these filters",
+        "Clear the filters to see the whole list.",
+        "Clear filters",
+        crate::NoticeAct::Filters,
+    ));
     settled(&shots, "empty.png");
 }
 
@@ -170,7 +176,6 @@ fn review_stats_page() {
 
     data.set_local_ready(false);
     data.set_connected_ready(false);
-    data.set_history_status("Loading history from your servers…".into());
     data.set_busy(true);
     shots.ui.set_page(PageKind::Stats);
     settled(&shots, "loading.png");
@@ -178,7 +183,6 @@ fn review_stats_page() {
     data.set_sections(ModelRc::from(stats_sections().as_slice()));
     data.set_recent(ModelRc::from(recent.as_slice()));
     data.set_busy(false);
-    data.set_history_status("".into());
     data.set_local_ready(true);
     data.set_connected_ready(true);
     shots.strip("arrive", 13);

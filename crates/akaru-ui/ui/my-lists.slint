@@ -11,6 +11,7 @@ import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
+import { EmptyState, Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { FocusState, HoverCard, TitleMenu } from "state.slint";
 import { PosterCard, PosterMetrics } from "components/poster.slint";
 
@@ -72,6 +73,7 @@ export global MyListsData {
     in-out property <string> source;
     in-out property <string> summary;
     in-out property <string> notice;
+    in-out property <Notice> page-notice;
     in-out property <bool> account-linked;
     in-out property <bool> editing;
     in-out property <bool> menu-open;
@@ -403,7 +405,7 @@ export component MyListsPage inherits Rectangle {
             width: scroll.width;
 
             VerticalLayout {
-                spacing: 24px;
+                spacing: PageLayout.heading-gap;
                 PageHeading {
                     title: "My lists";
                     if TitleMenu.saved-count > 0: Button {
@@ -508,15 +510,20 @@ export component MyListsPage inherits Rectangle {
                 }
             }
 
-            if !MyListsData.editing && root.current-notice != "" && MyListsData.sections.length == 0: EmptyState {
-                height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
-                kind: MyListsData.has-entries ? NoticeKind.no-match : NoticeKind.empty;
-                title: root.current-notice;
-                action: MyListsData.has-entries ? "Clear filters" : root.tab == 1 ? "Browse manga" : "Discover anime";
-                pressed => {
-                    if MyListsData.has-entries { MyListsData.reset(); }
-                    else { MyListsData.browse(); }
-                }
+            if MyListsData.sections.length == 0 && Notices.visible(MyListsData.page-notice): EmptyState {
+                height: PageLayout.free(scroll.height, PageLayout.heading-top + 82px + PageLayout.heading-gap + 34px + 48px + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/lists.svg");
+                kind: MyListsData.page-notice.kind;
+                title: MyListsData.page-notice.title;
+                help: MyListsData.page-notice.help;
+                action: MyListsData.page-notice.action;
+                focused: FocusState.is(17, Notices.row, 0);
+                pressed => { Notices.act(MyListsData.page-notice.act); }
+            }
+
+            if MyListsData.sections.length > 0 && Notices.visible(MyListsData.page-notice): NoticeLine {
+                notice: MyListsData.page-notice;
+                section-id: 17;
             }
 
             if !MyListsData.editing && root.current-notice != "" && MyListsData.sections.length > 0: Text {

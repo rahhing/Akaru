@@ -15,12 +15,13 @@ use akaru_focus::{Flow, Focus, Row, Target};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::{
-    AppWindow, ListEdit, ListFilter, ListRow, ListSection, MyListsData,
+    AppWindow, ListEdit, ListFilter, ListRow, ListSection, MyListsData, Notice, NoticeAct,
+    NoticeKind,
     artwork::Kind,
     diff_model::{Binding, DiffModel, RowChange, bind},
     focus::{self, Exit, PageFocus},
     navigation::Page,
-    pages::{Context, Controller, Saved},
+    pages::{Context, Controller, Saved, notice},
 };
 
 const STATUS: [AniListStatus; 6] = [
@@ -179,6 +180,7 @@ impl MyListsController {
         data.set_sort(0);
         data.set_search(SharedString::new());
         data.set_notice(SharedString::new());
+        data.set_page_notice(Notice::default());
         data.set_include_adult(false);
         data.set_catalogue_state(SharedString::new());
         data.set_editing(false);
@@ -413,8 +415,14 @@ impl MyListsController {
     fn reload(self: &Rc<Self>) {
         self.close_editor();
 
-        if let Err(error) = self.load() {
-            self.notice(&crate::text::explain(&error));
+        if let Err(error) = self.load()
+            && let Some(ui) = self.ctx.ui.upgrade()
+        {
+            let data = ui.global::<MyListsData>();
+
+            data.set_sections(ModelRc::default());
+            data.set_page_notice(notice::failure("Your list", &error));
+            self.sync_focus(&ui);
         }
     }
 
@@ -746,18 +754,29 @@ impl MyListsController {
         data.set_sections(ModelRc::from(sections.as_slice()));
         self.sync_focus(&ui);
         if !data.get_editing() {
-            data.set_notice(
-                if empty {
-                    if entries.is_empty() {
-                        "You haven’t added any titles yet"
-                    } else {
-                        "No titles match these filters"
-                    }
-                } else {
-                    ""
-                }
-                .into(),
-            );
+            data.set_page_notice(match (empty, entries.is_empty()) {
+                (false, _) => Notice::default(),
+                (true, false) => notice::note(
+                    NoticeKind::NoMatch,
+                    "No titles match these filters",
+                    "Clear the filters to see the whole list.",
+                    "Clear filters",
+                    NoticeAct::Filters,
+                ),
+                (true, true) if data.get_tab() == 1 => notice::empty(
+                    "Your manga list is empty",
+                    "Add manga you are reading or want to read.",
+                    "Browse manga",
+                    NoticeAct::Discover,
+                ),
+                (true, true) => notice::empty(
+                    "Your anime list is empty",
+                    "Add anime you are watching or want to watch.",
+                    "Discover anime",
+                    NoticeAct::Discover,
+                ),
+            });
+            self.sync_focus(&ui);
         }
     }
 
@@ -787,7 +806,7 @@ impl MyListsController {
             }));
 
         self.focus.borrow_mut().set_rows(rows);
-        self.focus.borrow().sync(ui);
+        notice::offer(&self.focus, ui, &data.get_page_notice());
     }
 
     fn open_entry(&self, index: i32) {

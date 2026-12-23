@@ -8,6 +8,8 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { FocusState, Ids } from "state.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { WaitingRows } from "components/waiting.slint";
 
 export struct StatsMetric { name: string, count: string, detail: string, magnitude: float, unit: string }
 
@@ -44,8 +46,8 @@ export global StatsData {
     in-out property <[StatsMetric]> recent;
     in-out property <[StatsSource]> sections;
     in-out property <[StatsMetric]> metrics;
-    in-out property <string> history-status;
-    in-out property <string> notice;
+    in-out property <Notice> history-notice;
+    in-out property <Notice> notice;
     in-out property <bool> busy;
     in-out property <bool> local-ready: true;
     in-out property <bool> connected-ready: true;
@@ -428,6 +430,7 @@ export component StatsSection inherits VerticalLayout {
 }
 
 export component StatsPage inherits Rectangle {
+    property <bool> bare: StatsData.sections.length == 0 && StatsData.metrics.length == 0 && StatsData.recent.length == 0;
     property <length> inset: PageLayout.gutter(root.width);
     property <length> inner-width: max(0px, self.width - 2 * self.inset);
     property <bool> local-ready: StatsData.local-ready;
@@ -455,7 +458,6 @@ export component StatsPage inherits Rectangle {
 
             PageHeading {
                 title: "Stats";
-                subtitle: StatsData.notice != "" ? StatsData.notice : StatsData.history-status;
 
                 Button {
                     text: StatsData.busy ? "Updating…" : "Refresh";
@@ -468,6 +470,29 @@ export component StatsPage inherits Rectangle {
                     changed focused => { if self.focused { scroll.reveal(self.absolute-position.y, self.height); } }
                     clicked => { StatsData.refresh(); }
                 }
+            }
+
+            if root.bare && Notices.visible(StatsData.notice): PageNotice {
+                height: PageLayout.free(root.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + 82px + ShellLayout.bottom-overlay);
+                icon: @image-url("assets/icons/stats.svg");
+                notice: StatsData.notice;
+                section-id: Ids.stats;
+            }
+
+            if !root.bare && Notices.visible(StatsData.notice): NoticeLine {
+                notice: StatsData.notice;
+                section-id: Ids.stats;
+            }
+
+            if Notices.visible(StatsData.history-notice) && !Notices.visible(StatsData.notice): NoticeLine {
+                notice: StatsData.history-notice;
+                section-id: Ids.stats;
+            }
+
+            if StatsData.sections.length == 0 && StatsData.metrics.length == 0 && StatsData.busy: WaitingRows {
+                count: 3;
+                row-height: 150px;
+                gap: 16px;
             }
 
             if StatsData.sections.length == 0 && StatsData.metrics.length > 0: StatsSection {
