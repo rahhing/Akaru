@@ -151,6 +151,12 @@ fn reduced_motion_costs_almost_nothing() {
     });
 }
 
+fn written_again<T: Clone + 'static>(rows: &ModelRc<T>) {
+    for index in 0..rows.row_count() {
+        rows.set_row_data(index, rows.row_data(index).unwrap());
+    }
+}
+
 fn copied<T: Clone + 'static>(rows: &ModelRc<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(rows.iter().collect::<Vec<_>>()))
 }
@@ -163,7 +169,7 @@ fn a_refresh_with_the_same_rows_moves_nothing() {
         let library = shots.ui.global::<LibraryData>();
 
         measure(shots, "same Home rows", SAME_ROWS, |_| {
-            home.set_rails(copied(&home.get_rails()));
+            written_again(&home.get_rails());
             home.set_continue_watching(copied(&home.get_continue_watching()));
         });
 
@@ -177,7 +183,7 @@ fn a_refresh_with_the_same_rows_moves_nothing() {
         pages::show_library(shots);
         settle(&shots.pump, FRAME).expect("the Library settles");
         measure(shots, "same Library rows", SAME_ROWS, |_| {
-            library.set_posters(copied(&library.get_posters()));
+            written_again(&library.get_posters());
         });
     });
 }

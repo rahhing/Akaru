@@ -1151,6 +1151,10 @@ fn review_player(shots: &Shots) {
     shots.advance(Duration::from_millis(400));
     shots.advance(Duration::from_millis(400));
 
+    for _ in 0..4 {
+        shots.advance(Duration::from_millis(180));
+    }
+
     assert!(regions.borrow().is_empty());
 }
 

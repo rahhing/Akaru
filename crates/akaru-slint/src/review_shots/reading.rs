@@ -9,6 +9,9 @@ use super::Shots;
 use crate::PageKind;
 
 pub(super) fn take(shots: &Shots, name: &str) {
+    if super::idle::records(shots, name) {
+        return;
+    }
     if shots.ui.global::<crate::Motion>().get_live() {
         shots.pump.step();
         shots.advance(Duration::from_millis(220));
