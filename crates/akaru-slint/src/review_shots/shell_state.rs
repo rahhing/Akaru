@@ -1,18 +1,28 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use slint::{
-    ComponentHandle, ModelRc, VecModel,
+    ComponentHandle, LogicalPosition, ModelRc, VecModel,
     platform::{Key, WindowEvent},
 };
 
-use super::{Pump, review_window};
+use super::{
+    Pump,
+    find::{labelled, middle},
+    review_window,
+};
 use crate::{
-    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData,
-    NavigationEdge, NoticeData, PageKind, Poster, ShellLayout, Slide,
+    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData, NavState,
+    NavigationEdge, NavigationLabels, NoticeData, PageKind, Poster, ShellLayout, Slide,
 };
 
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 900;
+
+fn hover(pump: &Pump, ui: &AppWindow, position: LogicalPosition) {
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    pump.step();
+}
 
 fn rest(pump: &Pump) {
     for _ in 0..4 {
@@ -131,4 +141,31 @@ fn the_notification_shortcut_reaches_the_app_while_the_panel_is_open() {
 
     assert_eq!(calls.get(), 1);
     assert_eq!(page_keys.get(), 0);
+}
+
+#[test]
+fn a_side_bar_closes_after_a_count_changes_under_the_pointer() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let layout = ui.global::<ShellLayout>();
+    let bar = ui.global::<NavState>();
+    let away = LogicalPosition::new(700.0, 450.0);
+
+    layout.set_edge(NavigationEdge::Left);
+    layout.set_navigation_labels(NavigationLabels::OnHover);
+    ui.set_page(PageKind::Home);
+    rest(&pump);
+
+    let closed = labelled(&ui, "Downloads");
+
+    hover(&pump, &ui, middle(closed));
+    rest(&pump);
+
+    assert!(labelled(&ui, "Downloads").width() > closed.width() + 40.0);
+
+    bar.set_downloads(3);
+    rest(&pump);
+    hover(&pump, &ui, away);
+    rest(&pump);
+
+    assert_eq!(labelled(&ui, "Downloads").width(), closed.width());
 }

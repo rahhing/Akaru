@@ -181,27 +181,27 @@ export component Rail inherits Rectangle {
             width: 36px;
         }
 
-        for item[index] in root.top-items: RailItem {
+        for index in root.top-items.length: RailItem {
             width: root.width - 28px;
-            visible: !item.hidden;
+            visible: !self.item.hidden;
             y: root.start + (index - root.hidden-before(root.top-items, index)) * root.step;
             height: root.item-height;
             reveal: root.reveal;
-            item: item;
-            current: !item.hidden && item.key == root.current;
+            item: root.top-items[index];
+            current: !self.item.hidden && self.item.key == root.current;
             changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
             placed(y) => { root.light-y = y; }
             activated(key) => { root.navigate(key); }
         }
 
-        for item[index] in root.bottom-items: RailItem {
+        for index in root.bottom-items.length: RailItem {
             width: root.width - 28px;
-            visible: !item.hidden;
+            visible: !self.item.hidden;
             y: root.end - (root.bottom-count - index + root.hidden-before(root.bottom-items, index)) * root.step;
             height: root.item-height;
             reveal: root.reveal;
-            item: item;
-            current: !item.hidden && item.key == root.current;
+            item: root.bottom-items[index];
+            current: !self.item.hidden && self.item.key == root.current;
             changed hovered => { root.hovered-items += self.hovered ? 1 : -1; }
             placed(y) => { root.light-y = y; }
             activated(key) => { root.navigate(key); }
