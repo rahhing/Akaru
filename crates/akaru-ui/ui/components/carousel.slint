@@ -1,5 +1,5 @@
 import { FillPicture } from "picture.slint";
-import { BrowseMemory, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
+import { BrowseMemory, FocusState, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
@@ -68,6 +68,7 @@ export component RailPage inherits Flickable {
     }
 
     public function reveal(top: length, height: length) {
+        if FocusState.tabbing { return; }
         let start = top - ShellLayout.page-top - 8px;
         let end = top + height + 24px + ShellLayout.bottom-overlay;
         if start < -root.content-y {
@@ -292,7 +293,7 @@ export component RailViewport inherits Rectangle {
     public function reveal(index: int) {
         if index < 0 { return; }
         let left = index * root.pitch;
-        root.move-to(clamp(root.destination, root.width - left - root.card-width, -left), Motion.base);
+        root.move-to(clamp(root.destination, -left, max(-left, root.width - left - root.card-width)), Motion.base);
     }
 
     function restore() {

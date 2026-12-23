@@ -20,6 +20,8 @@ use crate::{AppWindow, FieldFocus, FocusState, Motion, ShellLayout, keys::Presse
 
 const GLIDE_STEP: Duration = Duration::from_millis(16);
 const GLIDE_STEPS: u32 = 16;
+const FIRST_STEP_TO_COMPARE: u32 = 2;
+const STILL: f32 = 0.1;
 const BREATHING_ROOM: f32 = 24.0;
 const COVERS_THE_WINDOW: f32 = 0.7;
 const LONG_WAY: f32 = 0.9;
@@ -122,6 +124,11 @@ fn can_be_scrolled_to(item: &ItemRc) -> bool {
             .is_some_and(|parent| parent.is_visible())
 }
 
+fn is_switched_off(item: &ItemRc) -> bool {
+    item.downcast::<FocusScope>()
+        .is_some_and(|scope| !scope.as_pin_ref().enabled())
+}
+
 fn covers_the_window(item: &ItemRc, window: Rect) -> bool {
     let rect = window_rect(item);
 
@@ -190,6 +197,13 @@ fn scroll_to(flickable: &ItemRc, offset: f32) {
             .content_y
             .set(LogicalLength::new(offset));
     }
+}
+
+fn position_of(flickable: &ItemRc) -> f32 {
+    flickable
+        .downcast::<Flickable>()
+        .map(|flickable| flickable.as_pin_ref().content_y().get())
+        .unwrap_or_default()
 }
 
 fn reachable(page: &ItemRc, from: f32, distance: f32) -> Option<f32> {
@@ -408,7 +422,9 @@ impl Roam {
         let had_a_sheet = !self.behind.borrow().is_empty();
         let behind = had_a_sheet.then(|| self.forget_closed_sheets(ui)).flatten();
         let holds_on = |item: &ItemRc| {
-            can_be_scrolled_to(item) && !(had_a_sheet && is_in_a_closed_sheet(item))
+            can_be_scrolled_to(item)
+                && !is_switched_off(item)
+                && !(had_a_sheet && is_in_a_closed_sheet(item))
         };
 
         if let Some(item) = native(ui).filter(holds_on) {
@@ -621,25 +637,35 @@ impl Roam {
         let from = Cell::new(glide.from);
         let distance = Cell::new(glide.distance);
         let expected = Cell::new(glide.from);
+        let carried_to = Cell::new(None);
         let timer = Rc::downgrade(&self.glide);
         let weak = ui.as_weak();
 
         self.glide.start(TimerMode::Repeated, GLIDE_STEP, move || {
             let step = taken.get() + 1;
             let left = 1.0 - step as f32 / glide.steps as f32;
-            let offset = from.get() + distance.get() * (1.0 - left.powi(3));
+            let now = position_of(&glide.flickable);
 
-            let moved_by_hand = step > 1
-                && glide
-                    .flickable
-                    .downcast::<Flickable>()
-                    .is_none_or(|flickable| {
-                        let now = flickable.as_pin_ref().content_y().get();
+            let moved_by_another = step > 1 && (now - expected.get()).abs() > 1.0;
+            let carried_by_the_toolkit = moved_by_another && step == FIRST_STEP_TO_COMPARE;
 
-                        (now - expected.get()).abs() > 1.0
-                    });
+            if carried_by_the_toolkit {
+                let before = carried_to.replace(Some(now));
 
-            if !moved_by_hand {
+                if before.is_none_or(|before: f32| (now - before).abs() > STILL) {
+                    return;
+                }
+                carried_to.set(None);
+            }
+
+            let moved_by_hand = moved_by_another && !carried_by_the_toolkit;
+            let offset = if carried_by_the_toolkit {
+                now
+            } else {
+                from.get() + distance.get() * (1.0 - left.powi(3))
+            };
+
+            if !moved_by_another {
                 scroll_to(&glide.flickable, offset);
                 taken.set(step);
                 expected.set(offset);

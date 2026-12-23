@@ -49,6 +49,7 @@ fn menus_trap_keys_release_pointer_and_restore_page_focus_on_dismissal() {
         count.set(count.get() + 1);
         true
     });
+    Rc::new(Roam::default()).bind(&ui);
     ui.global::<Motion>().set_live(true);
     ui.set_page(PageKind::Home);
     focus.set_visible(true);
@@ -81,6 +82,7 @@ fn menus_trap_keys_release_pointer_and_restore_page_focus_on_dismissal() {
         (2, 10, 3)
     );
 
+    pump.run_for(Duration::from_millis(400));
     press(&ui, Key::RightArrow);
 
     assert_eq!(calls.get(), 1);
