@@ -210,6 +210,7 @@ component ThemeTile inherits Rectangle {
     }
 
     hit := PressArea {
+        radius: root.border-radius;
         clicked => { root.clicked(); }
     }
 }

@@ -149,7 +149,7 @@ export component OptionTile inherits Rectangle {
 
     hit := PressArea {
         enabled: root.enabled;
-        radius: 20px;
+        radius: root.border-radius;
         clicked => { root.clicked(); }
     }
 }

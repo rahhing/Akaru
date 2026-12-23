@@ -96,6 +96,7 @@ export component TickBox inherits Rectangle {
     }
 
     hit := PressArea {
+        radius: Controls.corner(20px, false);
         clicked => { root.toggled(); }
     }
 }
