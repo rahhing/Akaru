@@ -1216,7 +1216,7 @@ export component AppWindow inherits Window {
             }
         }
 
-        if TtsData.panel != TtsPanel.closed && (root.page == PageKind.book-reader || root.page == PageKind.settings): TtsSheet { }
+        if root.page == PageKind.book-reader || root.page == PageKind.settings: TtsSheet { }
         failure := Presence { open: PlaybackFailure.visible; }
         if failure.mounted: PlaybackFailureSheet {
             active: failure.open;
