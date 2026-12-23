@@ -100,7 +100,7 @@ export component HomeFeature inherits FeatureSurface {
     property <length> cover-width: round(root.cover-height / 1.45 / 1px) * 1px;
     property <bool> covered: root.cover-height > 0px && root.item.cover.width > 0;
     property <length> text-x: root.covered ? root.cover-width + 28px : 0px;
-    property <length> text-width: min(root.width - 2 * root.inset - root.text-x, 760px);
+    property <length> text-width: min(root.width - 2 * root.inset - root.text-x, max(760px, root.title-size * 11));
     property <length> story-size: root.button-height > 44px ? 16px : 15px;
     property <string> story: SlideFacts.line(root.item);
     property <string> facts: root.item.score > 0 ? root.item.score-text + (root.story != "" ? " · " + root.story : "") : root.story;
