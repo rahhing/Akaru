@@ -90,12 +90,13 @@ pub enum ServerFeature {
     MpegTsLiveTv,
     WatchMarkOnStop,
     ServerDecidesWatched,
+    DiscoverSeasons,
 }
 
 impl ServerFeature {
     pub fn baseline(backend: ServerBackend) -> &'static [Self] {
         match backend {
-            ServerBackend::Plex => &[Self::ServerDecidesWatched],
+            ServerBackend::Plex => &[Self::ServerDecidesWatched, Self::DiscoverSeasons],
             ServerBackend::Jellyfin | ServerBackend::Emby => &[Self::WatchMarkOnStop],
         }
     }

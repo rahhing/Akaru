@@ -6,13 +6,13 @@ use akaru_anilist::{MediaKind as AniListKind, MediaSeason, MediaTitleInfo};
 use akaru_ids::{CatalogId, EntryKind};
 use akaru_library::CandidateFormat;
 use akaru_metadata::{DEFAULT_TTL, LoadPolicy};
-use akaru_servers::{Item, MediaKind};
+use akaru_servers::{Item, MediaKind, ServerFeature};
 use akaru_store::{Record, TableSpec};
 use akaru_types::{AniListId, IdLinks, SeasonMetadata, Timestamp, TitleKey, TmdbKind};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    App, ServerBackend, ServerSeason,
+    App, ServerSeason,
     catalog_graph::{links_from_ids, mapping_query, merge_links},
 };
 
@@ -377,7 +377,7 @@ impl App {
             return;
         };
 
-        if session.source.profile().backend != ServerBackend::Plex {
+        if !session.supports(ServerFeature::DiscoverSeasons) {
             return;
         }
 
