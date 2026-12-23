@@ -945,6 +945,8 @@ fn trying_again_reaches_the_failed_server_and_brings_the_page_back() {
         &|| shown.get_posters().row_count() == 1,
     );
 
+    assert_eq!(shown.get_sort(), 1);
+
     for page in [Page::Home, Page::Libraries] {
         server.healthy.store(true, Ordering::SeqCst);
         session.router.open(Page::Schedule);

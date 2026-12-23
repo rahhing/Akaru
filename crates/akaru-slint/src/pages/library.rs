@@ -105,6 +105,7 @@ pub struct LibraryController {
     query_task: RefCell<Option<tokio::task::AbortHandle>>,
     resume_task: RefCell<Option<tokio::task::AbortHandle>>,
     generation: Cell<u64>,
+    query_failed: Cell<bool>,
     window: Cell<Window>,
     columns: Cell<usize>,
     cover: Cell<Kind>,
@@ -204,6 +205,7 @@ impl LibraryController {
                 query_task: RefCell::new(None),
                 resume_task: RefCell::new(None),
                 generation: Cell::new(0),
+                query_failed: Cell::new(false),
                 window: Cell::new(Window::default()),
                 columns: Cell::new(usize::try_from(data.get_columns()).unwrap_or(1).max(1)),
                 cover: Cell::new(cover_kind(ui)),
@@ -401,6 +403,7 @@ impl LibraryController {
                 }
 
                 self.generation.set(generation);
+                self.query_failed.set(false);
                 self.notify(notice::loading());
 
                 let task = self.ctx.spawn(
@@ -413,6 +416,7 @@ impl LibraryController {
                             match result {
                                 Ok(collection) => controller.bind_collection(collection),
                                 Err(error) => {
+                                    controller.query_failed.set(true);
                                     controller.notify(notice::failure("This library", &error));
                                 }
                             }
@@ -737,6 +741,16 @@ impl LibraryController {
 }
 
 impl Controller for LibraryController {
+    fn retry(&self) -> bool {
+        let repeats_the_query = self.query_failed.take();
+
+        if repeats_the_query {
+            self.requery();
+        }
+
+        repeats_the_query
+    }
+
     fn focus(&self) -> &RefCell<PageFocus> {
         &self.focus
     }
