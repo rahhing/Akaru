@@ -11,6 +11,8 @@ use candle_nn::{
 use rayon::prelude::*;
 use serde::Deserialize;
 
+#[cfg(target_arch = "x86_64")]
+use super::waveform::Waveform;
 use super::{
     Error,
     checkpoint::Checkpoint,
@@ -314,15 +316,21 @@ fn residual(vb: VarBuilder, dim: usize, dilation: usize) -> Result<Func<'static>
     }))
 }
 
+enum Sound {
+    #[cfg(target_arch = "x86_64")]
+    Swift(Waveform),
+    Plain(Vec<Func<'static>>),
+}
+
 struct Vocoder {
     prefix: Vec<Func<'static>>,
-    waveform: Vec<Func<'static>>,
+    sound: Sound,
     inputs_per_frame: usize,
     history: usize,
 }
 
 pub(super) const DILATIONS: [usize; 3] = [1, 3, 9];
-const KERNEL: usize = 7;
+pub(super) const KERNEL: usize = 7;
 
 fn waveform_history(strides: &[usize]) -> usize {
     let residual = (KERNEL - 1) * DILATIONS.iter().sum::<usize>();
@@ -332,7 +340,8 @@ fn waveform_history(strides: &[usize]) -> usize {
     })
 }
 
-fn vocoder(config: &DecoderConfig, vb: VarBuilder) -> Result<Vocoder> {
+fn vocoder(parts: &Parts, vb: VarBuilder) -> std::result::Result<Vocoder, Error> {
+    let config = &parts.codec.decoder_config;
     let mut layers = Vec::new();
     let latent = config.latent_dim;
 
@@ -341,6 +350,24 @@ fn vocoder(config: &DecoderConfig, vb: VarBuilder) -> Result<Vocoder> {
 
         layers.push(upsample(stage.pp(0), latent, latent, factor, factor)?);
         layers.push(convnext(stage.pp(1), latent)?);
+    }
+
+    let sound = |sound, prefix| Vocoder {
+        prefix,
+        sound,
+        inputs_per_frame: config.upsampling_ratios.iter().product(),
+        history: waveform_history(&config.upsample_rates),
+    };
+
+    #[cfg(target_arch = "x86_64")]
+    {
+        let outline = Outline::new(&parts.codec);
+
+        if vb.device().is_cpu() && Waveform::fits(&outline) {
+            let waveform = Waveform::load(&parts.checkpoint, &outline)?;
+
+            return Ok(sound(Sound::Swift(waveform), layers));
+        }
     }
 
     let decoder = vb.pp("decoder");
@@ -367,12 +394,7 @@ fn vocoder(config: &DecoderConfig, vb: VarBuilder) -> Result<Vocoder> {
 
     layers.push(snake(decoder.pp(tail), dim)?);
     layers.push(causal(decoder.pp(tail + 1), dim, 1, KERNEL, 1, 1)?);
-    Ok(Vocoder {
-        prefix,
-        waveform: layers,
-        inputs_per_frame: config.upsampling_ratios.iter().product(),
-        history: waveform_history(&config.upsample_rates),
-    })
+    Ok(sound(Sound::Plain(layers), prefix))
 }
 
 struct Processor {
@@ -433,7 +455,7 @@ impl Processor {
             input: linear(latent, hidden, model.pp("input_proj"))?,
             model: Transformer::load(&config.transformer, model.clone(), PIECE + CONTEXT)?,
             output: linear(hidden, latent, model.pp("output_proj"))?,
-            vocoder: vocoder(config, vb)?,
+            vocoder: vocoder(parts, vb)?,
             device: device.clone(),
         })
     }
@@ -458,16 +480,25 @@ impl Processor {
             audio = audio.apply(layer)?;
         }
 
-        let length = audio.dim(2)?;
         let keep = count * self.vocoder.inputs_per_frame + self.vocoder.history;
 
-        let skip = length.saturating_sub(keep);
+        match &self.vocoder.sound {
+            #[cfg(target_arch = "x86_64")]
+            Sound::Swift(waveform) => {
+                let latents = audio.squeeze(0)?.t()?.contiguous()?.flatten_all()?;
 
-        audio = audio.narrow(2, skip, length - skip)?.contiguous()?;
-        for layer in &self.vocoder.waveform {
-            audio = audio.apply(layer)?;
+                Ok(waveform.play(&latents.to_vec1()?, keep))
+            }
+            Sound::Plain(layers) => {
+                let skip = audio.dim(2)?.saturating_sub(keep);
+
+                audio = audio.narrow(2, skip, audio.dim(2)? - skip)?.contiguous()?;
+                for layer in layers {
+                    audio = audio.apply(layer)?;
+                }
+                audio.flatten_all()?.clamp(-1f32, 1f32)?.to_vec1()
+            }
         }
-        audio.flatten_all()?.clamp(-1f32, 1f32)?.to_vec1()
     }
 }
 
