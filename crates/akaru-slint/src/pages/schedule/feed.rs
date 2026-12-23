@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use akaru_app::{
     AniListId, App, ArtworkSet, CalendarEntry, CalendarPreferences, CalendarSnapshot,
-    CalendarSourceKind, ReleaseFilter, ReleaseFlags, ReleaseKind, SchedulePart, TimeRange,
-    Timestamp, TitleKey, merge_and_filter,
+    CalendarSourceKind, PopularKind, PopularRelease, ReleaseFilter, ReleaseFlags, ReleaseKind,
+    SchedulePart, TimeRange, Timestamp, TitleKey, merge_and_filter,
 };
 use jiff::{Timestamp as JiffTimestamp, ToSpan, civil::Date, tz::TimeZone};
 
@@ -68,7 +68,19 @@ pub(super) async fn load(
                 app.calendar_cached(&[range])
             }
         }
-        SchedulePart::Popular => return popular(app, range, online).await,
+        SchedulePart::Popular => {
+            let utc = |date: Date| {
+                TimeZone::UTC
+                    .to_zoned_datetime(date.at(0, 0, 0, 0))
+                    .map_or_else(
+                        |_| date_midnight_timestamp(date),
+                        |time| Timestamp::from_unix_millis(time.timestamp().as_millisecond()),
+                    )
+            };
+            let window = TimeRange::new(range.start.min(utc(dates[0])), range.end.max(utc(end)));
+
+            return popular(app, window, online).await;
+        }
         SchedulePart::AllAnime => {
             let mut start = dates[0]
                 .checked_sub(i64::from(dates[0].weekday().to_monday_zero_offset()).days())
@@ -245,13 +257,120 @@ fn episode_label(
     parts.join(" · ")
 }
 
-async fn popular(_app: &App, _range: TimeRange, _online: bool) -> Feed {
-    Feed::default()
+async fn popular(app: &App, range: TimeRange, online: bool) -> Feed {
+    let result = if online {
+        app.popular_schedule(range, false).await
+    } else {
+        app.popular_schedule_cached(range)
+    };
+    let Ok(schedule) = result else {
+        return Feed {
+            partial: true,
+            ..Feed::default()
+        };
+    };
+
+    if schedule.releases.is_empty() {
+        return Feed::default();
+    }
+
+    let zone = TimeZone::system();
+    let library = app.schedule_library();
+
+    let releases = schedule
+        .releases
+        .into_iter()
+        .filter_map(|row| {
+            let local = library.get(&row.imdb_id);
+            popular_release(row, local, &zone)
+        })
+        .collect();
+    Feed {
+        releases,
+        ..Feed::default()
+    }
+}
+
+fn popular_release(
+    row: PopularRelease,
+    local: Option<&(TitleKey, bool)>,
+    zone: &TimeZone,
+) -> Option<Release> {
+    let time = row.air_time.unix_millis();
+    let stamp = JiffTimestamp::from_millisecond(time).ok()?;
+    let when = stamp.to_zoned_datetime(if row.day_only {
+        TimeZone::UTC
+    } else {
+        zone.clone()
+    });
+    let movie = row.kind == PopularKind::Movie;
+    let clock = if row.day_only {
+        String::new()
+    } else {
+        format!("{:02}:{:02}", when.hour(), when.minute())
+    };
+    let episode = episode_label(movie, row.season, row.first_episode, row.last_episode);
+
+    Some(Release {
+        title: row.title,
+        key: local.map(|(key, _)| key.clone()),
+        anime: None,
+        episode,
+        tag: "",
+        time,
+        day_only: row.day_only,
+        date: when.date(),
+        clock,
+        art: ArtworkSet {
+            poster: row.poster,
+            backdrop: row.still.or(row.backdrop),
+            logo: None,
+        },
+        followed: false,
+        popularity: u32::from(u16::MAX - row.rank),
+        watched: local.is_some_and(|(_, watched)| *watched),
+        marks: if !movie && row.first_episode == Some(1) {
+            "Premiere".into()
+        } else {
+            String::new()
+        },
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn popular_movies_keep_their_calendar_date_and_open_matching_titles() {
+        let movie = PopularRelease {
+            imdb_id: "tt1000000".into(),
+            title: "Glass Harbor".into(),
+            kind: PopularKind::Movie,
+            season: None,
+            first_episode: None,
+            last_episode: None,
+            episode_title: None,
+            air_time: Timestamp::from_unix_millis(0),
+            day_only: true,
+            poster: None,
+            backdrop: None,
+            still: None,
+            rating: None,
+            rank: 1,
+        };
+        let zone = TimeZone::get("America/Los_Angeles").unwrap();
+        let key = TitleKey::AniList(AniListId::new(1));
+
+        let unknown = popular_release(movie.clone(), None, &zone).unwrap();
+        let known = popular_release(movie, Some(&(key.clone(), true)), &zone).unwrap();
+
+        assert_eq!(unknown.date, Date::constant(1970, 1, 1));
+        assert!(unknown.clock.is_empty());
+        assert!(unknown.key.is_none());
+        assert_eq!(known.key, Some(key));
+        assert!(known.watched);
+    }
 
     #[test]
     fn popular_seasons_and_movies_use_one_label() {
