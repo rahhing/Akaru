@@ -1502,16 +1502,17 @@ fn a_reading_shelf_keeps_its_heading_clear_of_the_covers() {
 }
 
 fn show_chapters(pump: &Pump, ui: &AppWindow, count: i32) {
-    ui.global::<MangaData>()
-        .set_chapter_rows(ModelRc::new(VecModel::from(
-            (0..count)
-                .map(|index| MangaChapterRow {
-                    index,
-                    name: format!("Chapter {index}").into(),
-                    ..Default::default()
-                })
-                .collect::<Vec<_>>(),
-        )));
+    let data = ui.global::<MangaData>();
+    let rows = (0..count)
+        .map(|index| MangaChapterRow {
+            index,
+            name: format!("Chapter {index}").into(),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
+
+    data.set_has_source(true);
+    data.set_chapter_rows(ModelRc::new(VecModel::from(rows)));
     pump.pass(Duration::from_millis(900));
 }
 
