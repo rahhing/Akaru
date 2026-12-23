@@ -195,11 +195,15 @@ export component AppWindow inherits Window {
             : page == PageKind.accounts ? "Profiles & accounts" : root.settings-page(page) ? "Settings" : "";
     }
 
+    property <length> page-area: viewport.width;
+    changed page-area => { PageLayout.page-width = self.page-area; }
+
     property <string> shown-name: root.page-name(root.shown-page);
     init => {
         Feed.page = root.shown-page;
         PagePlace.name = root.shown-name;
         PageLayout.window-width = root.width;
+        PageLayout.page-width = root.page-area;
     }
     changed width => { PageLayout.window-width = self.width; }
     changed shown-page => { Feed.page = root.shown-page; }

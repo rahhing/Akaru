@@ -7,6 +7,7 @@ import { Motion, Reveal } from "../../components/motion.slint";
 import { TurningPicture } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
 import { QuietHeading, WaitingWords } from "../../components/quiet.slint";
+import { SectionRule } from "../../components/surface.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -309,11 +310,7 @@ component SectionTitle inherits Rectangle {
 
     height: 54px;
 
-    Rectangle {
-        y: 0px;
-        height: 1px;
-        background: Theme.ink.with-alpha(0.14);
-    }
+    SectionRule { }
 
     if Feed.waiting: QuietHeading {
         y: title.y + round((title.height - self.height) / 2px) * 1px;

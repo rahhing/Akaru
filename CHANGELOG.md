@@ -59,6 +59,8 @@
 - Stopped the progress and score of a title from printing over each other on
   small covers.
 - Ended long manga and novel titles in Big type before the cover beside them.
+- Ran the lines of the top bar and between the sections of a page in Magazine to
+  both edges of the window. They used to stop short of them.
 - Gave the profile button of Mosaic the colour of its profile, like every other
   navigation.
 - Fixed the empty episode list of an anime opened from Discover or the Schedule.

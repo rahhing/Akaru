@@ -1,6 +1,7 @@
 import { ArtworkAccent } from "artwork-accent.slint";
 import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
+import { PageLayout } from "page-layout.slint";
 import { Look, SurfaceForm } from "../styles.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
@@ -17,9 +18,16 @@ export global Surfaces {
 }
 
 export component SectionRule inherits Rectangle {
+    property <length> reach: PageLayout.reach(root.width);
+
     y: 0px;
     height: 1px;
-    background: Theme.ink.with-alpha(0.24);
+
+    Rectangle {
+        x: -root.reach;
+        width: root.width + 2 * root.reach;
+        background: Theme.ink.with-alpha(0.14);
+    }
 }
 
 export component RowRule inherits Rectangle {
