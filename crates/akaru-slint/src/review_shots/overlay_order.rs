@@ -2,8 +2,8 @@ use slint::platform::Key;
 
 use super::*;
 use crate::{
-    FieldFocus, LinkData, MetadataData, NavState, NoticeData, PlaybackFailure, RewatchData, Router,
-    SpotlightData, TitleMenu, TtsData, TtsPanel,
+    FieldFocus, FocusState, Ids, LinkData, MetadataData, NavState, NavigationEdge, NoticeData,
+    PlaybackFailure, RewatchData, Router, ShellLayout, SpotlightData, TitleMenu, TtsData, TtsPanel,
 };
 
 struct Overlay {
@@ -142,6 +142,30 @@ fn escape_closes_open_overlays_from_front_to_back() {
         }
 
         assert_eq!(router.current(), page);
+    });
+}
+
+#[test]
+fn an_open_spotlight_keeps_the_keys_from_the_more_menu_behind_it() {
+    with_router(|ui, _| {
+        let ids = ui.global::<Ids>();
+        let focus = ui.global::<FocusState>();
+        let spotlight = ui.global::<SpotlightData>();
+        let more = ui.global::<NavState>();
+
+        ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
+        focus.set_visible(true);
+        focus.set_section(ids.get_rail());
+        focus.set_item(ids.get_more());
+        spotlight.set_open(true);
+        press(ui, Key::DownArrow, false);
+
+        assert!(!more.get_more_open());
+
+        spotlight.set_open(false);
+        press(ui, Key::DownArrow, false);
+
+        assert!(more.get_more_open());
     });
 }
 

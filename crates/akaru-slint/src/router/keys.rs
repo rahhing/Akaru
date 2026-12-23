@@ -163,6 +163,7 @@ impl Router {
         let ids = ui.global::<Ids>();
 
         let on_more = ui.get_chrome()
+            && !ui.global::<SpotlightData>().get_open()
             && state.get_visible()
             && state.get_section() == ids.get_rail()
             && state.get_item() == ids.get_more();
