@@ -1,4 +1,5 @@
 mod history;
+mod launch;
 #[cfg(test)]
 mod launch_test;
 mod page;
@@ -9,6 +10,7 @@ mod play;
 
 pub use self::{
     history::History,
+    launch::RouteName,
     page::{Page, SYNTHETIC_SERVER},
     place::{Opens, Place},
     play::{PlayRequest, StreamTarget, StreamingPlay},
