@@ -230,7 +230,7 @@ component StageTile inherits Rectangle {
     }
 
     touch := RailTouch {
-        rail: root.rail;
+        rail: { attached: false, scrollable: root.rail.scrollable, dragging: root.rail.dragging, moving: root.rail.moving };
         activate => { root.activate(); }
         input(event, x, y) => {
             root.input(event, x, y);
@@ -516,6 +516,7 @@ component StageShelf inherits Rectangle {
     property <int> chosen: clamp(root.picked, 0, max(0, root.count - 1));
     property <int> leaving: -1;
     property <int> pointed: -1;
+    property <bool> arriving;
     property <float> head: root.chosen;
     property <bool> sliding: strip.interaction.moving;
     property <length> closed-width: StageMetrics.closed-width(root.picture-height);
@@ -581,15 +582,27 @@ component StageShelf inherits Rectangle {
         root.report(false);
         root.publish();
     }
-    changed current => { if root.current && !FocusState.visible { root.report(true); } }
+    changed current => {
+        root.arriving = root.current;
+        if root.current && !FocusState.visible { root.report(true); }
+    }
     changed count => { root.report(false); }
     changed sliding => { if !root.sliding && root.current && root.count > 0 && !FocusState.visible { root.rest-on-a-whole-card(); } }
     changed shown-title => { root.publish(); }
     changed focused-index => { if root.focused-index >= 0 { root.bring(root.focused-index); } }
 
     Timer {
+        interval: 90ms;
+        running: root.arriving;
+        triggered => {
+            root.arriving = false;
+            root.pointed = -1;
+        }
+    }
+
+    Timer {
         interval: 110ms;
-        running: root.current && root.pointed >= 0 && root.pointed != root.chosen && !strip.interaction.moving;
+        running: root.current && !root.arriving && root.pointed >= 0 && root.pointed != root.chosen && !strip.interaction.moving;
         triggered => {
             root.choose(root.pointed);
             strip.reveal(root.chosen);
@@ -702,6 +715,7 @@ component WaitingStage inherits Rectangle {
 
 component EmptyStage inherits Rectangle {
     in property <HomeRail> rail;
+    in property <bool> current;
 
     border-radius: StageMetrics.corner;
     border-width: 1px;
@@ -726,7 +740,10 @@ component EmptyStage inherits Rectangle {
         if root.rail.failed: HorizontalLayout {
             alignment: center;
 
-            ShelfRetry { rail: root.rail; }
+            ShelfRetry {
+                rail: root.rail;
+                enabled: root.current;
+            }
         }
     }
 }
@@ -816,6 +833,7 @@ component StageAct inherits Rectangle {
         width: StageMetrics.whole(min(root.width - 2 * root.gutter, root.picture-height * 16 / 9));
         height: root.picture-height;
         rail: root.rail;
+        current: root.current;
     }
 
     if root.ordinary: HomeShelf {

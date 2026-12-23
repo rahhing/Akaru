@@ -318,6 +318,23 @@ fn resting_the_pointer_opens_a_card_that_stays_under_it() {
 }
 
 #[test]
+fn a_click_counts_while_its_card_starts_to_open() {
+    let stage = Stage::moving();
+    let position = LogicalPosition::new(THIRD, ROW);
+    let button = PointerEventButton::Left;
+
+    stage.point(THIRD, ROW);
+    stage.send(WindowEvent::PointerPressed { position, button });
+    stage.ticks(20);
+
+    assert_eq!(stage.followed.get(), 3);
+
+    stage.send(WindowEvent::PointerReleased { position, button });
+
+    assert_eq!(stage.opened.get(), 3);
+}
+
+#[test]
 fn a_dragged_shelf_comes_to_rest_with_a_whole_card_open() {
     let stage = Stage::moving();
     let button = PointerEventButton::Left;
@@ -406,6 +423,8 @@ fn focus_opens_the_card_and_brings_its_shelf() {
     assert_eq!(stage.followed.get(), 4);
     assert_eq!(stage.click(FIRST, ROW), 4);
 
+    stage.focus(2, 0);
+    stage.rest();
     stage.focus(3, 2);
     stage.rest();
 
