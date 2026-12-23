@@ -6,7 +6,7 @@ import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { SelectField, TextField } from "components/field.slint";
-import { Modal, Popout } from "components/overlay.slint";
+import { Modal, Popout, Presence } from "components/overlay.slint";
 import { FieldFocus, TitleMenu } from "state.slint";
 
 export struct TitleMenuItem {
@@ -137,11 +137,13 @@ export component TitleMenuPopup inherits Rectangle {
     in property <[TitleMenuItem]> items: MetadataData.menu-items;
     callback dismiss();
     callback picked(int);
-    in property <bool> active;
-    in property <float> presence;
+    in property <bool> active: true;
+    in property <float> presence: arrival.amount;
     property <int> highlighted: -1;
     init => { menu-keys.focus(); }
     changed active => { if root.active { root.highlighted = -1; menu-keys.focus(); } }
+
+    arrival := Presence { open: root.active; }
 
     menu-keys := FocusScope {
         enabled: root.active;
