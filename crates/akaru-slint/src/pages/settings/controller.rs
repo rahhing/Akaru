@@ -1,4 +1,8 @@
-use std::{cell::RefCell, num::NonZeroUsize, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    num::NonZeroUsize,
+    rc::Rc,
+};
 
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, Target};
 use slint::{ComponentHandle, Model};
@@ -15,6 +19,7 @@ use crate::{
 pub struct SettingsController {
     hub: Rc<SettingsHub>,
     focus: RefCell<PageFocus>,
+    awaits_its_control: Cell<bool>,
 }
 
 fn row_id(index: usize) -> akaru_focus::RowId {
@@ -93,6 +98,7 @@ impl SettingsController {
                 focus::section(ui.global::<Ids>().get_settings()),
                 Exit::ToRail,
             )),
+            awaits_its_control: Cell::new(false),
         });
 
         *hub.controller.borrow_mut() = Rc::downgrade(&controller);
@@ -144,8 +150,14 @@ impl SettingsController {
             Row::new(row_id(index), flow, focus::indexed(count))
         });
         let mut focus = self.focus.borrow_mut();
+
         if focus.set_rows(std::iter::once(links).chain(controls)) {
             focus.sync(ui);
+        }
+        drop(focus);
+
+        if self.awaits_its_control.get() {
+            self.arrive(ui);
         }
     }
 
@@ -176,9 +188,13 @@ impl SettingsController {
             .get_rows()
             .iter()
             .enumerate()
-            .find(|(_, row)| row.id == target && focus_count(&data, row) > 0);
+            .find(|(_, row)| row.id == target);
+        let still_without_a_control = marked
+            .as_ref()
+            .is_some_and(|(_, row)| focus_count(&data, row) == 0);
 
-        if let Some((index, row)) = marked {
+        self.awaits_its_control.set(still_without_a_control);
+        if let Some((index, row)) = marked.filter(|_| !still_without_a_control) {
             self.move_to(ui, row_id(index), saved_choice(&row).unwrap_or(0));
         }
     }
@@ -313,6 +329,8 @@ impl Controller for SettingsController {
     }
 
     fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        self.awaits_its_control.set(false);
+
         if let Some(handled) = self.hub.key(ui, pressed) {
             return Some(handled);
         }
