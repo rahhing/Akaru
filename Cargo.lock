@@ -341,6 +341,7 @@ dependencies = [
  "akaru-net",
  "akaru-parse",
  "akaru-secrets",
+ "akaru-testkit",
  "akaru-types",
  "async-trait",
  "fastrand",
