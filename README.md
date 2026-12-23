@@ -93,4 +93,5 @@ Akaru is licensed under [GPL-3.0](LICENSE). It began as a fork of
 - The upstream [Plezy](https://github.com/edde746/plezy) project
 - [Seanime](https://github.com/5rahim/seanime), whose interface and extension ecosystem Akaru builds on
 - [mpv](https://mpv.io) and [Slint](https://slint.dev)
+- [Cinemeta](https://v3-cinemeta.strem.io/) for popular show and movie releases, artwork and IMDb ratings
 - Supports [Plex Media Server](https://www.plex.tv), [Jellyfin](https://jellyfin.org) and [Emby](https://emby.media)
