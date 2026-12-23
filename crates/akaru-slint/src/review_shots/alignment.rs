@@ -187,7 +187,7 @@ fn the_extension_tools_share_one_middle() {
     shots.ui.set_page(PageKind::Extensions);
     rest(&shots);
 
-    let tabs = middle_y(&shots, "Marketplace");
+    let tabs = middle_y(&shots, "Installed");
 
     for label in ["Search extensions", "All kinds", "Refresh repositories"] {
         assert_eq!(middle_y(&shots, label), tabs, "{label}");

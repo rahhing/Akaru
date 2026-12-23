@@ -1,4 +1,4 @@
-import { EmptyState, NoticeKind } from "components/empty-state.slint";
+import { EmptyState, NoticeKind, RowNotice } from "components/empty-state.slint";
 import { Row, Surface, Surfaces, Tag } from "components/surface.slint";
 import { Thumb } from "components/thumb.slint";
 import { ShelfHeading } from "components/carousel.slint";
@@ -15,7 +15,6 @@ import { Modal } from "components/overlay.slint";
 import { Segmented } from "components/tabs.slint";
 import { Icon } from "components/basics.slint";
 import { FocusState, Ids } from "state.slint";
-import { EmptyState, NoticeKind, RowNotice } from "components/empty-state.slint";
 
 export struct ExtensionCardData {
     key: int,
@@ -427,11 +426,11 @@ export component ExtensionsPage inherits Rectangle {
                     icon: @image-url("assets/icons/extensions.svg");
                     kind: root.filtered ? NoticeKind.no-match : ExtensionsData.tab == 1 && ExtensionsData.failed ? NoticeKind.failed : NoticeKind.empty;
                     title: root.filtered ? "No extensions match"
-                        : ExtensionsData.tab == 0 ? "No extensions installed" : ExtensionsData.failed ? "Couldn’t load the Marketplace" : "No extensions to show";
+                        : ExtensionsData.tab == 0 ? "No extensions installed" : ExtensionsData.failed ? "Couldn’t load the extensions" : "No extensions to show";
                     help: root.filtered ? "Try another word or clear your filters."
-                        : ExtensionsData.tab == 0 ? "Install one from the Marketplace or from a folder."
+                        : ExtensionsData.tab == 0 ? "Choose one under Browse, or install one from a folder."
                         : ExtensionsData.failed ? "Check your internet connection, then try again." : "Refresh, or add a repository of your own.";
-                    action: root.filtered ? "Clear filters" : ExtensionsData.tab == 0 ? "Browse the Marketplace" : ExtensionsData.failed ? "Try again" : "Refresh";
+                    action: root.filtered ? "Clear filters" : ExtensionsData.tab == 0 ? "Browse extensions" : ExtensionsData.failed ? "Try again" : "Refresh";
                     action-enabled: root.filtered || ExtensionsData.tab == 0 || !ExtensionsData.busy;
                     pressed => {
                         if root.filtered { ExtensionsData.clear-filters(); }

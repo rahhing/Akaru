@@ -136,7 +136,7 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 | Live TV | Guide, Channels, Recordings, Rules |
 | Downloads | Queue, Saved, Rules |
 | Match inbox | To review, Scans, Ignored, Hidden |
-| Extensions | Installed, Marketplace |
+| Extensions | Installed, Browse |
 | Auto downloader | Rules, Scoring, Queue, Settings |
 | Settings | a left-hand tab list ([6.6.15](#6615-settings)) |
 
@@ -2070,7 +2070,7 @@ external clients. External client and debrid credentials use Streaming settings.
 
 **Extensions**
 - The rail opens **Installed** and shows the active profile's available-update count. The
-  segmented control switches between **Installed** and **Marketplace**. Both tabs have search and
+  segmented control switches between **Installed** and **Browse**. Both tabs have search and
   kind filters.
 - **Installed** groups extensions that need permission review, invalid extensions and disabled
   extensions, followed by enabled extensions grouped by kind.
@@ -2083,7 +2083,7 @@ external clients. External client and debrid credentials use Streaming settings.
   features. It offers install, update, enable, disable and uninstall as applicable. Install,
   update and enable ask for consent, with sensitive permissions in red. **Update all** reviews available updates in sequence.
 - **Add repository** accepts a marketplace index or manifest URL, takes a public key for signed
-  indexes, and lists removable repositories. **Marketplace** includes the bundled catalog and
+  indexes, and lists removable repositories. **Browse** includes the bundled catalog and
   the profile's added sources. [Marketplace formats and trust](3-extensions-and-marketplace.md#37-marketplace-client)
 
 **Plugins** appear in:
