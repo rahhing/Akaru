@@ -369,7 +369,9 @@ fn marked(ui: &AppWindow, wanted: &[&Clickable]) -> BTreeSet<String> {
     state.set_everywhere(true);
     state.set_visible(true);
 
-    for value in 0..CURSOR_VALUES {
+    let home_menu = ui.global::<HomeData>().get_actions_row();
+
+    for value in (0..CURSOR_VALUES).chain([home_menu]) {
         if found.len() == wanted.len() {
             break;
         }
@@ -613,7 +615,12 @@ macro_rules! reachable_pages {
     };
 }
 
-const EXCEPTIONS: [Exception; 11] = [
+const EXCEPTIONS: [Exception; 12] = [
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "ShelfArrow::touch",
+        reason: Reason::SameActionOnAnotherControl,
+    },
     Exception {
         fault: Fault::NoRole,
         control: "TouchArea < OfflineSwitch::root",

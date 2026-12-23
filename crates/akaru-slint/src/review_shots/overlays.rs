@@ -14,7 +14,7 @@ use crate::{
     MetadataData, Motion, NavigationEdge, NoticeData, NoticeRow, NoticeTone, PageKind,
     PlaybackFailure, PlexDiscoverCard, PlexDiscoverData, Poster, ProfilesData, RewatchData,
     SeerrData, SelectMenu, SettingsData, ShellLayout, Tip, TitleData, TitleHeader, TitleMenu,
-    TitleMenuItem, VideoData,
+    TitleMenuItem, VideoData, roam::Roam,
 };
 
 fn press(ui: &AppWindow, key: Key) {
@@ -97,6 +97,7 @@ fn sheet_tab_cycle_and_escape_do_not_move_the_page() {
         count.set(count.get() + 1);
         true
     });
+    Rc::new(Roam::default()).bind(&ui);
     ui.set_page(PageKind::Settings);
     pump.step();
     settings.set_license_title("Licences".into());
@@ -109,6 +110,7 @@ fn sheet_tab_cycle_and_escape_do_not_move_the_page() {
         pump.step();
     }
     press(&ui, Key::Escape);
+    pump.step();
     pump.step();
 
     assert!(settings.get_license().is_empty());
