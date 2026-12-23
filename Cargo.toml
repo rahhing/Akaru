@@ -111,3 +111,7 @@ librqbit-sha1-wrapper.path = "crates/akaru-torrent/sha1-wrapper"
 [profile.release]
 codegen-units = 1
 lto = "thin"
+
+[profile.release.package.akaru-ui]
+opt-level = "s"
+codegen-units = 16
