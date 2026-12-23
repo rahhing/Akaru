@@ -182,7 +182,7 @@ export component DiscoverPage inherits Rectangle {
     property <bool> waiting: root.plex ? PlexDiscoverData.notice.kind == NoticeKind.loading && PlexDiscoverData.rails.length == 0
         : root.movies ? SeerrData.rails-notice.kind == NoticeKind.loading && SeerrData.rails.length == 0
         : DiscoverControls.notice.kind == NoticeKind.loading && root.bare;
-    property <length> free-height: PageLayout.free(root.height, root.column-y + ShellLayout.bottom-overlay);
+    property <length> free-height: PageLayout.free(root.height, root.column-y + Tokens.section-gap-wide + ShellLayout.bottom-overlay);
     property <bool> has-feature: root.waiting || (root.plex ? root.plex-featured : root.movies ? root.seerr-featured : root.active-slides.length > 0);
     property <length> feature-cover: clamp(root.width * 0.084, 92px, 156px) * 14 / 9;
     property <length> plain-feature: ShellLayout.page-top + 14px + root.feature-cover + 36px;

@@ -30,6 +30,8 @@
   motion.
 - Gave every page one shared state for loading, empty, offline and failed, with
   its own button to try again.
+- Made a page with nothing on it fit the window exactly, so it no longer scrolls
+  a few pixels, and put the message in its middle in every style.
 - Made Read Aloud start sooner and speak on the graphics card, catch lines that
   were spoken wrongly and speak them again, and let readers correct how a name
   is pronounced.

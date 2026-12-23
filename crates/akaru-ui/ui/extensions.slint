@@ -411,7 +411,7 @@ export component ExtensionsPage inherits Rectangle {
             Rectangle { height: 20px; vertical-stretch: 0; }
         }
 
-        PageScroll {
+        shelf := PageScroll {
             horizontal-stretch: 1;
             vertical-stretch: 1;
             bottom-inset: ShellLayout.bottom-overlay;
@@ -425,7 +425,7 @@ export component ExtensionsPage inherits Rectangle {
                 padding-top: 0px;
 
                 if ExtensionsData.groups.length == 0: EmptyState {
-                    height: PageLayout.free(root.height, ShellLayout.page-top + 220px + ShellLayout.bottom-overlay);
+                    height: PageLayout.free(shelf.height, 48px + ShellLayout.bottom-overlay);
                     icon: @image-url("assets/icons/extensions.svg");
                     kind: root.filtered ? NoticeKind.no-match : root.unloaded ? NoticeKind.failed : NoticeKind.empty;
                     title: root.filtered ? "No extensions match"

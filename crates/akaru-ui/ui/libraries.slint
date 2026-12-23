@@ -145,7 +145,7 @@ export component LibrariesPage inherits Rectangle {
             }
 
             if root.tiles.length == 0 && Notices.visible(LibrariesData.notice): PageNotice {
-                height: PageLayout.free(root.height, root.feature-end + PageLayout.heading-height + 72px + ShellLayout.bottom-overlay);
+                height: PageLayout.free(root.height, root.feature-end + PageLayout.heading-height + PageLayout.shelf-gap(root.width) + Tokens.section-gap-wide + ShellLayout.bottom-overlay);
                 icon: @image-url("assets/icons/libraries.svg");
                 notice: LibrariesData.notice;
                 section-id: Ids.libraries;
@@ -303,7 +303,7 @@ export component LibraryPage inherits Rectangle {
         status := Rectangle {
             property <bool> bare: root.posters.length == 0 && root.continue-watching.episodes.length == 0;
             property <bool> noted: Notices.visible(LibraryData.notice);
-            property <length> free: PageLayout.free(root.height, self.y + ShellLayout.bottom-overlay + 24px);
+            property <length> free: PageLayout.free(root.height, self.y + 6px + Tokens.section-gap-wide + ShellLayout.bottom-overlay);
             x: root.column-x;
             y: controls.y + controls.height;
             width: root.column-width;

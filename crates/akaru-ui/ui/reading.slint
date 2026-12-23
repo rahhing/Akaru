@@ -272,13 +272,13 @@ export component ReadingPage inherits Rectangle {
             alignment: start;
             spacing: PageLayout.shelf-gap(root.width);
 
-            HorizontalLayout {
+            tools := HorizontalLayout {
                 alignment: end;
                 HomeTools {}
             }
 
             if Notices.visible(root.notice): PageNotice {
-                height: PageLayout.free(root.height, column.y + 110px + ShellLayout.bottom-overlay);
+                height: PageLayout.free(root.height, column.y + tools.preferred-height + column.spacing + 36px + ShellLayout.bottom-overlay);
                 icon: root.novel ? @image-url("assets/icons/novels.svg") : @image-url("assets/icons/book-open.svg");
                 notice: root.notice;
                 section-id: root.section;

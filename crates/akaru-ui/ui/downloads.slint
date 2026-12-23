@@ -307,7 +307,7 @@ export component DownloadsPage inherits Rectangle {
     settings-sheet := Presence { open: DownloadsData.settings-open; }
     rule-sheet := Presence { open: DownloadsData.editing-rule; }
     property <length> row-gap: Surfaces.boxed ? 10px : 0px;
-    property <length> free-height: PageLayout.free(root.height, ShellLayout.page-top + PageLayout.heading-top + 153px + 48px + ShellLayout.bottom-overlay);
+    property <length> free-height: PageLayout.free(root.height, ShellLayout.page-top + PageLayout.heading-top + head.preferred-height + 48px + ShellLayout.bottom-overlay);
 
     background: Theme.background;
 
@@ -326,72 +326,76 @@ export component DownloadsPage inherits Rectangle {
             height: self.preferred-height;
             spacing: 0px;
 
-            PageHeading {
+            head := VerticalLayout {
                 vertical-stretch: 0;
-                height: self.preferred-height;
-                title: "Downloads";
-                subtitle: DownloadsData.summary;
+
+                PageHeading {
+                    vertical-stretch: 0;
+                    height: self.preferred-height;
+                    title: "Downloads";
+                    subtitle: DownloadsData.summary;
+
+                    HorizontalLayout {
+                        height: 40px;
+                        spacing: 10px;
+
+                        OfflineSwitch {
+                            active: DownloadsData.offline-mode;
+                            toggled => { DownloadsData.toggle-offline(); }
+                        }
+
+                        Button {
+                            text: DownloadsData.syncing ? "Checking…" : "Check rules now";
+                            icon: @image-url("assets/icons/refresh.svg");
+                            has-icon: true;
+                            size: Tokens.button-lg;
+                            intent: ButtonIntent.white;
+                            enabled: !DownloadsData.syncing;
+                            clicked => { DownloadsData.sync-now(); }
+                        }
+
+                        IconButton {
+                            icon: @image-url("assets/icons/settings.svg");
+                            tip: "Download settings";
+                            size: Tokens.button-lg;
+                            intent: DownloadsData.settings-open ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
+                            clicked => { DownloadsData.toggle-settings(); }
+                        }
+                    }
+                }
+
+                Rectangle { height: 24px; vertical-stretch: 0; }
 
                 HorizontalLayout {
-                    height: 40px;
-                    spacing: 10px;
+                    vertical-stretch: 0;
+                    height: self.preferred-height;
+                    alignment: start;
 
-                    OfflineSwitch {
-                        active: DownloadsData.offline-mode;
-                        toggled => { DownloadsData.toggle-offline(); }
-                    }
-
-                    Button {
-                        text: DownloadsData.syncing ? "Checking…" : "Check rules now";
-                        icon: @image-url("assets/icons/refresh.svg");
-                        has-icon: true;
-                        size: Tokens.button-lg;
-                        intent: ButtonIntent.white;
-                        enabled: !DownloadsData.syncing;
-                        clicked => { DownloadsData.sync-now(); }
-                    }
-
-                    IconButton {
-                        icon: @image-url("assets/icons/settings.svg");
-                        tip: "Download settings";
-                        size: Tokens.button-lg;
-                        intent: DownloadsData.settings-open ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
-                        clicked => { DownloadsData.toggle-settings(); }
+                    Segmented {
+                        items: ["Queue", "Saved", "Rules", "Trip", "Connections"];
+                        current <=> DownloadsData.tab;
+                        section-id: Ids.downloads;
+                        row-id: 0;
+                        selected(index) => { DownloadsData.tab-selected(index); }
                     }
                 }
-            }
 
-            Rectangle { height: 24px; vertical-stretch: 0; }
+                if DownloadsData.notice != "": Rectangle {
+                    height: notice-text.preferred-height + 14px;
+                    vertical-stretch: 0;
 
-            HorizontalLayout {
-                vertical-stretch: 0;
-                height: self.preferred-height;
-                alignment: start;
-
-                Segmented {
-                    items: ["Queue", "Saved", "Rules", "Trip", "Connections"];
-                    current <=> DownloadsData.tab;
-                    section-id: Ids.downloads;
-                    row-id: 0;
-                    selected(index) => { DownloadsData.tab-selected(index); }
+                    notice-text := Text {
+                        y: 14px;
+                        width: parent.width;
+                        text: DownloadsData.notice;
+                        color: Theme.brand-text;
+                        font-size: Tokens.text-sm;
+                        wrap: word-wrap;
+                    }
                 }
+
+                Rectangle { height: 20px; vertical-stretch: 0; }
             }
-
-            if DownloadsData.notice != "": Rectangle {
-                height: notice-text.preferred-height + 14px;
-                vertical-stretch: 0;
-
-                notice-text := Text {
-                    y: 14px;
-                    width: parent.width;
-                    text: DownloadsData.notice;
-                    color: Theme.brand-text;
-                    font-size: Tokens.text-sm;
-                    wrap: word-wrap;
-                }
-            }
-
-            Rectangle { height: 20px; vertical-stretch: 0; }
 
             if DownloadsData.tab == 3: VerticalLayout {
                 spacing: 14px;

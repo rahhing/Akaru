@@ -51,6 +51,7 @@ use crate::{
     prepare_profile,
     router::Video,
     screenshot::{Pump, setup},
+    styles::{self, STYLES},
     ui_runtime,
 };
 
@@ -444,6 +445,92 @@ fn a_failed_source_shows_the_shared_state_and_its_button_on_every_page() {
 
         (stage.show)(&ui, Notice::default());
     }
+}
+
+#[test]
+fn a_page_with_nothing_on_it_has_nothing_to_scroll() {
+    let mut loose = Vec::new();
+
+    for (width, height) in [(1440, 900), (2000, 1125)] {
+        let (pump, ui, _context) = review_window(width, height);
+        let position = LogicalPosition::new(width as f32 * 0.6, height as f32 * 0.6);
+
+        ui.global::<ShellLayout>().set_reduced_motion(true);
+        for style in STYLES {
+            styles::apply(&ui, style);
+            for stage in stages() {
+                let empty = notice::failed(stage.subject);
+
+                (stage.show)(&ui, empty.clone());
+                ui.set_page(stage.page);
+                rest(&pump);
+
+                let place = || {
+                    labelled(&ui, AccessibleStringProperty::Label, &empty.title)
+                        .first()
+                        .map(|shown| shown.origin.y)
+                };
+                let before = place();
+
+                ui.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position,
+                    delta_x: 0.0,
+                    delta_y: -400.0,
+                });
+                rest(&pump);
+
+                let after = place();
+
+                if before != after {
+                    loose.push(format!(
+                        "{} {} at {width}: {before:?} {after:?}",
+                        style.name, stage.name
+                    ));
+                }
+                (stage.show)(&ui, Notice::default());
+            }
+        }
+    }
+
+    assert!(loose.is_empty(), "{loose:#?}");
+}
+
+#[test]
+fn a_tool_page_with_nothing_on_it_has_nothing_to_scroll() {
+    let mut loose = Vec::new();
+
+    for (width, height) in [(1440, 900), (2000, 1125)] {
+        let (pump, ui, _context) = review_window(width, height);
+        let position = LogicalPosition::new(width as f32 * 0.6, height as f32 * 0.6);
+
+        ui.global::<ShellLayout>().set_reduced_motion(true);
+        for style in STYLES {
+            styles::apply(&ui, style);
+            for page in [
+                PageKind::Downloads,
+                PageKind::AutoDownloader,
+                PageKind::Extensions,
+                PageKind::MatchInbox,
+            ] {
+                ui.set_page(page);
+                rest(&pump);
+
+                let before = pump.pixels.borrow().clone();
+
+                ui.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position,
+                    delta_x: 0.0,
+                    delta_y: -400.0,
+                });
+                rest(&pump);
+                if before != *pump.pixels.borrow() {
+                    loose.push(format!("{} {page:?} at {width}", style.name));
+                }
+            }
+        }
+    }
+
+    assert!(loose.is_empty(), "{loose:#?}");
 }
 
 #[test]

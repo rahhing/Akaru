@@ -129,7 +129,7 @@ export component BooksPage inherits Rectangle {
             padding-right: PageLayout.gutter(root.width);
             spacing: 10px;
 
-            PageHeading {
+            heading := PageHeading {
                 padding-bottom: PageLayout.heading-gap - 10px;
                 title: BooksData.heading;
                 subtitle: BooksData.source-page && !PageLayout.titled ? BooksData.heading : "";
@@ -255,7 +255,7 @@ export component BooksPage inherits Rectangle {
             }
 
             if BooksData.rows.length == 0 && Notices.visible(BooksData.notice): PageNotice {
-                height: PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + 46px + ShellLayout.bottom-overlay);
+                height: PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + heading.preferred-height + 2 * column.spacing + 36px + ShellLayout.bottom-overlay);
                 icon: @image-url("assets/icons/book-open.svg");
                 notice: BooksData.notice;
                 section-id: Ids.manga;

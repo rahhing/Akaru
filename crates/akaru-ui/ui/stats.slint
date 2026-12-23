@@ -456,7 +456,7 @@ export component StatsPage inherits Rectangle {
         PageBody {
             width: parent.width;
 
-            PageHeading {
+            heading := PageHeading {
                 title: "Stats";
 
                 Button {
@@ -473,7 +473,7 @@ export component StatsPage inherits Rectangle {
             }
 
             if root.bare && Notices.visible(StatsData.notice): PageNotice {
-                height: PageLayout.free(root.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + 82px + ShellLayout.bottom-overlay);
+                height: PageLayout.free(root.height, ShellLayout.page-top + PageLayout.heading-top + heading.preferred-height + PageLayout.shelf-gap(root.width) + 48px + ShellLayout.bottom-overlay);
                 icon: @image-url("assets/icons/stats.svg");
                 notice: StatsData.notice;
                 section-id: Ids.stats;
