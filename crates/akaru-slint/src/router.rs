@@ -16,15 +16,15 @@ use slint::ComponentHandle;
 pub(crate) use self::open::anilist_preview;
 use self::{
     keys::open_more,
-    open::{Content, PageError, load},
+    open::{Content, PageError, load, requires_load},
     position::{Checkpoint, RouteHistory},
 };
 #[cfg(test)]
 use crate::playback::Prepared;
 use crate::{
-    AppWindow, FocusState, HomeData, HoverCard, Ids, NavState, ProfilesData, SearchData,
+    AppWindow, FocusState, HomeData, HoverCard, Ids, NavState, PagePlace, ProfilesData, SearchData,
     focus::{self, Chrome},
-    navigation::{History, Page, PlayRequest, SYNTHETIC_SERVER, StreamTarget},
+    navigation::{History, Opens, Page, Place, PlayRequest, StreamTarget},
     pages::{
         Command, Context, Controller, autodl::bind_auto_downloads,
         downloads::badge::DownloadsBadge, extensions::ExtensionsBadge, link::LinkUi,
@@ -392,15 +392,7 @@ impl Router {
             _ => None,
         };
 
-        let requires_load = match &page {
-            Page::Home | Page::Libraries => !self.ctx.offline.get(),
-            Page::Library { server, .. } => server.as_str() != SYNTHETIC_SERVER,
-            Page::Title(_) => preview.is_some() || !self.ctx.offline.get(),
-            Page::FirstLibrary(_) | Page::ServerTitle(_) | Page::Player(_) => true,
-            _ => false,
-        };
-
-        if !requires_load {
+        if !requires_load(&page, preview.is_some(), self.ctx.offline.get()) {
             self.finish_navigation(history, saved, page, Content::Immediate);
             return;
         }
@@ -530,33 +522,25 @@ impl Router {
                 return;
             }
         }
-        if key == crate::navigation::RAIL_REFRESH {
-            self.reload();
-            return;
-        }
-        if key == crate::navigation::RAIL_SEARCH {
-            if let Some(ui) = self.ctx.ui.upgrade() {
-                self.spotlight.toggle(&ui, self.current(), false);
-            }
-            return;
-        }
-        if key == crate::notifications::RAIL_NOTICES {
-            self.ctx.notices.toggle();
-            return;
-        }
-        if key == crate::navigation::RAIL_LINK {
-            self.link.open();
-            return;
-        }
 
-        match Page::from_rail(key) {
-            Ok(page) if self.shows(&page) || (self.on_discover.get() && self.current() == page) => {
+        match Place::from_key(key).map(Place::opens) {
+            Some(Opens::Page(page))
+                if self.shows(&page) || (self.on_discover.get() && self.current() == page) =>
+            {
                 if let Some(ui) = self.ctx.ui.upgrade() {
-                    ui.global::<crate::PagePlace>().invoke_return_to_top();
+                    ui.global::<PagePlace>().invoke_return_to_top();
                 }
             }
-            Ok(page) => self.open(page),
-            Err(reason) => self.ctx.toast(&capitalized(&reason.to_string())),
+            Some(Opens::Page(page)) => self.open(page),
+            Some(Opens::Spotlight) => {
+                if let Some(ui) = self.ctx.ui.upgrade() {
+                    self.spotlight.toggle(&ui, self.current(), false);
+                }
+            }
+            Some(Opens::Reload) => self.reload(),
+            Some(Opens::Notices) => self.ctx.notices.toggle(),
+            Some(Opens::Link) => self.link.open(),
+            None => self.ctx.toast("This navigation item is unavailable"),
         }
     }
 
@@ -657,10 +641,8 @@ impl Router {
         self.extensions_badge.show(&self.ctx, &ui, page);
         self.downloads_badge.show(&self.ctx, &ui);
 
-        let rail = page.rail_key();
-
-        if rail >= 0 {
-            ui.set_rail_current(rail);
+        if let Some(place) = page.place() {
+            ui.set_rail_current(place.key());
         }
 
         self.on_discover.set(controller.is_none());

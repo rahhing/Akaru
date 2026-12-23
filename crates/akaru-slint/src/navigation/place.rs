@@ -1,18 +1,82 @@
-pub const RAIL_HOME: i32 = 0;
-pub const RAIL_LIBRARIES: i32 = 1;
-pub const RAIL_LIVE_TV: i32 = 2;
-pub const RAIL_MUSIC: i32 = 3;
-pub const RAIL_SCHEDULE: i32 = 4;
-pub const RAIL_LISTS: i32 = 5;
-pub const RAIL_DISCOVER: i32 = 6;
-pub const RAIL_SEARCH: i32 = 7;
-pub const RAIL_REFRESH: i32 = 8;
-pub const RAIL_MANGA: i32 = 9;
-pub const RAIL_NOVELS: i32 = 10;
-pub const RAIL_EXTENSIONS: i32 = 20;
-pub const RAIL_DOWNLOADS: i32 = 21;
-pub const RAIL_SETTINGS: i32 = 22;
-pub const RAIL_MATCH_INBOX: i32 = 23;
-pub const RAIL_AUTO_DOWNLOADER: i32 = 31;
-pub const RAIL_LINK: i32 = 34;
-pub const RAIL_STATS: i32 = 35;
+use akaru_app::{MatchInboxTab, SettingsTab};
+
+use super::page::Page;
+
+macro_rules! places {
+    ($($place:ident = $key:literal,)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[repr(i32)]
+        pub enum Place {
+            $($place = $key,)*
+        }
+
+        impl Place {
+            pub const ALL: &[Self] = &[$(Self::$place,)*];
+        }
+    };
+}
+
+places! {
+    Home = 0,
+    Libraries = 1,
+    LiveTv = 2,
+    Music = 3,
+    Schedule = 4,
+    Lists = 5,
+    Discover = 6,
+    Search = 7,
+    Refresh = 8,
+    Manga = 9,
+    Novels = 10,
+    Extensions = 20,
+    Downloads = 21,
+    Settings = 22,
+    MatchInbox = 23,
+    AutoDownloader = 31,
+    Link = 34,
+    Stats = 35,
+    Notices = 36,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Opens {
+    Page(Page),
+    Spotlight,
+    Reload,
+    Notices,
+    Link,
+}
+
+impl Place {
+    pub const fn key(self) -> i32 {
+        self as i32
+    }
+
+    pub fn from_key(key: i32) -> Option<Self> {
+        Self::ALL.iter().copied().find(|place| place.key() == key)
+    }
+
+    pub fn opens(self) -> Opens {
+        Opens::Page(match self {
+            Self::Search => return Opens::Spotlight,
+            Self::Refresh => return Opens::Reload,
+            Self::Notices => return Opens::Notices,
+            Self::Link => return Opens::Link,
+            Self::Home => Page::Home,
+            Self::Libraries => Page::Libraries,
+            Self::LiveTv => Page::LiveTv(Default::default()),
+            Self::Music => Page::Music,
+            Self::Schedule => Page::Schedule,
+            Self::Lists => Page::MyLists(Default::default()),
+            Self::Discover => Page::Discover,
+            Self::Manga => Page::Manga,
+            Self::Novels => Page::Novels,
+            Self::Extensions => Page::Extensions(Default::default()),
+            Self::Downloads => Page::Downloads(Default::default()),
+            Self::Settings => Page::Settings(SettingsTab::App),
+            Self::MatchInbox => Page::MatchInbox(MatchInboxTab::ToReview),
+            Self::AutoDownloader => Page::AutoDownloader(Default::default()),
+            Self::Stats => Page::Stats,
+        })
+    }
+}

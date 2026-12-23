@@ -83,6 +83,8 @@ mod pages_a;
 mod pages_b;
 #[path = "review_shots/player.rs"]
 mod player;
+#[path = "review_shots/places.rs"]
+mod places;
 #[path = "review_shots/player_continuation.rs"]
 mod player_continuation;
 #[path = "review_shots/popups.rs"]

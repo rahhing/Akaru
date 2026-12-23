@@ -3,7 +3,7 @@ use akaru_app::{
     SettingsTab, TitleKey, TitleTab,
 };
 
-use super::{place::*, play::PlayRequest};
+use super::{place::Place, play::PlayRequest};
 use crate::{
     PageKind,
     pages::{book_reader::BookRequest, manga_reader::ReaderRequest, novels::NovelRequest},
@@ -59,34 +59,26 @@ pub enum Page {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
-    LiveTv,
-    Music,
-    Schedule,
-    Manga,
-    Novels,
-    MyLists,
-    Search,
     Person,
     Torrents,
     Debrid,
-    AutoDownloader,
-    Downloads,
-    Extensions,
     PluginPage,
     Settings,
     ExternalPlayer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unroutable {
-    #[error("{0:?} is not part of this build yet")]
-    NotBuilt(Destination),
-    #[error("This navigation item is unavailable")]
-    InvalidNavigation,
+#[error("{0:?} is not part of this build yet")]
+pub struct NotBuilt(pub Destination);
+
+struct Facts {
+    kind: PageKind,
+    place: Option<Place>,
+    one_item: bool,
 }
 
 impl Page {
-    pub fn from_route(route: Route) -> Result<Self, Unroutable> {
+    pub fn from_route(route: Route) -> Result<Self, NotBuilt> {
         match route {
             Route::Home | Route::Open { .. } => Ok(Self::Home),
             Route::Libraries => Ok(Self::Libraries),
@@ -128,55 +120,13 @@ impl Page {
                 conditions: Box::new(filters.into()),
                 advanced: false,
             }),
-            other => Err(Unroutable::NotBuilt(Destination::of(&other))),
+            Route::Settings { .. } => Err(NotBuilt(Destination::Settings)),
+            Route::Person { .. } => Err(NotBuilt(Destination::Person)),
+            Route::Torrents => Err(NotBuilt(Destination::Torrents)),
+            Route::Debrid => Err(NotBuilt(Destination::Debrid)),
+            Route::PluginPage { .. } => Err(NotBuilt(Destination::PluginPage)),
+            Route::ExternalPlayerReturn { .. } => Err(NotBuilt(Destination::ExternalPlayer)),
         }
-    }
-
-    pub fn from_rail(key: i32) -> Result<Self, Unroutable> {
-        if key == RAIL_STATS {
-            return Ok(Self::Stats);
-        }
-        if key == RAIL_MUSIC {
-            return Ok(Self::Music);
-        }
-
-        let route = match key {
-            RAIL_HOME => Route::Home,
-            RAIL_LIBRARIES => Route::Libraries,
-            RAIL_DISCOVER => Route::Discover {
-                tab: Default::default(),
-            },
-            RAIL_SETTINGS => Route::Settings {
-                tab: SettingsTab::App,
-            },
-            RAIL_LIVE_TV => Route::LiveTv {
-                tab: Default::default(),
-            },
-            RAIL_SCHEDULE => Route::Schedule,
-            RAIL_MANGA => Route::Manga,
-            RAIL_NOVELS => Route::Novels,
-            RAIL_LISTS => Route::MyLists {
-                tab: Default::default(),
-            },
-            RAIL_MATCH_INBOX => Route::MatchInbox {
-                tab: MatchInboxTab::ToReview,
-            },
-            RAIL_SEARCH => Route::Search {
-                filters: Default::default(),
-            },
-            RAIL_EXTENSIONS => Route::Extensions {
-                tab: Default::default(),
-            },
-            RAIL_DOWNLOADS => Route::Downloads {
-                tab: Default::default(),
-            },
-            RAIL_AUTO_DOWNLOADER => Route::AutoDownloader {
-                tab: Default::default(),
-            },
-            _ => return Err(Unroutable::InvalidNavigation),
-        };
-
-        Self::from_route(route)
     }
 
     pub fn title(key: TitleKey) -> Self {
@@ -206,113 +156,81 @@ impl Page {
         .unwrap_or(Self::Libraries)
     }
 
-    pub fn kind(&self) -> PageKind {
-        match self {
-            Self::Home => PageKind::Home,
-            Self::Libraries => PageKind::Libraries,
-            Self::Library { .. } | Self::FirstLibrary(_) => PageKind::Library,
-            Self::Discover => PageKind::Discover,
-            Self::Title(_) | Self::ServerTitle(_) => PageKind::Title,
-            Self::MatchInbox(_) => PageKind::MatchInbox,
-            Self::Player(_) => PageKind::Player,
-            Self::SignIn => PageKind::SignIn,
-            Self::Accounts => PageKind::Accounts,
-            Self::MyLists(_) => PageKind::MyLists,
-            Self::Stats => PageKind::Stats,
-            Self::Downloads(_) => PageKind::Downloads,
-            Self::AutoDownloader(_) | Self::AutoDownloadRule(..) => PageKind::AutoDownloader,
-            Self::Profiles => PageKind::Profiles,
-            Self::Onboarding => PageKind::Onboarding,
-            Self::Schedule => PageKind::Schedule,
-            Self::Extensions(_) => PageKind::Extensions,
-            Self::LiveTv(_) => PageKind::LiveTv,
-            Self::Music | Self::MusicDetail { .. } => PageKind::Music,
-            Self::Settings(SettingsTab::MediaServers) => PageKind::SettingsServerSignIn,
-            Self::Settings(_) => PageKind::Settings,
-            Self::Search { .. } => PageKind::Search,
-            Self::InstalledExtension(_) => PageKind::Extensions,
-            Self::Manga => PageKind::Manga,
-            Self::Novels | Self::Novel(_) => PageKind::Novels,
-            Self::MangaTitle(_) => PageKind::MangaTitle,
-            Self::MangaReader(_) => PageKind::MangaReader,
-            Self::Books => PageKind::Books,
-            Self::BookReader(_) => PageKind::BookReader,
+    fn facts(&self) -> Facts {
+        let (kind, place, one_item) = match self {
+            Self::Home => (PageKind::Home, Some(Place::Home), false),
+            Self::Libraries => (PageKind::Libraries, Some(Place::Libraries), false),
+            Self::Library { .. } | Self::FirstLibrary(_) => {
+                (PageKind::Library, Some(Place::Libraries), true)
+            }
+            Self::Discover => (PageKind::Discover, Some(Place::Discover), false),
+            Self::Title(_) | Self::ServerTitle(_) => (PageKind::Title, None, true),
+            Self::MatchInbox(_) => (PageKind::MatchInbox, Some(Place::MatchInbox), false),
+            Self::Player(_) => (PageKind::Player, None, false),
+            Self::SignIn => (PageKind::SignIn, Some(Place::Settings), false),
+            Self::Accounts => (PageKind::Accounts, Some(Place::Settings), false),
+            Self::MyLists(_) => (PageKind::MyLists, Some(Place::Lists), false),
+            Self::Stats => (PageKind::Stats, Some(Place::Stats), false),
+            Self::Downloads(_) => (PageKind::Downloads, Some(Place::Downloads), false),
+            Self::AutoDownloader(_) | Self::AutoDownloadRule(..) => {
+                (PageKind::AutoDownloader, Some(Place::AutoDownloader), false)
+            }
+            Self::Profiles => (PageKind::Profiles, None, false),
+            Self::Onboarding => (PageKind::Onboarding, None, false),
+            Self::Schedule => (PageKind::Schedule, Some(Place::Schedule), false),
+            Self::Extensions(_) | Self::InstalledExtension(_) => {
+                (PageKind::Extensions, Some(Place::Extensions), false)
+            }
+            Self::Music => (PageKind::Music, Some(Place::Music), false),
+            Self::MusicDetail { .. } => (PageKind::Music, Some(Place::Music), true),
+            Self::Settings(SettingsTab::MediaServers) => {
+                (PageKind::SettingsServerSignIn, Some(Place::Settings), false)
+            }
+            Self::Settings(_) => (PageKind::Settings, Some(Place::Settings), false),
+            Self::Search { .. } => (PageKind::Search, Some(Place::Search), false),
+            Self::LiveTv(_) => (PageKind::LiveTv, Some(Place::LiveTv), false),
+            Self::Manga => (PageKind::Manga, Some(Place::Manga), false),
+            Self::MangaTitle(_) => (PageKind::MangaTitle, Some(Place::Manga), true),
+            Self::MangaReader(_) => (PageKind::MangaReader, None, false),
+            Self::Novels => (PageKind::Novels, Some(Place::Novels), false),
+            Self::Novel(_) => (PageKind::Novels, Some(Place::Novels), true),
+            Self::Books => (PageKind::Books, Some(Place::Manga), false),
+            Self::BookReader(_) => (PageKind::BookReader, None, false),
+        };
+
+        Facts {
+            kind,
+            place,
+            one_item,
         }
+    }
+
+    pub fn kind(&self) -> PageKind {
+        self.facts().kind
+    }
+
+    pub fn place(&self) -> Option<Place> {
+        self.facts().place
     }
 
     pub fn is_another_item_like(&self, left: &Self) -> bool {
         self.kind() == left.kind() && self.is_one_item() && self != left
     }
 
-    fn is_one_item(&self) -> bool {
-        matches!(
-            self,
-            Self::Title(_)
-                | Self::ServerTitle(_)
-                | Self::Library { .. }
-                | Self::FirstLibrary(_)
-                | Self::MusicDetail { .. }
-                | Self::MangaTitle(_)
-                | Self::Novel(_)
-        )
+    pub(super) fn is_one_item(&self) -> bool {
+        self.facts().one_item
     }
 
+    #[cfg(test)]
     pub fn rail_key(&self) -> i32 {
-        match self {
-            Self::Home => RAIL_HOME,
-            Self::Libraries | Self::Library { .. } | Self::FirstLibrary(_) => RAIL_LIBRARIES,
-            Self::Discover => RAIL_DISCOVER,
-            Self::SignIn | Self::Accounts | Self::Settings(_) => RAIL_SETTINGS,
-            Self::MyLists(_) => RAIL_LISTS,
-            Self::Stats => RAIL_STATS,
-            Self::Downloads(_) => RAIL_DOWNLOADS,
-            Self::AutoDownloader(_) | Self::AutoDownloadRule(..) => RAIL_AUTO_DOWNLOADER,
-            Self::MatchInbox(_) => RAIL_MATCH_INBOX,
-            Self::Schedule => RAIL_SCHEDULE,
-            Self::Extensions(_) => RAIL_EXTENSIONS,
-            Self::LiveTv(_) => RAIL_LIVE_TV,
-            Self::Music | Self::MusicDetail { .. } => RAIL_MUSIC,
-            Self::Search { .. } => RAIL_SEARCH,
-            Self::InstalledExtension(_) => RAIL_EXTENSIONS,
-            Self::Manga | Self::MangaTitle(_) | Self::Books => RAIL_MANGA,
-            Self::Novels | Self::Novel(_) => RAIL_NOVELS,
-            Self::MangaReader(_) | Self::BookReader(_) => -1,
-            Self::Title(_)
-            | Self::ServerTitle(_)
-            | Self::Player(_)
-            | Self::Profiles
-            | Self::Onboarding => -1,
-        }
+        self.place().map_or(-1, Place::key)
     }
 }
 
 impl TryFrom<Route> for Page {
-    type Error = Unroutable;
+    type Error = NotBuilt;
 
-    fn try_from(route: Route) -> Result<Self, Unroutable> {
+    fn try_from(route: Route) -> Result<Self, NotBuilt> {
         Self::from_route(route)
-    }
-}
-
-impl Destination {
-    fn of(route: &Route) -> Self {
-        match route {
-            Route::LiveTv { .. } => Self::LiveTv,
-            Route::Album { .. } | Route::Artist { .. } => Self::Music,
-            Route::Schedule => Self::Schedule,
-            Route::Manga | Route::MangaTitle { .. } => Self::Manga,
-            Route::Novels => Self::Novels,
-            Route::MyLists { .. } => Self::MyLists,
-            Route::Search { .. } => Self::Search,
-            Route::Person { .. } => Self::Person,
-            Route::Torrents => Self::Torrents,
-            Route::Debrid => Self::Debrid,
-            Route::AutoDownloader { .. } => Self::AutoDownloader,
-            Route::Downloads { .. } => Self::Downloads,
-            Route::Extensions { .. } => Self::Extensions,
-            Route::PluginPage { .. } => Self::PluginPage,
-            Route::ExternalPlayerReturn { .. } => Self::ExternalPlayer,
-            _ => Self::Settings,
-        }
     }
 }

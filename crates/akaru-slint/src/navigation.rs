@@ -10,9 +10,34 @@ mod play;
 pub use self::{
     history::History,
     page::{Page, SYNTHETIC_SERVER},
-    place::*,
+    place::{Opens, Place},
     play::{PlayRequest, StreamTarget, StreamingPlay},
 };
+
+#[cfg(test)]
+pub const RAIL_HOME: i32 = Place::Home.key();
+#[cfg(test)]
+pub const RAIL_LIBRARIES: i32 = Place::Libraries.key();
+#[cfg(test)]
+pub const RAIL_LIVE_TV: i32 = Place::LiveTv.key();
+#[cfg(test)]
+pub const RAIL_SCHEDULE: i32 = Place::Schedule.key();
+#[cfg(test)]
+pub const RAIL_LISTS: i32 = Place::Lists.key();
+#[cfg(test)]
+pub const RAIL_DISCOVER: i32 = Place::Discover.key();
+#[cfg(test)]
+pub const RAIL_SEARCH: i32 = Place::Search.key();
+#[cfg(test)]
+pub const RAIL_REFRESH: i32 = Place::Refresh.key();
+#[cfg(test)]
+pub const RAIL_EXTENSIONS: i32 = Place::Extensions.key();
+#[cfg(test)]
+pub const RAIL_DOWNLOADS: i32 = Place::Downloads.key();
+#[cfg(test)]
+pub const RAIL_SETTINGS: i32 = Place::Settings.key();
+#[cfg(test)]
+pub const RAIL_STATS: i32 = Place::Stats.key();
 
 #[cfg(test)]
 mod tests {
@@ -91,23 +116,20 @@ mod tests {
 
     #[test]
     fn rail_items_resolve_through_routes() {
-        assert_eq!(Page::from_rail(RAIL_HOME), Ok(Page::Home));
-        assert_eq!(Page::from_rail(RAIL_LIBRARIES), Ok(Page::Libraries));
-        assert_eq!(Page::from_rail(RAIL_DISCOVER), Ok(Page::Discover));
-        assert_eq!(
-            Page::from_rail(RAIL_SETTINGS),
-            Ok(Page::Settings(SettingsTab::App))
-        );
-        assert_eq!(
-            Page::from_rail(RAIL_LISTS),
-            Ok(Page::MyLists(Default::default()))
-        );
-        assert_eq!(Page::from_rail(RAIL_SCHEDULE), Ok(Page::Schedule));
-        assert_eq!(
-            Page::from_rail(RAIL_EXTENSIONS),
-            Ok(Page::Extensions(Default::default()))
-        );
-        assert_eq!(Page::from_rail(RAIL_MUSIC), Ok(Page::Music));
+        let opened = [
+            (Place::Home, Page::Home),
+            (Place::Libraries, Page::Libraries),
+            (Place::Discover, Page::Discover),
+            (Place::Settings, Page::Settings(SettingsTab::App)),
+            (Place::Lists, Page::MyLists(Default::default())),
+            (Place::Schedule, Page::Schedule),
+            (Place::Extensions, Page::Extensions(Default::default())),
+            (Place::Music, Page::Music),
+        ];
+
+        for (place, page) in opened {
+            assert_eq!(place.opens(), Opens::Page(page));
+        }
     }
 
     #[test]
@@ -124,13 +146,13 @@ mod tests {
 
     #[test]
     fn novels_and_stats_use_their_own_navigation_keys() {
-        assert_eq!(Page::from_rail(RAIL_NOVELS), Ok(Page::Novels));
+        assert_eq!(Place::Novels.opens(), Opens::Page(Page::Novels));
         assert_eq!(Page::from_route(Route::Novels), Ok(Page::Novels));
         assert_eq!(Page::Novels.kind(), PageKind::Novels);
-        assert_eq!(Page::from_rail(RAIL_STATS), Ok(Page::Stats));
-        assert_eq!(Page::Stats.rail_key(), RAIL_STATS);
-        assert_eq!(Page::Novels.rail_key(), RAIL_NOVELS);
-        assert_eq!(title("1").rail_key(), -1);
+        assert_eq!(Place::Stats.opens(), Opens::Page(Page::Stats));
+        assert_eq!(Page::Stats.place(), Some(Place::Stats));
+        assert_eq!(Page::Novels.place(), Some(Place::Novels));
+        assert_eq!(title("1").place(), None);
     }
 
     #[test]
@@ -140,7 +162,7 @@ mod tests {
 
         assert_eq!(page, Page::MangaTitle(id));
         assert_eq!(page.kind(), PageKind::MangaTitle);
-        assert_eq!(page.rail_key(), RAIL_MANGA);
+        assert_eq!(page.place(), Some(Place::Manga));
     }
 
     #[test]
@@ -171,7 +193,7 @@ mod tests {
                 library: LibraryId::new("movies"),
             }
         );
-        assert_eq!(page.rail_key(), RAIL_LIBRARIES);
+        assert_eq!(page.place(), Some(Place::Libraries));
     }
 
     #[test]

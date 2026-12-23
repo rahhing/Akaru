@@ -16,7 +16,8 @@ use crate::{
     pages::{Context, title::capitalized},
 };
 
-pub const RAIL_NOTICES: i32 = 36;
+#[cfg(test)]
+pub const RAIL_NOTICES: i32 = crate::navigation::Place::Notices.key();
 const HISTORY_LIMIT: usize = 30;
 const VISIBLE_TOASTS: usize = 3;
 const TOAST_SLOTS: usize = VISIBLE_TOASTS * 2;

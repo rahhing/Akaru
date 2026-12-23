@@ -6,10 +6,9 @@ use akaru_app::{
     TitleKey,
 };
 
-use super::{Page, PlayRequest, RAIL_LINK, RAIL_REFRESH, RAIL_SEARCH};
+use super::{Opens, Page, Place, PlayRequest};
 use crate::{
     PageKind,
-    notifications::RAIL_NOTICES,
     pages::{book_reader::BookRequest, manga_reader::ReaderRequest},
     presence::ReadingContext,
 };
@@ -204,19 +203,22 @@ fn every_link_opens_its_page_and_other_numbers_are_refused() {
         (35, Page::Stats),
     ];
 
-    for key in (-2..64).filter(|key| *key != RAIL_SEARCH) {
-        let page = opened
+    let actions = [
+        (7, Opens::Spotlight),
+        (8, Opens::Reload),
+        (34, Opens::Link),
+        (36, Opens::Notices),
+    ];
+
+    for key in -2..64 {
+        let expected = opened
             .iter()
-            .find(|(link, _)| *link == key)
-            .map(|(_, page)| page.clone());
+            .map(|(link, page)| (*link, Opens::Page(page.clone())))
+            .chain(actions.clone())
+            .find_map(|(link, opens)| (link == key).then_some(opens));
 
-        assert_eq!(Page::from_rail(key).ok(), page, "{key}");
+        assert_eq!(Place::from_key(key).map(Place::opens), expected, "{key}");
     }
-
-    assert_eq!(RAIL_SEARCH, 7);
-    assert_eq!(RAIL_REFRESH, 8);
-    assert_eq!(RAIL_LINK, 34);
-    assert_eq!(RAIL_NOTICES, 36);
 }
 
 #[test]

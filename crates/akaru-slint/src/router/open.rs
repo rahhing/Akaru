@@ -9,7 +9,7 @@ use akaru_app::{
 use super::{Router, Video};
 use crate::{
     AppWindow, SettingsPanel,
-    navigation::Page,
+    navigation::{Page, SYNTHETIC_SERVER},
     pages::{
         Controller,
         accounts::AccountsController,
@@ -214,7 +214,10 @@ impl Router {
                 ExtensionsController::open_installed(&self.ctx, ui, id)
                     .map_err(|error| error.to_string())?
             }
-            _ => return Err(PageError::NoTitle.to_string()),
+            (
+                Page::Player(_) | Page::ServerTitle(_) | Page::FirstLibrary(_),
+                Content::Immediate,
+            ) => return Err(PageError::NoTitle.to_string()),
         };
 
         Ok(Some(controller))
@@ -262,6 +265,16 @@ pub(crate) fn anilist_preview(title: crate::catalog::Title, id: AniListId) -> (C
         },
         title.synopsis,
     )
+}
+
+pub(super) fn requires_load(page: &Page, has_preview: bool, offline: bool) -> bool {
+    match page {
+        Page::Home | Page::Libraries => !offline,
+        Page::Library { server, .. } => server.as_str() != SYNTHETIC_SERVER,
+        Page::Title(_) => has_preview || !offline,
+        Page::FirstLibrary(_) | Page::ServerTitle(_) | Page::Player(_) => true,
+        _ => false,
+    }
 }
 
 pub(super) async fn load(
