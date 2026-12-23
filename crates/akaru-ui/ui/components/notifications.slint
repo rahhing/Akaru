@@ -46,12 +46,13 @@ component NoticeCard inherits Rectangle {
     property <bool> single-line: root.notice.detail == "" && root.status == "" && !root.notice.link;
     height: row.preferred-height;
 
+    in property <bool> last;
     property <bool> boxed: root.floating || Surfaces.boxed;
     background: root.floating || !Surfaces.boxed ? transparent : Theme.subtle;
     border-radius: Look.row-corner;
     if root.floating: TouchArea { enabled: root.active; }
 
-    if !root.boxed: RowRule { }
+    if !root.boxed && !root.last: RowRule { }
 
     row := HorizontalLayout {
         padding: 12px;
@@ -243,7 +244,8 @@ export component NotificationPanel inherits Popout {
                 list := VerticalLayout {
                     width: parent.width;
                     spacing: 8px;
-                    for notice in NoticeData.history: NoticeCard {
+                    for notice[index] in NoticeData.history: NoticeCard {
+                        last: index == NoticeData.history.length - 1;
                         active: root.active;
                         notice: notice;
                     }
