@@ -5,10 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     App, EpisodeRef, MangaMatch, PlaybackSession, ProfileId, ProfilePreferenceError, TitleKey,
-    context::title_scope,
+    context::{ProfilePreference, title_scope},
 };
-
-const PRESENCE: TableSpec<&str, PresencePreferences> = TableSpec::new("presence_preferences");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PresencePreferences {
@@ -68,7 +66,9 @@ impl Record for PresencePreferences {
     }
 }
 
-const PRIVATE_MEDIA: TableSpec<&str, PrivateMedia> = TableSpec::new("discord_private_media");
+impl ProfilePreference for PresencePreferences {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("presence_preferences");
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 enum MediaKey {
@@ -141,6 +141,10 @@ impl Record for PrivateMedia {
     const VERSION: u16 = 1;
 }
 
+impl ProfilePreference for PrivateMedia {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("discord_private_media");
+}
+
 impl PrivateMedia {
     pub fn contains(&self, media: &PresenceMedia) -> bool {
         self.0.iter().any(|entry| entry.overlaps(media))
@@ -157,7 +161,7 @@ impl PrivateMedia {
 
 impl App {
     pub fn private_media(&self) -> Result<PrivateMedia, ProfilePreferenceError> {
-        self.read_profile_preference(&PRIVATE_MEDIA)
+        self.preference()
     }
 
     pub async fn set_private_media(
@@ -165,8 +169,7 @@ impl App {
         profile: ProfileId,
         media: PrivateMedia,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, PRIVATE_MEDIA, media)
-            .await
+        self.set_preference(profile, media).await
     }
 
     pub fn title_presence(
@@ -207,7 +210,7 @@ impl App {
     }
 
     pub fn presence_preferences(&self) -> Result<PresencePreferences, ProfilePreferenceError> {
-        self.read_profile_preference(&PRESENCE)
+        self.preference()
     }
 
     pub async fn set_presence_preferences(
@@ -215,8 +218,7 @@ impl App {
         profile: ProfileId,
         preferences: PresencePreferences,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, PRESENCE, preferences)
-            .await
+        self.set_preference(profile, preferences).await
     }
 }
 

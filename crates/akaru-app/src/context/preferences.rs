@@ -14,27 +14,25 @@ pub enum ProfilePreferenceError {
     Worker(#[from] tokio::task::JoinError),
 }
 
-impl App {
-    pub(crate) fn read_profile_preference<T: Record + Default>(
-        &self,
-        table: &TableSpec<&'static str, T>,
-    ) -> Result<T, ProfilePreferenceError> {
-        let profile = self.active_profile().ok_or(ProfileError::NoActiveProfile)?;
-        let read = self.scope.store().read()?;
+pub(crate) trait ProfilePreference: Record + Default + Send + 'static {
+    const TABLE: TableSpec<&'static str, Self>;
+}
 
-        Ok(read
-            .open_if_exists(table)?
-            .map(|table| table.get(profile.id.as_str()))
-            .transpose()?
-            .flatten()
+impl App {
+    pub(crate) fn preference<P: ProfilePreference>(&self) -> Result<P, ProfilePreferenceError> {
+        let profile = self.active_profile().ok_or(ProfileError::NoActiveProfile)?;
+
+        Ok(self
+            .scope
+            .store()
+            .load(&P::TABLE, profile.id.as_str())?
             .unwrap_or_default())
     }
 
-    pub(crate) async fn write_profile_preference<T: Record + Send + 'static>(
+    pub(crate) async fn set_preference<P: ProfilePreference>(
         &self,
         expected: ProfileId,
-        table: TableSpec<&'static str, T>,
-        value: T,
+        value: P,
     ) -> Result<(), ProfilePreferenceError> {
         let _switch = self.profile_switch.lock().await;
         let profile = self.active_profile().ok_or(ProfileError::NoActiveProfile)?;
@@ -45,14 +43,39 @@ impl App {
 
         let store = self.scope.store();
 
-        tokio::task::spawn_blocking(move || {
-            let write = store.write()?;
-
-            write.open(&table)?.insert(profile.id.as_str(), &value)?;
-            write.commit()
-        })
-        .await??;
+        tokio::task::spawn_blocking(move || store.save(&P::TABLE, profile.id.as_str(), &value))
+            .await??;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ProfilePreference;
+    use crate::{
+        BookSettings, CalendarPreferences, CardPreferences, HomePageLayout, MangaReaderSettings,
+        PlaybackPreferences, PresencePreferences, PrivateMedia, TodayLayout, TtsSettings,
+        autodl::Settings, link::LinkPreferences,
+    };
+
+    fn table<P: ProfilePreference>() -> &'static str {
+        P::TABLE.name()
+    }
+
+    #[test]
+    fn preference_tables_keep_their_stored_names() {
+        assert_eq!(table::<BookSettings>(), "book_reader_settings");
+        assert_eq!(table::<CalendarPreferences>(), "calendar_preferences");
+        assert_eq!(table::<CardPreferences>(), "card_preferences_v1");
+        assert_eq!(table::<HomePageLayout>(), "home_page_layout");
+        assert_eq!(table::<LinkPreferences>(), "link_preferences");
+        assert_eq!(table::<MangaReaderSettings>(), "manga_reader_settings");
+        assert_eq!(table::<PlaybackPreferences>(), "playback_preferences");
+        assert_eq!(table::<PresencePreferences>(), "presence_preferences");
+        assert_eq!(table::<PrivateMedia>(), "discord_private_media");
+        assert_eq!(table::<Settings>(), "autodl.settings");
+        assert_eq!(table::<TodayLayout>(), "today_layout");
+        assert_eq!(table::<TtsSettings>(), "tts_settings");
     }
 }

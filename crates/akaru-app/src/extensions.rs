@@ -368,14 +368,7 @@ impl ExtensionsProfile {
     fn read(&self) -> Result<ProfileExtensions, ExtensionError> {
         self.ensure_active()?;
 
-        let read = self.store.database.read()?;
-        let record = read
-            .open_if_exists(&PROFILES)?
-            .map(|table| table.get(self.id().as_str()))
-            .transpose()?
-            .flatten();
-
-        decode_profile(record)
+        decode_profile(self.store.database.load(&PROFILES, self.id().as_str())?)
     }
 
     fn write<T>(
@@ -1093,12 +1086,9 @@ impl ExtensionsProfile {
 
     fn read_payload(&self, id: &str) -> Result<ExtensionPayload, ExtensionError> {
         let key = self.payload_key(id);
-        let read = self.store.database.read()?;
-
-        read.open_if_exists(&PAYLOADS)?
-            .map(|table| table.get(key.as_str()))
-            .transpose()?
-            .flatten()
+        self.store
+            .database
+            .load(&PAYLOADS, key.as_str())?
             .ok_or(ExtensionError::InstalledPayloadMissing)
     }
 

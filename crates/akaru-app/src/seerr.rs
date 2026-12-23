@@ -166,13 +166,7 @@ impl SeerrHub {
     }
 
     fn account(&self, profile: &ProfileId) -> Result<Option<SeerrAccount>, StoreError> {
-        let read = self.store.read()?;
-
-        Ok(read
-            .open_if_exists(&ACCOUNTS)?
-            .map(|table| table.get(profile.as_str()))
-            .transpose()?
-            .flatten())
+        self.store.load(&ACCOUNTS, profile.as_str())
     }
 
     fn secret(profile: &ProfileId) -> Result<SecretId, SecretError> {
@@ -197,11 +191,7 @@ impl SeerrHub {
         self.secrets
             .set(&Self::secret(profile)?, &SecretValue::new(encoded))?;
 
-        let write = self.store.write()?;
-
-        write.open(&ACCOUNTS)?.insert(profile.as_str(), account)?;
-        write.commit()?;
-        Ok(())
+        Ok(self.store.save(&ACCOUNTS, profile.as_str(), account)?)
     }
 
     fn forget(&self, profile: &ProfileId) -> Result<(), SeerrAppError> {

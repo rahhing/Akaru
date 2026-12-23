@@ -22,7 +22,10 @@ use parking_lot::Mutex;
 pub use playback::{SpeechPlayback, SpeechStream, SpeechWav};
 use serde::{Deserialize, Serialize};
 
-use crate::{App, DataDirectoryError, ProfileId, ProfilePreferenceError, data_directory};
+use crate::{
+    App, DataDirectoryError, ProfileId, ProfilePreferenceError, context::ProfilePreference,
+    data_directory,
+};
 
 #[derive(Default)]
 pub(crate) struct ReadAloud {
@@ -35,8 +38,6 @@ fn store() -> Result<ModelStore, DataDirectoryError> {
         data_directory()?.join("tts").join("models"),
     ))
 }
-
-const TTS_SETTINGS: TableSpec<&str, TtsSettings> = TableSpec::new("tts_settings");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub enum TtsDevice {
@@ -93,6 +94,10 @@ impl Default for TtsSettings {
 }
 
 impl Record for TtsSettings {}
+
+impl ProfilePreference for TtsSettings {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("tts_settings");
+}
 
 #[derive(Clone, Debug)]
 pub struct TtsModelView {
@@ -176,7 +181,7 @@ impl Drop for CancelOnDrop {
 
 impl App {
     pub fn tts_settings(&self) -> Result<TtsSettings, TtsServiceError> {
-        Ok(self.read_profile_preference(&TTS_SETTINGS)?)
+        Ok(self.preference()?)
     }
 
     pub async fn set_tts_settings(
@@ -184,9 +189,7 @@ impl App {
         profile: ProfileId,
         settings: TtsSettings,
     ) -> Result<(), TtsServiceError> {
-        Ok(self
-            .write_profile_preference(profile, TTS_SETTINGS, settings)
-            .await?)
+        Ok(self.set_preference(profile, settings).await?)
     }
 
     pub async fn tts_hardware(&self) -> HardwareProfile {

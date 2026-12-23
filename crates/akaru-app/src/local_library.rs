@@ -339,23 +339,15 @@ impl LocalProfile {
     }
 
     fn read(&self) -> Result<LibraryProfileRecord, StoreError> {
-        let read = self.store.read()?;
-
-        Ok(read
-            .open_if_exists(&PROFILES)?
-            .map(|table| table.get(self.profile.profile().id.as_str()))
-            .transpose()?
-            .flatten()
+        Ok(self
+            .store
+            .load(&PROFILES, self.profile.profile().id.as_str())?
             .unwrap_or_default())
     }
 
     fn write(&self, record: &LibraryProfileRecord) -> Result<(), StoreError> {
-        let write = self.store.write()?;
-
-        write
-            .open(&PROFILES)?
-            .insert(self.profile.profile().id.as_str(), record)?;
-        write.commit()
+        self.store
+            .save(&PROFILES, self.profile.profile().id.as_str(), record)
     }
 
     fn roots(&self) -> Result<Vec<LibraryRoot>, LocalLibraryError> {

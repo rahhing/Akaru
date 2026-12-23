@@ -43,11 +43,9 @@ use crate::{
     AniListEntry, AniListKind, AniListStatus, App, CachedImage, DownloadError, ExtensionId,
     FileSetDownloadFile, FileSetDownloadRequest, ImageError, ImageFit, ImageSize, ProfileId,
     ProfilePreferenceError, Timestamp, TitleKey, TrackingError, TrackingProfile,
-    anilist::active_scope, extensions::ExtensionError,
+    anilist::active_scope, context::ProfilePreference, extensions::ExtensionError,
 };
 
-const MANGA_SETTINGS: TableSpec<&str, MangaReaderSettings> =
-    TableSpec::new("manga_reader_settings");
 const MANGA_POSITIONS: TableSpec<&str, MangaPosition> = TableSpec::new("manga_reader_positions");
 const MANGA_MATCHES: TableSpec<&str, MangaMatch> = TableSpec::new("manga_reader_matches");
 
@@ -409,6 +407,10 @@ impl Record for MangaReaderSettings {
     }
 }
 
+impl ProfilePreference for MangaReaderSettings {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("manga_reader_settings");
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct MangaPosition {
     pub page: u32,
@@ -484,7 +486,7 @@ impl App {
     }
 
     pub fn manga_reader_settings(&self) -> Result<MangaReaderSettings, ReadingError> {
-        Ok(self.read_profile_preference(&MANGA_SETTINGS)?)
+        Ok(self.preference()?)
     }
 
     pub async fn set_manga_reader_settings(
@@ -494,9 +496,7 @@ impl App {
     ) -> Result<(), ReadingError> {
         settings.zoom = settings.zoom.clamp(50, 300);
 
-        Ok(self
-            .write_profile_preference(profile, MANGA_SETTINGS, settings)
-            .await?)
+        Ok(self.set_preference(profile, settings).await?)
     }
 
     pub fn reading_profile(&self) -> Result<ReadingProfile, ReadingError> {
@@ -1034,13 +1034,7 @@ impl ReadingProfile {
         table: &TableSpec<&'static str, T>,
         key: &str,
     ) -> Result<Option<T>, ReadingError> {
-        let read = self.store.read()?;
-
-        Ok(read
-            .open_if_exists(table)?
-            .map(|table| table.get(key))
-            .transpose()?
-            .flatten())
+        Ok(self.store.load(table, key)?)
     }
 
     fn write<T: Record>(
@@ -1049,12 +1043,7 @@ impl ReadingProfile {
         key: &str,
         value: &T,
     ) -> Result<(), ReadingError> {
-        let write = self.store.write()?;
-
-        write.open(table)?.insert(key, value)?;
-        write.commit()?;
-
-        Ok(())
+        Ok(self.store.save(table, key, value)?)
     }
 }
 

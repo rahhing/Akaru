@@ -16,9 +16,9 @@ use super::{
     books::book_id,
     epub::{node_text, parse_xml},
 };
-use crate::{App, MediaError, ProfileId, ServerBackend, ServerId, ServerItemId};
-
-const OPDS_CATALOGS: TableSpec<&str, OpdsCatalogs> = TableSpec::new("opds_catalogs");
+use crate::{
+    App, MediaError, ProfileId, ServerBackend, ServerId, ServerItemId, context::ProfilePreference,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct OpdsCatalog {
@@ -32,6 +32,10 @@ pub struct OpdsCatalog {
 struct OpdsCatalogs(Vec<OpdsCatalog>);
 
 impl Record for OpdsCatalogs {}
+
+impl ProfilePreference for OpdsCatalogs {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("opds_catalogs");
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpdsLink {
@@ -57,7 +61,7 @@ pub struct OpdsFeed {
 
 impl App {
     pub fn opds_catalogs(&self) -> Result<Vec<OpdsCatalog>, ReadingError> {
-        let catalogs: OpdsCatalogs = self.read_profile_preference(&OPDS_CATALOGS)?;
+        let catalogs: OpdsCatalogs = self.preference()?;
 
         Ok(catalogs.0)
     }
@@ -144,15 +148,11 @@ impl App {
         profile: &ProfileId,
         catalogs: Vec<OpdsCatalog>,
     ) -> Result<(), ReadingError> {
-        let store = self.scope.store();
-        let write = store.write()?;
-
-        write
-            .open(&OPDS_CATALOGS)?
-            .insert(profile.as_str(), &OpdsCatalogs(catalogs))?;
-        write.commit()?;
-
-        Ok(())
+        Ok(self.scope.store().save(
+            &OpdsCatalogs::TABLE,
+            profile.as_str(),
+            &OpdsCatalogs(catalogs),
+        )?)
     }
 
     pub async fn opds_feed(
@@ -571,7 +571,13 @@ fn opds_href(base: &Url, href: &str) -> Option<Url> {
 mod tests {
     use url::Url;
 
-    use super::parse_opds;
+    use super::{OpdsCatalogs, parse_opds};
+    use crate::context::ProfilePreference;
+
+    #[test]
+    fn the_catalog_table_keeps_its_stored_name() {
+        assert_eq!(OpdsCatalogs::TABLE.name(), "opds_catalogs");
+    }
 
     #[test]
     fn resolves_opds_atom_navigation_acquisitions_and_next() {

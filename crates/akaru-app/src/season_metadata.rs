@@ -478,62 +478,38 @@ impl App {
     }
 
     fn cached_server_season(&self, server: &str, item: &str) -> Option<SeasonMetadata> {
-        let transaction = self.scope.store().read().ok()?;
-        let record = transaction
-            .open_if_exists(&SERVER_SEASON_CACHE)
-            .ok()??
-            .get((server, item))
+        let record = self
+            .scope
+            .store()
+            .load(&SERVER_SEASON_CACHE, (server, item))
             .ok()??;
 
         is_current(record.fetched_at).then_some(record.metadata)
     }
 
     fn persist_server_season(&self, server: &str, item: &str, metadata: &SeasonMetadata) {
-        let Ok(transaction) = self.scope.store().write() else {
-            return;
-        };
-        let Ok(mut table) = transaction.open(&SERVER_SEASON_CACHE) else {
-            return;
-        };
         let record = CachedSeason {
             metadata: metadata.clone(),
             fetched_at: Timestamp::now(),
         };
 
-        if table.insert((server, item), &record).is_ok() {
-            drop(table);
-
-            let _ = transaction.commit();
-        }
+        let _ = self
+            .scope
+            .store()
+            .save(&SERVER_SEASON_CACHE, (server, item), &record);
     }
 
     fn cached_anilist_season(&self, id: u32) -> Option<CachedSeason> {
-        let transaction = self.scope.store().read().ok()?;
-
-        transaction
-            .open_if_exists(&ANILIST_SEASON_CACHE)
-            .ok()??
-            .get(id)
-            .ok()?
+        self.scope.store().load(&ANILIST_SEASON_CACHE, id).ok()?
     }
 
     fn persist_anilist_season(&self, id: u32, metadata: &SeasonMetadata) {
-        let Ok(transaction) = self.scope.store().write() else {
-            return;
-        };
-        let Ok(mut table) = transaction.open(&ANILIST_SEASON_CACHE) else {
-            return;
-        };
         let record = CachedSeason {
             metadata: metadata.clone(),
             fetched_at: Timestamp::now(),
         };
 
-        if table.insert(id, &record).is_ok() {
-            drop(table);
-
-            let _ = transaction.commit();
-        }
+        let _ = self.scope.store().save(&ANILIST_SEASON_CACHE, id, &record);
     }
 }
 

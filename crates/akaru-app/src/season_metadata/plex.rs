@@ -96,37 +96,25 @@ impl App {
     }
 
     fn cached_show_key(&self, ids: ShowIds<'_>, offline: bool) -> Option<String> {
-        let transaction = self.scope.store().read().ok()?;
-        let cached = transaction
-            .open_if_exists(&SHOW_KEYS)
-            .ok()??
-            .get(ids)
-            .ok()??;
+        let cached = self.scope.store().load(&SHOW_KEYS, ids).ok()??;
 
         (offline || is_current(cached.fetched_at)).then_some(cached.key)
     }
 
     fn persist_show_key(&self, ids: ShowIds<'_>, key: &str) -> Result<(), StoreError> {
-        let transaction = self.scope.store().write()?;
         let record = CachedShow {
             key: key.to_owned(),
             fetched_at: Timestamp::now(),
         };
 
-        transaction.open(&SHOW_KEYS)?.insert(ids, &record)?;
-        transaction.commit()
+        self.scope.store().save(&SHOW_KEYS, ids, &record)
     }
 
     fn cached_plex_seasons(&self, key: &str) -> Option<CachedSeasons> {
-        let transaction = self.scope.store().read().ok()?;
-
-        transaction.open_if_exists(&SEASONS).ok()??.get(key).ok()?
+        self.scope.store().load(&SEASONS, key).ok()?
     }
 
     fn persist_plex_seasons(&self, key: &str, record: &CachedSeasons) -> Result<(), StoreError> {
-        let transaction = self.scope.store().write()?;
-
-        transaction.open(&SEASONS)?.insert(key, record)?;
-        transaction.commit()
+        self.scope.store().save(&SEASONS, key, record)
     }
 }

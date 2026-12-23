@@ -17,7 +17,7 @@ use akaru_core::{ProfileError, ScopeClosed};
 use akaru_library::LibraryError;
 use akaru_net::FetchError;
 use akaru_secrets::{SecretError, SecretId, SecretValue};
-use akaru_store::StoreError;
+use akaru_store::{StoreError, TableSpec};
 use akaru_types::{ProfileId, Timestamp, TitleKey};
 use parking_lot::Mutex;
 use tokio::sync::broadcast;
@@ -26,11 +26,16 @@ use uuid::Uuid;
 
 use crate::{
     App, DownloadError, LocalLibraryError, ProfilePreferenceError,
+    context::ProfilePreference,
     extensions::ExtensionError,
     streaming::{StreamingError, StreamingSource},
 };
 
 const TICK: Duration = Duration::from_secs(30);
+
+impl ProfilePreference for Settings {
+    const TABLE: TableSpec<&'static str, Self> = SETTINGS;
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum AutoDownloadError {
@@ -157,7 +162,7 @@ impl App {
         let store = self.scope.store();
 
         let records = Repository::new(&store, &profile);
-        let settings = self.read_profile_preference(&SETTINGS)?;
+        let settings: Settings = self.preference()?;
         let mut providers: Vec<_> = self
             .streaming_providers(StreamingSource::Torrent)?
             .into_iter()
@@ -354,7 +359,7 @@ impl App {
 
         self.autodl_ensure(&owner)?;
 
-        settings.feeds = self.read_profile_preference(&SETTINGS)?.feeds;
+        settings.feeds = self.preference::<Settings>()?.feeds;
 
         if settings.library_root.is_some() {
             self.autodl_destination(&settings)?;
@@ -391,7 +396,7 @@ impl App {
         self.autodl_ensure(&owner)?;
 
         let id = new_id();
-        let mut settings = self.read_profile_preference(&SETTINGS)?;
+        let mut settings: Settings = self.preference()?;
         let key = feed_secret(&owner, id)?;
 
         self.streaming
@@ -419,7 +424,7 @@ impl App {
 
         self.autodl_ensure(&owner)?;
 
-        let mut settings = self.read_profile_preference(&SETTINGS)?;
+        let mut settings: Settings = self.preference()?;
 
         settings.feeds.retain(|feed| feed.id != id);
         self.store_autodl_settings(&owner, &settings)?;
@@ -475,11 +480,9 @@ impl App {
         owner: &ProfileId,
         settings: &Settings,
     ) -> Result<(), AutoDownloadError> {
-        let store = self.scope.store();
-        let write = store.write()?;
-
-        write.open(&SETTINGS)?.insert(owner.as_str(), settings)?;
-        write.commit()?;
+        self.scope
+            .store()
+            .save(&Settings::TABLE, owner.as_str(), settings)?;
 
         self.autodl
             .previous
@@ -638,7 +641,7 @@ impl App {
 
         let store = self.scope.store();
         let records = Repository::new(&store, owner);
-        let current: Settings = self.read_profile_preference(&SETTINGS)?;
+        let current: Settings = self.preference()?;
 
         if &current != settings || !records.configuration()?.rules.contains(rule) {
             return Ok(());

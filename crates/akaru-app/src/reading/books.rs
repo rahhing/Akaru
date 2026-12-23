@@ -25,10 +25,9 @@ use super::{
 };
 use crate::{
     AniListId, App, CachedImage, ExtensionId, FileSetDownloadRequest, ImageFit, ImageSize,
-    PresenceMedia, ProfileId, ServerId, ServerItemId, TitleKey,
+    PresenceMedia, ProfileId, ServerId, ServerItemId, TitleKey, context::ProfilePreference,
 };
 
-const BOOK_SETTINGS: TableSpec<&str, BookSettings> = TableSpec::new("book_reader_settings");
 const BOOK_POSITIONS: TableSpec<&str, SavedBookPosition> = TableSpec::new("book_reader_positions");
 const BOOK_WORKS: TableSpec<&str, PresenceMedia> = TableSpec::new("book_reader_works");
 const NOVEL_CATEGORIES: TableSpec<&str, SelectedCategory> = TableSpec::new("novel_categories");
@@ -79,6 +78,10 @@ impl Default for BookSettings {
 }
 
 impl Record for BookSettings {}
+
+impl ProfilePreference for BookSettings {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("book_reader_settings");
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SavedBookPosition {
@@ -131,7 +134,7 @@ pub struct BookItem {
 
 impl App {
     pub fn book_settings(&self) -> Result<BookSettings, ReadingError> {
-        Ok(self.read_profile_preference(&BOOK_SETTINGS)?)
+        Ok(self.preference()?)
     }
 
     pub async fn set_book_settings(
@@ -144,9 +147,7 @@ impl App {
         settings.margins = settings.margins.clamp(12, 96);
         settings.width = settings.width.clamp(300, 1200);
 
-        Ok(self
-            .write_profile_preference(profile, BOOK_SETTINGS, settings)
-            .await?)
+        Ok(self.set_preference(profile, settings).await?)
     }
 
     pub async fn local_books(&self) -> Result<Vec<BookItem>, ReadingError> {

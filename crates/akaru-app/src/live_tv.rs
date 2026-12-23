@@ -18,10 +18,10 @@ use url::Url;
 pub use self::guide::{Guide, GuideCell, GuideViewport, GuideWindow, NowNext};
 use crate::{
     App, LiveChannel, LiveLink, MediaError, ProfileError, ProfileId, ProfilePreferenceError,
-    RequestHeader, ServerId, ServerItemId, context::capability, media::MediaProfile,
+    RequestHeader, ServerId, ServerItemId,
+    context::{ProfilePreference, capability},
+    media::MediaProfile,
 };
-
-const LIVE_TV_SETTINGS: TableSpec<&str, LiveTvSettings> = TableSpec::new("live_tv_settings");
 
 #[derive(Default, Deserialize, Serialize)]
 struct LiveTvSettings {
@@ -30,7 +30,9 @@ struct LiveTvSettings {
 
 impl Record for LiveTvSettings {}
 
-const FAVOURITES: TableSpec<&str, ChannelFavourites> = TableSpec::new("live_tv_favourites");
+impl ProfilePreference for LiveTvSettings {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("live_tv_settings");
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 pub struct ChannelKey {
@@ -83,6 +85,10 @@ struct ChannelFavourites(BTreeSet<ChannelKey>);
 
 impl Record for ChannelFavourites {}
 
+impl ProfilePreference for ChannelFavourites {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("live_tv_favourites");
+}
+
 #[derive(Clone)]
 pub struct LiveStreamAccess {
     session: Arc<ServerSession>,
@@ -131,7 +137,7 @@ pub fn live_timestamp() -> i64 {
 
 impl App {
     pub fn live_tv_enabled(&self) -> bool {
-        self.read_profile_preference(&LIVE_TV_SETTINGS)
+        self.preference::<LiveTvSettings>()
             .is_ok_and(|settings| settings.enabled)
     }
 
@@ -140,7 +146,7 @@ impl App {
         profile: ProfileId,
         enabled: bool,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, LIVE_TV_SETTINGS, LiveTvSettings { enabled })
+        self.set_preference(profile, LiveTvSettings { enabled })
             .await
     }
 
@@ -159,7 +165,7 @@ impl App {
     async fn live_channel_snapshot(
         &self,
     ) -> Result<(Vec<ChannelEntry>, Vec<TvFailure>), LiveTvError> {
-        let favourites = self.read_profile_preference(&FAVOURITES)?;
+        let favourites: ChannelFavourites = self.preference()?;
         let (media, profile) = self.live_media_profile()?;
         let owner = profile.clone();
 
@@ -291,7 +297,7 @@ impl App {
 
         tokio::task::spawn_blocking(move || -> Result<(), akaru_store::StoreError> {
             let write = store.write()?;
-            let mut table = write.open(&FAVOURITES)?;
+            let mut table = write.open(&ChannelFavourites::TABLE)?;
 
             let mut favourites = table.get(expected.as_str())?.unwrap_or_default();
 

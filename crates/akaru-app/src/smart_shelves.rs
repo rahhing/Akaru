@@ -2,14 +2,18 @@
 //! No provider calls, guessed runtimes, or unplayable discovery cards.
 use crate::{
     App, Availability, Card, LibraryQuery, ProfileId, ProfilePreferenceError, TitleKey, TitleKind,
+    context::ProfilePreference,
 };
 use akaru_store::{Record, TableSpec};
 use serde::{Deserialize, Serialize};
 
-const RULES: TableSpec<&str, Pins> = TableSpec::new("home_smart_shelves_v1");
 #[derive(Default, Deserialize, Serialize)]
 struct Pins(Vec<SmartShelf>);
 impl Record for Pins {}
+
+impl ProfilePreference for Pins {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("home_smart_shelves_v1");
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SmartShelf {
@@ -86,7 +90,7 @@ impl SmartShelf {
 
 impl App {
     pub fn smart_shelves(&self) -> Result<Vec<SmartShelf>, ProfilePreferenceError> {
-        Ok(self.read_profile_preference(&RULES)?.0)
+        Ok(self.preference::<Pins>()?.0)
     }
 
     pub async fn save_smart_shelves(
@@ -94,8 +98,7 @@ impl App {
         profile: ProfileId,
         rules: Vec<SmartShelf>,
     ) -> Result<(), ProfilePreferenceError> {
-        self.write_profile_preference(profile, RULES, Pins(rules))
-            .await
+        self.set_preference(profile, Pins(rules)).await
     }
 
     /// Run off the UI thread, not in a render callback. Only known positive
@@ -241,6 +244,12 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shelf_table_keeps_its_stored_name() {
+        assert_eq!(Pins::TABLE.name(), "home_smart_shelves_v1");
+    }
+
     #[test]
     fn duration_and_mood_never_admit_unknown_or_unavailable_titles() {
         let app = App::synthetic().unwrap();
