@@ -244,9 +244,10 @@ impl Browse for MediaBrowserClient {
 
         if !artists {
             request = request.param("Recursive", true);
-            if let Some(kind) = query.kind.and_then(wire_kind) {
-                request = request.param("IncludeItemTypes", kind);
-            }
+            request = match query.kind.and_then(wire_kind) {
+                Some(kind) => request.param("IncludeItemTypes", kind),
+                None => request.param("ExcludeItemTypes", "Season,Episode"),
+            };
         }
         if let Some(genre) = &query.genre {
             request = request.param("Genres", genre);

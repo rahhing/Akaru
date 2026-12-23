@@ -613,7 +613,7 @@ async fn jellyfin_continue_watching_filters_libraries_and_resolves_shelf_titles(
         resume(Some("empty"), &[]),
         next(Some("empty")),
         latest(Some("empty")),
-        json!({"method":"GET","path":"/Items","query":{"ParentId":"series"},"response":{"Items":[
+        json!({"method":"GET","path":"/Items","query":{"ParentId":"series","ExcludeItemTypes":"Season,Episode"},"response":{"Items":[
             {"Id":"anime-series","Name":"Anime","Type":"Series"},
             {"Id":"show-series","Name":"Live Action","Type":"Series","ProviderIds":{"Tvdb":"654322"}}
         ]}}),
