@@ -3,6 +3,7 @@ use std::{path::PathBuf, time::Duration};
 use crate::{
     display::{DisplayDecision, DolbyVisionMode, HdrMode},
     error::PlayerError,
+    loudness::{self, FULL_VOLUME},
     markers::{Marker, active_marker, next_segment_start, previous_segment_start},
     media::{ExternalSubtitle, LoadMode, MediaSource},
     mpv::PropertyValue,
@@ -94,7 +95,6 @@ pub enum PlayerCommand {
     FrameBackStep,
     SetVolume(f64),
     AdjustVolume(f64),
-    SetVolumeBoost(f64),
     SetMute(bool),
     ToggleMute,
     SetSpeed(f64),
@@ -106,6 +106,7 @@ pub enum PlayerCommand {
     CycleTrack(TrackKind),
     ApplyTrackSelection(TrackSelection),
     SetSubtitleDelay(f64),
+    SetSubtitleScale(f64),
     SetAudioDelay(f64),
     SetZoom(f64),
     SetVideoFit(VideoFit),
@@ -173,6 +174,7 @@ impl MpvOp {
 pub(crate) enum LocalUpdate {
     Markers(Vec<Marker>),
     Loading(Vec<Marker>),
+    Loudness(Option<f64>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -217,9 +219,80 @@ fn choice_op(kind: TrackKind, choice: TrackChoice) -> Option<MpvOp> {
 }
 
 pub(crate) const SPEED_RANGE: (f64, f64) = (0.25, 4.0);
+pub const SUBTITLE_SCALE_RANGE: (f64, f64) = (0.5, 2.0);
 const DOLBY_VISION_FILTER_LABEL: &str = "@akaru-dv";
 
+fn volume_plan(volume: f64, snapshot: &PlayerSnapshot) -> CommandPlan {
+    let target = volume.clamp(0.0, snapshot.volume_limit());
+    let amplified = (target > FULL_VOLUME).then_some(target);
+
+    let level = MpvOp::set("volume", PropertyValue::Double(target.min(FULL_VOLUME)));
+    let ops = match (snapshot.amplified, amplified) {
+        (None, None) => vec![level],
+        (None, Some(percent)) => vec![
+            level,
+            MpvOp::command(&["af", "add", &loudness::filter(percent)]),
+        ],
+        (Some(_), Some(percent)) => vec![amplify(percent)],
+        (Some(_), None) => vec![
+            MpvOp::tolerant(&["af", "remove", loudness::FILTER_LABEL]),
+            level,
+        ],
+    };
+
+    CommandPlan {
+        ops,
+        local: Some(LocalUpdate::Loudness(amplified)),
+    }
+}
+
+pub(crate) fn amplify(percent: f64) -> MpvOp {
+    MpvOp::tolerant(&[
+        "af-command",
+        loudness::FILTER_NAME,
+        "volume",
+        &loudness::glide(percent),
+        loudness::GAIN_STAGE,
+    ])
+}
+
+fn restarts_sound(command: &PlayerCommand) -> bool {
+    match command {
+        PlayerCommand::Load { .. }
+        | PlayerCommand::Seek { .. }
+        | PlayerCommand::FrameBackStep
+        | PlayerCommand::SkipMarker
+        | PlayerCommand::NextChapter
+        | PlayerCommand::PreviousChapter
+        | PlayerCommand::SeekChapter(_)
+        | PlayerCommand::ReloadAudioOutput => true,
+        PlayerCommand::SelectTrack { kind, .. } | PlayerCommand::CycleTrack(kind) => {
+            *kind == TrackKind::Audio
+        }
+        PlayerCommand::ApplyTrackSelection(selection) => selection.audio != TrackChoice::Keep,
+        _ => false,
+    }
+}
+
 pub(crate) fn compile(
+    command: &PlayerCommand,
+    snapshot: &PlayerSnapshot,
+) -> Result<CommandPlan, PlayerError> {
+    let mut plan = compile_alone(command, snapshot)?;
+
+    if let Some(percent) = snapshot.amplified
+        && restarts_sound(command)
+    {
+        plan.ops.insert(
+            0,
+            MpvOp::tolerant(&["af", "add", &loudness::filter(percent)]),
+        );
+    }
+
+    Ok(plan)
+}
+
+fn compile_alone(
     command: &PlayerCommand,
     snapshot: &PlayerSnapshot,
 ) -> Result<CommandPlan, PlayerError> {
@@ -268,18 +341,19 @@ pub(crate) fn compile(
         PlayerCommand::FrameBackStep => {
             CommandPlan::ops(vec![MpvOp::command(&["frame-back-step"])])
         }
-        PlayerCommand::SetVolume(volume) => CommandPlan::ops(vec![MpvOp::set(
-            "volume",
-            PropertyValue::Double(volume.clamp(0.0, 100.0)),
-        )]),
+        PlayerCommand::SetVolume(volume) => volume_plan(*volume, snapshot),
         PlayerCommand::AdjustVolume(delta) => {
-            let target = (snapshot.volume + delta).clamp(0.0, 100.0);
-            CommandPlan::ops(vec![MpvOp::set("volume", PropertyValue::Double(target))])
+            let target = snapshot.volume + delta;
+
+            volume_plan(
+                if snapshot.volume > FULL_VOLUME {
+                    target
+                } else {
+                    target.min(FULL_VOLUME)
+                },
+                snapshot,
+            )
         }
-        PlayerCommand::SetVolumeBoost(volume) => CommandPlan::ops(vec![MpvOp::set(
-            "volume",
-            PropertyValue::Double(volume.clamp(0.0, 200.0)),
-        )]),
         PlayerCommand::SetMute(muted) => {
             CommandPlan::ops(vec![MpvOp::set("mute", PropertyValue::Flag(*muted))])
         }
@@ -314,6 +388,10 @@ pub(crate) fn compile(
         PlayerCommand::SetSubtitleDelay(seconds) => CommandPlan::ops(vec![MpvOp::set(
             "sub-delay",
             PropertyValue::Double(*seconds),
+        )]),
+        PlayerCommand::SetSubtitleScale(scale) => CommandPlan::ops(vec![MpvOp::set(
+            "sub-scale",
+            PropertyValue::Double(scale.clamp(SUBTITLE_SCALE_RANGE.0, SUBTITLE_SCALE_RANGE.1)),
         )]),
         PlayerCommand::SetAudioDelay(seconds) => CommandPlan::ops(vec![MpvOp::set(
             "audio-delay",
@@ -603,6 +681,71 @@ mod tests {
             volume.ops,
             [MpvOp::set("volume", PropertyValue::Double(100.0))]
         );
+    }
+
+    #[test]
+    fn full_volume_never_adds_a_filter() {
+        let snapshot = snapshot_at(0);
+
+        for volume in [0.0, 55.0, 100.0] {
+            let plan = compile(&PlayerCommand::SetVolume(volume), &snapshot).unwrap();
+
+            assert_eq!(
+                plan.ops,
+                [MpvOp::set("volume", PropertyValue::Double(volume))]
+            );
+        }
+
+        assert_eq!(
+            compile(&PlayerCommand::Play, &snapshot).unwrap().ops.len(),
+            1
+        );
+    }
+
+    #[test]
+    fn louder_sound_adds_one_filter_changes_it_in_place_and_removes_it() {
+        let mut snapshot = snapshot_at(10);
+
+        let added = compile(&PlayerCommand::SetVolume(120.0), &snapshot).unwrap();
+
+        assert_eq!(args(&added), [["af", "add", &loudness::filter(120.0)]]);
+        assert_eq!(added.local, Some(LocalUpdate::Loudness(Some(120.0))));
+
+        snapshot.set_amplified(Some(120.0));
+
+        let louder = compile(&PlayerCommand::AdjustVolume(90.0), &snapshot).unwrap();
+        let seek = compile(&PlayerCommand::SkipMarker, &{
+            let mut inside = snapshot.clone();
+
+            inside.position = Duration::from_secs(45);
+            inside
+        })
+        .unwrap();
+        let subtitle = compile(&PlayerCommand::CycleTrack(TrackKind::Subtitle), &snapshot).unwrap();
+        let normal = compile(&PlayerCommand::SetVolume(100.0), &snapshot).unwrap();
+
+        assert_eq!(louder.ops, [amplify(150.0)]);
+        assert_eq!(args(&seek)[0], ["af", "add", &loudness::filter(120.0)]);
+        assert_eq!(args(&seek)[1][0], "seek");
+        assert_eq!(args(&subtitle).len(), 1);
+        assert_eq!(args(&normal), [["af", "remove", "@akaru-loudness"]]);
+        assert_eq!(normal.local, Some(LocalUpdate::Loudness(None)));
+    }
+
+    #[test]
+    fn passthrough_sound_stays_at_full_volume() {
+        let mut snapshot = snapshot_at(0);
+
+        snapshot.set_amplified(Some(130.0));
+        snapshot.passthrough = true;
+        snapshot.set_amplified(Some(130.0));
+
+        assert_eq!(snapshot.volume, 100.0);
+        assert_eq!(snapshot.volume_limit(), 100.0);
+
+        let plan = compile(&PlayerCommand::SetVolume(140.0), &snapshot).unwrap();
+
+        assert_eq!(plan.local, Some(LocalUpdate::Loudness(None)));
     }
 
     #[test]

@@ -99,6 +99,7 @@ pub enum PlayerAction {
     NextEpisode,
     ToggleFullscreen,
     TogglePictureInPicture,
+    ToggleEpisodes,
     SpeedDown,
     SpeedUp,
     Screenshot,
@@ -116,7 +117,6 @@ pub const SHORT_SEEK: f64 = 2.0;
 pub const LONG_SEEK: f64 = 30.0;
 pub const VOLUME_STEP: f64 = 5.0;
 pub const SPEED_STEP: f64 = 0.1;
-pub const BOOST_LIMIT: f64 = 200.0;
 
 pub fn default_player_bindings() -> Vec<(KeyChord, PlayerAction)> {
     let character = |value: char| KeyChord::plain(Key::Character(value));
@@ -151,6 +151,7 @@ pub fn default_player_bindings() -> Vec<(KeyChord, PlayerAction)> {
         (character(','), PlayerAction::FrameBackStep),
         (character('.'), PlayerAction::FrameStep),
         (KeyChord::plain(Key::Escape), PlayerAction::Escape),
+        (character('l'), PlayerAction::ToggleEpisodes),
     ];
 
     for digit in 0..=9u8 {
@@ -224,12 +225,8 @@ impl PlayerAction {
             Self::NextChapter => PlayerCommand::NextChapter,
             Self::VolumeUp => PlayerCommand::AdjustVolume(VOLUME_STEP),
             Self::VolumeDown => PlayerCommand::AdjustVolume(-VOLUME_STEP),
-            Self::VolumeBoostUp => {
-                PlayerCommand::SetVolumeBoost((snapshot.volume + VOLUME_STEP).min(BOOST_LIMIT))
-            }
-            Self::VolumeBoostDown => {
-                PlayerCommand::SetVolumeBoost((snapshot.volume - VOLUME_STEP).max(0.0))
-            }
+            Self::VolumeBoostUp => PlayerCommand::SetVolume(snapshot.volume + VOLUME_STEP),
+            Self::VolumeBoostDown => PlayerCommand::SetVolume(snapshot.volume - VOLUME_STEP),
             Self::ToggleMute => PlayerCommand::ToggleMute,
             Self::CycleSubtitle => PlayerCommand::CycleTrack(TrackKind::Subtitle),
             Self::CycleAudio => PlayerCommand::CycleTrack(TrackKind::Audio),
@@ -253,6 +250,7 @@ impl PlayerAction {
             | Self::NextEpisode
             | Self::ToggleFullscreen
             | Self::TogglePictureInPicture
+            | Self::ToggleEpisodes
             | Self::Screenshot
             | Self::CharacterStrip
             | Self::ToggleShader
@@ -277,7 +275,7 @@ mod tests {
         let unique: std::collections::HashSet<KeyChord> =
             bindings.iter().map(|(chord, _)| *chord).collect();
 
-        assert_eq!(bindings.len(), 40);
+        assert_eq!(bindings.len(), 41);
         assert_eq!(unique.len(), bindings.len());
         assert!(bindings.contains(&(
             KeyChord::plain(Key::Character('g')),
