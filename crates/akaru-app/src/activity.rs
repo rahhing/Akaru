@@ -23,20 +23,6 @@ pub struct WatchView {
     pub plays: u64,
 }
 
-impl WatchView {
-    pub fn date_label(&self) -> Option<String> {
-        let d = time::OffsetDateTime::from_unix_timestamp(self.at).ok()?;
-        Some(format!(
-            "{}-{:02}-{:02}  {:02}:{:02}",
-            d.year(),
-            u8::from(d.month()),
-            d.day(),
-            d.hour(),
-            d.minute()
-        ))
-    }
-}
-
 const DAY_MS: i64 = 86_400_000;
 const VIEWING: TableSpec<(&str, &str, u8), PlayedTime> = TableSpec::new("activity_playback_time");
 

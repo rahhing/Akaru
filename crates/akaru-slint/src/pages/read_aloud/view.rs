@@ -50,7 +50,7 @@ fn chart(
         Some(c) => format!("Minimum of {}", format(c.minimum)),
     };
 
-    let point = |label: &str, value, color| StatsPoint {
+    let point = |label: &str, value, shade| StatsPoint {
         label: label.into(),
         value: if check.is_none() && value == 0 {
             "—".into()
@@ -58,7 +58,7 @@ fn chart(
             format(value).into()
         },
         fraction: value as f32 / max,
-        color,
+        shade,
         ..Default::default()
     };
     let points = vec![
@@ -69,7 +69,7 @@ fn chart(
                 "Recommended"
             },
             recommended,
-            Color::from_rgb_u8(148, 135, 250),
+            0.42,
         ),
         point(
             if kind == RequirementKind::Disk {
@@ -78,7 +78,7 @@ fn chart(
                 "This computer"
             },
             available,
-            Color::from_rgb_u8(52, 184, 155),
+            0.88,
         ),
     ];
     StatsPlot {

@@ -11,8 +11,8 @@ use crate::{
     MangaImage, MangaReaderData, MangaShelf, MatchInboxData, MyListsData, NavState, NoticeData,
     NoticeRow, NovelSection, NovelsData, OnboardingData, PageKind, PlaybackFailure, Poster,
     ProfilesData, RewatchData, SavedDownloadCard, SettingsData, SignInData, SignInStep, Slide,
-    SpotlightData, StatsData, StatsDay, StatsMetric, Styles, Tip, TitleData, TitleHeader,
-    TitleMenu, TitlePersonRow,
+    SpotlightData, StatsData, StatsMetric, Styles, Tip, TitleData, TitleHeader, TitleMenu,
+    TitlePersonRow,
 };
 
 const PICTURES: usize = 6;
@@ -419,11 +419,6 @@ pub(super) fn stats(shots: &Shots) {
         detail: "Episodes completed".into(),
         magnitude: 172.0,
         unit: "".into(),
-    })));
-    data.set_days(rows((0..7).map(|index| StatsDay {
-        label: "Mon".into(),
-        count: index.to_string().into(),
-        fraction: index as f32 / 8.0,
     })));
     shots.take("stats");
 }

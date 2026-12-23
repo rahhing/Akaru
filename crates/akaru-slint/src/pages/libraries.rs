@@ -7,7 +7,7 @@ use std::{
 };
 
 use akaru_app::{
-    Card, HistoryChartKind, HistoryPoint, HistoryProvider, LibraryId, LibraryInventory,
+    Card, HistoryChartKind, HistoryPoint, LibraryId, LibraryInventory,
     LibraryQuery, ProfileId, ServerId, ServerLibrary, ServerLibraryKind, TitleKind,
 };
 use akaru_focus::{Flow, Focus, Row, RowId, Target};
@@ -579,7 +579,7 @@ impl LibrariesController {
 pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -> StatsSource {
     use std::collections::BTreeMap;
 
-    use super::stats::{accent, metric, plot};
+    use super::stats::{metric, plot, slice_shade};
 
     let mut storage_resolution = BTreeMap::<String, u64>::new();
     let mut storage_codec = BTreeMap::<String, u64>::new();
@@ -648,14 +648,12 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
             ));
         }
     }
-
-    let tone = accent(HistoryProvider::Akaru);
     let mix = ["Movies", "Episodes", "Music tracks", "Other"]
         .into_iter()
         .zip(types)
-        .zip([0xffb5a2ff, 0xff8dbcf5, 0xff80dbc5, 0xfff3bd76])
-        .filter(|((_, count), _)| *count > 0)
-        .map(|((label, count), color)| (HistoryPoint::new(label, count), color))
+        .filter(|(_, count)| *count > 0)
+        .enumerate()
+        .map(|(index, (label, count))| (HistoryPoint::new(label, count), slice_shade(index)))
         .collect::<Vec<_>>();
     let mut charts = Vec::new();
 
@@ -681,7 +679,7 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
 
         let entries = known
             .into_iter()
-            .map(|point| (point, tone))
+            .map(|point| (point, slice_shade(0)))
             .collect::<Vec<_>>();
 
         charts.push(format_storage_plot(
@@ -771,7 +769,6 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
     StatsSource {
         name: "Library inventory".into(),
         scope: "Known file sizes and content mix. Overlapping libraries may count the same file more than once.".into(),
-        color: slint::Color::from_argb_encoded(tone),
         metrics: ModelRc::from(metrics.as_slice()),
         insights: ModelRc::from(coverage.as_slice()),
         charts: ModelRc::from(charts.as_slice()),
@@ -786,11 +783,6 @@ fn storage_plot(
     breakdown: std::collections::BTreeMap<String, u64>,
     limit: usize,
 ) -> Option<crate::StatsPlot> {
-    const COLORS: [u32; 8] = [
-        0xffb7a5ff, 0xff70d5be, 0xff82b9ef, 0xffefb66c, 0xffef92b1, 0xffacd17d, 0xffc898df,
-        0xff9ca3af,
-    ];
-
     let mut points = breakdown
         .into_iter()
         .filter(|(_, bytes)| *bytes > 0)
@@ -816,7 +808,11 @@ fn storage_plot(
         .map(|(index, (label, bytes))| {
             (
                 HistoryPoint::new(label, bytes),
-                COLORS[index % COLORS.len()],
+                super::stats::slice_shade(if kind == HistoryChartKind::Ring {
+                    index
+                } else {
+                    0
+                }),
             )
         })
         .collect::<Vec<_>>();
@@ -829,7 +825,7 @@ fn storage_plot(
 
 fn format_storage_plot(
     mut chart: crate::StatsPlot,
-    entries: &[(HistoryPoint, u32)],
+    entries: &[(HistoryPoint, f32)],
     ring: bool,
 ) -> crate::StatsPlot {
     use slint::Model;

@@ -8,8 +8,6 @@ import { Button, ButtonIntent } from "components/buttons.slint";
 import { FocusState, Ids } from "state.slint";
 
 export struct StatsMetric { name: string, count: string, detail: string, magnitude: float, unit: string }
-export struct StatsDay { label: string, count: string, fraction: float }
-export struct StatsSelector { label: string, color: color }
 
 export enum StatsPlotKind { bars, ring, line, ranking }
 export struct StatsPoint {
@@ -18,7 +16,7 @@ export struct StatsPoint {
     detail: string,
     share: string,
     fraction: float,
-    color: color,
+    shade: float,
 }
 export struct StatsPlot {
     title: string,
@@ -34,7 +32,6 @@ export struct StatsSource {
     connected: bool,
     overview: bool,
     scope: string,
-    color: color,
     metrics: [StatsMetric],
     insights: [StatsMetric],
     charts: [StatsPlot],
@@ -45,10 +42,6 @@ export global StatsData {
     in-out property <[StatsMetric]> recent;
     in-out property <[StatsSource]> sections;
     in-out property <[StatsMetric]> metrics;
-    in-out property <[StatsDay]> days;
-    in-out property <[StatsSelector]> selectors;
-    in-out property <int> selected;
-    in-out property <StatsSource> dashboard;
     in-out property <string> history-status;
     in-out property <string> notice;
     in-out property <bool> busy;
@@ -56,7 +49,6 @@ export global StatsData {
     in-out property <bool> connected-ready: true;
     in-out property <bool> history-expanded;
     callback refresh();
-    callback select(int);
 }
 
 component MetricCard inherits Rectangle {
@@ -140,7 +132,7 @@ component PointLegend inherits HorizontalLayout {
     height: 22px;
     Rectangle {
         width: 9px; height: 9px; y: (parent.height - self.height) / 2;
-        border-radius: 5px; background: point.color;
+        border-radius: 5px; background: Theme.brand-text.with-alpha(root.point.shade);
     }
     Text {
         text: point.label;
@@ -179,7 +171,7 @@ component RankRow inherits VerticalLayout {
             height: parent.height;
             width: parent.width * root.point.fraction;
             border-radius: 3px;
-            background: root.point.color;
+            background: Theme.brand-text.with-alpha(root.point.shade);
         }
     }
     if root.point.detail != "": Text { text: root.point.detail; color: Theme.muted; font-size: Tokens.text-xs; overflow: elide; }
@@ -226,6 +218,7 @@ component AxesPlot inherits Rectangle {
             Image {
                 x: -parent.x;
                 source: root.plot.graphic;
+                colorize: Theme.brand-text;
                 width: parent.width;
                 height: parent.height;
                 image-fit: fill;
@@ -251,7 +244,7 @@ component AxesPlot inherits Rectangle {
                 Rectangle {
                     y: parent.height * (1 - root.progress);
                     border-radius: 4px;
-                    background: hover.has-hover ? point.color : point.color.with-alpha(0.82);
+                    background: Theme.brand-text.with-alpha(point.shade * (hover.has-hover ? 1 : 0.82));
                     animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
                 }
             }
@@ -322,6 +315,7 @@ export component ChartCard inherits Rectangle {
                 width: min(174px, root.width * 0.43); height: 172px;
                 Image {
                     source: root.plot.graphic;
+                    colorize: Theme.brand-text;
                     width: parent.width;
                     height: parent.height;
                     opacity: root.progress;
@@ -483,7 +477,6 @@ export component StatsPage inherits Rectangle {
                     has-icon: true;
                     intent: ButtonIntent.gray-outline;
                     size: 40px;
-                    rounded: true;
                     enabled: !StatsData.busy;
                     focused: FocusState.is(Ids.stats, 0, 0);
                     changed focused => { if self.focused { scroll.reveal(self.absolute-position.y, self.height); } }
@@ -516,7 +509,6 @@ export component StatsPage inherits Rectangle {
                     }
                     if StatsData.recent.length > 4: Button {
                         text: StatsData.history-expanded ? "Show less" : "Show more";
-                        rounded: true;
                         size: 36px;
                         intent: ButtonIntent.gray-subtle;
                         focused: FocusState.is(Ids.stats, 0, 1);
@@ -525,16 +517,16 @@ export component StatsPage inherits Rectangle {
                     }
                 }
                 Text {
-                    text: "Completions in akaru and recent plays reported by each server, in UTC.";
+                    text: "What you finished here and the latest plays from your servers.";
                     color: Theme.muted-highlight;
                     font-size: 14px;
                     wrap: word-wrap;
                 }
                 for i in min(StatsData.recent.length, StatsData.history-expanded ? 48 : 4): HorizontalLayout {
                     spacing: 12px;
-                    Text { text: StatsData.recent[i].name; color: Theme.ink; overflow: elide; horizontal-stretch: 1; font-size: 15px; }
-                    Text { text: StatsData.recent[i].detail; color: Theme.foreground; overflow: elide; width: root.inner-width * 0.32; font-size: 14px; }
-                    Text { text: StatsData.recent[i].count; color: Theme.muted-highlight; font-size: 14px; }
+                    Text { text: StatsData.recent[i].name; color: Theme.ink; overflow: elide; horizontal-stretch: 1; font-size: 15px; vertical-alignment: center; }
+                    Text { text: StatsData.recent[i].detail; color: Theme.foreground; overflow: elide; width: root.inner-width * 0.3; font-size: 14px; vertical-alignment: center; }
+                    Text { text: StatsData.recent[i].count; color: Theme.muted-highlight; overflow: elide; width: 124px; font-size: 14px; horizontal-alignment: right; vertical-alignment: center; }
                 }
             }
 

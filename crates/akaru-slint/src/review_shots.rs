@@ -30,9 +30,9 @@ use crate::{
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, OnboardingData, Options,
     PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SearchData,
     SeekSegment, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow, SettingsData,
-    SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData, StatsData, StatsDay,
-    StatsMetric, SyncRuleRow, Theme, TitleData, TitleHeader, TitleMenu, TrackerCard, TrackerMark,
-    VideoData, VideoMenuKind,
+    SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData, StatsData, StatsMetric,
+    SyncRuleRow, Theme, TitleData, TitleHeader, TitleMenu, TrackerCard, TrackerMark, VideoData,
+    VideoMenuKind,
     navigation::Page,
     pages::{
         Context, Controller,
@@ -3292,18 +3292,6 @@ fn review_native_redesign() {
             ..Default::default()
         })
         .as_slice(),
-    ));
-    data.set_days(ModelRc::from(
-        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-            .into_iter()
-            .zip([1, 5, 0, 3, 5, 8, 4])
-            .map(|(label, count)| StatsDay {
-                label: label.into(),
-                count: count.to_string().into(),
-                fraction: count as f32 / 8.0,
-            })
-            .collect::<Vec<_>>()
-            .as_slice(),
     ));
     ui.set_page(PageKind::Stats);
     ui.set_rail_current(crate::navigation::RAIL_STATS);
