@@ -13,7 +13,7 @@ import { NavigationProfile, NavigationTarget, TipSide, WindowHandle } from "../.
 
 global SideMetrics {
     out property <length> narrow: 52px;
-    out property <length> wide: 184px;
+    out property <length> wide: 192px;
     out property <length> padding: 8px;
     out property <length> row: 32px;
     out property <length> step: 34px;
@@ -39,7 +39,7 @@ component SideLink inherits NavigationTarget {
 
     if !root.narrow: Text {
         x: 37px;
-        width: max(0px, root.width - self.x - (root.item.badge == "" ? 8px : 36px));
+        width: max(0px, root.width - self.x - (root.item.badge == "" ? 8px : 18px + 8px * root.item.badge.character-count));
         height: parent.height;
         text: root.item.label;
         color: root.ink;
