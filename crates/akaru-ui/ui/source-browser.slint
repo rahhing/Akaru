@@ -1,3 +1,6 @@
+import { Surface } from "page-surface.slint";
+import { ShelfHeading } from "components/carousel.slint";
+import { Popout } from "components/overlay.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
@@ -24,12 +27,10 @@ component EpisodeStepper inherits HorizontalLayout {
         color: Theme.foreground;
         vertical-alignment: center;
     }
-    Rectangle {
+    Surface {
         width: 52px;
         height: Tokens.button-md;
-        border-width: 1px;
-        border-color: input.has-focus ? Theme.ring : Theme.border;
-        border-radius: Tokens.radius;
+        focused: input.has-focus;
         clip: true;
         input := TextInput {
             text: StreamingData.episode-number;
@@ -88,10 +89,8 @@ component SourceContext inherits VerticalLayout {
     in property <length> max-art-height;
     property <bool> stepper: StreamingData.episode-number > 0 && StreamingData.episode-count > 1 && !StreamingData.file-picker;
     spacing: 10px;
-    artwork := Rectangle {
+    artwork := Surface {
         height: min(artwork.width * 9 / 16, root.max-art-height);
-        border-radius: Tokens.radius-lg;
-        background: Theme.subtle;
         clip: true;
         if SourcePresentation.artwork.width == 0 && TitleData.header.cover.width == 0: Icon {
             source: @image-url("assets/icons/film.svg");
@@ -154,18 +153,13 @@ component BrowserHeader inherits HorizontalLayout {
     spacing: 12px;
     height: Tokens.button-md;
 
-    Text {
+    ShelfHeading {
+        cross-axis-self-alignment: center;
         text: StreamingData.file-picker ? "Choose a file"
             : StreamingData.tab == 3 ? "Choose a debrid release"
             : StreamingData.tab == 2 ? "Select a torrent to stream"
             : StreamingData.tab == 1 ? "Choose a stream" : "Play from library";
         horizontal-stretch: 1;
-        min-width: 0px;
-        color: Theme.ink;
-        font-size: 22px;
-        font-weight: Tokens.weight-semibold;
-        vertical-alignment: center;
-        overflow: elide;
     }
 
     if !StreamingData.file-picker && !StreamingData.local-only: Segmented {
@@ -209,21 +203,13 @@ export component SourceBrowser inherits Rectangle {
     property <length> free-top: ShellLayout.page-top;
     property <length> free-height: root.height - root.free-top - ShellLayout.bottom-overlay - 16px;
 
-    sheet := Rectangle {
+    sheet := Popout {
+        presence: root.presence;
+        sheet: true;
         width: min(parent.width - 40px, root.compact ? 820px : clamp(parent.width * 0.86, 970px, 1440px));
         height: min(root.free-height, root.compact ? 370px : clamp(parent.height * 0.85, 550px, 820px));
         x: round((parent.width - self.width) / 2px) * 1px;
-        y: max(root.free-top, round((parent.height - self.height) / 2px) * 1px) + (1 - root.presence) * Motion.rise;
-        opacity: root.presence;
-        transform-scale: Motion.panel-scale + root.presence * (1 - Motion.panel-scale);
-        background: Theme.paper.with-alpha(0.62);
-        backdrop-blur: root.presence * 28px;
-        border-width: 1px;
-        border-color: Theme.ink.with-alpha(0.12);
-        border-radius: 24px;
-        drop-shadow-blur: 32px;
-        drop-shadow-offset-y: 10px;
-        drop-shadow-color: #0008;
+        y: max(root.free-top, round((parent.height - self.height) / 2px) * 1px) + self.rise;
         clip: true;
 
         TouchArea { }
