@@ -78,19 +78,16 @@ fn review_schedule_page() {
     data.set_grid_start(10);
     shots.strip("previous-month", 12);
 
-    data.set_day_modal_open(true);
-    shots.strip("day-open", 12);
+    super::schedule::fill(&shots.ui, 0);
+    data.set_selected_day(25);
+    data.set_jump(1);
+    shots.strip("day-jump", 12);
     settled(&shots, "day.png");
-    data.set_day_modal_open(false);
-    shots.strip("day-close", 5);
 
     data.set_settings_open(true);
     settled(&shots, "settings.png");
     data.set_settings_open(false);
 
-    let recent = data.get_upcoming().iter().take(3).collect::<Vec<_>>();
-
-    data.set_recent(ModelRc::from(recent.as_slice()));
     data.set_scroll(-760.0);
     settled(&shots, "releases.png");
 }
