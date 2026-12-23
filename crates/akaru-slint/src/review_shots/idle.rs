@@ -18,6 +18,8 @@ use crate::{
 mod cost;
 #[path = "every_style.rs"]
 mod every_style;
+#[path = "idle_dense.rs"]
+mod dense;
 #[path = "idle_pages.rs"]
 mod pages;
 #[path = "idle_session.rs"]
