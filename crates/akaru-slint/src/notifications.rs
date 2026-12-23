@@ -576,8 +576,8 @@ mod tests {
             "Couldn’t reach the server"
         );
         assert_eq!(
-            tidy("Couldn’t pause music playback."),
-            "Couldn’t pause the music."
+            tidy("Couldn’t pause the music."),
+            "Couldn’t pause the music"
         );
         assert_eq!(tidy("Loading…"), "Loading…");
         assert_eq!(
