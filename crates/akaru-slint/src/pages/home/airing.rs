@@ -477,7 +477,7 @@ impl HomeController {
                 poster.status_label = format!("Episode {}{suffix}", row.episode).into();
                 poster.season = label.as_str().into();
                 poster.format_line = label.into();
-                poster.action = "View title".into();
+                poster.action = "Details".into();
                 Some(poster)
             })
             .collect();

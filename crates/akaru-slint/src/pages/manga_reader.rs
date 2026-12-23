@@ -929,7 +929,7 @@ fn page_label(page: usize, total: usize, settings: MangaReaderSettings) -> Strin
         .max(first);
 
     if last > first {
-        format!("{}-{}", first + 1, last + 1)
+        format!("{}–{}", first + 1, last + 1)
     } else {
         (first + 1).to_string()
     }
@@ -1110,8 +1110,8 @@ mod tests {
         };
         let strip = MangaReaderSettings::default();
 
-        assert_eq!(page_label(2, 30, double), "3-4");
-        assert_eq!(page_label(3, 30, double), "3-4");
+        assert_eq!(page_label(2, 30, double), "3–4");
+        assert_eq!(page_label(3, 30, double), "3–4");
         assert_eq!(page_label(29, 29, double), "29");
         assert_eq!(page_label(4, 30, strip), "5");
         assert_eq!(page_label(0, 0, strip), "");

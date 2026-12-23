@@ -32,7 +32,7 @@ fn posters(count: usize) -> Vec<Poster> {
         .map(|index| Poster {
             id: i32::try_from(index).unwrap(),
             title: format!("Title {index}").into(),
-            format_line: "2024 - Anime".into(),
+            format_line: "2024 · Anime".into(),
             cover: music_art(index % PICTURES, false),
             score: 82,
             score_text: "82%".into(),
@@ -207,7 +207,7 @@ pub(super) fn show_title(shots: &Shots) {
         id: 11,
         title: "Orbit of Ash".into(),
         kind: "show".into(),
-        format_line: "2024 - Anime".into(),
+        format_line: "2024 · Anime".into(),
         synopsis: "A crew charts a route through islands that only appear after dark.".into(),
         cover: music_art(0, false),
         banner: lockers(),
@@ -345,7 +345,7 @@ pub(super) fn accounts(shots: &Shots) {
     let data = shots.ui.global::<AccountsData>();
 
     shots.ui.set_page(PageKind::Accounts);
-    data.set_account_state("Local lists on this device".into());
+    data.set_account_state("Not connected".into());
     data.set_trackers(trackers());
 
     data.set_flow(2);
@@ -430,7 +430,7 @@ pub(super) fn stats(shots: &Shots) {
     data.set_metrics(rows((0..8).map(|index| StatsMetric {
         name: format!("Metric {index}").into(),
         count: "172".into(),
-        detail: "Episodes completed".into(),
+        detail: "Finished episodes".into(),
         magnitude: 172.0,
         unit: "".into(),
     })));
@@ -641,7 +641,7 @@ pub(super) fn pop_outs(shots: &Shots) {
     ui.global::<TitleMenu>().set_open(false);
 
     ui.global::<PlaybackFailure>()
-        .set_reason("The file could not be opened.".into());
+        .set_reason("The file couldn’t be opened.".into());
     ui.global::<PlaybackFailure>().set_visible(true);
     shots.take("playback-failure");
     ui.global::<PlaybackFailure>().set_visible(false);

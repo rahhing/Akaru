@@ -37,7 +37,7 @@ export global HomeData {
 
     public pure function plays(poster: Poster) -> bool {
         return poster.id == self.play-id && poster.id == BackdropSpotlightData.item.id
-            && poster.action != "" && poster.action != "Read" && poster.action != "View title";
+            && poster.action != "" && poster.action != "Read" && poster.action != "Details";
     }
 
     in-out property <bool> backdrop-enabled: true;

@@ -644,7 +644,7 @@ fn a_portrait_only_hover_preview_fills_the_frame_and_uses_the_available_height()
         Poster {
             id: 1,
             title: "Glass Harbor".into(),
-            action: "View title".into(),
+            action: "Details".into(),
             format_line: "Tomorrow at 18:00".into(),
             cover: Image::from_rgba8(art),
             ..Default::default()

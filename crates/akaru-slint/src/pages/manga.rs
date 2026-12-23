@@ -1934,7 +1934,7 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
                 cover_url: url.as_str().into(),
                 banner_url: row.banner_url.clone(),
                 has_banner: !row.banner_url.is_empty(),
-                action: "View manga".into(),
+                action: "Details".into(),
                 ..Poster::default()
             });
         }

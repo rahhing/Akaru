@@ -28,7 +28,7 @@ fn check_season_pills(width: u32, height: u32) {
     let base_header = TitleHeader {
         id: 700,
         title: "Northern Wind".into(),
-        format_line: "2022 - Show".into(),
+        format_line: "2022 · Show".into(),
         progress_text: "4".into(),
         total_text: "26".into(),
         status: "Watching".into(),

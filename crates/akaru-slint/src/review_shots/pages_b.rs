@@ -32,7 +32,7 @@ fn populate_downloads(shots: &Shots) {
             subtitle: "Living Room (Plex) · 1080p".into(),
             status: "Downloading".into(),
             progress: 0.64,
-            progress_text: "64% · 1.4 GB / 2.2 GB".into(),
+            progress_text: "64% · 1.4 GB of 2.2 GB".into(),
             speed: "18.4 MB/s".into(),
             running: true,
             paused: false,
@@ -250,7 +250,7 @@ fn populate_autodl(shots: &Shots) {
         retry: false,
     }])));
     data.set_identity(ModelRc::new(VecModel::from(vec![
-        field("anilist", "AniList ID", "9851"),
+        field("anilist", "AniList number", "9851"),
         field("name", "Title", "Glass Harbor"),
     ])));
     data.set_episodes(ModelRc::new(VecModel::from(vec![
@@ -373,7 +373,7 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
         settle(&shots);
         if let Some(mut row0) = slint::Model::row_data(&*model, 0) {
             row0.progress = 0.78;
-            row0.progress_text = "78% · 1.7 GB / 2.2 GB".into();
+            row0.progress_text = "78% · 1.7 GB of 2.2 GB".into();
             slint::Model::set_row_data(&*model, 0, row0);
         }
         if let Some(mut row1) = slint::Model::row_data(&*model, 1) {

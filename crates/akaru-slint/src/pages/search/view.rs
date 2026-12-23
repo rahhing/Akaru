@@ -140,7 +140,7 @@ pub fn poster(cards: &Cards, hit: &StageHit, id: i32) -> Poster {
                 (true, _) => "Open".to_owned(),
                 (false, TitleKind::Manga) => "Read".to_owned(),
                 (false, _) if hit.owned => play_label(card),
-                (false, _) => "View title".to_owned(),
+                (false, _) => "Details".to_owned(),
             }
             .into();
 

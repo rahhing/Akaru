@@ -228,7 +228,7 @@ export component ReadingRow inherits Row {
 
 export component ReadingSpotlight inherits Rectangle {
     in property <MangaSpotlight> item;
-    in property <string> action: "View details";
+    in property <string> action: "Details";
     in property <length> viewport;
     in property <bool> focused;
     out property <bool> hovered: hit.has-hover || primary.hovered;

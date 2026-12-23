@@ -301,7 +301,7 @@ fn every_state(shots: &Shots, style: &str) {
     today.set_loading(false);
 
     today.set_retry(true);
-    today.set_detail("The schedule could not be loaded.".into());
+    today.set_detail("The schedule couldn’t be loaded.".into());
     shots.take("schedule-failed.png");
     today.set_retry(false);
 

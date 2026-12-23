@@ -635,7 +635,7 @@ export component HoverPopup inherits Rectangle {
                         has-icon: !root.narrow && !root.editable;
                         icon: root.owner == 2 || root.poster.action == "Read" ? @image-url("../assets/icons/book-open.svg")
                             : root.owner == 5 && root.poster.action == "Request" ? @image-url("../assets/icons/plus.svg")
-                            : root.owner == 1 || root.owner >= 4 || root.poster.action == "View title" ? @image-url("../assets/icons/chevron-right.svg")
+                            : root.owner == 1 || root.owner >= 4 || root.poster.action == "Details" ? @image-url("../assets/icons/chevron-right.svg")
                             : @image-url("../assets/icons/play.svg");
                         clicked => { root.open(root.poster.id); }
                     }

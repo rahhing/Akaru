@@ -576,9 +576,9 @@ impl AutoDownloaderController {
     }
 
     fn read_rule(&self, snapshot: &AutoDownloadSnapshot) -> Result<Rule, DraftError> {
-        let id: u32 = number(&self.value("anilist"), "AniList ID")?
+        let id: u32 = number(&self.value("anilist"), "AniList number")?
             .filter(|id| *id != 0)
-            .ok_or(DraftError::Field("AniList ID"))?;
+            .ok_or(DraftError::Field("AniList number"))?;
         let title = TitleKey::AniList(AniListId::new(id));
         let episode = self.value("episodes");
         let value = self.value("episode-number");
@@ -1127,7 +1127,7 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
 
     [
         vec![
-            text("anilist", "AniList ID", id, "e.g. 12345"),
+            text("anilist", "AniList number", id, "For example 12345"),
             text("name", "Title", rule.name.as_str(), ""),
             text(
                 "aliases",
@@ -1149,7 +1149,7 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
                 "offset",
                 "Episode number offset",
                 rule.offset.to_string(),
-                "e.g. -12",
+                "For example -12",
             ),
         ],
         vec![
@@ -1159,7 +1159,7 @@ pub(crate) fn rule_fields(rule: &Rule, profiles: &[ScoringProfile]) -> [Vec<Auto
                 rule.filters.groups.join(", "),
                 "Any group",
             ),
-            text("resolutions", "Resolutions", resolutions, "e.g. 1080, 720"),
+            text("resolutions", "Resolutions", resolutions, "For example 1080, 720"),
             text(
                 "terms",
                 "Words that must be in the name",

@@ -259,7 +259,7 @@ fn manga_reader(shots: &Shots, title: &str) {
                 .cloned()
                 .collect::<Vec<_>>(),
         )));
-        data.set_page_label(if mode == 2 { "1-2" } else { "1" }.into());
+        data.set_page_label(if mode == 2 { "1–2" } else { "1" }.into());
         take(shots, file);
     }
 
@@ -297,7 +297,7 @@ fn manga_reader(shots: &Shots, title: &str) {
         data.set_zoom(1.0);
         take(shots, "manga-fit.png");
         data.set_page(2);
-        data.set_page_label("3-4".into());
+        data.set_page_label("3–4".into());
         data.set_spread(ModelRc::new(VecModel::from(pages[2..4].to_vec())));
         shots.strip("turn", 10);
         data.set_preview(3);
@@ -871,7 +871,7 @@ fn reading_edge_cases(shots: &Shots) {
     take(shots, "failed-strip.png");
     reader.set_pages(ModelRc::default());
     reader.set_page_count(0);
-    reader.set_problem("The chapter could not be opened. Check your connection.".into());
+    reader.set_problem("The chapter couldn’t be opened. Check your connection.".into());
     take(shots, "failed-chapter.png");
     reader.set_problem("".into());
     reader.set_page_count(5);
@@ -1451,7 +1451,7 @@ fn a_page_that_fails_to_load_offers_to_try_again() {
 
     data.set_page_count(0);
     data.set_spread(ModelRc::default());
-    data.set_problem("The chapter could not be opened.".into());
+    data.set_problem("The chapter couldn’t be opened.".into());
     pump.step();
     pump.step();
     press(720.0, 465.0);

@@ -341,7 +341,7 @@ fn long_names_fit(width: u32, height: u32) {
     episode.series = LONG.into();
     episode.title = LONG.into();
     title.title = LONG.into();
-    title.status_label = "Ep. 1200 · Dubbed".into();
+    title.status_label = "Episode 1200 · Dubbed".into();
     poster.posters = ModelRc::from([title]);
     show_rails(
         &board.shots.ui,

@@ -575,8 +575,8 @@ fn review_screens() {
 
     data.set_code("".into());
     data.set_link("".into());
-    data.set_error("Plex could not be reached. Check your connection and try again.".into());
-    data.set_status("Plex could not be reached. Check your connection and try again.".into());
+    data.set_error("Plex couldn’t be reached. Check your connection and try again.".into());
+    data.set_status("Plex couldn’t be reached. Check your connection and try again.".into());
     shots.take("04-plex-failed.png");
 
     data.set_error("".into());
@@ -608,7 +608,7 @@ fn review_screens() {
     let accounts = shots.ui.global::<AccountsData>();
 
     shots.ui.set_page(PageKind::Accounts);
-    accounts.set_account_state("Local lists on this device".into());
+    accounts.set_account_state("Not connected".into());
     accounts.set_trackers(trackers());
     shots.take("10-accounts.png");
 
@@ -668,7 +668,7 @@ fn review_screens() {
         Poster {
             id: 9,
             title: "BLEACH".into(),
-            format_line: "2004 - Anime".into(),
+            format_line: "2004 · Anime".into(),
             cover: still(30),
             banner: still(200),
             has_banner: true,
@@ -714,7 +714,7 @@ fn review_screens() {
         id: 11,
         title: "Planet Earth".into(),
         kind: "show".into(),
-        format_line: "2006 - Documentary".into(),
+        format_line: "2006 · Documentary".into(),
         synopsis: "A journey across the planet's habitats.".into(),
         cover: still(60),
         banner: still(240),
@@ -1390,7 +1390,7 @@ fn review_schedule(shots: &Shots) {
             let entry = CalendarCellEntry {
                 id: i32::try_from(id).unwrap(),
                 title: title.into(),
-                episode_label: format!("Ep. {episode}").into(),
+                episode_label: format!("Episode {episode}").into(),
                 time_label: time.into(),
                 tag: if dub { "DUB" } else { "SUB" }.into(),
                 release_kind: i32::from(dub),
@@ -1467,7 +1467,7 @@ fn review_downloads(shots: &Shots) {
             subtitle: "Living Room (Plex) · 1080p".into(),
             status: "Downloading".into(),
             progress: 0.64,
-            progress_text: "64% · 1.4 GB / 2.2 GB".into(),
+            progress_text: "64% · 1.4 GB of 2.2 GB".into(),
             speed: "18.4 MB/s".into(),
             running: true,
             paused: false,
@@ -3129,7 +3129,7 @@ fn review_native_redesign() {
 
     data.set_metrics(ModelRc::from(
         [
-            ("Shows", "172", "Episodes completed, including anime"),
+            ("Shows", "172", "Finished episodes, including anime"),
             ("Movies", "34", "Movie plays completed"),
             ("Other video", "8", "Local and shared videos completed"),
             ("In progress", "9", "Videos you can continue"),
@@ -4812,7 +4812,7 @@ fn calendar_popup_clicks_open_the_selected_show() {
         crate::CalendarCellEntry {
             id: 21,
             title: "First series".into(),
-            episode_label: "Ep. 5".into(),
+            episode_label: "Episode 5".into(),
             time_label: "17:00".into(),
             resolvable: true,
             ..Default::default()
@@ -4820,7 +4820,7 @@ fn calendar_popup_clicks_open_the_selected_show() {
         crate::CalendarCellEntry {
             id: 51,
             title: "Second series".into(),
-            episode_label: "Ep. 6".into(),
+            episode_label: "Episode 6".into(),
             time_label: "18:00".into(),
             resolvable: true,
             ..Default::default()
@@ -6707,7 +6707,7 @@ fn a_partly_scrolled_poster_crops_the_same_preview_without_reflow() {
         format_line: "Winter 2014".into(),
         banner: Image::from_rgba8(banner),
         has_banner: true,
-        action: "View anime".into(),
+        action: "Details".into(),
         ..Default::default()
     };
     let hover = ui.global::<HoverCard>();
@@ -7111,7 +7111,7 @@ fn a_hover_preview_stays_in_its_card_lane_and_leaves_the_row_below_visible() {
         format_line: "Fall 2012".into(),
         banner: Image::from_rgba8(art),
         has_banner: true,
-        action: "View anime".into(),
+        action: "Details".into(),
         ..Default::default()
     };
 

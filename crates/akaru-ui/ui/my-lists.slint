@@ -271,7 +271,7 @@ component ListPoster inherits PosterCard {
         progress-text: root.entry.show-progress ? root.entry.detail : "",
         score: root.entry.score-value,
         score-text: root.entry.score,
-        action: MyListsData.tab == 1 ? "View manga" : "View anime",
+        action: "Details",
     };
     open(id) => { MyListsData.open-row(id); }
     menu(id, title, x, y) => { MyListsData.show-menu(id, title, x, y); }

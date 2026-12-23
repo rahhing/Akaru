@@ -429,7 +429,7 @@ impl HomeController {
         Poster {
             season: line.as_str().into(),
             format_line: line.into(),
-            action: "View title".into(),
+            action: "Details".into(),
             ..self.ctx.cards.poster(&release.card, fetch)
         }
     }
