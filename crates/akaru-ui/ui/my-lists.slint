@@ -113,30 +113,12 @@ export global MyListsData {
 
 component FilterMenu inherits PagePanel {
     width: 464px;
-    height: body.preferred-height;
     menu: true;
-    accessible-label: "List filters";
+    title: "Filters";
+    close => { MyListsData.filters-open = false; }
 
-    body := VerticalLayout {
-        padding: 20px;
+    VerticalLayout {
         spacing: 14px;
-
-        HorizontalLayout {
-            Text {
-                horizontal-stretch: 1;
-                text: "Filters";
-                font-size: 22px;
-                font-weight: Tokens.weight-semibold;
-                color: Theme.ink;
-                vertical-alignment: center;
-            }
-            IconButton {
-                size: 40px;
-                tip: "Close filters";
-                icon: @image-url("assets/icons/close.svg");
-                clicked => { MyListsData.filters-open = false; }
-            }
-        }
 
         for line in 3: HorizontalLayout {
             spacing: 12px;
@@ -204,38 +186,12 @@ component ListEditor inherits PagePanel {
     in-out property <ListEdit> draft <=> MyListsData.edit;
     in property <string> notice;
     property <bool> manga: MyListsData.tab == 1;
-    accessible-label: "Edit " + root.draft.title;
+    title: root.draft.title;
+    caption: "Edit list entry";
+    close => { MyListsData.close-editor(); }
 
     VerticalLayout {
-        padding: 24px;
         spacing: 16px;
-
-        HorizontalLayout {
-            spacing: 12px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 6px;
-                Text {
-                    text: "Edit list entry";
-                    color: Theme.muted-highlight;
-                    font-size: Tokens.text-sm;
-                }
-                Text {
-                    text: root.draft.title;
-                    color: Theme.ink;
-                    font-size: 22px;
-                    font-weight: Tokens.weight-semibold;
-                    overflow: elide;
-                }
-            }
-
-            IconButton {
-                size: 40px;
-                tip: "Close editor";
-                icon: @image-url("assets/icons/close.svg");
-                clicked => { MyListsData.close-editor(); }
-            }
-        }
 
         VerticalLayout {
             spacing: 8px;
@@ -251,15 +207,15 @@ component ListEditor inherits PagePanel {
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { width: (root.width - 72px) / 3; label: root.manga ? "Chapters read" : "Episodes watched"; text <=> root.draft.progress; }
-            TextField { width: (root.width - 72px) / 3; label: "Score out of 100"; text <=> root.draft.score; }
-            TextField { width: (root.width - 72px) / 3; label: root.manga ? "Times reread" : "Times rewatched"; text <=> root.draft.repeat; }
+            TextField { width: (root.width - 64px) / 3; label: root.manga ? "Chapters read" : "Episodes watched"; text <=> root.draft.progress; }
+            TextField { width: (root.width - 64px) / 3; label: "Score out of 100"; text <=> root.draft.score; }
+            TextField { width: (root.width - 64px) / 3; label: root.manga ? "Times reread" : "Times rewatched"; text <=> root.draft.repeat; }
         }
 
         HorizontalLayout {
             spacing: 12px;
-            TextField { width: (root.width - 60px) / 2; label: "Start date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.started; }
-            TextField { width: (root.width - 60px) / 2; label: "Finish date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
+            TextField { width: (root.width - 52px) / 2; label: "Start date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.started; }
+            TextField { width: (root.width - 52px) / 2; label: "Finish date"; placeholder: "YYYY-MM-DD"; text <=> root.draft.completed; }
         }
 
         if root.notice != "": Text {
@@ -644,7 +600,6 @@ export component MyListsPage inherits Rectangle {
             presence: root.editor-presence;
             notice: root.editor-notice;
             width: min(520px, parent.width - 32px);
-            height: self.preferred-height;
             x: !MyListsData.editor-anchored ? round((parent.width - self.width) / 2px) * 1px
                 : clamp(MyListsData.editor-x - parent.absolute-position.x + 12px, 12px, max(12px, parent.width - self.width - 12px));
             y: (!MyListsData.editor-anchored ? max(12px, round((parent.height - self.height) / 2px) * 1px)

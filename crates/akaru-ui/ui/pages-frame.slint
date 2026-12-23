@@ -3,6 +3,9 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Motion } from "components/motion.slint";
 import { PageHead, PageLayout } from "components/page-layout.slint";
+import { IconButton } from "components/buttons.slint";
+import { ShelfHeading } from "components/carousel.slint";
+import { Popout } from "components/overlay.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PagePlace } from "state.slint";
 import { Look } from "styles.slint";
@@ -110,21 +113,49 @@ export component PageScroll inherits ScrollView {
     }
 }
 
-export component PagePanel inherits Rectangle {
-    in property <float> presence;
+export component PagePanel inherits Popout {
+    in property <string> title;
+    in property <string> caption;
     in property <bool> menu;
-    opacity: root.presence;
-    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
-    border-radius: root.menu ? Look.panel-corner : Look.panel-corner * 1.2;
-    background: Theme.paper.with-alpha(0.62);
-    backdrop-blur: root.presence * 28px;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.12);
-    drop-shadow-blur: 28px;
-    drop-shadow-offset-y: 10px;
-    drop-shadow-color: #00000066;
+    callback close();
+
+    sheet: !root.menu;
+    height: body.preferred-height;
     accessible-role: groupbox;
+    accessible-label: root.title;
 
     TouchArea { }
-    @children
+
+    body := VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 4px;
+
+                if root.caption != "": Text {
+                    text: root.caption;
+                    color: Theme.muted-highlight;
+                    font-size: Tokens.text-sm;
+                }
+
+                ShelfHeading { text: root.title; }
+            }
+
+            IconButton {
+                cross-axis-self-alignment: center;
+                size: 40px;
+                icon: @image-url("assets/icons/close.svg");
+                tip: "Close";
+                clicked => { root.close(); }
+            }
+        }
+
+        @children
+    }
 }

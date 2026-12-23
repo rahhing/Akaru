@@ -6,7 +6,8 @@ import { PageLayout } from "components/page-layout.slint";
 import { Arrival, PageBody, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
 import { Motion, SoftLight } from "components/motion.slint";
 import { Theme } from "generated/theme.slint";
-import { Overlay, Tokens } from "generated/tokens.slint";
+import { Modal } from "components/overlay.slint";
+import { Tokens } from "generated/tokens.slint";
 import { CountBadge } from "components/nav-bar.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
@@ -479,21 +480,13 @@ component FeatureRelease inherits Surface {
 }
 
 component SettingsPopover inherits PagePanel {
-    width: 300px;
-    height: body.preferred-height;
+    width: 320px;
     menu: true;
-    accessible-label: "Calendar settings";
+    title: "Calendar settings";
+    close => { ScheduleData.close-settings(); }
 
-    body := VerticalLayout {
-        padding: 18px;
+    VerticalLayout {
         spacing: 10px;
-
-        Text {
-            text: "Calendar settings";
-            color: Theme.ink;
-            font-size: 18px;
-            font-weight: Tokens.weight-semibold;
-        }
 
         Text {
             text: "Releases";
@@ -1030,73 +1023,37 @@ export component SchedulePage inherits Rectangle {
         if !ScheduleData.settings-open: TouchArea { }
     }
 
-    if root.day-presence > 0: Rectangle {
-        y: ShellLayout.page-top;
-        height: parent.height - self.y - ShellLayout.bottom-overlay;
-        background: Overlay.dark.with-alpha(root.day-presence * 0.52);
+    if root.day-presence > 0: Modal {
+        presence: root.day-presence;
+        active: ScheduleData.day-modal-open;
+        title: ScheduleData.day-modal-title;
+        panel-width: 560px;
+        dismiss-outside: true;
+        close => { ScheduleData.close-day-modal(); }
 
-        TouchArea {
-            clicked => { ScheduleData.close-day-modal(); }
+        if ScheduleData.day-modal-entries.length == 0: Text {
+            text: "No releases scheduled on this day.";
+            color: Theme.muted-highlight;
+            font-size: 14px;
         }
 
-        PagePanel {
-            presence: root.day-presence;
-            width: min(560px, parent.width - 32px);
-            height: content.preferred-height;
-            x: round((parent.width - self.width) / 2px) * 1px;
-            y: round((parent.height - self.height) / 2px) * 1px + (1 - self.presence) * Motion.rise;
-            accessible-label: ScheduleData.day-modal-title;
-
-            content := VerticalLayout {
-                padding: 22px;
-                spacing: 14px;
-
-                HorizontalLayout {
-                    spacing: 14px;
-                    Text {
-                        horizontal-stretch: 1;
-                        text: ScheduleData.day-modal-title;
-                        font-size: 22px;
-                        font-weight: Tokens.weight-semibold;
-                        color: Theme.ink;
-                        vertical-alignment: center;
-                        overflow: elide;
+        if ScheduleData.day-modal-entries.length > 0: modal-scroll := PageScroll {
+            height: min(440px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 130px, modal-list.preferred-height);
+            content-width: self.visible-width;
+            modal-list := VerticalLayout {
+                width: parent.width;
+                spacing: 8px;
+                for item[index] in ScheduleData.day-modal-entries: UpcomingCard {
+                    entry: item;
+                    show-open-arrow: true;
+                    show-watched: ScheduleData.show-watched-marks;
+                    focused: FocusState.visible && ScheduleData.overlay-focus == index;
+                    changed focused => {
+                        if self.focused { modal-scroll.reveal(self.absolute-position.y, self.height); }
                     }
-                    IconButton {
-                        size: 40px;
-                        icon: @image-url("assets/icons/close.svg");
-                        tip: "Close";
-                        clicked => { ScheduleData.close-day-modal(); }
-                    }
-                }
-
-                if ScheduleData.day-modal-entries.length == 0: Text {
-                    text: "No releases scheduled on this day.";
-                    color: Theme.muted-highlight;
-                    font-size: 14px;
-                }
-
-                if ScheduleData.day-modal-entries.length > 0: modal-scroll := PageScroll {
-                    height: min(440px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 130px, modal-list.preferred-height);
-                    content-width: self.visible-width;
-                    modal-list := VerticalLayout {
-                        width: parent.width;
-                        spacing: 8px;
-                        for item[index] in ScheduleData.day-modal-entries: UpcomingCard {
-                            entry: item;
-                            show-open-arrow: true;
-                            show-watched: ScheduleData.show-watched-marks;
-                            focused: FocusState.visible && ScheduleData.overlay-focus == index;
-                            changed focused => {
-                                if self.focused { modal-scroll.reveal(self.absolute-position.y, self.height); }
-                            }
-                            open(id) => { ScheduleData.open-entry(id); }
-                        }
-                    }
+                    open(id) => { ScheduleData.open-entry(id); }
                 }
             }
         }
-
-        if !ScheduleData.day-modal-open: TouchArea { }
     }
 }
