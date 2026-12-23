@@ -1,12 +1,248 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel, platform::WindowEvent};
+use akaru_app::{
+    LiveTvTab,
+    live_tv::{Guide, GuideRange, live_timestamp},
+};
+use slint::{
+    ComponentHandle, Model, ModelRc, PhysicalSize, VecModel,
+    platform::{Key, WindowEvent},
+};
 
 use super::{
-    Shots, hover_seek_bar, motion::motion_shots, music_card, review_live_tv, review_music,
-    review_window, still,
+    Pump, Shots, StoryboardStore, hover_seek_bar,
+    live_tv_shots::{live_channels, live_programmes},
+    motion::motion_shots,
+    music_card, music_cards, review_live_tv, review_music, review_window, still,
 };
-use crate::{MenuRow, Motion, MusicData, PageKind, ShellLayout, VideoData, VideoMenuKind};
+use crate::{
+    AppWindow, FocusState, LiveTvData, MenuRow, Motion, MusicData, PageKind, ShellLayout,
+    VideoData, VideoMenuKind,
+    focus::Step,
+    keys::Pressed,
+    pages::{Context, Controller, live_tv::LiveTvController},
+};
+
+const FRAME: Duration = Duration::from_millis(16);
+
+fn frames(pump: &Pump, count: usize, mut before: impl FnMut(usize)) -> usize {
+    (0..count)
+        .filter(|&index| {
+            before(index);
+            pump.clock.set(pump.clock.get() + FRAME);
+            slint::platform::update_timers_and_animations();
+            pump.window.draw_if_needed(|renderer| {
+                renderer.render(&mut pump.pixels.borrow_mut(), pump.width);
+            })
+        })
+        .count()
+}
+
+#[test]
+fn hidden_video_controls_never_redraw_while_a_film_plays() {
+    let (pump, ui, _context) = review_window(1024, 640);
+    let video = ui.global::<VideoData>();
+
+    ui.global::<Motion>().set_live(true);
+    ui.set_page(PageKind::Player);
+    video.set_can_seek(true);
+    video.set_controls_visible(true);
+    pump.run_for(Duration::from_millis(100));
+    frames(&pump, 90, |_| {});
+    video.set_controls_visible(false);
+
+    let fading = frames(&pump, 60, |_| {});
+    let playing = frames(&pump, 60, |index| {
+        video.set_progress(index as f32 / 60.0);
+        video.set_buffered(0.5 + index as f32 / 120.0);
+        video.set_time_text(format!("{index:02}:00").into());
+    });
+
+    assert!(fading > 2);
+    assert_eq!(playing, 0);
+}
+
+#[test]
+fn music_rests_once_its_player_has_opened() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<MusicData>();
+    let songs = ["First", "Second", "Third"].map(|title| music_card(title, "", 1));
+
+    ui.global::<Motion>().set_live(true);
+    ui.set_page(PageKind::Music);
+    data.set_tracks(music_cards(&songs));
+    data.set_queue(music_cards(&songs));
+    data.set_queue_index(1);
+    data.set_playing_track(1);
+    data.set_current(songs[1].clone());
+    data.set_visible(true);
+    pump.run_for(Duration::from_millis(100));
+    frames(&pump, 120, |_| {});
+
+    assert_eq!(frames(&pump, 60, |_| {}), 0);
+
+    data.set_expanded(true);
+
+    assert!(frames(&pump, 60, |_| {}) > 2);
+    assert_eq!(frames(&pump, 60, |_| {}), 0);
+
+    data.set_queue_open(true);
+
+    assert!(frames(&pump, 60, |_| {}) > 2);
+    assert_eq!(frames(&pump, 60, |_| {}), 0);
+
+    data.set_expanded(false);
+    data.set_queue_open(false);
+
+    assert!(frames(&pump, 60, |_| {}) > 2);
+    assert_eq!(frames(&pump, 60, |_| {}), 0);
+}
+
+fn press(ui: &AppWindow, controller: &LiveTvController, key: Key) {
+    let pressed = Pressed::plain(String::from(char::from(key)));
+
+    if controller.key(ui, &pressed).is_some() {
+        return;
+    }
+
+    let step = controller.focus().borrow_mut().handle(ui, &pressed);
+
+    if let Step::Activate(focus) = step {
+        controller.activate(ui, focus);
+    }
+}
+
+#[test]
+fn guide_keyboard_focus_stays_in_view_and_returns_after_a_sheet() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let app = std::sync::Arc::new(akaru_app::App::synthetic().unwrap());
+
+    let artwork =
+        crate::artwork_store::ArtworkStore::install(runtime.handle().clone(), app.clone()).unwrap();
+    let cards = crate::cards::Cards::new(
+        artwork,
+        crate::frames::Frames::open(directory.path().join("frames")),
+    );
+    let context = Context::new(
+        &ui,
+        app,
+        runtime.handle().clone(),
+        cards,
+        StoryboardStore::new(directory.path().join("storyboards"), 0),
+        None,
+        true,
+    );
+
+    ui.global::<Motion>().set_live(true);
+    ui.set_page(PageKind::LiveTv);
+
+    let controller = LiveTvController::open(&context, &ui, LiveTvTab::Guide);
+    let start = live_timestamp() - 20 * 3_600;
+    let channels = live_channels();
+
+    let programmes = live_programmes(start, &channels);
+    let range = GuideRange {
+        start,
+        end: start + 7 * 86_400,
+    };
+
+    controller.show_guide(Guide::new(range, channels, programmes, Vec::new()));
+    pump.run_for(Duration::from_millis(100));
+    frames(&pump, 120, |_| {});
+
+    let data = ui.global::<LiveTvData>();
+    let state = ui.global::<FocusState>();
+
+    data.set_time_offset(-19.5 * 480.0);
+    frames(&pump, 10, |_| {});
+
+    let settle = || frames(&pump, 60, |_| {});
+    let go = |key: Key, times: usize| {
+        for _ in 0..times {
+            press(&ui, &controller, key);
+            frames(&pump, 3, |_| {});
+        }
+        settle();
+    };
+    let in_view = || {
+        let spot = data.get_guide_focus();
+        let left = spot.x + data.get_time_offset();
+        let top = spot.y + data.get_channel_offset();
+
+        spot.active && left > -1.0 && left < 1_200.0 && top > -1.0 && top < 700.0
+    };
+
+    go(Key::Tab, 1);
+
+    assert_eq!((state.get_row(), state.get_item()), (0, 0));
+
+    for _ in 0..4 {
+        if state.get_row() < 10 {
+            go(Key::DownArrow, 1);
+        }
+    }
+
+    assert!(state.get_row() >= 10);
+
+    let entered = data.get_guide_focus();
+
+    assert!(in_view());
+    assert_eq!(entered.y, 0.0);
+
+    go(Key::RightArrow, 6);
+
+    let later = data.get_guide_focus();
+
+    assert!(later.x > entered.x);
+    assert!(in_view());
+
+    go(Key::DownArrow, 12);
+
+    assert_eq!(data.get_guide_focus().y, 12.0 * 60.0);
+    assert!(in_view());
+
+    go(Key::UpArrow, 12);
+
+    assert_eq!(data.get_guide_focus().y, 0.0);
+    assert!((data.get_guide_focus().x - later.x).abs() < 600.0);
+
+    let chosen = data.get_guide_focus();
+
+    press(&ui, &controller, Key::Return);
+
+    assert_eq!(data.get_dialog(), 1);
+    assert_eq!(state.get_row(), 5);
+
+    press(&ui, &controller, Key::Escape);
+
+    let pumped = std::time::Instant::now();
+
+    while data.get_dialog() > 0 && pumped.elapsed() < Duration::from_secs(5) {
+        pump.step();
+        press(&ui, &controller, Key::Escape);
+    }
+
+    assert_eq!(data.get_dialog(), 0);
+    assert_eq!(state.get_row(), 10);
+    assert_eq!(data.get_guide_focus(), chosen);
+
+    settle();
+
+    assert_eq!(settle(), 0);
+
+    go(Key::UpArrow, 1);
+
+    assert_eq!(state.get_row(), 3);
+
+    go(Key::LeftArrow, 1);
+
+    assert_eq!(state.get_section(), ui.global::<crate::Ids>().get_live_tv());
+    assert_eq!(state.get_row(), 2);
+
+    controller.leave();
+}
 
 #[test]
 fn frost_tracks_the_menu_only_while_moving() {

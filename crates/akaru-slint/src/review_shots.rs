@@ -113,7 +113,11 @@ impl Shots {
             return;
         }
 
-        self.pump.run_for(Duration::from_millis(700));
+        self.pump.run_for(Duration::from_millis(400));
+        for _ in 0..8 {
+            self.advance(Duration::from_millis(180));
+        }
+
         save(&self.output.join(name), &self.pump, self.size).unwrap();
     }
 
@@ -1675,6 +1679,7 @@ fn review_music(shots: &Shots) {
     data.set_can_next(true);
     data.set_seekable(true);
     data.set_queue_index(1);
+    data.set_playing_track(1);
     data.set_queue(music_cards(&tracks));
     shots.take("42-music-mini-playing.png");
 
