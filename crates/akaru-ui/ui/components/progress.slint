@@ -1,0 +1,21 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Motion } from "motion.slint";
+
+export component ProgressLine inherits Rectangle {
+    in property <float> value;
+    in property <brush> tone: Theme.ink;
+
+    height: 3px;
+    border-radius: self.height / 2;
+    background: Theme.ink.with-alpha(0.14);
+    clip: true;
+
+    Rectangle {
+        x: (clamp(root.value, 0, 1) - 1) * parent.width;
+        width: parent.width;
+        border-radius: root.border-radius;
+        background: root.tone;
+        animate x { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+}

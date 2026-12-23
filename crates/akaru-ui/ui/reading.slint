@@ -12,6 +12,8 @@ import { FocusState, HoverCard, Ids } from "state.slint";
 import { DownloadStatus, Poster, TitlePersonRow } from "data.slint";
 import { PosterMetrics, PosterRail } from "components/poster.slint";
 import { Icon } from "components/basics.slint";
+import { Row } from "components/surface.slint";
+import { Look } from "styles.slint";
 
 export struct MangaRow {
     index: int,
@@ -180,52 +182,44 @@ export global MangaReaderData {
     callback command(string);
 }
 
-export component ReadingRow inherits Rectangle {
+export component ReadingRow inherits Row {
     in property <MangaRow> entry;
-    in property <bool> chapter;
-    callback selected();
-    callback download();
-    min-height: entry.heading ? 44px : chapter ? 52px : 72px;
-    background: entry.heading ? transparent : key.has-hover ? Theme.gray-800 : Theme.gray-900;
-    border-radius: 12px;
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    callback chosen();
+
+    height: max(52px, Look.row-height - 8px);
+    separate: true;
+    hovered: key.has-hover;
+    pressed: key.pressed;
     accessible-role: button;
-    accessible-label: entry.label;
-    accessible-action-default => { if !entry.heading { root.selected(); } }
-    key := TouchArea { enabled: !entry.heading; clicked => { root.selected(); } }
+    accessible-label: root.entry.label;
+    accessible-action-default => { root.chosen(); }
+    key := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.chosen(); }
+    }
 
     HorizontalLayout {
-        padding-left: entry.heading ? 0px : 12px;
-        padding-right: 12px;
-        spacing: 12px;
-        if !root.chapter && !entry.heading: Rectangle {
-            width: 40px;
-            height: 54px;
-            background: Theme.gray-800;
-            border-radius: 4px;
-            clip: true;
-            Image { source: entry.cover; width: parent.width; height: parent.height; image-fit: cover; }
-        }
+        padding-left: root.inset;
+        padding-right: root.inset;
+
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 4px;
             Text {
-                text: entry.label;
+                text: root.entry.label;
                 color: Theme.ink;
-                font-size: entry.heading ? Tokens.text-xl : Tokens.text-base;
+                font-size: Tokens.text-base;
                 font-weight: Tokens.weight-semibold;
                 overflow: elide;
             }
-            if entry.detail != "": Text {
-                text: entry.detail;
+            if root.entry.detail != "": Text {
+                text: root.entry.detail;
                 color: Theme.muted-highlight;
                 font-size: Tokens.text-sm;
                 overflow: elide;
             }
         }
-        if entry.completed: Text { text: "Read"; color: Theme.muted-highlight; vertical-alignment: center; }
-        if entry.downloadable: Button { text: "Download"; clicked => { root.download(); } }
     }
 }
 
@@ -237,7 +231,7 @@ export component ReadingSpotlight inherits Rectangle {
     out property <bool> hovered: hit.has-hover || primary.hovered;
     callback open();
     height: clamp(root.viewport * 0.39, 236px, 480px);
-    border-radius: 26px;
+    border-radius: Look.panel-corner * 1.3;
     background: Theme.ink.with-alpha(0.055);
     clip: true;
     property <length> inset: clamp(root.width * 0.034, 24px, 52px);
@@ -258,7 +252,7 @@ export component ReadingSpotlight inherits Rectangle {
         height: root.height - 44px;
         width: self.height * 0.69;
         x: root.width - self.width - root.width * 0.11;
-        border-radius: 12px;
+        border-radius: Look.card-corner;
         background: Theme.ink.with-alpha(0.08);
         clip: true;
         Icon { source: @image-url("assets/icons/book-open.svg"); size: 44px; tint: Theme.muted-highlight; }
@@ -401,7 +395,7 @@ export component MangaPage inherits Rectangle {
             padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            spacing: 24px;
+            spacing: 24px * Look.spacing;
 
             PageHeading {
                 title: MangaData.title;
@@ -423,7 +417,7 @@ export component MangaPage inherits Rectangle {
             }
 
             VerticalLayout {
-                spacing: 36px;
+                spacing: 36px * Look.spacing;
                 if root.featured: ReadingSpotlight {
                     item: MangaData.spotlight;
                     viewport: root.height;

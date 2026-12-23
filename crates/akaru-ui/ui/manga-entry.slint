@@ -7,7 +7,9 @@ import { Hues, Tokens } from "generated/tokens.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SpotlightCopy } from "components/hero.slint";
 import { MediaBackdrop } from "components/banner.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, Controls, IconButton } from "components/buttons.slint";
+import { Surface, Surfaces } from "components/surface.slint";
+import { Look } from "styles.slint";
 import { Icon } from "components/basics.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { ReaderSurface } from "components/reader-chrome.slint";
@@ -30,10 +32,10 @@ component AddonSelect inherits Rectangle {
     width: root.label-width + 1px + root.field-width;
     height: Tokens.button-md;
     horizontal-stretch: 0;
-    border-radius: 12px;
-    border-width: 1px;
+    border-radius: Controls.corner(self.height, false);
+    border-width: Controls.plain ? 0px : 1px;
     border-color: Theme.ink.with-alpha(0.1);
-    background: Theme.ink.with-alpha(0.025);
+    background: Controls.plain ? transparent : Theme.ink.with-alpha(0.025);
     opacity: root.enabled ? 1 : 0.55;
     clip: true;
 
@@ -42,7 +44,7 @@ component AddonSelect inherits Rectangle {
 
         Rectangle {
             width: root.label-width;
-            background: Theme.ink.with-alpha(0.05);
+            background: Controls.plain ? transparent : Theme.ink.with-alpha(0.05);
 
             addon := Text {
                 text: root.label;
@@ -53,7 +55,7 @@ component AddonSelect inherits Rectangle {
 
         Rectangle {
             width: 1px;
-            background: Theme.ink.with-alpha(0.1);
+            background: Controls.plain ? transparent : Theme.ink.with-alpha(0.1);
         }
 
         SelectField {
@@ -212,7 +214,7 @@ component ChapterTable inherits Rectangle {
 
             Rectangle {
                 height: 1px;
-                background: Theme.ink.with-alpha(0.08);
+                background: Surfaces.rule;
             }
 
             for row[index] in MangaData.chapter-rows: ChapterLine {
@@ -282,15 +284,14 @@ component ChaptersColumn inherits VerticalLayout {
         }
     }
 
-    if MangaData.status != "": Rectangle {
+    if MangaData.status != "": Surface {
         height: notice.preferred-height;
-        border-radius: Tokens.radius-lg;
-        border-width: 1px;
-        border-color: MangaData.providers.length == 0 ? Hues.amber-500.with-alpha(0.4) : Theme.border;
-        background: MangaData.providers.length == 0 ? Hues.amber-500.with-alpha(0.08) : Theme.paper;
 
         notice := HorizontalLayout {
-            padding: 14px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            padding-left: Surfaces.inset;
+            padding-right: Surfaces.inset;
             spacing: 12px;
 
             Icon {
@@ -424,15 +425,14 @@ component MatchDialog inherits VerticalLayout {
     }
 
     if MangaData.matches.length > 0: ScrollView {
-        height: min(380px, MangaData.matches.length * 58px);
+        height: min(380px, MangaData.matches.length * (max(52px, Look.row-height - 8px) + 6px));
 
         VerticalLayout {
-            spacing: 6px;
+            spacing: Surfaces.boxed ? 6px : 0px;
 
             for entry in MangaData.matches: ReadingRow {
                 entry: entry;
-                chapter: true;
-                selected => { MangaData.match-selected(entry.index); }
+                chosen => { MangaData.match-selected(entry.index); }
             }
         }
     }
@@ -478,7 +478,7 @@ export component MangaEntryPage inherits Rectangle {
             padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: root.gutter;
             padding-right: root.gutter;
-            spacing: 36px;
+            spacing: 36px * Look.spacing;
 
             HorizontalLayout {
                 spacing: root.width >= 1280px ? 32px : 24px;
@@ -486,7 +486,7 @@ export component MangaEntryPage inherits Rectangle {
                 if ReadingForms.pictured: Rectangle {
                     width: root.cover-width;
                     height: root.cover-width * 1.455;
-                    border-radius: 12px;
+                    border-radius: Look.card-corner;
                     clip: true;
                     background: Theme.gray-900;
 

@@ -2,18 +2,19 @@ import { DownloadStatus } from "data.slint";
 import { DownloadButton } from "components/download-button.slint";
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
 import { FocusState, Ids } from "state.slint";
-import { FocusRing, Icon } from "components/basics.slint";
+import { Icon } from "components/basics.slint";
 import { ReadingSpotlight } from "reading.slint";
 import { Motion } from "components/motion.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { RailPage, ShelfHeading } from "components/carousel.slint";
 import { PageHeading } from "pages-frame.slint";
-import { LineEdit } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
-import { SelectField } from "components/field.slint";
+import { SelectField, TextField } from "components/field.slint";
+import { Row, Surface, Surfaces } from "components/surface.slint";
+import { Look } from "styles.slint";
 
 export struct BookShelfRow {
     index: int,
@@ -143,30 +144,33 @@ export component BooksPage inherits Rectangle {
                 }
             }
 
-            if root.adding-presence > 0: Rectangle {
+            if root.adding-presence > 0: Surface {
+                panel: true;
                 height: root.adding-presence * max(120px, catalog-form.preferred-height);
                 opacity: root.adding-presence;
                 clip: root.adding-presence < 1;
-                background: Theme.gray-900;
-                border-radius: 22px;
 
                 catalog-form := VerticalLayout {
                     width: parent.width;
                     height: max(120px, self.preferred-height);
                     y: 0px;
-                    padding: 18px;
+                    padding-top: 18px;
+                    padding-bottom: 18px;
+                    padding-left: Surfaces.inset;
+                    padding-right: Surfaces.inset;
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 8px;
-                        catalog-name := LineEdit { placeholder-text: "Catalog name"; }
-                        catalog-url := LineEdit { placeholder-text: "Catalog URL"; horizontal-stretch: 2; }
+                        catalog-name := TextField { placeholder: "Catalog name"; }
+                        catalog-url := TextField { placeholder: "Catalog URL"; horizontal-stretch: 2; }
                     }
                     HorizontalLayout {
                         spacing: 8px;
-                        username := LineEdit { placeholder-text: "Username (optional)"; }
-                        password := LineEdit { placeholder-text: "Password (optional)"; input-type: InputType.password; }
+                        username := TextField { placeholder: "Username (optional)"; }
+                        password := TextField { placeholder: "Password (optional)"; password: true; }
                         Button {
                             text: "Add catalog";
+                            size: Tokens.button-lg;
                             intent: ButtonIntent.white;
                             enabled: catalog-url.text != "";
                             clicked => {
@@ -178,28 +182,30 @@ export component BooksPage inherits Rectangle {
                 }
             }
 
-            if root.linking-presence > 0: Rectangle {
+            if root.linking-presence > 0: Surface {
+                panel: true;
                 height: root.linking-presence * max(128px, match-form.preferred-height);
                 opacity: root.linking-presence;
                 clip: root.linking-presence < 1;
-                background: Theme.gray-900;
-                border-radius: 22px;
 
                 match-form := VerticalLayout {
                     width: parent.width;
                     height: max(128px, self.preferred-height);
                     y: 0px;
-                    padding: 18px;
+                    padding-top: 18px;
+                    padding-bottom: 18px;
+                    padding-left: Surfaces.inset;
+                    padding-right: Surfaces.inset;
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 8px;
-                        match-query := LineEdit {
+                        match-query := TextField {
                             text <=> BooksData.match-query;
-                            placeholder-text: "Search AniList light novels";
+                            placeholder: "Search AniList light novels";
                             accepted => { BooksData.match-search(self.text); }
                         }
-                        Button { text: "Search AniList"; clicked => { BooksData.match-search(match-query.text); } }
-                        Button { text: "Close"; clicked => { BooksData.action("link-close", 0); } }
+                        Button { size: Tokens.button-lg; text: "Search AniList"; clicked => { BooksData.match-search(match-query.text); } }
+                        Button { size: Tokens.button-lg; text: "Close"; clicked => { BooksData.action("link-close", 0); } }
                     }
                     if BooksData.matches.length > 0: HorizontalLayout {
                         spacing: 8px;
@@ -211,7 +217,7 @@ export component BooksPage inherits Rectangle {
                             accessible-label: "Match";
                             model: BooksData.matches;
                             current-index: parent.match;
-                            size: Tokens.button-md;
+                            size: Tokens.button-lg;
                             horizontal-stretch: 2;
                             selected(index) => { parent.match = index; }
                         }
@@ -219,13 +225,14 @@ export component BooksPage inherits Rectangle {
                             accessible-label: "Kind of number";
                             model: ["Volume", "Chapter"];
                             current-index: parent.unit;
-                            size: Tokens.button-md;
+                            size: Tokens.button-lg;
                             selected(index) => { parent.unit = index; }
                         }
-                        number := LineEdit { placeholder-text: "Number"; input-type: InputType.number; text: "1"; }
+                        number := TextField { placeholder: "Number"; text: "1"; }
                         Button {
                             text: "Save match";
-                            enabled: number.text != "";
+                            size: Tokens.button-lg;
+                            enabled: number.text.is-float();
                             clicked => { BooksData.match-save(parent.match, parent.unit == 0, number.text); }
                         }
                     }
@@ -234,61 +241,66 @@ export component BooksPage inherits Rectangle {
 
             if BooksData.status != "": Text { text: BooksData.status; color: Theme.muted-highlight; wrap: word-wrap; }
 
-            for entry in BooksData.rows: Rectangle {
-                height: entry.heading ? 58px : 68px;
-                property <bool> focused: FocusState.row-in(Ids.manga) == entry.index + 1;
-                changed focused => { if self.focused { page.reveal(column.y + self.y, self.height); } }
-                background: entry.heading ? transparent : Theme.ink.with-alpha(hit.has-hover || self.focused ? 0.09 : 0.04);
-                border-radius: 12px;
-                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-                accessible-role: button;
-                accessible-label: entry.title;
-                accessible-action-default => { if !entry.heading { BooksData.action("open", entry.index); } }
-                FocusRing { shown: FocusState.is(Ids.manga, entry.index + 1, 0); radius: 12px; }
-                hit := TouchArea { enabled: !entry.heading; mouse-cursor: pointer; clicked => { BooksData.action("open", entry.index); } }
+            entries := VerticalLayout {
+                spacing: Surfaces.boxed ? 10px : 0px;
 
-                HorizontalLayout {
-                    padding-left: entry.heading ? 0px : 12px;
-                    padding-right: 12px;
-                    spacing: 8px;
+                for entry in BooksData.rows: row := Row {
+                    height: entry.heading ? 36px + Look.section-size : max(52px, Look.row-height + 8px);
+                    separate: !entry.heading;
+                    last: entry.heading;
+                    property <bool> reached: FocusState.row-in(Ids.manga) == entry.index + 1;
+                    hovered: hit.has-hover || self.reached;
+                    pressed: hit.pressed;
+                    focused: FocusState.is(Ids.manga, entry.index + 1, 0);
+                    changed reached => { if self.reached { page.reveal(column.y + entries.y + self.y, self.height); } }
+                    accessible-role: button;
+                    accessible-label: entry.title;
+                    accessible-action-default => { if !entry.heading { BooksData.action("open", entry.index); } }
+                    hit := TouchArea { enabled: !entry.heading; mouse-cursor: pointer; clicked => { BooksData.action("open", entry.index); } }
 
-                    if !entry.heading: Icon {
-                        source: entry.book ? @image-url("assets/icons/book-open.svg") : @image-url("assets/icons/libraries.svg");
-                        tint: Theme.muted-highlight;
-                        size: 24px;
-                        cross-axis-self-alignment: center;
-                    }
+                    HorizontalLayout {
+                        padding-left: entry.heading ? 0px : min(12px, row.inset);
+                        padding-right: min(12px, row.inset);
+                        spacing: 8px;
 
-                    VerticalLayout {
-                        padding-top: entry.heading ? 24px : 0px;
-                        padding-left: entry.heading ? 0px : 8px;
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        spacing: 4px;
-                        if entry.heading: ShelfHeading { text: entry.title; }
-                        if !entry.heading: Text {
-                            text: entry.title;
-                            color: Theme.ink;
-                            font-size: 15px;
-                            font-weight: Tokens.weight-semibold;
-                            overflow: elide;
+                        if !entry.heading: Icon {
+                            source: entry.book ? @image-url("assets/icons/book-open.svg") : @image-url("assets/icons/libraries.svg");
+                            tint: Theme.muted-highlight;
+                            size: 24px;
+                            cross-axis-self-alignment: center;
                         }
-                        if entry.detail != "": Text { text: entry.detail; color: Theme.muted-highlight; font-size: 13px; overflow: elide; }
-                    }
 
-                    if DiscordData.enabled && entry.book: IncognitoButton {
-                        cross-axis-self-alignment: center;
-                        hidden: entry.hidden;
-                        focused: FocusState.is(Ids.manga, entry.index + 1, 1);
-                        clicked => { BooksData.action("privacy", entry.index); }
+                        VerticalLayout {
+                            padding-top: entry.heading ? 24px : 0px;
+                            padding-left: entry.heading ? 0px : 8px;
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            if entry.heading: ShelfHeading { text: entry.title; }
+                            if !entry.heading: Text {
+                                text: entry.title;
+                                color: Theme.ink;
+                                font-size: 15px;
+                                font-weight: Tokens.weight-semibold;
+                                overflow: elide;
+                            }
+                            if entry.detail != "": Text { text: entry.detail; color: Theme.muted-highlight; font-size: 13px; overflow: elide; }
+                        }
+
+                        if DiscordData.enabled && entry.book: IncognitoButton {
+                            cross-axis-self-alignment: center;
+                            hidden: entry.hidden;
+                            focused: FocusState.is(Ids.manga, entry.index + 1, 1);
+                            clicked => { BooksData.action("privacy", entry.index); }
+                        }
+                        if entry.linkable: Button { cross-axis-self-alignment: center; rounded: true; text: "Link AniList"; clicked => { BooksData.action("link", entry.index); } }
+                        if entry.downloadable: DownloadButton {
+                            status: entry.transfer;
+                            cross-axis-self-alignment: center;
+                            clicked => { BooksData.action("download", entry.index); }
+                        }
+                        if entry.catalog: Button { cross-axis-self-alignment: center; rounded: true; text: "Remove"; clicked => { BooksData.action("remove-catalog", entry.index); } }
                     }
-                    if entry.linkable: Button { cross-axis-self-alignment: center; rounded: true; text: "Link AniList"; clicked => { BooksData.action("link", entry.index); } }
-                    if entry.downloadable: DownloadButton {
-                        status: entry.transfer;
-                        cross-axis-self-alignment: center;
-                        clicked => { BooksData.action("download", entry.index); }
-                    }
-                    if entry.catalog: Button { cross-axis-self-alignment: center; rounded: true; text: "Remove"; clicked => { BooksData.action("remove-catalog", entry.index); } }
                 }
             }
         }

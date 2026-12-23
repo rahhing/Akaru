@@ -1,9 +1,12 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { Motion, SoftLight } from "motion.slint";
+import { Motion } from "motion.slint";
 import { Drawer, Popout } from "overlay.slint";
 import { Icon } from "basics.slint";
-import { ButtonIntent, IconButton, ToggleSwitch } from "buttons.slint";
+import { ButtonIntent, Controls, IconButton, ToggleSwitch } from "buttons.slint";
+import { Surface, Surfaces } from "surface.slint";
+import { TabLight } from "tabs.slint";
+import { Look, SurfaceForm } from "../styles.slint";
 
 export component ReaderSurface inherits Popout {
     in property <bool> active: true;
@@ -24,7 +27,7 @@ export component OptionRow inherits Rectangle {
     in property <length> item-height: 40px;
     height: root.item-height;
 
-    SoftLight {
+    TabLight {
         selection: root.current;
         target-width: root.width / root.count;
         target-height: root.item-height;
@@ -104,7 +107,7 @@ export component OptionTile inherits Rectangle {
     horizontal-stretch: 1;
     min-width: 0px;
     preferred-width: 0px;
-    border-radius: 20px;
+    border-radius: Controls.corner(self.height, true);
     background: hit.has-hover && root.enabled && !root.selected ? Theme.ink.with-alpha(0.06) : transparent;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
     animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -151,14 +154,15 @@ export component OptionTile inherits Rectangle {
     }
 }
 
-export component SettingsCard inherits Rectangle {
-    border-radius: 22px;
-    border-width: 1px;
-    border-color: Theme.border;
-    background: Theme.paper.with-alpha(0.56);
+export component SettingsCard inherits Surface {
+    panel: true;
+    background: Look.surface == SurfaceForm.glass ? Theme.paper.with-alpha(0.56) : Surfaces.fill;
 
     VerticalLayout {
-        padding: 16px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        padding-left: Surfaces.inset;
+        padding-right: Surfaces.inset;
         spacing: 16px;
         @children
     }
@@ -200,7 +204,7 @@ export component KeyHint inherits HorizontalLayout {
     Rectangle {
         width: max(28px, label.preferred-width + 16px);
         height: 28px;
-        border-radius: Tokens.radius-md;
+        border-radius: min(Tokens.radius-md, Controls.corner(self.height, false));
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.13);
 
@@ -229,10 +233,10 @@ export component Stepper inherits Rectangle {
 
     width: 180px;
     height: 40px;
-    border-radius: Tokens.radius;
-    border-width: 1px;
+    border-radius: Controls.corner(self.height, false);
+    border-width: Controls.plain ? 0px : 1px;
     border-color: Theme.ink.with-alpha(0.1);
-    background: Theme.ink.with-alpha(0.025);
+    background: Controls.plain ? transparent : Theme.ink.with-alpha(0.025);
     accessible-role: spinbox;
     accessible-label: root.label;
     accessible-value: root.value;
