@@ -4423,6 +4423,19 @@ fn review_release_calendar() {
     });
 }
 
+fn first_episode_card(ui: &AppWindow, width: u32, columns: f32) -> (f32, f32) {
+    const GAP: f32 = 16.0;
+
+    let layout = ui.global::<ShellLayout>();
+    let content = ui.get_browsing_content_width();
+    let page = width as f32 - layout.get_left() - layout.get_right();
+
+    let start = layout.get_left() + (page - content) / 2.0;
+    let end = start + (content + GAP) / columns - GAP;
+
+    (start, end)
+}
+
 #[test]
 fn film_header_offers_every_action_and_its_cover_plays() {
     use slint::platform::PointerEventButton;
