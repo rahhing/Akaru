@@ -70,18 +70,18 @@ export component AccountsPage inherits Rectangle {
 
     PageScroll {
         x: 0px;
-        width: parent.width - self.x;
+        width: parent.width + (root.embedded ? 16px : 0px);
         y: root.embedded ? 0px : ShellLayout.page-top;
         height: parent.height - self.y;
         bottom-inset: ShellLayout.bottom-overlay;
-        content-width: self.width;
+        content-width: root.width;
         content-height: col.preferred-height;
 
         col := PageBody {
             page-width: root.width;
-            padding-left: root.embedded ? 32px : PageLayout.gutter(self.page-width);
+            padding-left: root.embedded ? 0px : PageLayout.gutter(self.page-width);
             padding-right: self.padding-left;
-            width: parent.width;
+            width: root.width;
             height: self.preferred-height;
             spacing: 0px;
 
