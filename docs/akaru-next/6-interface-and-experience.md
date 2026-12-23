@@ -1979,8 +1979,16 @@ Seanime's webview slots are not available, because Akaru has no web view.
   they do not fit. The scrollbar sits in the page margin, outside the cards.
 - Rarely used rows fold out under **More options** in their card. Closing keeps the rows until the
   fold ends. Reduced motion opens and closes at once.
-- Search matches names, sentences, choices and keywords, names the section of each result, and
-  opens the row, unfolding its options and lighting it up briefly.
+- Search matches the start of words in names, sentences, choices, card titles and a list of
+  everyday words (`pages/settings/search.rs`), and a plural also finds the singular. Names of
+  whole places count only when typed in full or when nothing else matches. Each result names its
+  section and opens the row, unfolding its options and lighting it up briefly. A setting that
+  waits for a switch can be found while the switch is off; it then opens on that switch.
+- A list of more than four choices is one stop for the keyboard and controller, and Enter opens
+  it. Sliders with more than forty steps move five steps per press. The hex field, **Apply** and
+  the colour picker are separate stops.
+- A message from Settings stays at the top of the page, and shows as a small panel at the bottom
+  for six seconds when the page is scrolled down.
 - Older settings links open the right place and scroll to their row.
 - Account, torrent client and license windows cover the whole window.
 - Every change applies live and is saved straight away: to the profile for appearance, interface,
@@ -1989,8 +1997,8 @@ Seanime's webview slots are not available, because Akaru has no web view.
 **Sections shipped**
 - **Home**: the featured backdrop, one list that reorders and hides the Home sections (drag a
   handle, use the arrow buttons, or hold Ctrl with Up or Down), and pinned libraries.
-- **Accounts and sharing**: profiles and trackers, akaru Link, and showing what's playing on
-  Discord (off by default, stored per profile in
+- **Accounts and sharing**: profiles and trackers, Akaru Link (its options show once it is on), and
+  showing what's playing on Discord (off by default, stored per profile in
   its own `presence_preferences` record). Sharing applies to every running Discord client.
   While Discord is on, *Show cover art* uses a public cover for playback and reading when
   available. Turning it off leaves the Akaru icon in place. The setting defaults to on for new
@@ -2007,10 +2015,14 @@ Seanime's webview slots are not available, because Akaru has no web view.
 - **Player**: the look of the controls, the pause screen, automatic intro, recap and credit skipping, autoplay of the next episode, and forced
   OpenGL output.
 - **Downloads**: the download folder, simultaneous and per-server downloads, and the free space to
-  keep.
+  keep, in GB and MB.
+- **Streaming**: providers by name, with the id added only when two share a name. With none installed
+  the row offers to install one.
+- **Auto Downloader**: where new episodes go, with a hint when that app or account is not set up.
 - **Keyboard shortcuts**: every global and player shortcut, rebound by selecting it and pressing
   the new chord; Escape cancels. A chord already in use anywhere is refused with the name of its
-  owner, because global shortcuts are resolved before player ones. Overrides are stored per
+  owner, because global shortcuts are resolved before player ones. A key whose action is not built
+  yet says so. Overrides are stored per
   profile and read by the key router and the player.
 - **Export and import**: a versioned JSON document (`akaru-profile-settings`, format 1) of the
   profile's settings, theme and shortcuts. Imports are validated before they are saved.
@@ -2043,8 +2055,9 @@ failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
   avatar and settings. Match the style uses the navigation of the chosen style. The `ShellLayout` global exposes the inset of each edge, and pages, the top menu,
   toasts, the profile menu and the docked music player lay out inside those insets. The player
   hides the bar.
-- **Names**: Icons only, Automatic (names when there is room, or when pointing at a side bar) or
-  Always. **Transparency**: 0% is solid.
+- **Names in the bar**: Icons only, Automatic (names when there is room, or when pointing at a side
+  bar) or Always, which keeps a side bar open. **Bar transparency**: 0% is solid. **Bar style**
+  changes a bar on the left or right.
 - **Theme**: Akaru Dark (the default), the presets of [6.11.4](#6114-presets) including the light
   Paper, installed palette extensions, and Custom when a background colour is entered.
 - **Accent colour**: seven swatches, a six-digit hex value, or the theme's own accent.
