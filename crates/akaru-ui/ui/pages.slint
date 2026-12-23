@@ -169,6 +169,27 @@ export global TitleData {
     callback trailer();
 }
 
+export enum PlayerStyle { islands, floating, big-type }
+
+export struct TrackRow {
+    id: int,
+    name: string,
+    detail: string,
+    chosen: bool,
+}
+
+export struct PlayerEpisode {
+    key: string,
+    number: string,
+    title: string,
+    detail: string,
+    art: image,
+    progress: float,
+    watched: bool,
+    current: bool,
+    hidden: bool,
+}
+
 export global VideoData {
     in-out property <bool> trailer;
     in-out property <string> series-title;
@@ -207,6 +228,36 @@ export global VideoData {
     in-out property <[VideoFrostRect]> frost-regions;
     in-out property <bool> pip-active;
     in-out property <bool> compact;
+    in-out property <PlayerStyle> style;
+    in-out property <string> ends-at;
+    in-out property <string> time-elapsed;
+    in-out property <string> time-total;
+    in-out property <string> time-left;
+    in-out property <[TrackRow]> audio-tracks;
+    in-out property <[TrackRow]> subtitle-tracks;
+    in-out property <string> subtitle-size;
+    in-out property <string> subtitle-delay;
+    in-out property <string> audio-delay;
+    in-out property <bool> resting;
+    in-out property <string> story;
+    in-out property <bool> episodes-available;
+    in-out property <bool> episodes-open;
+    in-out property <[string]> seasons;
+    in-out property <int> season;
+    in-out property <[PlayerEpisode]> episodes;
+    in-out property <string> next-number;
+    in-out property <bool> pointer-on-controls;
+    in-out property <bool> tight;
+    callback pick-audio(int);
+    callback pick-subtitle(int);
+    callback change-subtitle-size(int);
+    callback change-subtitle-delay(int);
+    callback change-audio-delay(int);
+    callback jump(int);
+    callback toggle-episodes();
+    callback choose-season(int);
+    callback play-episode(string);
+    callback video-frame-changed(length, length, length, length, length);
     callback back();
     callback toggle-pause();
     callback toggle-mute();
