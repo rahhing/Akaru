@@ -160,6 +160,7 @@ public enum AkaruTokens {
     public static let motionEnter: Double = 0.52
     public static let motionExit: Double = 0.15
     public static let motionPageExit: Double = 0.09
+    public static let motionPageEnter: Double = 0.22
     public static let motionGlide: Double = 0.56
     public static let motionStagger: Double = 0.035
     public static let easePress: (CGFloat, CGFloat, CGFloat, CGFloat) = (0.25, 1, 0.5, 1)
