@@ -578,6 +578,7 @@ export component BookReaderPage inherits Rectangle {
     property <bool> speaking-here: TtsData.section == BookReaderData.section && TtsData.paragraph >= 0;
     changed speaking-here => { if !self.speaking-here { root.line-height = 0px; } }
     property <length> listening-room: TtsData.controls ? 84px : 0px;
+    property <bool> at-beginning: BookReaderData.at-start && reader.content-y >= -1px;
     property <bool> at-bottom: reader.content-y <= min(0px, reader.height - reader.content-height) + 1px;
     property <bool> wide: root.width >= 1024px;
 
@@ -597,7 +598,7 @@ export component BookReaderPage inherits Rectangle {
         BookReaderData.jump-serial += 1;
     }
     changed page-turn => {
-        if !BookReaderData.scroll { gesture.slide(BookReaderData.direction); }
+        if !BookReaderData.scroll && !(root.at-beginning && BookReaderData.direction < 0) { gesture.slide(BookReaderData.direction); }
         if BookReaderData.direction > 0 && root.at-bottom {
             BookReaderData.action("next-section");
         } else if BookReaderData.direction < 0 && reader.content-y >= -1px {

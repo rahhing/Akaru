@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
+use akaru_app::BookSettings;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{
@@ -8,9 +9,10 @@ use super::{
     music_card, music_cards, profile, review_window,
 };
 use crate::{
-    AppWindow, BooksData, MangaReaderData, Motion, MusicData, OnboardingData, PageKind,
-    ProfilesData, SeerrData, SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep,
-    StreamingData, TitleData,
+    AppWindow, BookParagraphData, BookReaderData, BooksData, MangaReaderData, Motion, MusicData,
+    OnboardingData, PageKind, ProfilesData, SeerrData, SeerrRequestRow, SettingsData,
+    SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
+    pages::book_reader::set_book_appearance,
 };
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -65,6 +67,39 @@ fn manga_page_bar_stays_when_the_bottom_bar_is_hidden() {
 
     assert_eq!(sought.get(), 2);
     assert!(!data.get_chrome());
+}
+
+#[test]
+fn first_book_page_stays_still_when_nothing_comes_before_it() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<BookReaderData>();
+    let bullet = "•";
+
+    ui.global::<Motion>().set_live(true);
+    set_book_appearance(&data, BookSettings::default());
+    data.set_scroll(false);
+    data.set_blocks(ModelRc::new(VecModel::from(vec![BookParagraphData {
+        text: "The harbour was quiet.".into(),
+        kind: 3,
+        ..Default::default()
+    }])));
+    data.set_at_start(true);
+    ui.set_page(PageKind::BookReader);
+    frames(&pump, 90);
+
+    let resting = labelled(&ui, bullet).origin.x;
+
+    data.set_direction(-1);
+    data.set_turn_serial(1);
+    frames(&pump, 3);
+
+    assert_eq!(labelled(&ui, bullet).origin.x, resting);
+
+    data.set_at_start(false);
+    data.set_turn_serial(2);
+    frames(&pump, 3);
+
+    assert_ne!(labelled(&ui, bullet).origin.x, resting);
 }
 
 #[test]
