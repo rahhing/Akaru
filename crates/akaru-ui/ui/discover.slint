@@ -6,7 +6,7 @@ import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Episode, Poster, Slide } from "data.slint";
-import { BrowseMemory, FocusState, HoverCard, Ids, Tip } from "state.slint";
+import { BrowseMemory, FocusState, HoverCard, Ids, PagePlace, Tip } from "state.slint";
 import { Icon } from "components/basics.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { BackdropSpotlight } from "components/hero.slint";
@@ -374,7 +374,9 @@ export component DiscoverPage inherits Rectangle {
         content-width: root.width;
         content-height: (root.plex ? root.column-y + plex-pane.preferred-height : root.movies ? root.column-y + seerr.preferred-height : root.schedule ? root.column-y + schedule-pane.preferred-height : root.column-y + column.preferred-height) + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
+        init => { PagePlace.moved(self.content-y); }
         changed content-y => {
+            PagePlace.moved(self.content-y);
             HoverCard.open = false;
             Tip.open = false;
             root.schedule-menu = false;

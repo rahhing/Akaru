@@ -7,7 +7,7 @@ import { SourceBrowser } from "source-browser.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, DownloadPhase, Episode, EpisodeRow, EpisodeSourceRow, SeasonPill, TitleHeader, TitlePersonRow } from "data.slint";
-import { FocusState, HoverCard, Ids, Tip, TitleMenu } from "state.slint";
+import { FocusState, HoverCard, Ids, PagePlace, Tip, TitleMenu } from "state.slint";
 import { SettingsData, ShellLayout } from "settings-data.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { MediaBackdrop } from "components/banner.slint";
@@ -1334,7 +1334,9 @@ export component TitlePage inherits Rectangle {
         content-width: root.width;
         content-height: max(self.height + root.keep-scroll, root.start + root.view-height + 36px + ShellLayout.bottom-overlay);
         mouse-drag-pan-enabled: true;
+        init => { PagePlace.moved(self.content-y); }
         changed content-y => {
+            PagePlace.moved(self.content-y);
             HoverCard.open = false;
             Tip.open = false;
         }

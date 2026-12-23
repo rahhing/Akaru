@@ -11,7 +11,7 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { BackdropSpotlightData, HomeData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
-import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "../state.slint";
+import { FocusState, HoverCard, Ids, PageBackdrop, PagePlace, Tip } from "../state.slint";
 
 export component RevealedRow inherits Rectangle {
     in property <bool> current;
@@ -263,7 +263,9 @@ export component HomeScroll inherits RailPage {
     content-y <=> HomeData.scroll;
     content-width: root.width;
 
+    init => { PagePlace.moved(self.content-y); }
     changed content-y => {
+        PagePlace.moved(self.content-y);
         HoverCard.open = false;
         HomeData.actions-open = false;
         PageBackdrop.leave();

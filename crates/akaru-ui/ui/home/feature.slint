@@ -1,4 +1,3 @@
-import { AudienceScore } from "../components/basics.slint";
 import { CardPicture } from "../components/carousel.slint";
 import { FeatureAction, FeatureSurface, SlideFacts, SpotlightCopy, SpotlightMotion } from "../components/hero.slint";
 import { Motion } from "../components/motion.slint";
@@ -103,7 +102,8 @@ export component HomeFeature inherits FeatureSurface {
     property <length> text-x: root.covered ? root.cover-width + 28px : 0px;
     property <length> text-width: min(root.width - 2 * root.inset - root.text-x, 760px);
     property <length> story-size: root.button-height > 44px ? 16px : 15px;
-    property <string> facts: SlideFacts.line(root.item);
+    property <string> story: SlideFacts.line(root.item);
+    property <string> facts: root.item.score > 0 ? root.item.score-text + (root.story != "" ? " · " + root.story : "") : root.story;
     property <bool> ready: root.item.title != "";
 
     count: BackdropSpotlightData.count;
@@ -154,23 +154,12 @@ export component HomeFeature inherits FeatureSurface {
                 max-text-height: root.title-size * 2.45;
             }
 
-            if root.facts != "" || root.item.score > 0: HorizontalLayout {
-                alignment: start;
-                spacing: 12px;
-
-                if root.facts != "": Text {
-                    max-width: root.text-width - (root.item.score > 0 ? 84px : 0px);
-                    text: root.facts;
-                    color: Theme.ink.with-alpha(0.76);
-                    font-size: 15px;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                if root.item.score > 0: AudienceScore {
-                    score: root.item.score;
-                    text: root.item.score-text;
-                }
+            if root.facts != "": Text {
+                text: root.facts;
+                color: Theme.ink.with-alpha(0.78);
+                font-size: 15px;
+                font-weight: Tokens.weight-medium;
+                overflow: elide;
             }
 
             if root.item.synopsis != "" && root.story-lines > 0: HorizontalLayout {

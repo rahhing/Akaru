@@ -1,0 +1,15 @@
+import { Motion } from "../components/motion.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { PagePlace } from "../state.slint";
+
+export component TopFall inherits Rectangle {
+    property <float> covered: PagePlace.at-top ? 0 : 1;
+    property <float> near: 0.62 + root.covered * 0.38;
+    property <float> middle: 0.38 + root.covered * 0.57;
+
+    animate covered { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    y: 0px;
+    background: @linear-gradient(180deg, Theme.background.with-alpha(root.near) 0%, Theme.background.with-alpha(root.middle) 58%, Theme.background.with-alpha(0) 100%);
+}

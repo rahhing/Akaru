@@ -22,6 +22,15 @@ export global FocusState {
     }
 }
 
+export global PagePlace {
+    out property <bool> at-top: true;
+
+    public function moved(position: length) {
+        let top = position > -24px;
+        if top != self.at-top { self.at-top = top; }
+    }
+}
+
 export global Ids {
     out property <int> rail: 1;
     out property <int> content: 2;

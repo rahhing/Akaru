@@ -36,7 +36,7 @@ import "assets/fonts/Inter-ExtraBold.ttf";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxFileRow, InboxGroupRow, InboxRootRow, InboxScanRow, InboxSuggestion, LibraryTile, MenuRow, NavItem, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
-import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, Tip, TitleMenu } from "state.slint";
+import { FieldFocus, FocusState, HoverCard, Ids, PageBackdrop, PageKind, PagePlace, Tip, TitleMenu } from "state.slint";
 import { BrowseMemory } from "state.slint";
 import { SmartHome } from "home.slint";
 import { StyleOption, StylePreviewBlock, StyleVoice, Styles } from "styles.slint";
@@ -208,7 +208,10 @@ export component AppWindow inherits Window {
     }
 
     function swap-page() {
-        if root.held-page != root.page { PageArt.clear(); }
+        if root.held-page != root.page {
+            PageArt.clear();
+            PagePlace.moved(0px);
+        }
         root.held-page = root.page;
         root.page-settled = true;
         if root.page-presence >= 1 { Motion.page-changing = false; }
