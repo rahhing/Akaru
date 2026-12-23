@@ -1132,6 +1132,9 @@ fn review_player(shots: &Shots) {
     video.set_series_title("Orbit of Ash".into());
     video.set_diagnostics("OpenGL underlay · 1440 × 900 · 60 fps".into());
 
+    shots.advance(Duration::from_millis(400));
+    shots.advance(Duration::from_millis(400));
+
     let menu = player::region(&shots.ui, player::ROWS);
     let diagnostics = player::region(&shots.ui, player::DETAILS);
 
