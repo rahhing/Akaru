@@ -78,7 +78,10 @@ fn tools_over_shelves(stops: Stops) -> Vec<Row> {
 mod tests {
     use akaru_focus::Flow;
 
-    use super::{super::Shelf, *};
+    use super::{
+        super::{Shelf, ShelfState},
+        *,
+    };
     use crate::focus;
 
     fn row(id: i32, count: usize) -> Row {
@@ -94,10 +97,13 @@ mod tests {
                 .map(|id| Shelf {
                     section: None,
                     row: row(id, 5),
+                    state: ShelfState::Ready,
                 })
                 .into(),
             lead: 0,
             lead_first: 0,
+            lanes: None,
+            day: None,
         });
 
         assert_eq!(

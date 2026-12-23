@@ -154,7 +154,7 @@ impl SettingsController {
 
         for (index, row) in data.get_rows().iter().enumerate() {
             if let Some(choice) = saved_choice(&row) {
-                focus.remember(row_id(index), choice);
+                focus.remember_item(row_id(index), choice);
             }
         }
     }

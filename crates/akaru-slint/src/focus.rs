@@ -237,7 +237,7 @@ impl PageFocus {
         self.navigator.prefer(target)
     }
 
-    pub fn remember(&mut self, row: RowId, index: usize) -> bool {
+    pub fn remember_item(&mut self, row: RowId, index: usize) -> bool {
         self.navigator
             .remember(Target::item(self.content, row, key(index)))
     }
