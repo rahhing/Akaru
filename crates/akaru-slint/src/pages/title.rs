@@ -258,9 +258,14 @@ impl TitleController {
             header.playable |= header.in_library;
         }
 
+        let watches: Vec<_> = seasons
+            .iter()
+            .map(|season| season_watch(ctx, &card, season))
+            .collect();
+        let resumed = next_season(&watches).and_then(|index| seasons.get(index));
         let initial_season = season_index(
             seasons.iter().map(|season| (&season.key, season.number)),
-            saved_season,
+            saved_season.or(resumed.map(|season| &season.key)),
         );
         let controller = Rc::new_cyclic(|me: &Weak<Self>| {
             let episodes = DiffModel::new();
@@ -2377,6 +2382,59 @@ pub fn capitalized(text: &str) -> String {
     }
 }
 
+struct SeasonWatch {
+    number: Option<u32>,
+    resumes: bool,
+    watched: Vec<bool>,
+}
+
+fn season_watch(ctx: &Context, card: &Card, season: &ServerSeason) -> SeasonWatch {
+    let episodes = season.episodes.snapshot();
+    let watched: Vec<_> = episodes
+        .iter()
+        .map(|episode| watched_episode(&ctx.app, card, episode))
+        .collect();
+    let resumes = card.progress.as_ref().is_some_and(|progress| {
+        episodes
+            .iter()
+            .zip(&watched)
+            .any(|(episode, watched)| !watched && episode.reference == progress.episode)
+    });
+
+    SeasonWatch {
+        number: season.number,
+        resumes,
+        watched,
+    }
+}
+
+fn next_season(seasons: &[SeasonWatch]) -> Option<usize> {
+    let mut regular: Vec<_> = seasons
+        .iter()
+        .enumerate()
+        .filter(|(_, season)| season.number.is_some_and(|number| number > 0))
+        .collect();
+
+    regular.sort_by_key(|(_, season)| season.number);
+
+    let episodes: Vec<_> = regular
+        .iter()
+        .flat_map(|(index, season)| season.watched.iter().map(|watched| (*index, *watched)))
+        .collect();
+    let after_last_watched = episodes
+        .iter()
+        .rposition(|(_, watched)| *watched)
+        .map_or(0, |last| last + 1);
+    let next = episodes[after_last_watched..]
+        .first()
+        .or_else(|| episodes.iter().find(|(_, watched)| !watched))
+        .map(|(index, _)| *index);
+
+    next.filter(|index| seasons[*index].resumes)
+        .or_else(|| seasons.iter().position(|season| season.resumes))
+        .or(next)
+}
+
 fn season_index<'a>(
     seasons: impl Iterator<Item = (&'a TitleKey, Option<u32>)>,
     saved: Option<&TitleKey>,
@@ -2694,6 +2752,34 @@ mod tests {
         row.label = "Special".into();
 
         assert!(!append_date(&mut row, &dates));
+    }
+
+    #[test]
+    fn title_opens_on_the_season_to_continue() {
+        let season = |number, resumes, watched: &[bool]| SeasonWatch {
+            number,
+            resumes,
+            watched: watched.to_vec(),
+        };
+        let specials = || season(Some(0), false, &[false]);
+        let finished = |number| season(Some(number), false, &[true, true]);
+        let fresh = |number| season(Some(number), false, &[false, false]);
+        let started = |number| season(Some(number), false, &[true, false]);
+
+        assert_eq!(next_season(&[finished(1), started(2)]), Some(1));
+        assert_eq!(next_season(&[finished(1), fresh(2)]), Some(1));
+        assert_eq!(next_season(&[specials(), fresh(1), fresh(2)]), Some(1));
+        assert_eq!(next_season(&[fresh(2), finished(1)]), Some(0));
+        assert_eq!(next_season(&[started(1), started(2)]), Some(1));
+        assert_eq!(next_season(&[started(1), finished(2)]), Some(0));
+        assert_eq!(next_season(&[specials(), finished(1), finished(2)]), None);
+
+        let resumed = season(Some(1), true, &[true, false]);
+        let resumed_special = season(Some(0), true, &[false]);
+
+        assert_eq!(next_season(&[resumed, fresh(2)]), Some(0));
+        assert_eq!(next_season(&[resumed_special, fresh(1)]), Some(0));
+        assert_eq!(next_season(&[]), None);
     }
 
     #[test]
