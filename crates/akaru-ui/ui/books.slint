@@ -7,7 +7,8 @@ import { ReadingSpotlight } from "reading.slint";
 import { Motion } from "components/motion.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { RailPage } from "components/carousel.slint";
+import { LineEdit } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
@@ -101,17 +102,22 @@ export component BooksPage inherits Rectangle {
     property <float> adding-presence: root.adding ? 1 : 0;
     animate linking-presence { duration: root.linking ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate adding-presence { duration: root.adding ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
-    changed linking => { if self.linking { page.content-y = 0px; } }
+    changed linking => { if self.linking { page.glide-to(0px); } }
 
-    page := ScrollView {
-        y: ShellLayout.page-top;
+    page := RailPage {
+        x: 0px;
+        y: 0px;
         content-width: self.width;
+        content-height: column.y + column.preferred-height;
         width: parent.width;
-        height: parent.height - self.y;
+        height: parent.height;
 
-        VerticalLayout {
+        column := VerticalLayout {
             alignment: start;
+            x: 0px;
+            y: ShellLayout.page-top;
             width: page.width;
+            height: self.preferred-height;
             padding-top: 16px;
             padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: PageLayout.gutter(root.width);
@@ -231,11 +237,7 @@ export component BooksPage inherits Rectangle {
             for entry in BooksData.rows: Rectangle {
                 height: entry.heading ? 58px : 68px;
                 property <bool> focused: FocusState.row-in(Ids.manga) == entry.index + 1;
-                changed focused => {
-                    if self.focused && (self.y + page.content-y < 0px || self.y + self.height + page.content-y > page.height - ShellLayout.bottom-overlay) {
-                        page.content-y = clamp(page.height / 2 - self.y, min(0px, page.height - page.content-height), 0px);
-                    }
-                }
+                changed focused => { if self.focused { page.reveal(column.y + self.y, self.height); } }
                 background: entry.heading ? transparent : Theme.ink.with-alpha(hit.has-hover || self.focused ? 0.09 : 0.04);
                 border-radius: 12px;
                 animate background { duration: Motion.quick; easing: Tokens.ease-calm; }

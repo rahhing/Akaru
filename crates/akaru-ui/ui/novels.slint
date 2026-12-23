@@ -1,4 +1,5 @@
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
+import { RailPage } from "components/carousel.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -194,13 +195,14 @@ component SectionPicker inherits Rectangle {
 }
 
 component NovelHeader inherits SpotlightMotion {
+    callback top();
     in property <length> available;
     property <length> cover-width: clamp(root.available * 0.12, 144px, 216px);
     property <length> heading-size: max(32px, TitleMetrics.title-size(root.available));
     height: header.preferred-height;
     identity: NovelsData.title;
     property <bool> focused: FocusState.row-in(Ids.novels) == 1;
-    changed focused => { if self.focused { NovelsData.scroll = 0px; } }
+    changed focused => { if self.focused { root.top(); } }
 
     header := HorizontalLayout {
         spacing: root.available >= 1280px ? 32px : 24px;
@@ -416,12 +418,13 @@ export component NovelPicker inherits Rectangle {
 }
 
 component PillStrip inherits Flickable {
+    callback top();
     in property <[string]> items;
     in property <int> row-id;
     in-out property <int> current;
     callback selected(int);
     property <bool> focused: FocusState.row-in(Ids.novels) == root.row-id;
-    changed focused => { if self.focused { NovelsData.scroll = 0px; } }
+    changed focused => { if self.focused { root.top(); } }
     height: Tokens.chip-height + 2px;
     content-width: max(self.width, picker.width);
     content-height: self.height;
@@ -520,7 +523,7 @@ component NovelTable inherits Rectangle {
 
 export component NovelsPage inherits Rectangle {
     property <bool> at-top: !NovelsData.entry && FocusState.row-in(Ids.novels) >= 1 && FocusState.row-in(Ids.novels) <= 2;
-    changed at-top => { if self.at-top { NovelsData.scroll = 0px; } }
+    changed at-top => { if self.at-top { page.glide-to(0px); } }
     background: Theme.background;
 
     if NovelsData.entry: MediaBackdrop {
@@ -533,17 +536,21 @@ export component NovelsPage inherits Rectangle {
         fixed-menu: true;
     }
 
-    page := ScrollView {
+    page := RailPage {
         x: 0px;
-        y: ShellLayout.page-top;
+        y: 0px;
         width: root.width;
-        height: root.height - self.y;
+        height: root.height;
         content-width: self.width;
+        content-height: column.y + column.preferred-height;
         content-y <=> NovelsData.scroll;
         changed content-y => { if HoverCard.owner == 6 { HoverCard.open = false; } }
 
-        body := VerticalLayout {
+        column := VerticalLayout {
+            x: 0px;
+            y: ShellLayout.page-top;
             width: page.width;
+            height: self.preferred-height;
             alignment: start;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
@@ -552,24 +559,30 @@ export component NovelsPage inherits Rectangle {
             spacing: 24px;
 
             if !NovelsData.entry: BrowseHeader {}
-            if NovelsData.entry: NovelHeader { available: page.width - PageLayout.gutter(root.width) * 2; }
+            if NovelsData.entry: NovelHeader {
+                available: page.width - PageLayout.gutter(root.width) * 2;
+                top => { page.glide-to(0px); }
+            }
             if NovelsData.groups.length > 1 || NovelsData.category-labels.length > 1 || NovelsData.parts.length > 1: VerticalLayout {
                 spacing: 10px;
                 if NovelsData.groups.length > 1: PillStrip {
                     items: NovelsData.groups;
                     row-id: 2;
+                    top => { page.glide-to(0px); }
                     current <=> NovelsData.group;
                     selected(index) => { NovelsData.choose-group(index); }
                 }
                 if NovelsData.category-labels.length > 1: PillStrip {
                     items: NovelsData.category-labels;
                     row-id: 5;
+                    top => { page.glide-to(0px); }
                     current <=> NovelsData.category;
                     selected(index) => { NovelsData.choose(NovelsData.categories[index].index); }
                 }
                 if NovelsData.parts.length > 1: PillStrip {
                     items: NovelsData.parts;
                     row-id: 3;
+                    top => { page.glide-to(0px); }
                     current <=> NovelsData.part;
                     selected(index) => { NovelsData.choose-part(index); }
                 }
@@ -582,12 +595,7 @@ export component NovelsPage inherits Rectangle {
             }
 
             if NovelsData.entry && !NovelsData.editions && NovelsData.message == "": NovelTable {
-                reveal(top) => {
-                    let offset = top - page.absolute-position.y;
-                    if offset < 0px || offset + 56px > page.height - ShellLayout.bottom-overlay {
-                        page.content-y = clamp(page.content-y + page.height / 2 - offset, min(0px, page.height - page.content-height), 0px);
-                    }
-                }
+                reveal(top) => { page.reveal(top - page.absolute-position.y - page.content-y, 56px); }
             }
 
             if NovelsData.shelves.length > 0: VerticalLayout {
@@ -609,10 +617,8 @@ export component NovelsPage inherits Rectangle {
                     row-id: index + 3;
                     order: min(index + 1, 2);
                     viewport: page.height;
-                    reveal => {
-                        page.content-y = clamp(16px - self.y - parent.y, min(0px, page.height - page.content-height), 0px);
-                    }
-                    pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
+                    reveal => { page.glide-to(16px - self.y - parent.y); }
+                    pan-page(delta) => { page.pan(delta); }
                     need-art(id) => { NovelsData.artwork(id); }
                     open(id) => { NovelsData.select(id); }
                 }

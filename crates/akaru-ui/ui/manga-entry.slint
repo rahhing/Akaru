@@ -1,4 +1,5 @@
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
+import { RailPage } from "components/carousel.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
@@ -99,14 +100,14 @@ component ChapterTable inherits Rectangle {
             }
 
             TickBox {
-                text: "Unread";
+                text: "Show unread";
                 checked: MangaData.show-unread;
                 cross-axis-self-alignment: center;
                 toggled => { MangaData.unread(!MangaData.show-unread); }
             }
 
             TickBox {
-                text: "Downloaded";
+                text: "Show downloaded";
                 checked: MangaData.show-downloaded;
                 cross-axis-self-alignment: center;
                 toggled => { MangaData.downloaded(!MangaData.show-downloaded); }
@@ -128,7 +129,7 @@ component ChapterTable inherits Rectangle {
             spacing: 0px;
 
             HorizontalLayout {
-                height: 40px;
+                height: 36px;
                 padding-left: 8px;
                 padding-right: 8px;
                 spacing: 16px;
@@ -460,7 +461,7 @@ export component MangaEntryPage inherits Rectangle {
     property <length> cover-width: clamp(root.width * 0.12, 144px, 216px);
     property <length> heading-size: max(32px, TitleMetrics.title-size(root.width));
     property <bool> focused-header: FocusState.row-in(Ids.manga) == 0;
-    changed focused-header => { if self.focused-header { page.content-y = 0px; } }
+    changed focused-header => { if self.focused-header { page.glide-to(0px); } }
 
     background: Theme.background;
 
@@ -474,18 +475,22 @@ export component MangaEntryPage inherits Rectangle {
         scroll: -page.content-y;
     }
 
-    page := ScrollView {
+    page := RailPage {
         x: 0px;
-        y: ShellLayout.page-top;
+        y: 0px;
         width: root.width;
-        height: root.height - self.y;
+        height: root.height;
         content-width: self.width;
+        content-height: column.y + column.preferred-height;
         content-y <=> MangaData.scroll;
 
-        VerticalLayout {
+        column := VerticalLayout {
+            x: 0px;
+            y: ShellLayout.page-top;
             width: page.width;
+            height: self.preferred-height;
             alignment: start;
-            padding-top: clamp(root.height * 0.04, 20px, 44px);
+            padding-top: 32px;
             padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: root.gutter;
             padding-right: root.gutter;
@@ -633,12 +638,7 @@ export component MangaEntryPage inherits Rectangle {
 
             chapters := ChaptersColumn {
                 available: root.column-width;
-                reveal(top) => {
-                    let offset = top - page.absolute-position.y;
-                    if offset < 0px || offset + 56px > page.height - ShellLayout.bottom-overlay {
-                        page.content-y = clamp(page.content-y + page.height / 2 - offset, min(0px, page.height - page.content-height), 0px);
-                    }
-                }
+                reveal(top) => { page.reveal(top - page.absolute-position.y - page.content-y, 56px); }
             }
 
             if MangaData.characters.length > 0: CharactersColumn {

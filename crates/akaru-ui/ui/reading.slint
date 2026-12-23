@@ -1,7 +1,7 @@
 import { PageLayout } from "components/page-layout.slint";
 import { FillPicture } from "components/picture.slint";
 import { SpotlightMotion, SpotlightCopy } from "components/hero.slint";
-import { ScrollView } from "std-widgets.slint";
+import { RailPage } from "components/carousel.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
@@ -357,7 +357,7 @@ export component ReadingShelf inherits Reveal {
         auto-advance: false;
         show-date-icon: false;
         lazy-art: root.novel;
-        viewport-top: ShellLayout.page-top;
+        viewport-top: 0px;
         viewport-height: root.viewport;
         need-art(i) => { root.need-art(root.shelf.entries[i].id); }
         pointer-preview(id) => { root.preview(id); }
@@ -371,7 +371,7 @@ export component MangaPage inherits Rectangle {
     property <bool> featured: MangaData.spotlight.name != "";
     property <bool> hovering;
     property <bool> at-top: FocusState.row-in(Ids.manga) == 0;
-    changed at-top => { if self.at-top { MangaData.scroll = 0px; } }
+    changed at-top => { if self.at-top { page.glide-to(0px); } }
 
     Timer {
         interval: 8000ms;
@@ -383,17 +383,21 @@ export component MangaPage inherits Rectangle {
         }
     }
 
-    page := ScrollView {
+    page := RailPage {
         x: 0px;
-        y: ShellLayout.page-top;
+        y: 0px;
         content-width: self.width;
+        content-height: column.y + column.preferred-height;
         content-y <=> MangaData.scroll;
         changed content-y => { if HoverCard.owner == 2 { HoverCard.open = false; } MangaData.preview(-1); }
         width: parent.width;
-        height: parent.height - self.y;
+        height: parent.height;
 
-        VerticalLayout {
-            width: parent.width;
+        column := VerticalLayout {
+            x: 0px;
+            y: ShellLayout.page-top;
+            width: page.width;
+            height: self.preferred-height;
             alignment: start;
             padding-top: 16px;
             padding-bottom: 36px + ShellLayout.bottom-overlay;
@@ -442,10 +446,8 @@ export component MangaPage inherits Rectangle {
                     row-id: index + 1;
                     order: min(index + 1, 2);
                     viewport: page.height;
-                    reveal => {
-                        page.content-y = clamp(16px - self.y - parent.y, min(0px, page.height - page.content-height), 0px);
-                    }
-                    pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
+                    reveal => { page.glide-to(16px - self.y - parent.y); }
+                    pan-page(delta) => { page.pan(delta); }
                     preview(id) => { MangaData.preview(id); }
                     open(id) => { MangaData.select(id); }
                 }

@@ -1,7 +1,6 @@
-import { RailState, RailTouch, RailViewport } from "components/carousel.slint";
+import { RailPage, RailState, RailTouch, RailViewport } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Motion, Reveal, SoftLight } from "components/motion.slint";
-import { ScrollGlide } from "components/glide.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
@@ -452,31 +451,22 @@ export component MusicPage inherits Rectangle {
 
     background: Theme.background;
     property <int> focused-row: FocusState.row-in(Ids.music);
-    changed focused-row => { if root.focused-row == 1 { glide.to(0px); } }
+    changed focused-row => { if root.focused-row == 1 { page.glide-to(0px); } }
 
-    glide := ScrollGlide {
-        position: page.content-y;
-        moved(offset) => { page.content-y = offset; }
-    }
-
-    function reveal(y: length, height: length) {
-        if y + page.content-y < 0px {
-            glide.to(-y);
-        } else if y + height + page.content-y > page.height - ShellLayout.bottom-overlay {
-            glide.to(min(0px, page.height - ShellLayout.bottom-overlay - y - height));
-        }
-    }
-
-    page := ScrollView {
+    page := RailPage {
         x: 0px;
-        y: ShellLayout.page-top;
-        width: parent.width - self.x;
-        height: parent.height - self.y;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
         content-width: self.width;
+        content-height: column.y + column.preferred-height;
         content-y <=> MusicData.scroll;
 
-        VerticalLayout {
-            width: parent.width;
+        column := VerticalLayout {
+            x: 0px;
+            y: ShellLayout.page-top;
+            width: page.width;
+            height: self.preferred-height;
             alignment: start;
             padding-left: root.page-padding;
             padding-right: root.page-padding;
@@ -591,19 +581,19 @@ export component MusicPage inherits Rectangle {
 
             if root.show-recent && MusicData.played.length > 0: SectionTitle { text: "Recently played"; }
             if root.show-recent && MusicData.played.length > 0: RecentShelf {
-                pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
+                pan-page(delta) => { page.pan(delta); }
                 entries: MusicData.played;
                 group: 2;
-                reveal => { root.reveal(self.y - 42px, self.height + 42px); }
+                reveal => { page.reveal(column.y + self.y - 42px, self.height + 42px); }
             }
 
             if root.show-recent && MusicData.played.length > 0: Rectangle { height: 7px; }
             if root.show-recent && MusicData.added.length > 0: SectionTitle { text: "Recently added"; }
             if root.show-recent && MusicData.added.length > 0: RecentShelf {
-                pan-page(delta) => { page.content-y = clamp(page.content-y + delta, min(0px, page.height - page.content-height), 0px); }
+                pan-page(delta) => { page.pan(delta); }
                 entries: MusicData.added;
                 group: 3;
-                reveal => { root.reveal(self.y - 42px, self.height + 42px); }
+                reveal => { page.reveal(column.y + self.y - 42px, self.height + 42px); }
             }
 
             if root.show-recent && MusicData.added.length > 0: Rectangle { height: 7px; }
@@ -616,18 +606,18 @@ export component MusicPage inherits Rectangle {
                 entries: MusicData.cards;
                 placeholder: root.library && MusicData.tab == 0 ? @image-url("assets/icons/users.svg") :
                     root.library && MusicData.tab == 2 ? @image-url("assets/icons/lists.svg") : @image-url("assets/icons/music.svg");
-                viewport-top: -page.content-y - self.y;
+                viewport-top: -page.content-y - column.y - self.y;
                 viewport-height: page.height;
-                reveal(top, height) => { root.reveal(cards.y + top, height); }
+                reveal(top, height) => { page.reveal(column.y + cards.y + top, height); }
             }
 
             if MusicData.cards.length > 0 && MusicData.tracks.length > 0: Rectangle { height: 7px; }
             if MusicData.tracks.length > 0: SectionTitle { text: root.artist ? "Top tracks" : MusicData.mode == MusicMode.album ? "Tracks" : "Songs"; }
             if MusicData.tracks.length > 0: tracks := TrackList {
                 entries: MusicData.tracks;
-                viewport-top: -page.content-y - self.y;
+                viewport-top: -page.content-y - column.y - self.y;
                 viewport-height: page.height;
-                reveal(top, height) => { root.reveal(tracks.y + top, height); }
+                reveal(top, height) => { page.reveal(column.y + tracks.y + top, height); }
             }
 
             if MusicData.status != "": Text {
