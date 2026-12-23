@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use slint::{ComponentHandle, Model, private_unstable_api::re_exports::LogicalRect};
 
-use super::{home_mosaic::Board, idle::labels};
+use super::{home_mosaic::Board, idle::labels, profile};
 use crate::{
     HomeData, Ids, Motion, NavItem, NavState, Navigation, PageKind, ProfilesData, ShellLayout,
 };
@@ -160,6 +160,28 @@ fn only_the_tile_of_the_open_page_is_larger() {
     dock.board.rest();
 
     assert_eq!(larger(), ["More"]);
+}
+
+#[test]
+fn the_profile_tile_wears_the_colour_of_its_profile() {
+    let dock = Dock::new(1440, 900);
+    let profiles = dock.board.shots.ui.global::<ProfilesData>();
+
+    let corner_of = |hue: i32| {
+        profiles.set_current(profile(1, "Alex", hue, false, true));
+        dock.board.rest();
+
+        let tile = dock.tile("Alex");
+        let pump = &dock.board.shots.pump;
+        let row = (tile.max_y() - 8.0) as usize;
+
+        let pixel = pump.pixels.borrow()[row * pump.width + tile.center().x as usize];
+
+        (pixel.r, pixel.g, pixel.b)
+    };
+
+    assert_eq!(corner_of(0), (0x6f, 0x5f, 0xb3));
+    assert_eq!(corner_of(2), (0x2a, 0x7d, 0x5e));
 }
 
 #[test]

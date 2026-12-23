@@ -52,6 +52,8 @@
   name and cover of a title.
 - Drew plain counts, such as the number of titles in a list, in grey. Only counts
   that ask for something stay red.
+- Gave the profile button of Mosaic the colour of its profile, like every other
+  navigation.
 - Fixed the empty episode list of an anime opened from Discover or the Schedule.
   It was always empty for a show in your library with a single season, and
   sometimes for a show that is not in it.

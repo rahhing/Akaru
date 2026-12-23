@@ -7,7 +7,7 @@ import { Tokens } from "../../generated/tokens.slint";
 import { NavigationFrame } from "../../navigation/frame.slint";
 import { Navigation, NavState } from "../../navigation/model.slint";
 import { NavigationTarget, TipSide } from "../../navigation/parts.slint";
-import { ProfilesData } from "../../profiles.slint";
+import { Avatar, ProfilesData } from "../../profiles.slint";
 import { ShellLayout } from "../../settings-data.slint";
 import { FocusState, Ids, Tip } from "../../state.slint";
 
@@ -109,23 +109,10 @@ component ProfileTile inherits VerticalLayout {
 
         animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-        if !ProfilesData.current.has-avatar: Text {
-            text: ProfilesData.current.initial;
-            color: Theme.ink;
-            font-size: 19px;
-            font-weight: Tokens.weight-semibold;
-        }
-
-        if ProfilesData.current.has-avatar: Rectangle {
-            border-radius: Dock.radius;
-            clip: true;
-
-            Image {
-                width: parent.width;
-                height: parent.height;
-                source: ProfilesData.current.avatar;
-                image-fit: cover;
-            }
+        Avatar {
+            profile: ProfilesData.current;
+            size: Dock.tile;
+            corner: Dock.radius;
         }
 
         Rectangle {

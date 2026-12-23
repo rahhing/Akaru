@@ -67,10 +67,11 @@ global AvatarLook {
 export component Avatar inherits Rectangle {
     in property <ProfileCard> profile;
     in property <length> size: 32px;
+    in property <length> corner: root.size / 2;
 
     width: root.size;
     height: root.size;
-    border-radius: root.size / 2;
+    border-radius: root.corner;
     clip: true;
     background: root.profile.has-avatar ? Theme.gray-800 : AvatarLook.fill(root.profile.hue);
 
