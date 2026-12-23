@@ -357,6 +357,25 @@ fn look_and_feel(ui: &AppWindow, settings: &ProfileSettings) {
     present(ui, SettingsPanel::Appearance, appearance_rows(settings));
 }
 
+fn bring_into_view(pump: &Pump, ui: &AppWindow, label: &str) {
+    let data = ui.global::<SettingsData>();
+
+    while all_labelled(ui, label).is_empty() {
+        assert!(
+            data.get_appearance_scroll() > -4_000.0,
+            "{label} is not on the page"
+        );
+
+        data.set_appearance_scroll(data.get_appearance_scroll() - 300.0);
+        rest(pump);
+    }
+
+    let away = labelled(ui, label).min_y() - HEIGHT as f32 / 2.0;
+
+    data.set_appearance_scroll((data.get_appearance_scroll() - away).min(0.0));
+    rest(pump);
+}
+
 #[test]
 fn a_custom_accent_leaves_no_swatch_lit() {
     let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
@@ -372,6 +391,7 @@ fn a_custom_accent_leaves_no_swatch_lit() {
     look_and_feel(&ui, &settings);
     ui.set_page(PageKind::Settings);
     rest(&pump);
+    bring_into_view(&pump, &ui, "Iris");
 
     let custom = picture(&pump, area(&ui));
 
@@ -403,6 +423,7 @@ fn a_theme_from_another_row_leaves_the_first_row_unlit() {
     look_and_feel(&ui, &settings);
     ui.set_page(PageKind::Settings);
     rest(&pump);
+    bring_into_view(&pump, &ui, "OLED");
 
     let elsewhere = picture(&pump, area(&ui));
 
