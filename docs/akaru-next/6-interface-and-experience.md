@@ -1672,6 +1672,9 @@ default and is what the sections above and below describe.
   still, always one column, and rows of `Look.row-height`, at least 38 px. The other values of
   `Look.episodes` change nothing here, because the form already decides between columns, cards and
   numbered rows.
+- **Page edge:** where a resting episode has no visible box, its picture or number starts on the page
+  edge and the download icon ends on it; the box of the chosen or pointed-at episode reaches 12 px
+  (14 px in `type`) past both edges. A visible box stands on the page edge itself.
 - **Titles that are too long** shrink to at most half size, wrap to two lines and then end in an
   ellipsis.
 - **Related titles** are searched for when their panel comes into view.

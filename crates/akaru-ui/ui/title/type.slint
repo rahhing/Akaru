@@ -64,7 +64,7 @@ component EpisodeLine inherits EpisodeBase {
     property <length> still-x: length.x - self.still-width - (root.partial ? 156px : 24px);
 
     border-radius: Look.row-corner;
-    controls-x: self.width - 112px - root.inset;
+    controls-x: self.width - 112px - 4px;
     controls-y: (self.height - 36px) / 2;
     controls-across: true;
     reveal-right: root.still-x - 12px;
@@ -126,7 +126,7 @@ component EpisodeLine inherits EpisodeBase {
         }
     }
     length := Rectangle {
-        x: root.width - self.width - 48px - root.inset;
+        x: root.width - self.width - 38px - root.inset;
         width: 96px;
         opacity: root.hot ? 0 : 1;
         animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }

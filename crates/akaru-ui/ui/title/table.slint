@@ -9,7 +9,7 @@ import { EpisodeBase } from "episodes.slint";
 
 export global TableMetrics {
     out property <length> row: max(38px, Look.row-height);
-    out property <length> inset: 10px;
+    out property <length> inset: 12px;
     out property <length> number: 40px;
     out property <length> date: 116px;
     out property <length> length: 84px;
@@ -34,7 +34,7 @@ component TableRow inherits EpisodeBase {
 
     border-radius: Look.row-corner;
     background: Theme.ink.with-alpha(root.hot ? 0.10 : root.current ? 0.072 : 0);
-    controls-x: self.width - TableMetrics.controls - TableMetrics.inset + 8px;
+    controls-x: self.width - TableMetrics.controls - 2px;
     controls-y: (self.height - 36px) / 2;
     controls-across: true;
     reveal-right: root.name-end;

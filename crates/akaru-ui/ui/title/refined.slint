@@ -80,7 +80,7 @@ component EpisodeTile inherits EpisodeBase {
     background: root.hot ? Theme.ink.with-alpha(TitleMetrics.tiled ? 0.14 : 0.10)
         : root.current ? Theme.ink.with-alpha(TitleMetrics.tiled ? 0.11 : 0.072)
         : TitleMetrics.tiled ? Surfaces.fill : transparent;
-    controls-x: self.width - 44px;
+    controls-x: self.width - (TitleMetrics.tiled ? 44px : 38px);
     reveal-right: words.x + words.width;
     reveal-y: words.y;
 
@@ -175,7 +175,7 @@ component EpisodeGrid inherits Rectangle {
 export component RefinedForm inherits TitleForm {
     property <bool> tabled: Look.episodes == EpisodeForm.table;
     property <length> pitch: root.tabled ? TableMetrics.row : TitleMetrics.pitch;
-    property <length> bleed: root.tabled ? TableMetrics.inset : 0px;
+    property <length> bleed: root.tabled ? TableMetrics.inset : TitleMetrics.tiled ? 0px : 12px;
 
     columns: root.tabled ? 1 : TitleMetrics.episode-columns(root.width);
     picture-height: header.y + (root.compact ? 394px : 492px);

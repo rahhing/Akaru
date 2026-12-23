@@ -1,20 +1,23 @@
 use std::{path::PathBuf, time::Duration};
 
 use slint::{
-    ComponentHandle, Image, ModelRc, PhysicalSize, Rgb8Pixel, SharedPixelBuffer, SharedString,
+    ComponentHandle, Image, Model, ModelRc, PhysicalSize, Rgb8Pixel, SharedPixelBuffer,
+    SharedString, private_unstable_api::re_exports::LogicalRect,
 };
 
 use super::{
     Shots,
     browse::fill_discover,
-    find::{all_labelled, click_labelled, labelled},
+    find::{all_labelled, click_labelled, inside, labelled, starting_with},
     review_window,
+    title_page::show_series,
 };
 use crate::{
     AutoDownloaderData, AutoField, AutoListRow, CalendarCellEntry, CalendarDayCell, Episode,
-    ExtensionsData, HomeRail, LibrariesData, LibraryData, LibraryTile, ListRow, ListSection, Look,
-    Motion, MyListsData, PageKind, ScheduleData, ShellLayout, StatsData, StatsMetric, StatsSource,
-    SurfaceForm,
+    EpisodeForm, EpisodeRow, ExtensionsData, HomeRail, LibrariesData, LibraryData, LibraryTile,
+    ListRow, ListSection, Look, Motion, MyListsData, PageKind, ScheduleData, ShellLayout,
+    StatsData, StatsMetric, StatsSource, SurfaceForm, TabForm, TitleData, TitleForm,
+    WatchOrderData,
     styles::{self, STYLES},
 };
 
@@ -499,5 +502,94 @@ fn both_lines_under_an_episode_fit_on_its_card_in_every_style() {
             "{}: {detail:?} {card:?}",
             style.name,
         );
+    }
+}
+
+#[test]
+fn episodes_start_and_end_on_the_page_edge_in_every_style() {
+    let shots = window(true);
+    let data = shots.ui.global::<TitleData>();
+    let shell = shots.ui.global::<ShellLayout>();
+
+    show_series(&shots.ui, Image::default());
+    shots.ui.global::<WatchOrderData>().set_enabled(true);
+    data.set_episodes(ModelRc::from(
+        data.get_episodes()
+            .iter()
+            .take(12)
+            .map(|row| EpisodeRow {
+                thumbnail: red_picture(),
+                ..row
+            })
+            .collect::<Vec<_>>()
+            .as_slice(),
+    ));
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let name = style.name;
+        let look = &style.look;
+        let cards = look.title_form == TitleForm::Cinema;
+        let grid = look.title_form == TitleForm::Refined && look.episodes != EpisodeForm::Table;
+
+        let boxed = grid && look.surface == SurfaceForm::Tile;
+        let tab = labelled(&shots.ui, if cards { "Related" } else { "Episodes" });
+        let left = tab.origin.x
+            - if look.tabs == TabForm::Tile {
+                12.0
+            } else {
+                0.0
+            };
+        let right = SIZE.width as f32 - shell.get_right() - (left - shell.get_left());
+        let first = starting_with(&shots.ui, "Play Episode 1,");
+        let second = starting_with(&shots.ui, "Play Episode 2,");
+        let picture = |row: LogicalRect| {
+            (row.origin.x as usize..row.max_x() as usize)
+                .find(|&x| {
+                    let shade = pixel(&shots, x as f32, row.center().y);
+                    shade.r > 150 && shade.g < 60
+                })
+                .map(|x| x as f32)
+        };
+
+        assert_eq!(first.width(), second.width(), "{name}");
+
+        if cards || grid {
+            let inset = if boxed { 12.0 } else { 0.0 };
+            let start = picture(first).unwrap();
+
+            assert!(
+                (start - left - inset).abs() <= 1.0,
+                "{name}: {start} {left}"
+            );
+        }
+        if cards {
+            assert_eq!(first.origin.x, left, "{name}");
+
+            continue;
+        }
+
+        let reach = left - first.origin.x;
+        let last = if grid { second } else { first };
+
+        assert_eq!(reach == 0.0, boxed, "{name}: {reach}");
+        assert!(
+            (last.max_x() - right - reach).abs() <= 1.0,
+            "{name}: {last:?} {right}",
+        );
+
+        if grid {
+            let step = second.origin.x - first.origin.x;
+            let between = picture(second).unwrap() - picture(first).unwrap();
+
+            assert!((between - step).abs() <= 1.0, "{name}: {between} {step}");
+        }
+        if !boxed {
+            let icon = inside(&shots.ui, last, "Download episode").center().x + 8.0;
+
+            assert!((icon - right).abs() <= 1.0, "{name}: {icon} {right}");
+        }
     }
 }

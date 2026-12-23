@@ -40,7 +40,7 @@ fn white_banner() -> Image {
     Image::from_rgba8(pixels)
 }
 
-fn show_series(ui: &AppWindow, banner: Image) {
+pub(super) fn show_series(ui: &AppWindow, banner: Image) {
     let data = ui.global::<TitleData>();
     let pill = |label: &str, art| SeasonPill {
         label: label.into(),
