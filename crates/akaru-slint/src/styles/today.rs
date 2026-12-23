@@ -93,11 +93,12 @@ fn order(stops: Stops) -> Vec<Row> {
         }
     }
 
-    [day]
+    stops
+        .tools
         .into_iter()
+        .chain([day])
         .chain(resume.map(|row| if stacked { row } else { row.beside_previous() }))
         .chain(week)
-        .chain(stops.tools)
         .chain(shelves)
         .collect()
 }
@@ -155,23 +156,23 @@ mod tests {
     fn the_day_and_the_resume_card_stand_beside_each_other() {
         let rows = order(stops(5, day(false)));
 
-        assert_eq!(ids(&rows), [41, 1, 42, 9, 3, 100]);
-        assert!(rows[1].beside);
+        assert_eq!(ids(&rows), [9, 41, 1, 42, 3, 100]);
+        assert!(rows[2].beside);
     }
 
     #[test]
     fn a_narrow_window_puts_the_resume_card_below_the_day() {
         let rows = order(stops(5, day(true)));
 
-        assert_eq!(ids(&rows), [41, 1, 42, 9, 3, 100]);
-        assert!(!rows[1].beside);
+        assert_eq!(ids(&rows), [9, 41, 1, 42, 3, 100]);
+        assert!(!rows[2].beside);
     }
 
     #[test]
     fn a_day_with_nothing_to_resume_keeps_the_shelf_where_it_was() {
         let rows = order(stops(0, day(false)));
 
-        assert_eq!(ids(&rows), [41, 42, 9, 3, 1, 100]);
+        assert_eq!(ids(&rows), [9, 41, 42, 3, 1, 100]);
     }
 
     #[test]

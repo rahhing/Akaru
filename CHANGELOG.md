@@ -52,6 +52,10 @@
   name and cover of a title.
 - Drew plain counts, such as the number of titles in a list, in grey. Only counts
   that ask for something stay red.
+- Moved the "Light novels" and "Web novels" switch, the Books button and the
+  menu of Home to the top right in Today and Big type, above what they change.
+- Stopped the progress and score of a title from printing over each other on
+  small covers.
 - Gave the profile button of Mosaic the colour of its profile, like every other
   navigation.
 - Fixed the empty episode list of an anime opened from Discover or the Schedule.

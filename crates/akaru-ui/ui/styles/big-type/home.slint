@@ -19,6 +19,7 @@ import { LeadPicture, WordInk } from "words.slint";
 global WordMetrics {
     out property <length> detail-height: 80px;
     out property <length> column-gap: 48px;
+    out property <length> tools-room: 48px;
     out property <length> heading-height: max(24px, Look.section-size * 1.28);
 
     public pure function word-size(width: length, height: length) -> length {
@@ -434,7 +435,7 @@ export component StyleHome inherits HomeFrame {
     property <bool> leading: root.listing || root.featured;
     property <length> word: WordMetrics.word-size(root.width, root.height);
     property <length> shelf-gap: PageLayout.shelf-gap(root.width);
-    property <length> lead-top: ShellLayout.page-top + round(clamp(root.height * 0.03, 8px, 44px) / 1px) * 1px;
+    property <length> lead-top: ShellLayout.page-top + (root.leading ? WordMetrics.tools-room : round(clamp(root.height * 0.03, 8px, 44px) / 1px) * 1px);
     property <length> room: root.height - root.lead-top - WordMetrics.column-gap - WordMetrics.peek(root.height) - ShellLayout.bottom-overlay;
     property <int> listed: Feed.waiting ? 10 : Feed.lead.length;
     property <int> shown: WordMetrics.titles(root.room, root.word, root.listed);
@@ -450,7 +451,7 @@ export component StyleHome inherits HomeFrame {
     changed top-focused => { if root.top-focused { page.glide-to(0px); } }
     changed content-row => {
         if root.content-row == HomeData.feature-row || (root.listing && root.content-row == Ids.home-continue-row) { page.glide-to(0px); }
-        else if root.content-row == HomeData.actions-row { page.reveal(column.y, tools.height); }
+        else if root.content-row == HomeData.actions-row { page.glide-to(0px); }
     }
 
     if Feed.enabled && root.leading: Rectangle {
@@ -556,7 +557,7 @@ export component StyleHome inherits HomeFrame {
                         if !in-lead: HomeShelf {
                             rail: rail;
                             viewport-width: root.column-width;
-                            heading-inset: Feed.heading-inset;
+                            heading-inset: root.leading ? 0px : Feed.heading-inset;
                             pan-page(delta) => { page.pan(delta); }
                         }
                     }
@@ -573,7 +574,7 @@ export component StyleHome inherits HomeFrame {
 
         tools := HomeTools {
             x: root.column-x + root.column-width - self.width;
-            y: column.y + round((WordMetrics.heading-height - self.height) / 2px) * 1px;
+            y: root.leading ? ShellLayout.page-top : column.y + round((WordMetrics.heading-height - self.height) / 2px) * 1px;
         }
     }
 }

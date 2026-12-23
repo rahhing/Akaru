@@ -60,7 +60,7 @@ fn words_first(mut stops: Stops) -> Vec<Row> {
             && !shelf.row.items.is_empty()
     });
     let Some(position) = continuing else {
-        return stops.stacked();
+        return tools_first(stops);
     };
 
     let row = stops.shelves.remove(position).row;
@@ -72,7 +72,22 @@ fn words_first(mut stops: Stops) -> Vec<Row> {
 
     stops.feature = None;
 
-    std::iter::once(words).chain(stops.stacked()).collect()
+    stops
+        .tools
+        .take()
+        .into_iter()
+        .chain([words])
+        .chain(stops.stacked())
+        .collect()
+}
+
+fn tools_first(mut stops: Stops) -> Vec<Row> {
+    stops
+        .tools
+        .take()
+        .into_iter()
+        .chain(stops.stacked())
+        .collect()
 }
 
 fn words(total: usize, first: usize, shown: usize) -> Vec<Item> {
@@ -139,22 +154,22 @@ mod tests {
     fn the_words_come_first_and_run_downwards() {
         let rows = words_first(stops(9, 4, 4));
 
-        assert_eq!(ids(&rows), [WORDS, TOOLS, MOVIES]);
-        assert_eq!(rows[0].flow, Flow::Vertical);
-        assert_eq!(keys(&rows[0]), [4, 5, 6, 7, 9]);
+        assert_eq!(ids(&rows), [TOOLS, WORDS, MOVIES]);
+        assert_eq!(rows[1].flow, Flow::Vertical);
+        assert_eq!(keys(&rows[1]), [4, 5, 6, 7, 9]);
     }
 
     #[test]
     fn a_short_page_and_a_single_title_stay_inside_the_list() {
-        assert_eq!(keys(&words_first(stops(9, 8, 1))[0]), [8, 9]);
-        assert_eq!(keys(&words_first(stops(1, 0, 0))[0]), [0]);
-        assert_eq!(keys(&words_first(stops(3, 0, 3))[0]), [0, 1, 2]);
+        assert_eq!(keys(&words_first(stops(9, 8, 1))[1]), [8, 9]);
+        assert_eq!(keys(&words_first(stops(1, 0, 0))[1]), [0]);
+        assert_eq!(keys(&words_first(stops(3, 0, 3))[1]), [0, 1, 2]);
     }
 
     #[test]
     fn with_nothing_to_continue_the_feature_leads() {
         let rows = words_first(stops(0, 0, 0));
 
-        assert_eq!(ids(&rows), [FEATURE, TOOLS, MOVIES, WORDS]);
+        assert_eq!(ids(&rows), [TOOLS, FEATURE, MOVIES, WORDS]);
     }
 }

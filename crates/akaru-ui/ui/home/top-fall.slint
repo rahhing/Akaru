@@ -6,8 +6,9 @@ import { PagePlace } from "../state.slint";
 
 export component TopFall inherits Rectangle {
     in property <float> solid: 0.58;
+    in property <bool> words-below;
     property <bool> on-picture: PageArt.pictured && PagePlace.at-top;
-    property <bool> over-words: root.on-picture && !PageArt.home-pictured;
+    property <bool> over-words: root.on-picture && (root.words-below || !PageArt.home-pictured);
     property <float> covered: !PagePlace.at-top ? 1 : root.on-picture ? 0.3 : 0;
     property <float> reach: root.on-picture && !root.over-words ? 1.9 : 1;
     property <float> steady: root.over-words ? min(root.solid, 0.42) : root.solid;

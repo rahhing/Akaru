@@ -259,6 +259,11 @@ fn reading_styles(size: PhysicalSize, capture: bool) {
                         "{} {name}",
                         style.key
                     );
+                    assert!(
+                        tools.origin.y < shelf.origin.y,
+                        "{} {name}: the tools stand below what they change",
+                        style.key
+                    );
 
                     if name == "manga" && !sparse {
                         assert_eq!(waiting, [frame, tools], "{}", style.key);
@@ -277,6 +282,65 @@ fn reading_styles(size: PhysicalSize, capture: bool) {
 #[test]
 fn home_manga_and_novels_match_in_every_style() {
     reading_styles(PhysicalSize::new(2000, 1125), false);
+}
+
+#[test]
+fn the_labels_of_a_small_cover_never_touch() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let novels = ui.global::<NovelsData>();
+    let covers = browse::posters(10)
+        .into_iter()
+        .enumerate()
+        .map(|(index, poster)| Poster {
+            id: index as i32,
+            progress: 0.4,
+            progress_text: ["5/12", "1024/1200"][index % 2].into(),
+            score: 82,
+            score_text: "82%".into(),
+            ..poster
+        })
+        .collect();
+
+    styles::offer(&ui);
+    ui.global::<Motion>().set_live(false);
+    novels.set_shelves(rows(vec![MangaShelf {
+        title: "Popular".into(),
+        entries: rows(covers),
+    }]));
+    ui.set_page(PageKind::Novels);
+
+    let mut counted = 0;
+
+    for style in styles::STYLES {
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.style = style.key.into();
+        appearance::apply(&ui, &settings, &[]);
+        for _ in 0..5 {
+            pump.step();
+        }
+
+        let scores = all_labelled(&ui, "82%");
+        let counts = ["5/12", "1024/1200"]
+            .into_iter()
+            .flat_map(|count| all_labelled(&ui, count))
+            .collect::<Vec<_>>();
+
+        let touching = counts
+            .iter()
+            .filter(|count| {
+                let near = count.inflate(3.0, 0.0);
+
+                scores.iter().any(|score| score.intersects(&near))
+            })
+            .count();
+
+        assert_eq!(touching, 0, "{}", style.key);
+
+        counted += usize::from(!counts.is_empty());
+    }
+
+    assert!(counted >= 5, "only {counted} styles count on their covers");
 }
 
 #[test]

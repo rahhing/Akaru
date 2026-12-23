@@ -20,6 +20,7 @@ import { FeedPoster, FirstSteps, HomeFrame, HomeScroll, HomeShelf, RevealedRow, 
 
 global TodayMetrics {
     out property <length> heading: 64px;
+    out property <length> tools-room: 52px;
     out property <length> heading-gap: 16px;
     out property <length> line-top: 45px;
     out property <length> cards-top: 64px;
@@ -688,10 +689,10 @@ export component StyleHome inherits HomeFrame {
     property <length> day-width: root.beside ? root.column-width - root.stage-width - root.between : root.column-width;
     property <length> line-height: !Feed.reading && DayPlan.failed ? TodayMetrics.retry-height : root.planned ? TodayMetrics.line-height(root.card-width) : TodayMetrics.cards-top;
     property <length> day-height: TodayMetrics.heading + (root.has-day ? TodayMetrics.heading-gap + root.line-height : 0px);
-    property <length> stage-height: root.beside ? max(root.day-height, round(root.stage-width * 9 / 16 / 1px) * 1px)
+    property <length> stage-height: root.beside ? max(root.day-height - TodayMetrics.tools-room, round(root.stage-width * 9 / 16 / 1px) * 1px)
         : round(min(root.stage-width * 9 / 16, 360px) / 1px) * 1px;
     property <length> top: ShellLayout.page-top + 16px;
-    property <length> stage-top: root.beside ? root.top : root.top + root.day-height + 28px;
+    property <length> stage-top: root.beside ? root.top + TodayMetrics.tools-room : root.top + root.day-height + 28px;
     property <length> week-top: root.has-resume ? max(root.top + root.day-height, root.stage-top + root.stage-height) + 32px : root.top + root.day-height + 32px;
     property <length> shelves-top: root.has-week ? root.week-top + TodayMetrics.week-height + 36px
         : root.has-resume ? max(root.top + root.day-height, root.stage-top + root.stage-height) + 36px : root.top + root.day-height + 32px;
@@ -730,7 +731,7 @@ export component StyleHome inherits HomeFrame {
             if root.beside { page.glide-to(0px); } else { page.reveal(root.stage-top, root.stage-height); }
         }
         else if root.content-row == DayPlan.week-row { page.reveal(root.week-top, TodayMetrics.week-height); }
-        else if root.content-row == HomeData.actions-row { page.reveal(root.shelves-top, tools.height); }
+        else if root.content-row == HomeData.actions-row { page.glide-to(0px); }
     }
 
     page := HomeScroll {
@@ -755,7 +756,7 @@ export component StyleHome inherits HomeFrame {
             Text {
                 x: 0px;
                 y: 0px;
-                width: parent.width;
+                width: min(parent.width, root.column-width - Feed.heading-inset);
                 height: 40px;
                 text: Feed.reading ? root.rails[0].title : DayPlan.heading;
                 color: Theme.ink;
@@ -844,7 +845,6 @@ export component StyleHome inherits HomeFrame {
                             HomeShelf {
                                 rail: rail;
                                 viewport-width: root.column-width;
-                                heading-inset: index == root.first-shelf ? Feed.heading-inset : 0px;
                                 pan-page(delta) => { page.pan(delta); }
                             }
                         }
@@ -862,7 +862,7 @@ export component StyleHome inherits HomeFrame {
 
         tools := HomeTools {
             x: root.column-x + root.column-width - self.width;
-            y: root.shelves-top - 4px;
+            y: root.top + 2px;
         }
     }
 }
