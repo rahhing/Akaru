@@ -5,8 +5,7 @@ use std::{
 
 use akaru_downloads::DownloadMediaKind;
 use akaru_servers::{
-    Item, MediaKind, PlayMethod, PlaybackRequest, PlaybackState, PlaybackUpdate, ServerFeature,
-    ServerSession,
+    Item, MediaKind, PlaybackRequest, PlaybackState, PlaybackUpdate, ServerFeature, ServerSession,
 };
 use akaru_types::IdLinks;
 use tokio::sync::Mutex;
