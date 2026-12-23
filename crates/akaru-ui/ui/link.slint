@@ -84,8 +84,15 @@ component LinkButton inherits Button {
 component PeerRow inherits Pane {
     in property <LinkDeviceRow> device;
     in property <bool> parties;
+    property <bool> asking;
 
     height: 66px;
+
+    Timer {
+        interval: 5s;
+        running: root.asking;
+        triggered => { root.asking = false; }
+    }
 
     content := HorizontalLayout {
         padding-left: root.snug;
@@ -105,7 +112,7 @@ component PeerRow inherits Pane {
 
             Heading { text: root.device.name; }
             Detail {
-                text: root.parties && root.device.party != "" ? root.device.party : root.device.detail;
+                text: root.asking ? "Press again to unpair it" : root.parties && root.device.party != "" ? root.device.party : root.device.detail;
                 wrap: no-wrap;
                 overflow: elide;
             }
@@ -160,8 +167,12 @@ component PeerRow inherits Pane {
             y: (parent.height - self.height) / 2;
             size: Tokens.button-md;
             icon: @image-url("assets/icons/trash.svg");
-            tip: "Unpair device";
-            clicked => { LinkData.action("revoke", root.device.index); }
+            intent: root.asking ? ButtonIntent.danger : ButtonIntent.gray-subtle;
+            tip: root.asking ? "Unpair it" : "Unpair device";
+            clicked => {
+                if root.asking { LinkData.action("revoke", root.device.index); }
+                root.asking = !root.asking;
+            }
         }
     }
 }

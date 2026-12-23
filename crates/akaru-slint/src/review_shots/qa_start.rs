@@ -11,8 +11,9 @@ use slint::{
 
 use super::{super::Pump, find, profile, review_window};
 use crate::{
-    AccountsData, AppWindow, FocusState, Ids, Motion, NoticeData, NoticeRow, OnboardingData,
-    PageKind, ProfileCard, ProfilesData, ShellLayout, SignInData, SignInStep, Styles,
+    AccountsData, AppWindow, FocusState, Ids, LinkData, LinkDeviceRow, Motion, NoticeData,
+    NoticeRow, OnboardingData, PageKind, ProfileCard, ProfilesData, ShellLayout, SignInData,
+    SignInStep, Styles,
 };
 
 const WINDOW_BUTTONS: [&str; 3] = ["Minimize", "Maximize", "Close"];
@@ -365,4 +366,33 @@ fn a_long_list_of_notifications_stays_inside_its_panel() {
     let long = below("A completely different message");
 
     assert!(short == long, "a notice is drawn under the panel");
+}
+
+#[test]
+fn unpairing_a_device_asks_first() {
+    let (pump, ui, _context) = review_window(SMALLEST.0, SMALLEST.1);
+    let data = ui.global::<LinkData>();
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let seen = actions.clone();
+
+    data.on_action(move |name, index| seen.borrow_mut().push((name.to_string(), index)));
+    data.set_devices(ModelRc::from(
+        [LinkDeviceRow {
+            index: 4,
+            name: "Phone".into(),
+            detail: "Offline".into(),
+            ..Default::default()
+        }]
+        .as_slice(),
+    ));
+    data.set_open(true);
+    settle(&pump);
+    find::click_labelled(&pump, &ui, "Unpair device");
+    settle(&pump);
+
+    assert!(actions.borrow().is_empty());
+
+    find::click_labelled(&pump, &ui, "Unpair it");
+
+    assert_eq!(*actions.borrow(), [("revoke".to_string(), 4)]);
 }
