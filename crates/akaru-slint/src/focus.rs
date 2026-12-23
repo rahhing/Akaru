@@ -216,6 +216,23 @@ impl PageFocus {
         self.navigator.focus_on(target)
     }
 
+    pub fn enter(&mut self, ui: &AppWindow, row: RowId, index: usize) {
+        let item = self
+            .navigator
+            .remembered(self.content, row)
+            .unwrap_or_else(|| key(index));
+
+        self.navigator
+            .focus_on(Target::item(self.content, row, item));
+        self.sync(ui);
+    }
+
+    pub fn leave(&mut self, ui: &AppWindow, direction: Direction) {
+        let outcome = self.navigator.leave(direction);
+
+        self.settle(ui, outcome);
+    }
+
     pub fn handle(&mut self, ui: &AppWindow, pressed: &Pressed) -> Step {
         let routed = pressed.routed();
         let state = ui.global::<FocusState>();

@@ -407,6 +407,9 @@ impl HomeController {
             }
         });
 
+        for style in styles::STYLES {
+            (style.connect)(&self.ctx, ui);
+        }
         data.on_scrolled(|_, _| {});
     }
 
@@ -1206,6 +1209,14 @@ impl HomeController {
         match (style.step)(focus.rows(), current, direction) {
             Move::Usual => None,
             Move::Stay => Some(true),
+            Move::Enter(row, index) => {
+                focus.enter(ui, row, index);
+                Some(true)
+            }
+            Move::Leave => {
+                focus.leave(ui, direction);
+                Some(true)
+            }
             Move::To(row, index) => {
                 let target = Target::item(focus.content(), row, focus::key(index));
 
@@ -1496,6 +1507,9 @@ impl Controller for HomeController {
             ui.global::<HomeData>().invoke_retry_airing();
             return true;
         }
+        if (styles::shown(ui).activate)(ui, focus) {
+            return true;
+        }
         match self.id_at(focus) {
             Some(id) => {
                 if self.plays(focus) {
@@ -1527,6 +1541,9 @@ impl Controller for HomeController {
         }
 
         self.backdrop.artwork(url, image);
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            (styles::shown(&ui).artwork)(&ui, url, image);
+        }
     }
 
     fn scroll(&self) -> f32 {

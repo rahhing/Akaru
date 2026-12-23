@@ -78,12 +78,39 @@ fn mount_styles(styles: &Path, generated: &Path) -> io::Result<()> {
         source.push_str(&mounted(&folders, mount));
     }
 
-    let target = generated.join("mounted-styles.slint");
+    store(&generated.join("mounted-styles.slint"), &source)?;
+    store(&generated.join("style-data.slint"), &offered(&folders)?)
+}
 
-    if fs::read_to_string(&target).is_ok_and(|previous| previous == source) {
+fn store(target: &Path, source: &str) -> io::Result<()> {
+    if fs::read_to_string(target).is_ok_and(|previous| previous == source) {
         return Ok(());
     }
     fs::write(target, source)
+}
+
+fn offered(folders: &[PathBuf]) -> io::Result<String> {
+    let mut source = String::new();
+
+    for folder in folders {
+        let path = folder.join("data.slint");
+
+        if !path.is_file() {
+            continue;
+        }
+
+        let names = fs::read_to_string(&path)?
+            .lines()
+            .filter_map(|line| line.strip_prefix("export "))
+            .filter_map(|line| line.split_whitespace().nth(1))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let path = path.to_string_lossy().replace('\\', "/");
+
+        source.push_str(&format!("export {{ {names} }} from \"{path}\";\n"));
+    }
+
+    Ok(source)
 }
 
 fn key(folder: &Path) -> String {

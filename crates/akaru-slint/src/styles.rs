@@ -1,8 +1,10 @@
+use std::rc::Rc;
+
 use akaru_app::HomeSection;
 use akaru_focus::{Direction, Focus, Row, RowId};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, VecModel};
 
-use crate::{AppWindow, StyleOption, StylePreviewBlock, StyleVoice, Styles};
+use crate::{AppWindow, StyleOption, StylePreviewBlock, StyleVoice, Styles, pages::Context};
 
 macro_rules! styles {
     ($($name:ident),+ $(,)?) => {
@@ -26,6 +28,10 @@ pub(crate) struct Style {
     pub voice: Voice,
     pub order: fn(Stops) -> Vec<Row>,
     pub step: fn(&[Row], Focus, Direction) -> Move,
+    pub prepare: fn(&AppWindow),
+    pub connect: fn(&Rc<Context>, &AppWindow),
+    pub activate: fn(&AppWindow, Focus) -> bool,
+    pub artwork: fn(&AppWindow, &str, &Image),
 }
 
 impl Style {
@@ -39,6 +45,10 @@ impl Style {
         voice: Voice::PLAIN,
         order: Stops::stacked,
         step: |_, _, _| Move::Usual,
+        prepare: |_| {},
+        connect: |_, _| {},
+        activate: |_, _| false,
+        artwork: |_, _, _| {},
     };
 }
 
@@ -84,6 +94,8 @@ pub(crate) enum Move {
     Usual,
     Stay,
     To(RowId, usize),
+    Enter(RowId, usize),
+    Leave,
 }
 
 impl Stops {
@@ -129,6 +141,10 @@ pub(crate) fn by_name(name: &str) -> Option<&'static Style> {
 }
 
 pub(crate) fn offer(ui: &AppWindow) {
+    for style in STYLES {
+        (style.prepare)(ui);
+    }
+
     let options = STYLES
         .iter()
         .map(|style| StyleOption {
