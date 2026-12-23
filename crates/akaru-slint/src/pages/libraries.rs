@@ -745,9 +745,9 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
             } else {
                 "Unknown".into()
             },
-            format!("Size known for {sized} of {total} titles"),
+            format!("Size known for {sized} of {total} items"),
         ),
-        metric("Titles", total.to_string(), "In all your libraries"),
+        metric("Items", total.to_string(), "Movies, episodes and songs"),
         metric(
             "Libraries",
             rows.len().to_string(),
