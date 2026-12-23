@@ -9,7 +9,7 @@ import { MatchInboxData } from "pages.slint";
 import { Checkbox, Icon } from "components/basics.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
-import { Motion } from "components/motion.slint";
+import { Pane, PressPane } from "components/pane.slint";
 import { Modal, Presence } from "components/overlay.slint";
 import { Segmented } from "components/tabs.slint";
 
@@ -23,24 +23,13 @@ export global InboxPreview {
     callback hide-copy(int);
 }
 
-component InboxGuess inherits Rectangle {
-    in property <string> name;
+component InboxGuess inherits PressPane {
+    in property <string> title;
     in property <string> id;
-    in property <string> reason;
-    callback clicked();
 
+    name: "Use " + root.title;
+    keyboard: true;
     height: 60px;
-    border-radius: 12px;
-    background: Theme.ink.with-alpha(touch.has-hover || keys.has-focus ? 0.09 : 0.04);
-    border-width: 1px;
-    border-color: keys.has-focus ? Theme.ring : Theme.ink.with-alpha(touch.has-hover ? 0.18 : 0.08);
-    transform-scale: touch.pressed ? Motion.press-scale : 1;
-    accessible-role: button;
-    accessible-label: "Use " + root.name;
-    accessible-description: root.reason;
-    accessible-action-default => { root.clicked(); }
-
-    animate background, border-color, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     HorizontalLayout {
         padding-left: 14px;
@@ -53,7 +42,7 @@ component InboxGuess inherits Rectangle {
             spacing: 3px;
 
             Text {
-                text: root.name;
+                text: root.title;
                 color: Theme.ink;
                 font-size: 14px;
                 font-weight: Tokens.weight-semibold;
@@ -61,7 +50,7 @@ component InboxGuess inherits Rectangle {
             }
 
             Text {
-                text: root.reason;
+                text: root.detail;
                 color: Theme.muted-highlight;
                 font-size: 13px;
                 overflow: elide;
@@ -81,22 +70,6 @@ component InboxGuess inherits Rectangle {
             size: 16px;
             tint: Theme.muted;
         }
-    }
-
-    keys := FocusScope {
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                if !event.repeat { root.clicked(); }
-                return accept;
-            }
-            return reject;
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
     }
 }
 
@@ -132,9 +105,9 @@ component InboxFile inherits VerticalLayout {
         spacing: 8px;
 
         for guess[index] in root.file.suggestions: InboxGuess {
-            name: guess.name;
+            title: guess.name;
             id: guess.id;
-            reason: guess.reason;
+            detail: guess.reason;
             clicked => { root.accept(index); }
         }
     }
@@ -310,13 +283,9 @@ export component MatchInboxPage inherits Rectangle {
             vertical-stretch: 0;
         }
 
-        if root.tab == 0 && root.groups.length > 0: Rectangle {
+        if root.tab == 0 && root.groups.length > 0: Pane {
             vertical-stretch: 0;
             height: bulk-row.preferred-height;
-            border-radius: 12px;
-            background: Theme.paper;
-            border-width: 1px;
-            border-color: Theme.border;
 
             bulk-row := HorizontalLayout {
                 padding: 10px;
@@ -471,12 +440,8 @@ export component MatchInboxPage inherits Rectangle {
                     action => { root.select-tab(0); }
                 }
 
-                for scan[index] in root.scan-rows: Rectangle {
+                for scan[index] in root.scan-rows: Pane {
                     height: scan-layout.preferred-height;
-                    border-radius: 12px;
-                    border-color: Theme.border;
-                    border-width: 1px;
-                    background: Theme.paper;
 
                     scan-layout := VerticalLayout {
                         padding: 16px;
@@ -542,14 +507,9 @@ export component MatchInboxPage inherits Rectangle {
                     }
                 }
 
-                for group[index] in root.groups: Rectangle {
+                for group[index] in root.groups: Pane {
                     height: group-layout.preferred-height;
-                    border-radius: 12px;
-                    border-color: Theme.ink.with-alpha(group.active ? 0.28 : 0.1);
-
-                    animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
-                    border-width: 1px;
-                    background: Theme.paper;
+                    marked: group.active;
 
                     group-layout := VerticalLayout {
                         padding: 16px;
@@ -604,10 +564,8 @@ component PreviewSheet inherits Modal {
         wrap: word-wrap;
     }
 
-    Rectangle {
+    Pane {
         height: min(changes.preferred-height, max(120px, root.height - 240px));
-        border-radius: 12px;
-        background: Theme.ink.with-alpha(0.04);
         clip: true;
 
         Flickable {

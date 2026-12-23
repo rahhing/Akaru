@@ -1,0 +1,88 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { FocusRing } from "basics.slint";
+import { Motion } from "motion.slint";
+
+export component Pane inherits Rectangle {
+    in property <bool> marked;
+
+    border-radius: 12px;
+    background: Theme.ink.with-alpha(0.04);
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(root.marked ? 0.28 : 0.08);
+
+    animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+}
+
+export component PressPane inherits Pane {
+    in property <string> name;
+    in property <string> detail;
+    in property <bool> enabled: true;
+    in property <bool> focused;
+    in property <bool> keyboard;
+    out property <bool> lit: touch.has-hover || root.ringed;
+    callback clicked();
+
+    property <bool> tabbed;
+    property <bool> ringed: root.focused || root.tabbed;
+
+    background: Theme.ink.with-alpha(root.lit ? 0.09 : 0.04);
+    border-color: Theme.ink.with-alpha(root.lit || root.marked ? 0.18 : 0.08);
+    transform-scale: touch.pressed ? Motion.press-scale : 1;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-description: root.detail;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    if root.keyboard: FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        changed has-focus => { root.tabbed = self.has-focus; }
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                if !event.repeat { root.clicked(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    @children
+
+    FocusRing {
+        x: -self.spread;
+        y: -self.spread;
+        width: parent.width + 2 * self.spread;
+        height: parent.height + 2 * self.spread;
+        radius: root.border-radius;
+        shown: root.ringed;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MarkBox inherits Rectangle {
+    in property <image> mark;
+    in property <bool> brand;
+    in property <length> size: 44px;
+
+    width: root.size;
+    height: root.size;
+    border-radius: 10px;
+    background: root.brand ? Theme.gray-900 : Theme.ink.with-alpha(0.08);
+
+    Image {
+        width: round(root.size * (root.brand ? 0.55 : 0.5) / 2px) * 2px;
+        height: self.width;
+        source: root.mark;
+        image-fit: contain;
+        colorize: root.brand ? transparent : Theme.ink;
+    }
+}

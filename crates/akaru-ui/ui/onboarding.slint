@@ -5,6 +5,7 @@ import { Icon, Waiting } from "components/basics.slint";
 import { TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { AkaruLogo } from "components/logo.slint";
+import { Pane } from "components/pane.slint";
 import { StyleGrid } from "components/style-picker.slint";
 import { ChoiceRow, StepArea, StepCard, StepHeading, StepMessage } from "components/step-card.slint";
 import { Segmented } from "components/tabs.slint";
@@ -270,12 +271,8 @@ export component OnboardingPage inherits Rectangle {
                     detail: "akaru updates your AniList as you watch and uses it to suggest what to watch next. You can connect it later from Settings.";
                 }
 
-                if OnboardingData.anilist == 2: Rectangle {
+                if OnboardingData.anilist == 2: Pane {
                     height: 64px;
-                    border-radius: 12px;
-                    background: Theme.ink.with-alpha(0.04);
-                    border-width: 1px;
-                    border-color: Theme.ink.with-alpha(0.12);
 
                     HorizontalLayout {
                         padding-left: 16px;
@@ -446,11 +443,7 @@ export component OnboardingPage inherits Rectangle {
                     }
                 }
 
-                Rectangle {
-                    background: Theme.ink.with-alpha(0.04);
-                    border-radius: 12px;
-                    border-width: 1px;
-                    border-color: Theme.ink.with-alpha(0.08);
+                Pane {
                     height: 184px;
 
                     VerticalLayout {

@@ -6,6 +6,7 @@ import { TextField } from "components/field.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { Modal, Popout, Presence } from "components/overlay.slint";
 import { AkaruLogo } from "components/logo.slint";
+import { Pane } from "components/pane.slint";
 import { StepMessage } from "components/step-card.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
@@ -555,12 +556,8 @@ export component ProfileEditor inherits Modal {
         }
     }
 
-    if root.retained-confirm: Rectangle {
+    if root.retained-confirm: Pane {
         height: confirm.preferred-height;
-        border-radius: Tokens.radius-lg;
-        background: Theme.ink.with-alpha(0.04);
-        border-width: 1px;
-        border-color: Theme.ink.with-alpha(0.12);
 
         confirm := VerticalLayout {
             padding: 16px;

@@ -1,9 +1,9 @@
 import { ScrollView } from "std-widgets.slint";
-import { Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
 import { Modal, Popout, SheetFocus } from "components/overlay.slint";
+import { MarkBox, Pane } from "components/pane.slint";
 import { SheetScroll } from "components/sheet-scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -79,31 +79,21 @@ component LinkButton inherits Button {
     intent: ButtonIntent.gray-outline;
 }
 
-component PeerRow inherits Rectangle {
+component PeerRow inherits Pane {
     in property <LinkDeviceRow> device;
     in property <bool> parties;
 
     height: 66px;
-    background: Theme.subtle;
-    border-radius: Tokens.radius-lg;
 
     content := HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
         spacing: 9px;
 
-        avatar := Rectangle {
-            width: 36px;
-            height: 36px;
+        MarkBox {
             y: (parent.height - self.height) / 2;
-            border-radius: 12px;
-            background: Theme.ink.with-alpha(0.08);
-
-            Icon {
-                size: 18px;
-                source: @image-url("assets/icons/server.svg");
-                tint: Theme.ink;
-            }
+            size: 36px;
+            mark: @image-url("assets/icons/server.svg");
         }
 
         VerticalLayout {
@@ -357,10 +347,8 @@ export component LinkModal inherits Modal {
                 text: LinkData.local-library ? "Choose a local folder to share in Settings." : "Choose a paired device to browse its shared library.";
             }
 
-            for file in LinkData.files: Rectangle {
+            for file in LinkData.files: Pane {
                 height: 54px;
-                border-radius: Tokens.radius-lg;
-                background: Theme.subtle;
 
                 HorizontalLayout {
                     padding-left: 12px;
@@ -471,10 +459,8 @@ export component LinkChat inherits Popout {
                     min-height: parent.height;
                     spacing: 7px;
 
-                    for message in LinkData.chat: Rectangle {
+                    for message in LinkData.chat: Pane {
                         height: message-body.preferred-height;
-                        border-radius: Tokens.radius;
-                        background: Theme.subtle;
 
                         message-body := VerticalLayout {
                             padding: 9px;

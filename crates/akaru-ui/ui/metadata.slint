@@ -7,6 +7,7 @@ import { Button, ButtonIntent } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Modal, Popout, Presence } from "components/overlay.slint";
+import { Pane } from "components/pane.slint";
 import { SheetScroll } from "components/sheet-scroll.slint";
 import { FieldFocus, TitleMenu } from "state.slint";
 
@@ -306,16 +307,12 @@ component Notes inherits Rectangle {
     }
 }
 
-component EditorArtwork inherits Rectangle {
+component EditorArtwork inherits Pane {
     in property <image> preview;
     in property <bool> landscape;
     callback choose();
 
     height: 150px;
-    background: Theme.subtle;
-    border-radius: 9px;
-    border-width: 1px;
-    border-color: Theme.border;
 
     HorizontalLayout {
         padding: 10px;
@@ -566,20 +563,13 @@ export component MetadataEditorSheet inherits Modal {
     }
 }
 
-component ResultRow inherits Rectangle {
+component ResultRow inherits Pane {
     in property <MatchRow> result;
     in property <bool> enabled: true;
     callback apply();
 
     height: 108px;
-    border-radius: Tokens.radius-lg;
-    background: touch.has-hover ? Theme.subtle-highlight : Theme.subtle;
-    border-width: 1px;
-    border-color: root.result.current ? Theme.ink.with-alpha(0.4) : Theme.border;
-
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    touch := TouchArea { enabled: MetadataData.match-open; }
+    marked: root.result.current;
 
     HorizontalLayout {
         padding: 10px;
