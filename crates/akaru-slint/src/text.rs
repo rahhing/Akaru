@@ -1,6 +1,7 @@
 use std::error::Error;
 
 pub use akaru_app::{count_text as count, size_text as size};
+use slint::{ModelRc, SharedString, VecModel};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
@@ -40,6 +41,20 @@ pub fn strip_markup(html: &str) -> String {
         .replace("&amp;", "&");
 
     collapse_blank_lines(&decoded)
+}
+
+pub fn one_paragraph(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn facts(parts: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(
+        parts
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .map(SharedString::from)
+            .collect::<Vec<_>>(),
+    ))
 }
 
 fn push_flowing(text: &mut String, source: &str) {
@@ -202,6 +217,15 @@ mod tests {
             strip_markup(html),
             "First line.\n\nSecond & \"third\".\n(Source: Somewhere)"
         );
+    }
+
+    #[test]
+    fn a_story_flows_in_one_paragraph() {
+        assert_eq!(
+            one_paragraph("The clan has fallen.\n\nMaomao returns home.\n(Source: Press)"),
+            "The clan has fallen. Maomao returns home. (Source: Press)"
+        );
+        assert_eq!(one_paragraph("  \n "), "");
     }
 
     #[test]

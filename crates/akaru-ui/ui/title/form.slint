@@ -7,10 +7,10 @@ import { ShellLayout } from "../settings-data.slint";
 import { StreamingData } from "../streaming.slint";
 import { WatchOrderData } from "../watch-order.slint";
 import { FocusRing } from "../components/basics.slint";
-import { MediaBackdrop } from "../components/banner.slint";
 import { Button } from "../components/buttons.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
+import { HeadBackdrop, HeadShapes } from "head.slint";
 import { TitleForms, ShownTitle } from "model.slint";
 import { ScrollGlide } from "parts.slint";
 import { CharacterTile, Details, TrailerList } from "sections.slint";
@@ -38,7 +38,7 @@ export component TitleForm inherits Rectangle {
 
     out property <length> gutter: round(PageLayout.gutter(root.width) / 1px) * 1px;
     out property <length> column-width: root.width - 2 * root.gutter;
-    out property <bool> compact: root.height < 760px || root.width < 1200px;
+    out property <bool> compact: HeadShapes.compact(root.width, root.height);
     out property <length> scroll: page.content-y;
     in property <length> tabs-gap: 4px;
     out property <float> clear-of-bar: clamp((root.tabs-top - ShellLayout.page-top + page.content-y - 20px) / 50px, 0, 1);
@@ -168,7 +168,7 @@ export component TitleForm inherits Rectangle {
         }
     }
 
-    backdrop := MediaBackdrop {
+    HeadBackdrop {
         x: 0;
         y: 0;
         width: root.width;
@@ -176,36 +176,9 @@ export component TitleForm inherits Rectangle {
         viewport-height: root.height;
         source: TitleData.header.banner;
         scroll: -page.content-y;
-    }
-
-    shade := Rectangle {
-        x: 0px;
-        y: 0px;
-        width: min(root.width, root.shade-end);
-        height: backdrop.paint-height;
-        background: Theme.background.with-alpha(root.shade-strength);
-    }
-
-    Rectangle {
-        property <length> beside: max(0px, root.width - shade.width);
-        property <float> squeezed: 1 - clamp(self.beside / 300px, 0, 1);
-
-        pure function shaded(part: float) -> color {
-            return Theme.background.with-alpha(root.shade-strength * (part + (1 - part) * self.squeezed));
-        }
-
-        x: shade.width;
-        y: 0px;
-        width: self.squeezed > 0 ? self.beside : min(440px, self.beside * 0.85);
-        height: backdrop.paint-height;
-        background: @linear-gradient(90deg, self.shaded(1), self.shaded(0.776) 24%, self.shaded(0.276) 64%, self.shaded(0) 100%);
-    }
-
-    if root.floor-top < root.picture-height: Rectangle {
-        x: 0px;
-        y: root.floor-top;
-        height: backdrop.paint-height - self.y;
-        background: @linear-gradient(180deg, transparent 0%, Theme.background.with-alpha(0.5) 22%, Theme.background.with-alpha(0.8) 60%, Theme.background 100%);
+        shade-end: root.shade-end;
+        shade-strength: root.shade-strength;
+        floor-top: root.floor-top;
     }
 
     glide := ScrollGlide {

@@ -11,7 +11,7 @@ use super::{ImageSource, NovelsController, categories::Categories, model};
 use crate::{
     MangaChapterRow, NovelSection, NovelsData,
     artwork::Kind,
-    pages::{books::reading_page, manga::chapter_action, notice},
+    pages::{books::reading_page, manga::chapter_action, notice, reading},
     presence::{ReadingContext, ReadingKind},
     text,
 };
@@ -483,17 +483,14 @@ impl NovelsController {
                     }
                     Ok(entry) => {
                         let novel = &entry.novel;
-                        let byline = [&novel.author, &novel.status]
-                            .into_iter()
-                            .filter(|s| !s.is_empty())
-                            .map(String::as_str)
-                            .collect::<Vec<_>>()
-                            .join(" · ");
 
                         data.set_notice(crate::Notice::default());
                         data.set_title(novel.title.as_str().into());
-                        data.set_byline(byline.into());
-                        data.set_genres(novel.genres.join(" · ").into());
+                        data.set_facts(text::facts([
+                            novel.author.clone(),
+                            novel.status.clone(),
+                            novel.genres.join(", "),
+                        ]));
                         data.set_groups(model(
                             entry
                                 .categories
@@ -646,7 +643,7 @@ impl NovelsController {
                 self.fetch_metadata(category.anilist_id, &category.cover, &category.banner);
             }
             self.fetch_metadata(novel.anilist_id, &novel.cover, &novel.banner);
-            data.set_description(text::strip_markup(synopsis).into());
+            data.set_description(reading::story(synopsis));
 
             let mut read = 0;
             let mut total = 0;
@@ -824,9 +821,19 @@ impl NovelsController {
         let data = ui.global::<NovelsData>();
 
         data.set_title(title.title.into());
-        data.set_byline(title.details.release.unwrap_or_default().into());
-        data.set_description(text::strip_markup(&title.description).into());
-        data.set_genres(title.details.genres.join(" · ").into());
+        data.set_score_text(
+            title
+                .details
+                .score
+                .map(text::score_text)
+                .unwrap_or_default()
+                .into(),
+        );
+        data.set_facts(text::facts([
+            title.details.release.unwrap_or_default(),
+            title.details.genres.join(", "),
+        ]));
+        data.set_description(reading::story(&title.description));
         self.set_images(
             ImageSource::new("", &title.cover),
             ImageSource::new("", &title.banner),

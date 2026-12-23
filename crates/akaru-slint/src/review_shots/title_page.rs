@@ -22,9 +22,9 @@ use super::{
     still, strings,
 };
 use crate::{
-    AppWindow, EpisodeForm, EpisodeRow, FocusState, Ids, Look, Motion, PageKind, SeasonPill,
-    ShellLayout, ShownTitle, StreamingData, TitleData, TitleForm, TitleForms, TitleHeader,
-    WatchOrderData,
+    AppWindow, EpisodeForm, EpisodeRow, FocusState, Ids, Look, MangaData, Motion, NovelsData,
+    PageKind, ReadingStory, SeasonPill, ShellLayout, ShownTitle, StreamingData, TitleData,
+    TitleForm, TitleForms, TitleHeader, WatchOrderData, text,
 };
 
 pub(super) const FORMS: [TitleForm; 3] = [TitleForm::Refined, TitleForm::Cinema, TitleForm::Type];
@@ -98,6 +98,110 @@ pub(super) fn show_series(ui: &AppWindow, banner: Image) {
     data.set_episodes(ModelRc::new(VecModel::from(episodes)));
     data.set_current_key(4);
     data.set_source_name("Plex · Home server".into());
+}
+
+fn show_readings(ui: &AppWindow) {
+    let shown = ui.global::<TitleData>().get_header();
+    let manga = ui.global::<MangaData>();
+    let novel = ui.global::<NovelsData>();
+
+    let facts = text::facts([shown.format_line.into(), "240 episodes".into()]);
+
+    manga.set_title_page(true);
+    manga.set_title(shown.title.clone());
+    manga.set_facts(facts.clone());
+    manga.set_description(shown.synopsis.clone());
+    manga.set_cover(shown.cover.clone());
+    manga.set_banner(shown.banner.clone());
+
+    novel.set_entry(true);
+    novel.set_title(shown.title);
+    novel.set_facts(facts);
+    novel.set_description(shown.synopsis);
+    novel.set_cover(shown.cover);
+    novel.set_banner(shown.banner);
+}
+
+#[test]
+fn a_manga_and_a_novel_open_like_a_title_in_every_form() {
+    for (width, height) in [(1024, 640), (1440, 900), (2000, 1125)] {
+        let (pump, ui, _context) = review_window(width, height);
+
+        ui.global::<ShellLayout>().set_reduced_motion(true);
+        show_series(&ui, still(120));
+        show_readings(&ui);
+
+        let shown = ui.global::<TitleData>().get_header();
+
+        for form in FORMS {
+            choose_form(&ui, form);
+
+            let [title, manga, novel] = [PageKind::Title, PageKind::MangaTitle, PageKind::Novels]
+                .map(|page| {
+                    ui.set_page(page);
+                    for _ in 0..4 {
+                        pump.step();
+                    }
+
+                    [
+                        shown.title.as_str(),
+                        shown.format_line.as_str(),
+                        shown.synopsis.as_str(),
+                        "More",
+                    ]
+                    .map(|label| all_labelled(&ui, label))
+                });
+
+            assert!(title.iter().all(|places| !places.is_empty()));
+            assert_eq!(manga, title, "a manga in {form:?} at {width}x{height}");
+            assert_eq!(novel, title, "a novel in {form:?} at {width}x{height}");
+        }
+    }
+}
+
+#[test]
+fn the_whole_story_of_a_manga_opens_and_closes() {
+    let (pump, ui, _context) = review_window(2000, 1125);
+    let story = ui.global::<ReadingStory>();
+    let measured = Rc::new(Cell::new(0));
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    show_series(&ui, still(120));
+    show_readings(&ui);
+    choose_form(&ui, TitleForm::Refined);
+    story.on_measured({
+        let measured = measured.clone();
+
+        move || measured.set(measured.get() + 1)
+    });
+    ui.set_page(PageKind::MangaTitle);
+    pump.step();
+    pump.step();
+
+    let folded = labelled(&ui, "Chapters").origin.y;
+    let offers = all_labelled(&ui, "More").len();
+
+    assert!(story.get_lengthy());
+
+    click_labelled(&pump, &ui, "More");
+    pump.step();
+
+    assert!(story.get_expanded());
+    assert!(labelled(&ui, "Chapters").origin.y > folded);
+
+    click_labelled(&pump, &ui, "Less");
+    pump.step();
+
+    assert_eq!(labelled(&ui, "Chapters").origin.y, folded);
+
+    ui.global::<MangaData>()
+        .set_description("A short story.".into());
+    pump.step();
+    pump.step();
+
+    assert!(!story.get_lengthy());
+    assert_eq!(measured.get(), 1);
+    assert!(all_labelled(&ui, "More").len() < offers);
 }
 
 #[test]

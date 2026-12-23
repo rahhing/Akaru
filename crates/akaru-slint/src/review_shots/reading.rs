@@ -151,23 +151,24 @@ pub(super) fn manga_entry(shots: &Shots, title: &str, cover: Image) {
 
     shots.ui.set_page(PageKind::MangaTitle);
     data.set_title_page(true);
+    data.set_scroll(0.0);
     data.set_title(title.into());
     data.set_cover(cover);
-    data.set_detail("2024 · 12 chapters · 2 volumes".into());
     data.set_description(
         "An apprentice mapmaker charts a route through islands that only appear after dark.".into(),
     );
     data.set_can_read(true);
     data.set_banner(reading_art(150));
-    data.set_alt_title("Hoshi no Chizushi".into());
+    data.set_note("Hoshi no Chizushi · #5 in 2024".into());
+    data.set_facts(crate::text::facts([
+        "Reading".into(),
+        "Mar 2024".into(),
+        "12 chapters".into(),
+        "Adventure, Fantasy, Mystery".into(),
+    ]));
     data.set_progress_text("7".into());
     data.set_total_text("12".into());
-    data.set_list_status("Reading".into());
-    data.set_release("Mar 2024".into());
-    data.set_score(84);
     data.set_score_text("8.4".into());
-    data.set_genre_line("Adventure, Fantasy, Mystery".into());
-    data.set_rank_line("#5 in 2024".into());
     data.set_characters(ModelRc::new(VecModel::from(
         ["Mara Vell", "Captain Ines", "The Lamplighter", "Oren"]
             .into_iter()
@@ -704,7 +705,10 @@ fn reading_gallery(width: u32, height: u32) {
     ui.set_page(PageKind::Novels);
     ui.set_rail_current(Page::Novels.rail_key());
     novel.set_title(BOOKS[0].into());
-    novel.set_byline("Lighthouse Editions · Adventure · Fantasy".into());
+    novel.set_facts(crate::text::facts([
+        "Lighthouse Editions".into(),
+        "Adventure, Fantasy".into(),
+    ]));
     novel.set_description(
         "A young cartographer follows an unfinished map to the edge of the sea.".into(),
     );
@@ -713,7 +717,7 @@ fn reading_gallery(width: u32, height: u32) {
     novel.set_feature(crate::Feature {
         item: crate::Slide {
             title: novel.get_title(),
-            episodes: novel.get_byline(),
+            episodes: "Lighthouse Editions · Adventure · Fantasy".into(),
             synopsis: novel.get_description(),
             cover: novel.get_cover(),
             ..Default::default()
@@ -829,7 +833,11 @@ fn reading_edge_cases(shots: &Shots) {
     manga.set_scroll(0.0);
     novels.set_scroll(0.0);
     manga.set_title(long.into());
-    manga.set_genre_line("Adventure, Fantasy, Mystery, Drama, Slice of Life, Historical".into());
+    manga.set_facts(crate::text::facts([
+        "Reading".into(),
+        "Mar 2024".into(),
+        "Adventure, Fantasy, Mystery, Drama, Slice of Life, Historical".into(),
+    ]));
     novels.set_title(long.into());
 
     ui.set_page(PageKind::MangaTitle);

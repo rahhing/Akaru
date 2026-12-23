@@ -364,6 +364,8 @@ impl TitleController {
         });
         let data = ui.global::<TitleData>();
 
+        ui.global::<ShownTitle>()
+            .on_flowing(|text| crate::text::one_paragraph(&text).into());
         data.set_header(header);
         data.set_can_expand(false);
         data.set_expanded(false);

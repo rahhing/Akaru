@@ -10,52 +10,10 @@ import { PagePlate, Plates } from "../components/plate.slint";
 import { Look } from "../styles.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
 import { TitleForm } from "form.slint";
-import { TitleActions, TitleFacts, TitleProgress, TitleStory, TitleWords } from "header.slint";
+import { HeadShapes } from "head.slint";
+import { TitleHead } from "header.slint";
 import { ShownTitle } from "model.slint";
 import { SeasonLine, SourceButton, TitleTabs } from "parts.slint";
-
-component TypeHeader inherits Rectangle {
-    in property <bool> compact;
-    in property <length> title-size;
-    out property <length> text-end: max(story.width, words.extent);
-    out property <length> resting: self.height - story.reveal;
-    property <length> copy-width: Plates.copy-width(root.width);
-
-    height: actions.y + actions.height;
-
-    words := TitleWords {
-        x: 0px;
-        y: 0px;
-        width: Plates.heading-width(root.width);
-        size: root.title-size;
-    }
-    facts := TitleFacts {
-        x: 0px;
-        y: words.height + (root.compact ? 6px : 14px);
-        width: root.copy-width;
-        size: root.compact ? 15px : 17px;
-        spacing: root.compact ? 16px : 22px;
-    }
-    story := TitleStory {
-        x: 0px;
-        y: facts.y + facts.height + (root.compact ? 8px : 14px);
-        width: min(780px, root.copy-width);
-        lines: 2;
-        size: root.compact ? 15px : 17px;
-    }
-    actions := TitleActions {
-        x: 0px;
-        y: story.y + story.height + (root.compact ? 14px : 24px);
-        width: parent.width;
-        brief: true;
-    }
-    TitleProgress {
-        x: actions.preferred-width + 22px;
-        y: actions.y + (actions.height - self.height) / 2;
-        width: max(0px, min(340px, root.copy-width - self.x));
-        inline: true;
-    }
-}
 
 component EpisodeLine inherits EpisodeBase {
     in property <length> letter;
@@ -182,7 +140,7 @@ export component TypeForm inherits TitleForm {
     property <length> pitch: round(clamp(root.width * 0.048, 64px, 108px) / 1px) * 1px;
     property <length> letter: round(clamp(root.width * 0.0177, 21px, 42px) / 1px) * 1px;
     property <length> tab-size: round(clamp(root.width * 0.0208, 26px, 50px) / 1px) * 1px;
-    property <length> opening-top: ShellLayout.page-top + (root.compact ? 4px : 16px);
+    property <length> opening-top: ShellLayout.page-top + HeadShapes.type-top(root.compact);
     property <length> plate-height: Plates.height(root.height);
 
     order: [Ids.title-actions-row, Ids.title-tabs-row, Ids.title-seasons-row, Ids.title-trailers-row,
@@ -209,12 +167,12 @@ export component TypeForm inherits TitleForm {
         cover: TitleData.header.cover;
     }
 
-    header := TypeHeader {
+    header := TitleHead {
         x: root.gutter;
         y: root.opening-top + max(0px, round((root.plate-height - self.resting) / 2px) * 1px);
         width: root.column-width;
-        title-size: clamp(root.width * 0.0667, 50px, 168px);
-        compact: root.compact;
+        shape: HeadShapes.type(root.width, root.compact);
+        plated: true;
     }
 
     if ShownTitle.section == 0: Rectangle {

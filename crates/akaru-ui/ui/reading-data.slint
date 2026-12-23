@@ -62,21 +62,16 @@ export global MangaData {
     in-out property <bool> title-page;
     in-out property <string> title;
     in-out property <string> description;
-    in-out property <string> detail;
     in-out property <image> cover;
     in-out property <[MangaRow]> rows;
     in-out property <[MangaRow]> matches;
-    in-out property <string> alt-title;
     in-out property <int> read-count;
     in-out property <int> available-count;
+    in-out property <[string]> facts;
+    in-out property <string> note;
     in-out property <string> progress-text;
     in-out property <string> total-text;
-    in-out property <string> list-status;
-    in-out property <string> release;
-    in-out property <int> score;
     in-out property <string> score-text;
-    in-out property <string> genre-line;
-    in-out property <string> rank-line;
     in-out property <[TitlePersonRow]> characters;
     in-out property <[MangaChapterRow]> chapter-rows;
     in-out property <bool> show-unread;
@@ -130,6 +125,12 @@ export global MangaData {
     callback open-anilist();
 }
 
+export global ReadingStory {
+    in-out property <bool> expanded;
+    in-out property <bool> lengthy;
+    callback measured();
+}
+
 export struct NovelSection {
     index: int,
     title: string,
@@ -152,8 +153,8 @@ export global NovelsData {
     in-out property <length> scroll;
     in-out property <Notice> notice;
     in-out property <string> title;
-    in-out property <string> byline;
-    in-out property <string> genres;
+    in-out property <[string]> facts;
+    in-out property <string> score-text;
     in-out property <string> description;
     in-out property <image> cover;
     in-out property <image> banner;

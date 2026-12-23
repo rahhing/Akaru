@@ -1,23 +1,21 @@
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
-import { RailPage } from "components/carousel.slint";
+import { RailPage, ShelfHeading } from "components/carousel.slint";
 import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { FocusState, HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
-import { ReadingForms, TitleMetrics } from "title.slint";
+import { HeadShapes } from "title/head.slint";
+import { ReadingBackdrop, ReadingHead } from "title/reading.slint";
 import { ReadingShelf, ReadingPage } from "reading.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { MediaBackdrop } from "components/banner.slint";
-import { SpotlightCopy, SpotlightMotion } from "components/hero.slint";
-import { PagePlate, Plates } from "components/plate.slint";
 import { Button, ButtonIntent, Controls } from "components/buttons.slint";
 import { ProgressLine } from "components/progress.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { Look } from "styles.slint";
 import { ReaderSheet } from "components/reader-chrome.slint";
 import { FocusRing, Icon } from "components/basics.slint";
-import { ChapterForm, ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
+import { ChapterForm, ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
 import { TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { Segmented } from "components/tabs.slint";
@@ -92,117 +90,6 @@ component SectionPicker inherits Rectangle {
     hit := TouchArea {
         mouse-cursor: pointer;
         clicked => { NovelsData.open-picker(); }
-    }
-}
-
-component NovelHeader inherits SpotlightMotion {
-    callback top();
-    in property <length> viewport;
-    in property <length> available;
-    property <length> cover-width: ReadingForms.pictured ? clamp(root.available * 0.12, 144px, 216px) : 0px;
-    property <length> heading-size: ReadingForms.title-size(root.available, max(32px, TitleMetrics.title-size(root.available)), NovelsData.title);
-    height: max(header.preferred-height, Plates.height(root.viewport));
-    identity: NovelsData.title;
-    property <bool> focused: FocusState.row-in(Ids.novels) == 1;
-    changed focused => { if self.focused { root.top(); } }
-
-    if Plates.shown: PagePlate {
-        x: Plates.left(root.available);
-        y: 0px;
-        width: root.available - Plates.left(root.available);
-        height: Plates.height(root.viewport);
-        banner: NovelsData.banner;
-        cover: NovelsData.cover;
-    }
-
-    header := HorizontalLayout {
-        spacing: root.available >= 1280px ? 32px : 24px;
-        height: root.height;
-
-        if ReadingForms.pictured: Rectangle {
-            width: root.cover-width;
-            height: root.cover-width * 1.455;
-            border-radius: Look.card-corner;
-            background: Theme.gray-900;
-            clip: true;
-            if NovelsData.cover.width == 0: Icon {
-                source: @image-url("assets/icons/book-open.svg");
-                size: 42px;
-                tint: Theme.muted;
-            }
-            Image {
-                width: parent.width;
-                height: parent.height;
-                image-fit: cover;
-                source: NovelsData.cover;
-                opacity: self.source.width > 0 ? 1 : 0;
-                animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
-            }
-        }
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 10px;
-            alignment: center;
-
-            Text {
-                text: NovelsData.title;
-                color: Theme.ink;
-                font-size: root.heading-size;
-                letter-spacing: ReadingForms.tracking * root.heading-size;
-                line-height-factor: ReadingForms.leading;
-                font-weight: ReadingForms.weight;
-                wrap: word-wrap;
-                max-width: Plates.heading-width(root.available);
-                max-height: 2.4 * root.heading-size;
-                overflow: elide;
-            }
-            if NovelsData.byline != "" || NovelsData.genres != "": Text {
-                text: NovelsData.byline + (NovelsData.byline != "" && NovelsData.genres != "" ? " · " : "") + NovelsData.genres;
-                color: Theme.ink.with-alpha(0.75);
-                font-size: 14px;
-                font-weight: Tokens.weight-medium;
-                overflow: elide;
-            }
-            if NovelsData.description != "": HorizontalLayout {
-                alignment: start;
-
-                SpotlightCopy {
-                    width: min(680px, Plates.copy-width(root.available) - (ReadingForms.pictured ? root.cover-width + 32px : 0px));
-                    text: NovelsData.description;
-                    ink-color: Theme.ink.with-alpha(0.88);
-                    font-size: 15px;
-                    max-text-height: 64px;
-                }
-            }
-            if NovelsData.read-label != "" || DiscordData.enabled || NovelsData.categories.length > 1: HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                padding-top: 6px;
-                if NovelsData.read-label != "": Button {
-                    text: NovelsData.read-label;
-                    size: 44px;
-                    has-icon: true;
-                    icon: @image-url("assets/icons/book-open.svg");
-                    intent: ButtonIntent.white;
-                    rounded: true;
-                    focused: FocusState.is(Ids.novels, 1, 0);
-                    clicked => { NovelsData.read(-1); }
-                }
-                if DiscordData.enabled: IncognitoButton {
-                    size: 44px;
-                    clicked => { DiscordData.toggle(); }
-                    focused: FocusState.is(Ids.novels, 1, 1);
-                }
-                if NovelsData.categories.length > 1: SectionPicker {
-                    available: clamp(root.available - root.cover-width - 440px, 124px, 360px);
-                }
-            }
-            if NovelsData.available-count > 0: ReadingProgress {
-                read: NovelsData.read-count;
-                total: NovelsData.available-count;
-            }
-        }
     }
 }
 
@@ -364,6 +251,9 @@ component NovelTable inherits Rectangle {
     height: body.preferred-height;
     body := VerticalLayout {
         spacing: 14px;
+
+        ShelfHeading { text: "Chapters"; }
+
         HorizontalLayout {
             spacing: 16px;
             TextField {
@@ -432,28 +322,23 @@ component NovelTable inherits Rectangle {
     }
 }
 
-export component NovelsPage inherits Rectangle {
-    background: Theme.background;
+component NovelEntry inherits Rectangle {
+    property <length> gutter: PageLayout.gutter(root.width);
+    property <bool> compact: HeadShapes.compact(root.width, root.height);
+    property <bool> focused-header: FocusState.row-in(Ids.novels) == 1;
+    changed focused-header => { if root.focused-header { page.glide-to(0px); } }
 
-    if !NovelsData.entry: ReadingPage {
-        novel: true;
-        notice: NovelsData.notice;
-        shelves: NovelsData.shelves;
-        scroll <=> NovelsData.scroll;
-    }
-
-    if NovelsData.entry: MediaBackdrop {
-        x: 0px;
-        y: 0px;
+    ReadingBackdrop {
         width: root.width;
         viewport-height: root.height;
         source: NovelsData.banner;
-        scroll: -NovelsData.scroll;
-        fixed-menu: true;
-        under-list: !NovelsData.editions;
+        scroll: -page.content-y;
+        head-bottom: column.y + column.padding-top + head.height;
+        head-end: head.text-end;
+        compact: root.compact;
     }
 
-    if NovelsData.entry: page := RailPage {
+    page := RailPage {
         x: 0px;
         y: 0px;
         width: root.width;
@@ -469,17 +354,51 @@ export component NovelsPage inherits Rectangle {
             width: page.width;
             height: self.preferred-height;
             alignment: start;
-            padding-left: PageLayout.gutter(root.width);
-            padding-right: PageLayout.gutter(root.width);
-            padding-top: ReadingForms.lead(root.height, 32px);
+            padding-left: root.gutter;
+            padding-right: root.gutter;
+            padding-top: HeadShapes.top(root.height, head.resting, root.compact);
             padding-bottom: Tokens.section-gap-wide + ShellLayout.bottom-overlay;
-            spacing: 24px * Look.spacing;
+            spacing: 36px * Look.spacing;
 
-            NovelHeader {
-                available: page.width - PageLayout.gutter(root.width) * 2;
+            head := ReadingHead {
+                window: root.width;
                 viewport: root.height;
-                top => { page.glide-to(0px); }
+                compact: root.compact;
+                name: NovelsData.title;
+                score: NovelsData.score-text;
+                facts: NovelsData.facts;
+                story: NovelsData.description;
+                cover: NovelsData.cover;
+                banner: NovelsData.banner;
+                story-focused: FocusState.is(Ids.novels, 1, 3);
+                progress-known: NovelsData.available-count > 0;
+                read: NovelsData.read-count;
+                total: NovelsData.available-count;
+
+                if NovelsData.read-label != "": Button {
+                    text: NovelsData.read-label;
+                    size: head.actions-size;
+                    has-icon: true;
+                    icon: @image-url("assets/icons/book-open.svg");
+                    intent: ButtonIntent.white;
+                    rounded: true;
+                    focused: FocusState.is(Ids.novels, 1, 0);
+                    clicked => { NovelsData.read(-1); }
+                }
+
+                if DiscordData.enabled: IncognitoButton {
+                    size: head.actions-size;
+                    icon-size: head.glyph;
+                    glass: !DiscordData.hidden;
+                    clicked => { DiscordData.toggle(); }
+                    focused: FocusState.is(Ids.novels, 1, 1);
+                }
+
+                if NovelsData.categories.length > 1: SectionPicker {
+                    available: clamp(head.width - 648px, 124px, 360px);
+                }
             }
+
             if NovelsData.groups.length > 1 || NovelsData.category-labels.length > 1 || NovelsData.parts.length > 1: VerticalLayout {
                 spacing: 10px;
                 if NovelsData.groups.length > 1: PillStrip {
@@ -546,4 +465,17 @@ export component NovelsPage inherits Rectangle {
             }
         }
     }
+}
+
+export component NovelsPage inherits Rectangle {
+    background: Theme.background;
+
+    if !NovelsData.entry: ReadingPage {
+        novel: true;
+        notice: NovelsData.notice;
+        shelves: NovelsData.shelves;
+        scroll <=> NovelsData.scroll;
+    }
+
+    if NovelsData.entry: NovelEntry { }
 }

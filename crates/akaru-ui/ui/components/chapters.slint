@@ -5,7 +5,6 @@ import { Motion } from "motion.slint";
 import { EpisodeForm, Look } from "../styles.slint";
 import { Icon } from "basics.slint";
 import { ButtonIntent, Controls, IconButton, PressArea } from "buttons.slint";
-import { ProgressLine } from "progress.slint";
 import { RowRule, Surfaces } from "surface.slint";
 import { TabLight } from "tabs.slint";
 import { MangaChapterRow } from "../reading.slint";
@@ -23,31 +22,6 @@ component ChapterFigure inherits Text {
     font-weight: Look.section-weight;
     vertical-alignment: center;
     overflow: elide;
-}
-
-export component ReadingProgress inherits Rectangle {
-    in property <int> read;
-    in property <int> total;
-    in property <string> caption: root.read + " of " + root.total + " read";
-    height: 36px;
-    VerticalLayout {
-        x: 0px;
-        width: min(root.width, 360px);
-        spacing: 7px;
-        padding-top: 8px;
-
-        ProgressLine {
-            height: 4px;
-            value: root.read / max(1, root.total);
-        }
-
-        Text {
-            text: root.caption;
-            color: Theme.ink.with-alpha(0.65);
-            font-size: 13px;
-            overflow: elide;
-        }
-    }
 }
 
 export component TickBox inherits Rectangle {

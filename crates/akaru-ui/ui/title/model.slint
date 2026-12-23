@@ -2,7 +2,6 @@ import { EpisodeRow } from "../data.slint";
 import { TitleData } from "../pages.slint";
 import { SettingsData } from "../settings-data.slint";
 import { StreamingData } from "../streaming.slint";
-import { Plates } from "../components/plate.slint";
 import { Look, TitleForm as FormName } from "../styles.slint";
 
 export global TitleForms {
@@ -19,6 +18,7 @@ export global ShownTitle {
     out property <string> synopsis: TitleData.header.season-synopsis == "" ? TitleData.header.synopsis
         : TitleData.header.season-unseen && SettingsData.hide-spoiler-descriptions
         ? "Season summary hidden to avoid spoilers." : TitleData.header.season-synopsis;
+    out property <string> story: self.flowing(self.synopsis);
     out property <bool> has-source: TitleData.header.kind != "Manga" && (TitleData.header.playable || StreamingData.available);
     out property <bool> selectable: TitleData.series && TitleData.header.seasons.length > 1;
     out property <string> source-label: TitleData.source-name != "" ? TitleData.source-name
@@ -30,6 +30,22 @@ export global ShownTitle {
     out property <string> total: !TitleData.series ? "" : TitleData.header.total-text != "" ? TitleData.header.total-text
         : TitleData.episodes.length > 0 ? TitleData.episodes.length + "" : "";
     out property <string> watched: TitleData.header.watched ? self.total : TitleData.header.progress-text;
+    property <string> length: TitleData.film ? self.movie.length
+        : self.total == "" ? "" : self.total + (self.total == "1" ? " episode" : " episodes");
+    property <string> genres: TitleData.header.genres.length > 2
+        ? TitleData.header.genres[0] + ", " + TitleData.header.genres[1] + ", " + TitleData.header.genres[2]
+        : TitleData.header.genres.length == 2 ? TitleData.header.genres[0] + ", " + TitleData.header.genres[1]
+        : TitleData.header.genres.length == 1 ? TitleData.header.genres[0] : "";
+    property <string> format: TitleData.header.format-line != "" ? TitleData.header.format-line : TitleData.header.kind;
+    out property <[string]> facts: self.length != "" && self.genres != "" ? [self.format, self.length, self.genres]
+        : self.length != "" ? [self.format, self.length] : self.genres != "" ? [self.format, self.genres] : [self.format];
+    out property <bool> seen: self.movie.watched || TitleData.header.watched;
+    out property <bool> progress-known: (self.total != "" && self.watched != "")
+        || (TitleData.film && (self.movie.progress > 0 || self.seen));
+    out property <float> progress: TitleData.film ? (self.seen ? 1 : self.movie.progress)
+        : self.watched.to-float() / max(1, self.total.to-float());
+    out property <string> progress-caption: !TitleData.film ? self.watched + " of " + self.total + " watched"
+        : self.progress >= 1 ? "Watched" : TitleData.header.next-line;
     out property <int> current-key: TitleData.current-key >= 0 ? TitleData.current-key
         : TitleData.up-next.length > 0 ? TitleData.up-next[0].key : -1;
     out property <int> section: !TitleForms.apart || TitleData.active-tab > 0 ? TitleData.active-tab
@@ -63,22 +79,8 @@ export global ShownTitle {
         self.anchored = false;
         TitleData.play-from(key);
     }
-}
 
-export global ReadingForms {
-    out property <bool> pictured: TitleForms.chosen == FormName.refined;
-    out property <bool> filling: TitleForms.chosen == FormName.cinema;
-    out property <int> weight: self.pictured ? 700 : 800;
-    out property <float> tracking: self.pictured ? -0.025 : -0.045;
-    out property <float> leading: self.pictured ? 1 : 0.88;
+    pure callback flowing(string) -> string;
 
-    public pure function title-size(width: length, refined: length, title: string) -> length {
-        let full = self.filling ? clamp(width * 0.0375, 38px, 96px) : clamp(width * 0.0667, 50px, 168px);
-        let room = max(1, title.character-count) * 0.55;
-        return self.pictured ? refined : max(full * 0.5, min(full, Plates.heading-width(width) * 1.5 / room));
-    }
-
-    public pure function lead(height: length, refined: length) -> length {
-        return self.filling ? clamp(height * 0.24, 20px, 380px) : refined;
-    }
+    flowing(text) => { text }
 }

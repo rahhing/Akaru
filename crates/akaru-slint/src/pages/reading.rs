@@ -4,11 +4,11 @@ use akaru_app::{
     AniListEntry, AniListStatus, HomeSection, MangaTitle, ProfileId, TodayRow, reading_status,
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row};
-use slint::{ComponentHandle, Model, ModelRc};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::home;
 use crate::{
-    AppWindow, Feature, Feed, FocusState, HomeData, MangaShelf,
+    AppWindow, Feature, Feed, FocusState, HomeData, MangaShelf, ReadingStory,
     focus::{self, PageFocus},
     keys::Pressed,
     styles::{self, DayRows, Shelf, ShelfState, Stops},
@@ -40,6 +40,28 @@ impl<K: Eq, V> Recent<K, V> {
 }
 
 pub(super) const LIMIT: usize = 12;
+
+pub(super) fn story(html: &str) -> SharedString {
+    text::one_paragraph(&text::strip_markup(html)).into()
+}
+
+pub(super) fn follow_story(ui: &AppWindow, measured: impl Fn() + 'static) {
+    let story = ui.global::<ReadingStory>();
+
+    story.set_expanded(false);
+    story.set_lengthy(false);
+    story.on_measured(measured);
+}
+
+pub(super) fn story_item(ui: &AppWindow, item: i32) -> Option<i32> {
+    ui.global::<ReadingStory>().get_lengthy().then_some(item)
+}
+
+pub(super) fn toggle_story(ui: &AppWindow) {
+    let story = ui.global::<ReadingStory>();
+
+    story.set_expanded(!story.get_expanded());
+}
 
 pub(super) fn heading(status: AniListStatus) -> &'static str {
     match status {

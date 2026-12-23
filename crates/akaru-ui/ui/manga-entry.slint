@@ -5,20 +5,19 @@ import { ScrollView } from "components/scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { SpotlightCopy } from "components/hero.slint";
-import { PagePlate, Plates } from "components/plate.slint";
-import { MediaBackdrop } from "components/banner.slint";
 import { Button, ButtonIntent, Controls, IconButton, PressArea } from "components/buttons.slint";
 import { Surface, Surfaces } from "components/surface.slint";
-import { BackdropForm, Look, SectionForm } from "styles.slint";
+import { Look, SectionForm } from "styles.slint";
 import { Icon } from "components/basics.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { ReaderSurface } from "components/reader-chrome.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
-import { CharacterTile, ReadingForms, TitleMetrics } from "title.slint";
+import { HeadShapes } from "title/head.slint";
+import { ReadingBackdrop, ReadingHead } from "title/reading.slint";
+import { CharacterTile } from "title/sections.slint";
 import { Motion } from "components/motion.slint";
-import { ChapterForm, ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
+import { ChapterForm, ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
 import { NoticeLine, Notices } from "components/empty-state.slint";
 import { MangaData, ReadingRow } from "reading.slint";
 
@@ -465,25 +464,22 @@ component MatchDialog inherits VerticalLayout {
 }
 
 export component MangaEntryPage inherits Rectangle {
-
     property <length> gutter: PageLayout.gutter(root.width);
     property <length> column-width: root.width - 2 * root.gutter;
-    property <length> cover-width: ReadingForms.pictured ? clamp(root.width * 0.12, 144px, 216px) : 0px;
-    property <length> heading-size: ReadingForms.title-size(root.column-width, max(32px, TitleMetrics.title-size(root.width)), MangaData.title);
+    property <bool> compact: HeadShapes.compact(root.width, root.height);
     property <bool> focused-header: FocusState.row-in(Ids.manga) == 0;
     changed focused-header => { if self.focused-header { page.glide-to(0px); } }
 
     background: Theme.background;
 
-    hero := MediaBackdrop {
-        under-list: Look.backdrop == BackdropForm.full;
-        x: 0px;
-        y: 0px;
+    ReadingBackdrop {
         width: root.width;
         viewport-height: root.height;
-        fixed-menu: true;
         source: MangaData.banner;
         scroll: -page.content-y;
+        head-bottom: column.y + column.padding-top + head.height;
+        head-end: head.text-end;
+        compact: root.compact;
     }
 
     page := RailPage {
@@ -495,171 +491,72 @@ export component MangaEntryPage inherits Rectangle {
         content-height: column.y + column.preferred-height;
         content-y <=> MangaData.scroll;
 
-        if Plates.shown: PagePlate {
-            x: root.gutter + Plates.left(root.column-width);
-            y: ShellLayout.page-top + column.padding-top;
-            width: root.column-width - Plates.left(root.column-width);
-            height: Plates.height(root.height);
-            banner: MangaData.banner;
-            cover: MangaData.cover;
-        }
-
         column := VerticalLayout {
             x: 0px;
             y: ShellLayout.page-top;
             width: page.width;
             height: self.preferred-height;
             alignment: start;
-            padding-top: ReadingForms.lead(root.height, 32px);
+            padding-top: HeadShapes.top(root.height, head.resting, root.compact);
             padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: root.gutter;
             padding-right: root.gutter;
             spacing: 36px * Look.spacing;
 
-            HorizontalLayout {
-                spacing: root.width >= 1280px ? 32px : 24px;
-                min-height: Plates.height(root.height);
+            head := ReadingHead {
+                window: root.width;
+                viewport: root.height;
+                compact: root.compact;
+                name: MangaData.title;
+                score: MangaData.score-text;
+                facts: MangaData.facts;
+                note: MangaData.note;
+                story: MangaData.description;
+                cover: MangaData.cover;
+                banner: MangaData.banner;
+                story-focused: FocusState.is(Ids.manga, 0, 5);
+                progress-known: MangaData.available-count > 0 || MangaData.progress-text != "";
+                read: MangaData.progress-text != "" ? MangaData.progress-text.to-float() : MangaData.read-count;
+                total: MangaData.total-text.is-float() ? MangaData.total-text.to-float() : MangaData.available-count;
 
-                if ReadingForms.pictured: Rectangle {
-                    width: root.cover-width;
-                    height: root.cover-width * 1.455;
-                    border-radius: Look.card-corner;
-                    clip: true;
-                    background: Theme.gray-900;
-
-                    Icon { source: @image-url("assets/icons/book-open.svg"); size: 42px; tint: Theme.muted; }
-                    Image {
-                        width: parent.width;
-                        height: parent.height;
-                        source: MangaData.cover;
-                        image-fit: cover;
-                        opacity: self.source.width > 0 ? 1 : 0;
-                        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
-                    }
+                if MangaData.read-label != "": Button {
+                    text: MangaData.read-label;
+                    icon: @image-url("assets/icons/book-open.svg");
+                    has-icon: true;
+                    size: head.actions-size;
+                    rounded: true;
+                    intent: ButtonIntent.white;
+                    enabled: MangaData.can-read;
+                    focused: FocusState.is(Ids.manga, 0, 0);
+                    clicked => { MangaData.start(true); }
                 }
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 10px;
+                if DiscordData.enabled: IncognitoButton {
+                    size: head.actions-size;
+                    icon-size: head.glyph;
+                    glass: !DiscordData.hidden;
+                    clicked => { DiscordData.toggle(); }
+                    focused: FocusState.is(Ids.manga, 0, 1);
+                }
 
-                    Text {
-                        text: MangaData.title;
-                        color: Theme.ink;
-                        font-size: root.heading-size;
-                        font-weight: ReadingForms.weight;
-                        letter-spacing: ReadingForms.tracking * root.heading-size;
-                        line-height-factor: ReadingForms.leading;
-                        wrap: word-wrap;
-                        overflow: elide;
-                        max-width: Plates.heading-width(root.column-width);
-                        max-height: 2.45 * root.heading-size;
-                    }
+                IconButton {
+                    size: head.actions-size;
+                    icon-size: head.glyph;
+                    glass: true;
+                    icon: @image-url("assets/icons/anilist.svg");
+                    tip: "Open on AniList";
+                    focused: FocusState.is(Ids.manga, 0, 2);
+                    clicked => { MangaData.open-anilist(); }
+                }
 
-                    HorizontalLayout {
-                        spacing: 14px;
-
-                        if MangaData.score > 0: Text {
-                            text: MangaData.score-text;
-                            color: Theme.ink;
-                            font-size: 15px;
-                            font-weight: Tokens.weight-semibold;
-                        }
-
-                        if MangaData.list-status != "": Text {
-                            text: MangaData.list-status;
-                            color: Theme.foreground;
-                            font-size: 14px;
-                        }
-
-                        Text {
-                            text: MangaData.release != "" ? MangaData.release : MangaData.detail;
-                            color: Theme.foreground;
-                            font-size: 14px;
-                            overflow: elide;
-                        }
-
-                        Text {
-                            text: MangaData.genre-line;
-                            color: Theme.ink.with-alpha(0.75);
-                            font-size: 14px;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-                    }
-
-                    if MangaData.alt-title != "" || MangaData.rank-line != "": HorizontalLayout {
-                        spacing: 12px;
-                        Text {
-                            text: MangaData.alt-title;
-                            color: Theme.ink.with-alpha(0.62);
-                            font-size: 14px;
-                            overflow: elide;
-                        }
-                        Text {
-                            text: MangaData.rank-line;
-                            color: Theme.ink.with-alpha(0.62);
-                            font-size: 13px;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-                    }
-
-                    if MangaData.description != "": HorizontalLayout {
-                        alignment: start;
-
-                        SpotlightCopy {
-                            width: min(680px, Plates.copy-width(root.column-width) - (ReadingForms.pictured ? root.cover-width + 32px : 0px));
-                            text: MangaData.description;
-                            font-size: 15px;
-                            ink-color: Theme.ink.with-alpha(0.86);
-                            max-text-height: 64px;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        padding-top: 8px;
-                        spacing: 10px;
-                        alignment: start;
-
-                        if MangaData.read-label != "": Button {
-                            text: MangaData.read-label;
-                            icon: @image-url("assets/icons/book-open.svg");
-                            has-icon: true;
-                            size: 44px;
-                            rounded: true;
-                            intent: ButtonIntent.white;
-                            enabled: MangaData.can-read;
-                            focused: FocusState.is(Ids.manga, 0, 0);
-                            clicked => { MangaData.start(true); }
-                        }
-
-                        if DiscordData.enabled: IncognitoButton {
-                            size: 44px;
-                            clicked => { DiscordData.toggle(); }
-                            focused: FocusState.is(Ids.manga, 0, 1);
-                        }
-                        IconButton {
-                            size: 44px;
-                            icon: @image-url("assets/icons/anilist.svg");
-                            tip: "Open on AniList";
-                            focused: FocusState.is(Ids.manga, 0, 2);
-                            clicked => { MangaData.open-anilist(); }
-                        }
-                        IconButton {
-                            size: 44px;
-                            icon: @image-url("assets/icons/libraries.svg");
-                            tip: "Books";
-                            focused: FocusState.is(Ids.manga, 0, 3);
-                            clicked => { MangaData.books(); }
-                        }
-                    }
-
-                    if MangaData.available-count > 0 || MangaData.progress-text != "": ReadingProgress {
-                        read: MangaData.progress-text != "" ? MangaData.progress-text.to-float() : MangaData.read-count;
-                        total: MangaData.total-text.is-float() ? MangaData.total-text.to-float() : MangaData.available-count;
-                        caption: self.total > 0 ? self.read + " of " + self.total + " read" : self.read + " read";
-                    }
+                IconButton {
+                    size: head.actions-size;
+                    icon-size: head.glyph;
+                    glass: true;
+                    icon: @image-url("assets/icons/libraries.svg");
+                    tip: "Books";
+                    focused: FocusState.is(Ids.manga, 0, 3);
+                    clicked => { MangaData.books(); }
                 }
             }
 

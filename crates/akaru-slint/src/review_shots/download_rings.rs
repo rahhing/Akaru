@@ -66,8 +66,10 @@ fn review_download_rings() {
     ui.set_page(PageKind::Novels);
     novel.set_entry(true);
     novel.set_title("The Midnight Atlas".into());
-    novel.set_byline("Lighthouse Editions".into());
-    novel.set_genres("Adventure · Fantasy".into());
+    novel.set_facts(crate::text::facts([
+        "Lighthouse Editions".into(),
+        "Adventure, Fantasy".into(),
+    ]));
     novel.set_description(
         "A young cartographer follows an unfinished map to the edge of the sea.".into(),
     );

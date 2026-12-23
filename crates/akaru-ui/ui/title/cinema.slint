@@ -9,51 +9,10 @@ import { Look } from "../styles.slint";
 import { RailViewport } from "../components/carousel.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
 import { TitleForm } from "form.slint";
-import { TitleActions, TitleFacts, TitleProgress, TitleStory, TitleWords } from "header.slint";
+import { HeadShapes } from "head.slint";
+import { TitleHead } from "header.slint";
 import { ShownTitle } from "model.slint";
 import { SeasonLine, SourceButton, TabStyle, TitleTabs } from "parts.slint";
-
-component CinemaHeader inherits Rectangle {
-    in property <bool> compact;
-    in property <length> title-size;
-    out property <length> text-end: max(story.width, words.extent);
-    out property <length> resting: self.height - story.reveal;
-
-    height: actions.y + actions.height;
-
-    words := TitleWords {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        size: root.title-size;
-    }
-    facts := TitleFacts {
-        x: 0px;
-        y: words.height + (root.compact ? 6px : 12px);
-        width: parent.width;
-        size: 15px;
-    }
-    story := TitleStory {
-        x: 0px;
-        y: facts.y + facts.height + (root.compact ? 8px : 14px);
-        width: min(700px, parent.width);
-        lines: 2;
-        size: root.compact ? 15px : 16px;
-    }
-    actions := TitleActions {
-        x: 0px;
-        y: story.y + story.height + (root.compact ? 14px : 24px);
-        width: parent.width;
-        size: root.compact ? 44px : 50px;
-        brief: true;
-    }
-    TitleProgress {
-        x: actions.preferred-width + 22px;
-        y: actions.y + (actions.height - self.height) / 2;
-        width: max(0px, min(320px, parent.width - self.x));
-        inline: true;
-    }
-}
 
 component EpisodeCard inherits EpisodeBase {
     border-radius: Look.card-corner;
@@ -166,8 +125,8 @@ export component CinemaForm inherits TitleForm {
     property <bool> over-rail;
     property <length> card-width: round(clamp(root.column-width * 0.195, 232px, 460px) / 1px) * 1px;
     property <length> still-height: round(root.card-width * 0.5625 / 1px) * 1px;
-    property <length> stage: round(root.height * (TitleData.series ? 0.6 : 0.74) / 1px) * 1px;
-    property <length> lead: root.compact ? 26px : 64px;
+    property <length> stage: TitleData.series ? HeadShapes.cinema-stage(root.height) : round(root.height * 0.74 / 1px) * 1px;
+    property <length> lead: HeadShapes.cinema-lead(root.compact);
     property <length> episodes-top: root.seasons-top + (ShownTitle.selectable ? root.seasons-height + (root.compact ? 14px : 18px) : 0px);
 
     order: [Ids.title-actions-row, Ids.title-seasons-row, Ids.title-episodes-row, Ids.title-tabs-row,
@@ -187,12 +146,11 @@ export component CinemaForm inherits TitleForm {
     episode-span: root.still-height + 71px;
     episode-top(index) => { root.episodes-top }
 
-    header := CinemaHeader {
+    header := TitleHead {
         x: root.gutter;
-        y: max(ShellLayout.page-top + (root.compact ? 8px : 24px), root.stage - self.resting - root.lead);
-        width: min(root.column-width, max(760px, root.width * 0.48));
-        title-size: clamp(root.width * 0.0375, 38px, 96px);
-        compact: root.compact;
+        y: ShellLayout.page-top + HeadShapes.cinema-top(root.stage, self.resting, root.compact);
+        width: root.column-width;
+        shape: HeadShapes.cinema(root.width, root.compact);
     }
 
     seasons := Rectangle {

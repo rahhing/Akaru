@@ -1746,8 +1746,14 @@ default and is what the sections above and below describe.
 - **Titles that are too long** shrink to at most half size, wrap to two lines and then end in an
   ellipsis.
 - **Related titles** are searched for when their panel comes into view.
-- **Manga and novel pages** keep their own layout and take the cover, title size and top space from
-  `ReadingForms`.
+- **One opening for every work.** The cover, name, facts, description with "More", buttons and
+  progress of a title, a manga and a novel are the same component, `WorkHead` in `title/head.slint`,
+  over the same `HeadBackdrop`. `HeadShapes` holds the measures of the three layouts, so a change
+  there reaches all three pages. A page only fills in its own words and buttons. The description is
+  set as one paragraph, and a missing fact, note or description leaves no gap.
+- **Manga and novel pages** put their chapters under that opening. `ReadingHead` and
+  `ReadingBackdrop` in `title/reading.slint` place it, and the whole description can be opened
+  there, because these pages have no Details.
 
 **Links and details rows**
 - External links: AniList, TMDB, IMDb, and the server's web page.

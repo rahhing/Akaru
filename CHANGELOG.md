@@ -43,6 +43,11 @@
 - Gave the only shelf of a Mosaic page a row of its own instead of two covers
   beside the large picture, and let that picture grow until the page fills the
   window.
+- Gave manga and novel pages the same opening as a title page, with the same
+  sizes, backdrop and places in every style, and a "More" button that opens the
+  whole description. Its button no longer stands alone when a description has
+  several paragraphs.
+- Showed the whole line in the playback details instead of cutting it off.
 - Fixed the empty episode list of an anime opened from Discover or the Schedule.
   It was always empty for a show in your library with a single season, and
   sometimes for a show that is not in it.

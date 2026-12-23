@@ -31,6 +31,10 @@ use crate::{
 };
 
 const NOVEL_CARDS: i32 = 6;
+const READ_ITEM: i32 = 0;
+const PRIVACY_ITEM: i32 = 1;
+const PICKER_ITEM: i32 = 2;
+const STORY_ITEM: i32 = 3;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum NovelRequest {
@@ -422,8 +426,8 @@ impl NovelsController {
         data.set_scroll(0.0);
         data.set_feature(Feature::default());
         data.set_title("".into());
-        data.set_byline("".into());
-        data.set_genres("".into());
+        data.set_facts(Default::default());
+        data.set_score_text("".into());
         data.set_description("".into());
         data.set_read_label("".into());
         data.set_available_count(0);
@@ -448,6 +452,16 @@ impl NovelsController {
             matches!(&request, NovelRequest::Browse { query, .. } if !query.is_empty()),
         );
         feed.set_lead_first(0);
+
+        let weak = controller.me.clone();
+
+        reading::follow_story(ui, move || {
+            if let Some(this) = weak.upgrade()
+                && let Some(ui) = this.ctx.ui.upgrade()
+            {
+                this.sync_focus(&ui);
+            }
+        });
 
         let weak = controller.me.clone();
 
@@ -1250,10 +1264,15 @@ impl NovelsController {
 
         {
             let actions = (!data.get_read_label().is_empty())
-                .then_some(0)
+                .then_some(READ_ITEM)
                 .into_iter()
-                .chain(ui.global::<crate::DiscordData>().get_enabled().then_some(1))
-                .chain((data.get_categories().row_count() > 1).then_some(2));
+                .chain(
+                    ui.global::<crate::DiscordData>()
+                        .get_enabled()
+                        .then_some(PRIVACY_ITEM),
+                )
+                .chain((data.get_categories().row_count() > 1).then_some(PICKER_ITEM))
+                .chain(reading::story_item(ui, STORY_ITEM));
 
             rows.push(Row::new(
                 focus::row(1),
@@ -1415,8 +1434,11 @@ impl Controller for NovelsController {
         }
 
         match focus.row.0 {
-            1 if data.get_entry() && item == 2 => self.open_picker(),
-            1 if data.get_entry() && item == 1 => ui.global::<crate::DiscordData>().invoke_toggle(),
+            1 if data.get_entry() && item == STORY_ITEM => reading::toggle_story(ui),
+            1 if data.get_entry() && item == PICKER_ITEM => self.open_picker(),
+            1 if data.get_entry() && item == PRIVACY_ITEM => {
+                ui.global::<crate::DiscordData>().invoke_toggle()
+            }
             1 if data.get_entry() => self.read(-1, false),
             1 => self.browse(item, String::new()),
             2 if data.get_entry() => self.choose_group(item),

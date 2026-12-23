@@ -1,0 +1,485 @@
+import { FillPicture } from "../components/picture.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Icon } from "../components/basics.slint";
+import { MediaBackdrop } from "../components/banner.slint";
+import { Button, ButtonIntent } from "../components/buttons.slint";
+import { Motion } from "../components/motion.slint";
+import { Plates } from "../components/plate.slint";
+import { ShellLayout } from "../settings-data.slint";
+import { Look, TitleForm } from "../styles.slint";
+
+export struct HeadShape {
+    cover-width: length,
+    cover-height: length,
+    indent: length,
+    drop: length,
+    display: bool,
+    name-size: length,
+    name-width: length,
+    facts-gap: length,
+    facts-size: length,
+    facts-spacing: length,
+    story-gap: length,
+    story-size: length,
+    story-width: length,
+    story-lines: int,
+    story-leading: float,
+    actions-gap: length,
+    actions-size: length,
+    progress-beside: bool,
+    progress-gap: length,
+    progress-width: length,
+}
+
+export global HeadShapes {
+    out property <TitleForm> chosen: Look.title-form;
+    out property <bool> lowered: self.chosen == TitleForm.cinema;
+
+    public pure function compact(width: length, height: length) -> bool {
+        return height < 760px || width < 1200px;
+    }
+
+    public pure function refined(compact: bool) -> HeadShape {
+        return {
+            cover-width: compact ? 164px : 216px,
+            cover-height: compact ? 238px : 314px,
+            indent: compact ? 188px : 248px,
+            drop: compact ? 0px : 6px,
+            name-size: compact ? 34px : 42px,
+            name-width: 680px,
+            facts-gap: compact ? 8px : 12px,
+            facts-size: 14px,
+            facts-spacing: 12px,
+            story-gap: compact ? 10px : 14px,
+            story-size: 15px,
+            story-width: 680px,
+            story-lines: 3,
+            story-leading: compact ? 1.16 : 1.31,
+            actions-gap: compact ? 15px : 22px,
+            actions-size: 44px,
+            progress-gap: compact ? 14px : 20px,
+            progress-width: 360px,
+        };
+    }
+
+    public pure function cinema(width: length, compact: bool) -> HeadShape {
+        return {
+            display: true,
+            name-size: clamp(width * 0.0375, 38px, 96px),
+            name-width: max(760px, width * 0.48),
+            facts-gap: compact ? 6px : 12px,
+            facts-size: 15px,
+            facts-spacing: 12px,
+            story-gap: compact ? 8px : 14px,
+            story-size: compact ? 15px : 16px,
+            story-width: 700px,
+            story-lines: 2,
+            story-leading: 1.31,
+            actions-gap: compact ? 14px : 24px,
+            actions-size: compact ? 44px : 50px,
+            progress-beside: true,
+            progress-gap: 22px,
+            progress-width: 320px,
+        };
+    }
+
+    public pure function type(width: length, compact: bool) -> HeadShape {
+        return {
+            display: true,
+            name-size: clamp(width * 0.0667, 50px, 168px),
+            name-width: width,
+            facts-gap: compact ? 6px : 14px,
+            facts-size: compact ? 15px : 17px,
+            facts-spacing: compact ? 16px : 22px,
+            story-gap: compact ? 8px : 14px,
+            story-size: compact ? 15px : 17px,
+            story-width: 780px,
+            story-lines: 2,
+            story-leading: 1.31,
+            actions-gap: compact ? 14px : 24px,
+            actions-size: 44px,
+            progress-beside: true,
+            progress-gap: 22px,
+            progress-width: 340px,
+        };
+    }
+
+    public pure function shape(width: length, compact: bool) -> HeadShape {
+        return self.chosen == TitleForm.cinema ? self.cinema(width, compact)
+            : self.chosen == TitleForm.type ? self.type(width, compact) : self.refined(compact);
+    }
+
+    public pure function refined-top(height: length, compact: bool) -> length {
+        return compact ? 12px : height >= 1000px ? 44px : 26px;
+    }
+
+    public pure function refined-picture(compact: bool) -> length {
+        return compact ? 394px : 492px;
+    }
+
+    public pure function cinema-lead(compact: bool) -> length {
+        return compact ? 26px : 64px;
+    }
+
+    public pure function cinema-stage(height: length) -> length {
+        return round(height * 0.6 / 1px) * 1px;
+    }
+
+    public pure function cinema-top(stage: length, resting: length, compact: bool) -> length {
+        return max(compact ? 8px : 24px, stage - ShellLayout.page-top - resting - self.cinema-lead(compact));
+    }
+
+    public pure function type-top(compact: bool) -> length {
+        return compact ? 4px : 16px;
+    }
+
+    public pure function top(height: length, resting: length, compact: bool) -> length {
+        return self.chosen == TitleForm.cinema ? self.cinema-top(self.cinema-stage(height), resting, compact)
+            : self.chosen == TitleForm.type ? self.type-top(compact) : self.refined-top(height, compact);
+    }
+}
+
+component Fact inherits Text {
+    font-weight: Tokens.weight-medium;
+    color: Theme.ink.with-alpha(0.74);
+    vertical-alignment: center;
+}
+
+component HeadCover inherits Rectangle {
+    in property <image> source;
+    in property <image> mark;
+    in property <bool> playable;
+    in property <bool> done;
+    callback clicked();
+
+    border-radius: Look.card-corner;
+    clip: true;
+    background: Theme.gray-900;
+    drop-shadow-blur: 30px;
+    drop-shadow-offset-y: 14px;
+    drop-shadow-color: #0008;
+
+    if root.source.width == 0: Icon {
+        source: root.mark;
+        size: 32px;
+        tint: Theme.muted;
+    }
+
+    FillPicture {
+        source: root.source;
+        opacity: self.source.width > 0 ? 1 : 0;
+        transform-scale: touch.pressed ? Motion.press-scale : touch.has-hover && Motion.on ? 1.02 : 1;
+        animate opacity, transform-scale { duration: Motion.base; easing: Tokens.ease-calm; }
+    }
+
+    if root.done: Rectangle {
+        background: #3e3e3e.with-alpha(touch.has-hover ? 0.04 : 0.22);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        enabled: root.playable;
+        clicked => { root.clicked(); }
+    }
+}
+
+component HeadName inherits Rectangle {
+    in property <string> text;
+    in property <length> size;
+    in property <bool> display;
+    property <length> drawn: root.display
+        ? max(root.size * 0.5, min(root.size, root.size * (root.width * 1.8) / max(1px, measure.preferred-width)))
+        : root.size;
+    property <float> tracking: root.display ? -0.045 : -0.03;
+    property <int> weight: root.display ? 800 : Tokens.weight-bold;
+    out property <length> extent: min(root.width, words.x + words.preferred-width);
+
+    height: words.height;
+
+    measure := Text {
+        visible: false;
+        text: root.display ? root.text : "";
+        font-size: root.size;
+        font-weight: root.weight;
+        letter-spacing: root.size * root.tracking;
+    }
+
+    words := Text {
+        x: root.display ? -0.05 * root.drawn : 0px;
+        y: 0px;
+        width: parent.width - self.x;
+        height: min(self.preferred-height, root.display
+            ? ceil((self.font-metrics.ascent - self.font-metrics.descent) / 1px * 2.05) * 1px
+            : ceil(root.drawn / 1px * 2.45) * 1px);
+        text: root.text;
+        color: Theme.ink;
+        font-size: root.drawn;
+        font-weight: root.weight;
+        letter-spacing: root.drawn * root.tracking;
+        wrap: word-wrap;
+        overflow: elide;
+        vertical-alignment: top;
+    }
+}
+
+component HeadFacts inherits HorizontalLayout {
+    in property <string> score;
+    in property <[string]> facts;
+    in property <length> size: 14px;
+
+    height: root.score == "" && root.facts.length == 0 ? 0px : ceil(root.size * 1.28 / 1px) * 1px;
+    alignment: start;
+
+    if root.score != "": Fact {
+        text: root.score;
+        font-size: root.size;
+        color: Theme.ink;
+    }
+
+    for fact[index] in root.facts: Fact {
+        text: fact;
+        font-size: root.size;
+        overflow: index == root.facts.length - 1 ? elide : clip;
+    }
+}
+
+component HeadStory inherits Rectangle {
+    in property <string> text;
+    in property <int> lines: 3;
+    in property <length> size: 15px;
+    in property <float> leading: 1.31;
+    in property <bool> expanded;
+    in property <bool> focused;
+    out property <bool> lengthy: summary.preferred-height > self.collapsed + 2px;
+    out property <length> reveal: root.expanded ? max(0px, summary.preferred-height - self.collapsed) : 0px;
+    property <length> collapsed: ceil((summary.font-metrics.ascent - summary.font-metrics.descent) / 1px * root.lines * root.leading) * 1px;
+    callback toggled();
+
+    height: root.text == "" ? 0px : min(self.collapsed, summary.preferred-height) + self.reveal;
+    animate reveal { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    Rectangle {
+        width: parent.width;
+        clip: true;
+
+        summary := Text {
+            x: 0;
+            y: 0;
+            width: parent.width - 58px;
+            height: max(root.collapsed, self.preferred-height);
+            text: root.text;
+            color: Theme.ink.with-alpha(0.84);
+            font-size: root.size;
+            line-height-factor: root.leading;
+            wrap: word-wrap;
+            vertical-alignment: top;
+        }
+    }
+
+    if root.lengthy: Button {
+        x: parent.width - self.width;
+        y: parent.height - self.height + 5px;
+        size: 36px;
+        text: root.expanded ? "Less" : "More";
+        padding-x: 9px;
+        intent: ButtonIntent.gray-basic;
+        focused: root.focused;
+        clicked => { root.toggled(); }
+    }
+}
+
+component HeadProgress inherits Rectangle {
+    in property <bool> beside;
+    in property <float> fraction;
+    in property <string> caption;
+
+    height: 30px;
+
+    line := Rectangle {
+        x: 0px;
+        y: root.beside ? (parent.height - self.height) / 2 : 0px;
+        width: root.beside ? min(150px, parent.width / 2) : parent.width;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.ink.with-alpha(root.beside ? 0.28 : 0.18);
+
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.fraction, 0, 1);
+            border-radius: 2px;
+            background: Theme.ink;
+        }
+    }
+
+    Text {
+        x: root.beside ? line.width + 14px : 0px;
+        y: root.beside ? 0px : 12px;
+        height: root.beside ? parent.height : 18px;
+        width: parent.width - self.x;
+        text: root.caption;
+        color: Theme.ink.with-alpha(root.beside ? 0.77 : 0.58);
+        font-size: root.beside ? 15px : 13px;
+        font-weight: root.beside ? Tokens.weight-medium : Tokens.weight-regular;
+        vertical-alignment: root.beside ? center : top;
+        overflow: elide;
+    }
+}
+
+export component WorkHead inherits Rectangle {
+    in property <HeadShape> shape;
+    in property <bool> plated;
+    in property <string> name;
+    in property <image> cover;
+    in property <image> cover-mark;
+    in property <bool> cover-playable;
+    in property <bool> cover-done;
+    in property <string> score;
+    in property <[string]> facts;
+    in property <string> note;
+    in property <string> story;
+    in property <bool> expanded;
+    in property <bool> story-focused;
+    in property <bool> progress-known;
+    in property <float> progress;
+    in property <string> progress-caption;
+    out property <bool> lengthy: about.lengthy;
+    out property <length> resting: self.height - about.reveal;
+    out property <length> text-end: ceil((root.shape.display ? max(about.width, words.extent) : words.x + words.width) / 1px) * 1px;
+    callback cover-clicked();
+    callback story-toggled();
+
+    property <length> room: (root.plated ? Plates.copy-width(root.width) : root.width) - root.shape.indent;
+    property <bool> progress-below: root.progress-known && !root.shape.progress-beside;
+
+    height: max(root.shape.cover-height, buttons.y + buttons.height + (root.progress-below ? root.shape.progress-gap + 28px : 0px));
+
+    if root.shape.cover-width > 0px: HeadCover {
+        x: 0px;
+        y: 0px;
+        width: root.shape.cover-width;
+        height: root.shape.cover-height;
+        source: root.cover;
+        mark: root.cover-mark;
+        playable: root.cover-playable;
+        done: root.cover-done;
+        clicked => { root.cover-clicked(); }
+    }
+
+    words := HeadName {
+        x: root.shape.indent;
+        y: root.shape.drop;
+        width: min(root.shape.name-width, (root.plated ? Plates.heading-width(root.width) : root.width) - root.shape.indent);
+        text: root.name;
+        size: root.shape.name-size;
+        display: root.shape.display;
+    }
+
+    line := HeadFacts {
+        x: root.shape.indent;
+        y: words.y + words.height + (self.height > 0px ? root.shape.facts-gap : 0px);
+        width: min(root.shape.name-width, root.room);
+        size: root.shape.facts-size;
+        spacing: root.shape.facts-spacing;
+        score: root.score;
+        facts: root.facts;
+    }
+
+    aside := Text {
+        x: root.shape.indent;
+        y: line.y + line.height + (self.height > 0px ? 6px : 0px);
+        width: line.width;
+        height: root.note == "" ? 0px : ceil(root.shape.facts-size * 1.28 / 1px) * 1px;
+        text: root.note;
+        color: Theme.ink.with-alpha(0.58);
+        font-size: root.shape.facts-size - 1px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    about := HeadStory {
+        x: root.shape.indent;
+        y: aside.y + aside.height + root.shape.story-gap;
+        width: min(root.shape.story-width, root.room);
+        text: root.story;
+        lines: root.shape.story-lines;
+        size: root.shape.story-size;
+        leading: root.shape.story-leading;
+        expanded: root.expanded;
+        focused: root.story-focused;
+        toggled => { root.story-toggled(); }
+    }
+
+    buttons := HorizontalLayout {
+        x: root.shape.indent;
+        y: about.y + about.height + root.shape.actions-gap;
+        width: root.width - self.x;
+        height: root.shape.actions-size;
+        alignment: start;
+        spacing: 10px;
+
+        @children
+    }
+
+    HeadProgress {
+        x: root.shape.indent + (root.shape.progress-beside ? buttons.preferred-width + root.shape.progress-gap : 0px);
+        y: root.shape.progress-beside ? buttons.y + (buttons.height - self.height) / 2
+            : buttons.y + buttons.height + root.shape.progress-gap;
+        width: max(0px, min(root.shape.progress-width, root.room + root.shape.indent - self.x));
+        visible: root.progress-known;
+        beside: root.shape.progress-beside;
+        fraction: root.progress;
+        caption: root.progress-caption;
+    }
+}
+
+export component HeadBackdrop inherits Rectangle {
+    in property <image> source;
+    in property <length> viewport-height;
+    in property <length> scroll;
+    in property <length> shade-end;
+    in property <float> shade-strength: 0.58;
+    in property <length> floor-top: self.height;
+    in property <float> floor-strength: 0.5;
+
+    backdrop := MediaBackdrop {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewport-height: root.viewport-height;
+        source: root.source;
+        scroll: root.scroll;
+    }
+
+    shade := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: min(root.width, root.shade-end);
+        height: backdrop.paint-height;
+        background: Theme.background.with-alpha(root.shade-strength);
+    }
+
+    Rectangle {
+        property <length> beside: max(0px, root.width - shade.width);
+        property <float> squeezed: 1 - clamp(self.beside / 300px, 0, 1);
+
+        pure function shaded(part: float) -> color {
+            return Theme.background.with-alpha(root.shade-strength * (part + (1 - part) * self.squeezed));
+        }
+
+        x: shade.width;
+        y: 0px;
+        width: self.squeezed > 0 ? self.beside : min(440px, self.beside * 0.85);
+        height: backdrop.paint-height;
+        background: @linear-gradient(90deg, self.shaded(1), self.shaded(0.776) 24%, self.shaded(0.276) 64%, self.shaded(0) 100%);
+    }
+
+    if root.floor-top < root.height: Rectangle {
+        x: 0px;
+        y: root.floor-top;
+        height: backdrop.paint-height - self.y;
+        background: @linear-gradient(180deg, transparent 0%, Theme.background.with-alpha(root.floor-strength) 22%, Theme.background.with-alpha(0.8) 60%, Theme.background 100%);
+    }
+}

@@ -50,6 +50,12 @@ enum Item {
 type VisibleRows = Vec<(MangaRow, String)>;
 
 const CHAPTERS_PER_PAGE: usize = 10;
+const READ_ITEM: i32 = 0;
+const PRIVACY_ITEM: i32 = 1;
+const ANILIST_ITEM: i32 = 2;
+const BOOKS_ITEM: i32 = 3;
+const SOURCES_ITEM: i32 = 4;
+const STORY_ITEM: i32 = 5;
 
 #[derive(Default)]
 struct ChapterList {
@@ -264,7 +270,6 @@ impl MangaController {
 
         data.set_title_page(id.is_some());
         data.set_title(if id.is_some() { "Manga title" } else { "Manga" }.into());
-        data.set_detail("".into());
         data.set_description("".into());
         data.set_cover(Image::default());
         data.set_query("".into());
@@ -282,17 +287,13 @@ impl MangaController {
         data.set_scanlators(ModelRc::default());
         data.set_can_read(false);
         data.set_descending(true);
-        data.set_alt_title("".into());
         data.set_read_count(0);
         data.set_available_count(0);
         data.set_progress_text("".into());
         data.set_total_text("".into());
-        data.set_list_status("".into());
-        data.set_release("".into());
-        data.set_score(0);
+        data.set_facts(ModelRc::default());
         data.set_score_text("".into());
-        data.set_genre_line("".into());
-        data.set_rank_line("".into());
+        data.set_note("".into());
         data.set_characters(ModelRc::default());
         data.set_chapter_rows(ModelRc::default());
         data.set_show_unread(false);
@@ -319,6 +320,16 @@ impl MangaController {
             let saved = controller.profile.manga_match(id)?;
 
             ctx.bind_privacy(ui, PresenceMedia::manga(id.get(), saved.as_ref()));
+
+            let weak = Rc::downgrade(&controller);
+
+            reading::follow_story(ui, move || {
+                if let Some(this) = weak.upgrade()
+                    && let Some(ui) = this.ctx.ui.upgrade()
+                {
+                    this.sync_chapter_focus(&ui, this.visible.borrow().len());
+                }
+            });
             controller.sync_chapter_focus(ui, 0);
         }
         controller.connect(ui);
@@ -736,33 +747,42 @@ impl MangaController {
             return;
         };
         let data = ui.global::<MangaData>();
-        let chapters = title.total.map_or_else(
-            || "Manga".to_owned(),
-            |total| crate::text::count(total as usize, "chapter", "chapters"),
-        );
-        let detail = if title.year > 0 {
-            format!("{chapters} · {}", title.year)
-        } else {
-            chapters
-        };
 
         let entry = self.entries.iter().find(|entry| entry.key.id == title.id);
         let details = &title.details;
+        let alternate = details
+            .alternate_title
+            .iter()
+            .filter(|alternate| !alternate.eq_ignore_ascii_case(&title.title));
+        let release = details
+            .release
+            .clone()
+            .or_else(|| (title.year > 0).then(|| title.year.to_string()));
+        let chapters = title
+            .total
+            .map(|total| crate::text::count(total as usize, "chapter", "chapters"));
 
         data.set_title(title.title.as_str().into());
-        data.set_detail(detail.into());
-        data.set_description(crate::text::strip_markup(&title.description).into());
+        data.set_facts(crate::text::facts([
+            entry
+                .map(|entry| reading_status(entry.status).to_owned())
+                .unwrap_or_default(),
+            release.unwrap_or_default(),
+            chapters.unwrap_or_default(),
+            details.genres.join(", "),
+        ]));
+        data.set_note(
+            alternate
+                .chain(&details.rankings)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(" · ")
+                .into(),
+        );
+        data.set_description(reading::story(&title.description));
         data.set_query(title.title.as_str().into());
         data.set_cover(self.ctx.cards.artwork.image(&title.cover, Kind::Cover));
         data.set_banner(self.ctx.cards.artwork.image(&title.banner, Kind::Banner));
-        data.set_alt_title(
-            details
-                .alternate_title
-                .as_deref()
-                .filter(|alternate| !alternate.eq_ignore_ascii_case(&title.title))
-                .unwrap_or_default()
-                .into(),
-        );
         data.set_progress_text(
             entry
                 .map(|entry| entry.progress.to_string())
@@ -779,21 +799,6 @@ impl MangaController {
                 .unwrap_or_default()
                 .into(),
         );
-        data.set_list_status(
-            entry
-                .map(|entry| reading_status(entry.status))
-                .unwrap_or_default()
-                .into(),
-        );
-        data.set_release(
-            details
-                .release
-                .clone()
-                .or_else(|| (title.year > 0).then(|| title.year.to_string()))
-                .unwrap_or_default()
-                .into(),
-        );
-        data.set_score(details.score.map_or(0, i32::from));
         data.set_score_text(
             details
                 .score
@@ -801,8 +806,6 @@ impl MangaController {
                 .unwrap_or_default()
                 .into(),
         );
-        data.set_genre_line(details.genres.join(", ").into());
-        data.set_rank_line(details.rankings.join(" · ").into());
         if !details.characters.is_empty() || self.portraits.borrow().is_empty() {
             let portraits: Vec<String> = details
                 .characters
@@ -1391,10 +1394,16 @@ impl MangaController {
     fn sync_chapter_focus(&self, ui: &AppWindow, count: usize) {
         let data = ui.global::<MangaData>();
         let actions = (!data.get_read_label().is_empty())
-            .then_some(0)
+            .then_some(READ_ITEM)
             .into_iter()
-            .chain(ui.global::<crate::DiscordData>().get_enabled().then_some(1))
-            .chain([2, 3, 4]);
+            .chain(
+                ui.global::<crate::DiscordData>()
+                    .get_enabled()
+                    .then_some(PRIVACY_ITEM),
+            )
+            .chain([ANILIST_ITEM, BOOKS_ITEM])
+            .chain(reading::story_item(ui, STORY_ITEM))
+            .chain([SOURCES_ITEM]);
         let header = Row::new(focus::row(0), Flow::Horizontal, focus::keyed(actions));
         let focus_rows = (0..count).map(|row| {
             Row::new(
@@ -2091,11 +2100,12 @@ impl Controller for MangaController {
         let row = focus.row.0 as usize;
 
         if self.id.is_some() && row == 0 {
-            match focus::item_index(focus) {
-                0 => self.start(true),
-                1 => ui.global::<crate::DiscordData>().invoke_toggle(),
-                2 => self.open_anilist(),
-                3 => self.ctx.open(Page::Books),
+            match focus::item_value(focus) {
+                READ_ITEM => self.start(true),
+                PRIVACY_ITEM => ui.global::<crate::DiscordData>().invoke_toggle(),
+                ANILIST_ITEM => self.open_anilist(),
+                BOOKS_ITEM => self.ctx.open(Page::Books),
+                STORY_ITEM => reading::toggle_story(ui),
                 _ => ui.global::<MangaData>().set_source_menu(true),
             }
         } else if self.id.is_some() {
