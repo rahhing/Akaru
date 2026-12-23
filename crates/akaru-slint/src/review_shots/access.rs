@@ -23,8 +23,8 @@ use slint::{
 
 use super::{Shots, pages, settle, window};
 use crate::{
-    AppWindow, FocusState, HomeData, MusicData, NavState, PageKind, ScheduleData, StreamingData,
-    WatchOrderData,
+    AppWindow, FocusState, HomeData, Motion, MusicData, NavState, PageKind, ScheduleData,
+    StreamingData, WatchOrderData,
 };
 
 const SIZE: PhysicalSize = PhysicalSize {
@@ -68,7 +68,9 @@ struct Exception {
 #[derive(Clone, Copy, Debug)]
 enum Reason {
     EscapeClosesIt,
-    SameActionOnTheControlAroundIt,
+    OnlyFollowsThePointer,
+    SameActionOnAnotherControl,
+    TheDesktopHasKeysForIt,
 }
 
 struct Clickable {
@@ -368,6 +370,10 @@ fn marked(ui: &AppWindow, wanted: &[&Clickable]) -> BTreeSet<String> {
     state.set_visible(true);
 
     for value in 0..CURSOR_VALUES {
+        if found.len() == wanted.len() {
+            break;
+        }
+
         place(value);
 
         found.extend(lit(&resting, looks(ui), wanted));
@@ -441,12 +447,16 @@ fn natively_focused(ui: &AppWindow) -> Option<ItemRc> {
 
 fn faults(ui: &AppWindow) -> Vec<(Fault, String, String)> {
     let state = ui.global::<FocusState>();
+    let motion = ui.global::<Motion>();
+    let moving = motion.get_live();
 
+    motion.set_live(false);
     state.set_tabbing(ui.get_page() != PageKind::Player);
 
     let found = faults_when_tabbing(ui);
 
     state.set_tabbing(false);
+    motion.set_live(moving);
     found
 }
 
@@ -531,7 +541,9 @@ pub(super) fn audits(shots: &Shots, state: &str) -> bool {
 
 fn is_excused(finding: &Finding, allowed: &[Exception]) -> bool {
     allowed.iter().any(|exception| {
-        exception.fault == finding.fault && finding.control.contains(exception.control)
+        exception.fault == finding.fault
+            && (finding.control.contains(exception.control)
+                || finding.place.contains(exception.control))
     })
 }
 
@@ -591,7 +603,58 @@ macro_rules! reachable_pages {
     };
 }
 
-const EXCEPTIONS: [Exception; 0] = [];
+const EXCEPTIONS: [Exception; 10] = [
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "WindowButton::touch",
+        reason: Reason::TheDesktopHasKeysForIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < Modal::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < TitlePanel::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < SourceBrowser::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "TouchArea < Rectangle < HomePage::root",
+        reason: Reason::EscapeClosesIt,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "RailTouch::root <  < Rectangle < RailViewport::root",
+        reason: Reason::OnlyFollowsThePointer,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "ScrollViewButton::root",
+        reason: Reason::OnlyFollowsThePointer,
+    },
+    Exception {
+        fault: Fault::NoFocusTarget,
+        control: "ScrollViewButton::root",
+        reason: Reason::OnlyFollowsThePointer,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "BackdropSpotlight::meta-touch",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+    Exception {
+        fault: Fault::NoRole,
+        control: "PlayerPage::surface",
+        reason: Reason::SameActionOnAnotherControl,
+    },
+];
 
 reachable_pages! {
     Home => home_is_reachable, pages::home;
