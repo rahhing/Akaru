@@ -81,8 +81,12 @@ export component TextField inherits VerticalLayout {
 
             Rectangle {
                 horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: hint.preferred-width;
+                clip: true;
 
-                if root.text == "": Text {
+                hint := Text {
+                    visible: root.text == "";
                     width: parent.width;
                     height: parent.height;
                     text: root.placeholder;
@@ -95,7 +99,9 @@ export component TextField inherits VerticalLayout {
                 input := TextInput {
                     enabled: root.interactive;
                     accessible-label: root.name;
-                    width: parent.width;
+                    property <length> scrolled;
+                    x: clamp(self.scrolled, parent.width - self.width, 0px);
+                    width: max(parent.width, self.preferred-width + self.text-cursor-width);
                     height: parent.height;
                     text <=> root.text;
                     color: Theme.ink;
@@ -105,6 +111,10 @@ export component TextField inherits VerticalLayout {
                     input-type: root.password ? InputType.password : InputType.text;
                     selection-background-color: Theme.brand-700;
                     selection-foreground-color: Theme.ink;
+                    cursor-position-changed(cursor) => {
+                        let room = parent.width - self.text-cursor-width;
+                        self.scrolled = clamp(self.scrolled, -cursor.x, room - cursor.x);
+                    }
                     accepted => {
                         root.accepted();
                     }

@@ -5,12 +5,13 @@ use std::time::Duration;
 
 use slint::{
     ComponentHandle, Image, LogicalPosition, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel,
-    platform::WindowEvent,
+    platform::{PointerEventButton, WindowEvent},
 };
 
 use super::{Pump, Shots, music_card, music_cards};
 use crate::{
-    AppWindow, FocusState, Ids, MangaChapterRow, MangaData, MusicData, MusicMode, PageKind,
+    AppWindow, BooksData, FocusState, Ids, MangaChapterRow, MangaData, MusicData, MusicMode,
+    PageKind,
 };
 
 pub(super) fn take(shots: &Shots, name: &str) {
@@ -1600,4 +1601,45 @@ fn a_chosen_album_is_ringed_on_every_side() {
 
     assert_eq!(edges((230..500).map(|y| changed(133, y)).collect()), 2);
     assert_eq!(edges((40..240).map(|x| changed(x, 360)).collect()), 2);
+}
+
+#[test]
+fn a_long_address_scrolls_inside_its_field() {
+    const WIDTH: usize = 1440;
+
+    let (pump, ui, _context) = super::review_window(WIDTH as u32, 900);
+    let position = LogicalPosition::new(900.0, 210.0);
+    let button = PointerEventButton::Left;
+    let beside = || -> Vec<_> {
+        let pixels = pump.pixels.borrow();
+
+        (180..240)
+            .flat_map(|y| (60..500).chain(1390..WIDTH).map(move |x| y * WIDTH + x))
+            .map(|index| pixels[index])
+            .collect()
+    };
+
+    ui.global::<BooksData>().set_add_catalog(true);
+    ui.set_page(PageKind::Books);
+    pump.pass(Duration::from_millis(900));
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    pump.pass(Duration::from_millis(900));
+
+    let resting = beside();
+
+    for letter in "http://books.example/a/shelf/".repeat(8).chars() {
+        let text = letter.to_string();
+
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.into() });
+    }
+    pump.pass(Duration::from_millis(900));
+
+    assert!(beside() == resting);
 }
