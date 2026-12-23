@@ -457,7 +457,7 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
                     })
                     .len() as u64,
             ),
-            "Servers and trackers",
+            "Connected to Akaru",
         ),
         metric(
             "Finished in Akaru",

@@ -35,6 +35,8 @@ struct Glide {
     flickable: ItemRc,
     from: f32,
     distance: f32,
+    steps: u32,
+    towards: Option<ItemWeak>,
 }
 
 #[derive(Default)]
@@ -184,6 +186,38 @@ fn scroll_to(flickable: &ItemRc, offset: f32) {
             .content_y
             .set(LogicalLength::new(offset));
     }
+}
+
+fn reachable(page: &ItemRc, from: f32, distance: f32) -> Option<f32> {
+    let content = page
+        .downcast::<Flickable>()?
+        .as_pin_ref()
+        .content_height()
+        .get();
+    let lowest = (page.geometry().size.height - content).min(0.0);
+    let distance = (from + distance).clamp(lowest, 0.0) - from;
+
+    (distance.abs() >= 1.0).then_some(distance)
+}
+
+fn way_into_view(ui: &AppWindow, item: &ItemRc) -> Option<(ItemRc, f32)> {
+    let page = outer_page(item)?;
+    let layout = ui.global::<ShellLayout>();
+
+    let view = window_rect(&page);
+    let rect = window_rect(&nearest_accessible_item(item.clone()));
+    let top = view.y + layout.get_page_top() + BREATHING_ROOM;
+    let bottom = view.y + view.height - layout.get_bottom_overlay() - BREATHING_ROOM;
+
+    let distance = if rect.y < top {
+        top - rect.y
+    } else if rect.y + rect.height > bottom {
+        (bottom - rect.y - rect.height).max(top - rect.y)
+    } else {
+        0.0
+    };
+
+    Some((page, distance))
 }
 
 impl Roam {
@@ -459,7 +493,7 @@ impl Roam {
             Direction::Left | Direction::Right => return false,
         };
 
-        self.scroll_by(ui, page, distance)
+        self.scroll_by(ui, page, distance, None)
     }
 
     pub fn enter(&self, ui: &AppWindow, direction: Direction) -> bool {
@@ -530,62 +564,67 @@ impl Roam {
     fn bring_into_view(&self, ui: &AppWindow, stop: &Stop) {
         self.glide.stop();
 
-        let Some(page) = outer_page(&stop.item) else {
-            return;
-        };
-        let layout = ui.global::<ShellLayout>();
-
-        let view = window_rect(&page);
-        let rect = window_rect(&nearest_accessible_item(stop.item.clone()));
-        let top = view.y + layout.get_page_top() + BREATHING_ROOM;
-        let bottom = view.y + view.height - layout.get_bottom_overlay() - BREATHING_ROOM;
-
-        let distance = if rect.y < top {
-            top - rect.y
-        } else if rect.y + rect.height > bottom {
-            bottom - rect.y - rect.height
-        } else {
-            0.0
-        };
-
-        self.scroll_by(ui, page, distance);
+        if let Some((page, distance)) = way_into_view(ui, &stop.item) {
+            self.scroll_by(ui, page, distance, Some(stop.item.downgrade()));
+        }
     }
 
-    fn scroll_by(&self, ui: &AppWindow, page: ItemRc, distance: f32) -> bool {
+    fn scroll_by(
+        &self,
+        ui: &AppWindow,
+        page: ItemRc,
+        distance: f32,
+        towards: Option<ItemWeak>,
+    ) -> bool {
         let Some(flickable) = page.downcast::<Flickable>() else {
             return false;
         };
-        let flickable = flickable.as_pin_ref();
 
-        let from = flickable.content_y().get();
-        let lowest = (page.geometry().size.height - flickable.content_height().get()).min(0.0);
+        let from = flickable.as_pin_ref().content_y().get();
 
-        let distance = (from + distance).clamp(lowest, 0.0) - from;
-
-        if distance.abs() < 1.0 {
+        let Some(distance) = reachable(&page, from, distance) else {
             return false;
-        }
+        };
+
         if ui.global::<Motion>().get_on() {
-            self.glide(Glide {
-                flickable: page.clone(),
-                from,
-                distance,
-            });
+            self.glide(
+                ui,
+                Glide {
+                    flickable: page,
+                    from,
+                    distance,
+                    steps: GLIDE_STEPS,
+                    towards,
+                },
+            );
         } else {
             scroll_to(&page, from + distance);
+            self.glide(
+                ui,
+                Glide {
+                    flickable: page,
+                    from: from + distance,
+                    distance: 0.0,
+                    steps: 1,
+                    towards,
+                },
+            );
         }
         true
     }
 
-    fn glide(&self, glide: Glide) {
+    fn glide(&self, ui: &AppWindow, glide: Glide) {
         let taken = Cell::new(0);
+        let from = Cell::new(glide.from);
+        let distance = Cell::new(glide.distance);
         let expected = Cell::new(glide.from);
         let timer = Rc::downgrade(&self.glide);
+        let weak = ui.as_weak();
 
         self.glide.start(TimerMode::Repeated, GLIDE_STEP, move || {
             let step = taken.get() + 1;
-            let left = 1.0 - step as f32 / GLIDE_STEPS as f32;
-            let offset = glide.from + glide.distance * (1.0 - left.powi(3));
+            let left = 1.0 - step as f32 / glide.steps as f32;
+            let offset = from.get() + distance.get() * (1.0 - left.powi(3));
 
             let moved_by_hand = step > 1
                 && glide
@@ -599,14 +638,30 @@ impl Roam {
 
             if !moved_by_hand {
                 scroll_to(&glide.flickable, offset);
+                taken.set(step);
+                expected.set(offset);
+
+                if step < glide.steps {
+                    return;
+                }
             }
-            if (moved_by_hand || step >= GLIDE_STEPS)
-                && let Some(timer) = timer.upgrade()
-            {
+
+            let rest = glide
+                .towards
+                .as_ref()
+                .filter(|_| !moved_by_hand)
+                .and_then(ItemWeak::upgrade)
+                .zip(weak.upgrade())
+                .and_then(|(item, ui)| way_into_view(&ui, &item))
+                .and_then(|(_, rest)| reachable(&glide.flickable, offset, rest));
+
+            if let Some(rest) = rest {
+                from.set(offset);
+                distance.set(rest);
+                taken.set(0);
+            } else if let Some(timer) = timer.upgrade() {
                 timer.stop();
             }
-            taken.set(step);
-            expected.set(offset);
         });
     }
 }

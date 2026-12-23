@@ -19,6 +19,19 @@ global SideMetrics {
     out property <length> step: 34px;
 }
 
+global SideNames {
+    in-out property <bool> always;
+
+    public function hide() {
+        self.always = ShellLayout.navigation-labels == NavigationLabels.always;
+        SettingsData.change("navigation.labels", "Icons only");
+    }
+
+    public function show() {
+        SettingsData.change("navigation.labels", self.always ? "Always" : "On hover");
+    }
+}
+
 component SideLink inherits NavigationTarget {
     in property <bool> narrow;
 
@@ -166,7 +179,7 @@ export component StyleNavigation inherits NavigationFrame {
             background: Theme.ink.with-alpha(fold.has-hover ? 0.055 : 0);
             accessible-role: button;
             accessible-label: "Show signs only";
-            accessible-action-default => { SettingsData.change("navigation.labels", "Icons only"); }
+            accessible-action-default => { SideNames.hide(); }
 
             Icon {
                 source: @image-url("../../assets/icons/chevron-left.svg");
@@ -176,7 +189,7 @@ export component StyleNavigation inherits NavigationFrame {
 
             fold := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { SettingsData.change("navigation.labels", "Icons only"); }
+                clicked => { SideNames.hide(); }
             }
         }
 
@@ -252,7 +265,7 @@ export component StyleNavigation inherits NavigationFrame {
                 height: SideMetrics.step;
                 accessible-role: button;
                 accessible-label: "Show names";
-                accessible-action-default => { SettingsData.change("navigation.labels", "On hover"); }
+                accessible-action-default => { SideNames.show(); }
 
                 Rectangle {
                     y: 1px;
@@ -269,7 +282,7 @@ export component StyleNavigation inherits NavigationFrame {
 
                 unfold := TouchArea {
                     mouse-cursor: pointer;
-                    clicked => { SettingsData.change("navigation.labels", "On hover"); }
+                    clicked => { SideNames.show(); }
                 }
             }
 

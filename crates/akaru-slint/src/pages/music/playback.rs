@@ -282,7 +282,7 @@ impl MusicPlayback {
                 view.tracks
                     .iter()
                     .enumerate()
-                    .map(|(index, track)| card(track, Some(index), Image::default()))
+                    .map(|(index, track)| card(track, Some(index + 1), Image::default()))
                     .collect::<Vec<_>>(),
             )));
         }

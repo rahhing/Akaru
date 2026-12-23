@@ -1071,7 +1071,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
         !fixture.reports.lock().is_empty()
     });
 
-    assert_eq!(video.get_series_title(), TITLE);
+    assert_eq!(video.get_episode_title(), TITLE);
 
     video.invoke_open_menu(crate::VideoMenuKind::Settings);
 

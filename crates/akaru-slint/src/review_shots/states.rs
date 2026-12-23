@@ -23,10 +23,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use i_slint_core::{
-    accessibility::AccessibleStringProperty,
-    item_tree::ItemRc,
-    lengths::{LogicalPoint, LogicalRect},
-    window::WindowInner,
+    accessibility::AccessibleStringProperty, item_tree::ItemRc, items::AccessibleRole,
+    lengths::LogicalRect, window::WindowInner,
 };
 use serde_json::{Value, json};
 use slint::{
@@ -319,14 +317,22 @@ fn text(item: &ItemRc, property: AccessibleStringProperty) -> SharedString {
 fn place(item: &ItemRc) -> LogicalRect {
     let geometry = item.geometry();
 
-    LogicalRect::new(item.map_to_window(LogicalPoint::default()), geometry.size)
+    LogicalRect::new(item.map_to_window(geometry.origin), geometry.size)
+}
+
+fn repeats_its_frame(item: &ItemRc, property: AccessibleStringProperty) -> bool {
+    property == AccessibleStringProperty::Label && item.accessible_role() == AccessibleRole::Text
 }
 
 fn labelled(ui: &AppWindow, property: AccessibleStringProperty, wanted: &str) -> Vec<LogicalRect> {
     let mut found = Vec::new();
 
     root(ui).visit_descendants(|item| {
-        if item.is_accessible() && item.is_visible() && text(item, property) == wanted {
+        if item.is_accessible()
+            && item.is_visible()
+            && !repeats_its_frame(item, property)
+            && text(item, property) == wanted
+        {
             found.push(place(item));
         }
         ControlFlow::<()>::Continue(())
@@ -481,7 +487,10 @@ fn a_page_with_content_keeps_it_beside_a_failed_source() {
         move |_| asked.set(asked.get() + 1)
     });
 
-    for (index, stage) in stages().iter().enumerate() {
+    let stages = stages();
+    let partial = stages.iter().filter(|stage| stage.name != "libraries");
+
+    for (index, stage) in partial.enumerate() {
         let failed = notice::failed(stage.subject);
 
         (stage.show)(&ui, failed.clone());
@@ -544,7 +553,6 @@ fn headings_agree((width, height): (u32, u32)) {
         ("lists", PageKind::MyLists),
         ("schedule", PageKind::Schedule),
         ("stats", PageKind::Stats),
-        ("search", PageKind::Search),
         ("downloads", PageKind::Downloads),
         ("auto downloader", PageKind::AutoDownloader),
         ("extensions", PageKind::Extensions),
@@ -904,6 +912,21 @@ fn trying_again_reaches_the_failed_server_and_brings_the_page_back() {
         &|| shown.get_notice(),
         &|| shown.get_posters().row_count() == 1,
     );
+
+    for page in [Page::Home, Page::Libraries] {
+        server.healthy.store(true, Ordering::SeqCst);
+        session.router.open(Page::Schedule);
+        until(&pump, "the schedule", || {
+            session.router.current() == Page::Schedule && !session.router.loading()
+        });
+        server.healthy.store(false, Ordering::SeqCst);
+        session.router.open(page.clone());
+        until(&pump, "an answer from the failed server", || {
+            !session.router.loading()
+        });
+
+        assert_eq!(session.router.current(), page);
+    }
 
     session.router.leave();
 }

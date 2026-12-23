@@ -557,6 +557,36 @@ fn the_volume_slider_rests_at_a_hundred_and_ends_at_its_limit() {
 }
 
 #[test]
+fn only_the_part_above_a_hundred_turns_red() {
+    let (pump, ui, _context) = opened(1440, 900);
+    let video = ui.global::<VideoData>();
+
+    video.set_volume(90.0);
+
+    let (x, y) = pill_button(&region(&ui, TOOLS_PILL), 0);
+
+    point(&ui, x, y);
+    frames(&pump, 60);
+
+    let capsule = region(&ui, VOLUME_CAPSULE);
+    let column = (capsule.x + capsule.width / 2.0) as usize;
+    let row = (capsule.y + capsule.height - 60.0) as usize;
+
+    video.set_volume(150.0);
+
+    for frame in 0..30 {
+        frames(&pump, 1);
+
+        let pixel = pump.pixels.borrow()[row * pump.width + column];
+
+        assert!(
+            pixel.g > 200 && pixel.b > 200,
+            "the part below 100 is {pixel:?} on frame {frame}"
+        );
+    }
+}
+
+#[test]
 fn a_volume_change_from_the_keys_shows_and_leaves() {
     let (pump, ui, _context) = opened(1440, 900);
     let video = ui.global::<VideoData>();

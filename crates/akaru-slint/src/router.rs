@@ -25,7 +25,7 @@ use self::{
 #[cfg(test)]
 use crate::playback::Prepared;
 use crate::{
-    AppWindow, FocusState, HomeData, HoverCard, Ids, NavState, PagePlace, ProfilesData, SearchData,
+    AppWindow, FocusState, HomeData, HoverCard, Ids, PagePlace, ProfilesData, SearchData,
     focus::{self, Chrome},
     navigation::{History, Opens, Page, Place, PlayRequest, StreamTarget},
     pages::{
@@ -380,20 +380,22 @@ impl Router {
                             return;
                         }
 
-                        if first {
-                            router.finish_navigation(
-                                history,
-                                saved,
-                                Page::Home,
-                                Content::Immediate,
-                            );
-
-                            if let Some(ui) = router.ctx.ui.upgrade() {
-                                ui.global::<HomeData>()
-                                    .set_status(crate::text::explain(&error).into());
-                            }
+                        let reason = crate::text::explain(&error);
+                        let opened = if first {
+                            Some(Page::Home)
                         } else {
-                            router.ctx.toast(&crate::text::explain(&error));
+                            router.opens_without_its_server(requested_page)
+                        };
+
+                        if let Some(page) = opened.clone() {
+                            router.finish_navigation(history, saved, page, Content::Immediate);
+                        }
+
+                        match (opened, router.ctx.ui.upgrade()) {
+                            (Some(Page::Home), Some(ui)) => {
+                                ui.global::<HomeData>().set_status(reason.into());
+                            }
+                            _ => router.ctx.toast(&reason),
                         }
                     }
                 }
@@ -401,6 +403,10 @@ impl Router {
         );
 
         *self.pending.borrow_mut() = Some(Pending { task, step });
+    }
+
+    fn opens_without_its_server(&self, page: Page) -> Option<Page> {
+        (matches!(page, Page::Home | Page::Libraries) && !self.shows(&page)).then_some(page)
     }
 
     fn finish_navigation(
@@ -450,9 +456,7 @@ impl Router {
         }
 
         match Place::from_key(key).map(Place::opens) {
-            Some(Opens::Page(page))
-                if self.shows(&page) || (self.on_discover.get() && self.current() == page) =>
-            {
+            Some(Opens::Page(page)) if self.stays_on(&page) => {
                 if let Some(ui) = self.ctx.ui.upgrade() {
                     ui.global::<PagePlace>().invoke_return_to_top();
                 }

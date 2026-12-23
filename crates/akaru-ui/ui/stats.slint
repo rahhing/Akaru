@@ -509,13 +509,18 @@ export component StatsPage inherits Rectangle {
 
             if StatsData.recent.length > 0: VerticalLayout {
                 spacing: 14px;
-                HorizontalLayout {
-                    ShelfHeading {
-                        cross-axis-self-alignment: center;
-                        horizontal-stretch: 1;
+                Rectangle {
+                    height: max(36px, history.height);
+
+                    history := ShelfHeading {
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width;
                         text: "Watch history";
                     }
+
                     if StatsData.recent.length > 4: Button {
+                        x: parent.width - self.width;
+                        y: history.y + history.text-middle - self.height / 2;
                         text: StatsData.history-expanded ? "Show less" : "Show more";
                         size: 36px;
                         intent: ButtonIntent.gray-subtle;

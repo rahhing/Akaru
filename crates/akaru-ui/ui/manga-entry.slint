@@ -7,7 +7,7 @@ import { Hues, Tokens } from "generated/tokens.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SpotlightCopy } from "components/hero.slint";
 import { MediaBackdrop } from "components/banner.slint";
-import { Button, ButtonIntent, Controls, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, Controls, IconButton, PressArea } from "components/buttons.slint";
 import { Surface, Surfaces } from "components/surface.slint";
 import { BackdropForm, Look, SectionForm } from "styles.slint";
 import { Icon } from "components/basics.slint";
@@ -101,8 +101,9 @@ component NumberHeading inherits Rectangle {
         }
     }
 
-    sort-hit := TouchArea {
-        mouse-cursor: pointer;
+    sort-hit := PressArea {
+        radius: 8px;
+        spread: 4px;
         clicked => { MangaData.sort(); }
     }
 }

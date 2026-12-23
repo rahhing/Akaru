@@ -143,14 +143,15 @@ component VolumeGroove inherits Rectangle {
             height: root.upright ? self.long : parent.height;
             border-radius: root.depth / 2;
             clip: true;
-            background: VideoData.muted ? Overlay.muted.with-alpha(0.9) : root.loud ? VolumeTone.edge : Overlay.light.with-alpha(0.92);
+            background: VideoData.muted ? Overlay.muted.with-alpha(0.9) : Overlay.light.with-alpha(0.92);
 
-            if root.loud: Rectangle {
-                x: 0px;
-                y: root.upright ? parent.height - self.height : 0px;
-                width: root.upright ? parent.width : root.full;
-                height: root.upright ? root.full : parent.height;
-                background: Overlay.light.mix(Overlay.dark, 0.92);
+            Rectangle {
+                visible: root.loud;
+                x: root.upright ? 0px : root.full;
+                y: 0px;
+                width: root.upright ? parent.width : max(0px, parent.width - root.full);
+                height: root.upright ? max(0px, parent.height - root.full) : parent.height;
+                background: VolumeTone.edge;
             }
         }
 

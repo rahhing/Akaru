@@ -1,7 +1,10 @@
 use std::time::Duration;
 
 use akaru_app::settings::BingeSettings;
-use slint::{ComponentHandle, Model, SharedString, platform::Key};
+use slint::{
+    ComponentHandle, Model, SharedString, platform::Key,
+    private_unstable_api::re_exports::LogicalRect,
+};
 use tokio::runtime::Runtime;
 
 use super::{
@@ -11,8 +14,8 @@ use super::{
     settings_shots::{dropdown_row, fixture},
 };
 use crate::{
-    AppWindow, FieldFocus, FocusState, SettingControl, SettingRow, SettingsData, SettingsPanel,
-    Styles, focus,
+    AppWindow, FieldFocus, FocusState, Look, SettingControl, SettingRow, SettingsData,
+    SettingsPanel, Styles, TabForm, focus,
     keys::Pressed,
     pages::{
         Controller,
@@ -22,6 +25,7 @@ use crate::{
 };
 
 const PAGE_TOP: f32 = 60.;
+const CHOICE_PADDING: f32 = 16.;
 
 fn rows(data: &SettingsData<'_>) -> Vec<SettingRow> {
     data.get_rows().iter().collect()
@@ -393,4 +397,34 @@ fn styles_come_first_and_are_walked_and_chosen_as_a_grid() {
     steer(&ui, &controller, Key::LeftArrow);
 
     assert_eq!(place_of_focus(&controller).0, 0);
+}
+
+#[test]
+fn underlined_choices_are_as_wide_as_their_names_and_end_with_the_switches() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let (hub, _app) = fixture(&ui, &runtime, directory.path());
+    let largest = |label: &str, side: fn(&LogicalRect) -> f32| {
+        all_labelled(&ui, label).iter().map(side).fold(0., f32::max)
+    };
+
+    hub.show(&ui, SettingsPanel::Player);
+
+    for form in [TabForm::Line, TabForm::Word] {
+        ui.global::<Look>().set_tabs(form);
+        pump.run_for(Duration::from_millis(200));
+
+        let long = largest("Match the style", LogicalRect::width);
+        let short = largest("Islands", LogicalRect::width);
+        let last = largest("Big type", LogicalRect::max_x);
+        let switch = largest("Pause screen", LogicalRect::max_x);
+
+        assert!(long > short + 20., "{form:?}: {long} and {short}");
+        assert!(
+            (last - CHOICE_PADDING - switch).abs() < 4.,
+            "{form:?}: {last} and {switch}"
+        );
+    }
 }

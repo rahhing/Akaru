@@ -1425,7 +1425,7 @@ impl SearchController {
             let card = hit.card()?;
 
             (hit.owned && hit.credit.is_none() && card.kind != TitleKind::Manga)
-                .then(|| Page::resume(card.key.clone(), None))
+                .then(|| view::start_page(&self.ctx.app, card.key.clone(), card.title.clone()))
         });
 
         match page {

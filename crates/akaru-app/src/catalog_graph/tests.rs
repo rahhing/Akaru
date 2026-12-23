@@ -111,6 +111,15 @@ async fn tmdb_links_local_and_server_episode_copies_and_pin_controls_playback() 
     let copies = app.episode_copies(&episode);
 
     assert_eq!(app.canonical_title(&raw), title);
+    assert_eq!(app.server_copy(&title), Some(raw.clone()));
+    assert_eq!(app.server_copy(&raw), Some(raw.clone()));
+    assert_eq!(
+        app.server_copy(&TitleKey::Tmdb(TmdbKey {
+            kind: TmdbKind::Tv,
+            id: 421,
+        })),
+        None
+    );
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].key, title);
     assert_eq!(linked.card.key, title);

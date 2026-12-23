@@ -147,6 +147,30 @@ fn watch_history_keeps_its_columns_whatever_the_time_says() {
 }
 
 #[test]
+fn the_history_button_stands_level_with_its_heading_in_every_style() {
+    let shots = window(true);
+    let rows = ["One", "Two", "Three", "Four", "Five"].map(|name| StatsMetric {
+        name: name.into(),
+        ..Default::default()
+    });
+
+    shots
+        .ui
+        .global::<StatsData>()
+        .set_recent(ModelRc::from(rows.as_slice()));
+    shots.ui.set_page(PageKind::Stats);
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let apart = middle_y(&shots, "Show more") - middle_y(&shots, "Watch history");
+
+        assert!(apart.abs() <= 1.0, "{}: {apart}", style.name);
+    }
+}
+
+#[test]
 fn rule_fields_stand_in_equal_columns() {
     let shots = window(true);
     let data = shots.ui.global::<AutoDownloaderData>();

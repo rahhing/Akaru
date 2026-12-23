@@ -31,6 +31,7 @@ const SMALL_WINDOW: PhysicalSize = PhysicalSize {
 const SMALL_PICTURE_START: f32 = 347.0;
 const STYLE: &str = "magazine";
 const NUMBERED_LIST: i32 = 3;
+const STRIP: i32 = 4;
 const CONTINUE: i32 = 1;
 const ADDED: i32 = 5;
 const NEXT: i32 = 6;
@@ -224,6 +225,62 @@ fn the_numbers_of_many_stories_stay_beside_the_picture() {
             "{last} of {stories} runs onto the picture"
         );
     }
+}
+
+fn cover_edges(shots: &Shots, title: &str) -> Vec<usize> {
+    let heading = labelled(&shots.ui, title);
+    let row = row_of(shots, (heading.origin.y + 160.0) as usize);
+    let page = row[0];
+
+    (1..row.len())
+        .filter(|x| row[x - 1] == page && row[*x] != page)
+        .collect()
+}
+
+#[test]
+fn covers_arrive_where_their_waiting_shapes_stood() {
+    let shots = stage();
+    let styles = shots.ui.global::<Styles>();
+    let waiting = |row, title: &str| HomeRail {
+        loading: true,
+        ..shelf(row, title, Vec::new())
+    };
+    let shelves = [
+        waiting(TRENDING, "Trending"),
+        waiting(NEXT, "Fresh"),
+        waiting(MOVIES, "Movies"),
+    ];
+
+    let spreads =
+        styles.invoke_arrange(STYLE.into(), ModelRc::new(VecModel::from(shelves.to_vec())));
+    let strip = slint::Model::iter(&spreads)
+        .position(|spread| spread == STRIP)
+        .unwrap();
+    let title = shelves[strip].title.clone();
+
+    show_rails(&shots.ui, shelves.to_vec());
+    shots.advance(Duration::from_secs(1));
+
+    let below = labelled(&shots.ui, &title).origin.y - 300.0;
+
+    shots.ui.global::<HomeData>().set_scroll(-below);
+    shots.advance(Duration::from_secs(1));
+
+    let shapes = cover_edges(&shots, &title);
+
+    show_rails(
+        &shots.ui,
+        shelves
+            .into_iter()
+            .map(|waiting| shelf(waiting.row, &waiting.title, posters(12)))
+            .collect(),
+    );
+    shots.advance(Duration::from_secs(2));
+
+    let covers = cover_edges(&shots, &title);
+
+    assert!(shapes.len() > 3, "{shapes:?}");
+    assert_eq!(covers[..shapes.len()], shapes);
 }
 
 #[test]

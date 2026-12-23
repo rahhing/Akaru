@@ -193,7 +193,7 @@ export component SeekPreview inherits Rectangle {
 
     caption := HintGlass {
         y: parent.height - self.height;
-        width: ceil((words.preferred-width + 24px) / 2px) * 2px;
+        width: ceil(words.preferred-width / 2px) * 2px;
         height: 28px;
 
         words := HorizontalLayout {
