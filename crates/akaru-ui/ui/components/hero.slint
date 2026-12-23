@@ -2,12 +2,12 @@ import { PageLayout } from "page-layout.slint";
 import { Theme } from "../generated/theme.slint";
 import { BackdropForm, HeadingForm, Look, TitleForm } from "../styles.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { Slide } from "../data.slint";
+import { Feature, Slide } from "../data.slint";
 import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
 import { CardPicture, ShelfArrow } from "carousel.slint";
-import { FocusState, HoverCard, Ids } from "../state.slint";
-import { HomeData, BackdropSpotlightData } from "../pages.slint";
+import { FocusState, HoverCard } from "../state.slint";
+import { BackdropSpotlightData } from "../pages.slint";
 import { AudienceScore, FocusRing, Icon, PillButton } from "basics.slint";
 
 component Dash inherits Rectangle {
@@ -133,14 +133,18 @@ export component FeatureAction inherits Rectangle {
     in property <length> size: 44px;
     in property <bool> primary;
     in property <bool> focused;
+    in property <bool> compact;
     in property <bool> leads;
+    in property <bool> reading;
+    in property <bool> starts: true;
     in property <string> label;
     callback clicked();
+    property <bool> marked: root.primary && root.starts;
     property <color> ink: root.on-page ? Theme.ink : #ffffff;
     property <bool> bare: Controls.plain && !root.primary;
-    property <length> lead: root.primary ? 46px : root.bare && root.leads ? 0px : 20px;
+    property <length> lead: root.compact ? (root.marked ? 30px : 8px) : root.marked ? 46px : root.bare && root.leads ? 0px : 20px;
     height: root.size;
-    width: round(title.preferred-width / 1px) * 1px + root.lead + 20px;
+    width: round(title.preferred-width / 1px) * 1px + root.lead + (root.compact ? 8px : 20px);
     border-radius: Controls.corner(root.size, true);
     border-width: root.primary || root.bare ? 0px : 1px;
     border-color: root.ink.with-alpha(0.14);
@@ -151,16 +155,16 @@ export component FeatureAction inherits Rectangle {
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
 
-    if root.primary: Icon {
-        x: 20px;
-        size: 18px;
-        source: @image-url("../assets/icons/play.svg");
+    if root.marked: Icon {
+        x: root.compact ? 9px : 20px;
+        size: root.compact ? 15px : 18px;
+        source: root.reading ? @image-url("../assets/icons/book-open.svg") : @image-url("../assets/icons/play.svg");
         tint: root.on-page ? Theme.background : #000000;
     }
     title := Text {
         x: root.lead;
         text: root.label;
-        font-size: 15px;
+        font-size: root.compact ? 13px : 15px;
         font-weight: Tokens.weight-semibold;
         color: !root.primary ? root.ink : root.on-page ? Theme.background : #000000;
         vertical-alignment: center;
@@ -189,13 +193,78 @@ export component FeatureAction inherits Rectangle {
     }
 }
 
+export component FeaturePanel inherits Rectangle {
+    in property <Feature> feature;
+    in property <bool> active: true;
+    out property <int> focused-index: FocusState.index-in(root.feature.section, 0);
+    out property <Slide> item: root.feature.item;
+    out property <image> banner: root.feature.banner;
+    out property <bool> portrait: root.feature.reading && root.banner.width == 0 && root.item.cover.width > 0;
+    out property <int> index: root.feature.index;
+    out property <int> count: root.feature.count;
+    callback open(int);
+    callback act();
+    callback choose(int);
+    callback advance();
+    @children
+}
+
+export component FeatureButtons inherits HorizontalLayout {
+    in property <bool> compact;
+    in property <Feature> feature;
+    in property <bool> on-page;
+    in property <bool> enabled: true;
+    in property <length> size: 44px;
+    callback open();
+    callback act();
+    property <int> focused: root.enabled ? FocusState.index-in(root.feature.section, 0) : -1;
+    property <bool> actionable: root.feature.action != "";
+
+    alignment: start;
+    spacing: 10px;
+    if root.actionable: FeatureAction {
+        size: root.size;
+        compact: root.compact;
+        on-page: root.on-page;
+        label: root.feature.action;
+        primary: true;
+        reading: root.feature.reading;
+        focused: root.focused == 0;
+        clicked => { if root.enabled { root.act(); } }
+    }
+    FeatureAction {
+        size: root.size;
+        compact: root.compact;
+        on-page: root.on-page;
+        label: "Details";
+        primary: !root.actionable;
+        starts: false;
+        focused: root.focused == (root.actionable ? 1 : 0);
+        clicked => { if root.enabled { root.open(); } }
+    }
+}
+
+export component FeatureCover inherits Rectangle {
+    in property <image> source;
+    in property <length> available;
+    in property <length> limit: 10000px;
+    property <float> ratio: root.source.width / max(1, root.source.height);
+    width: round(min(root.limit, root.available * root.ratio) / 1px) * 1px;
+    height: round(root.width / max(0.01, root.ratio) / 1px) * 1px;
+    clip: true;
+    border-radius: Look.card-corner;
+
+    CardPicture { source: root.source; }
+}
+
 export component FeatureSurface inherits TouchArea {
+    callback advance();
     in property <int> count;
     in property <length> threshold: 45px;
     in property <bool> active: true;
     out property <bool> multiple: root.count > 1;
     property <bool> paused: !root.active || !Motion.unattended || !root.multiple || root.has-hover || FocusState.visible
-        || HoverCard.open || HomeData.actions-open || HomeData.panel != 0;
+        || HoverCard.open;
     callback turn(int);
     callback tapped(length);
 
@@ -226,7 +295,7 @@ export component FeatureSurface inherits TouchArea {
         running: !root.paused;
         triggered => {
             Motion.moved-unattended();
-            BackdropSpotlightData.advance();
+            root.advance();
         }
     }
 
@@ -507,14 +576,10 @@ export component BackdropSpotlight inherits Rectangle {
     }
 }
 
-component FeatureCard inherits Rectangle {
-    in property <Slide> item;
-    in property <image> banner;
-    in property <string> action;
+component FeatureCard inherits FeaturePanel {
     in property <bool> current;
     in property <float> prominence;
-    callback open(int);
-    property <bool> portrait: root.banner.width == 0 && root.item.cover.width > 0;
+    property <bool> home-cover: !root.feature.reading && root.banner.width == 0 && root.item.cover.width > 0;
     property <length> inset: round(clamp(root.width * 0.03, 26px, 52px) / 1px) * 1px;
     property <length> cover-width: min(root.height * 0.44, 148px);
     property <length> font: clamp(min(root.width * 0.036, root.height * 0.115), 30px, 54px);
@@ -525,7 +590,8 @@ component FeatureCard inherits Rectangle {
     opacity: 0.45 + 0.55 * root.prominence;
 
     CardPicture {
-        source: root.banner;
+        source: root.portrait ? root.item.cover : root.banner;
+        opacity: root.portrait ? 0.34 : 1;
         focus-y: 0.3;
     }
 
@@ -537,7 +603,15 @@ component FeatureCard inherits Rectangle {
             background: @linear-gradient(0deg, #00000088 0%, transparent 46%);
         }
 
-        if root.portrait: Rectangle {
+        if root.portrait: FeatureCover {
+            x: round((root.width * 0.74 - self.width / 2) / 1px) * 1px;
+            y: round((root.height - self.height) * 0.38 / 1px) * 1px;
+            source: root.item.cover;
+            available: root.height - 80px;
+            limit: root.width * 0.27;
+        }
+
+        if root.home-cover: Rectangle {
             x: root.inset;
             width: root.cover-width;
             height: self.width * 1.45;
@@ -547,9 +621,9 @@ component FeatureCard inherits Rectangle {
         }
 
         body := VerticalLayout {
-            x: root.inset + (root.portrait ? root.cover-width + 24px : 0px);
+            x: root.inset + (root.home-cover ? root.cover-width + 24px : 0px);
             y: max(16px, root.height - self.height - round(clamp(root.height * 0.092, 24px, 44px) / 1px) * 1px);
-            width: min(760px, root.width - self.x - root.inset, max(500px, root.width * 0.55));
+            width: min(760px, root.width - self.x - root.inset, root.portrait ? root.width * 0.54 : max(500px, root.width * 0.55));
             height: self.preferred-height;
             spacing: root.height < 330px ? 7px : 10px;
             alignment: start;
@@ -577,21 +651,12 @@ component FeatureCard inherits Rectangle {
                 max-text-height: 38px;
             }
 
-            HorizontalLayout {
-                alignment: start;
-                spacing: 10px;
+            FeatureButtons {
+                feature: root.feature;
+                enabled: root.current;
                 padding-top: root.height < 330px ? 6px : 10px;
-                FeatureAction {
-                    label: root.action;
-                    primary: true;
-                    focused: root.current && FocusState.is(Ids.home, HomeData.feature-row, 0);
-                    clicked => { if root.current { HomeData.play(); } }
-                }
-                FeatureAction {
-                    label: "Details";
-                    focused: root.current && FocusState.is(Ids.home, HomeData.feature-row, 1);
-                    clicked => { if root.current { root.open(root.item.id); } }
-                }
+                act => { root.act(); }
+                open => { root.open(root.item.id); }
             }
         }
     }
@@ -603,22 +668,15 @@ component FeatureCard inherits Rectangle {
     }
 }
 
-export component HomeHero inherits Rectangle {
-    in property <Slide> item;
-    in property <image> banner;
-    in property <int> count;
-    in property <int> index;
-    in property <bool> active;
-    callback open(int);
-    callback choose(int);
+export component HomeHero inherits FeaturePanel {
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
     property <bool> multiple: root.count > 1;
     property <length> inset: PageLayout.gutter(root.width);
     property <length> card-width: root.width - 2 * root.inset;
     property <length> pitch: root.card-width + min(22px, root.inset * 0.4);
-    property <Slide> old-item;
-    property <Slide> last-item;
-    property <string> last-label;
-    property <string> old-label;
+    property <Feature> old;
+    property <Feature> last;
     property <int> last-index;
     property <int> direction;
     property <float> destination;
@@ -634,15 +692,13 @@ export component HomeHero inherits Rectangle {
 
     init => {
         root.last-index = root.index;
-        root.last-item = root.item;
-        root.last-label = HomeData.play-label;
+        root.last = root.feature;
     }
 
-    changed item => {
-        if root.item.id != root.last-item.id && root.last-item.title != "" && root.item.title != ""
+    changed feature => {
+        if root.item.id != root.last.item.id && root.last.item.title != "" && root.item.title != ""
             && root.multiple && root.index >= 0 && root.last-index >= 0 && root.last-index != root.index && Motion.on {
-            root.old-item = root.last-item;
-            root.old-label = root.last-label;
+            root.old = root.last;
             let turn = root.direction != 0 ? root.direction
                 : mod(root.last-index + 1, root.count) == root.index ? 1
                 : mod(root.index + 1, root.count) == root.last-index ? -1
@@ -651,8 +707,7 @@ export component HomeHero inherits Rectangle {
         }
         root.direction = 0;
         root.last-index = root.index;
-        root.last-item = root.item;
-        root.last-label = HomeData.play-label;
+        root.last = root.feature;
     }
 
     function turn(direction: int) {
@@ -664,7 +719,8 @@ export component HomeHero inherits Rectangle {
 
     surface := FeatureSurface {
         count: root.count;
-        active: root.active;
+        active: root.active && !root.feature.blocked;
+        advance => { root.advance(); }
         turn(direction) => { root.turn(direction); }
         tapped(x) => {
             if x < root.inset { root.turn(-1); }
@@ -679,10 +735,10 @@ export component HomeHero inherits Rectangle {
             height: root.height;
             visible: lane == 0 || (root.multiple && self.banner.width > 0);
             current: lane == 0;
-            item: self.current ? root.item : self.outgoing ? root.old-item : { };
-            action: self.current ? HomeData.play-label : root.old-label;
-            banner: self.current ? root.banner : self.outgoing ? root.old-item.banner
-                : lane < 0 ? HomeData.previous-banner : HomeData.next-banner;
+            feature: self.current ? root.feature : self.outgoing ? root.old : {
+                banner: lane < 0 ? root.feature.previous : root.feature.next,
+            };
+            act => { root.act(); }
             prominence: self.current || self.outgoing ? clamp(1 - abs(self.x - root.inset) / root.pitch, 0, 1) : 0;
             open(id) => { root.open(id); }
         }

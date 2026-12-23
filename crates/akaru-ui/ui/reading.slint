@@ -1,147 +1,25 @@
-import { PageLayout } from "components/page-layout.slint";
 import { FillPicture } from "components/picture.slint";
 import { SpotlightMotion, SpotlightCopy } from "components/hero.slint";
+import { PageLayout } from "components/page-layout.slint";
+import { StyleHomes } from "mounted-styles.slint";
+import { HomeTools } from "home/parts.slint";
 import { RailPage, ShelfHeading } from "components/carousel.slint";
-import { PageHeading } from "pages-frame.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.slint";
+import { Button, ButtonIntent, PressArea } from "components/buttons.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { ShellLayout } from "settings-data.slint";
-import { FocusState, HoverCard, Ids } from "state.slint";
-import { DownloadStatus, Poster, TitlePersonRow } from "data.slint";
+import { FocusState, Ids } from "state.slint";
 import { PosterMetrics, PosterRail } from "components/poster.slint";
 import { Icon } from "components/basics.slint";
 import { Row, Surfaces } from "components/surface.slint";
-import { Look } from "styles.slint";
-import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { Look, Styles } from "styles.slint";
+import { Notice, NoticeKind, Notices, PageNotice } from "components/empty-state.slint";
 import { WaitingShelf } from "components/waiting.slint";
 
-export struct MangaRow {
-    index: int,
-    label: string,
-    detail: string,
-    cover: image,
-    banner-url: string,
-    heading: bool,
-    completed: bool,
-    downloadable: bool,
-}
-
-export struct MangaImage {
-    artwork: image,
-    width-ratio: float,
-    strip-offset: float,
-    strip-height: float,
-    loaded: bool,
-    failed: bool,
-}
-
-export struct MangaChapterRow {
-    index: int,
-    name: string,
-    number: string,
-    scanlator: string,
-    language: string,
-    read: bool,
-    page: int,
-    transfer: DownloadStatus,
-    selectable: bool,
-    selected: bool,
-}
-
-export struct MangaShelf {
-    title: string,
-    entries: [Poster],
-}
-
-export struct MangaSpotlight {
-    index: int,
-    name: string,
-    detail: string,
-    description: string,
-    cover: image,
-    banner: image,
-    from-list: bool,
-}
-
-export global MangaData {
-    in-out property <[MangaShelf]> shelves;
-    in-out property <MangaSpotlight> spotlight;
-    in-out property <image> banner;
-    in-out property <length> scroll;
-    in-out property <bool> title-page;
-    in-out property <string> title;
-    in-out property <string> description;
-    in-out property <string> detail;
-    in-out property <image> cover;
-    in-out property <[MangaRow]> rows;
-    in-out property <[MangaRow]> matches;
-    in-out property <string> alt-title;
-    in-out property <int> read-count;
-    in-out property <int> available-count;
-    in-out property <string> progress-text;
-    in-out property <string> total-text;
-    in-out property <string> list-status;
-    in-out property <string> release;
-    in-out property <int> score;
-    in-out property <string> score-text;
-    in-out property <string> genre-line;
-    in-out property <string> rank-line;
-    in-out property <[TitlePersonRow]> characters;
-    in-out property <[MangaChapterRow]> chapter-rows;
-    in-out property <bool> show-unread;
-    in-out property <bool> show-downloaded;
-    in-out property <string> chapter-query;
-    in-out property <int> chapter-page;
-    in-out property <int> chapter-pages;
-    in-out property <int> chapter-total;
-    in-out property <int> selected-count;
-    in-out property <bool> page-selected;
-    in-out property <string> read-label;
-    in-out property <bool> chapters-loading;
-    in-out property <bool> refreshing;
-    in-out property <bool> source-menu;
-    in-out property <bool> match-open;
-    in-out property <string> match-query;
-    in-out property <string> match-status;
-    in-out property <bool> has-source;
-    in-out property <[string]> providers;
-    in-out property <[string]> languages;
-    in-out property <[string]> scanlators;
-    in-out property <int> provider-index;
-    in-out property <int> language-index;
-    in-out property <int> scanlator-index;
-    in-out property <string> query;
-    in-out property <string> status;
-    in-out property <Notice> notice;
-    in-out property <bool> descending;
-    in-out property <bool> can-read;
-    callback select(int);
-    callback download(int);
-    callback provider(int);
-    callback match-selected(int);
-    callback search(string);
-    callback filter(int, int);
-    callback sort();
-    callback start(bool);
-    callback books();
-    in-out property <bool> can-cycle;
-    callback cycle();
-    callback preview(int);
-    callback read-chapter(int);
-    callback toggle-chapter(int);
-    callback select-page(bool);
-    callback download-selected();
-    callback unread(bool);
-    callback downloaded(bool);
-    callback chapter-search(string);
-    callback chapter-page-to(int);
-    callback refresh();
-    callback manual-match();
-    callback close-match();
-    callback open-anilist();
-}
+import { MangaData, MangaRow, MangaShelf, MangaSpotlight, MangaImage } from "reading-data.slint";
+export { MangaChapterRow } from "reading-data.slint";
+export { MangaData, MangaImage, MangaRow, MangaShelf }
 
 export global MangaReaderData {
     in-out property <float> adjustment;
@@ -322,6 +200,7 @@ export component ReadingSpotlight inherits Rectangle {
 
 export component ReadingShelf inherits Reveal {
     in property <MangaShelf> shelf;
+    in property <length> heading-inset;
     in property <int> row-id;
     in property <bool> novel;
     in property <length> viewport;
@@ -338,14 +217,14 @@ export component ReadingShelf inherits Reveal {
 
     heading := ShelfHeading {
         y: 0px;
-        width: root.width;
+        width: root.width - root.heading-inset;
         text: root.shelf.title;
     }
 
     posters := PosterRail {
         y: heading.height + 14px;
         width: root.width;
-        card-width: PosterMetrics.scaled-width(clamp(root.width / 7, 152px, 190px));
+        progress-bars: true;
         posters: root.shelf.entries;
         section-id: root.section;
         row-id: root.row-id;
@@ -363,95 +242,58 @@ export component ReadingShelf inherits Reveal {
     }
 }
 
-export component MangaPage inherits Rectangle {
+export component ReadingPage inherits Rectangle {
+    in property <[MangaShelf]> shelves;
+    in property <Notice> notice;
+    in property <bool> novel;
+    in-out property <length> scroll;
+    property <int> section: root.novel ? Ids.novels : Ids.manga;
+    property <length> gutter: PageLayout.gutter(root.width);
     background: Theme.background;
-    property <bool> featured: MangaData.spotlight.name != "";
-    property <bool> hovering;
-    property <bool> at-top: FocusState.row-in(Ids.manga) == 0;
-    changed at-top => { if self.at-top { page.glide-to(0px); } }
 
-    Timer {
-        interval: 8000ms;
-        running: Motion.unattended && MangaData.can-cycle && !root.hovering && !HoverCard.open
-            && MangaData.scroll >= 0px && FocusState.row-in(Ids.manga) < 0;
-        triggered => {
-            Motion.moved-unattended();
-            MangaData.cycle();
-        }
+    if root.shelves.length > 0: StyleHomes {
+        key: Styles.key;
+        scroll <=> root.scroll;
     }
 
-    page := RailPage {
+    if root.shelves.length == 0: RailPage {
         x: 0px;
         y: 0px;
+        width: root.width;
+        height: root.height;
         content-width: self.width;
-        content-height: column.y + column.preferred-height;
-        content-y <=> MangaData.scroll;
-        changed content-y => { if HoverCard.owner == 2 { HoverCard.open = false; } MangaData.preview(-1); }
-        width: parent.width;
-        height: parent.height;
+        content-height: column.y + column.preferred-height + 36px + ShellLayout.bottom-overlay;
 
         column := VerticalLayout {
-            x: 0px;
-            y: ShellLayout.page-top;
-            width: page.width;
+            x: root.gutter;
+            y: ShellLayout.page-top + 16px;
+            width: root.width - 2 * root.gutter;
             height: self.preferred-height;
             alignment: start;
-            padding-top: PageLayout.heading-top;
-            padding-bottom: 36px + ShellLayout.bottom-overlay;
-            padding-left: PageLayout.gutter(root.width);
-            padding-right: PageLayout.gutter(root.width);
-            spacing: 24px * Look.spacing;
+            spacing: PageLayout.shelf-gap(root.width);
 
-            PageHeading {
-                title: MangaData.title;
-                Button {
-                    text: "Books";
-                    has-icon: true;
-                    icon: @image-url("assets/icons/libraries.svg");
-                    rounded: true;
-                    size: 40px;
-                    focused: FocusState.is(Ids.manga, 0, 0);
-                    clicked => { MangaData.books(); }
-                }
+            HorizontalLayout {
+                alignment: end;
+                HomeTools {}
             }
 
-            if MangaData.shelves.length == 0 && Notices.visible(MangaData.notice): PageNotice {
-                height: PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + 60px + ShellLayout.bottom-overlay);
-                icon: @image-url("assets/icons/book-open.svg");
-                notice: MangaData.notice;
-                section-id: Ids.manga;
+            if Notices.visible(root.notice): PageNotice {
+                height: PageLayout.free(root.height, column.y + 110px + ShellLayout.bottom-overlay);
+                icon: root.novel ? @image-url("assets/icons/novels.svg") : @image-url("assets/icons/book-open.svg");
+                notice: root.notice;
+                section-id: root.section;
             }
 
-            if MangaData.shelves.length > 0 && Notices.visible(MangaData.notice): NoticeLine {
-                notice: MangaData.notice;
-                section-id: Ids.manga;
-            }
-
-            for slot in MangaData.shelves.length == 0 && MangaData.notice.kind == NoticeKind.loading ? 2 : 0: WaitingShelf {
+            for slot in root.notice.kind == NoticeKind.loading ? 2 : 0: WaitingShelf {
                 heading: true;
-                card-width: PosterMetrics.scaled-width(clamp(self.width / 7, 152px, 190px));
-            }
-
-            VerticalLayout {
-                spacing: 36px * Look.spacing;
-                if root.featured: ReadingSpotlight {
-                    item: MangaData.spotlight;
-                    viewport: root.height;
-                    changed hovered => { root.hovering = self.hovered; }
-                    open => { MangaData.select(self.item.index); }
-                }
-
-                for shelf[index] in MangaData.shelves: ReadingShelf {
-                    shelf: shelf;
-                    row-id: index + 1;
-                    order: min(index + 1, 2);
-                    viewport: page.height;
-                    reveal => { page.glide-to(16px - self.y - parent.y); }
-                    pan-page(delta) => { page.pan(delta); }
-                    preview(id) => { MangaData.preview(id); }
-                    open(id) => { MangaData.select(id); }
-                }
+                card-width: PosterMetrics.scaled-width(190px);
             }
         }
     }
+}
+
+export component MangaPage inherits ReadingPage {
+    notice: MangaData.notice;
+    shelves: MangaData.shelves;
+    scroll <=> MangaData.scroll;
 }

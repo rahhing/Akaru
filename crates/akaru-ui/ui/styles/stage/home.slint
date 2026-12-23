@@ -1,3 +1,4 @@
+import { Feed } from "../../home/feed.slint";
 import { AudienceScore, Icon } from "../../components/basics.slint";
 import { ArtworkAccent } from "../../components/artwork-accent.slint";
 import { BackdropFeatures, BackdropFraming, PageArt } from "../../components/banner.slint";
@@ -9,7 +10,7 @@ import { AiringBadge, ConcealedCard, StatusPill } from "../../components/poster.
 import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
-import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
 import { BrowseMemory, FocusState, HoverCard, Ids, PagePlace, TitleMenu } from "../../state.slint";
 import { FirstSteps, HomeFrame, HomeShelf, HomeTools, ShelfRetry } from "../../home/parts.slint";
@@ -266,17 +267,17 @@ component PosterTile inherits StageTile {
     in property <Poster> poster;
     in property <bool> focused;
     in property <bool> telling;
-    property <bool> matched: root.telling && BackdropSpotlightData.item.id == root.poster.id;
+    property <bool> matched: root.telling && Feed.feature.item.id == root.poster.id;
     property <string> story;
     property <float> story-strength: root.story != "" ? 1 : 0;
-    property <bool> plays: root.telling && HomeData.plays(root.poster);
+    property <bool> plays: root.telling && (Feed.reading ? root.matched && Feed.feature.action != "" : HomeData.plays(root.poster));
     property <length> copy-start: root.pictureless ? 0px : root.closed-width;
     property <bool> compact: root.picture-height < 290px;
     property <length> inset: StageMetrics.text(root.picture-height, 0.074, 18px, 44px);
     property <length> title-size: StageMetrics.text(root.picture-height, 0.084, 22px, 60px);
     property <length> line-size: StageMetrics.text(root.picture-height, 0.036, 14px, 24px);
-    property <string> genres: root.matched && BackdropSpotlightData.item.genres.length > 0
-        ? BackdropSpotlightData.item.genres[0] + (BackdropSpotlightData.item.genres.length > 1 ? ", " + BackdropSpotlightData.item.genres[1] : "") : "";
+    property <string> genres: root.matched && Feed.feature.item.genres.length > 0
+        ? Feed.feature.item.genres[0] + (Feed.feature.item.genres.length > 1 ? ", " + Feed.feature.item.genres[1] : "") : "";
     property <string> kept-genres;
     property <string> facts: root.line + (root.line != "" && root.kept-genres != "" ? " · " : "") + root.kept-genres;
 
@@ -292,7 +293,7 @@ component PosterTile inherits StageTile {
 
     function learn() {
         if root.matched {
-            root.story = BackdropSpotlightData.item.synopsis;
+            root.story = Feed.feature.item.synopsis;
             root.kept-genres = root.genres;
         }
     }
@@ -367,13 +368,18 @@ component PosterTile inherits StageTile {
 
             if root.plays: FeatureAction {
                 primary: true;
-                label: HomeData.play-label;
+                compact: Feed.reading && root.open-width - root.copy-start - 2 * root.inset < 340px;
+                label: Feed.feature.action;
+                reading: Feed.reading;
                 focused: root.focused;
-                clicked => { HomeData.play(); }
+                clicked => { Feed.play(); }
             }
 
             FeatureAction {
                 label: "Details";
+                compact: Feed.reading && root.open-width - root.copy-start - 2 * root.inset < 340px;
+                primary: Feed.reading && !root.plays;
+                starts: false;
                 focused: root.focused && !root.plays;
                 clicked => { root.activate(); }
             }
@@ -503,6 +509,8 @@ component EpisodeTile inherits StageTile {
 }
 
 component StageShelf inherits Rectangle {
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
     in property <HomeRail> rail;
     in property <bool> current;
     in property <float> opening;
@@ -525,7 +533,7 @@ component StageShelf inherits Rectangle {
     property <length> widening: root.open-width - root.closed-width;
     property <length> pitch: root.closed-width + StageMetrics.gap;
     property <int> beside: max(1, floor((root.width - 2 * root.gutter - root.open-width) / root.pitch));
-    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+    property <int> focused-index: FocusState.index-in(Feed.section, root.rail.row);
     property <Episode> episode: root.episodes && root.count > 0 ? root.rail.episodes[root.chosen] : { };
     property <Poster> poster: !root.episodes && root.count > 0 ? root.rail.posters[root.chosen] : { };
     property <bool> guarded: root.episodes && root.episode.unseen && SettingsData.protecting;
@@ -537,18 +545,18 @@ component StageShelf inherits Rectangle {
     animate head { duration: Motion.base; easing: Tokens.ease-calm; }
 
     function publish() {
-        if root.shown-title != "" { HomeData.follow(root.episodes ? root.episode.id : root.poster.id); }
+        if root.shown-title != "" { Feed.follow(root.episodes ? root.episode.id : root.poster.id); }
     }
 
     function report(by-pointer: bool) {
-        if root.count > 0 { HomeData.resting-on(root.rail.row, root.chosen, by-pointer); }
+        if !Feed.reading && root.count > 0 { HomeData.resting-on(root.rail.row, root.chosen, by-pointer); }
     }
 
     function choose(index: int) {
         if index == root.chosen { return; }
         root.leaving = root.chosen;
         root.picked = index;
-        BrowseMemory.remember(Ids.home, StageMetrics.memory + root.rail.row, index * 1px);
+        BrowseMemory.remember(Feed.section, StageMetrics.memory + root.rail.row, index * 1px);
     }
 
     function bring(index: int) {
@@ -577,7 +585,7 @@ component StageShelf inherits Rectangle {
     }
 
     init => {
-        root.picked = round(BrowseMemory.recall(Ids.home, StageMetrics.memory + root.rail.row) / 1px);
+        root.picked = round(BrowseMemory.recall(Feed.section, StageMetrics.memory + root.rail.row) / 1px);
         if root.focused-index >= 0 { root.bring(root.focused-index); }
         root.report(false);
         root.publish();
@@ -616,12 +624,12 @@ component StageShelf inherits Rectangle {
         width: root.width;
         height: root.picture-height + StageMetrics.caption-height(root.picture-height);
         content-width: 2 * root.gutter + root.widening + root.count * root.pitch - StageMetrics.gap;
-        section-id: Ids.home;
+        section-id: Feed.section;
         row-id: root.rail.row;
         pitch: root.pitch;
         card-width: root.open-width + 2 * root.gutter;
         pan-page(delta) => { root.pan(delta); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
 
         for index in root.count: Rectangle {
             property <float> openness: root.opening * clamp(1 - abs(index - root.head), 0, 1);
@@ -635,7 +643,7 @@ component StageShelf inherits Rectangle {
             }
 
             function press() {
-                if self.reachable { if root.episodes { HomeData.open-episode(root.rail.episodes[index].id); } else { HomeData.open-title(root.rail.posters[index].id); } }
+                if self.reachable { if root.episodes { HomeData.open-episode(root.rail.episodes[index].id); } else { Feed.open-title(root.rail.posters[index].id); } }
                 else { root.bring(index); }
             }
 
@@ -664,6 +672,8 @@ component StageShelf inherits Rectangle {
                 x: 0px;
                 y: 0px;
                 poster: root.rail.posters[index];
+                owner: Feed.owner;
+                init => { Feed.need-art(self.poster.id); }
                 picture-height: root.picture-height;
                 closed-width: root.closed-width;
                 open-width: root.open-width;
@@ -800,7 +810,7 @@ component StageAct inherits Rectangle {
     if !root.ordinary: ShelfHeading {
         x: root.gutter;
         y: -StageMetrics.heading-space;
-        width: max(0px, root.width - 2 * root.gutter - 210px);
+        width: max(0px, root.width - 2 * root.gutter - 174px - Feed.tools-width);
         text: root.rail.title;
         expandable: root.rail.kind == 3;
         open => { HomeData.open-library(root.rail.row); }
@@ -859,10 +869,10 @@ component StageAct inherits Rectangle {
 }
 
 export component StyleHome inherits HomeFrame {
-    property <bool> has-aired: !HomeData.managed-layout && HomeData.aired.length > 0;
-    property <int> lead: HomeData.no-sources ? 1 : 0;
-    property <int> acts: root.lead + HomeData.rails.length + (root.has-aired ? 1 : 0);
-    property <int> act: clamp(round(-HomeData.scroll / StageMetrics.scroll-per-shelf), 0, max(0, root.acts - 1));
+    property <bool> has-aired: !Feed.managed-layout && HomeData.aired.length > 0;
+    property <int> lead: Feed.no-sources ? 1 : 0;
+    property <int> acts: root.lead + root.rails.length + (root.has-aired ? 1 : 0);
+    property <int> act: clamp(round(-root.scroll / StageMetrics.scroll-per-shelf), 0, max(0, root.acts - 1));
     property <float> travel: root.act;
     property <float> pull;
     property <bool> pulling;
@@ -892,7 +902,7 @@ export component StyleHome inherits HomeFrame {
     function go(target: int) {
         HomeData.actions-open = false;
         HoverCard.open = false;
-        HomeData.scroll = -clamp(target, 0, max(0, root.acts - 1)) * StageMetrics.scroll-per-shelf;
+        root.scroll = -clamp(target, 0, max(0, root.acts - 1)) * StageMetrics.scroll-per-shelf;
     }
 
     function go-by-pointer(target: int) {
@@ -944,12 +954,12 @@ export component StyleHome inherits HomeFrame {
         triggered => { self.running = false; root.wheeled = 0px; }
     }
 
-    if HomeData.backdrop-enabled: StageArtwork {
+    if Feed.enabled: StageArtwork {
         x: -ShellLayout.left;
         y: 0px;
         width: root.width + ShellLayout.left + ShellLayout.right;
         height: root.height;
-        source: root.has-artwork ? HomeData.banner : root.cover-features.top-strip;
+        source: Feed.reading || root.has-artwork ? Feed.artwork : root.cover-features.top-strip;
         expected: root.has-artwork;
     }
 
@@ -969,7 +979,7 @@ export component StyleHome inherits HomeFrame {
             return EventResult.accept;
         }
 
-        if HomeData.no-sources && root.position < 1: FirstSteps {
+        if Feed.no-sources && root.position < 1: FirstSteps {
             x: root.column-x;
             y: root.row-top - root.position * root.pitch;
             width: root.column-width;
@@ -977,7 +987,7 @@ export component StyleHome inherits HomeFrame {
             add-source(kind) => { HomeData.add-source(kind); }
         }
 
-        for rail[index] in HomeData.rails: Rectangle {
+        for rail[index] in root.rails: Rectangle {
             property <int> place: index + root.lead;
             property <float> away: self.place - root.position;
             property <bool> focused: root.content-row == rail.row;
@@ -1035,11 +1045,11 @@ export component StyleHome inherits HomeFrame {
             }
         }
 
-        if HomeData.status != "": Text {
+        if Feed.status != "": Text {
             x: root.column-x;
             y: root.acts > root.lead ? root.heading-top - 28px : root.row-top;
             width: root.column-width;
-            text: HomeData.status;
+            text: Feed.status;
             color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
             overflow: elide;
@@ -1083,6 +1093,8 @@ export component StyleHome inherits HomeFrame {
             clicked => { root.go-by-pointer(root.act + 1); }
         }
 
-        if !HomeData.no-sources: HomeTools { }
+        if root.acts > 1 && Feed.novel: Rectangle { width: 8px; }
+
+        if !Feed.no-sources: HomeTools { }
     }
 }

@@ -13,20 +13,22 @@ use akaru_app::{
     ReadingProfile, ReadingProvider, best_manga_match, reading_status, reading_title_key,
 };
 use akaru_focus::{Flow, Focus, Row};
-use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
 use crate::{
-    AppWindow, DownloadPhase, DownloadStatus, HoverCard, Ids, MangaChapterRow, MangaData, MangaRow,
-    MangaSpotlight, Notice, NoticeAct, NoticeKind, Poster, TitlePersonRow,
+    AppWindow, DownloadPhase, DownloadStatus, Feature, Feed, HoverCard, Ids, MangaChapterRow,
+    MangaData, MangaRow, Notice, NoticeAct, NoticeKind, Poster, Slide, TitlePersonRow,
     artwork::Kind,
     browser,
     focus::{self, Exit, PageFocus},
+    keys::Pressed,
     navigation::Page,
     pages::{
         Context, Controller,
         downloads::live::{self, LiveDownloads},
+        home,
         manga_reader::ReaderRequest,
-        notice,
+        notice, reading,
         shelves::{Shelf, refresh},
     },
 };
@@ -57,6 +59,43 @@ struct ChapterList {
 }
 
 impl ChapterList {
+    fn sorted(profile: &ReadingProfile, mut chapters: Vec<MangaChapter>, tracked: u32) -> Self {
+        chapters.sort_by(|left, right| {
+            let lhs = left.number.parse::<f64>();
+            let rhs = right.number.parse::<f64>();
+
+            match (lhs, rhs) {
+                (Ok(lhs), Ok(rhs)) => lhs.total_cmp(&rhs),
+                _ => left.number.cmp(&right.number),
+            }
+            .then_with(|| left.title.cmp(&right.title))
+        });
+
+        Self::load(profile, chapters.into(), tracked)
+    }
+
+    fn load(profile: &ReadingProfile, chapters: Arc<[MangaChapter]>, tracked: u32) -> Self {
+        let positions = chapters
+            .iter()
+            .map(|chapter| {
+                if chapter
+                    .tracking_number()
+                    .is_some_and(|number| number <= tracked)
+                {
+                    None
+                } else {
+                    profile.manga_position(chapter).ok().flatten()
+                }
+            })
+            .collect();
+
+        Self {
+            chapters,
+            positions,
+            tracked,
+        }
+    }
+
     fn read(&self, index: usize) -> bool {
         self.chapters[index]
             .tracking_number()
@@ -91,6 +130,40 @@ pub(super) fn chapter_action(number: &str, started: bool) -> String {
     }
 }
 
+pub(super) type Cache = reading::Recent<AniListId, (Option<MangaMatch>, Arc<[MangaChapter]>)>;
+
+struct Source {
+    matched: Option<MangaMatch>,
+    list: ChapterList,
+}
+
+impl Source {
+    fn label(&self) -> String {
+        let resume = self.list.resume();
+
+        if resume.is_none() && !self.list.chapters.is_empty() {
+            return "Read".into();
+        }
+
+        let number = resume
+            .map(|i| self.list.chapters[i].number.clone())
+            .unwrap_or_else(|| self.list.tracked.saturating_add(1).to_string());
+        let started = self.list.tracked > 0 || self.list.positions.iter().any(Option::is_some);
+        reading::action(&number, started)
+    }
+
+    fn unread(&self) -> usize {
+        self.list
+            .chapters
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !self.list.read(*index) && self.list.positions[*index].is_none())
+            .map(|(_, chapter)| &chapter.number)
+            .collect::<BTreeSet<_>>()
+            .len()
+    }
+}
+
 pub struct MangaController {
     ctx: Rc<Context>,
     profile: ReadingProfile,
@@ -110,13 +183,13 @@ pub struct MangaController {
     request: Cell<u64>,
     covers: RefCell<VisibleRows>,
     me: std::rc::Weak<Self>,
-    hover_debounce: Timer,
     choices: RefCell<Vec<(AniListId, i32)>>,
     rotating: Cell<usize>,
     hovered: Cell<Option<i32>>,
     featured: Cell<Option<i32>>,
     hero_metadata: RefCell<BTreeMap<AniListId, MangaTitle>>,
     requested: RefCell<BTreeSet<AniListId>>,
+    sources: RefCell<BTreeMap<AniListId, Source>>,
     current_match: RefCell<Option<MangaMatch>>,
     show_unread: Cell<bool>,
     show_downloaded: Cell<bool>,
@@ -161,13 +234,13 @@ impl MangaController {
             request: Cell::default(),
             covers: RefCell::default(),
             me: weak.clone(),
-            hover_debounce: Timer::default(),
             choices: RefCell::default(),
             rotating: Cell::default(),
             hovered: Cell::default(),
             featured: Cell::default(),
             hero_metadata: RefCell::default(),
             requested: RefCell::default(),
+            sources: RefCell::default(),
             current_match: RefCell::default(),
             show_unread: Cell::default(),
             show_downloaded: Cell::default(),
@@ -201,8 +274,8 @@ impl MangaController {
         data.set_shelves(ModelRc::default());
         data.set_banner(Image::default());
         data.set_scroll(0.0);
-        data.set_spotlight(MangaSpotlight::default());
-        data.set_can_cycle(false);
+        data.set_feature(Feature::default());
+        ui.global::<Feed>().set_lead_first(0);
         data.set_matches(ModelRc::default());
         data.set_providers(ModelRc::default());
         data.set_languages(ModelRc::default());
@@ -258,11 +331,31 @@ impl MangaController {
         let data = ui.global::<MangaData>();
         let weak = Rc::downgrade(self);
 
-        data.on_cycle(move || {
+        data.on_choose_feature(move |index| {
             if let Some(this) = weak.upgrade()
-                && this.hovered.get().is_none()
+                && let Ok(index) = usize::try_from(index)
+                && index < this.choices.borrow().len()
             {
-                this.cycle(1);
+                this.rotating.set(index);
+                this.show_spotlight(this.rotation_choice());
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_act(move || {
+            if let Some(this) = weak.upgrade() {
+                this.act();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        ui.global::<Feed>().on_arranged_reading(move || {
+            if let Some(this) = weak.upgrade()
+                && this.id.is_none()
+            {
+                this.sync_home_focus();
             }
         });
 
@@ -567,7 +660,8 @@ impl MangaController {
                 notice::loading()
             });
 
-            if !offline {
+            self.load_sources();
+            if !offline && self.entries.is_empty() {
                 let profile = self.profile.clone();
                 let weak = Rc::downgrade(self);
 
@@ -589,6 +683,52 @@ impl MangaController {
                 );
             }
         }
+    }
+
+    fn load_sources(&self) {
+        let profile = self.profile.clone();
+        let entries = self
+            .entries
+            .iter()
+            .map(|e| (e.key.id, e.progress))
+            .collect::<Vec<_>>();
+        let cache = self
+            .ctx
+            .manga_cache
+            .borrow()
+            .entries(profile.profile_id())
+            .map(|(id, value)| (*id, value.clone()))
+            .collect::<BTreeMap<_, _>>();
+        let weak = self.me.clone();
+
+        self.ctx.spawn(
+            async move {
+                let mut sources = BTreeMap::new();
+
+                for (id, tracked) in entries {
+                    let matched = profile.manga_match(id).ok().flatten();
+                    let chapters = cache
+                        .get(&id)
+                        .filter(|(saved, _)| *saved == matched)
+                        .map(|(_, chapters)| chapters.clone())
+                        .unwrap_or_default();
+                    if matched.is_some() || !chapters.is_empty() {
+                        let list = ChapterList::load(&profile, chapters, tracked);
+
+                        sources.insert(id, Source { matched, list });
+                    }
+                }
+                sources
+            },
+            move |sources| {
+                if let Some(this) = weak.upgrade()
+                    && !sources.is_empty()
+                {
+                    this.sources.replace(sources);
+                    this.render_home();
+                }
+            },
+        );
     }
 
     fn set_title(&self, title: MangaTitle) {
@@ -948,6 +1088,8 @@ impl MangaController {
 
         resumes.sort_by_key(|(_, position)| std::cmp::Reverse(position.updated));
 
+        let sources = self.sources.borrow();
+
         if !reading.is_empty() || !resumes.is_empty() {
             heading(&mut rows, "Continue reading");
 
@@ -961,7 +1103,7 @@ impl MangaController {
             }
 
             for entry in reading {
-                list_row(&mut rows, &mut items, entry);
+                list_row(&mut rows, &mut items, entry, sources.get(&entry.key.id));
             }
         }
 
@@ -989,14 +1131,37 @@ impl MangaController {
                 .collect();
 
             if !list.is_empty() {
-                heading(&mut rows, reading_status(status));
+                heading(&mut rows, reading::heading(status));
                 list.sort_by_key(|entry| entry_name(entry).to_lowercase());
 
                 for entry in list {
-                    list_row(&mut rows, &mut items, entry);
+                    list_row(&mut rows, &mut items, entry, sources.get(&entry.key.id));
                 }
             }
         }
+
+        let mut unread = self
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                let source = sources.get(&entry.key.id)?;
+                let unread = source.unread();
+                (unread > 0
+                    && matches!(
+                        entry.status,
+                        AniListStatus::Current | AniListStatus::Repeating | AniListStatus::Paused
+                    ))
+                .then_some((entry, source))
+            })
+            .peekable();
+
+        if unread.peek().is_some() {
+            heading(&mut rows, "New chapters");
+            for (entry, source) in unread {
+                list_row(&mut rows, &mut items, entry, Some(source));
+            }
+        }
+        drop(sources);
 
         if !self.trending.borrow().is_empty() {
             heading(&mut rows, "Trending manga");
@@ -1073,43 +1238,19 @@ impl MangaController {
         }
 
         self.ctx.spawn(
-            async move {
-                chapters.sort_by(|left, right| {
-                    let lhs = left.number.parse::<f64>();
-                    let rhs = right.number.parse::<f64>();
-
-                    match (lhs, rhs) {
-                        (Ok(lhs), Ok(rhs)) => lhs.total_cmp(&rhs),
-                        _ => left.number.cmp(&right.number),
-                    }
-                    .then_with(|| left.title.cmp(&right.title))
-                });
-
-                let positions = chapters
-                    .iter()
-                    .map(|chapter| {
-                        if chapter
-                            .tracking_number()
-                            .is_some_and(|number| number <= tracked)
-                        {
-                            None
-                        } else {
-                            profile.manga_position(chapter).ok().flatten()
-                        }
-                    })
-                    .collect();
-
-                ChapterList {
-                    chapters: chapters.into(),
-                    positions,
-                    tracked,
-                }
-            },
+            async move { ChapterList::sorted(&profile, chapters, tracked) },
             move |list| {
                 if let Some(this) = weak
                     .upgrade()
                     .filter(|this| this.chapter_revision.get() == revision)
                 {
+                    if let Some(id) = this.id {
+                        this.ctx.manga_cache.borrow_mut().remember(
+                            this.profile.profile_id(),
+                            id,
+                            (this.current_match.borrow().clone(), list.chapters.clone()),
+                        );
+                    }
                     this.list.replace(list);
                     this.selected.borrow_mut().clear();
                     this.render_chapters();
@@ -1380,32 +1521,28 @@ impl MangaController {
 
         publish_rows(&data, &rows);
 
-        let header = Row::new(focus::row(0), Flow::Horizontal, focus::indexed(1));
-        let shelves = data.get_shelves();
-        let focus_rows = shelves.iter().enumerate().map(|(index, shelf)| {
-            Row::new(
-                focus::row(index as i32 + 1),
-                Flow::Horizontal,
-                focus::keyed(shelf.entries.iter().map(|poster| poster.id)),
-            )
-        });
-
-        self.focus
-            .borrow_mut()
-            .set_rows([header].into_iter().chain(focus_rows));
-        self.focus.borrow().sync(&ui);
         *self.covers.borrow_mut() = rows;
         if self.id.is_none() {
             self.refresh_spotlight();
         }
     }
 
+    fn sync_home_focus(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<MangaData>();
+
+        reading::sync(
+            &ui,
+            &self.focus,
+            data.get_shelves(),
+            &data.get_feature(),
+            false,
+        );
+    }
+
     fn refresh_spotlight(&self) {
-        let own = self
-            .entries
-            .iter()
-            .map(|entry| entry.key.id)
-            .collect::<BTreeSet<_>>();
         let current = self
             .choices
             .borrow()
@@ -1419,19 +1556,15 @@ impl MangaController {
             .iter()
             .enumerate()
             .filter_map(|(index, item)| match item {
-                Item::Title(id) if own.contains(id) && seen.insert(*id) => {
-                    Some((*id, index as i32))
-                }
+                Item::Title(id) if seen.insert(*id) => Some((*id, index as i32)),
                 _ => None,
             })
+            .take(reading::LIMIT)
             .collect::<Vec<_>>();
         let position = current
             .and_then(|id| choices.iter().position(|choice| choice.0 == id))
             .unwrap_or_default();
 
-        if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<MangaData>().set_can_cycle(choices.len() > 1);
-        }
         self.rotating.set(position);
         self.choices.replace(choices);
         self.show_spotlight(self.hovered.get().or_else(|| self.rotation_choice()));
@@ -1445,25 +1578,14 @@ impl MangaController {
             .or_else(|| (!self.items.borrow().is_empty()).then_some(0))
     }
 
-    fn cycle(&self, direction: i32) {
-        let count = self.choices.borrow().len();
-
-        if count == 0 {
-            return;
-        }
-
-        let next = if direction < 0 {
-            (self.rotating.get() + count - 1) % count
-        } else {
-            (self.rotating.get() + 1) % count
-        };
-
-        self.rotating.set(next);
-        self.show_spotlight(self.rotation_choice());
-    }
-
     fn preview(&self, index: i32) {
-        if self.id.is_some() {
+        if self.id.is_some()
+            || !self
+                .ctx
+                .ui
+                .upgrade()
+                .is_some_and(|ui| crate::styles::shown(&ui).follows)
+        {
             return;
         }
 
@@ -1473,23 +1595,13 @@ impl MangaController {
             return;
         }
 
-        let weak = self.me.clone();
-        let delay = if target.is_some() { 160 } else { 350 };
-
-        self.hover_debounce.start(
-            TimerMode::SingleShot,
-            Duration::from_millis(delay),
-            move || {
-                if let Some(this) = weak.upgrade() {
-                    this.show_spotlight(target.or_else(|| this.rotation_choice()));
-                }
-            },
-        );
+        self.show_spotlight(target.or_else(|| self.rotation_choice()));
     }
 
     fn show_spotlight(&self, index: Option<i32>) {
         self.featured.set(index);
         self.paint_spotlight();
+        self.sync_home_focus();
 
         let Some(index) = index.and_then(|index| usize::try_from(index).ok()) else {
             return;
@@ -1501,7 +1613,10 @@ impl MangaController {
             return;
         };
 
-        if self.ctx.offline.get() || !self.requested.borrow_mut().insert(id) {
+        if self.ctx.offline.get()
+            || self.trending.borrow().iter().any(|entry| entry.id == id)
+            || !self.requested.borrow_mut().insert(id)
+        {
             return;
         }
 
@@ -1526,7 +1641,7 @@ impl MangaController {
         };
         let data = ui.global::<MangaData>();
         let Some(index) = self.featured.get() else {
-            data.set_spotlight(MangaSpotlight::default());
+            data.set_feature(Feature::default());
             return;
         };
         let rows = self.covers.borrow();
@@ -1562,7 +1677,9 @@ impl MangaController {
             if title.year > 0 {
                 context.push(title.year.to_string());
             }
-            if let Some(chapters) = title.total {
+            if let Some(chapters) = title.total
+                && !detail.contains(" of ")
+            {
                 context.push(crate::text::count(chapters as usize, "chapter", "chapters"));
             }
             if let Some(volumes) = title.volumes {
@@ -1599,17 +1716,131 @@ impl MangaController {
             hover.set_poster(poster);
         }
 
-        let own = id.is_some_and(|id| self.entries.iter().any(|entry| entry.key.id == id));
+        let choices = self.choices.borrow();
+        let count = choices.len();
+        let at = choices
+            .iter()
+            .position(|choice| choice.1 == index)
+            .unwrap_or(self.rotating.get());
 
-        data.set_spotlight(MangaSpotlight {
-            index,
-            name: name.into(),
-            detail: detail.into(),
-            description: description.into(),
-            cover,
+        let neighbor = |step: usize| {
+            if count < 2 {
+                return Image::default();
+            }
+
+            let (id, target) = choices[(at + step) % count];
+
+            if let Some(title) = cached
+                .get(&id)
+                .or_else(|| trending.iter().find(|item| item.id == id))
+            {
+                let image = self.ctx.cards.artwork.cached(&title.banner);
+                if image.size().width > image.size().height {
+                    return image;
+                }
+            }
+            rows.iter()
+                .find(|(row, _)| !row.heading && row.index == target)
+                .map(|(row, _)| row.cover.clone())
+                .unwrap_or_default()
+        };
+
+        if banner.size().width <= banner.size().height {
+            banner = Image::default();
+        }
+        data.set_feature(Feature {
+            item: Slide {
+                id: index,
+                title: name.into(),
+                episodes: detail.into(),
+                synopsis: description.into(),
+                cover,
+                banner: banner.clone(),
+                ..Default::default()
+            },
+            action: row.action.clone(),
             banner,
-            from_list: own,
+            previous: neighbor(count.saturating_sub(1)),
+            next: neighbor(1),
+            reading: true,
+            section: ui.global::<Ids>().get_manga(),
+            index: at as i32,
+            count: count as i32,
+            ..Default::default()
         });
+    }
+
+    fn act(&self) {
+        let Some(index) = self.featured.get() else {
+            return;
+        };
+        let items = self.items.borrow();
+
+        let Some(Item::Title(id)) = items.get(index as usize) else {
+            self.select(index);
+            return;
+        };
+        let id = *id;
+        let sources = self.sources.borrow();
+
+        let Some(source) = sources.get(&id) else {
+            self.select(index);
+            return;
+        };
+
+        if !source.list.chapters.is_empty() {
+            self.resume_title(id, &source.list);
+            return;
+        }
+
+        let Some(matched) = source.matched.clone() else {
+            return;
+        };
+        let tracked = source.list.tracked;
+        let app = self.ctx.app.clone();
+        let profile = self.profile.clone();
+        let weak = self.me.clone();
+        let request = self.next_request();
+
+        self.ctx.spawn(
+            async move {
+                let chapters = app.manga_chapters(&matched).await?;
+                Ok::<_, ReadingError>((matched, ChapterList::sorted(&profile, chapters, tracked)))
+            },
+            move |result| {
+                let Some(this) = weak.upgrade().filter(|this| this.request.get() == request) else {
+                    return;
+                };
+                match result {
+                    Ok((matched, list)) if !list.chapters.is_empty() => {
+                        this.ctx.manga_cache.borrow_mut().remember(
+                            this.profile.profile_id(),
+                            id,
+                            (Some(matched), list.chapters.clone()),
+                        );
+                        this.resume_title(id, &list);
+                    }
+                    Ok(_) => this.ctx.open(Page::MangaTitle(id)),
+                    Err(error) => this.ctx.toast(&crate::text::explain(&error)),
+                }
+            },
+        );
+    }
+
+    fn resume_title(&self, id: AniListId, list: &ChapterList) {
+        let Some(entry) = self.entries.iter().find(|e| e.key.id == id) else {
+            return;
+        };
+        let title = cached_title(entry);
+
+        self.ctx.open(Page::MangaReader(ReaderRequest {
+            title: title.title,
+            cover: Some(title.cover),
+            target: Some((id, title.total)),
+            chapters: list.chapters.clone(),
+            index: list.resume().unwrap_or_default(),
+            resume: true,
+        }));
     }
 
     fn select(&self, index: i32) {
@@ -1814,6 +2045,23 @@ impl Controller for MangaController {
         true
     }
 
+    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        if self.id.is_some() {
+            return None;
+        }
+
+        let data = ui.global::<MangaData>();
+
+        if let Some(index) = reading::turn(ui, pressed, &data.get_feature()) {
+            data.invoke_choose_feature(index);
+            return Some(true);
+        }
+        if let Some(akaru_focus::Intent::Move(direction)) = pressed.routed().intent {
+            return home::step(&self.focus, ui, direction);
+        }
+        None
+    }
+
     fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
         if focus.section != self.focus.borrow().content() {
             return false;
@@ -1835,10 +2083,18 @@ impl Controller for MangaController {
             if let Some(chapter) = chapter {
                 self.select(chapter as i32);
             }
-        } else if row == 0 {
+        } else if row == 60000 {
             self.ctx.open(Page::Books);
-        } else {
-            self.select(focus::item_value(focus));
+        } else if row == 0 {
+            let feature = ui.global::<MangaData>().get_feature();
+            if focus::item_index(focus) == 0 && !feature.action.is_empty() {
+                self.act();
+            } else {
+                self.select(feature.item.id);
+            }
+        } else if let Some(card) = reading::card(ui, ui.global::<MangaData>().get_shelves(), focus)
+        {
+            self.select(card);
         }
         true
     }
@@ -1897,11 +2153,7 @@ impl Controller for MangaController {
         }
         drop(rows);
         if self.id.is_none()
-            && (self
-                .covers
-                .borrow()
-                .iter()
-                .any(|(row, cover)| Some(row.index) == self.featured.get() && cover == url)
+            && (self.covers.borrow().iter().any(|(_, cover)| cover == url)
                 || self
                     .hero_metadata
                     .borrow()
@@ -1942,7 +2194,13 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
                 cover_url: url.as_str().into(),
                 banner_url: row.banner_url.clone(),
                 has_banner: !row.banner_url.is_empty(),
-                action: "Details".into(),
+                progress: row.progress,
+                progress_text: row.progress_text.clone(),
+                action: if row.action.is_empty() {
+                    "Details".into()
+                } else {
+                    row.action.clone()
+                },
                 ..Poster::default()
             });
         }
@@ -1997,6 +2255,11 @@ fn local_row(
     let row = MangaRow {
         index: items.len() as i32,
         label: local.title.as_str().into(),
+        action: reading::action(
+            local_name(&local.title).1.unwrap_or_default(),
+            detail.starts_with("Page "),
+        )
+        .into(),
         detail: detail.into(),
         ..MangaRow::default()
     };
@@ -2154,23 +2417,34 @@ fn entry_name(entry: &AniListEntry) -> String {
         .unwrap_or_else(|| format!("AniList #{}", entry.key.id))
 }
 
-fn list_row(rows: &mut VisibleRows, items: &mut Vec<Item>, entry: &AniListEntry) {
+fn list_row(
+    rows: &mut VisibleRows,
+    items: &mut Vec<Item>,
+    entry: &AniListEntry,
+    source: Option<&Source>,
+) {
     let cover = entry
         .media
         .as_ref()
         .and_then(|media| media.cover_url.clone())
         .unwrap_or_default();
     let label = entry_name(entry);
-    let detail = format!(
-        "Chapter {} · {}",
-        entry.progress,
-        reading_status(entry.status)
-    );
+    let (detail, progress) = reading::progress(entry);
+    let unread = source.map_or(0, Source::unread);
+
+    let progress_text = if unread > 0 && progress == 0.0 {
+        format!("{unread} unread")
+    } else {
+        String::new()
+    };
 
     rows.push((
         MangaRow {
             index: items.len() as i32,
             label: label.into(),
+            progress,
+            action: source.map(|s| s.label().into()).unwrap_or_default(),
+            progress_text: progress_text.into(),
             detail: detail.into(),
             ..MangaRow::default()
         },
@@ -2183,7 +2457,43 @@ fn list_row(rows: &mut VisibleRows, items: &mut Vec<Item>, entry: &AniListEntry)
 mod tests {
     use akaru_app::{MangaChapter, MangaPosition, MangaSource, Timestamp};
 
-    use super::{ChapterList, chapter_action};
+    use super::{ChapterList, Source, chapter_action};
+
+    #[test]
+    fn feature_names_the_saved_chapter_and_counts_only_unopened_chapters() {
+        let chapters = ["1", "2", "3", "3"].map(|number| MangaChapter {
+            number: number.into(),
+            title: String::new(),
+            scanlator: String::new(),
+            language: String::new(),
+            source: MangaSource::Saved(number.into()),
+        });
+        let mut source = Source {
+            matched: None,
+            list: ChapterList {
+                chapters: chapters.into(),
+                positions: vec![None; 4],
+                tracked: 0,
+            },
+        };
+
+        assert_eq!(source.label(), "Read");
+
+        source.list.tracked = 1;
+        source.list.positions[1] = Some(MangaPosition {
+            updated: Timestamp::from_unix_millis(5),
+            page: 8,
+            complete: false,
+        });
+
+        assert_eq!(source.label(), "Continue · Chapter 2");
+        assert_eq!(source.unread(), 1);
+
+        source.list.tracked = 3;
+
+        assert_eq!(source.unread(), 0);
+        assert_eq!(source.label(), "Read");
+    }
 
     #[test]
     fn continue_uses_the_most_recent_unfinished_chapter_then_the_first_unread() {

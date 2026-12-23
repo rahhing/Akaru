@@ -1401,7 +1401,7 @@ longer exists shows Floating, and the setting is kept until the person picks aga
 
 | File | Holds |
 |---|---|
-| `akaru-ui/ui/styles/<key>/home.slint` | `StyleHome`, the Home screen of the style |
+| `akaru-ui/ui/styles/<key>/home.slint` | `StyleHome`, the layout shared by Home, Manga and Novels |
 | `akaru-ui/ui/styles/<key>/navigation.slint` | `StyleNavigation`, if the style draws its own [navigation](#6511-how-to-add-a-navigation-look). Without it the usual bar is shown |
 | `akaru-slint/src/styles/<name>.rs` | `STYLE`, the description of the style |
 | `akaru-slint/src/styles.rs` | The `styles![...]` list, in the order of the picker |
@@ -1410,7 +1410,20 @@ longer exists shows Floating, and the setting is kept until the person picks aga
 `akaru-ui/build.rs` finds the folders and writes the components that show them. No other file names a
 style.
 
+Home, Manga and both Novels tabs mount the same style. `home/feed.slint` supplies the current
+feature, shelves, focus section and actions to `HomeFrame`. The tools beside the first shelf open
+Home settings, Books, or the novel tabs, search and providers. The page keeps its own scroll position.
+A style folder without a `home.slint` uses `home/carousel-page.slint`.
+
+Reading uses saved positions and the most recent chapter lists for the active profile. It can show
+unread chapters without querying a provider for every cover. A title with no selected source opens
+Details. A title with a source can start or resume in the reader.
+
 **How a style is checked**
+
+`home_manga_and_novels_match_in_every_style` compares the opening frame, the first shelf and the
+tools with full shelves and with a single title. `review_reading_styles` writes the same scenes
+under `AKARU_REVIEW_SHOTS`.
 
 `every_style_draws_every_page_regular` and `_compact` walk every style over every page at 1440 × 900
 and 1024 × 640. A page must draw something, keep its labelled parts inside the window, come to rest,
@@ -1432,6 +1445,7 @@ in full size. `AKARU_REVIEW_STYLE=poster,cinema` limits all four to those styles
        tools-top: tools.y + page.content-y;
 
        page := HomeScroll {
+           content-y <=> root.scroll;
            width: root.width;
            height: root.height;
            content-height: column.y + column.preferred-height + 40px + ShellLayout.bottom-overlay;

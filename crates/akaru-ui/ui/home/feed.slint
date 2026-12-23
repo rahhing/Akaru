@@ -1,0 +1,118 @@
+import { Episode, Feature, HomeRail, Poster } from "../data.slint";
+import { HomeData, BackdropSpotlightData } from "../pages.slint";
+import { MangaData, MangaShelf, NovelsData } from "../reading-data.slint";
+import { Ids, PageKind } from "../state.slint";
+
+export global Feed {
+    in-out property <PageKind> page;
+    out property <bool> novel: self.page == PageKind.novels && !NovelsData.entry;
+    out property <bool> reading: self.novel || self.page == PageKind.manga;
+    out property <int> section: self.novel ? Ids.novels : self.reading ? Ids.manga : Ids.home;
+    out property <int> owner: self.novel ? 6 : self.reading ? 2 : 0;
+    out property <bool> scrolled-away: self.novel ? NovelsData.scroll < 0px : self.reading && MangaData.scroll < 0px;
+    in-out property <bool> stacked-day;
+    out property <bool> enabled: self.reading || HomeData.backdrop-enabled;
+    out property <bool> no-sources: !self.reading && HomeData.no-sources;
+    out property <bool> managed-layout: self.reading || HomeData.managed-layout;
+    out property <string> status: self.novel ? NovelsData.notice.title : self.reading ? MangaData.notice.title : HomeData.status;
+    in-out property <length> reading-tools-width: 102px;
+    out property <length> tools-width: self.reading ? self.reading-tools-width : 36px;
+    out property <length> heading-inset: self.no-sources ? 0px : self.tools-width + 12px;
+    out property <[MangaShelf]> shelves: self.novel ? NovelsData.shelves : MangaData.shelves;
+    pure callback as-rails([MangaShelf]) -> [HomeRail];
+    pure callback as-lead([Poster]) -> [Episode];
+    out property <[HomeRail]> rails: self.reading ? self.as-rails(self.shelves) : HomeData.rails;
+    out property <[Episode]> lead: !self.reading ? HomeData.continue-watching
+        : self.shelves.length > 0 ? self.as-lead(self.shelves[0].entries) : [];
+    out property <Feature> feature: self.novel ? NovelsData.feature : self.reading ? MangaData.feature : self.home;
+    out property <image> artwork: self.reading && self.feature.banner.width == 0 ? self.feature.item.cover : self.feature.banner;
+    in-out property <length> viewport;
+    in-out property <length> page-width;
+    callback arranged-reading();
+    in-out property <int> lead-first;
+    in-out property <int> lead-count;
+    in-out property <bool> searching;
+    public function turn-lead() {
+        if self.reading {
+            let next = self.lead-first + self.lead-count;
+            self.lead-first = next >= self.lead.length ? 0 : next;
+        } else { HomeData.turn-lead(); }
+    }
+    public function tool(index: int) {
+        if index == 3 { NovelsData.extensions(); }
+        else if index == 2 && !self.searching { self.searching = true; }
+        else if self.searching && index == 1 {
+            self.searching = false;
+            if NovelsData.query != "" { NovelsData.browse(NovelsData.tab, ""); }
+        }
+        else if self.searching { NovelsData.browse(NovelsData.tab, NovelsData.query); }
+        else { NovelsData.browse(index, ""); }
+    }
+
+    public function need-art(id: int) {
+        if self.novel { NovelsData.artwork(id); }
+    }
+
+    out property <Feature> home: {
+        item: BackdropSpotlightData.item,
+        banner: HomeData.banner,
+        previous: HomeData.previous-banner,
+        next: HomeData.next-banner,
+        action: HomeData.play-label,
+        note: HomeData.play-note,
+        count: BackdropSpotlightData.count,
+        index: BackdropSpotlightData.index,
+        section: Ids.home,
+        blocked: HomeData.actions-open || HomeData.panel != 0,
+    };
+
+    public function open-title(id: int) {
+        if self.novel { NovelsData.select(id); }
+        else if self.reading { MangaData.select(id); }
+        else { HomeData.open-title(id); }
+    }
+
+    public function open-episode(id: int) {
+        if self.reading {
+            if self.feature.item.id == id && self.feature.action != "" { self.play(); }
+            else { self.open-title(id); }
+        } else { HomeData.open-episode(id); }
+    }
+
+    public function play() {
+        if self.novel { NovelsData.act(); }
+        else if self.reading { MangaData.act(); }
+        else { HomeData.play(); }
+    }
+
+    public function choose(index: int) {
+        if self.novel { NovelsData.choose-feature(index); }
+        else if self.reading { MangaData.choose-feature(index); }
+        else { BackdropSpotlightData.choose(index); }
+    }
+
+    public function advance() {
+        if self.reading { self.choose(mod(self.feature.index + 1, max(1, self.feature.count))); }
+        else { BackdropSpotlightData.advance(); }
+    }
+
+    public function follow(id: int) {
+        if self.novel { NovelsData.preview(id); }
+        else if self.reading { MangaData.preview(id); }
+        else { HomeData.follow(id); }
+    }
+
+    public function arranged() {
+        if self.reading { self.arranged-reading(); }
+        else { HomeData.arranged(); }
+    }
+
+    public function feature-changed() {
+        if self.reading { self.arranged-reading(); }
+        else { HomeData.feature-changed(); }
+    }
+
+    public function scrolled(row: int, offset: length) {
+        if !self.reading { HomeData.scrolled(row, offset); }
+    }
+}

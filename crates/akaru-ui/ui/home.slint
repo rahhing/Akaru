@@ -94,6 +94,7 @@ export component HomePage inherits Rectangle {
     }
 
     StyleHomes {
+        scroll <=> HomeData.scroll;
         opacity: root.crossing ? root.style-presence : 1;
         key: root.shown;
     }

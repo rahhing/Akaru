@@ -96,7 +96,7 @@ fn order(stops: Stops) -> Vec<Row> {
     [day]
         .into_iter()
         .chain(resume.map(|row| if stacked { row } else { row.beside_previous() }))
-        .chain([week])
+        .chain(week)
         .chain(stops.tools)
         .chain(shelves)
         .collect()
@@ -142,7 +142,7 @@ mod tests {
     fn day(stacked: bool) -> Option<DayRows> {
         Some(DayRows {
             stops: row(41, 6),
-            week: row(42, 7),
+            week: Some(row(42, 7)),
             stacked,
         })
     }

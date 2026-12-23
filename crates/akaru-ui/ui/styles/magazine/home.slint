@@ -1,18 +1,18 @@
+import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
 import { CardPicture, RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
 import { EpisodeCard, EpisodeMetrics, EpisodeRail } from "../../components/episode.slint";
-import { FeatureAction, SlideFacts, SpotlightCopy, SpotlightMotion } from "../../components/hero.slint";
+import { FeatureAction, FeatureButtons, FeatureCover, FeaturePanel, SlideFacts, SpotlightCopy, SpotlightMotion } from "../../components/hero.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
-import { PageLayout } from "../../components/page-layout.slint";
-import { PosterCard, PosterMetrics, PosterRail } from "../../components/poster.slint";
-import { Episode, HomeRail, Poster, Slide } from "../../data.slint";
+import { PosterMetrics } from "../../components/poster.slint";
+import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
-import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { HomeData } from "../../pages.slint";
 import { ShellLayout } from "../../settings-data.slint";
 import { Look, Styles } from "../../styles.slint";
-import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
-import { FirstSteps, HomeFrame, HomeScroll, HomeTools, ShelfRetry } from "../../home/parts.slint";
+import { FocusState, HoverCard, TitleMenu } from "../../state.slint";
+import { FeedPoster, FeedPosters, FirstSteps, HomeFrame, HomeScroll, HomeTools, ShelfRetry } from "../../home/parts.slint";
 
 global Spread {
     out property <int> plain: 0;
@@ -22,7 +22,7 @@ global Spread {
     out property <int> strip: 4;
 }
 
-global Sheet {
+export global Sheet {
     out property <int> list-rows: 3;
     out property <length> list-gap: 48px;
 
@@ -156,13 +156,9 @@ component OpeningPicture inherits Rectangle {
     }
 }
 
-component Opening inherits Rectangle {
-    in property <bool> active;
-
-    property <Slide> item: BackdropSpotlightData.item;
-    property <image> banner: HomeData.banner;
-    property <int> count: BackdropSpotlightData.count;
-    property <int> index: BackdropSpotlightData.index;
+export component Opening inherits FeaturePanel {
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
     property <bool> multiple: root.count > 1;
     property <length> number-room: root.picture-x;
     property <int> numbers: clamp(floor(root.number-room / 22px), 1, max(1, root.count));
@@ -171,12 +167,12 @@ component Opening inherits Rectangle {
     property <image> last-cover;
     property <image> old-banner;
     property <image> old-cover;
-    property <int> last-id;
+    property <int> last-id: -1;
     property <float> turns;
     property <float> turned: root.turns;
     property <float> leaving: clamp(root.turns - root.turned, 0, 1);
-    property <bool> paused: !root.active || !Motion.on || !root.multiple || surface.has-hover || FocusState.visible
-        || HoverCard.open || HomeData.actions-open || HomeData.panel != 0;
+    property <bool> paused: !root.active || !Motion.unattended || !root.multiple || surface.has-hover || FocusState.visible
+        || HoverCard.open || root.feature.blocked;
     property <length> picture-x: round(root.width * 0.319 / 1px) * 1px;
     property <length> font: Sheet.headline(root.item.title, min(root.width * 0.07, root.height * 0.2));
     property <string> facts: SlideFacts.line(root.item);
@@ -192,7 +188,7 @@ component Opening inherits Rectangle {
 
     init => { root.keep(); }
     changed item => {
-        if root.last-id != root.item.id && root.last-id != 0 {
+        if root.last-id != root.item.id && root.last-id >= 0 {
             root.old-banner = root.last-banner;
             root.old-cover = root.last-cover;
             root.turns += 1;
@@ -209,14 +205,14 @@ component Opening inherits Rectangle {
 
     function turn(direction: int) {
         if root.multiple {
-            BackdropSpotlightData.choose(mod(max(0, root.index) + direction + root.count, root.count));
+            root.choose(mod(max(0, root.index) + direction + root.count, root.count));
         }
     }
 
     Timer {
         interval: 9000ms;
         running: !root.paused;
-        triggered => { BackdropSpotlightData.advance(); }
+        triggered => { root.advance(); }
     }
 
     wheel := Timer {
@@ -232,7 +228,7 @@ component Opening inherits Rectangle {
             let down = self.mouse-y - self.pressed-y;
 
             if abs(across) >= 45px && abs(across) > abs(down) { root.turn(across < 0px ? 1 : -1); }
-            else if max(abs(across), abs(down)) <= 5px { HomeData.open-title(root.item.id); }
+            else if max(abs(across), abs(down)) <= 5px { root.open(root.item.id); }
         }
         scroll-event(event) => {
             let horizontal = abs(event.delta-x) > abs(event.delta-y);
@@ -254,8 +250,16 @@ component Opening inherits Rectangle {
             background: Theme.ink.with-alpha(0.05);
 
             OpeningPicture {
+                opacity: root.portrait ? 0.32 : 1;
                 source: root.banner;
                 cover: root.item.cover;
+            }
+
+            if root.portrait: FeatureCover {
+                x: round((parent.width * 0.65 - self.width / 2) / 1px) * 1px;
+                source: root.item.cover;
+                available: root.height - 44px;
+                limit: parent.width * 0.47;
             }
 
             if root.leaving > 0: OpeningPicture {
@@ -310,23 +314,11 @@ component Opening inherits Rectangle {
                 max-text-height: clamp(floor(root.story-room / root.story-line), 0, 6) * root.story-line;
             }
 
-            HorizontalLayout {
-                alignment: start;
-                spacing: 10px;
+            FeatureButtons {
+                feature: root.feature;
                 padding-top: 10px;
-
-                FeatureAction {
-                    label: HomeData.play-label;
-                    primary: true;
-                    focused: FocusState.is(Ids.home, HomeData.feature-row, 0);
-                    clicked => { HomeData.play(); }
-                }
-
-                FeatureAction {
-                    label: "Details";
-                    focused: FocusState.is(Ids.home, HomeData.feature-row, 1);
-                    clicked => { HomeData.open-title(root.item.id); }
-                }
+                act => { root.act(); }
+                open => { root.open(root.item.id); }
             }
         }
     }
@@ -341,7 +333,7 @@ component Opening inherits Rectangle {
             number: root.first-number + slot + 1;
             current: root.first-number + slot == root.index;
             room: root.number-room / root.numbers;
-            clicked => { BackdropSpotlightData.choose(root.first-number + slot); }
+            clicked => { root.choose(root.first-number + slot); }
         }
     }
 }
@@ -408,7 +400,7 @@ component LeafSpread inherits Rectangle {
     property <int> cards: Sheet.leaf-cards(root.width);
     property <length> broad: Sheet.broad-card(root.width);
     property <length> slim: Sheet.slim-card(root.width);
-    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+    property <int> focused-index: FocusState.index-in(Feed.section, root.rail.row);
 
     pure function leaf-of(index: int) -> int {
         return floor(index / root.cards);
@@ -441,12 +433,12 @@ component LeafSpread inherits Rectangle {
         width: root.width;
         height: root.height;
         content-width: ceil(root.count / root.cards) * root.leaf - Sheet.column-gap;
-        section-id: Ids.home;
+        section-id: Feed.section;
         row-id: root.rail.row;
         pitch: root.leaf;
         card-width: root.width;
         pan-page(delta) => { root.pan-page(delta); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
 
         for episode[index] in root.rail.episodes: EpisodeCard {
             x: root.card-x(index);
@@ -481,7 +473,7 @@ component ListEntry inherits Rectangle {
     accessible-role: button;
     accessible-label: root.number + ", " + root.poster.title;
     accessible-description: root.poster.status-label;
-    accessible-action-default => { HomeData.open-title(root.poster.id); }
+    accessible-action-default => { Feed.open-title(root.poster.id); }
 
     if root.ruled: Rectangle {
         y: 0px;
@@ -502,11 +494,11 @@ component ListEntry inherits Rectangle {
 
     touch := RailTouch {
         rail: root.rail;
-        activate => { HomeData.open-title(root.poster.id); }
+        activate => { Feed.open-title(root.poster.id); }
         input(event, x, y) => {
             root.input(event, x, y);
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                if TitleMenu.quick-enabled { TitleMenu.quick(0, root.poster.id, root.poster.title, x, y); }
+                if TitleMenu.quick-enabled { TitleMenu.quick(Feed.owner, root.poster.id, root.poster.title, x, y); }
                 else { TitleMenu.request(root.poster.id, root.poster.title, x, y); }
             }
         }
@@ -523,7 +515,7 @@ component ListEntry inherits Rectangle {
         vertical-alignment: center;
     }
 
-    cover := PosterCard {
+    cover := FeedPoster {
         x: root.number-width;
         width: root.cover-width;
         poster: root.poster;
@@ -534,7 +526,7 @@ component ListEntry inherits Rectangle {
         preview-height: 305px;
         rail: root.rail;
         input(event, x, y) => { root.input(event, x, y); }
-        open(id) => { HomeData.open-title(id); }
+        open(id) => { Feed.open-title(id); }
     }
 
     if !cover.concealed: VerticalLayout {
@@ -588,7 +580,7 @@ component ListSpread inherits Rectangle {
     property <int> columns: ceil(root.count / Sheet.list-rows);
     property <length> column-width: Sheet.list-column(root.width);
     property <length> entry-height: Sheet.entry-height(root.width);
-    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+    property <int> focused-index: FocusState.index-in(Feed.section, root.rail.row);
 
     strip := RailViewport {
         x: -12px;
@@ -597,7 +589,7 @@ component ListSpread inherits Rectangle {
         arrows: true;
         arrow-center: root.height / 2;
         content-width: root.columns * (root.column-width + root.gap) - root.gap + 24px;
-        section-id: Ids.home;
+        section-id: Feed.section;
         row-id: root.rail.row;
         pitch: root.column-width + root.gap;
         card-width: root.column-width + 24px;
@@ -605,7 +597,7 @@ component ListSpread inherits Rectangle {
         pan-page(delta) => { root.pan-page(delta); }
         scrolled(row, offset) => {
             HoverCard.open = false;
-            HomeData.scrolled(row, offset);
+            Feed.scrolled(row, offset);
         }
 
         for poster[index] in root.rail.posters: ListEntry {
@@ -673,15 +665,15 @@ component PosterLead inherits Rectangle {
     property <length> card-width: round(clamp(root.height * 0.328, 112px, 190px) / 1px) * 1px;
     property <length> strip-height: root.followed ? PosterMetrics.card-height(root.card-width) : 0px;
 
-    cover := PosterCard {
+    cover := FeedPoster {
         x: 0px;
         y: 0px;
         width: root.cover-width;
         poster: root.lead;
         captioned: false;
         radius: Look.card-corner;
-        focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
-        open(id) => { HomeData.open-title(id); }
+        focused: FocusState.index-in(Feed.section, root.rail.row) == 0;
+        open(id) => { Feed.open-title(id); }
     }
 
     if !cover.concealed: LeadStory {
@@ -694,21 +686,18 @@ component PosterLead inherits Rectangle {
         title: root.lead.title;
         facts: root.lead.format-line != "" ? root.lead.format-line : root.lead.season;
         action: "Details";
-        open => { HomeData.open-title(root.lead.id); }
+        open => { Feed.open-title(root.lead.id); }
     }
 
-    if root.followed: PosterRail {
+    if root.followed: FeedPosters {
         x: root.side-x;
         y: root.height - root.strip-height;
         width: root.width - root.side-x;
         card-width: root.card-width;
         skipped: 1;
         posters: root.rail.posters;
-        section-id: Ids.home;
         row-id: root.rail.row;
         pan-page(delta) => { root.pan-page(delta); }
-        open(id) => { HomeData.open-title(id); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
     }
 }
 
@@ -732,7 +721,7 @@ component EpisodeLead inherits Rectangle {
         picture-height: root.height;
         caption-height: 0px;
         episode: root.lead;
-        focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+        focused: FocusState.index-in(Feed.section, root.rail.row) == 0;
         open(id) => { HomeData.open-episode(id); }
     }
 
@@ -758,11 +747,11 @@ component EpisodeLead inherits Rectangle {
         viewport-width: root.side-width;
         skipped: 1;
         episodes: root.rail.episodes;
-        section-id: Ids.home;
+        section-id: Feed.section;
         row-id: root.rail.row;
         pan-page(delta) => { root.pan-page(delta); }
         open(id) => { HomeData.open-episode(id); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
     }
 }
 
@@ -863,23 +852,20 @@ component Section inherits Rectangle {
     if root.spread == Spread.strip && root.episodes: EpisodeRail {
         y: Sheet.heading;
         episodes: root.rail.episodes;
-        section-id: Ids.home;
+        section-id: Feed.section;
         row-id: root.rail.row;
         viewport-width: root.width;
         scale: ShellLayout.continue-card-scale;
         pan-page(delta) => { root.pan-page(delta); }
         open(id) => { HomeData.open-episode(id); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
     }
 
-    if root.spread == Spread.strip && !root.episodes && !root.waiting: PosterRail {
+    if root.spread == Spread.strip && !root.episodes && !root.waiting: FeedPosters {
         y: Sheet.heading;
         posters: root.rail.posters;
-        section-id: Ids.home;
         row-id: root.rail.row;
         pan-page(delta) => { root.pan-page(delta); }
-        open(id) => { HomeData.open-title(id); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
     }
 
     if root.spread == Spread.plain: HorizontalLayout {
@@ -902,7 +888,7 @@ component Section inherits Rectangle {
 export component StyleHome inherits HomeFrame {
     property <length> opening-top: ShellLayout.page-top + 8px;
     property <length> opening-height: Sheet.opening-height(root.column-width, root.height);
-    property <[int]> spreads: Styles.arrange("magazine", HomeData.rails);
+    property <[int]> spreads: Styles.arrange("magazine", root.rails);
 
     tools-top: tools.y + page.content-y;
 
@@ -913,6 +899,7 @@ export component StyleHome inherits HomeFrame {
     }
 
     page := HomeScroll {
+        content-y <=> root.scroll;
         x: 0px;
         y: 0px;
         width: root.width;
@@ -926,7 +913,12 @@ export component StyleHome inherits HomeFrame {
             height: root.opening-height;
 
             Opening {
-                active: page.content-y > -(root.opening-height * 0.7);
+                feature: root.feature;
+                act => { Feed.play(); }
+                open(id) => { Feed.open-title(id); }
+                advance => { Feed.advance(); }
+                choose(index) => { Feed.choose(index); }
+                active: !Feed.scrolled-away && !root.feature.blocked && page.content-y > -(root.opening-height * 0.7);
             }
         }
 
@@ -937,11 +929,11 @@ export component StyleHome inherits HomeFrame {
             spacing: Sheet.section-gap(root.width);
             alignment: start;
 
-            if HomeData.no-sources: FirstSteps {
+            if Feed.no-sources: FirstSteps {
                 add-source(kind) => { HomeData.add-source(kind); }
             }
 
-            for rail[index] in HomeData.rails: Rectangle {
+            for rail[index] in root.rails: Rectangle {
                 property <int> spread: root.spreads[index];
                 property <length> top: column.y + self.y + page.content-y;
                 property <bool> near: self.top < root.height + 320px && self.top + self.height > -320px;
@@ -961,15 +953,15 @@ export component StyleHome inherits HomeFrame {
                     if near: Section {
                         rail: rail;
                         spread: spread;
-                        heading-inset: index == 0 && !HomeData.no-sources ? 48px : 0px;
+                        heading-inset: index == 0 ? Feed.heading-inset : 0px;
                         viewport: root.height;
                         pan-page(delta) => { page.pan(delta); }
                     }
                 }
             }
 
-            if HomeData.status != "": Text {
-                text: HomeData.status;
+            if Feed.status != "": Text {
+                text: Feed.status;
                 color: Theme.muted;
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;

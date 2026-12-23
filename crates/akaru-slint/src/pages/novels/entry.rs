@@ -360,6 +360,88 @@ impl Entry {
 }
 
 impl NovelsController {
+    fn remember(&self, entry: &Entry) {
+        let novel = &entry.novel;
+        let chapters = entry
+            .group()
+            .map(|(_, ch)| (ch.book.key.clone(), ch.number.clone()))
+            .collect::<Vec<_>>();
+
+        if chapters.is_empty() {
+            return;
+        }
+        self.ctx.novel_cache.borrow_mut().remember(
+            self.profile.profile_id(),
+            (entry.provider.clone(), novel.id.clone()),
+            super::Cached {
+                chapters: chapters.into(),
+                item: NovelSearchResult {
+                    id: novel.id.clone(),
+                    title: novel.title.clone(),
+                    cover: novel.cover.clone(),
+                    banner: novel.banner.clone(),
+                    synopsis: novel.synopsis.clone(),
+                },
+                anilist: novel.anilist_id.or_else(|| {
+                    entry
+                        .category()
+                        .and_then(|index| novel.categories[index].anilist_id)
+                }),
+            },
+        );
+    }
+
+    pub(super) fn resume_provider(
+        &self,
+        provider: String,
+        item: NovelSearchResult,
+        view: ChapterView,
+    ) {
+        let app = self.ctx.app.clone();
+        let profile = self.profile.clone();
+        let weak = self.me.clone();
+        let generation = self.generation.get();
+        let serial = self.turning.get().wrapping_add(1);
+
+        self.turning.set(serial);
+        self.ctx.spawn(
+            async move { Entry::load(&app, &profile, provider, item, view).await },
+            move |result| {
+                let Some(this) = weak.upgrade().filter(|this| {
+                    generation == this.generation.get() && serial == this.turning.get()
+                }) else {
+                    return;
+                };
+                match result {
+                    Ok(entry) => {
+                        this.remember(&entry);
+                        if let Some(index) = entry.resume() {
+                            this.open_chapter(&entry, index);
+                        } else {
+                            this.ctx.toast("No chapters found");
+                        }
+                    }
+                    Err(error) => this.ctx.toast(&text::explain(&error)),
+                }
+            },
+        );
+    }
+
+    fn open_chapter(&self, entry: &Entry, index: usize) {
+        let chapter = &entry.chapters[index];
+        let art = self.metadata.borrow();
+        let order = entry
+            .chapters
+            .iter()
+            .map(|chapter| (chapter.book.clone(), entry.reading(chapter, &art)))
+            .collect();
+
+        let reading = entry.reading(chapter, &art);
+
+        super::super::read_aloud::set_chapters(&self.ctx, order);
+        self.ctx.open(reading_page(chapter.book.clone(), reading));
+    }
+
     pub(super) fn open_entry(&self, provider: String, item: NovelSearchResult, view: ChapterView) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
@@ -515,6 +597,9 @@ impl NovelsController {
         {
             let state = self.entry.borrow();
             let Some(entry) = state.as_ref() else { return };
+
+            self.remember(entry);
+
             let novel = &entry.novel;
             let selected = entry.category();
 
@@ -717,16 +802,6 @@ impl NovelsController {
             }
             super::super::books::download(&self.ctx, &self.downloads, item);
         } else {
-            let art = self.metadata.borrow();
-            let order = entry
-                .chapters
-                .iter()
-                .map(|chapter| (chapter.book.clone(), entry.reading(chapter, &art)))
-                .collect();
-            let reading = entry.reading(chapter, &art);
-
-            drop(art);
-
             let part = continuing
                 .then(|| entry.categories.index(chapter.category.as_deref()))
                 .flatten()
@@ -736,8 +811,9 @@ impl NovelsController {
             if let Some(part) = part {
                 self.choose(part as i32);
             }
-            super::super::read_aloud::set_chapters(&self.ctx, order);
-            self.ctx.open(reading_page(item, reading));
+            if let Some(entry) = self.entry.borrow().as_ref() {
+                self.open_chapter(entry, index);
+            }
         }
     }
 

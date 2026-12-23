@@ -1,19 +1,21 @@
+import { FeatureCover } from "../../components/hero.slint";
+import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
 import { Button, ButtonIntent } from "../../components/buttons.slint";
 import { CardPicture, RailTouch, RailViewport, ShelfArrow } from "../../components/carousel.slint";
 import { ScrollGlide } from "../../components/glide.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { FillPicture } from "../../components/picture.slint";
-import { PosterMetrics, PosterRail } from "../../components/poster.slint";
+import { PosterMetrics } from "../../components/poster.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { MusicData } from "../../music.slint";
-import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
-import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
+import { FocusState, HoverCard, TitleMenu } from "../../state.slint";
 import { MosaicBoard, MosaicData, MosaicForm, MosaicPlace } from "data.slint";
-import { FirstSteps, HomeFrame, HomeScroll, HomeTools, ShelfRetry } from "../../home/parts.slint";
+import { FeedPosters, FirstSteps, HomeFrame, HomeScroll, HomeTools, ShelfRetry } from "../../home/parts.slint";
 
 global MosaicLook {
     out property <length> radius: 22px;
@@ -174,7 +176,7 @@ component EpisodeTile inherits Rectangle {
     in property <HomeRail> rail;
     callback pan-page(length);
 
-    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+    property <int> focused-index: FocusState.index-in(Feed.section, root.rail.row);
     property <int> chosen;
     property <int> count: root.rail.episodes.length;
     property <int> index: clamp(root.chosen, 0, max(0, root.count - 1));
@@ -349,11 +351,11 @@ component EpisodeTile inherits Rectangle {
         content-width: self.full;
         pitch: self.thumb-width + 12px;
         card-width: self.thumb-width;
-        section-id: Ids.home;
+        section-id: Feed.section;
         row-id: root.rail.row;
         focused-index: root.focused-index;
         pan-page(delta) => { root.pan-page(delta); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
 
         for episode[index] in root.rail.episodes: thumb := Rectangle {
             property <bool> current: index == root.index;
@@ -452,32 +454,33 @@ component EpisodeTile inherits Rectangle {
 
 component FeatureTile inherits Rectangle {
     in property <bool> visible-now;
-    property <int> focused-index: FocusState.index-in(Ids.home, HomeData.feature-row);
+    property <int> focused-index: FocusState.index-in(Feed.section, HomeData.feature-row);
     property <bool> large: root.width >= 860px && root.height >= 300px;
     property <length> inset: root.large ? 36px : 24px;
-    property <string> facts: BackdropSpotlightData.item.episodes
-        + (BackdropSpotlightData.item.episodes != "" && BackdropSpotlightData.item.genres.length > 0 ? " · " : "")
-        + (BackdropSpotlightData.item.genres.length > 0 ? BackdropSpotlightData.item.genres[0] : "")
-        + (BackdropSpotlightData.item.genres.length > 1 ? ", " + BackdropSpotlightData.item.genres[1] : "");
-    property <bool> paused: !root.visible-now || !Motion.on || BackdropSpotlightData.count < 2 || surface.has-hover
-        || FocusState.visible || HoverCard.open || HomeData.actions-open || HomeData.panel != 0;
+    property <string> facts: Feed.feature.item.episodes
+        + (Feed.feature.item.episodes != "" && Feed.feature.item.genres.length > 0 ? " · " : "")
+        + (Feed.feature.item.genres.length > 0 ? Feed.feature.item.genres[0] : "")
+        + (Feed.feature.item.genres.length > 1 ? ", " + Feed.feature.item.genres[1] : "");
+    property <bool> paused: Feed.scrolled-away || !root.visible-now || !Motion.unattended || Feed.feature.count < 2 || surface.has-hover
+        || FocusState.visible || HoverCard.open || Feed.feature.blocked;
 
     border-radius: MosaicLook.radius;
     clip: true;
     background: #16171a;
     accessible-role: button;
-    accessible-label: BackdropSpotlightData.item.title;
+    accessible-label: Feed.feature.item.title;
     accessible-description: "Featured";
-    accessible-action-default => { HomeData.open-title(BackdropSpotlightData.item.id); }
+    accessible-action-default => { Feed.open-title(Feed.feature.item.id); }
 
     Timer {
         interval: 9000ms;
         running: !root.paused;
-        triggered => { BackdropSpotlightData.advance(); }
+        triggered => { Feed.advance(); }
     }
 
     FadingPicture {
-        source: HomeData.banner.width > 0 ? HomeData.banner : BackdropSpotlightData.item.cover;
+        source: Feed.artwork.width > 0 ? Feed.artwork : Feed.feature.item.cover;
+        opacity: Feed.reading && Feed.feature.banner.width == 0 ? 0.32 : 1;
         focus-y: 0.3;
         hovered: surface.has-hover;
     }
@@ -496,12 +499,20 @@ component FeatureTile inherits Rectangle {
         background: @linear-gradient(180deg, #00000066 0%, transparent 100%);
     }
 
+    if Feed.reading && Feed.feature.banner.width == 0: FeatureCover {
+        source: Feed.feature.item.cover;
+        available: max(80px, root.height - 140px);
+        limit: root.width * 0.28;
+        x: root.width - self.width - root.inset;
+        y: 66px;
+    }
+
     surface := TouchArea {
         mouse-cursor: pointer;
-        clicked => { HomeData.open-title(BackdropSpotlightData.item.id); }
+        clicked => { Feed.open-title(Feed.feature.item.id); }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                TitleMenu.quick(0, BackdropSpotlightData.item.id, BackdropSpotlightData.item.title,
+                TitleMenu.quick(Feed.owner, Feed.feature.item.id, Feed.feature.item.title,
                     self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
@@ -524,7 +535,7 @@ component FeatureTile inherits Rectangle {
         spacing: 6px;
 
         Text {
-            text: BackdropSpotlightData.item.title;
+            text: Feed.feature.item.title;
             color: #ffffff;
             font-size: root.large ? clamp(root.width * 0.044, 34px, 46px) : 26px;
             font-weight: root.large ? 800 : Tokens.weight-bold;
@@ -546,35 +557,36 @@ component FeatureTile inherits Rectangle {
             padding-top: 12px;
             spacing: 10px;
 
-            Button {
-                text: HomeData.play-label;
+            if Feed.feature.action != "": Button {
+                text: Feed.feature.action;
                 size: root.large ? 44px : 38px;
                 rounded: true;
                 has-icon: true;
-                icon: @image-url("../../assets/icons/play.svg");
+                icon: Feed.reading ? @image-url("../../assets/icons/book-open.svg") : @image-url("../../assets/icons/play.svg");
                 intent: ButtonIntent.white;
                 focused: root.focused-index == 0;
-                clicked => { HomeData.play(); }
+                clicked => { Feed.play(); }
             }
 
             Button {
                 text: "Details";
                 size: root.large ? 44px : 38px;
                 rounded: true;
-                label-color: #ffffff;
-                focused: root.focused-index == 1;
-                clicked => { HomeData.open-title(BackdropSpotlightData.item.id); }
+                intent: Feed.reading && Feed.feature.action == "" ? ButtonIntent.white : ButtonIntent.gray-subtle;
+                label-color: self.intent == ButtonIntent.white ? #000000 : #ffffff;
+                focused: root.focused-index == (Feed.feature.action == "" ? 0 : 1);
+                clicked => { Feed.open-title(Feed.feature.item.id); }
             }
         }
     }
 
-    if BackdropSpotlightData.count > 1 && root.width >= 420px: PageDots {
+    if Feed.feature.count > 1 && root.width >= 420px: PageDots {
         x: root.width - self.width - root.inset + 3px;
         y: root.height - self.height - root.inset + 4px;
         width: self.preferred-width;
-        count: min(12, BackdropSpotlightData.count);
-        index: BackdropSpotlightData.index;
-        choose(index) => { BackdropSpotlightData.choose(index); }
+        count: min(12, Feed.feature.count);
+        index: Feed.feature.index;
+        choose(index) => { Feed.choose(index); }
     }
 
     TileEdge { }
@@ -602,18 +614,15 @@ component CoversTile inherits PlainTile {
         open => { HomeData.open-library(root.rail.row); }
     }
 
-    if root.rail.posters.length > 0: PosterRail {
+    if root.rail.posters.length > 0: FeedPosters {
         x: MosaicLook.padding;
         y: MosaicLook.padding + 40px;
         width: root.inner;
         gap: MosaicLook.card-gap;
         card-width: root.card-width;
         posters: root.rail.posters;
-        section-id: Ids.home;
         row-id: root.rail.row;
         pan-page(delta) => { root.pan-page(delta); }
-        open(id) => { HomeData.open-title(id); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
     }
 
     if root.rail.posters.length == 0: Rectangle {
@@ -643,7 +652,7 @@ component AgendaRow inherits Rectangle {
     accessible-role: button;
     accessible-label: root.poster.title;
     accessible-description: root.poster.status-label + ", " + root.poster.format-line;
-    accessible-action-default => { HomeData.open-title(root.poster.id); }
+    accessible-action-default => { Feed.open-title(root.poster.id); }
 
     Rectangle {
         x: -10px;
@@ -656,7 +665,7 @@ component AgendaRow inherits Rectangle {
 
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { HomeData.open-title(root.poster.id); }
+        clicked => { Feed.open-title(root.poster.id); }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
                 let x = self.absolute-position.x + self.mouse-x;
@@ -690,7 +699,7 @@ component AgendaRow inherits Rectangle {
             mouse-cursor: pointer;
             clicked => {
                 HoverCard.open = false;
-                HomeData.open-title(root.poster.id);
+                Feed.open-title(root.poster.id);
             }
             changed has-hover => {
                 if self.has-hover && !root.concealed {
@@ -754,7 +763,7 @@ component AgendaTile inherits PlainTile {
     in property <HomeRail> rail;
     in property <int> rows;
 
-    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+    property <int> focused-index: FocusState.index-in(Feed.section, root.rail.row);
     property <int> count: root.rail.posters.length;
     property <length> list-height: root.height - MosaicLook.padding - 40px - 16px;
     property <length> row-height: root.list-height / max(1, root.rows);
@@ -854,7 +863,7 @@ component NoteTile inherits PlainTile {
 }
 
 component WeekTile inherits PlainTile {
-    property <bool> focused: FocusState.row-in(Ids.home) == MosaicData.week-row;
+    property <bool> focused: FocusState.row-in(Feed.section) == MosaicData.week-row;
 
     background: Theme.ink.with-alpha(touch.has-hover ? 0.08 : 0.05);
     accessible-role: button;
@@ -926,7 +935,7 @@ component WeekTile inherits PlainTile {
 }
 
 component MusicTile inherits PlainTile {
-    property <bool> focused: FocusState.row-in(Ids.home) == MosaicData.music-row;
+    property <bool> focused: FocusState.row-in(Feed.section) == MosaicData.music-row;
 
     clip: true;
     accessible-role: button;
@@ -984,7 +993,7 @@ component MusicTile inherits PlainTile {
 }
 
 component ReadingTile inherits PlainTile {
-    property <bool> focused: FocusState.row-in(Ids.home) == MosaicData.reading-row;
+    property <bool> focused: FocusState.row-in(Feed.section) == MosaicData.reading-row;
     property <length> cover-width: round(min((root.height - 48px) * 0.69, root.width * 0.44) / 1px) * 1px;
     property <length> cover-height: min(root.height - 48px, round(root.cover-width * 1.45 / 1px) * 1px);
 
@@ -1084,7 +1093,7 @@ component Slot inherits Rectangle {
 export component StyleHome inherits HomeFrame {
     property <MosaicBoard> board: MosaicData.arrange(root.column-width, root.height, ShellLayout.media-card-scale);
     property <length> top: ShellLayout.page-top + 8px + (root.steps-shown ? root.steps-height + 16px : 0px);
-    property <bool> steps-shown: HomeData.no-sources;
+    property <bool> steps-shown: Feed.no-sources;
     property <length> steps-height;
     property <bool> feature-leads: root.board.feature.form != MosaicForm.absent && root.board.feature.x == 0px && root.board.feature.y == 0px;
     property <length> lead-width: root.feature-leads ? root.board.feature.width
@@ -1095,17 +1104,18 @@ export component StyleHome inherits HomeFrame {
     tools-right: root.column-x + root.lead-width - 18px;
     tools-top: tools.y + page.content-y;
 
-    init => { MosaicData.opened(); }
-    changed extras => { HomeData.feature-changed(); }
+    init => { if !Feed.reading { MosaicData.opened(); } }
+    changed extras => { Feed.feature-changed(); }
     changed top-focused => { if root.top-focused { page.glide-to(0px); } }
     changed content-row => { if root.content-row == HomeData.actions-row { page.glide-to(0px); } }
 
     page := HomeScroll {
+        content-y <=> root.scroll;
         x: 0px;
         y: 0px;
         width: root.width;
         height: root.height;
-        content-height: root.top + root.board.height + (HomeData.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
+        content-height: root.top + root.board.height + (Feed.status != "" ? 44px : 0px) + 36px + ShellLayout.bottom-overlay;
 
         if root.steps-shown: FirstSteps {
             x: root.column-x;
@@ -1116,7 +1126,7 @@ export component StyleHome inherits HomeFrame {
             changed height => { root.steps-height = self.height; }
         }
 
-        for rail[index] in HomeData.rails: slot := Slot {
+        for rail[index] in root.rails: slot := Slot {
             place: root.board.shelves[index];
             origin-x: root.column-x;
             origin-y: root.top;
@@ -1158,6 +1168,8 @@ export component StyleHome inherits HomeFrame {
             reveal(top, height) => { page.reveal(top, height); }
 
             Reveal {
+                accessible-role: groupbox;
+                accessible-label: "Featured titles";
                 order: 2;
 
                 if feature.near: FeatureTile {
@@ -1214,11 +1226,11 @@ export component StyleHome inherits HomeFrame {
             }
         }
 
-        if HomeData.status != "": Text {
+        if Feed.status != "": Text {
             x: root.column-x;
             y: root.top + root.board.height + 20px;
             width: root.column-width;
-            text: HomeData.status;
+            text: Feed.status;
             color: Theme.muted;
             font-size: Tokens.text-sm;
             horizontal-alignment: center;
@@ -1226,13 +1238,13 @@ export component StyleHome inherits HomeFrame {
         }
 
         tools := Rectangle {
-            x: root.tools-right - 36px;
+            x: root.tools-right - self.width;
             y: root.top + 18px;
-            width: 36px;
+            width: Feed.tools-width;
             height: 36px;
             border-radius: 18px;
             background: #00000052;
-            visible: !HomeData.no-sources;
+            visible: !Feed.no-sources;
 
             HomeTools {
                 x: 0px;

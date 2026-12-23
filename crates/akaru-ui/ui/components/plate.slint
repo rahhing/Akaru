@@ -2,6 +2,7 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { BackdropForm, Look } from "../styles.slint";
 import { CardPicture } from "carousel.slint";
+import { FeatureCover } from "hero.slint";
 import { Motion } from "motion.slint";
 
 export global Plates {
@@ -31,8 +32,6 @@ export component PagePlate inherits Rectangle {
     property <bool> cover-only: !root.wide && root.cover.width > 0;
 
     Rectangle {
-        x: parent.width - self.width;
-        width: min(root.width, root.height * root.cover.width / max(1, root.cover.height));
         border-radius: Look.card-corner;
         clip: true;
         opacity: root.cover-only ? 1 : 0;
@@ -43,7 +42,18 @@ export component PagePlate inherits Rectangle {
             easing: Tokens.ease-calm;
         }
 
-        CardPicture { source: root.cover; }
+        CardPicture {
+            opacity: 0.32;
+            source: root.cover;
+            focus-y: 0.3;
+        }
+
+        FeatureCover {
+            x: round((parent.width * 0.65 - self.width / 2) / 1px) * 1px;
+            source: root.cover;
+            available: root.height - 44px;
+            limit: parent.width * 0.47;
+        }
     }
 
     if root.wide: Rectangle {

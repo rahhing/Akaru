@@ -1,0 +1,79 @@
+import { Button, IconButton } from "../components/buttons.slint";
+import { TextField } from "../components/field.slint";
+import { Segmented } from "../components/tabs.slint";
+import { MangaData, NovelsData } from "../reading-data.slint";
+import { FocusState, Ids } from "../state.slint";
+import { Feed } from "feed.slint";
+
+export component ReadingTools inherits HorizontalLayout {
+    alignment: end;
+    spacing: 8px;
+
+    function measure() {
+        Feed.reading-tools-width = max(36px, root.preferred-width);
+    }
+
+    init => { root.measure(); }
+    changed preferred-width => { root.measure(); }
+
+    if !Feed.novel: Button {
+        text: "Books";
+        has-icon: true;
+        icon: @image-url("../assets/icons/libraries.svg");
+        rounded: true;
+        size: 36px;
+        focused: FocusState.is(Ids.manga, 60000, 0);
+        clicked => { MangaData.books(); }
+    }
+
+    if Feed.novel && !Feed.searching: HorizontalLayout {
+        padding-right: tabs.trail;
+
+        tabs := Segmented {
+            items: ["Light novels", "Web novels"];
+            size: 36px;
+            current <=> NovelsData.tab;
+            section-id: Ids.novels;
+            row-id: 60000;
+            selected(index) => { NovelsData.browse(index, ""); }
+        }
+    }
+
+    if Feed.novel && Feed.searching: TextField {
+        width: 216px;
+        size: 36px;
+        placeholder: "Search novels";
+        init => { self.activate(); }
+        has-icon: true;
+        icon: @image-url("../assets/icons/search.svg");
+        quiet: true;
+        text <=> NovelsData.query;
+        focused: FocusState.is(Ids.novels, 60000, 0);
+        accepted => { NovelsData.browse(NovelsData.tab, self.text); }
+        edited(text) => { if text == "" { NovelsData.browse(NovelsData.tab, ""); } }
+    }
+
+    if Feed.novel: IconButton {
+        icon: @image-url("../assets/icons/search.svg");
+        tip: "Search novels";
+        size: 36px;
+        focused: FocusState.is(Ids.novels, 60000, 2);
+        clicked => { Feed.tool(2); }
+    }
+
+    if Feed.novel && Feed.searching: IconButton {
+        icon: @image-url("../assets/icons/close.svg");
+        tip: "Close search";
+        size: 36px;
+        focused: FocusState.is(Ids.novels, 60000, 1);
+        clicked => { Feed.tool(1); }
+    }
+
+    if Feed.novel: IconButton {
+        icon: @image-url("../assets/icons/extensions.svg");
+        tip: "Manage novel providers";
+        size: 36px;
+        focused: FocusState.is(Ids.novels, 60000, 3);
+        clicked => { NovelsData.extensions(); }
+    }
+}

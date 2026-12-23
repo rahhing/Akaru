@@ -1,0 +1,353 @@
+use std::{cell::Cell, env, path::PathBuf, rc::Rc};
+
+use akaru_app::ProfileSettings;
+use slint::{ComponentHandle, Image, ModelRc, PhysicalSize, VecModel};
+
+use super::{
+    Shots, browse,
+    find::{all_labelled, click_labelled, labelled},
+    review_window, save,
+};
+use crate::{
+    DayPlan, DayStop, Episode, Feature, HomeData, HomeRail, Ids, MangaData, MangaShelf, Motion,
+    NovelsData, PageKind, Poster, appearance, navigation::Page, smart_backdrop, styles,
+};
+
+fn rows<T: Clone + 'static>(data: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(data))
+}
+
+fn reading_styles(size: PhysicalSize, capture: bool) {
+    let (pump, ui, _context) = review_window(size.width, size.height);
+    let output = if capture {
+        let path = PathBuf::from(env::var_os("AKARU_REVIEW_SHOTS").unwrap())
+            .join(format!("reading-{}", size.width));
+
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    } else {
+        PathBuf::new()
+    };
+
+    let shots = Shots {
+        pump,
+        ui,
+        size,
+        output,
+    };
+    let ui = &shots.ui;
+
+    styles::offer(ui);
+    smart_backdrop::bind(ui);
+    ui.global::<Motion>().set_live(false);
+
+    let filter = env::var("AKARU_REVIEW_STYLE").unwrap_or_default();
+    let slides = browse::slides();
+    let cards = browse::posters(14);
+    for style in styles::STYLES {
+        if capture && !filter.is_empty() && !filter.split(',').any(|key| key == style.key) {
+            continue;
+        }
+
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.style = style.key.into();
+        appearance::apply(ui, &settings, &[]);
+        for sparse in [false, true] {
+            let count = if sparse { 1 } else { 10 };
+            let mut reference = None;
+            let mut shelves = Vec::new();
+
+            for (row, title) in [
+                "Continue reading",
+                "Planned",
+                "New chapters",
+                "On hold",
+                "Completed",
+            ]
+            .iter()
+            .enumerate()
+            .take(if sparse { 1 } else { 5 })
+            {
+                let posters = (0..count)
+                    .map(|i| {
+                        let mut poster = cards[(row * 3 + i) % cards.len()].clone();
+
+                        poster.id = (row * count + i) as i32;
+                        if !capture && row == 0 && i == 0 {
+                            poster.title = "First shelf title".into();
+                        }
+                        poster.season = if row == 0 {
+                            format!("Chapter {} of 120", 59 - i * 5).into()
+                        } else {
+                            "24 chapters".into()
+                        };
+                        poster.format_line = poster.season.clone();
+                        poster.action = if row == 0 && !sparse {
+                            format!("Continue · Chapter {}", 60 - i * 5).into()
+                        } else {
+                            "Details".into()
+                        };
+                        poster.progress = if row == 0 {
+                            (59 - i * 5) as f32 / 120.0
+                        } else {
+                            0.0
+                        };
+                        poster
+                    })
+                    .collect::<Vec<Poster>>();
+
+                shelves.push(MangaShelf {
+                    title: (*title).into(),
+                    entries: rows(posters),
+                });
+            }
+
+            let lead = (0..count)
+                .map(|i| Episode {
+                    id: i as i32,
+                    series: if !capture && i == 0 {
+                        "First shelf title".into()
+                    } else {
+                        cards[i].title.clone()
+                    },
+                    thumbnail: slides[i % 3].banner.clone(),
+                    title: "The golden light".into(),
+                    progress: 0.43,
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>();
+            let home = ui.global::<HomeData>();
+
+            home.set_managed_layout(true);
+            home.set_lead_continue(true);
+            home.set_continue_watching(rows(lead));
+            home.set_rails(rows(
+                shelves
+                    .iter()
+                    .enumerate()
+                    .map(|(i, shelf)| HomeRail {
+                        row: i as i32 + 1,
+                        title: if i == 0 {
+                            "Continue watching".into()
+                        } else {
+                            shelf.title.clone()
+                        },
+                        posters: shelf.entries.clone(),
+                        ..Default::default()
+                    })
+                    .collect(),
+            ));
+            home.set_play_id(0);
+
+            let mut shown = slides.clone();
+
+            shown[0].id = 0;
+            browse::show_features(ui, shown);
+
+            let day = ui.global::<DayPlan>();
+
+            day.set_heading("Today".into());
+            day.set_detail("Upcoming episodes".into());
+            day.set_posters(shelves[0].entries.clone());
+
+            let step = (size.width as f32 * 0.08).max(116.);
+
+            day.set_stops(rows(
+                (0..count)
+                    .map(|i| DayStop {
+                        time: format!("{}:00", 10 + i).into(),
+                        x: i as f32 * step,
+                        past: false,
+                    })
+                    .collect(),
+            ));
+            day.set_line_width(step * count as f32);
+
+            let manga = ui.global::<MangaData>();
+            let novels = ui.global::<NovelsData>();
+            let ids = ui.global::<Ids>();
+            let feature = |section, cover_only| Feature {
+                section,
+                reading: true,
+                item: crate::Slide {
+                    id: 0,
+                    episodes: "Chapter 59 of 120 · Adventure".into(),
+                    banner: Image::default(),
+                    ..slides[0].clone()
+                },
+                action: if sparse {
+                    Default::default()
+                } else {
+                    "Continue · Chapter 60".into()
+                },
+                count: if sparse { 1 } else { 8 },
+                banner: if cover_only || sparse {
+                    Image::default()
+                } else {
+                    slides[0].banner.clone()
+                },
+                previous: slides[1].banner.clone(),
+                next: slides[2].banner.clone(),
+                ..Default::default()
+            };
+
+            manga.set_shelves(rows(shelves.clone()));
+            novels.set_shelves(rows(shelves));
+            manga.set_feature(feature(ids.get_manga(), false));
+            novels.set_feature(feature(ids.get_novels(), true));
+            for (name, page, key) in [
+                ("home", PageKind::Home, Page::Home),
+                ("manga", PageKind::Manga, Page::Manga),
+                ("novels", PageKind::Novels, Page::Novels),
+            ] {
+                ui.set_rail_current(key.rail_key());
+                ui.set_page(page);
+                for _ in 0..5 {
+                    shots.pump.step();
+                }
+                if capture {
+                    let path = shots.output.join(format!(
+                        "{}-{name}{}.png",
+                        style.key,
+                        if sparse { "-sparse" } else { "" }
+                    ));
+
+                    save(&path, &shots.pump, size).unwrap();
+                } else {
+                    let frame = labelled(ui, "Featured titles");
+                    let tools = labelled(ui, "Shelf controls");
+                    let shelf = labelled(ui, "First shelf title");
+
+                    assert!(
+                        frame.size.width > 0. && frame.size.height > 0. && shelf.origin.y > 0.,
+                        "{} {name}",
+                        style.key
+                    );
+
+                    let geometry = (frame, shelf.origin.y, tools.origin.y);
+                    let expected = reference.get_or_insert(geometry);
+
+                    assert_eq!(*expected, geometry, "{} {name}", style.key);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn home_manga_and_novels_match_in_every_style() {
+    reading_styles(PhysicalSize::new(2000, 1125), false);
+}
+
+#[test]
+#[ignore = "renders Home, Manga and Novels in each style"]
+fn review_reading_styles() {
+    let width = env::var("AKARU_REVIEW_WIDTH")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2000);
+    let height = match width {
+        1440 => 900,
+        1024 => 640,
+        880 => 680,
+        _ => width * 9 / 16,
+    };
+
+    reading_styles(PhysicalSize::new(width, height), true);
+}
+
+#[test]
+fn the_reading_opening_routes_actions_to_the_active_page() {
+    let (pump, ui, _context) = review_window(1440, 900);
+
+    ui.global::<Motion>().set_live(false);
+
+    let manga = ui.global::<MangaData>();
+    let novels = ui.global::<NovelsData>();
+    let ids = ui.global::<Ids>();
+    let shelves = rows(vec![MangaShelf {
+        title: "Continue reading".into(),
+        entries: rows(browse::posters(4)),
+    }]);
+    let mut feature = Feature {
+        item: browse::slides()[0].clone(),
+        section: ids.get_manga(),
+        count: 3,
+        action: "Continue · Chapter 60".into(),
+        reading: true,
+        ..Default::default()
+    };
+    let event = Rc::new(Cell::new(0));
+    let observed = Rc::downgrade(&event);
+
+    manga.on_act(move || observed.upgrade().unwrap().set(1));
+
+    let observed = Rc::downgrade(&event);
+
+    manga.on_select(move |id| observed.upgrade().unwrap().set(10 + id));
+
+    let observed = Rc::downgrade(&event);
+
+    manga.on_books(move || observed.upgrade().unwrap().set(2));
+
+    let observed = Rc::downgrade(&event);
+
+    novels.on_browse(move |tab, _| observed.upgrade().unwrap().set(20 + tab));
+
+    let observed = Rc::downgrade(&event);
+
+    novels.on_select(move |id| observed.upgrade().unwrap().set(30 + id));
+
+    let observed = Rc::downgrade(&event);
+
+    novels.on_act(move || observed.upgrade().unwrap().set(3));
+
+    manga.set_shelves(shelves.clone());
+    manga.set_feature(feature.clone());
+    ui.set_page(PageKind::Manga);
+    for _ in 0..4 {
+        pump.step();
+    }
+    click_labelled(&pump, &ui, "Continue · Chapter 60");
+
+    assert_eq!(event.get(), 1);
+
+    click_labelled(&pump, &ui, "Details");
+
+    assert_eq!(event.get(), 10 + feature.item.id);
+
+    click_labelled(&pump, &ui, "Books");
+
+    assert_eq!(event.get(), 2);
+
+    feature.section = ids.get_novels();
+    feature.action = "Read".into();
+    novels.set_shelves(shelves);
+    novels.set_feature(feature.clone());
+    ui.set_page(PageKind::Novels);
+    for _ in 0..4 {
+        pump.step();
+    }
+    click_labelled(&pump, &ui, "Read");
+
+    assert_eq!(event.get(), 3);
+
+    click_labelled(&pump, &ui, "Web novels");
+
+    assert_eq!(event.get(), 21);
+
+    click_labelled(&pump, &ui, "Light novels");
+
+    assert_eq!(event.get(), 20);
+
+    feature.action = Default::default();
+    novels.set_feature(feature.clone());
+    pump.step();
+
+    assert!(all_labelled(&ui, "Read").is_empty());
+
+    click_labelled(&pump, &ui, "Details");
+
+    assert_eq!(event.get(), 30 + feature.item.id);
+}

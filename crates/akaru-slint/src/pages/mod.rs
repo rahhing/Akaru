@@ -23,6 +23,7 @@ pub mod player;
 pub mod plex_discover;
 pub mod profiles;
 pub(crate) mod read_aloud;
+mod reading;
 pub mod schedule;
 pub mod search;
 pub mod seerr;
@@ -154,6 +155,8 @@ pub struct Context {
     pub runtime: Handle,
     pub cards: Rc<Cards>,
     pub(crate) library_covers: RefCell<libraries::LibraryCoverCache>,
+    manga_cache: RefCell<manga::Cache>,
+    novel_cache: RefCell<novels::Cache>,
     left_catalog: RefCell<Option<books::CatalogPage>>,
     pub storyboards: Arc<StoryboardStore>,
     pub clip: Option<PathBuf>,
@@ -187,6 +190,8 @@ impl Context {
             app,
             cards,
             library_covers: RefCell::default(),
+            manga_cache: RefCell::default(),
+            novel_cache: RefCell::default(),
             left_catalog: RefCell::default(),
             storyboards,
             clip,

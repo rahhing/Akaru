@@ -1,10 +1,12 @@
+import { FeatureButtons, FeatureCover, FeatureSurface } from "../../components/hero.slint";
+import { Feed } from "../../home/feed.slint";
 import { FocusRing, Icon } from "../../components/basics.slint";
 import { Button } from "../../components/buttons.slint";
 import { RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
 import { FillPicture } from "../../components/picture.slint";
-import { PosterCard, PosterMetrics } from "../../components/poster.slint";
+import { PosterMetrics } from "../../components/poster.slint";
 import { Episode, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -13,7 +15,7 @@ import { ShellLayout } from "../../settings-data.slint";
 import { BrowseMemory, FocusState, Ids, TitleMenu } from "../../state.slint";
 import { DayPlan, DayStop, WeekDay } from "../../home/day.slint";
 import { EpisodeFace, EpisodePicture, WatchedBar } from "../../home/episode-face.slint";
-import { FirstSteps, HomeFrame, HomeScroll, HomeShelf, RevealedRow, HomeTools } from "../../home/parts.slint";
+import { FeedPoster, FirstSteps, HomeFrame, HomeScroll, HomeShelf, RevealedRow, HomeTools } from "../../home/parts.slint";
 
 global TodayMetrics {
     out property <length> heading: 64px;
@@ -106,7 +108,7 @@ component DayStopCard inherits Rectangle {
         }
     }
 
-    card := PosterCard {
+    card := FeedPoster {
         x: 0px;
         y: TodayMetrics.cards-top;
         width: root.width;
@@ -117,7 +119,7 @@ component DayStopCard inherits Rectangle {
         rail-left: root.rail-left;
         rail-width: root.rail-width;
         input(event, x, y) => { root.input(event, x, y); }
-        open(id) => { HomeData.open-title(id); }
+        open(id) => { Feed.open-title(id); }
     }
 
     Rectangle {
@@ -136,13 +138,18 @@ component DayLine inherits Rectangle {
     in property <length> card-width;
     callback pan-page(length);
 
-    property <length> step: max(root.card-width, DayPlan.step);
-    property <int> focused-index: FocusState.index-in(Ids.home, DayPlan.day-row);
-    property <bool> overflowing: DayPlan.line-width > root.width + 1px;
+    property <[Poster]> posters: Feed.reading ? Feed.rails[0].posters : DayPlan.posters;
+    property <length> line-width: Feed.reading ? root.posters.length * root.step - TodayMetrics.gap : DayPlan.line-width;
+    property <length> now: Feed.reading ? -1px : DayPlan.now;
+    property <bool> failed: !Feed.reading && DayPlan.failed;
+    property <int> row-id: Feed.reading ? 1 : DayPlan.day-row;
+    property <length> step: Feed.reading ? root.card-width + TodayMetrics.gap : max(root.card-width, DayPlan.step);
+    property <int> focused-index: FocusState.index-in(Feed.section, root.row-id);
+    property <bool> overflowing: root.line-width > root.width + 1px;
 
     function settle() {
-        if root.overflowing && DayPlan.now >= 0 && BrowseMemory.recall(Ids.home, DayPlan.day-row) == 0px {
-            strip.scroll-to(-round((DayPlan.now - root.width * 0.3) / root.step) * root.step);
+        if root.overflowing && root.now >= 0 && BrowseMemory.recall(Feed.section, root.row-id) == 0px {
+            strip.scroll-to(-round((root.now - root.width * 0.3) / root.step) * root.step);
         }
     }
 
@@ -154,43 +161,43 @@ component DayLine inherits Rectangle {
         arrow-center: TodayMetrics.cards-top + PosterMetrics.body-height(root.card-width) / 2;
         width: root.width;
         height: root.height;
-        content-width: max(root.width, DayPlan.line-width);
-        section-id: Ids.home;
-        row-id: DayPlan.day-row;
+        content-width: max(root.width, root.line-width);
+        section-id: Feed.section;
+        row-id: root.row-id;
         pitch: root.step;
         card-width: root.card-width;
         focused-index: root.focused-index;
         pan-page(delta) => { root.pan-page(delta); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
 
         track := Rectangle {
-            visible: !DayPlan.failed;
+            visible: !root.failed;
             x: 0px;
             y: TodayMetrics.line-top;
-            width: max(root.width, DayPlan.line-width);
+            width: max(root.width, root.line-width);
             height: 3px;
             border-radius: 1.5px;
             background: Theme.ink.with-alpha(0.14);
         }
 
-        if DayPlan.now >= 0 && !DayPlan.failed: Rectangle {
+        if root.now >= 0 && !root.failed: Rectangle {
             x: 0px;
             y: TodayMetrics.line-top;
-            width: DayPlan.now;
+            width: root.now;
             height: 3px;
             border-radius: 1.5px;
             background: Theme.ink.with-alpha(0.55);
         }
 
-        if DayPlan.now >= 0 && !DayPlan.failed: NowMark {
+        if root.now >= 0 && !root.failed: NowMark {
             width: track.width;
             height: TodayMetrics.cards-top;
             y: 0px;
-            at: DayPlan.now;
+            at: root.now;
             limit: track.width;
         }
 
-        if DayPlan.loading && DayPlan.posters.length == 0: Rectangle {
+        if !Feed.reading && DayPlan.loading && root.posters.length == 0: Rectangle {
             for slot in floor((root.width + TodayMetrics.gap) / (root.card-width + TodayMetrics.gap)): Rectangle {
                 x: slot * (root.card-width + TodayMetrics.gap);
                 y: TodayMetrics.cards-top;
@@ -201,7 +208,7 @@ component DayLine inherits Rectangle {
             }
         }
 
-        if DayPlan.failed: Button {
+        if root.failed: Button {
             x: 0px;
             y: 4px;
             text: "Try again";
@@ -210,12 +217,12 @@ component DayLine inherits Rectangle {
             clicked => { HomeData.retry-airing(); }
         }
 
-        for poster[index] in DayPlan.posters: DayStopCard {
-            x: DayPlan.stops[index].x;
+        for poster[index] in root.posters: DayStopCard {
+            x: Feed.reading ? index * root.step : DayPlan.stops[index].x;
             y: 0px;
             width: root.card-width;
             height: root.height;
-            stop: DayPlan.stops[index];
+            stop: Feed.reading ? { time: poster.season } : DayPlan.stops[index];
             poster: poster;
             focused: index == root.focused-index;
             rail: strip.interaction;
@@ -226,8 +233,14 @@ component DayLine inherits Rectangle {
     }
 }
 
-component ResumeCard inherits EpisodeFace {
-    property <bool> started: root.episode.progress > 0;
+component ResumePanel inherits Rectangle {
+    in property <image> source;
+    in property <bool> hide-art;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> portrait;
+    in property <string> heading;
+    in property <string> caption;
     property <length> inset: root.width < 400px ? 18px : 24px;
 
     clip: true;
@@ -235,7 +248,8 @@ component ResumeCard inherits EpisodeFace {
     EpisodePicture {
         width: root.width;
         height: root.height;
-        source: root.episode.thumbnail;
+        source: root.source;
+        opacity: root.portrait ? 0.3 : 1;
         hidden: root.hide-art;
         hovered: root.hovered;
         pressed: root.pressed;
@@ -243,6 +257,14 @@ component ResumeCard inherits EpisodeFace {
 
     Rectangle {
         background: @linear-gradient(0deg, #000000e6 0%, #000000a6 66%, #00000000 100%);
+    }
+
+    if root.portrait: FeatureCover {
+        available: max(72px, root.height - 164px);
+        limit: root.width * 0.4;
+        source: root.source;
+        x: root.inset;
+        y: root.inset;
     }
 
     Text {
@@ -269,6 +291,22 @@ component ResumeCard inherits EpisodeFace {
         font-size: 14px;
         overflow: elide;
         vertical-alignment: center;
+    }
+
+}
+
+component ResumeCard inherits EpisodeFace {
+    property <bool> started: root.episode.progress > 0;
+    property <length> inset: root.width < 400px ? 18px : 24px;
+    clip: true;
+
+    ResumePanel {
+        source: root.episode.thumbnail;
+        hide-art: root.hide-art;
+        hovered: root.hovered;
+        pressed: root.pressed;
+        heading: root.heading;
+        caption: root.caption;
     }
 
     HorizontalLayout {
@@ -368,27 +406,61 @@ component PagerArrow inherits Rectangle {
 }
 
 component ResumeStage inherits Rectangle {
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
     in property <[Episode]> episodes;
     callback pan-page(length);
 
     property <length> pitch: root.width + 12px;
-    property <int> focused-index: FocusState.index-in(Ids.home, Ids.home-continue-row);
-    property <int> current: clamp(round(-strip.content-x / root.pitch), 0, max(0, root.episodes.length - 1));
+    property <int> focused-index: FocusState.index-in(Feed.section, Ids.home-continue-row);
+    property <int> current: Feed.reading ? Feed.feature.index : clamp(round(-strip.content-x / root.pitch), 0, max(0, root.count - 1));
+
+    property <int> count: Feed.reading ? Feed.feature.count : root.episodes.length;
+    property <[Episode]> playing: Feed.reading ? [] : root.episodes;
+
+    if Feed.reading: Rectangle {
+        clip: true;
+        border-radius: 20px;
+        background: Theme.paper;
+        ResumePanel {
+            source: Feed.artwork;
+            portrait: Feed.feature.banner.width == 0;
+            heading: Feed.feature.item.title;
+            caption: Feed.feature.item.episodes;
+        }
+        FeatureSurface {
+            count: root.count;
+            active: !Feed.scrolled-away && !Feed.feature.blocked;
+            tapped(x) => { Feed.open-title(Feed.feature.item.id); }
+            turn(step) => { Feed.choose(mod(root.current + root.count + step, root.count)); }
+            advance => { Feed.advance(); }
+            FeatureButtons {
+                x: root.width < 400px ? 18px : 24px;
+                y: root.height - 60px;
+                size: 40px;
+                compact: root.width < 380px;
+                feature: Feed.feature;
+                act => { Feed.play(); }
+                open => { Feed.open-title(Feed.feature.item.id); }
+            }
+        }
+    }
 
     strip := RailViewport {
+        visible: !Feed.reading;
         arrows: false;
         width: root.width;
         height: root.height;
-        content-width: max(0px, root.episodes.length * root.pitch - 12px);
-        section-id: Ids.home;
+        content-width: max(0px, root.count * root.pitch - 12px);
+        section-id: Feed.section;
         row-id: Ids.home-continue-row;
         pitch: root.pitch;
         card-width: root.width;
         focused-index: root.focused-index;
         pan-page(delta) => { root.pan-page(delta); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
 
-        for episode[index] in root.episodes: Rectangle {
+        for episode[index] in root.playing: Rectangle {
             property <bool> near: abs(index - root.current) <= 1;
 
             x: index * root.pitch;
@@ -408,7 +480,7 @@ component ResumeStage inherits Rectangle {
         }
     }
 
-    if root.episodes.length > 1: Rectangle {
+    if root.count > 1: Rectangle {
         x: root.width - self.width - 16px;
         y: 16px;
         width: pager.preferred-width;
@@ -423,11 +495,11 @@ component ResumeStage inherits Rectangle {
             PagerArrow {
                 enabled: root.current > 0;
                 label: "Previous title";
-                turn => { strip.reveal(root.current - 1); }
+                turn => { if Feed.reading { Feed.choose(root.current - 1); } else { strip.reveal(root.current - 1); } }
             }
 
             Text {
-                text: "\{root.current + 1} of \{root.episodes.length}";
+                text: "\{root.current + 1} of \{root.count}";
                 color: #ffffff;
                 font-size: 12px;
                 font-weight: Tokens.weight-semibold;
@@ -437,9 +509,9 @@ component ResumeStage inherits Rectangle {
 
             PagerArrow {
                 next: true;
-                enabled: root.current < root.episodes.length - 1;
+                enabled: root.current < root.count - 1;
                 label: "Next title";
-                turn => { strip.reveal(root.current + 1); }
+                turn => { if Feed.reading { Feed.choose(root.current + 1); } else { strip.reveal(root.current + 1); } }
             }
         }
     }
@@ -554,7 +626,7 @@ component WeekStrip inherits Rectangle {
     property <length> cell-width: TodayMetrics.week-width(root.width);
     property <length> gap: max(TodayMetrics.week-gap, (root.width - 7 * root.cell-width) / 6);
     property <length> pitch: root.cell-width + root.gap;
-    property <int> focused-index: FocusState.index-in(Ids.home, DayPlan.week-row);
+    property <int> focused-index: FocusState.index-in(Feed.section, DayPlan.week-row);
 
     height: TodayMetrics.week-height;
 
@@ -563,13 +635,13 @@ component WeekStrip inherits Rectangle {
         width: root.width;
         height: root.height;
         content-width: DayPlan.week.length * root.pitch - root.gap;
-        section-id: Ids.home;
+        section-id: Feed.section;
         row-id: DayPlan.week-row;
         pitch: root.pitch;
         card-width: root.cell-width;
         focused-index: root.focused-index;
         pan-page(delta) => { root.pan-page(delta); }
-        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+        scrolled(row, offset) => { Feed.scrolled(row, offset); }
 
         for day[index] in DayPlan.week: WeekCell {
             x: round(index * root.pitch / 1px) * 1px;
@@ -584,17 +656,17 @@ component WeekStrip inherits Rectangle {
 }
 
 export component StyleHome inherits HomeFrame {
-    property <bool> has-day: DayPlan.shown;
-    property <bool> has-resume: root.has-day && DayPlan.resume-shown && !HomeData.no-sources && HomeData.continue-watching.length > 0;
-    property <bool> has-week: root.has-day && DayPlan.week.length > 0;
+    property <bool> has-day: Feed.reading ? root.rails.length > 0 : DayPlan.shown;
+    property <bool> has-resume: Feed.reading ? root.featured : root.has-day && DayPlan.resume-shown && !Feed.no-sources && Feed.lead.length > 0;
+    property <bool> has-week: !Feed.reading && root.has-day && DayPlan.week.length > 0;
     property <bool> narrow: root.column-width < 760px;
     property <bool> beside: root.has-resume && !root.narrow;
-    property <bool> planned: DayPlan.posters.length > 0 || DayPlan.loading;
+    property <bool> planned: Feed.reading || DayPlan.posters.length > 0 || DayPlan.loading;
     property <length> card-width: TodayMetrics.card-width(root.column-width);
     property <length> between: clamp(round(root.column-width * 0.026 / 1px) * 1px, 24px, 48px);
     property <length> stage-width: root.narrow ? root.column-width : round(clamp(root.column-width * 0.318, 290px, 760px) / 1px) * 1px;
     property <length> day-width: root.beside ? root.column-width - root.stage-width - root.between : root.column-width;
-    property <length> line-height: DayPlan.failed ? TodayMetrics.retry-height : root.planned ? TodayMetrics.line-height(root.card-width) : TodayMetrics.cards-top;
+    property <length> line-height: !Feed.reading && DayPlan.failed ? TodayMetrics.retry-height : root.planned ? TodayMetrics.line-height(root.card-width) : TodayMetrics.cards-top;
     property <length> day-height: TodayMetrics.heading + (root.has-day ? TodayMetrics.heading-gap + root.line-height : 0px);
     property <length> stage-height: root.beside ? max(root.day-height, round(root.stage-width * 9 / 16 / 1px) * 1px)
         : round(min(root.stage-width * 9 / 16, 360px) / 1px) * 1px;
@@ -604,13 +676,18 @@ export component StyleHome inherits HomeFrame {
     property <length> shelves-top: root.has-week ? root.week-top + TodayMetrics.week-height + 36px
         : root.has-resume ? max(root.top + root.day-height, root.stage-top + root.stage-height) + 36px : root.top + root.day-height + 32px;
     property <bool> line-live: root.has-day && page.content-y + root.top + root.day-height > 0px;
-    property <int> first-shelf: !root.replaced(HomeData.rails[0].row) ? 0 : !root.replaced(HomeData.rails[1].row) ? 1 : 2;
+    property <int> first-shelf: !root.replaced(root.rails[0].row) ? 0 : !root.replaced(root.rails[1].row) ? 1 : 2;
 
     pure function replaced(row: int) -> bool {
-        return root.has-day && (row == DayPlan.day-row || (root.has-resume && row == Ids.home-continue-row));
+        return Feed.reading ? row == 1 : root.has-day && (row == DayPlan.day-row || (root.has-resume && row == Ids.home-continue-row));
     }
 
     function measure() {
+        if Feed.reading {
+            Feed.stacked-day = root.narrow;
+            Feed.arranged();
+            return;
+        }
         DayPlan.measure(root.day-width, root.card-width, TodayMetrics.gap, TodayMetrics.least-gap);
         DayPlan.arrange(root.narrow);
     }
@@ -619,15 +696,16 @@ export component StyleHome inherits HomeFrame {
 
     init => {
         root.measure();
-        DayPlan.watch(root.line-live);
+        if !Feed.reading { DayPlan.watch(root.line-live); }
     }
     changed day-width => { root.measure(); }
     changed card-width => { root.measure(); }
     changed narrow => { root.measure(); }
-    changed line-live => { DayPlan.watch(root.line-live); }
+    changed line-live => { if !Feed.reading { DayPlan.watch(root.line-live); } }
     changed top-focused => { if root.top-focused { page.glide-to(0px); } }
     changed content-row => {
-        if root.content-row == DayPlan.day-row { page.glide-to(0px); }
+        if Feed.reading && root.content-row == 0 { page.reveal(root.stage-top, root.stage-height); }
+        else if root.content-row == (Feed.reading ? 1 : DayPlan.day-row) { page.glide-to(0px); }
         else if root.content-row == Ids.home-continue-row && root.has-resume {
             if root.beside { page.glide-to(0px); } else { page.reveal(root.stage-top, root.stage-height); }
         }
@@ -636,6 +714,7 @@ export component StyleHome inherits HomeFrame {
     }
 
     page := HomeScroll {
+        content-y <=> root.scroll;
         x: 0px;
         y: 0px;
         width: root.width;
@@ -653,7 +732,7 @@ export component StyleHome inherits HomeFrame {
                 y: 0px;
                 width: parent.width;
                 height: 40px;
-                text: DayPlan.heading;
+                text: Feed.reading ? root.rails[0].title : DayPlan.heading;
                 color: Theme.ink;
                 font-size: 34px;
                 font-weight: Tokens.weight-bold;
@@ -667,7 +746,7 @@ export component StyleHome inherits HomeFrame {
                 y: 44px;
                 width: parent.width;
                 height: 20px;
-                text: DayPlan.detail;
+                text: Feed.reading ? root.rails[0].posters.length + (root.rails[0].posters.length == 1 ? " title" : " titles") : DayPlan.detail;
                 color: Theme.ink.with-alpha(0.62);
                 font-size: 15px;
                 overflow: elide;
@@ -694,7 +773,7 @@ export component StyleHome inherits HomeFrame {
             ResumeStage {
                 width: root.stage-width;
                 height: root.stage-height;
-                episodes: HomeData.continue-watching;
+                episodes: Feed.lead;
                 pan-page(delta) => { page.pan(delta); }
             }
         }
@@ -718,13 +797,13 @@ export component StyleHome inherits HomeFrame {
             width: root.column-width;
             alignment: start;
 
-            if HomeData.no-sources: FirstSteps {
+            if Feed.no-sources: FirstSteps {
                 add-source(kind) => { HomeData.add-source(kind); }
             }
 
-            for rail[index] in HomeData.rails: row := RevealedRow {
+            for rail[index] in root.rails: row := RevealedRow {
                 property <bool> elsewhere: root.replaced(rail.row);
-                property <length> gap: index == root.first-shelf && !HomeData.no-sources ? 0px : PageLayout.shelf-gap(root.width);
+                property <length> gap: index == root.first-shelf && !Feed.no-sources ? 0px : PageLayout.shelf-gap(root.width);
 
                 current: root.content-row == rail.row && !self.elsewhere;
                 height: self.elsewhere ? 0px : content.preferred-height;
@@ -740,7 +819,7 @@ export component StyleHome inherits HomeFrame {
                             HomeShelf {
                                 rail: rail;
                                 viewport-width: root.column-width;
-                                heading-inset: index == root.first-shelf && !HomeData.no-sources ? 48px : 0px;
+                                heading-inset: index == root.first-shelf ? Feed.heading-inset : 0px;
                                 pan-page(delta) => { page.pan(delta); }
                             }
                         }
@@ -748,8 +827,8 @@ export component StyleHome inherits HomeFrame {
                 }
             }
 
-            if HomeData.status != "": Text {
-                text: HomeData.status;
+            if Feed.status != "": Text {
+                text: Feed.status;
                 color: Theme.muted;
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;

@@ -15,6 +15,7 @@ export struct BackdropFeatures {
 
 export global BackdropFraming {
     pure callback features(image) -> BackdropFeatures;
+    pure callback cover-strip(image) -> image;
     pure callback frame(BackdropFeatures, length, length, length, length) -> BackdropFrame;
 }
 
@@ -437,7 +438,9 @@ export component ArtworkGlow inherits Rectangle {
     in property <float> strength: 0.36 * Look.artwork;
     in property <bool> carried;
     property <BackdropFeatures> features: BackdropFraming.features(root.source);
-    property <image> glow: root.features.top-strip;
+    in property <bool> include-cover;
+    property <image> glow: root.include-cover && root.source.width > 0 && root.source.width <= root.source.height
+        ? BackdropFraming.cover-strip(root.source) : root.features.top-strip;
     property <image> even;
     property <image> odd;
     property <bool> showing-odd;

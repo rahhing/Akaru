@@ -1,0 +1,60 @@
+import { Reveal } from "../../components/motion.slint";
+import { Theme } from "../../generated/theme.slint";
+import { HomeFeature, HomePicture } from "../../home/feature.slint";
+import { OpeningFrame } from "../../home/opening.slint";
+import { ShellLayout } from "../../settings-data.slint";
+
+export component StyleOpening inherits OpeningFrame {
+    property <length> cover-height: round(clamp(root.viewport * 0.237, 152px, 400px) / 1px) * 1px;
+    property <length> feature-top: ShellLayout.page-top + round(clamp(root.viewport * 0.15 - 70px, 12px, 200px) / 1px) * 1px;
+    out property <length> feature-height: root.cover-height + 48px;
+    property <length> shelves-top: root.feature-top + root.feature-height + round(clamp(root.viewport * 0.024, 6px, 40px) / 1px) * 1px;
+    property <length> art-height: root.shelves-top + round(clamp(root.viewport * 0.124, 90px, 240px) / 1px) * 1px;
+
+    height: root.shelves-top;
+
+    Rectangle {
+        x: -ShellLayout.left;
+        y: 0px;
+        width: root.width + ShellLayout.left + ShellLayout.right;
+        height: root.art-height;
+
+        HomePicture {
+            source: root.artwork;
+            opacity: root.portrait ? 0.34 : 1;
+            focus-y: 0.34;
+        }
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.background 4%, Theme.background.with-alpha(0.78) 34%, Theme.background.with-alpha(0) 72%);
+        }
+        Rectangle {
+            background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0) 48%);
+        }
+        Rectangle {
+            height: 160px;
+            y: 0px;
+            background: @linear-gradient(180deg, Theme.background.with-alpha(0.6) 0%, Theme.background.with-alpha(0) 100%);
+        }
+    }
+
+    Reveal {
+        x: 0px;
+        y: root.feature-top;
+        width: root.width;
+        height: root.feature-height;
+
+        HomeFeature {
+            feature: root.feature;
+            act => { root.act(); }
+            open(id) => { root.open(id); }
+            advance => { root.advance(); }
+            choose(index) => { root.choose(index); }
+            inset: root.column-x;
+            cover-height: root.cover-height;
+            title-size: round(clamp(min(root.width * 0.021, root.viewport * 0.037), 28px, 64px) / 1px) * 1px;
+            story-lines: root.cover-height >= 200px ? 2 : root.cover-height >= 176px ? 1 : 0;
+            marks-below: true;
+            active: root.active;
+        }
+    }
+}

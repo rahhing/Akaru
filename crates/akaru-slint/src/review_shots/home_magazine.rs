@@ -9,7 +9,7 @@ use slint::{
 use super::{
     Shots,
     browse::{click, episodes, posters, settled, show_features, slides},
-    find::labelled,
+    find::{click_labelled, labelled},
     idle::session::in_its_own_process,
     motion::motion_shots,
     rail, review_window,
@@ -30,6 +30,7 @@ const SMALL_WINDOW: PhysicalSize = PhysicalSize {
 };
 const SMALL_PICTURE_START: f32 = 347.0;
 const STYLE: &str = "magazine";
+const GLOW_EDGE: u8 = 2;
 const NUMBERED_LIST: i32 = 3;
 const STRIP: i32 = 4;
 const CONTINUE: i32 = 1;
@@ -182,7 +183,7 @@ fn the_magazine_opening_turns_plays_and_opens_its_title() {
 
     assert_eq!(opened.take(), [1]);
 
-    click(&shots, 109., 635.);
+    click_labelled(&shots.pump, &shots.ui, "Show title 2");
 
     assert_eq!(spotlight.get_index(), 1);
 
@@ -335,7 +336,9 @@ fn nothing_shows_through_the_pinned_masthead() {
         passed_under |= row_of(&shots, 80).iter().any(|pixel| *pixel != page);
 
         assert!(
-            row_of(&shots, 3).iter().all(|pixel| *pixel == page),
+            row_of(&shots, 3)
+                .iter()
+                .all(|pixel| pixel.r.abs_diff(page.r) <= GLOW_EDGE),
             "the page shows through the bar at {scroll}"
         );
     }

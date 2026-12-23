@@ -1,5 +1,6 @@
+import { Feed } from "../../home/feed.slint";
 import { FocusRing } from "../../components/basics.slint";
-import { FeatureAction } from "../../components/hero.slint";
+import { FeatureAction, FeatureCover } from "../../components/hero.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
 import { Episode, Slide } from "../../data.slint";
@@ -7,7 +8,7 @@ import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { HomePicture } from "../../home/feature.slint";
 import { FirstSteps, HomeFrame, HomeScroll, HomeShelf, HomeTools, RevealedRow } from "../../home/parts.slint";
-import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
 import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
 import { Look } from "../../styles.slint";
@@ -88,18 +89,19 @@ component TitleWord inherits Rectangle {
         : root.episode.season > 0 ? "S\{root.episode.season} E\{root.episode.episode}" : "Episode \{root.episode.episode}";
     property <string> episode-title: root.hide-name || root.concealed || root.episode.title == root.name ? "" : root.episode.title;
     property <bool> roomy: root.width >= 620px;
+    property <bool> actionable: !Feed.reading || (root.episode.badge != "" && root.episode.badge != "Details");
     property <float> unfolded: root.selected ? 1 : 0;
 
     animate unfolded { duration: root.selected ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
 
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { HomeData.open-episode(root.episode.id); }
+        clicked => { Feed.open-episode(root.episode.id); }
         changed has-hover => { if self.has-hover { root.point(); } else { root.leave(); } }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
                 HoverCard.open = false;
-                TitleMenu.quick(0, root.episode.id, root.name, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                TitleMenu.quick(Feed.owner, root.episode.id, root.name, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
     }
@@ -114,7 +116,7 @@ component TitleWord inherits Rectangle {
         accessible-role: button;
         accessible-label: root.name;
         accessible-description: root.number;
-        accessible-action-default => { HomeData.open-episode(root.episode.id); }
+        accessible-action-default => { Feed.open-episode(root.episode.id); }
 
         animate color { duration: Motion.base; easing: Tokens.ease-calm; }
     }
@@ -127,20 +129,24 @@ component TitleWord inherits Rectangle {
         alignment: start;
         opacity: root.unfolded;
 
-        FeatureAction {
+        if root.actionable: FeatureAction {
             on-page: true;
+            reading: Feed.reading;
             primary: true;
-            label: root.episode.progress > 0 ? "Resume" : "Play";
+            label: Feed.reading ? root.episode.badge : root.episode.progress > 0 ? "Resume" : "Play";
             focused: root.focused;
-            clicked => { HomeData.open-episode(root.episode.id); }
+            clicked => { Feed.open-episode(root.episode.id); }
         }
 
-        Rectangle { width: 10px; }
+        if root.actionable: Rectangle { width: 10px; }
 
         FeatureAction {
             on-page: true;
             label: "Details";
-            clicked => { HomeData.open-title(root.episode.id); }
+            starts: false;
+            primary: !root.actionable;
+            focused: root.focused && self.primary;
+            clicked => { Feed.open-title(root.episode.id); }
         }
 
         if root.number != "" && root.width >= 420px: HorizontalLayout {
@@ -229,12 +235,14 @@ component MoreWords inherits Rectangle {
 }
 
 component TitleWords inherits Rectangle {
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
     in property <[Episode]> episodes;
     in property <length> word;
     in property <int> shown;
     in property <int> focused: -1;
     property <length> line: WordMetrics.line-height(root.word);
-    property <int> first <=> HomeData.lead-first;
+    property <int> first: Feed.reading ? Feed.lead-first : HomeData.lead-first;
     property <int> selected;
     property <int> pointed: -1;
     property <int> on-page: clamp(root.episodes.length - root.first, 0, root.shown);
@@ -253,15 +261,15 @@ component TitleWords inherits Rectangle {
     }
 
     function fit() {
-        if root.first >= root.episodes.length { root.first = 0; }
+        if root.first >= root.episodes.length { if Feed.reading { Feed.lead-first = 0; } else { HomeData.lead-first = 0; } }
         root.selected = clamp(root.selected, 0, max(0, root.on-page - 1));
-        HomeData.lead-count = root.on-page;
-        HomeData.feature-changed();
+        if Feed.reading { Feed.lead-count = root.on-page; } else { HomeData.lead-count = root.on-page; }
+        Feed.feature-changed();
     }
 
     function follow() {
         LeadPicture.veiled = root.veiled;
-        if !root.veiled { HomeData.follow(root.chosen); }
+        if !root.veiled { Feed.follow(root.chosen); }
     }
 
     function restart() {
@@ -331,7 +339,7 @@ component TitleWords inherits Rectangle {
         word: root.word;
         remaining: root.episodes.length - root.first - root.on-page;
         focused: root.focused == root.on-page;
-        turn => { HomeData.turn-lead(); }
+        turn => { Feed.turn-lead(); }
     }
 }
 
@@ -347,7 +355,7 @@ component FeaturedWords inherits Rectangle {
 
     TouchArea {
         mouse-cursor: pointer;
-        clicked => { HomeData.open-title(root.item.id); }
+        clicked => { Feed.open-title(root.item.id); }
     }
 
     WordText {
@@ -369,9 +377,9 @@ component FeaturedWords inherits Rectangle {
         FeatureAction {
             on-page: true;
             primary: true;
-            label: HomeData.play-label;
-            focused: FocusState.is(Ids.home, HomeData.feature-row, 0);
-            clicked => { HomeData.play(); }
+            label: Feed.feature.action;
+            focused: FocusState.is(Feed.section, HomeData.feature-row, 0);
+            clicked => { Feed.play(); }
         }
 
         Rectangle { width: 10px; }
@@ -379,8 +387,8 @@ component FeaturedWords inherits Rectangle {
         FeatureAction {
             on-page: true;
             label: "Details";
-            focused: FocusState.is(Ids.home, HomeData.feature-row, 1);
-            clicked => { HomeData.open-title(root.item.id); }
+            focused: FocusState.is(Feed.section, HomeData.feature-row, 1);
+            clicked => { Feed.open-title(root.item.id); }
         }
 
         if root.width >= 620px: HorizontalLayout {
@@ -395,18 +403,18 @@ component FeaturedWords inherits Rectangle {
 }
 
 export component StyleHome inherits HomeFrame {
-    property <bool> listing: HomeData.lead-continue && HomeData.continue-watching.length > 0;
+    property <bool> listing: (Feed.reading || HomeData.lead-continue) && Feed.lead.length > 0;
     property <bool> leading: root.listing || root.featured;
     property <length> word: WordMetrics.word-size(root.width, root.height);
     property <length> shelf-gap: PageLayout.shelf-gap(root.width);
     property <length> lead-top: ShellLayout.page-top + round(clamp(root.height * 0.03, 8px, 44px) / 1px) * 1px;
     property <length> room: root.height - root.lead-top - WordMetrics.column-gap - WordMetrics.peek(root.height) - ShellLayout.bottom-overlay;
-    property <int> shown: WordMetrics.titles(root.room, root.word, HomeData.continue-watching.length);
+    property <int> shown: WordMetrics.titles(root.room, root.word, Feed.lead.length);
     property <length> list-height: root.listing
-        ? WordMetrics.list-height(root.word, root.shown, HomeData.continue-watching.length > root.shown)
+        ? WordMetrics.list-height(root.word, root.shown, Feed.lead.length > root.shown)
         : WordMetrics.line-height(root.word) + WordMetrics.detail-height;
     property <length> lead-height: max(root.list-height, min(root.room, round(root.height * 0.5 / 1px) * 1px));
-    property <int> lead-focus: FocusState.index-in(Ids.home, Ids.home-continue-row);
+    property <int> lead-focus: FocusState.index-in(Feed.section, Ids.home-continue-row);
     property <float> depth: root.leading ? clamp(-page.content-y / root.lead-height, 0, 1) : 1;
 
     tools-top: tools.y + page.content-y;
@@ -417,14 +425,14 @@ export component StyleHome inherits HomeFrame {
         else if root.content-row == HomeData.actions-row { page.reveal(column.y, tools.height); }
     }
 
-    if HomeData.backdrop-enabled && root.leading: Rectangle {
+    if Feed.enabled && root.leading: Rectangle {
         x: -ShellLayout.left;
         y: 0px;
         width: root.width + ShellLayout.left + ShellLayout.right;
         height: root.height;
 
         HomePicture {
-            source: HomeData.banner;
+            source: Feed.artwork;
             opacity: LeadPicture.veiled ? 0 : 1;
 
             animate opacity { duration: LeadPicture.veiled ? 0ms : Motion.base; easing: Tokens.ease-calm; }
@@ -449,17 +457,26 @@ export component StyleHome inherits HomeFrame {
     }
 
     page := HomeScroll {
+        content-y <=> root.scroll;
         x: 0px;
         y: 0px;
         width: root.width;
         height: root.height;
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
+        if Feed.reading && root.feature.banner.width == 0: FeatureCover {
+            source: root.feature.item.cover;
+            available: root.lead-height - 24px;
+            limit: root.column-width * 0.22;
+            x: root.column-x + root.column-width - self.width;
+            y: root.lead-top + (root.lead-height - self.height) / 2;
+        }
+
         if root.listing: TitleWords {
             x: root.column-x;
             y: root.lead-top + root.lead-height - root.list-height;
             width: root.column-width;
-            episodes: HomeData.continue-watching;
+            episodes: Feed.lead;
             word: root.word;
             shown: root.shown;
             focused: root.lead-focus;
@@ -469,7 +486,7 @@ export component StyleHome inherits HomeFrame {
             x: root.column-x;
             y: root.lead-top + root.lead-height - root.list-height;
             width: root.column-width;
-            item: BackdropSpotlightData.item;
+            item: Feed.feature.item;
             word: root.word;
         }
 
@@ -479,11 +496,11 @@ export component StyleHome inherits HomeFrame {
             width: root.column-width;
             alignment: start;
 
-            if HomeData.no-sources: FirstSteps {
+            if Feed.no-sources: FirstSteps {
                 add-source(kind) => { HomeData.add-source(kind); }
             }
 
-            for rail[index] in HomeData.rails: RevealedRow {
+            for rail[index] in root.rails: RevealedRow {
                 property <bool> in-lead: root.listing && rail.row == Ids.home-continue-row;
 
                 current: !self.in-lead && root.content-row == rail.row;
@@ -501,15 +518,15 @@ export component StyleHome inherits HomeFrame {
                         if !in-lead: HomeShelf {
                             rail: rail;
                             viewport-width: root.column-width;
-                            heading-inset: 48px;
+                            heading-inset: Feed.heading-inset;
                             pan-page(delta) => { page.pan(delta); }
                         }
                     }
                 }
             }
 
-            if HomeData.status != "": Text {
-                text: HomeData.status;
+            if Feed.status != "": Text {
+                text: Feed.status;
                 color: Theme.muted;
                 font-size: Tokens.text-sm;
                 horizontal-alignment: center;

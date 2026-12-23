@@ -103,6 +103,8 @@ mod qa_start;
 mod read_aloud_shots;
 #[path = "review_shots/reading.rs"]
 mod reading_shots;
+#[path = "review_shots/reading_styles.rs"]
+mod reading_styles;
 #[path = "review_shots/schedule.rs"]
 mod schedule;
 #[path = "review_shots/search_shots.rs"]
@@ -2728,6 +2730,7 @@ pub(crate) fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintC
 
     window.set_size(PhysicalSize::new(width, height));
     ui.set_window_buttons(true);
+    crate::styles::bind_feeds(&ui);
     crate::glow::connect(&ui);
     crate::styles::apply(&ui, crate::styles::of("floating"));
     ui.show().unwrap();
@@ -4960,12 +4963,17 @@ fn manga_spotlight_card_keeps_text_readable_and_ends_without_a_seam() {
         b: 255,
         a: 255,
     });
-    data.set_spotlight(crate::MangaSpotlight {
-        index: 1,
-        name: "A bright manga banner".into(),
-        description: "Manga spotlight text must not spill onto the shelves. "
-            .repeat(24)
-            .into(),
+    data.set_feature(crate::Feature {
+        item: crate::Slide {
+            id: 1,
+            title: "A bright manga banner".into(),
+            synopsis: "Manga spotlight text must not spill onto the shelves. "
+                .repeat(24)
+                .into(),
+            ..Default::default()
+        },
+        reading: true,
+        section: ui.global::<crate::Ids>().get_manga(),
         banner: Image::from_rgba8(banner),
         ..Default::default()
     });

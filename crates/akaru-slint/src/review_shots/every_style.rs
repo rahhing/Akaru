@@ -33,7 +33,8 @@ const PAPER: Rgb<u8> = Rgb([72, 72, 72]);
 const AT_REST_FOR: Duration = Duration::from_secs(1);
 const REDUCED_MOTION_REST: Duration = Duration::from_millis(900);
 const EDGE_TOLERANCE: f32 = 1.0;
-const PEEKING_HOME: &str = "stage";
+const PEEKING_STYLE: &str = "stage";
+const SHELF_PAGES: [&str; 3] = ["home", "manga", "novels"];
 const AT_ONCE: usize = 3;
 const REGULAR: PhysicalSize = PhysicalSize {
     width: 1440,
@@ -530,7 +531,7 @@ fn flat(picture: &RgbImage) -> bool {
 fn shelves_beyond_the_edge(walk: &Walk) -> BTreeSet<&str> {
     walk.pages
         .iter()
-        .filter(|(page, _)| walk.style == PEEKING_HOME && page.name == "home")
+        .filter(|(page, _)| walk.style == PEEKING_STYLE && SHELF_PAGES.contains(&page.name))
         .filter_map(|(_, seen)| seen.as_ref())
         .flat_map(|seen| seen.outside.iter().map(|outside| outside.area.as_str()))
         .collect()

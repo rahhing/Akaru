@@ -287,11 +287,11 @@ impl HomeController {
                 Flow::Horizontal,
                 focus::indexed(count),
             ),
-            week: Row::new(
+            week: Some(Row::new(
                 focus::row(data.get_week_row()),
                 Flow::Horizontal,
                 focus::indexed(self.day.days()),
-            ),
+            )),
             stacked: data.get_stacked(),
         })
     }
