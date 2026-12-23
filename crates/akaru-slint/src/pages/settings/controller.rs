@@ -74,6 +74,16 @@ fn focus_count(data: &SettingsData<'_>, row: &SettingRow) -> usize {
     }
 }
 
+fn saved_choice(row: &SettingRow) -> Option<usize> {
+    let spread_out = match row.kind {
+        SettingControl::Choice => !opens_list(row),
+        SettingControl::Styles => true,
+        _ => false,
+    };
+
+    spread_out.then_some(row.selected as usize)
+}
+
 impl SettingsController {
     pub fn open(ui: &AppWindow, hub: &Rc<SettingsHub>) -> Rc<Self> {
         let controller = Rc::new(Self {
@@ -136,6 +146,16 @@ impl SettingsController {
         let mut focus = self.focus.borrow_mut();
         if focus.set_rows(std::iter::once(links).chain(controls)) {
             focus.sync(ui);
+        }
+    }
+
+    fn enter_rows_at_saved_choices(&self, data: &SettingsData<'_>) {
+        let mut focus = self.focus.borrow_mut();
+
+        for (index, row) in data.get_rows().iter().enumerate() {
+            if let Some(choice) = saved_choice(&row) {
+                focus.remember(row_id(index), choice);
+            }
         }
     }
 
@@ -331,6 +351,10 @@ impl Controller for SettingsController {
 
         let item = focus::item_index(current);
 
+        if matches!(intent, Intent::Move(Direction::Up | Direction::Down)) {
+            self.enter_rows_at_saved_choices(&data);
+        }
+
         if let Some(index) = row_index(current) {
             let leading = data
                 .get_rows()
@@ -355,12 +379,13 @@ impl Controller for SettingsController {
         } else if intent == Intent::Move(Direction::Right) {
             if item != data.get_section_index() as usize {
                 data.invoke_select(SECTION_ORDER[item]);
-            } else if let Some(index) = data
+            } else if let Some((index, row)) = data
                 .get_rows()
                 .iter()
-                .position(|row| focus_count(&data, &row) != 0)
+                .enumerate()
+                .find(|(_, row)| focus_count(&data, row) != 0)
             {
-                self.move_to(ui, row_id(index), 0);
+                self.move_to(ui, row_id(index), saved_choice(&row).unwrap_or_default());
             }
             return Some(true);
         }

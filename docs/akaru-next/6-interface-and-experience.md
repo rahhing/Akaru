@@ -2087,7 +2087,8 @@ Seanime's webview slots are not available, because Akaru has no web view.
   waits for a switch can be found while the switch is off; it then opens on that switch.
 - A list of more than four choices is one stop for the keyboard and controller, and Enter opens
   it. Sliders with more than forty steps move five steps per press. The hex field, **Apply** and
-  the colour picker are separate stops.
+  the colour picker are separate stops. Moving up or down onto a segmented picker or the drawings
+  of the styles starts at the saved choice.
 - A message from Settings stays at the top of the page, and shows as a small panel at the bottom
   for six seconds when the page is scrolled down.
 - Older settings links open the right place and scroll to their row.

@@ -393,6 +393,58 @@ fn settings_home_controls_follow_a_moved_section_and_preserve_hidden_state() {
 }
 
 #[test]
+fn moving_onto_a_list_of_choices_starts_at_the_saved_one() {
+    let (_pump, ui, _context) = review_window(1024, 640);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let (hub, _app) = fixture(&ui, &runtime, directory.path());
+    let focus = ui.global::<FocusState>();
+    let choice = |id: &str, selected| SettingRow {
+        id: id.into(),
+        kind: SettingControl::Choice,
+        options: ModelRc::new(VecModel::from(
+            ["Automatic", "Amber", "Birch", "Cedar"]
+                .map(SharedString::from)
+                .to_vec(),
+        )),
+        selected,
+        ..Default::default()
+    };
+
+    present(
+        &ui,
+        SettingsPanel::Streaming,
+        vec![choice("first", 3), choice("second", 2)],
+    );
+
+    let controller = SettingsController::open(&ui, &hub);
+    let press = |key| {
+        let pressed = Pressed::plain(char::from(key).to_string());
+
+        if controller.key(&ui, &pressed) != Some(true) {
+            controller.focus().borrow_mut().handle(&ui, &pressed);
+        }
+    };
+
+    focus.set_visible(true);
+    controller.focus().borrow().sync(&ui);
+    press(slint::platform::Key::RightArrow);
+
+    assert_eq!((focus.get_row(), focus.get_item()), (1, 3));
+
+    press(slint::platform::Key::DownArrow);
+
+    assert_eq!((focus.get_row(), focus.get_item()), (2, 2));
+
+    press(slint::platform::Key::RightArrow);
+    press(slint::platform::Key::UpArrow);
+    press(slint::platform::Key::DownArrow);
+
+    assert_eq!((focus.get_row(), focus.get_item()), (2, 2));
+}
+
+#[test]
 fn settings_motion_and_navigation_choices_apply_to_the_same_profile() {
     let (pump, ui, _context) = review_window(1440, 900);
     let runtime = Runtime::new().unwrap();
