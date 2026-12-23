@@ -43,6 +43,7 @@ mod smart_backdrop;
 mod stream;
 mod styles;
 mod text;
+mod wall_clock;
 mod window_chrome;
 
 use std::{path::PathBuf, process::ExitCode, rc::Rc, sync::Arc, time::Duration};
@@ -551,6 +552,7 @@ fn run_window(
 
     connect_window_controls(&ui);
     window_chrome::connect(&ui);
+    wall_clock::connect(&ui);
     session
         .shell
         .load_discover(session.runtime.handle(), options.source, false);
