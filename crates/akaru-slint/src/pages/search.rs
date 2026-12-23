@@ -1,277 +1,55 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroUsize,
     rc::Rc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use akaru_app::{
-    AniListFormat, AniListKind, AniListReleaseStatus, AniListSeason, BrowseSearchPage,
-    SearchFilters, SearchHit, SearchOrder, SearchResponse, SearchScope, SearchSource,
-    ServerBackend, TitleKind, seerr::MediaKind,
+    AniListId, Card, FILTERS, FilterView, HitIdentity, LibraryChoice, SearchArea, SearchConditions,
+    SearchFacets, SearchHit, SearchMemory, SearchScope, SearchShelf, SearchSlot, SearchSort,
+    SlotAnswer, Stage, StageHit, TitleKey, TitleKind, Wish, arrange,
 };
-use akaru_focus::{Flow, Focus, Key, Row, RowId};
-use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use akaru_focus::{Flow, Focus, Key, Row, RowId, Target};
+use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
-    AppWindow, FieldFocus, HoverCard, Ids, Poster, SearchCard, SearchData, SearchFacet, SearchRow,
+    AppWindow, DiscordData, FieldFocus, FocusState, HoverCard, Ids, Poster, SearchData, SearchMode,
+    SearchMood, SearchShelfRow, SearchSide,
     artwork::Kind,
-    cards::{Fetch, kind_name},
+    diff_model::sync_rows,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
     pages::{Context, Controller, Saved, seerr},
 };
 
-const FIELD_ROW: RowId = RowId(1);
-const DEBOUNCE: Duration = Duration::from_millis(500);
+mod finder;
+pub(crate) mod view;
 
-#[derive(Clone)]
-pub(crate) struct Entry {
-    pub row: SearchRow,
-    pub page: Option<Page>,
-    pub request: Option<(MediaKind, u32)>,
-}
+pub(crate) use finder::Finder;
 
-impl Entry {
-    pub fn heading(title: &str) -> Self {
-        Self {
-            row: SearchRow {
-                title: title.into(),
-                kind: "group".into(),
-                ..Default::default()
-            },
-            page: None,
-            request: None,
-        }
-    }
+const FIELD: RowId = RowId(1);
+const AREAS: RowId = RowId(2);
+const ACTIVE: RowId = RowId(3);
+const SAVED: RowId = RowId(4);
+const RECENT: RowId = RowId(5);
+const MOODS: RowId = RowId(6);
+const BEST: RowId = RowId(7);
+const SIDES: RowId = RowId(8);
+const GRID: RowId = RowId(9);
+const EMPTY: RowId = RowId(10);
+const WORDS: RowId = RowId(11);
+const TOP: RowId = RowId(12);
+const TOOLBAR: RowId = RowId(13);
+const SHELVES: u64 = 20;
+const PANEL: u64 = 100;
+const SAVE_BUTTON: i32 = 100;
 
-    pub fn page(title: &str, detail: &str, kind: &str, page: Page) -> Self {
-        Self {
-            row: SearchRow {
-                title: title.into(),
-                detail: detail.into(),
-                kind: kind.into(),
-                ..Default::default()
-            },
-            page: Some(page),
-            request: None,
-        }
-    }
-
-    pub fn request(title: &str, detail: &str, kind: MediaKind, tmdb_id: u32) -> Self {
-        Self {
-            row: SearchRow {
-                title: title.into(),
-                detail: detail.into(),
-                kind: "request".into(),
-                ..Default::default()
-            },
-            page: None,
-            request: Some((kind, tmdb_id)),
-        }
-    }
-
-    pub fn open_request(&self, ui: &AppWindow) -> bool {
-        let Some((kind, tmdb_id)) = self.request else {
-            return false;
-        };
-
-        seerr::open_request(ui, kind, tmdb_id);
-        true
-    }
-}
-
-pub(crate) fn entries(response: SearchResponse) -> (Vec<Entry>, String, String) {
-    let count: usize = response.groups.iter().map(|group| group.hits.len()).sum();
-    let groups = response
-        .groups
-        .into_iter()
-        .flat_map(|group| {
-            let heading = Entry::heading(&source_name(&group.source));
-
-            std::iter::once(heading).chain(group.hits.into_iter().filter_map(|hit| match hit {
-                SearchHit::Title { card, route } => {
-                    let kind = kind_name(card.kind);
-                    let detail = if card.year == 0 {
-                        kind.to_owned()
-                    } else {
-                        format!("{kind} · {}", card.year)
-                    };
-                    let page = Page::from_route(route).ok()?;
-
-                    Some(Entry::page(
-                        &card.title,
-                        &detail,
-                        if kind == "Manga" { "manga" } else { "title" },
-                        page,
-                    ))
-                }
-                SearchHit::Extension { id, name, kind } => Some(Entry::page(
-                    &name,
-                    &kind,
-                    "extension",
-                    Page::InstalledExtension(id),
-                )),
-                SearchHit::Request(summary) => Some(Entry::request(
-                    &summary.title,
-                    &seerr::request_detail(&summary),
-                    summary.kind,
-                    summary.tmdb_id,
-                )),
-            }))
-        })
-        .collect();
-    let unavailable = response
-        .failures
-        .iter()
-        .map(|failure| source_name(&failure.source))
-        .collect::<Vec<_>>();
-    let status = match (count, unavailable.is_empty()) {
-        (0, true) => "No titles or extensions match your search.".to_owned(),
-        (0, false) => "No results from the available sources.".to_owned(),
-        (1, _) => "1 result".to_owned(),
-        (count, _) => format!("{count} results"),
-    };
-    let notice = if unavailable.is_empty() {
-        String::new()
-    } else {
-        format!("Unavailable: {}", unavailable.join(", "))
-    };
-
-    (groups, status, notice)
-}
-
-fn source_name(source: &SearchSource) -> String {
-    match source {
-        SearchSource::LocalLibrary => "Local library".to_owned(),
-        SearchSource::Server { name, .. } => name.clone(),
-        SearchSource::AniListAnime => "AniList · Anime".to_owned(),
-        SearchSource::AniListManga => "AniList · Manga".to_owned(),
-        SearchSource::InstalledExtensions => "Installed extensions".to_owned(),
-        SearchSource::MediaServers => "Media servers".to_owned(),
-        SearchSource::Requests => "Request with Seerr".to_owned(),
-    }
-}
-
-pub(crate) fn rows(entries: &[Entry]) -> ModelRc<SearchRow> {
-    let mut offset = 0;
-
-    let rows = entries
-        .iter()
-        .map(|entry| {
-            let mut row = entry.row.clone();
-
-            let height = if row.kind == "group" { 34 } else { 58 };
-
-            row.offset = offset;
-            offset += height;
-            row
-        })
-        .collect::<Vec<_>>();
-
-    ModelRc::new(VecModel::from(rows))
-}
-
-pub(crate) fn move_selection(model: &ModelRc<SearchRow>, selected: i32, direction: i32) -> i32 {
-    let count = model.row_count() as i32;
-    let first = if selected < 0 && direction < 0 {
-        count - 1
-    } else {
-        selected + direction
-    };
-    let candidates = std::iter::successors(Some(first), |index| Some(index + direction));
-
-    candidates
-        .take_while(|index| (0..count).contains(index))
-        .find(|index| {
-            model
-                .row_data(*index as usize)
-                .is_some_and(|row| row.kind != "group")
-        })
-        .unwrap_or(selected)
-}
-
-pub(crate) fn keyboard_step(key: Key) -> Option<i32> {
-    match key {
-        Key::Up => Some(-1),
-        Key::Down => Some(1),
-        _ => None,
-    }
-}
-
-#[derive(Clone, PartialEq, Eq)]
-struct Query {
-    filters: SearchFilters,
-    scope: SearchScope,
-}
-
-impl Query {
-    fn page(self) -> Page {
-        Page::Search {
-            filters: self.filters,
-            scope: self.scope,
-        }
-    }
-}
-
-pub(crate) fn query_page(query: &str, scope: SearchScope) -> Page {
-    Query {
-        filters: SearchFilters {
-            query: query.to_owned(),
-            ..Default::default()
-        },
-        scope,
-    }
-    .page()
-}
-
-fn starting_scope(scope: &SearchScope, query: &str, has_server: bool) -> SearchScope {
-    match scope {
-        SearchScope::All if query.trim().is_empty() && has_server => SearchScope::Servers,
-        SearchScope::All if query.trim().is_empty() => SearchScope::Anime,
-        _ => scope.clone(),
-    }
-}
-
-fn scopes(ctx: &Context, initial: &SearchScope) -> Vec<(SharedString, SearchScope)> {
-    let mut scopes = [
-        ("AniList · Anime", SearchScope::Anime),
-        ("AniList · Manga", SearchScope::Manga),
-        ("All sources", SearchScope::All),
-        ("Local library", SearchScope::Library),
-        ("Media servers", SearchScope::Servers),
-        ("Installed extensions", SearchScope::Extensions),
-    ]
-    .into_iter()
-    .map(|(label, scope)| (SharedString::from(label), scope))
-    .collect::<Vec<_>>();
-
-    if matches!(ctx.app.seerr_account(), Ok(Some(_))) {
-        scopes.push(("Request with Seerr".into(), SearchScope::Requests));
-    }
-
-    if let Ok(servers) = ctx.app.servers() {
-        scopes.extend(servers.into_iter().map(|server| {
-            let provider = match server.backend {
-                ServerBackend::Plex => "Plex",
-                ServerBackend::Jellyfin => "Jellyfin",
-                ServerBackend::Emby => "Emby",
-            };
-            (
-                format!("{provider} · {}", server.name).into(),
-                SearchScope::Server(server.id),
-            )
-        }));
-    }
-    if let SearchScope::Server(id) = initial
-        && !scopes.iter().any(|(_, scope)| scope == initial)
-    {
-        scopes.push((id.as_str().into(), initial.clone()));
-    }
-
-    scopes
-}
+const DEBOUNCE: Duration = Duration::from_millis(250);
+const TOP_SAVED: usize = 3;
+const FIRST_COVERS: usize = 12;
 
 const GENRES: &[&str] = &[
     "Action",
@@ -288,426 +66,1100 @@ const GENRES: &[&str] = &[
     "Supernatural",
     "Thriller",
 ];
-const BROWSE_TTL: Duration = Duration::from_secs(300);
-const BROWSE_CACHE_SIZE: usize = 16;
+const MOOD_LABELS: [&str; 8] = [
+    "Action",
+    "Romance",
+    "Fantasy",
+    "Mystery",
+    "Slice of Life",
+    "Horror",
+    "Sci-Fi",
+    "Comedy",
+];
 
-#[derive(Clone, Copy)]
-enum Facet {
-    Order,
-    Genre,
-    Tag,
-    Format,
-    Kind,
-    Season,
-    Year,
-    Release,
-    Score,
+pub(crate) fn query_page(query: &str, scope: SearchScope) -> Page {
+    Page::Search {
+        conditions: Box::new(SearchConditions::in_scope(query, &scope)),
+        advanced: false,
+    }
 }
 
-fn options(values: impl IntoIterator<Item = impl Into<SharedString>>) -> ModelRc<SharedString> {
-    ModelRc::new(VecModel::from(
-        values.into_iter().map(Into::into).collect::<Vec<_>>(),
-    ))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Way {
+    Everything,
+    Library,
+    Only(SearchArea),
 }
 
-const ANIME_FORMATS: &[(&str, AniListFormat)] = &[
-    ("TV", AniListFormat::Tv),
-    ("TV Short", AniListFormat::TvShort),
-    ("Movie", AniListFormat::Movie),
-    ("Special", AniListFormat::Special),
-    ("OVA", AniListFormat::Ova),
-    ("ONA", AniListFormat::Ona),
-    ("Music", AniListFormat::Music),
-];
-const MANGA_FORMATS: &[(&str, AniListFormat)] = &[
-    ("Manga", AniListFormat::Manga),
-    ("Novel", AniListFormat::Novel),
-    ("One-shot", AniListFormat::OneShot),
-];
-const ORDERS: &[(&str, SearchOrder)] = &[
-    ("Highest score", SearchOrder::Score),
-    ("Popularity", SearchOrder::Popular),
-    ("Trending", SearchOrder::Trending),
-    ("Newest", SearchOrder::Newest),
-    ("Title A–Z", SearchOrder::Title),
-];
-const SEASONS: &[(&str, AniListSeason)] = &[
-    ("Winter", AniListSeason::Winter),
-    ("Spring", AniListSeason::Spring),
-    ("Summer", AniListSeason::Summer),
-    ("Fall", AniListSeason::Fall),
-];
-const RELEASES: &[(&str, AniListReleaseStatus)] = &[
-    ("Releasing", AniListReleaseStatus::Releasing),
-    ("Finished", AniListReleaseStatus::Finished),
-    ("Not yet released", AniListReleaseStatus::NotYetReleased),
-    ("Hiatus", AniListReleaseStatus::Hiatus),
-    ("Cancelled", AniListReleaseStatus::Cancelled),
-];
-const KINDS: &[(&str, TitleKind)] = &[
-    ("Movies", TitleKind::Movie),
-    ("TV shows", TitleKind::Show),
-    ("Anime", TitleKind::Anime),
-    ("Manga", TitleKind::Manga),
-];
+impl Way {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Everything => "Everything",
+            Self::Library => "My library",
+            Self::Only(area) => area.label(),
+        }
+    }
 
-struct CachedBrowse {
-    query: Query,
-    page: u16,
-    at: Instant,
-    found: BrowseSearchPage,
+    fn of(conditions: &SearchConditions) -> Self {
+        match (conditions.area, &conditions.library) {
+            (SearchArea::Everything, Some(LibraryChoice::Owned)) => Self::Library,
+            (SearchArea::Everything, _) => Self::Everything,
+            (area, _) => Self::Only(area),
+        }
+    }
+
+    fn enter(self, conditions: &mut SearchConditions) {
+        if conditions.library == Some(LibraryChoice::Owned) {
+            conditions.library = None;
+        }
+
+        match self {
+            Self::Everything => conditions.enter(SearchArea::Everything),
+            Self::Library => {
+                conditions.enter(SearchArea::Everything);
+                conditions.library = Some(LibraryChoice::Owned);
+            }
+            Self::Only(area) => conditions.enter(area),
+        }
+    }
 }
 
-enum Found {
-    Browse(BrowseSearchPage),
-    Search(SearchResponse),
+fn ways(facets: &SearchFacets, chosen: Way) -> Vec<Way> {
+    let mut ways = vec![Way::Everything, Way::Library];
+
+    ways.extend(
+        [
+            SearchArea::Anime,
+            SearchArea::Manga,
+            SearchArea::Novels,
+            SearchArea::Music,
+        ]
+        .into_iter()
+        .filter(|area| facets.areas.contains(area))
+        .map(Way::Only),
+    );
+
+    if !ways.contains(&chosen) {
+        ways.push(chosen);
+    }
+    ways
+}
+
+fn mode(conditions: &SearchConditions, facets: &SearchFacets, advanced: bool) -> SearchMode {
+    let typed = !conditions.text().is_empty();
+    let broad =
+        conditions.area == SearchArea::Everything && conditions.sort == SearchSort::Relevant;
+
+    if advanced {
+        SearchMode::Grid
+    } else if typed && broad {
+        SearchMode::Stage
+    } else if typed
+        || conditions.area != SearchArea::Everything
+        || !conditions.active(facets).is_empty()
+        || conditions.sort != SearchSort::Relevant
+    {
+        SearchMode::Grid
+    } else {
+        SearchMode::Idle
+    }
+}
+
+fn sorts(slots: &[SearchSlot]) -> Vec<(SearchSort, bool)> {
+    let anilist = slots
+        .iter()
+        .any(|slot| matches!(slot, SearchSlot::Anime | SearchSlot::Manga));
+
+    SearchSort::ALL
+        .iter()
+        .filter(|sort| anilist || !matches!(sort, SearchSort::Popular | SearchSort::Trending))
+        .flat_map(|sort| {
+            let both = !matches!(sort, SearchSort::Relevant | SearchSort::Trending);
+
+            std::iter::once((*sort, false)).chain(both.then_some((*sort, true)))
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Help {
+    #[default]
+    Nothing,
+    Retry,
+    Reset,
+    Widen,
+    Clear,
+}
+
+#[derive(Default)]
+struct Hits {
+    all: Vec<StageHit>,
+    places: BTreeMap<HitIdentity, usize>,
+}
+
+impl Hits {
+    fn keep(&mut self, hit: &StageHit) -> i32 {
+        let place = match self.places.get(&hit.identity) {
+            Some(place) => {
+                self.all[*place] = hit.clone();
+                *place
+            }
+            None => {
+                self.places.insert(hit.identity.clone(), self.all.len());
+                self.all.push(hit.clone());
+                self.all.len() - 1
+            }
+        };
+
+        place as i32
+    }
+
+    fn get(&self, id: i32) -> Option<&StageHit> {
+        self.all.get(usize::try_from(id).ok()?)
+    }
 }
 
 pub struct SearchController {
     ctx: Rc<Context>,
     focus: RefCell<PageFocus>,
-    filters: RefCell<SearchFilters>,
-    scopes: Vec<(SharedString, SearchScope)>,
-    facets: RefCell<Vec<Facet>>,
-    genres: RefCell<Vec<String>>,
-    tags: RefCell<Vec<String>>,
-    entries: RefCell<Vec<Entry>>,
-    cards: Rc<VecModel<SearchCard>>,
-    previews: RefCell<HashMap<akaru_app::AniListId, akaru_app::Card>>,
-    cache: RefCell<VecDeque<CachedBrowse>>,
-    next: Cell<u16>,
+    conditions: RefCell<SearchConditions>,
+    facets: RefCell<SearchFacets>,
+    memory: RefCell<SearchMemory>,
+    ways: RefCell<Vec<Way>>,
+    sorts: RefCell<Vec<(SearchSort, bool)>>,
+    hits: RefCell<Hits>,
+    answers: RefCell<Vec<(SearchSlot, Option<Vec<StageHit>>)>>,
+    more: RefCell<BTreeSet<SearchSlot>>,
+    failures: RefCell<Vec<String>>,
+    stage: RefCell<Stage>,
+    grid: RefCell<Vec<StageHit>>,
+    page: Cell<u16>,
+    fresh: Cell<bool>,
+    help: Cell<Help>,
+    shelves: Rc<VecModel<SearchShelfRow>>,
+    posters: RefCell<BTreeMap<SearchShelf, Rc<VecModel<Poster>>>>,
+    cards: Rc<VecModel<Poster>>,
+    sides: Rc<VecModel<SearchSide>>,
+    moods: Rc<VecModel<SearchMood>>,
+    finder: Finder,
     timer: Timer,
-    task: RefCell<Option<tokio::task::AbortHandle>>,
     facet_task: RefCell<Option<tokio::task::AbortHandle>>,
-    facets_started: Cell<bool>,
     restore: Cell<Option<Saved>>,
-    generation: Cell<u64>,
 }
 
 impl SearchController {
     pub fn open(
         ctx: &Rc<Context>,
         ui: &AppWindow,
-        filters: &SearchFilters,
-        scope: &SearchScope,
+        conditions: &SearchConditions,
+        advanced: bool,
     ) -> Rc<Self> {
-        let scopes = scopes(ctx, scope);
-        let has_server = ctx.app.servers().is_ok_and(|servers| !servers.is_empty());
-        let scope = if ctx.app.is_offline_mode() {
-            scope.clone()
-        } else {
-            starting_scope(scope, &filters.query, has_server)
-        };
+        let mut facets = ctx.app.search_facets();
 
-        let source = scopes
-            .iter()
-            .position(|(_, option)| *option == scope)
-            .unwrap_or_default();
-        let mut focus = PageFocus::with_chrome(
+        if facets.genres.is_empty() {
+            facets.genres = GENRES.iter().map(|genre| (*genre).to_owned()).collect();
+        }
+
+        let focus = PageFocus::with_chrome(
             ui,
             focus::section(ui.global::<Ids>().get_search()),
             Exit::ToRail,
         );
-
-        focus.set_rows([Row::new(FIELD_ROW, Flow::Horizontal, focus::indexed(1))]);
-
         let this = Rc::new(Self {
             ctx: ctx.clone(),
             focus: RefCell::new(focus),
-            filters: RefCell::new(filters.clone()),
-            scopes,
-            facets: RefCell::default(),
-            genres: RefCell::new(GENRES.iter().map(|genre| (*genre).to_owned()).collect()),
-            tags: RefCell::default(),
-            entries: RefCell::default(),
-            cards: Rc::new(VecModel::default()),
-            previews: RefCell::default(),
-            cache: RefCell::default(),
-            next: Cell::new(1),
+            conditions: RefCell::new(conditions.clone()),
+            facets: RefCell::new(facets),
+            memory: RefCell::new(ctx.app.search_memory().unwrap_or_default()),
+            ways: RefCell::default(),
+            sorts: RefCell::default(),
+            hits: RefCell::default(),
+            answers: RefCell::default(),
+            more: RefCell::default(),
+            failures: RefCell::default(),
+            stage: RefCell::default(),
+            grid: RefCell::default(),
+            page: Cell::new(1),
+            fresh: Cell::new(true),
+            help: Cell::default(),
+            shelves: Rc::default(),
+            posters: RefCell::default(),
+            cards: Rc::default(),
+            sides: Rc::default(),
+            moods: Rc::default(),
+            finder: Finder::default(),
             timer: Timer::default(),
-            task: RefCell::default(),
             facet_task: RefCell::default(),
-            facets_started: Cell::new(false),
             restore: Cell::new(None),
-            generation: Cell::new(0),
         });
         let data = ui.global::<SearchData>();
 
-        data.set_sources(options(this.scopes.iter().map(|(label, _)| label.clone())));
-        data.set_source(source as i32);
-        data.set_query(filters.query.as_str().into());
+        data.set_query(conditions.query.as_str().into());
+        data.set_advanced(advanced);
+        data.set_filters_open(false);
+        data.set_naming(false);
+        data.set_tag_query("".into());
         data.set_cards(ModelRc::from(this.cards.clone()));
+        data.set_sides(ModelRc::from(this.sides.clone()));
+        data.set_shelves(ModelRc::from(this.shelves.clone()));
+        data.set_moods(ModelRc::from(this.moods.clone()));
+        data.set_has_best(false);
         data.set_scroll(0.0);
+        data.set_jump(-1);
+        data.set_grabbed(-1);
+        data.set_advanced_key(crate::shortcuts::ADVANCED_KEY.into());
 
+        this.connect(&data);
+        this.show_memory(ui);
+        this.show_moods(ui);
+        this.begin(Duration::ZERO);
+        this
+    }
+
+    fn connect(self: &Rc<Self>, data: &SearchData<'_>) {
         macro_rules! callback {
             ($name:ident, |$controller:ident $(, $arg:ident)*| $body:expr) => {{
-                let weak = Rc::downgrade(&this);
+                let weak = Rc::downgrade(self);
                 data.$name(move |$($arg),*| {
                     if let Some($controller) = weak.upgrade() { $body; }
                 });
             }};
         }
 
-        callback!(on_edited, |this| this.begin(false));
-        callback!(on_source_changed, |this| this.change_source());
-        callback!(on_facet_changed, |this, index, option| this
-            .change_facet(index, option));
-        callback!(on_adult_changed, |this, adult| {
-            this.filters.borrow_mut().include_adult = Some(adult);
-            this.begin(false);
-        });
-        callback!(on_reset, |this| {
-            this.filters.replace(SearchFilters::default());
-            this.begin(false);
-        });
-        callback!(on_more, |this| {
-            if let Some(ui) = this.ctx.ui.upgrade() {
-                let data = ui.global::<SearchData>();
-                if data.get_has_more() && !data.get_busy() {
-                    this.run(this.next.get());
-                }
+        callback!(on_edited, |this| this.edited());
+        callback!(on_submitted, |this| this.submit());
+        callback!(on_area_picked, |this, index| this.pick_way(index));
+        callback!(on_open_row, |this, id| this.open_hit(id));
+        callback!(on_play_row, |this, id| this.play_hit(id));
+        callback!(on_open_shelf, |this, shelf| this.open_shelf(shelf));
+        callback!(on_recent_picked, |this, index| this.pick_recent(index));
+        callback!(on_recent_removed, |this, index| this.forget(Some(index)));
+        callback!(on_recents_cleared, |this| this.forget(None));
+        callback!(on_saved_picked, |this, index| this.pick_saved(index));
+        callback!(on_saved_removed, |this, index| this.discard_saved(index));
+        callback!(on_mood_picked, |this, index| this.pick_mood(index));
+        callback!(on_filter_picked, |this, group, option| this
+            .pick_filter(group, option));
+        callback!(on_filter_stretched, |this, group, low, high| this
+            .stretch_filter(group, low, high));
+        callback!(on_filter_nudged, |this, forward| this.nudge(forward));
+        callback!(on_active_removed, |this, index| this.remove_active(index));
+        callback!(on_reset, |this| this.change(SearchConditions::reset));
+        callback!(on_sorted, |this, index| this.pick_sort(index));
+        callback!(on_tag_edited, |this| this.show_filters());
+        callback!(on_word_picked, |this, filter| this.jump_to(filter));
+        callback!(on_advance, |this, on| this.advance(on));
+        callback!(on_name_search, |this| this.name_search());
+        callback!(on_save_search, |this| this.save_search());
+        callback!(on_empty_acted, |this| this.act_on_empty());
+        callback!(on_more, |this| this.load_more());
+        callback!(on_need_shelf_art, |this, shelf, index| this
+            .warm_shelf(shelf, index));
+        callback!(on_visible_cards, |this, start, end| this
+            .warm_cards(start, end));
+    }
+
+    fn data(&self, act: impl FnOnce(&AppWindow, &SearchData<'_>)) {
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            act(&ui, &ui.global::<SearchData>());
+        }
+    }
+
+    fn change(self: &Rc<Self>, edit: impl FnOnce(&mut SearchConditions)) {
+        edit(&mut self.conditions.borrow_mut());
+        self.data(|_, data| {
+            let query = self.conditions.borrow().query.clone();
+
+            if data.get_query() != query.as_str() {
+                data.set_query(query.into());
             }
         });
-        callback!(on_visible_cards, |this, start, end| this.warm(start, end));
-        callback!(on_discover, |this| this.ctx.open(Page::Discover));
-        callback!(on_manage_sources, |this| {
-            this.ctx
-                .open(Page::Settings(akaru_app::SettingsTab::MediaServers));
+        self.begin(DEBOUNCE);
+    }
+
+    fn edited(self: &Rc<Self>) {
+        self.data(|_, data| {
+            self.conditions.borrow_mut().query = data.get_query().to_string();
         });
-        callback!(on_open_row, |this, index| this.select(index));
-        callback!(on_submitted, |this| {
-            if let Some(ui) = this.ctx.ui.upgrade() {
-                let data = ui.global::<SearchData>();
-                if this.timer.running() {
-                    this.timer.stop();
-                    this.run(1);
-                } else if data.get_selected() >= 0 {
-                    this.select(data.get_selected());
-                } else if this.cards.row_count() > 0 {
-                    this.select(0);
-                }
-            }
-        });
-
-        this.begin(true);
-        this
+        self.begin(DEBOUNCE);
     }
 
-    fn query(&self, ui: &AppWindow) -> Query {
-        let data = ui.global::<SearchData>();
-        let mut filters = self.filters.borrow().clone();
-        let scope = self
-            .scopes
-            .get(data.get_source() as usize)
-            .map(|(_, scope)| scope.clone())
-            .unwrap_or_default();
-
-        filters.query = data.get_query().to_string();
-        Query { filters, scope }
-    }
-
-    fn change_source(self: &Rc<Self>) {
-        let mut filters = self.filters.borrow_mut();
-
-        filters.kinds.clear();
-        filters.format = None;
-        filters.tag = None;
-        filters.season = None;
-        filters.release = None;
-        filters.order = SearchOrder::Relevant;
-        filters.minimum_score = None;
-        drop(filters);
-        self.begin(false);
-    }
-
-    fn render_facets(&self, ui: &AppWindow, query: &Query) {
-        let data = ui.global::<SearchData>();
-        let filters = &query.filters;
-        let ani = anilist_kind(&query.scope);
-        let extensions = query.scope == SearchScope::Extensions;
-
-        data.set_ani_filters(ani.is_some());
-        data.set_adult(filters.include_adult.unwrap_or(false));
-
-        let mut kinds = Vec::new();
-        let mut visible = Vec::new();
-
-        let mut add = |facet, icon: &str, values, selection| {
-            kinds.push(facet);
-            visible.push(SearchFacet {
-                options: values,
-                icon: icon.into(),
-                selection,
-            });
+    fn submit(self: &Rc<Self>) {
+        let first = match self.shown_mode() {
+            SearchMode::Stage => self.stage.borrow().best.clone(),
+            SearchMode::Grid => self.grid.borrow().first().cloned(),
+            SearchMode::Idle => None,
         };
 
-        if !extensions {
-            let empty = query.filters.query.trim().is_empty();
-            let order = available_orders(&query.scope, empty);
-            let default = if ani.is_some() && empty {
-                "Highest score"
-            } else {
-                "Best match"
-            };
+        self.remember();
 
-            add(
-                Facet::Order,
-                "sort",
-                choices(default, &order),
-                index_of(&order, Some(filters.order)),
-            );
-            if query.scope != SearchScope::Requests {
-                let genres = self.available_genres(ani.is_some());
+        if self.timer.running() {
+            self.timer.stop();
+            self.run();
+        } else if let Some(hit) = first.filter(|_| !self.fresh.get()) {
+            let id = self.hits.borrow_mut().keep(&hit);
 
-                add(
-                    Facet::Genre,
-                    "genre",
-                    names("All genres", &genres),
-                    string_index(&genres, filters.genres.first()),
-                );
+            self.open_hit(id);
+        }
+    }
+
+    fn shown_mode(&self) -> SearchMode {
+        let advanced = self
+            .ctx
+            .ui
+            .upgrade()
+            .is_some_and(|ui| ui.global::<SearchData>().get_advanced());
+
+        mode(&self.conditions.borrow(), &self.facets.borrow(), advanced)
+    }
+
+    fn pick_way(self: &Rc<Self>, index: i32) {
+        let way = self.ways.borrow().get(index as usize).copied();
+
+        if let Some(way) = way {
+            self.change(|conditions| way.enter(conditions));
+        }
+    }
+
+    fn pick_filter(self: &Rc<Self>, group: i32, option: i32) {
+        let Some(spec) = FILTERS.get(group as usize) else {
+            return;
+        };
+        let facets = self.facets.borrow().clone();
+
+        self.change(|conditions| spec.pick(conditions, &facets, option as usize));
+    }
+
+    fn stretch_filter(self: &Rc<Self>, group: i32, low: i32, high: i32) {
+        let (Some(spec), Ok(low), Ok(high)) = (
+            FILTERS.get(group as usize),
+            u16::try_from(low),
+            u16::try_from(high),
+        ) else {
+            return;
+        };
+        let facets = self.facets.borrow().clone();
+
+        self.change(|conditions| spec.stretch(conditions, &facets, low, high));
+    }
+
+    fn remove_active(self: &Rc<Self>, index: i32) {
+        let chip = self
+            .conditions
+            .borrow()
+            .active(&self.facets.borrow())
+            .into_iter()
+            .nth(index as usize);
+
+        if let Some(chip) = chip {
+            self.change(|conditions| conditions.remove(chip.id, &chip.key));
+        }
+    }
+
+    fn pick_sort(self: &Rc<Self>, index: i32) {
+        let chosen = self.sorts.borrow().get(index as usize).copied();
+
+        if let Some((sort, reversed)) = chosen {
+            self.change(|conditions| {
+                conditions.sort = sort;
+                conditions.reversed = reversed;
+            });
+        }
+    }
+
+    fn pick_recent(self: &Rc<Self>, index: i32) {
+        let query = self.memory.borrow().recent.get(index as usize).cloned();
+
+        if let Some(query) = query {
+            self.change(|conditions| conditions.query = query);
+            self.data(|_, data| data.set_refocus(data.get_refocus() + 1));
+        }
+    }
+
+    fn pick_saved(self: &Rc<Self>, index: i32) {
+        let saved = self
+            .memory
+            .borrow()
+            .saved
+            .get(index as usize)
+            .map(|saved| saved.conditions.clone());
+
+        if let Some(saved) = saved {
+            self.change(|conditions| *conditions = saved);
+        }
+    }
+
+    fn pick_mood(self: &Rc<Self>, index: i32) {
+        let Some(genre) = MOOD_LABELS.get(index as usize) else {
+            return;
+        };
+
+        self.change(|conditions| conditions.genres.set(genre, Wish::With));
+    }
+
+    fn open_shelf(self: &Rc<Self>, shelf: i32) {
+        if let Some(shelf) = SearchShelf::ALL.get(shelf as usize) {
+            self.remember();
+            self.change(|conditions| conditions.enter(shelf.area()));
+            self.data(|_, data| data.set_scroll(0.0));
+        }
+    }
+
+    fn jump_to(&self, filter: i32) {
+        self.data(|ui, data| {
+            if crate::pages::logical_width(ui) < 1100.0 {
+                data.set_filters_open(true);
             }
-            if let Some(ani) = ani {
-                let tags = self.tags.borrow();
+            data.set_jump(-1);
+            data.set_jump(filter);
 
-                add(
-                    Facet::Tag,
-                    "tag",
-                    names("All tags", &tags),
-                    string_index(&tags, filters.tag.as_ref()),
-                );
+            let content = self.focus.borrow().content();
+            let row = RowId(PANEL + u64::from(filter.unsigned_abs()));
 
-                let formats = formats(ani);
+            self.focus.borrow_mut().focus_on(Target::row(content, row));
+            self.focus.borrow().sync(ui);
+        });
+    }
 
-                add(
-                    Facet::Format,
-                    "format",
-                    choices("All formats", formats),
-                    index_of(formats, filters.format),
-                );
-                if ani == AniListKind::Anime {
-                    add(
-                        Facet::Season,
-                        "season",
-                        choices("All seasons", SEASONS),
-                        index_of(SEASONS, filters.season),
-                    );
+    fn advance(self: &Rc<Self>, on: bool) {
+        self.data(|ui, data| {
+            if data.get_advanced() == on {
+                return;
+            }
+
+            data.set_filters_open(false);
+            data.set_naming(false);
+            data.set_advanced(on);
+            data.set_scroll(0.0);
+            data.set_refocus(data.get_refocus() + 1);
+            ui.global::<HoverCard>().set_open(false);
+        });
+        self.begin(Duration::ZERO);
+    }
+
+    fn name_search(&self) {
+        self.data(|_, data| {
+            let suggestion = self.conditions.borrow().text().to_owned();
+
+            data.set_save_name(suggestion.into());
+            data.set_naming(true);
+        });
+    }
+
+    fn save_search(self: &Rc<Self>) {
+        self.data(|_, data| {
+            let name = data.get_save_name().to_string();
+            let conditions = self.conditions.borrow().clone();
+
+            if self.memory.borrow_mut().save(&name, conditions) {
+                self.store_memory();
+            }
+            data.set_naming(false);
+            data.set_refocus(data.get_refocus() + 1);
+        });
+        self.refresh_memory();
+    }
+
+    fn discard_saved(self: &Rc<Self>, index: i32) {
+        let name = self
+            .memory
+            .borrow()
+            .saved
+            .get(index as usize)
+            .map(|saved| saved.name.clone());
+
+        if let Some(name) = name {
+            self.memory.borrow_mut().discard(&name);
+            self.store_memory();
+            self.refresh_memory();
+        }
+    }
+
+    fn forget(self: &Rc<Self>, index: Option<i32>) {
+        {
+            let mut memory = self.memory.borrow_mut();
+
+            match index.map(|index| memory.recent.get(index as usize).cloned()) {
+                Some(Some(query)) => memory.forget(&query),
+                Some(None) => return,
+                None => memory.recent.clear(),
+            }
+        }
+        self.store_memory();
+        self.refresh_memory();
+    }
+
+    fn remember(&self) {
+        let query = self.conditions.borrow().text().to_owned();
+
+        if !incognito(&self.ctx) && self.memory.borrow_mut().remember(&query) {
+            self.store_memory();
+            self.data(|ui, _| self.show_memory(ui));
+        }
+    }
+
+    fn store_memory(&self) {
+        store_memory(&self.ctx, self.memory.borrow().clone());
+    }
+
+    fn refresh_memory(&self) {
+        self.data(|ui, _| {
+            self.show_memory(ui);
+            self.rebuild_focus(ui);
+        });
+    }
+
+    fn show_memory(&self, ui: &AppWindow) {
+        let data = ui.global::<SearchData>();
+        let memory = self.memory.borrow();
+
+        data.set_recents(view::texts(memory.recent.iter().map(String::as_str)));
+        data.set_saved(view::texts(
+            memory.saved.iter().map(|saved| saved.name.as_str()),
+        ));
+    }
+
+    fn show_moods(&self, ui: &AppWindow) {
+        let artwork = &self.ctx.cards.artwork;
+        let library = self.ctx.app.search_library();
+        let slides = ui.get_slides();
+        let mut used = BTreeSet::new();
+
+        let moods = MOOD_LABELS.map(|label| {
+            let genre = |name: &str| name.eq_ignore_ascii_case(label);
+            let own = library
+                .iter()
+                .filter(|card| card.genres.iter().any(|name| genre(name)))
+                .map(|card| self.ctx.cards.banner(card))
+                .find(|url| {
+                    !url.is_empty() && !used.contains(url) && artwork.recall(url, Kind::Banner)
+                });
+
+            if let Some(url) = own {
+                used.insert(url.clone());
+                return SearchMood {
+                    label: label.into(),
+                    art: artwork.cached(&url),
+                    art_url: url.into(),
+                };
+            }
+
+            let slide = slides.iter().find(|slide| {
+                slide.banner.size().width > 0
+                    && !used.contains(slide.title.as_str())
+                    && slide.genres.iter().any(|name| genre(&name))
+            });
+
+            if let Some(slide) = &slide {
+                used.insert(slide.title.to_string());
+            }
+            SearchMood {
+                label: label.into(),
+                art: slide.map(|slide| slide.banner).unwrap_or_default(),
+                ..Default::default()
+            }
+        });
+
+        self.moods.set_vec(moods.to_vec());
+    }
+
+    fn show_filters(&self) {
+        self.data(|_, data| {
+            let conditions = self.conditions.borrow();
+            let facets = self.facets.borrow();
+
+            let groups = view::filter_groups(&conditions, &facets, &data.get_tag_query());
+            let shown = data.get_filters();
+
+            if shown.row_count() == groups.len() {
+                for (index, group) in groups.into_iter().enumerate() {
+                    let old = shown.row_data(index).unwrap_or_default();
+
+                    if !same_group(&old, &group) {
+                        shown.set_row_data(index, group);
+                    }
                 }
             } else {
-                let kinds = title_kinds(&query.scope);
-
-                add(
-                    Facet::Kind,
-                    "format",
-                    choices("All formats", &kinds),
-                    index_of(&kinds, filters.kinds.first().copied()),
-                );
+                data.set_filters(view::model(groups));
             }
-
-            let years = years(filters.year);
-
-            add(
-                Facet::Year,
-                "year",
-                names(
-                    "Any year",
-                    &years.iter().map(u16::to_string).collect::<Vec<_>>(),
-                ),
-                years
-                    .iter()
-                    .position(|year| Some(*year) == filters.year)
-                    .map_or(0, |i| i as i32 + 1),
-            );
-            if ani.is_some() {
-                add(
-                    Facet::Release,
-                    "release",
-                    choices("All statuses", RELEASES),
-                    index_of(RELEASES, filters.release),
-                );
-            }
-            if supports_score(&query.scope) {
-                add(
-                    Facet::Score,
-                    "score",
-                    choices("All scores", SCORES),
-                    index_of(SCORES, filters.minimum_score),
-                );
-            }
-        }
-
-        let selected = visible.iter().filter(|facet| facet.selection > 0).count() as i32;
-
-        data.set_active_filters(selected + i32::from(data.get_ani_filters() && data.get_adult()));
-        self.facets.replace(kinds);
-        data.set_facets(ModelRc::new(VecModel::from(visible)));
+        });
     }
 
-    fn available_genres(&self, catalog: bool) -> Vec<String> {
-        let mut genres = self.genres.borrow().clone();
+    fn show_conditions(&self, ui: &AppWindow) {
+        let data = ui.global::<SearchData>();
+        let conditions = self.conditions.borrow();
+        let facets = self.facets.borrow();
+        let way = Way::of(&conditions);
 
-        if !catalog {
-            genres.extend(
-                [
-                    "Animation",
-                    "Crime",
-                    "Documentary",
-                    "Family",
-                    "History",
-                    "Reality",
-                    "War",
-                    "Western",
-                ]
-                .map(str::to_owned),
-            );
-        }
-        genres.sort_unstable();
-        genres.dedup();
-        genres
+        let ways = ways(&facets, way);
+        let slots = self.ctx.app.search_slots(&conditions);
+        let sorts = sorts(&slots);
+        let active = conditions
+            .active(&facets)
+            .iter()
+            .enumerate()
+            .map(|(index, chip)| view::chip(index, &chip.label, Wish::With))
+            .collect::<Vec<_>>();
+        let sort = sorts
+            .iter()
+            .position(|choice| *choice == (conditions.sort, conditions.reversed));
+
+        data.set_areas(view::model(
+            ways.iter()
+                .enumerate()
+                .map(|(index, way)| view::chip(index, way.label(), Wish::Any))
+                .collect(),
+        ));
+        data.set_area(
+            ways.iter()
+                .position(|other| *other == way)
+                .map_or(-1, |index| index as i32),
+        );
+        data.set_active(view::model(active));
+        data.set_sorts(view::texts(
+            sorts.iter().map(|(sort, reversed)| sort.label(*reversed)),
+        ));
+        data.set_sort(sort.unwrap_or_default() as i32);
+        data.set_sentence(view::model(view::sentence(&conditions, &facets)));
+        data.set_area_heading(way.label().into());
+        self.ways.replace(ways);
+        self.sorts.replace(sorts);
     }
 
-    fn change_facet(self: &Rc<Self>, index: i32, option: i32) {
+    fn begin(self: &Rc<Self>, wait: Duration) {
+        self.cancel();
+
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
-        let Some(facet) = self.facets.borrow().get(index as usize).copied() else {
+        let data = ui.global::<SearchData>();
+        let mode = self.shown_mode();
+
+        let changed = data.get_mode() != mode;
+
+        ui.global::<HoverCard>().set_open(false);
+        self.show_conditions(&ui);
+        self.show_filters();
+
+        if changed && mode != SearchMode::Idle {
+            self.clear_results(&data);
+        }
+        data.set_mode(mode);
+        data.set_completion("".into());
+        data.set_has_more(false);
+        self.fresh.set(true);
+        self.page.set(1);
+
+        if mode == SearchMode::Idle {
+            data.set_busy(false);
+            data.set_dimmed(false);
+            data.set_empty_title("".into());
+            data.set_total("".into());
+            self.rebuild_focus(&ui);
+            return;
+        }
+
+        let shown = self.shows_results();
+
+        data.set_busy(!shown);
+        data.set_dimmed(shown);
+        if !shown {
+            data.set_empty_title("".into());
+        }
+
+        let restored = self.restore.take();
+
+        if restored.is_none() {
+            data.set_scroll(0.0);
+        }
+        self.restore.set(restored);
+        self.rebuild_focus(&ui);
+
+        if wait.is_zero() {
+            self.run();
+            return;
+        }
+
+        let weak = Rc::downgrade(self);
+
+        self.timer.start(TimerMode::SingleShot, wait, move || {
+            if let Some(this) = weak.upgrade() {
+                this.run();
+            }
+        });
+    }
+
+    fn shows_results(&self) -> bool {
+        match self.shown_mode() {
+            SearchMode::Stage => !self.stage.borrow().is_empty(),
+            SearchMode::Grid => !self.grid.borrow().is_empty(),
+            SearchMode::Idle => false,
+        }
+    }
+
+    fn clear_results(&self, data: &SearchData<'_>) {
+        self.stage.take();
+        self.grid.take();
+        self.cards.set_vec(Vec::new());
+        self.sides.set_vec(Vec::new());
+        self.shelves.set_vec(Vec::new());
+        self.posters.borrow_mut().clear();
+        data.set_has_best(false);
+        data.set_notice("".into());
+    }
+
+    fn run(self: &Rc<Self>) {
+        let conditions = self.conditions.borrow().clone();
+        let slots = self.ctx.app.search_slots(&conditions);
+
+        self.failures.borrow_mut().clear();
+        self.more.borrow_mut().clear();
+        self.answers
+            .replace(slots.iter().map(|slot| (*slot, None)).collect());
+
+        if slots.is_empty() {
+            self.finish();
+            return;
+        }
+        for slot in slots {
+            self.ask(slot, &conditions, 1);
+        }
+        self.load_facets();
+    }
+
+    fn ask(self: &Rc<Self>, slot: SearchSlot, conditions: &SearchConditions, page: u16) {
+        let weak = Rc::downgrade(self);
+
+        self.finder
+            .ask(&self.ctx, slot, conditions, page, move |answer| {
+                if let Some(this) = weak.upgrade() {
+                    this.receive(slot, answer);
+                }
+            });
+    }
+
+    fn receive(self: &Rc<Self>, slot: SearchSlot, answer: SlotAnswer) {
+        let mut names = self.failures.borrow_mut();
+
+        for name in answer.failures.iter().map(view::failure_name) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        drop(names);
+
+        if answer.has_more {
+            self.more.borrow_mut().insert(slot);
+        } else {
+            self.more.borrow_mut().remove(&slot);
+        }
+
+        let mut late = None;
+
+        for (other, place) in self.answers.borrow_mut().iter_mut() {
+            if *other == slot {
+                *place = Some(answer.hits.clone());
+                late = Some(());
+            }
+        }
+        if late.is_none() {
+            return;
+        }
+
+        match self.shown_mode() {
+            SearchMode::Idle => {}
+            SearchMode::Stage => self.show_stage(),
+            SearchMode::Grid => self.show_grid(),
+        }
+    }
+
+    fn waiting(&self) -> bool {
+        self.answers
+            .borrow()
+            .iter()
+            .any(|(_, answer)| answer.is_none())
+    }
+
+    fn show_stage(self: &Rc<Self>) {
+        let held = if self.fresh.get() {
+            Stage::default()
+        } else {
+            self.stage.borrow().clone()
+        };
+        let stage = Stage::compose(&self.answers.borrow(), &held);
+
+        if stage.is_empty() && stage.waiting {
+            return;
+        }
+
+        self.fresh.set(false);
+        self.data(|_, data| self.render_stage(data, &stage));
+        self.stage.replace(stage);
+        self.finish();
+    }
+
+    fn render_stage(&self, data: &SearchData<'_>, stage: &Stage) {
+        let cards = &self.ctx.cards;
+        let mut hits = self.hits.borrow_mut();
+
+        if let Some(hit) = &stage.best {
+            let best = view::best(cards, hit, hits.keep(hit));
+
+            cards.artwork.request(&best.wide_url, Kind::Banner);
+            cards.artwork.request(&best.cover_url, Kind::Cover);
+            data.set_best(best);
+        }
+        data.set_has_best(stage.best.is_some());
+
+        let sides = stage
+            .library
+            .iter()
+            .map(|hit| {
+                let side = view::side(cards, hit, hits.keep(hit));
+
+                cards.artwork.request(&side.cover_url, Kind::Cover);
+                side
+            })
+            .collect::<Vec<_>>();
+
+        sync_rows(&self.sides, &sides);
+
+        let mut models = self.posters.borrow_mut();
+
+        let shelves = stage
+            .shelves
+            .iter()
+            .map(|shelf| {
+                let posters = shelf
+                    .hits
+                    .iter()
+                    .map(|hit| view::poster(cards, hit, hits.keep(hit)))
+                    .collect::<Vec<_>>();
+                let shown = models.entry(shelf.shelf).or_default();
+
+                sync_rows(shown, &posters);
+                SearchShelfRow {
+                    row: shelf_row(shelf.shelf),
+                    heading: shelf.shelf.label().into(),
+                    posters: ModelRc::from(shown.clone()),
+                }
+            })
+            .collect::<Vec<_>>();
+
+        sync_rows(&self.shelves, &shelves);
+    }
+
+    fn show_grid(self: &Rc<Self>) {
+        let late = self
+            .answers
+            .borrow()
+            .iter()
+            .any(|(slot, answer)| *slot != SearchSlot::Servers && answer.is_none());
+
+        if late {
+            return;
+        }
+
+        let conditions = self.conditions.borrow().clone();
+        let answers = self
+            .answers
+            .borrow()
+            .iter()
+            .filter_map(|(_, hits)| hits.clone())
+            .flatten()
+            .collect::<Vec<_>>();
+        let first = self.fresh.replace(false);
+
+        if first {
+            self.grid.take();
+        }
+
+        let found = arrange(&conditions, &self.grid.borrow(), answers);
+
+        self.grid.borrow_mut().extend(found);
+
+        let posters = {
+            let mut hits = self.hits.borrow_mut();
+
+            self.grid
+                .borrow()
+                .iter()
+                .map(|hit| view::poster(&self.ctx.cards, hit, hits.keep(hit)))
+                .collect::<Vec<_>>()
+        };
+
+        sync_rows(&self.cards, &posters);
+        if first {
+            self.data(|_, data| {
+                data.set_result_revision(data.get_result_revision().wrapping_add(1));
+            });
+        }
+        self.warm_cards(0, FIRST_COVERS as i32);
+        self.finish();
+    }
+
+    fn finish(self: &Rc<Self>) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
-        let scope = self.query(&ui).scope;
-        let selection = usize::try_from(option - 1).unwrap_or(usize::MAX);
-        let mut filters = self.filters.borrow_mut();
-        let ani = anilist_kind(&scope);
+        let data = ui.global::<SearchData>();
+        let waiting = self.waiting();
+        let shown = self.shows_results() && !self.fresh.get();
+        let conditions = self.conditions.borrow().clone();
+        let skips = self.ctx.app.search_skips(&conditions);
+        let failures = self.failures.borrow().clone();
 
-        match facet {
-            Facet::Order => {
-                let empty = ui.global::<SearchData>().get_query().trim().is_empty();
-
-                filters.order =
-                    pick(&available_orders(&scope, empty), selection).unwrap_or_default();
-            }
-            Facet::Genre => {
-                filters.genres = self
-                    .available_genres(ani.is_some())
-                    .get(selection)
-                    .cloned()
-                    .into_iter()
-                    .collect()
-            }
-            Facet::Tag => filters.tag = self.tags.borrow().get(selection).cloned(),
-            Facet::Format => filters.format = ani.and_then(|kind| pick(formats(kind), selection)),
-            Facet::Kind => {
-                filters.kinds = pick(&title_kinds(&scope), selection).into_iter().collect()
-            }
-            Facet::Season => filters.season = pick(SEASONS, selection),
-            Facet::Year => filters.year = years(filters.year).get(selection).copied(),
-            Facet::Release => filters.release = pick(RELEASES, selection),
-            Facet::Score => filters.minimum_score = pick(SCORES, selection),
+        if !waiting && !shown {
+            self.clear_results(&data);
         }
-        drop(filters);
-        self.begin(false);
+        data.set_busy(waiting);
+        data.set_dimmed(false);
+        data.set_has_more(!waiting && shown && !self.more.borrow().is_empty());
+        data.set_notice(view::notice(&failures, &skips).into());
+
+        let (help, title, text, action) = if waiting || shown {
+            Default::default()
+        } else {
+            self.explain(&conditions, &failures)
+        };
+
+        self.help.set(help);
+        data.set_empty_offline(self.ctx.app.is_offline_mode());
+        data.set_empty_title(title.into());
+        data.set_empty_help(text.into());
+        data.set_empty_action(action.into());
+
+        let count = match self.shown_mode() {
+            SearchMode::Grid => self.grid.borrow().len(),
+            _ => 0,
+        };
+
+        data.set_total(
+            match (waiting && count == 0, count, data.get_has_more()) {
+                (true, ..) => String::new(),
+                (_, 0, _) => "No results".to_owned(),
+                (_, 1, false) => "1 result".to_owned(),
+                (_, count, false) => format!("{count} results"),
+                (_, count, true) => format!("{count}+ results"),
+            }
+            .into(),
+        );
+
+        if data.get_advanced() {
+            let grid = self.grid.borrow();
+            let titles = grid.iter().map(|hit| hit.hit.title());
+
+            data.set_completion(view::completion(&conditions.query, titles).into());
+        }
+        if let Some(saved) = self.restore.take() {
+            data.set_scroll(saved.scroll);
+        }
+        self.rebuild_focus(&ui);
+    }
+
+    fn explain(
+        &self,
+        conditions: &SearchConditions,
+        failures: &[String],
+    ) -> (Help, String, String, String) {
+        let typed = conditions.text();
+        let filtered = !conditions.active(&self.facets.borrow()).is_empty();
+        let offline = self.ctx.app.is_offline_mode();
+        let narrowed = conditions.area != SearchArea::Everything;
+
+        let (help, title, text, action) =
+            if offline && !failures.is_empty() || offline && self.answers.borrow().is_empty() {
+                (
+                    Help::Widen,
+                    "You are offline".to_owned(),
+                    "Only titles saved on this device can be found right now.",
+                    if narrowed { "Search my library" } else { "" },
+                )
+            } else if !failures.is_empty() {
+                (
+                    Help::Retry,
+                    "The search did not get through".to_owned(),
+                    "Nothing answered in time. It may work in a moment.",
+                    "Try again",
+                )
+            } else if filtered {
+                (
+                    Help::Reset,
+                    "Nothing fits these filters".to_owned(),
+                    "Remove one or two of them to see more.",
+                    "Remove all filters",
+                )
+            } else if typed.is_empty() {
+                (
+                    Help::Nothing,
+                    "Type a title to start".to_owned(),
+                    "This kind can only be searched by name.",
+                    "",
+                )
+            } else if offline {
+                (
+                    Help::Clear,
+                    format!("Nothing found for “{typed}”"),
+                    "You are offline, so only this device was searched.",
+                    "Clear search",
+                )
+            } else {
+                (
+                    if narrowed { Help::Widen } else { Help::Clear },
+                    format!("Nothing found for “{typed}”"),
+                    "Check the spelling or try fewer words.",
+                    if narrowed {
+                        "Search everything"
+                    } else {
+                        "Clear search"
+                    },
+                )
+            };
+
+        (help, title, text.to_owned(), action.to_owned())
+    }
+
+    fn act_on_empty(self: &Rc<Self>) {
+        match self.help.get() {
+            Help::Nothing => {}
+            Help::Retry => self.begin(Duration::ZERO),
+            Help::Reset => self.change(SearchConditions::reset),
+            Help::Widen => self.change(|conditions| Way::Everything.enter(conditions)),
+            Help::Clear => {
+                self.change(|conditions| conditions.query.clear());
+                self.data(|_, data| data.set_refocus(data.get_refocus() + 1));
+            }
+        }
+    }
+
+    fn load_more(self: &Rc<Self>) {
+        if self.waiting() || self.timer.running() || self.fresh.get() {
+            return;
+        }
+
+        let slots = self.more.borrow().iter().copied().collect::<Vec<_>>();
+        let Some(page) = self.page.get().checked_add(1) else {
+            return;
+        };
+
+        if slots.is_empty() || self.shown_mode() != SearchMode::Grid {
+            return;
+        }
+
+        let conditions = self.conditions.borrow().clone();
+
+        self.page.set(page);
+        self.answers
+            .replace(slots.iter().map(|slot| (*slot, None)).collect());
+        self.data(|_, data| data.set_busy(true));
+
+        for slot in slots {
+            self.ask(slot, &conditions, page);
+        }
     }
 
     fn load_facets(self: &Rc<Self>) {
-        if self.facets_started.replace(true) || self.ctx.app.is_offline_mode() {
+        if self.facet_task.borrow().is_some() || self.ctx.app.is_offline_mode() {
             return;
         }
 
@@ -724,531 +1176,315 @@ impl SearchController {
 
                 tags.sort_unstable_by_key(|tag| tag.to_lowercase());
                 tags.dedup();
-                this.tags.replace(tags);
+                this.facets.borrow_mut().tags = tags;
+
                 if !genres.is_empty() {
-                    this.genres.replace(genres);
+                    let mut facets = this.facets.borrow_mut();
+
+                    if !facets.adult {
+                        facets.genres = genres
+                            .into_iter()
+                            .filter(|genre| genre != "Hentai")
+                            .collect();
+                    } else {
+                        facets.genres = genres;
+                    }
                 }
-                if let Some(ui) = this.ctx.ui.upgrade() {
-                    this.render_facets(&ui, &this.query(&ui));
-                }
+                this.data(|ui, _| {
+                    this.show_filters();
+                    this.rebuild_focus(ui);
+                });
             },
         );
 
         self.facet_task.replace(Some(task));
     }
 
-    fn begin(self: &Rc<Self>, immediate: bool) {
-        self.cancel();
-        self.entries.borrow_mut().clear();
-        self.cards.set_vec(Vec::new());
-        self.previews.borrow_mut().clear();
-        self.next.set(2);
-
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
+    fn rebuild_focus(&self, ui: &AppWindow) {
+        let data = ui.global::<SearchData>();
+        let advanced = data.get_advanced();
+        let mode = data.get_mode();
+        let active = data.get_active().row_count();
+        let mut rows = Vec::new();
+        let line = |id, count| Row::new(id, Flow::Horizontal, focus::indexed(count));
+        let mut push = |row: Row| {
+            if !row.items.is_empty() {
+                rows.push(row);
+            }
         };
 
-        ui.global::<HoverCard>().set_open(false);
+        if advanced {
+            let saved = self.memory.borrow().saved.len().min(TOP_SAVED);
+            let keys = (0..=saved as i32).chain([SAVE_BUTTON]);
 
-        let data = ui.global::<SearchData>();
-        let query = self.query(&ui);
-        let has_text = !query.filters.query.trim().is_empty();
-        let ani = anilist_kind(&query.scope);
-
-        data.set_rows(ModelRc::default());
-        data.set_selected(-1);
-        data.set_selected_card(-1);
-        data.set_scroll(0.0);
-        data.set_has_more(false);
-        data.set_busy(false);
-        data.set_notice("".into());
-        data.set_heading(heading(&query).into());
-        self.render_facets(&ui, &query);
-
-        if ani.is_some() && self.ctx.app.is_offline_mode() {
-            data.set_status("Go online to search AniList, or choose Local library.".into());
-            return;
+            push(Row::new(TOP, Flow::Horizontal, focus::keyed(keys)));
         }
-        if ani.is_none() && !has_text {
-            data.set_status(
-                if query.scope == SearchScope::Servers {
-                    "Enter a title to search your libraries."
-                } else {
-                    "Enter a title to search this source."
-                }
-                .into(),
-            );
-            return;
-        }
-        data.set_busy(true);
-        data.set_status(
-            if has_text {
-                "Searching…"
-            } else {
-                "Finding titles…"
-            }
-            .into(),
-        );
-        if immediate {
-            self.run(1);
+        push(line(FIELD, 1));
+
+        if advanced {
+            push(line(WORDS, active));
         } else {
-            let weak = Rc::downgrade(self);
-
-            self.timer.start(TimerMode::SingleShot, DEBOUNCE, move || {
-                if let Some(this) = weak.upgrade() {
-                    this.run(1);
-                }
-            });
+            push(line(AREAS, data.get_areas().row_count() + 2));
+            push(line(ACTIVE, if active > 0 { active + 1 } else { 0 }));
         }
-    }
 
-    fn run(self: &Rc<Self>, page: u16) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-        let data = ui.global::<SearchData>();
-        let query = self.query(&ui);
-        let mode = anilist_kind(&query.scope);
-        let cached = self
-            .cache
-            .borrow()
-            .iter()
-            .find(|saved| {
-                saved.query == query && saved.page == page && saved.at.elapsed() < BROWSE_TTL
-            })
-            .map(|saved| saved.found.clone());
-
-        if let Some(found) = cached {
-            self.receive(&ui, query, page, Ok(Found::Browse(found)), false);
-            return;
-        }
-        data.set_busy(true);
-        data.set_notice("".into());
-
-        let app = self.ctx.app.clone();
-        let weak = Rc::downgrade(self);
-        let generation = self.generation.get();
-        let searched = query.clone();
-
-        let task = self.ctx.spawn(
-            async move {
-                if let Some(kind) = mode {
-                    app.browse_search_anilist(&searched.filters, kind, page)
-                        .await
-                        .map(Found::Browse)
-                        .map_err(|_| {
-                            "AniList couldn’t load results. Try again in a moment.".to_owned()
-                        })
+        if data.get_filters_open() || (advanced && crate::pages::logical_width(ui) >= 1100.0) {
+            for group in data.get_filters().iter().filter(|group| group.shown) {
+                let count = if group.span {
+                    2
                 } else {
-                    app.search(searched.filters, searched.scope)
-                        .await
-                        .map(Found::Search)
-                        .map_err(|error| error.to_string())
-                }
-            },
-            move |result| {
-                let Some(this) = weak
-                    .upgrade()
-                    .filter(|this| this.generation.get() == generation)
-                else {
-                    return;
-                };
-                let Some(ui) = this.ctx.ui.upgrade() else {
-                    return;
+                    group.options.row_count()
                 };
 
-                this.receive(&ui, query, page, result, true);
-                if mode.is_some() {
-                    this.load_facets();
-                }
-            },
-        );
+                push(line(
+                    RowId(PANEL + u64::from(group.id.unsigned_abs())),
+                    count,
+                ));
+            }
+        }
 
-        self.task.replace(Some(task));
+        if !data.get_empty_title().is_empty() && !data.get_empty_action().is_empty() {
+            push(line(EMPTY, 1));
+        }
+
+        match mode {
+            SearchMode::Idle => {
+                let memory = self.memory.borrow();
+                let recent = memory.recent.len();
+
+                push(line(SAVED, memory.saved.len()));
+                push(line(RECENT, if recent > 0 { recent + 1 } else { 0 }));
+                push(line(MOODS, self.moods.row_count()));
+            }
+            SearchMode::Stage => {
+                if data.get_has_best() {
+                    let plays = !data.get_best().action.is_empty();
+
+                    push(line(BEST, 1 + usize::from(plays)));
+                }
+                push(Row::new(
+                    SIDES,
+                    Flow::Vertical,
+                    focus::indexed(self.sides.row_count()),
+                ));
+                for shelf in self.shelves.iter() {
+                    let id = RowId(SHELVES + u64::from(shelf.row.unsigned_abs()));
+
+                    push(line(id, shelf.posters.row_count()));
+                }
+            }
+            SearchMode::Grid => {
+                let columns = usize::try_from(data.get_columns())
+                    .ok()
+                    .and_then(NonZeroUsize::new)
+                    .unwrap_or(NonZeroUsize::MIN);
+
+                push(Row::new(
+                    GRID,
+                    Flow::Grid { columns },
+                    focus::indexed(self.cards.row_count()),
+                ));
+            }
+        }
+
+        self.focus.borrow_mut().set_rows(rows);
+        self.focus.borrow().sync(ui);
     }
 
-    fn receive(
-        &self,
-        ui: &AppWindow,
-        query: Query,
-        page: u16,
-        result: Result<Found, String>,
-        store: bool,
-    ) {
-        let data = ui.global::<SearchData>();
-
-        data.set_busy(false);
-        match result {
-            Ok(Found::Browse(found)) => {
-                if store {
-                    let mut cache = self.cache.borrow_mut();
-
-                    if cache.len() >= BROWSE_CACHE_SIZE {
-                        cache.pop_front();
-                    }
-                    cache.push_back(CachedBrowse {
-                        query,
-                        page,
-                        at: Instant::now(),
-                        found: found.clone(),
-                    });
-                }
-
-                let mut seen = self
-                    .entries
+    fn enter_results(&self, ui: &AppWindow) -> bool {
+        let content = self.focus.borrow().content();
+        let target = self
+            .focus
+            .borrow()
+            .rows()
+            .iter()
+            .map(|row| row.id)
+            .find(|id| match self.shown_mode() {
+                SearchMode::Idle => *id == AREAS,
+                _ => matches!(*id, BEST | GRID | EMPTY) || (SHELVES..PANEL).contains(&id.0),
+            })
+            .or_else(|| {
+                self.focus
                     .borrow()
+                    .rows()
                     .iter()
-                    .filter_map(|entry| entry.page.clone())
-                    .collect::<Vec<_>>();
+                    .map(|row| row.id)
+                    .find(|id| *id != FIELD && *id != TOP)
+            });
+        let Some(target) = target else {
+            return false;
+        };
 
-                for hit in found.hits {
-                    let Ok(target) = Page::from_route(hit.route) else {
-                        continue;
-                    };
+        ui.invoke_reclaim_keys();
+        ui.global::<FocusState>().set_visible(true);
+        self.focus
+            .borrow_mut()
+            .focus_on(Target::row(content, target));
+        self.focus.borrow().sync(ui);
+        true
+    }
 
-                    if seen.contains(&target) {
-                        continue;
-                    }
-                    seen.push(target.clone());
-                    if let Page::Title(akaru_app::TitleKey::AniList(id)) = &target {
-                        self.previews.borrow_mut().insert(*id, hit.card.clone());
-                    }
+    fn enter_field(&self, ui: &AppWindow) {
+        let data = ui.global::<SearchData>();
+        let content = self.focus.borrow().content();
 
-                    let mut poster = self.ctx.cards.poster(&hit.card, Fetch::Later);
+        self.focus
+            .borrow_mut()
+            .focus_on(Target::row(content, FIELD));
+        self.focus.borrow().sync(ui);
+        data.set_refocus(data.get_refocus() + 1);
+    }
 
-                    poster.releasing = hit.releasing;
-                    poster.alt_title = hit.alternate_title.unwrap_or_default().into();
-                    poster.season = caption(hit.season, &hit.card);
-                    poster.action = if hit.card.kind == TitleKind::Manga {
-                        "Read"
-                    } else {
-                        "Watch"
-                    }
-                    .into();
-                    if let Some(progress) = hit.tracked_progress {
-                        poster.progress_text = if hit.card.episode_count > 0 {
-                            format!("{progress}/{}", hit.card.episode_count)
-                        } else {
-                            progress.to_string()
-                        }
-                        .into();
-                        if hit.card.episode_count > 0 {
-                            poster.progress =
-                                (progress as f32 / hit.card.episode_count as f32).min(1.0);
-                        }
-                    }
-
-                    let entry = Entry::page(&hit.card.title, &poster.season, "title", target);
-
-                    self.push(entry, poster);
+    fn slide(self: &Rc<Self>, data: &SearchData<'_>, focus: Focus, forward: bool) -> bool {
+        let filter = focus.row.0.checked_sub(PANEL).map(|filter| filter as i32);
+        let Some(group) = filter
+            .and_then(|filter| FILTERS.get(filter as usize).map(|spec| (filter, spec)))
+            .and_then(|(filter, spec)| {
+                match spec.view(&self.conditions.borrow(), &self.facets.borrow()) {
+                    FilterView::Span(view) => Some((filter, view)),
+                    FilterView::Options(_) => None,
                 }
-                self.next.set(page.saturating_add(1));
-                data.set_has_more(found.has_more && page < u16::MAX);
-                data.set_status(
-                    if self.cards.row_count() == 0 {
-                        "No titles match these filters."
-                    } else {
-                        ""
-                    }
-                    .into(),
-                );
+            })
+        else {
+            return false;
+        };
+        let (filter, view) = group;
+        let mut low = view.span.from.unwrap_or(view.least);
+        let mut high = view.span.to.unwrap_or(view.most);
+        let step = |value: u16| {
+            if forward {
+                value.saturating_add(view.step)
+            } else {
+                value.saturating_sub(view.step)
             }
-            Ok(Found::Search(mut response)) => {
-                sort_hits(&mut response, query.filters.order);
+        };
 
-                let notice = entries_notice(&response);
-
-                for group in response.groups {
-                    let source = source_name(&group.source);
-                    for hit in group.hits {
-                        match hit {
-                            SearchHit::Title { card, route } => {
-                                let Ok(target) = Page::from_route(route) else {
-                                    continue;
-                                };
-
-                                if let Page::Title(akaru_app::TitleKey::AniList(id)) = &target {
-                                    self.previews.borrow_mut().insert(*id, (*card).clone());
-                                }
-
-                                let mut poster = self.ctx.cards.poster(&card, Fetch::Later);
-                                let year = if card.year == 0 {
-                                    "".to_owned()
-                                } else {
-                                    format!("{} · ", card.year)
-                                };
-
-                                poster.season = format!("{year}{source}").into();
-                                poster.action = "Open".into();
-
-                                let entry =
-                                    Entry::page(&card.title, &poster.season, "title", target);
-
-                                self.push(entry, poster);
-                            }
-                            SearchHit::Extension { id, name, kind } => {
-                                let entry = Entry::page(
-                                    &name,
-                                    &kind,
-                                    "extension",
-                                    Page::InstalledExtension(id),
-                                );
-
-                                self.push(
-                                    entry,
-                                    Poster {
-                                        title: name.into(),
-                                        season: kind.into(),
-                                        action: "Open".into(),
-                                        ..Default::default()
-                                    },
-                                );
-                            }
-                            SearchHit::Request(summary) => {
-                                let detail = seerr::request_detail(&summary);
-                                let entry = Entry::request(
-                                    &summary.title,
-                                    &detail,
-                                    summary.kind,
-                                    summary.tmdb_id,
-                                );
-                                let url = seerr::poster_url(summary.poster_path.as_deref());
-                                let cover = self.ctx.cards.artwork.cached(&url);
-
-                                self.push(
-                                    entry,
-                                    Poster {
-                                        title: summary.title.into(),
-                                        season: detail.into(),
-                                        cover_url: url.into(),
-                                        cover,
-                                        action: "View request".into(),
-                                        ..Default::default()
-                                    },
-                                );
-                            }
-                        }
-                    }
-                }
-
-                let count = self.cards.row_count();
-
-                data.set_status(
-                    match count {
-                        0 => "No results match this search.".to_owned(),
-                        1 => "1 result".to_owned(),
-                        _ => format!("{count} results"),
-                    }
-                    .into(),
-                );
-                data.set_notice(notice.into());
-            }
-            Err(error) if page > 1 => data.set_notice(error.into()),
-            Err(error) => data.set_status(error.into()),
+        if data.get_grabbed() == 0 {
+            low = step(low).clamp(view.least, high);
+        } else {
+            high = step(high).clamp(low, view.most);
         }
-        data.set_rows(rows(&self.entries.borrow()));
-        if page == 1 {
-            if self.cards.row_count() > 0 {
-                data.set_result_revision(data.get_result_revision().wrapping_add(1));
-            }
-            self.warm(0, 24);
-            if data.get_query().trim() != "" && self.cards.row_count() > 0 {
-                data.set_selected(0);
-            }
-        }
-        if let Some(saved) = self.restore.take() {
-            data.set_scroll(saved.scroll);
+        self.stretch_filter(filter, low.into(), high.into());
+        true
+    }
+
+    fn warm_shelf(&self, shelf: i32, index: i32) {
+        let models = self.posters.borrow();
+        let model = SearchShelf::ALL
+            .get(shelf as usize)
+            .and_then(|shelf| models.get(shelf));
+
+        if let Some(poster) = model.and_then(|model| model.row_data(index as usize)) {
+            self.warm(&poster);
         }
     }
 
-    fn push(&self, entry: Entry, mut poster: Poster) {
-        let row = self.entries.borrow().len() as i32;
-
-        poster.id = row;
-        self.entries.borrow_mut().push(entry);
-        self.cards.push(SearchCard { row, poster });
-    }
-
-    fn warm(&self, start: i32, end: i32) {
+    fn warm_cards(&self, start: i32, end: i32) {
         for index in start.max(0)..end.min(self.cards.row_count() as i32) {
-            if let Some(card) = self.cards.row_data(index as usize)
-                && card.poster.cover.size().width == 0
-            {
-                self.ctx
-                    .cards
-                    .artwork
-                    .request(&card.poster.cover_url, Kind::Cover);
+            if let Some(poster) = self.cards.row_data(index as usize) {
+                self.warm(&poster);
             }
+        }
+    }
+
+    fn warm(&self, poster: &Poster) {
+        if poster.cover.size().width == 0 {
+            self.ctx
+                .cards
+                .artwork
+                .request(&poster.cover_url, Kind::Cover);
         }
     }
 
     fn cancel(&self) {
         self.timer.stop();
-        self.generation.set(self.generation.get().wrapping_add(1));
-        if let Some(task) = self.task.borrow_mut().take() {
-            task.abort();
-        }
+        self.finder.cancel();
     }
 
-    fn select(&self, index: i32) {
-        let Some(entry) = self.entries.borrow().get(index as usize).cloned() else {
-            return;
-        };
-        if let Some(page) = entry.page {
-            self.ctx.open(page);
-        } else if let Some(ui) = self.ctx.ui.upgrade() {
-            entry.open_request(&ui);
-        }
-    }
-}
+    fn open_hit(&self, id: i32) {
+        let hit = self.hits.borrow().get(id).cloned();
+        let Some(hit) = hit else { return };
 
-const SCORES: &[(&str, u8)] = &[("9.0+", 90), ("8.0+", 80), ("7.0+", 70), ("6.0+", 60)];
+        self.remember();
 
-fn formats(kind: AniListKind) -> &'static [(&'static str, AniListFormat)] {
-    if kind == AniListKind::Anime {
-        ANIME_FORMATS
-    } else {
-        MANGA_FORMATS
-    }
-}
-
-fn anilist_kind(scope: &SearchScope) -> Option<AniListKind> {
-    match scope {
-        SearchScope::Anime => Some(AniListKind::Anime),
-        SearchScope::Manga => Some(AniListKind::Manga),
-        _ => None,
-    }
-}
-
-fn supports_score(scope: &SearchScope) -> bool {
-    !matches!(
-        scope,
-        SearchScope::Servers | SearchScope::Server(_) | SearchScope::Extensions
-    )
-}
-
-fn available_orders(scope: &SearchScope, empty: bool) -> Vec<(&'static str, SearchOrder)> {
-    let is_ani = anilist_kind(scope).is_some();
-    ORDERS
-        .iter()
-        .copied()
-        .filter(|(_, order)| match order {
-            SearchOrder::Score => supports_score(scope) && !(empty && is_ani),
-            SearchOrder::Popular | SearchOrder::Trending => is_ani,
-            _ => true,
-        })
-        .collect()
-}
-
-fn title_kinds(scope: &SearchScope) -> Vec<(&'static str, TitleKind)> {
-    KINDS
-        .iter()
-        .copied()
-        .filter(|(_, kind)| match scope {
-            SearchScope::Server(_) | SearchScope::Servers | SearchScope::Requests => {
-                matches!(kind, TitleKind::Movie | TitleKind::Show)
+        match hit.hit {
+            SearchHit::Title { route, .. } => {
+                if let Ok(page) = Page::from_route(route) {
+                    self.ctx.open(page);
+                }
             }
-            _ => true,
-        })
-        .collect()
-}
-
-fn years(selected: Option<u16>) -> Vec<u16> {
-    let current = jiff::ZonedDateTime::now().year() as u16;
-    (1900..=selected.unwrap_or(0).max(current + 5))
-        .rev()
-        .collect()
-}
-
-fn choices<T>(label: &str, values: &[(&str, T)]) -> ModelRc<SharedString> {
-    options(std::iter::once(label).chain(values.iter().map(|(name, _)| *name)))
-}
-
-fn names(label: &str, values: &[String]) -> ModelRc<SharedString> {
-    options(std::iter::once(label).chain(values.iter().map(String::as_str)))
-}
-
-fn index_of<T: PartialEq>(values: &[(&str, T)], value: Option<T>) -> i32 {
-    values
-        .iter()
-        .position(|(_, v)| Some(v) == value.as_ref())
-        .map_or(0, |index| index as i32 + 1)
-}
-
-fn string_index(values: &[String], value: Option<&String>) -> i32 {
-    values
-        .iter()
-        .position(|v| Some(v) == value)
-        .map_or(0, |index| index as i32 + 1)
-}
-
-fn pick<T: Copy>(values: &[(&str, T)], index: usize) -> Option<T> {
-    values.get(index).map(|(_, value)| *value)
-}
-
-fn heading(query: &Query) -> String {
-    if !query.filters.query.trim().is_empty() || anilist_kind(&query.scope).is_none() {
-        return "Search".to_owned();
-    }
-
-    let kind = if query.scope == SearchScope::Manga {
-        "manga"
-    } else {
-        "anime"
-    };
-    match query.filters.order {
-        SearchOrder::Popular => format!("Popular {kind}"),
-        SearchOrder::Trending => format!("Trending {kind}"),
-        SearchOrder::Newest => format!("Newest {kind}"),
-        SearchOrder::Title => format!("Browse {kind}"),
-        _ => format!("Highest rated {kind}"),
-    }
-}
-
-fn caption(season: Option<AniListSeason>, card: &akaru_app::Card) -> SharedString {
-    match (season, card.year) {
-        (_, 0) => kind_name(card.kind).into(),
-        (Some(season), year) => format!("{season:?} {year}").into(),
-        (_, year) => year.to_string().into(),
-    }
-}
-
-fn entries_notice(response: &SearchResponse) -> String {
-    let unavailable = response
-        .failures
-        .iter()
-        .map(|failure| source_name(&failure.source))
-        .collect::<Vec<_>>();
-    if unavailable.is_empty() {
-        String::new()
-    } else {
-        format!("Couldn’t search: {}", unavailable.join(", "))
-    }
-}
-
-fn sort_hits(response: &mut SearchResponse, order: SearchOrder) {
-    for group in &mut response.groups {
-        match order {
-            SearchOrder::Score => group.hits.sort_by_key(|hit| {
-                std::cmp::Reverse(match hit {
-                    SearchHit::Title { card, .. } => card.score,
-                    SearchHit::Request(item) => Some((item.vote_average * 10.0) as u8),
-                    _ => None,
-                })
-            }),
-            SearchOrder::Newest => group.hits.sort_by_key(|hit| {
-                std::cmp::Reverse(match hit {
-                    SearchHit::Title { card, .. } => card.year,
-                    SearchHit::Request(item) => item.year.unwrap_or_default(),
-                    _ => 0,
-                })
-            }),
-            SearchOrder::Title => group
-                .hits
-                .sort_by_cached_key(|hit| hit.title().to_lowercase()),
-            _ => {}
+            SearchHit::Extension { id, .. } => self.ctx.open(Page::InstalledExtension(id)),
+            SearchHit::Request(summary) => {
+                self.data(|ui, _| seerr::open_request(ui, summary.kind, summary.tmdb_id));
+            }
         }
     }
+
+    fn play_hit(&self, id: i32) {
+        let page = self.hits.borrow().get(id).and_then(|hit| {
+            let card = hit.card()?;
+
+            (hit.owned && hit.credit.is_none() && card.kind != TitleKind::Manga)
+                .then(|| Page::resume(card.key.clone(), None))
+        });
+
+        match page {
+            Some(page) => {
+                self.remember();
+                self.ctx.open(page);
+            }
+            None => self.open_hit(id),
+        }
+    }
+}
+
+fn incognito(ctx: &Context) -> bool {
+    ctx.ui.upgrade().is_some_and(|ui| {
+        let discord = ui.global::<DiscordData>();
+
+        discord.get_enabled() && discord.get_hidden()
+    })
+}
+
+fn store_memory(ctx: &Context, memory: SearchMemory) {
+    let Some(profile) = ctx.app.active_profile() else {
+        return;
+    };
+    let app = ctx.app.clone();
+
+    ctx.runtime.spawn(async move {
+        if app.set_search_memory(profile.id, memory).await.is_err() {
+            tracing::warn!("could not keep the search memory of this profile");
+        }
+    });
+}
+
+pub(crate) fn remember(ctx: &Context, query: &str) {
+    let mut memory = ctx.app.search_memory().unwrap_or_default();
+
+    if !incognito(ctx) && memory.remember(query) {
+        store_memory(ctx, memory);
+    }
+}
+
+fn shelf_row(shelf: SearchShelf) -> i32 {
+    SearchShelf::ALL
+        .iter()
+        .position(|other| *other == shelf)
+        .unwrap_or_default() as i32
+}
+
+fn same_group(old: &crate::SearchFilterGroup, new: &crate::SearchFilterGroup) -> bool {
+    let plain = |group: &crate::SearchFilterGroup| {
+        (
+            (group.id, group.shown, group.span, group.summary.clone()),
+            (group.least, group.most, group.step, group.low, group.high),
+        )
+    };
+
+    plain(old) == plain(new)
+        && old.options.row_count() == new.options.row_count()
+        && old.options.iter().eq(new.options.iter())
 }
 
 impl Controller for SearchController {
@@ -1256,11 +1492,12 @@ impl Controller for SearchController {
         if owner != 3 {
             return None;
         }
-        self.entries
-            .borrow()
-            .get(usize::try_from(id).ok()?)?
-            .page
-            .clone()
+
+        match &self.hits.borrow().get(id)?.hit {
+            SearchHit::Title { route, .. } => Page::from_route(route.clone()).ok(),
+            SearchHit::Extension { id, .. } => Some(Page::InstalledExtension(id.clone())),
+            SearchHit::Request(_) => None,
+        }
     }
 
     fn focus(&self) -> &RefCell<PageFocus> {
@@ -1268,70 +1505,263 @@ impl Controller for SearchController {
     }
 
     fn activate(&self, ui: &AppWindow, target: Focus) -> bool {
-        if self.field(target) {
-            let data = ui.global::<SearchData>();
+        if target.section != self.focus.borrow().content() {
+            return false;
+        }
 
-            data.set_refocus(data.get_refocus() + 1);
+        let data = ui.global::<SearchData>();
+        let index = focus::item_index(target);
+        let place = index as i32;
+        let areas = data.get_areas().row_count();
+        let card = |model: &Rc<VecModel<Poster>>| model.row_data(index).map(|poster| poster.id);
+
+        match target.row {
+            FIELD => data.set_refocus(data.get_refocus() + 1),
+            AREAS if index == areas => {
+                data.set_filters_open(!data.get_filters_open());
+                self.rebuild_focus(ui);
+            }
+            AREAS if index == areas + 1 => data.invoke_advance(true),
+            AREAS => data.invoke_area_picked(place),
+            ACTIVE | WORDS if index == data.get_active().row_count() => data.invoke_reset(),
+            WORDS => {
+                let filter = data
+                    .get_sentence()
+                    .iter()
+                    .find(|word| word.active == place)
+                    .map(|word| word.filter);
+
+                if let Some(filter) = filter {
+                    data.invoke_word_picked(filter);
+                }
+            }
+            ACTIVE => data.invoke_active_removed(place),
+            SAVED => data.invoke_saved_picked(place),
+            RECENT if index == data.get_recents().row_count() => data.invoke_recents_cleared(),
+            RECENT => data.invoke_recent_picked(place),
+            MOODS => data.invoke_mood_picked(place),
+            TOP => match focus::item_value(target) {
+                0 => data.invoke_advance(false),
+                SAVE_BUTTON => data.invoke_name_search(),
+                saved => data.invoke_saved_picked(saved - 1),
+            },
+            TOOLBAR => {}
+            EMPTY => data.invoke_empty_acted(),
+            BEST => {
+                let best = data.get_best();
+
+                if index == 0 && !best.action.is_empty() {
+                    data.invoke_play_row(best.id);
+                } else {
+                    data.invoke_open_row(best.id);
+                }
+            }
+            SIDES => {
+                if let Some(side) = self.sides.row_data(index) {
+                    data.invoke_open_row(side.id);
+                }
+            }
+            GRID => {
+                if let Some(id) = card(&self.cards) {
+                    data.invoke_open_row(id);
+                }
+            }
+            RowId(row) if row >= PANEL => {
+                let filter = (row - PANEL) as i32;
+                let group = data.get_filters().iter().find(|group| group.id == filter);
+
+                if let Some(group) = group {
+                    if group.span {
+                        data.set_grabbed(if data.get_grabbed() == place {
+                            -1
+                        } else {
+                            place
+                        });
+                    } else if let Some(option) = group.options.row_data(index) {
+                        data.invoke_filter_picked(filter, option.id);
+                    }
+                }
+            }
+            RowId(row) => {
+                let shelf = SearchShelf::ALL.get((row - SHELVES) as usize);
+                let id = shelf
+                    .and_then(|shelf| self.posters.borrow().get(shelf).cloned())
+                    .and_then(|model| card(&model));
+
+                if let Some(id) = id {
+                    data.invoke_open_row(id);
+                }
+            }
+        }
+        true
+    }
+
+    fn field(&self, target: Focus) -> bool {
+        target.section == self.focus.borrow().content() && target.row == FIELD
+    }
+
+    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let data = ui.global::<SearchData>();
+        let key = pressed.focus_key();
+        let editing = ui.global::<FieldFocus>().get_editing();
+
+        if editing {
+            return match key {
+                Key::Down if data.get_field_active() => Some(self.enter_results(ui)),
+                Key::Tab if data.get_field_active() && !data.get_completion().is_empty() => {
+                    let whole = format!("{}{}", data.get_query(), data.get_completion());
+
+                    data.set_query(whole.into());
+                    data.set_refocus(data.get_refocus() + 1);
+                    data.invoke_edited();
+                    Some(true)
+                }
+                Key::Escape | Key::GoBack => {
+                    if data.get_naming() {
+                        data.set_naming(false);
+                        self.enter_field(ui);
+                    } else if !self.back() {
+                        ui.invoke_reclaim_keys();
+                        self.ctx.back();
+                    }
+                    Some(true)
+                }
+                _ => Some(false),
+            };
+        }
+
+        let focused = self.focus.borrow().focus()?;
+
+        if focused.section != self.focus.borrow().content() {
+            return None;
+        }
+
+        if data.get_grabbed() >= 0 && focused.row.0 >= PANEL {
+            match key {
+                Key::Left | Key::Right => {
+                    data.invoke_filter_nudged(key == Key::Right);
+                    return Some(true);
+                }
+                Key::Escape | Key::GoBack | Key::Up | Key::Down => {
+                    data.set_grabbed(-1);
+                    return Some(true);
+                }
+                _ => {}
+            }
+        }
+
+        let removes = matches!(pressed.text.as_str(), "\u{8}" | "\u{7f}");
+
+        if removes {
+            let place = focus::item_index(focused) as i32;
+
+            match focused.row {
+                WORDS | ACTIVE => data.invoke_active_removed(place),
+                RECENT => data.invoke_recent_removed(place),
+                SAVED => data.invoke_saved_removed(place),
+                _ => return None,
+            }
+            return Some(true);
+        }
+
+        if key == Key::Up && focused.row == if data.get_advanced() { WORDS } else { AREAS } {
+            self.enter_field(ui);
+            return Some(true);
+        }
+
+        self.rebuild_grid(ui, &data);
+        None
+    }
+
+    fn back(&self) -> bool {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return false;
+        };
+        let data = ui.global::<SearchData>();
+
+        if data.get_filters_open() {
+            data.set_filters_open(false);
+            self.rebuild_focus(&ui);
+            return true;
+        }
+        if data.get_advanced() {
+            data.invoke_advance(false);
             return true;
         }
         false
     }
 
-    fn field(&self, target: Focus) -> bool {
-        target.section == self.focus.borrow().content() && target.row == FIELD_ROW
-    }
-
-    fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
-        let data = ui.global::<SearchData>();
-
-        if let Some(direction) = keyboard_step(pressed.focus_key())
-            && data.get_field_active()
-        {
-            let selected = move_selection(&data.get_rows(), data.get_selected(), direction);
-
-            data.set_selected(selected);
-            data.set_selected_card(selected);
-            return Some(true);
-        }
-        if data.get_field_active() && pressed.focus_key() == Key::Tab {
-            return Some(false);
-        }
-        if ui.global::<FieldFocus>().get_editing()
-            && data.get_field_active()
-            && matches!(pressed.focus_key(), Key::Escape | Key::GoBack)
-        {
-            ui.invoke_reclaim_keys();
-            self.ctx.back();
-            return Some(true);
-        }
-        data.get_field_active().then_some(false)
-    }
-
-    fn title_preview(&self, id: akaru_app::AniListId) -> Option<akaru_app::Card> {
-        self.previews.borrow().get(&id).cloned()
+    fn title_preview(&self, id: AniListId) -> Option<Card> {
+        self.hits
+            .borrow()
+            .all
+            .iter()
+            .filter_map(StageHit::card)
+            .find(|card| card.key == TitleKey::AniList(id) && card.kind != TitleKind::Manga)
+            .cloned()
     }
 
     fn artwork(&self, url: &str, image: &Image) {
-        for index in 0..self.cards.row_count() {
-            if let Some(mut item) = self.cards.row_data(index)
-                && item.poster.cover_url == url
-                && item.poster.cover.size().width == 0
-            {
-                item.poster.cover = image.clone();
-                self.cards.set_row_data(index, item);
+        self.data(|_, data| {
+            let mut best = data.get_best();
+
+            let wide = best.wide_url == url;
+            let cover = best.cover_url == url;
+
+            if wide {
+                best.wide = image.clone();
             }
+            if cover {
+                best.cover = image.clone();
+            }
+            if wide || cover {
+                data.set_best(best);
+            }
+        });
+
+        let shown = std::iter::once(self.cards.clone())
+            .chain(self.posters.borrow().values().cloned())
+            .collect::<Vec<_>>();
+
+        for model in shown {
+            patch(&model, |poster: &mut Poster| {
+                if poster.cover_url == url && poster.cover.size().width == 0 {
+                    poster.cover = image.clone();
+                    return true;
+                }
+                false
+            });
         }
+        patch(&self.sides, |side: &mut SearchSide| {
+            if side.cover_url == url && side.cover.size().width == 0 {
+                side.cover = image.clone();
+                return true;
+            }
+            false
+        });
+        patch(&self.moods, |mood: &mut SearchMood| {
+            if mood.art_url == url && mood.art.size().width == 0 {
+                mood.art = image.clone();
+                return true;
+            }
+            false
+        });
     }
 
     fn current_page(&self, ui: &AppWindow) -> Option<Page> {
-        Some(self.query(ui).page())
+        Some(Page::Search {
+            conditions: Box::new(self.conditions.borrow().clone()),
+            advanced: ui.global::<SearchData>().get_advanced(),
+        })
     }
+
     fn scroll(&self) -> f32 {
         self.ctx
             .ui
             .upgrade()
             .map_or(0.0, |ui| ui.global::<SearchData>().get_scroll())
     }
+
     fn restore(&self, saved: Saved) {
         self.restore.set(Some(saved));
     }
@@ -1341,31 +1771,46 @@ impl Controller for SearchController {
         if let Some(task) = self.facet_task.borrow_mut().take() {
             task.abort();
         }
+        self.data(|_, data| {
+            data.set_advanced(false);
+            data.set_filters_open(false);
+        });
+    }
+}
+
+impl SearchController {
+    fn rebuild_grid(&self, ui: &AppWindow, data: &SearchData<'_>) {
+        let columns = usize::try_from(data.get_columns()).unwrap_or(1);
+        let stale =
+            self.focus.borrow().rows().iter().any(
+                |row| matches!(row.flow, Flow::Grid { columns: known } if known.get() != columns),
+            );
+
+        if stale {
+            self.rebuild_focus(ui);
+        }
+    }
+
+    fn nudge(self: &Rc<Self>, forward: bool) {
+        let focused = self.focus.borrow().focus();
+
+        if let Some(focused) = focused {
+            self.data(|_, data| {
+                self.slide(data, focused, forward);
+            });
+        }
+    }
+}
+
+fn patch<T: Clone + 'static>(model: &VecModel<T>, mut edit: impl FnMut(&mut T) -> bool) {
+    for index in 0..model.row_count() {
+        if let Some(mut row) = model.row_data(index)
+            && edit(&mut row)
+        {
+            model.set_row_data(index, row);
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_empty_search_starts_on_media_servers_when_one_is_connected() {
-        let chosen = [SearchScope::Library, SearchScope::Manga];
-
-        assert_eq!(
-            starting_scope(&SearchScope::All, " ", true),
-            SearchScope::Servers
-        );
-        assert_eq!(
-            starting_scope(&SearchScope::All, "", false),
-            SearchScope::Anime
-        );
-        assert_eq!(
-            starting_scope(&SearchScope::All, "orbit", true),
-            SearchScope::All
-        );
-        for scope in chosen {
-            assert_eq!(starting_scope(&scope, "", true), scope);
-        }
-    }
-}
+mod tests;

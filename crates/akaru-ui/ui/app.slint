@@ -98,10 +98,10 @@ import { ReleaseFacts, StreamRow, StreamingData } from "streaming.slint";
 
 export { ReleaseFacts, StreamRow, StreamingData }
 
-import { SearchData, SearchPage, SearchRow, SpotlightData, SpotlightOverlay } from "search.slint";
+import { SearchBest, SearchChip, SearchData, SearchFilterGroup, SearchMode, SearchMood, SearchPage, SearchShelfRow, SearchSide, SentenceWord, SpotlightCover, SpotlightData, SpotlightGroup, SpotlightOverlay, SpotlightPresence, SpotlightRow } from "search.slint";
 import { LiveTvData, LiveTvDialog, LiveTvPage, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel } from "live-tv.slint";
 
-export { SearchData, SearchRow, SpotlightData }
+export { SearchBest, SearchChip, SearchData, SearchFilterGroup, SearchMode, SearchMood, SearchShelfRow, SearchSide, SentenceWord, SpotlightCover, SpotlightData, SpotlightGroup, SpotlightRow }
 export { LiveTvData, TvChannelRow, TvDvrRow, TvGuideTile, TvOptionRow, TvTimeLabel }
 
 import { SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SeerrSheet } from "seerr.slint";
@@ -291,6 +291,9 @@ export component AppWindow inherits Window {
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
     out property <bool> chrome: root.framed-page(root.page);
     property <bool> standalone: root.page == PageKind.sign-in || root.page == PageKind.profiles || root.page == PageKind.onboarding;
+    property <float> bar-presence: root.page == PageKind.search && SearchData.advanced ? 0 : 1;
+    animate bar-presence { duration: Motion.field; easing: Tokens.ease-calm; }
+    property <bool> bar-searches: root.chrome && !ShellLayout.styled && ShellLayout.floating-top && root.bar-presence > 0;
     property <bool> framed: root.framed-page(root.shown-page);
     changed page => {
         root.show-page();
@@ -760,6 +763,8 @@ export component AppWindow inherits Window {
         NavigationHost {
             width: root.width;
             height: root.height;
+            visible: root.bar-presence > 0;
+            opacity: root.bar-presence * (root.bar-searches ? 1 - clamp(spotlight.amount * 2.4, 0, 1) : 1);
             shown: root.chrome;
             compact: root.compact-nav;
             lead: root.rail-top;
@@ -981,7 +986,10 @@ export component AppWindow inherits Window {
             height: root.height - ShellLayout.top - ShellLayout.bottom;
         }
 
-        if SpotlightData.open: SpotlightOverlay {
+        spotlight := SpotlightPresence { open: SpotlightData.open; }
+        if spotlight.mounted: SpotlightOverlay {
+            presence: spotlight.amount;
+            from-bar: root.bar-searches;
             width: root.width;
             height: root.height;
         }

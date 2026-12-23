@@ -232,6 +232,18 @@ impl ArtworkStore {
         }
     }
 
+    pub fn recall(&self, url: &str, kind: Kind) -> bool {
+        let shown = self.get(url).is_some();
+
+        if !shown && !self.cache.holds(url) {
+            return false;
+        }
+        if !shown {
+            self.request(url, kind);
+        }
+        true
+    }
+
     pub fn cached(&self, url: &str) -> Image {
         self.get(url).unwrap_or_default()
     }

@@ -7,7 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use akaru_app::{
     AniListId, Availability, EpisodeCard, LibraryId, LibraryTab, MatchInboxTab, MusicKind,
-    PlayLink, Route, SearchFilters, SearchScope, ServerId, SettingsTab, TitleKey, TitleTab,
+    PlayLink, Route, SearchConditions, ServerId, SettingsTab, TitleKey, TitleTab,
     streaming::{StreamSelection, StreamingSource},
 };
 
@@ -169,8 +169,8 @@ pub enum Page {
     },
     Settings(SettingsTab),
     Search {
-        filters: SearchFilters,
-        scope: SearchScope,
+        conditions: Box<SearchConditions>,
+        advanced: bool,
     },
     InstalledExtension(String),
     LiveTv(akaru_app::LiveTvTab),
@@ -270,8 +270,8 @@ impl Page {
             Route::Tune { link } => Ok(Self::Player(PlayRequest::Live(link))),
             Route::LiveTv { tab } => Ok(Self::LiveTv(tab)),
             Route::Search { filters } => Ok(Self::Search {
-                filters,
-                scope: SearchScope::All,
+                conditions: Box::new(filters.into()),
+                advanced: false,
             }),
             other => Err(Unroutable::NotBuilt(Destination::of(&other))),
         }

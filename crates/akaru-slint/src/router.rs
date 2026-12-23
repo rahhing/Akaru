@@ -9,7 +9,7 @@ use akaru_app::{
     ServerTitleView, TitleKey, TitleView,
 };
 use akaru_focus::{Direction, Focus, Intent, Target};
-use slint::{ComponentHandle, Image, Model};
+use slint::{ComponentHandle, Image};
 
 use crate::{
     AppWindow, FieldFocus, FocusState, HomeData, HoverCard, Ids, NavState, Navigation,
@@ -1258,9 +1258,13 @@ impl Router {
                     _ => SettingsController::open(ui, &self.settings),
                 }
             }
-            (Page::Search { filters, scope }, _) => {
-                SearchController::open(&self.ctx, ui, filters, scope)
-            }
+            (
+                Page::Search {
+                    conditions,
+                    advanced,
+                },
+                _,
+            ) => SearchController::open(&self.ctx, ui, conditions, *advanced),
             (Page::InstalledExtension(id), _) => {
                 ExtensionsController::open_installed(&self.ctx, ui, id)
                     .map_err(|error| error.to_string())?
@@ -1593,6 +1597,21 @@ impl Router {
         handled
     }
 
+    fn advanced_search(&self, ui: &AppWindow, current: &Page) {
+        if matches!(current, Page::Search { .. }) {
+            let data = ui.global::<SearchData>();
+
+            self.spotlight.close();
+            data.invoke_advance(!data.get_advanced());
+        } else {
+            self.spotlight.close();
+            self.open(Page::Search {
+                conditions: Box::default(),
+                advanced: true,
+            });
+        }
+    }
+
     fn handle_spotlight_shortcut(
         &self,
         ui: &AppWindow,
@@ -1613,6 +1632,20 @@ impl Router {
         }
 
         let search = match global {
+            Some(GlobalAction::AdvancedSearch) if !matches!(current, Page::Player(_)) => {
+                if !pressed.repeat {
+                    self.advanced_search(ui, &current);
+                }
+                return true;
+            }
+            Some(GlobalAction::SpotlightSearch)
+                if !open && matches!(current, Page::Search { .. }) =>
+            {
+                let data = ui.global::<SearchData>();
+
+                data.set_refocus(data.get_refocus() + 1);
+                return true;
+            }
             Some(GlobalAction::Spotlight) => false,
             Some(GlobalAction::SpotlightAlternate) if !matches!(current, Page::Player(_)) => false,
             Some(GlobalAction::SpotlightSearch) if !matches!(current, Page::Player(_)) => true,
@@ -1656,6 +1689,7 @@ impl Router {
 
         self.seerr.artwork(url, image);
         self.metadata.artwork(url, image);
+        self.spotlight.artwork(url, image);
 
         let controller = self.active.borrow().clone();
 

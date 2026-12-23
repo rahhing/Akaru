@@ -1,0 +1,248 @@
+import { ScrollView } from "std-widgets.slint";
+import { Button, ButtonIntent, IconButton } from "../components/buttons.slint";
+import { SelectField, TextField } from "../components/field.slint";
+import { Motion } from "../components/motion.slint";
+import { Popout, Presence } from "../components/overlay.slint";
+import { Look } from "../styles.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { FocusState, Ids } from "../state.slint";
+import { SearchData, SearchFilterGroup, SearchRows } from "data.slint";
+import { ChipFlow, RangeSlider } from "parts.slint";
+
+component FilterGroup inherits Rectangle {
+    in property <SearchFilterGroup> group;
+    in property <bool> first;
+    callback reveal(length, length);
+
+    property <int> line: SearchRows.filters + root.group.id;
+    property <int> focused: FocusState.index-in(Ids.search, root.line);
+    property <int> jump: SearchData.jump;
+    property <float> presence: root.group.shown ? 1 : 0;
+    property <float> marked;
+
+    changed focused => { if root.focused >= 0 { root.reveal(root.absolute-position.y, root.height); } }
+    changed jump => {
+        if root.jump == root.group.id {
+            root.reveal(root.absolute-position.y, root.height);
+            root.marked = 1;
+        }
+    }
+
+    height: root.presence * body.preferred-height;
+    opacity: root.presence;
+    visible: root.presence > 0;
+    clip: root.presence < 1;
+    animate presence { duration: Motion.base; easing: Tokens.ease-calm; }
+    animate marked { duration: Motion.base; easing: Tokens.ease-calm; }
+
+    Timer {
+        interval: Tokens.motion-enter;
+        running: root.marked >= 1;
+        triggered => { root.marked = 0; }
+    }
+
+    Rectangle {
+        x: -10px;
+        y: root.first ? -8px : 10px;
+        width: parent.width + 20px;
+        height: parent.height - (root.first ? 6px : 22px);
+        border-radius: Look.row-corner;
+        background: Theme.ink.with-alpha(0.06);
+        opacity: root.marked;
+    }
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding-top: root.first ? 0px : 20px;
+        padding-bottom: 20px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            height: 20px;
+            spacing: 12px;
+
+            Text {
+                text: root.group.heading;
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: Tokens.weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.group.span ? (range-low == root.group.least && range-high == root.group.most ? "Any"
+                    : range-low == range-high ? range-low
+                    : range-high == root.group.most ? range-low + " and up"
+                    : range-low == root.group.least ? "Up to " + range-high
+                    : range-low + " to " + range-high) : root.group.summary;
+                color: Theme.ink.with-alpha(0.56);
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.group.searchable: TextField {
+            size: 38px;
+            rounded: true;
+            clearable: true;
+            has-icon: true;
+            icon: @image-url("../assets/icons/search.svg");
+            placeholder: "Find a tag";
+            text <=> SearchData.tag-query;
+            edited => { SearchData.tag-edited(); }
+        }
+
+        if root.group.span: RangeSlider {
+            label: root.group.heading;
+            least: root.group.least;
+            most: root.group.most;
+            step: root.group.step;
+            low: root.group.low;
+            high: root.group.high;
+            focused: root.focused;
+            grabbed: SearchData.grabbed;
+            stretched(low, high) => { SearchData.filter-stretched(root.group.id, low, high); }
+            changed value-low => { root.range-low = self.value-low; }
+            changed value-high => { root.range-high = self.value-high; }
+        }
+
+        if !root.group.span && root.group.options.length > 0: ChipFlow {
+            chips: root.group.options;
+            focused: root.focused;
+            picked(id) => { SearchData.filter-picked(root.group.id, id); }
+        }
+
+        if root.group.searchable && root.group.options.length == 0 && SearchData.tag-query != "": Text {
+            text: "No tag has that name.";
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 13px;
+        }
+    }
+
+    property <int> range-low: root.group.low;
+    property <int> range-high: root.group.high;
+
+    if !root.first: Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.09);
+    }
+}
+
+export component FilterPanel inherits VerticalLayout {
+    callback reveal(length, length);
+
+    for group[index] in SearchData.filters: FilterGroup {
+        group: group;
+        first: index == 0;
+        reveal(y, height) => { root.reveal(y, height); }
+    }
+}
+
+export component FilterScroll inherits ScrollView {
+    in property <length> bottom-inset;
+
+    content-width: self.visible-width;
+    content-height: panel.preferred-height + root.bottom-inset + 12px;
+    accessible-role: search;
+    accessible-label: "Search filters";
+
+    function reveal(y: length, height: length) {
+        let top = y - root.absolute-position.y;
+        let space = root.visible-height - root.bottom-inset;
+        if top < 0px || height > space {
+            root.content-y = clamp(root.content-y - top + 12px, min(0px, root.visible-height - root.content-height), 0px);
+        } else if top + height > space {
+            root.content-y = clamp(root.content-y - (top + height - space) - 12px, min(0px, root.visible-height - root.content-height), 0px);
+        }
+    }
+
+    panel := FilterPanel {
+        x: 2px;
+        y: 8px;
+        width: root.visible-width - 16px;
+        reveal(y, height) => { root.reveal(y, height); }
+    }
+}
+
+export component FilterSheet inherits Rectangle {
+    in property <bool> open;
+    in property <length> top;
+    in property <length> bottom;
+
+    motion := Presence { open: root.open; }
+
+    if root.open: TouchArea {
+        clicked => { SearchData.filters-open = false; }
+        scroll-event => { return accept; }
+    }
+
+    if motion.mounted: Popout {
+        sheet: true;
+        presence: motion.amount;
+        x: parent.width - self.width - 16px + self.rise;
+        y: root.top;
+        width: min(424px, parent.width - 32px);
+        height: max(200px, parent.height - root.top - root.bottom - 16px);
+        accessible-role: groupbox;
+        accessible-label: "Filters";
+
+        TouchArea { scroll-event => { return accept; } }
+
+        HorizontalLayout {
+            x: 24px;
+            y: 18px;
+            width: parent.width - 40px;
+            height: 40px;
+            spacing: 8px;
+
+            Text {
+                text: "Filters";
+                color: Theme.ink;
+                font-size: clamp(Look.section-size, 18px, 28px);
+                font-weight: Look.section-weight;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            if SearchData.active.length > 0: Button {
+                cross-axis-self-alignment: center;
+                size: 36px;
+                intent: ButtonIntent.gray-basic;
+                label-color: Theme.ink.with-alpha(0.7);
+                text: "Reset";
+                clicked => { SearchData.reset(); }
+            }
+
+            IconButton {
+                cross-axis-self-alignment: center;
+                size: Tokens.button-md;
+                interactive: root.open;
+                icon: @image-url("../assets/icons/close.svg");
+                tip: "Close filters";
+                clicked => { SearchData.filters-open = false; }
+            }
+        }
+
+        if SearchData.sorts.length > 1: SelectField {
+            x: 26px;
+            y: 72px;
+            width: parent.width - 52px;
+            model: SearchData.sorts;
+            current-index: SearchData.sort;
+            accessible-label: "Sort by";
+            selected(index) => { SearchData.sorted(index); }
+        }
+
+        FilterScroll {
+            x: 24px;
+            y: 70px + (SearchData.sorts.length > 1 ? 56px : 0px);
+            width: parent.width - 34px;
+            height: parent.height - self.y - 8px;
+            enabled: root.open;
+        }
+    }
+}

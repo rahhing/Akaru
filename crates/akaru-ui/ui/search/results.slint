@@ -1,0 +1,431 @@
+import { FocusRing, Icon } from "../components/basics.slint";
+import { Button, ButtonIntent } from "../components/buttons.slint";
+import { CardPicture, ShelfHeading } from "../components/carousel.slint";
+import { Motion, Reveal } from "../components/motion.slint";
+import { PageLayout } from "../components/page-layout.slint";
+import { FillPicture } from "../components/picture.slint";
+import { PosterCard, PosterMetrics, PosterRail } from "../components/poster.slint";
+import { RowLight } from "../components/surface.slint";
+import { WaitingGrid } from "../components/waiting.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { FocusState, HoverCard, Ids } from "../state.slint";
+import { Look } from "../styles.slint";
+import { SearchBest, SearchData, SearchMood, SearchRows, SearchShelfRow, SearchSide } from "data.slint";
+import { SearchLook, SmallHeading } from "parts.slint";
+
+export component BestMatch inherits Rectangle {
+    in property <SearchBest> best;
+    property <int> focused: FocusState.index-in(Ids.search, SearchRows.best);
+    property <bool> widened: root.best.wide.width > 0;
+    property <bool> pictured: root.best.cover.width > 0;
+    property <length> pad: root.width < 560px ? 24px : 34px;
+    property <length> poster-height: root.height - 2 * root.pad;
+    property <length> text-x: root.widened || !root.pictured ? root.pad : root.pad + root.poster-height * 0.69 + 26px;
+
+    border-radius: SearchLook.best-corner;
+    clip: true;
+    background: Theme.ink.with-alpha(0.05);
+    accessible-role: groupbox;
+    accessible-label: root.best.eyebrow + ": " + root.best.title;
+
+    if root.pictured: Rectangle {
+        opacity: root.widened ? 0 : 1;
+        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
+
+        backdrop := CardPicture {
+            source: root.best.cover;
+            width: parent.width;
+            height: parent.height;
+        }
+
+        Rectangle {
+            background: Theme.background.with-alpha(0.62);
+            backdrop-blur: 40px;
+        }
+
+        Rectangle {
+            x: root.pad;
+            y: root.pad;
+            width: self.height * 0.69;
+            height: root.poster-height;
+            border-radius: Look.card-corner;
+            clip: true;
+            FillPicture {
+                width: parent.width;
+                height: parent.height;
+                source: root.best.cover;
+            }
+        }
+    }
+
+    CardPicture {
+        source: root.best.wide;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    if root.widened: Rectangle {
+        y: parent.height * 0.3;
+        height: parent.height * 0.7;
+        background: @linear-gradient(0deg, #000000d9 0%, #00000099 45%, #00000000 100%);
+    }
+
+    open := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { SearchData.open-row(root.best.id); }
+    }
+
+    VerticalLayout {
+        x: root.text-x;
+        y: root.widened ? parent.height - self.height - root.pad : (parent.height - self.height) / 2;
+        width: max(0px, parent.width - self.x - root.pad);
+        height: self.preferred-height;
+        spacing: 0px;
+
+        Text {
+            text: root.best.eyebrow;
+            color: #ffffffb8;
+            font-size: 13px;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+        }
+
+        Rectangle { height: 6px; }
+
+        Text {
+            text: root.best.title;
+            color: #ffffff;
+            font-size: root.width < 560px ? min(Tokens.text-3xl, SearchLook.best-size) : SearchLook.best-size;
+            font-weight: SearchLook.strong;
+            letter-spacing: -0.02 * self.font-size;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 2.5 * self.font-size;
+        }
+
+        if root.best.detail != "": Rectangle { height: 8px; }
+
+        if root.best.detail != "": Text {
+            text: root.best.detail;
+            color: #ffffffcc;
+            font-size: 15px;
+            overflow: elide;
+        }
+
+        Rectangle { height: 20px; }
+
+        HorizontalLayout {
+            height: 44px;
+            spacing: 10px;
+            alignment: start;
+
+            if root.best.action != "": Button {
+                size: 44px;
+                rounded: true;
+                intent: ButtonIntent.white;
+                text: root.best.action;
+                has-icon: true;
+                icon: root.best.reading ? @image-url("../assets/icons/book-open.svg") : @image-url("../assets/icons/play.svg");
+                focused: root.focused == 0;
+                clicked => { SearchData.play-row(root.best.id); }
+            }
+
+            Button {
+                size: 44px;
+                rounded: true;
+                glass: root.best.action != "";
+                intent: root.best.action == "" ? ButtonIntent.white : ButtonIntent.gray-basic;
+                text: "Details";
+                focused: root.focused == (root.best.action == "" ? 0 : 1);
+                clicked => { SearchData.open-row(root.best.id); }
+            }
+        }
+    }
+
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(open.has-hover ? 0.2 : 0.1);
+        animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+}
+
+component SideHit inherits Rectangle {
+    in property <SearchSide> side;
+    in property <bool> focused;
+
+    accessible-role: button;
+    accessible-label: root.side.title;
+    accessible-description: root.side.detail;
+    accessible-action-default => { SearchData.open-row(root.side.id); }
+
+    RowLight {
+        hovered: touch.has-hover;
+        pressed: touch.pressed;
+        focused: root.focused;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { SearchData.open-row(root.side.id); }
+    }
+
+    Rectangle {
+        x: 8px;
+        y: 8px;
+        width: self.height * 0.737;
+        height: parent.height - 16px;
+        border-radius: Look.card-corner * 0.75;
+        clip: true;
+        background: Theme.ink.with-alpha(0.08);
+
+        if root.side.cover.width == 0: Icon {
+            size: 18px;
+            source: @image-url("../assets/icons/film.svg");
+            tint: Theme.muted;
+        }
+
+        CardPicture {
+            width: parent.width;
+            height: parent.height;
+            source: root.side.cover;
+        }
+    }
+
+    VerticalLayout {
+        x: 8px + (parent.height - 16px) * 0.737 + 16px;
+        width: parent.width - self.x - (root.side.action == "" ? 12px : 60px);
+        height: parent.height;
+        alignment: center;
+        spacing: 3px;
+
+        Text {
+            text: root.side.title;
+            color: Theme.ink;
+            font-size: Tokens.text-base;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+        }
+        Text {
+            text: root.side.detail;
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+
+    if root.side.action != "": Rectangle {
+        x: parent.width - 48px;
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        background: Theme.ink.with-alpha(play.has-hover ? 0.12 : 0);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+        accessible-role: button;
+        accessible-label: root.side.action + " " + root.side.title;
+        accessible-action-default => { SearchData.play-row(root.side.id); }
+
+        Icon {
+            size: 18px;
+            source: @image-url("../assets/icons/play.svg");
+            tint: Theme.ink.with-alpha(play.has-hover || root.focused ? 1 : 0.6);
+        }
+        play := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { SearchData.play-row(root.side.id); }
+        }
+    }
+}
+
+export component SideHits inherits Rectangle {
+    in property <int> places: 4;
+    property <int> focused: FocusState.index-in(Ids.search, SearchRows.sides);
+    property <length> row-height: (root.height - 34px) / root.places;
+
+    SmallHeading {
+        x: 8px;
+        y: 0px;
+        text: "Also in your library";
+    }
+
+    for side[index] in SearchData.sides: SideHit {
+        y: 34px + index * root.row-height;
+        height: root.row-height - 2px;
+        visible: index < root.places;
+        side: side;
+        focused: root.focused == index;
+    }
+}
+
+export component ResultShelf inherits Rectangle {
+    in property <SearchShelfRow> shelf;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    callback reveal(length, length);
+    callback pan-page(length);
+
+    property <int> line: SearchRows.shelves + root.shelf.row;
+    property <bool> focused: FocusState.row-in(Ids.search) == root.line;
+    changed focused => { if root.focused { root.reveal(root.absolute-position.y, root.height); } }
+
+    height: rail.y + rail.height;
+
+    heading := ShelfHeading {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        text: root.shelf.heading;
+        expandable: true;
+        open => { SearchData.open-shelf(root.shelf.row); }
+    }
+
+    rail := PosterRail {
+        y: heading.height + 14px;
+        width: parent.width;
+        posters: root.shelf.posters;
+        owner: 3;
+        section-id: Ids.search;
+        row-id: root.line;
+        lazy-art: true;
+        viewport-top: root.viewport-top;
+        viewport-height: root.viewport-height;
+        need-art(index) => { SearchData.need-shelf-art(root.shelf.row, index); }
+        pan-page(delta) => { root.pan-page(delta); }
+        open(id) => { SearchData.open-row(id); }
+    }
+}
+
+export component MoodTile inherits Rectangle {
+    in property <SearchMood> mood;
+    in property <bool> focused;
+    callback clicked();
+
+    border-radius: Look.panel-corner;
+    clip: true;
+    background: Theme.ink.with-alpha(0.07);
+    accessible-role: button;
+    accessible-label: "Browse " + root.mood.label;
+    accessible-action-default => { root.clicked(); }
+
+    CardPicture {
+        width: parent.width;
+        height: parent.height;
+        source: root.mood.art;
+        hovered: touch.has-hover;
+        pressed: touch.pressed;
+    }
+
+    if root.mood.art.width > 0: Rectangle {
+        y: parent.height * 0.4;
+        height: parent.height * 0.6;
+        background: @linear-gradient(0deg, #000000b8 0%, #00000000 100%);
+    }
+
+    Text {
+        x: 20px;
+        y: parent.height - self.height - 16px;
+        width: parent.width - 40px;
+        text: root.mood.label;
+        color: root.mood.art.width > 0 ? #ffffff : Theme.ink;
+        font-size: root.width < 260px ? min(Tokens.text-lg, Look.section-size) : clamp(Look.section-size, 16px, 28px);
+        font-weight: max(Look.section-weight, Tokens.weight-bold);
+        overflow: elide;
+    }
+
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(touch.has-hover ? 0.24 : 0.08);
+        animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    FocusRing {
+        shown: root.focused;
+        radius: root.border-radius;
+        spread: 0px;
+    }
+}
+
+export component ResultGrid inherits Rectangle {
+    in property <length> view-top;
+    in property <length> view-height;
+    callback reveal(length, length);
+
+    property <length> gap: Look.grid-gap;
+    property <length> row-gap: Look.grid-gap;
+    property <int> columns: PageLayout.columns(self.width, PosterMetrics.scaled-width(176px), self.gap, PosterMetrics.column-limit(9));
+    property <length> card-width: max(16px, (self.width - (self.columns - 1) * self.gap) / self.columns);
+    property <length> row-size: PosterMetrics.card-height(self.card-width) + self.row-gap;
+    property <int> count: SearchData.cards.length;
+    property <int> rows: ceil(self.count / self.columns);
+    property <int> first: max(0, floor(root.view-top / self.row-size) - 1) * self.columns;
+    property <int> end: min(self.count, (ceil((root.view-top + root.view-height) / self.row-size) + 1) * self.columns);
+    property <int> focused: FocusState.index-in(Ids.search, SearchRows.grid);
+    property <bool> near-end: SearchData.has-more && !SearchData.busy && !SearchData.dimmed && self.count > 0
+        && root.view-top + root.view-height > self.rows * self.row-size - 1.5 * self.row-size;
+
+    height: root.count == 0 ? waiting-height : self.rows * self.row-size + (SearchData.has-more ? 56px : 0px);
+    property <length> waiting-height: SearchData.busy ? 2 * root.row-size : 0px;
+
+    function warm() { SearchData.visible-cards(self.first, self.end); }
+    init => {
+        SearchData.columns = self.columns;
+        self.warm();
+    }
+    changed first => { self.warm(); }
+    changed end => { self.warm(); }
+    changed columns => { SearchData.columns = self.columns; }
+    changed near-end => { if self.near-end { SearchData.more(); } }
+    changed focused => {
+        if self.focused >= 0 {
+            root.reveal(root.absolute-position.y + floor(self.focused / self.columns) * self.row-size, self.row-size - self.row-gap);
+        }
+    }
+
+    if root.count == 0 && SearchData.busy: WaitingGrid {
+        y: 0px;
+        width: parent.width;
+        columns: root.columns;
+        gap: root.gap;
+        row-gap: root.row-gap;
+    }
+
+    if root.count > 0: Rectangle {
+        y: floor(root.first / root.columns) * root.row-size;
+        height: ceil(max(0, root.end - root.first) / root.columns) * root.row-size;
+        opacity: SearchData.dimmed ? 0.45 : 1;
+        animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        for slot in max(0, root.end - root.first): PosterCard {
+            property <int> index: root.first + slot;
+            x: mod(self.index, root.columns) * (root.card-width + root.gap);
+            y: floor(slot / root.columns) * root.row-size;
+            width: root.card-width;
+            owner: 3;
+            poster: SearchData.cards[self.index];
+            focused: root.focused == self.index;
+            show-empty-icon: true;
+            empty-icon: @image-url("../assets/icons/film.svg");
+            open(id) => {
+                HoverCard.dismiss-for-click();
+                SearchData.open-row(id);
+            }
+        }
+    }
+
+    if root.count > 0 && SearchData.has-more: Text {
+        y: root.rows * root.row-size;
+        height: 40px;
+        text: "Loading more";
+        color: Theme.muted-highlight;
+        font-size: Tokens.text-sm;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

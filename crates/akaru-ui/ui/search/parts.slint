@@ -1,0 +1,409 @@
+import { Icon, FocusRing } from "../components/basics.slint";
+import { Controls } from "../components/controls.slint";
+import { Motion } from "../components/motion.slint";
+import { TabLight } from "../components/tabs.slint";
+import { Look, TabForm } from "../styles.slint";
+import { ArtworkAccent } from "../components/artwork-accent.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { FieldFocus } from "../state.slint";
+import { SearchChip } from "data.slint";
+
+export global SearchLook {
+    out property <int> strong: min(900, Look.page-weight + 100);
+    out property <length> best-size: clamp(Look.page-size * 1.4, 28px, 64px);
+    out property <length> best-corner: Look.panel-corner * 1.3;
+    out property <length> spotlight-corner: Look.panel-corner * 1.5;
+    out property <bool> words: Look.tabs == TabForm.word;
+    out property <float> quiet-ink: self.words ? 0.5 : 0.72;
+
+    public pure function question-size(room: length) -> length {
+        return clamp(min(Look.page-size * 1.467, room / 15.5), 26px, 88px);
+    }
+}
+
+export component SmallHeading inherits Text {
+    height: 20px;
+    color: Theme.ink.with-alpha(0.6);
+    font-size: 13px;
+    font-weight: Tokens.weight-semibold;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component FieldBox inherits Rectangle {
+    in property <bool> lit;
+
+    border-radius: Controls.corner(self.height, true);
+    background: Controls.plain ? transparent : Theme.ink.with-alpha(root.lit ? 0.085 : 0.06);
+    border-width: Controls.plain ? 0px : 1px;
+    border-color: Theme.ink.with-alpha(root.lit ? 0.24 : 0.13);
+    animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    if Controls.plain: Rectangle {
+        y: parent.height - self.height;
+        height: 2px;
+        background: Theme.ink.with-alpha(root.lit ? 0.7 : 0.26);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+}
+
+export component KeyHint inherits Rectangle {
+    in property <string> text;
+
+    height: 24px;
+    width: max(24px, ceil((label.preferred-width + 14px) / 1px) * 1px);
+    border-radius: min(7px, Look.control-corner);
+    background: Theme.ink.with-alpha(0.1);
+
+    label := Text {
+        text: root.text;
+        color: Theme.ink.with-alpha(0.72);
+        font-size: Tokens.text-xs;
+        font-weight: Tokens.weight-semibold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component PillChip inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> current;
+    in property <bool> crossed;
+    in property <bool> removable;
+    in property <bool> focused;
+    in property <bool> interactive: true;
+    in property <string> hint;
+    in property <length> size: 38px;
+    callback clicked();
+    callback removed();
+
+    property <bool> hot: touch.has-hover || root.focused;
+
+    height: root.size;
+    width: ceil((row.preferred-width) / 2px) * 2px;
+    border-radius: Controls.corner(self.height, true);
+    background: Controls.plain ? transparent : Theme.ink.with-alpha(touch.pressed ? 0.15 : root.hot ? 0.1 : 0.055);
+    border-width: Controls.plain ? 0px : 1px;
+    border-color: Theme.ink.with-alpha(root.hot ? 0.18 : 0.09);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-enabled: root.interactive;
+    accessible-action-default => { if root.interactive { root.clicked(); } }
+
+    animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    TabLight {
+        shown: root.current;
+        inset: Controls.plain ? 4px : 14px;
+        target-x: 0px;
+        target-y: 0px;
+        target-width: root.width;
+        target-height: root.height;
+    }
+
+    touch := TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    row := HorizontalLayout {
+        padding-left: Controls.plain ? 4px : root.icon == "" ? 16px : 14px;
+        padding-right: root.removable ? 4px : 16px;
+        spacing: 7px;
+
+        if root.icon != "": Icon {
+            cross-axis-self-alignment: center;
+            size: 15px;
+            tint: Theme.ink.with-alpha(0.7);
+            source: root.icon == "filters" ? @image-url("../assets/icons/settings.svg")
+                : root.icon == "saved" ? @image-url("../assets/icons/star.svg")
+                : root.icon == "advanced" ? @image-url("../assets/icons/type.svg")
+                : @image-url("../assets/icons/plus.svg");
+        }
+
+        label := Text {
+            text: root.text;
+            color: Theme.ink.with-alpha(root.crossed ? 0.5 : root.current ? 1 : root.hot ? 0.92 : SearchLook.quiet-ink);
+            font-size: root.size < 38px ? 13px : Tokens.text-sm;
+            font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
+            vertical-alignment: center;
+
+            if root.crossed: Rectangle {
+                y: round(parent.height / 2 / 1px) * 1px;
+                height: 1px;
+                background: Theme.ink.with-alpha(0.6);
+            }
+        }
+
+        if root.hint != "": Text {
+            text: root.hint;
+            color: Theme.ink.with-alpha(0.45);
+            font-size: Tokens.text-xs;
+            font-weight: Tokens.weight-medium;
+            vertical-alignment: center;
+        }
+
+        if root.removable: Rectangle {
+            width: 30px;
+            accessible-role: button;
+            accessible-label: "Remove " + root.text;
+            accessible-action-default => { root.removed(); }
+
+            Icon {
+                size: 13px;
+                source: @image-url("../assets/icons/close.svg");
+                tint: Theme.ink.with-alpha(cross.has-hover ? 1 : 0.5);
+            }
+            cross := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.removed(); }
+            }
+        }
+    }
+
+    FocusRing {
+        shown: root.focused;
+        radius: root.border-radius;
+        spread: 0px;
+    }
+}
+
+export component QueryField inherits Rectangle {
+    in-out property <string> query;
+    in property <string> placeholder;
+    in property <length> size: Tokens.text-search-field;
+    in property <int> weight: Tokens.weight-regular;
+    in property <length> spacing;
+    in property <string> completion;
+    in property <length> trailing;
+    out property <bool> editing: input.has-focus;
+    out property <length> text-end: min(root.width - root.trailing, measure.preferred-width);
+    callback edited();
+    callback submitted();
+    callback steered(string, bool, bool) -> bool;
+
+    public function activate() {
+        input.focus();
+        input.set-selection-offsets(input.text.character-count, input.text.character-count);
+    }
+
+    public function release() {
+        input.clear-focus();
+    }
+
+    function complete() -> bool {
+        if root.completion == "" || input.cursor-position-byte-offset != input.text-length() {
+            return false;
+        }
+        root.query += root.completion;
+        root.activate();
+        root.edited();
+        return true;
+    }
+
+    clip: true;
+
+    measure := Text {
+        visible: false;
+        text: root.query;
+        font-size: root.size;
+        font-weight: root.weight;
+        letter-spacing: root.spacing;
+    }
+
+    if root.query == "": Text {
+        x: 0px;
+        width: parent.width - root.trailing;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.ink.with-alpha(0.42);
+        font-size: root.size;
+        font-weight: root.weight;
+        letter-spacing: root.spacing;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if root.query != "" && root.completion != "": Text {
+        x: measure.preferred-width;
+        width: max(0px, parent.width - root.trailing - self.x);
+        height: parent.height;
+        text: root.completion;
+        color: Theme.ink.with-alpha(0.24);
+        font-size: root.size;
+        font-weight: root.weight;
+        letter-spacing: root.spacing;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    input := TextInput {
+        function text-length() -> int {
+            return self.text.character-count;
+        }
+
+        x: 0px;
+        width: parent.width - root.trailing;
+        height: parent.height;
+        text <=> root.query;
+        color: Theme.ink;
+        font-size: root.size;
+        font-weight: root.weight;
+        letter-spacing: root.spacing;
+        vertical-alignment: center;
+        single-line: true;
+        accessible-label: root.placeholder;
+        selection-background-color: Theme.brand-700;
+        selection-foreground-color: Theme.ink;
+        edited => { root.edited(); }
+        accepted => { root.submitted(); }
+        key-pressed(event) => {
+            if root.steered(event.text, event.modifiers.control || event.modifiers.meta, event.modifiers.shift) {
+                return accept;
+            }
+            if event.text == Key.RightArrow && !event.modifiers.shift && root.complete() {
+                return accept;
+            }
+            return reject;
+        }
+        changed has-focus => {
+            if self.has-focus { FieldFocus.editing = true; }
+        }
+    }
+}
+
+export component RangeSlider inherits Rectangle {
+    in property <string> label;
+    in property <int> least;
+    in property <int> most: 100;
+    in property <int> step: 1;
+    in property <int> low;
+    in property <int> high;
+    in property <int> focused: -1;
+    in property <int> grabbed: -1;
+    callback stretched(int, int);
+
+    property <int> held: -1;
+    property <int> draft-low;
+    property <int> draft-high;
+    property <int> shown-low: root.held >= 0 ? root.draft-low : root.low;
+    property <int> shown-high: root.held >= 0 ? root.draft-high : root.high;
+    property <bool> open: root.shown-low <= root.least && root.shown-high >= root.most;
+    property <length> travel: max(1px, root.width - 18px);
+    out property <int> value-low: root.shown-low;
+    out property <int> value-high: root.shown-high;
+
+    height: 36px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.shown-low;
+    accessible-value-minimum: root.least;
+    accessible-value-maximum: root.most;
+    accessible-value-step: root.step;
+    accessible-action-increment => { root.stretched(min(root.high, root.low + root.step), root.high); }
+    accessible-action-decrement => { root.stretched(max(root.least, root.low - root.step), root.high); }
+
+    pure function place(value: int) -> length {
+        return (value - root.least) / max(1, root.most - root.least) * root.travel;
+    }
+
+    function value-at(x: length) -> int {
+        let raw = root.least + clamp((x - 9px) / root.travel, 0, 1) * (root.most - root.least);
+        return clamp(round((raw - root.least) / root.step) * root.step + root.least, root.least, root.most);
+    }
+
+    function follow(x: length) {
+        let value = root.value-at(x);
+        if root.held == 0 {
+            root.draft-low = min(value, root.draft-high);
+        } else if root.held == 1 {
+            root.draft-high = max(value, root.draft-low);
+        }
+    }
+
+    Rectangle {
+        x: 9px;
+        width: root.travel;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.ink.with-alpha(0.14);
+    }
+
+    Rectangle {
+        x: 9px + root.place(root.shown-low);
+        width: root.place(root.shown-high) - root.place(root.shown-low);
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.ink.with-alpha(root.open ? 0.16 : 0.92);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left { return; }
+            if event.kind == PointerEventKind.down {
+                root.draft-low = root.low;
+                root.draft-high = root.high;
+                let toward-low = abs(self.mouse-x - 9px - root.place(root.low));
+                let toward-high = abs(self.mouse-x - 9px - root.place(root.high));
+                root.held = toward-low < toward-high || (toward-low == toward-high && self.mouse-x < 9px + root.place(root.low)) ? 0 : 1;
+                root.follow(self.mouse-x);
+            } else if root.held >= 0 && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                root.follow(self.mouse-x);
+                let low = root.draft-low;
+                let high = root.draft-high;
+                root.held = -1;
+                if low != root.low || high != root.high { root.stretched(low, high); }
+            }
+        }
+        moved => { if root.held >= 0 { root.follow(self.mouse-x); } }
+    }
+
+    for end in 2: Rectangle {
+        property <bool> focused: root.focused == end;
+        property <bool> active: root.held == end || (self.focused && root.grabbed == end);
+        x: root.place(end == 0 ? root.shown-low : root.shown-high);
+        width: 18px;
+        height: 18px;
+        border-radius: Controls.corner(self.height, true);
+        background: root.open ? Theme.gray-400 : Theme.ink;
+        transform-scale: self.active ? 1.16 : 1;
+        animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        Rectangle {
+            x: -5px;
+            y: -5px;
+            width: 28px;
+            height: 28px;
+            border-radius: Controls.corner(self.height, true);
+            border-width: parent.active ? 2px : 1px;
+            border-color: ArtworkAccent.focus;
+            opacity: parent.focused ? 1 : 0;
+            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+    }
+}
+
+export component ChipFlow inherits FlexboxLayout {
+    in property <[SearchChip]> chips;
+    in property <int> focused: -1;
+    in property <length> size: 32px;
+    callback picked(int);
+
+    spacing: 8px;
+
+    for chip[index] in root.chips: PillChip {
+        size: root.size;
+        text: chip.label;
+        current: chip.state == 1;
+        crossed: chip.state == 2;
+        focused: root.focused == index;
+        clicked => { root.picked(chip.id); }
+    }
+}

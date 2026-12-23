@@ -801,6 +801,7 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
     let live_settings = Page::Settings(akaru_app::SettingsTab::LiveTv);
     let hover_third_rail_slot = || {
         let layout = ui.global::<crate::ShellLayout>();
+
         layout.set_edge(crate::NavigationEdge::Left);
         layout.set_navigation_labels(crate::NavigationLabels::IconsOnly);
         for x in [220.0, 40.0] {
@@ -844,7 +845,11 @@ fn live_tv_is_opt_in_and_survives_an_unavailable_guide() {
     wait_for(&pump, "Live TV opt-in", || ui.get_live_tv_enabled());
 
     assert!(app.live_tv_enabled());
-    assert!(ui.get_bar_more().iter().any(|row| row.key == RAIL_LIVE_TV && !row.hidden));
+    assert!(
+        ui.get_bar_more()
+            .iter()
+            .any(|row| row.key == RAIL_LIVE_TV && !row.hidden)
+    );
     assert_eq!(hover_third_rail_slot(), "Live TV");
 
     ui.invoke_navigate(RAIL_LIVE_TV);
@@ -1995,6 +2000,125 @@ fn shift_keeps_a_clicked_field_in_editing() {
 }
 
 #[test]
+fn search_shows_the_newest_text_and_keeps_it_through_advanced_search() {
+    use slint::platform::{Key, WindowEvent};
+
+    use crate::{FocusState, Ids, SearchData, SearchMode, start_session};
+
+    const CHILD: &str = "AKARU_SEARCH_KEYS_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "screenshot::skeleton_test::search_shows_the_newest_text_and_keeps_it_through_advanced_search",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        return;
+    }
+
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui) = setup(&options).unwrap();
+
+    let session = start_session(&ui, &options, Video::Headless).unwrap();
+    let search = ui.global::<SearchData>();
+    let focus = ui.global::<FocusState>();
+    let field = ui.global::<crate::FieldFocus>();
+    let press = |text: slint::SharedString| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        pump.step();
+    };
+    let advanced = || {
+        let modifier: slint::SharedString = if cfg!(target_os = "macos") {
+            Key::Meta
+        } else {
+            Key::Control
+        }
+        .into();
+
+        ui.window().dispatch_event(WindowEvent::KeyPressed {
+            text: modifier.clone(),
+        });
+        press("e".into());
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: modifier });
+        pump.step();
+    };
+
+    session.router.start(crate::pages::search::query_page(
+        "",
+        akaru_app::SearchScope::All,
+    ));
+    wait_for(&pump, "Search", || ui.get_page() == PageKind::Search);
+    wait_for(&pump, "the field", || field.get_editing());
+
+    assert_eq!(search.get_mode(), SearchMode::Idle);
+    assert_eq!(search.get_moods().row_count(), 8);
+
+    for character in "Paper".chars() {
+        press(character.to_string().into());
+    }
+    for _ in 0..5 {
+        press(Key::Backspace.into());
+    }
+    for character in "Orbit".chars() {
+        press(character.to_string().into());
+    }
+
+    assert_eq!(search.get_mode(), SearchMode::Stage);
+
+    wait_for(&pump, "the best match", || {
+        search.get_has_best() && !search.get_dimmed() && !search.get_busy()
+    });
+
+    assert_eq!(search.get_query(), "Orbit");
+    assert_eq!(search.get_best().title, "Orbit of Ash");
+    assert!(session.app.search_memory().unwrap().recent.is_empty());
+
+    press(Key::DownArrow.into());
+
+    assert!(!field.get_editing());
+    assert_eq!(focus.get_section(), ui.global::<Ids>().get_search());
+    assert_eq!(focus.get_row(), 7);
+
+    advanced();
+    wait_for(&pump, "the advanced search", || search.get_advanced());
+
+    assert_eq!(search.get_mode(), SearchMode::Grid);
+    assert_eq!(search.get_query(), "Orbit");
+    assert_eq!(
+        search.get_sentence().row_data(0).unwrap().text,
+        "Everything"
+    );
+
+    wait_for(&pump, "the grid", || search.get_cards().row_count() > 0);
+
+    press(Key::Escape.into());
+    wait_for(&pump, "the stage again", || !search.get_advanced());
+
+    assert_eq!(ui.get_page(), PageKind::Search);
+    assert_eq!(search.get_query(), "Orbit");
+    assert_eq!(search.get_mode(), SearchMode::Stage);
+
+    session.router.leave();
+    session.runtime.block_on(session.app.shutdown());
+}
+
+#[test]
 fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     use slint::platform::{Key, WindowEvent};
 
@@ -2059,33 +2183,43 @@ fn spotlight_keyboard_opens_ranked_search_results_and_restores_the_query() {
     assert!(!spotlight.get_open());
 
     press("s".into());
-    wait_for(&pump, "prefilled Spotlight", || spotlight.get_open());
+    wait_for(&pump, "Spotlight again", || spotlight.get_open());
 
-    assert_eq!(spotlight.get_query(), "/search ");
+    assert_eq!(spotlight.get_query(), "");
+    assert!(spotlight.get_groups().row_count() >= 3);
 
     for character in "Orbit".chars() {
         press(character.to_string().into());
     }
 
-    wait_for(&pump, "ranked local matches", || {
-        spotlight.get_rows().row_count() >= 3
+    wait_for(&pump, "covers from the library", || {
+        spotlight.get_covers().row_count() >= 1 && !spotlight.get_waiting()
     });
 
-    assert_eq!(spotlight.get_query(), "/search Orbit");
+    assert_eq!(spotlight.get_query(), "Orbit");
+    assert_eq!(spotlight.get_cover(), 0);
+    assert_eq!(spotlight.get_row(), -1);
 
-    let count = spotlight.get_rows().row_count();
+    press(Key::DownArrow.into());
 
-    for _ in 0..count {
-        press(Key::DownArrow.into());
-    }
+    assert_eq!(spotlight.get_row(), 0);
 
-    assert_eq!(spotlight.get_selected(), count as i32 - 1);
+    press(Key::DownArrow.into());
+
+    let row = spotlight.get_row();
+    let first = spotlight.get_groups().row_data(0).unwrap().rows;
+
+    assert_eq!(
+        first.row_data(row as usize).unwrap().title,
+        "Search everywhere for “Orbit”"
+    );
 
     press(Key::Return.into());
     wait_for(&pump, "Global Search", || ui.get_page() == PageKind::Search);
-    wait_for(&pump, "local results", || search.get_selected() >= 0);
+    wait_for(&pump, "the best match", || search.get_has_best());
 
     assert_eq!(search.get_query(), "Orbit");
+    assert_eq!(search.get_best().title, "Orbit of Ash");
 
     press(Key::Return.into());
     wait_for(&pump, "the matching title", || {

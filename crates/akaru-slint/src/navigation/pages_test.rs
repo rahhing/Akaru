@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use akaru_app::{
     AniListId, AutoDownloaderTab, BookFormat, BookItem, BookSource, DownloadsTab, ExtensionsTab,
-    LibraryId, LiveTvTab, MatchInboxTab, MusicKind, MyListsTab, Route, SearchScope, ServerId,
-    SettingsTab, TitleKey,
+    LibraryId, LiveTvTab, MatchInboxTab, MusicKind, MyListsTab, Route, ServerId, SettingsTab,
+    TitleKey,
 };
 
 use super::{Page, PlayRequest, RAIL_LINK, RAIL_REFRESH, RAIL_SEARCH};
@@ -136,8 +136,8 @@ fn every_page() -> Vec<(Page, PageKind, i32, bool)> {
         ),
         (
             Page::Search {
-                filters: Default::default(),
-                scope: SearchScope::All,
+                conditions: Default::default(),
+                advanced: false,
             },
             PageKind::Search,
             7,

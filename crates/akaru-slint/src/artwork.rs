@@ -115,6 +115,10 @@ impl ArtworkCache {
         })
     }
 
+    pub fn holds(&self, url: &str) -> bool {
+        url.starts_with("file:") || url.starts_with("http") && self.path(url).is_file()
+    }
+
     fn path(&self, url: &str) -> PathBuf {
         self.directory.join(format!("{:016x}", fnv1a(url)))
     }
@@ -145,11 +149,13 @@ impl ArtworkCache {
         max_width: u32,
     ) -> Result<SharedPixelBuffer<Rgba8Pixel>, ArtworkError> {
         let response = self.client.fetch(FetchRequest::get(url)).await?;
+
         if !response.is_success() {
             return Err(ArtworkError::Status {
                 status: response.status,
             });
         }
+
         let directory = self.directory.clone();
         Ok(tokio::task::spawn_blocking(move || {
             let pixels = decode(&response.body, max_width)?;
@@ -163,10 +169,13 @@ impl ArtworkCache {
 
 fn read_bounded(path: &Path) -> io::Result<Vec<u8>> {
     let file = fs::File::open(path)?;
+
     if !file.metadata()?.is_file() {
         return Err(io::Error::other("artwork is not a regular file"));
     }
+
     let mut bytes = Vec::new();
+
     file.take(MAX_INPUT_BYTES as u64 + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() > MAX_INPUT_BYTES {
@@ -192,14 +201,18 @@ fn make_cache_room(
         .ok_or_else(|| io::Error::other("artwork does not fit the disk cache"))?;
     let mut remaining = 0u64;
     let mut entries = Vec::new();
+
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let path = entry.path();
+
         if path == destination || !cache_entry(&path) || !entry.file_type()?.is_file() {
             continue;
         }
+
         let metadata = entry.metadata()?;
         let size = metadata.len();
+
         remaining = remaining.saturating_add(size);
         entries.push((
             metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH),
@@ -225,9 +238,12 @@ fn persist(directory: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
     let _guard = DISK_WRITE
         .lock()
         .map_err(|_| io::Error::other("artwork cache lock failed"))?;
+
     fs::create_dir_all(directory)?;
     make_cache_room(directory, path, bytes.len() as u64, DISK_BUDGET)?;
+
     let mut file = tempfile::NamedTempFile::new_in(directory)?;
+
     file.write_all(bytes)?;
     file.persist(path).map_err(|error| error.error)?;
     Ok(())
@@ -274,12 +290,15 @@ pub(crate) fn decode(
             image::error::LimitError::from_kind(image::error::LimitErrorKind::InsufficientMemory),
         ));
     }
+
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
+
     limits.max_image_width = Some(MAX_IMAGE_EDGE);
     limits.max_image_height = Some(MAX_IMAGE_EDGE);
     limits.max_alloc = Some(96 * 1024 * 1024);
     reader.limits(limits);
+
     let image = reader.decode()?;
     let image = if image.width() > max_width {
         image.resize(max_width, u32::MAX, FilterType::Triangle)
@@ -315,10 +334,12 @@ mod tests {
         let first = dir.path().join("1111111111111111");
         let destination = dir.path().join("2222222222222222");
         let note = dir.path().join("do-not-touch");
+
         fs::write(&first, [0; 6]).unwrap();
         fs::write(&destination, [0; 7]).unwrap();
         fs::write(&note, [0; 30]).unwrap();
         make_cache_room(dir.path(), &destination, 8, 10).unwrap();
+
         assert!(!first.exists());
         assert_eq!(fs::metadata(destination).unwrap().len(), 7);
         assert!(note.exists());
@@ -329,10 +350,12 @@ mod tests {
         let png = |width| {
             let rgba = image::RgbaImage::from_pixel(width, 2, image::Rgba([1, 2, 3, 255]));
             let mut out = Cursor::new(Vec::new());
+
             rgba.write_to(&mut out, image::ImageFormat::Png).unwrap();
             out.into_inner()
         };
         let normal = decode(&png(32), 16).unwrap();
+
         assert_eq!((normal.width(), normal.height()), (16, 1));
         assert!(decode(&png(MAX_IMAGE_EDGE + 1), 16).is_err());
     }

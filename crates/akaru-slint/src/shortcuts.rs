@@ -8,7 +8,14 @@ pub enum GlobalAction {
     Spotlight,
     SpotlightAlternate,
     SpotlightSearch,
+    AdvancedSearch,
 }
+
+pub const ADVANCED_KEY: &str = if cfg!(target_os = "macos") {
+    "⌘ E"
+} else {
+    "Ctrl E"
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -109,6 +116,19 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
             "Search in Spotlight",
             SpotlightSearch,
             KeyChord::plain(Key::Character('s')),
+        ),
+        (
+            "advanced-search",
+            "Open advanced search",
+            AdvancedSearch,
+            KeyChord {
+                key: Key::Character('e'),
+                modifiers: Modifiers {
+                    control: !cfg!(target_os = "macos"),
+                    meta: cfg!(target_os = "macos"),
+                    ..Default::default()
+                },
+            },
         ),
     ]
     .into_iter()

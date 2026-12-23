@@ -3,7 +3,7 @@ use slint::platform::Key;
 use super::*;
 use crate::{
     FieldFocus, LinkData, MetadataData, NavState, NoticeData, PlaybackFailure, RewatchData, Router,
-    TitleMenu, TtsData, TtsPanel,
+    SpotlightData, TitleMenu, TtsData, TtsPanel,
 };
 
 struct Overlay {

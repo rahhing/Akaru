@@ -30,27 +30,25 @@ use crate::{
     MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, OnboardingData, Options,
     PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SearchData,
     SeekSegment, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow, SettingsData,
-    SettingsPanel, ShellLayout, SignInData, SignInStep, SpotlightData, StatsData, StatsMetric,
-    SyncRuleRow, Theme, TitleData, TitleHeader, TitleMenu, TrackerCard, TrackerMark, VideoData,
-    VideoMenuKind,
+    SettingsPanel, ShellLayout, SignInData, SignInStep, StatsData, StatsMetric, SyncRuleRow, Theme,
+    TitleData, TitleHeader, TitleMenu, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
     navigation::Page,
     pages::{
         Context, Controller,
         libraries::Shelf,
         library::{LibraryController, Source},
-        search::{Entry as SearchEntry, rows as search_rows},
     },
 };
 
 #[cfg(target_os = "linux")]
 #[path = "review_shots/airing_next.rs"]
 mod airing_next;
+#[path = "review_shots/alignment.rs"]
+mod alignment;
 #[path = "review_shots/bare_cards.rs"]
 mod bare_cards;
 #[path = "review_shots/big_type.rs"]
 mod big_type;
-#[path = "review_shots/alignment.rs"]
-mod alignment;
 #[path = "review_shots/browse.rs"]
 mod browse;
 #[path = "review_shots/carousel.rs"]
@@ -63,12 +61,12 @@ mod episode_playback;
 mod find;
 #[path = "review_shots/home_magazine.rs"]
 mod home_magazine;
+#[path = "review_shots/home_mosaic.rs"]
+mod home_mosaic;
 #[path = "review_shots/idle.rs"]
 mod idle;
 #[path = "review_shots/live_tv.rs"]
 mod live_tv_shots;
-#[path = "review_shots/home_mosaic.rs"]
-mod home_mosaic;
 #[path = "review_shots/mosaic_dock.rs"]
 mod mosaic_dock;
 #[path = "review_shots/media.rs"]
@@ -77,6 +75,8 @@ mod media;
 mod motion;
 #[path = "review_shots/overlay_order.rs"]
 mod overlay_order;
+#[path = "review_shots/overlays.rs"]
+mod overlays;
 #[path = "review_shots/pages_a.rs"]
 mod pages_a;
 #[path = "review_shots/pages_b.rs"]
@@ -85,18 +85,18 @@ mod pages_b;
 mod player;
 #[path = "review_shots/player_continuation.rs"]
 mod player_continuation;
-#[path = "review_shots/privacy.rs"]
-mod privacy;
-#[path = "review_shots/overlays.rs"]
-mod overlays;
 #[path = "review_shots/popups.rs"]
 mod popups;
+#[path = "review_shots/privacy.rs"]
+mod privacy;
 #[path = "review_shots/qa_start.rs"]
 mod qa_start;
 #[path = "review_shots/read_aloud.rs"]
 mod read_aloud_shots;
 #[path = "review_shots/reading.rs"]
 mod reading_shots;
+#[path = "review_shots/search_shots.rs"]
+mod search_shots;
 #[path = "review_shots/season_pills.rs"]
 mod season_pills;
 #[path = "review_shots/settings_content.rs"]
@@ -2211,34 +2211,8 @@ fn review_seerr(shots: &Shots) {
     seerr.set_discover_tab(-1);
     ui.set_tab(0);
 
-    let search = ui.global::<SearchData>();
-    let request = |title: &str, detail: &str, tmdb_id: u32| {
-        SearchEntry::request(title, detail, akaru_app::seerr::MediaKind::Movie, tmdb_id)
-    };
-    let results = [
-        SearchEntry::heading("Home media server"),
-        SearchEntry::page("Orbit", "Movie · 2021", "title", Page::Home),
-        SearchEntry::heading("Request with Seerr"),
-        request("Orbit Line", "Film · 2025", 11),
-        request("Orbital Station", "Show · 2024 · 1/3 seasons", 22),
-        request("Orbit Run", "Film · 2019 · Requested", 33),
-    ];
-
-    ui.set_page(PageKind::Search);
     ui.set_rail_current(7);
-    search.set_sources(strings(&[
-        "All sources",
-        "Media servers",
-        "Request with Seerr",
-    ]));
-    search.set_source(0);
-    search.set_query("orbit".into());
-    search.set_status("4 results".into());
-    search.set_rows(search_rows(&results));
-    search.set_selected(3);
-    shots.take("115-seerr-search.png");
-    search.set_rows(ModelRc::default());
-    search.set_selected(-1);
+    search_shots::requests(shots);
 }
 
 fn offscreen_window() -> (Pump, AppWindow, SlintContext) {
@@ -2353,147 +2327,11 @@ fn choosing_a_theme_restyles_the_window_without_a_restart() {
 
 fn review_search(shots: &Shots) {
     let ui = &shots.ui;
-    let search = ui.global::<SearchData>();
-    let palette = ui.global::<SpotlightData>();
-    let navigation = Page::Home;
-    let result = |title: &str, detail: &str, kind: &str| {
-        SearchEntry::page(title, detail, kind, navigation.clone())
-    };
-    let results = [
-        SearchEntry::heading("Local library"),
-        result("The Last Orbit", "Anime · 2022", "title"),
-        SearchEntry::heading("Home media server"),
-        result("Orbit", "Movie · 2021", "title"),
-        result("Orbital Station", "Show · 2024", "title"),
-        SearchEntry::heading("AniList · Anime"),
-        result("Orbit Breakers", "Anime · 2025", "title"),
-        SearchEntry::heading("AniList · Manga"),
-        result("Life in Orbit", "Manga · 2020", "manga"),
-        SearchEntry::heading("Installed extensions"),
-        result("Orbital Catalog", "Metadata provider", "extension"),
-    ];
 
-    ui.set_page(PageKind::Search);
     ui.global::<ExtensionsData>().set_update_count(0);
     ui.set_rail_current(7);
-    search.set_sources(ModelRc::new(VecModel::from(vec![
-        "All sources".into(),
-        "Local library".into(),
-        "Media servers".into(),
-        "AniList anime".into(),
-        "AniList manga".into(),
-    ])));
-    search.set_source(0);
-    search.set_query("".into());
-    search.set_status("Enter a title to search your sources.".into());
-    search.set_rows(ModelRc::default());
-    search.set_selected(-1);
-    shots.take("70-search-empty.png");
-
-    search.set_query("orbit".into());
-    search.set_status("6 results".into());
-    search.set_rows(search_rows(&results));
-    search.set_selected(3);
-    search.set_cards(ModelRc::new(VecModel::from(
-        results
-            .iter()
-            .filter(|entry| entry.page.is_some())
-            .enumerate()
-            .map(|(index, entry)| crate::SearchCard {
-                row: index as i32,
-                poster: Poster {
-                    id: index as i32,
-                    title: entry.row.title.clone(),
-                    season: entry.row.detail.clone(),
-                    cover: music_art(index, false),
-                    ..Default::default()
-                },
-            })
-            .collect::<Vec<_>>(),
-    )));
-    shots.take("71-search-results.png");
-
-    search.set_rows(ModelRc::default());
-    search.set_selected(-1);
-    search.set_cards(ModelRc::default());
-    search.set_status("Searching…".into());
-    shots.take("72-search-loading.png");
-
-    search.set_query("distant constellations".into());
-    search.set_status("No results from the available sources.".into());
-    search.set_notice("Unavailable: Home media server".into());
-    shots.take("73-search-unavailable.png");
-
-    search.set_query("orbit".into());
-    search.set_status("6 results".into());
-    search.set_notice("".into());
-    search.set_rows(search_rows(&results));
-    palette.set_open(true);
-    palette.set_rows(search_rows(&[
-        SearchEntry::heading("Continue watching"),
-        result("The Last Orbit", "", "title"),
-        SearchEntry::heading("Go to"),
-        result("Search", "", "search"),
-        result("Home", "", "home"),
-        result("Libraries", "", "libraries"),
-        result("Discover", "", "discover"),
-    ]));
-    palette.set_selected(1);
-    shots.take("74-spotlight-navigation.png");
-
-    palette.set_query("/".into());
-    palette.set_rows(search_rows(&[
-        SearchEntry::heading("Commands"),
-        result("/anime", "Search AniList anime", "command"),
-        result("/manga", "Search AniList manga", "command"),
-        result("/library", "Search the local library", "command"),
-        result("/search", "Search all sources", "command"),
-        result("/magnet", "Send a magnet link", "command"),
-        result("/logs", "Show recent logs", "command"),
-    ]));
-    palette.set_selected(2);
-    palette.set_scroll(0.0);
-    shots.take("75-spotlight-commands.png");
-
-    let mut appearance = akaru_app::settings::ProfileSettings::default();
-
-    appearance.appearance.navigation_position = NavigationPosition::Bottom;
-    appearance.interface.theme.scheme = akaru_app::settings::ThemeScheme::Light;
-    crate::appearance::apply(ui, &appearance, &[]);
-
-    palette.set_query("/manga orbit".into());
-    palette.set_status("1 result".into());
-    palette.set_rows(search_rows(&[
-        results[7].clone(),
-        results[8].clone(),
-        result("Open in Search", "orbit", "search"),
-    ]));
-    palette.set_selected(1);
-    palette.set_scroll(0.0);
-    shots.take("76-spotlight-results-paper.png");
-
-    crate::appearance::apply(ui, &akaru_app::settings::ProfileSettings::default(), &[]);
-
-    palette.set_query("/logs".into());
-    palette.set_status("".into());
-    palette.set_rows(search_rows(&[
-        SearchEntry::heading("Recent logs"),
-        result("INFO · Catalog", "Local library indexed", "log"),
-        result("INFO · akaru", "Application started", "log"),
-    ]));
-    palette.set_selected(1);
-    shots.take("77-spotlight-logs.png");
-
-    palette
-        .set_query("/magnet magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567".into());
-    palette.set_rows(search_rows(&[result(
-        "Send magnet link",
-        "Use the configured torrent client",
-        "command",
-    )]));
-    palette.set_selected(0);
-    shots.take("78-spotlight-magnet.png");
-    palette.set_open(false);
+    search_shots::search(shots);
+    search_shots::spotlight(shots);
 
     let data = ui.global::<TitleData>();
 
@@ -4573,6 +4411,7 @@ fn film_header_offers_every_action_and_its_cover_plays() {
     let origin = layout.get_left() + 46.0;
     let right = size.width as f32 - layout.get_right() - 46.0;
     let hero = layout.get_page_top() + 26.0;
+
     let poster = LogicalPosition::new(origin + 100.0, hero + 160.0);
 
     for x in (0..300).step_by(12) {
@@ -4584,12 +4423,18 @@ fn film_header_offers_every_action_and_its_cover_plays() {
             break;
         }
     }
+
     assert_eq!(download.get(), 42);
     assert!(primary_played.get() > 0, "the main button plays the film");
 
-    click(LogicalPosition::new(right - 60.0, hero + 314.0 + 34.0 + 24.0));
+    click(LogicalPosition::new(
+        right - 60.0,
+        hero + 314.0 + 34.0 + 24.0,
+    ));
+
     assert_eq!(source.get(), 42);
     assert_eq!(played.get(), -1, "header controls must not play an episode");
+
     primary_played.set(0);
 
     let cover_frame = |position: LogicalPosition| {
@@ -4598,6 +4443,7 @@ fn film_header_offers_every_action_and_its_cover_plays() {
         pump.pixels.borrow().clone()
     };
     let away = LogicalPosition::new(8.0, 60.0);
+
     let plain = cover_frame(away);
     let brightest = (hero as usize + 20..hero as usize + 290)
         .flat_map(|y| (origin as usize + 20..origin as usize + 190).map(move |x| (x, y)))
@@ -4649,21 +4495,27 @@ fn film_header_offers_every_action_and_its_cover_plays() {
     }])));
     data.set_source_drawer(true);
     pump.run_for(Duration::from_millis(330));
+
     let row = hero + 527.0;
 
     click(LogicalPosition::new(right - 420.0, row));
+
     assert_eq!(
         chosen.get(),
         Some((0, false)),
         "the source menu opens under its button"
     );
+
     click(LogicalPosition::new(right - 48.0, row));
+
     assert_eq!(
         chosen.get(),
         Some((0, true)),
         "source pin remains available"
     );
+
     click(LogicalPosition::new(size.width as f32 / 2.0, 120.0));
+
     assert!(
         !data.get_source_drawer(),
         "clicking outside closes the picker"
@@ -4684,6 +4536,7 @@ fn film_header_offers_every_action_and_its_cover_plays() {
     pump.run_for(Duration::from_millis(850));
 
     let before = sample();
+
     hover(poster.x, poster.y);
     pump.run_for(Duration::from_millis(850));
 
@@ -4738,8 +4591,8 @@ fn film_header_offers_every_action_and_its_cover_plays() {
     pump.run_for(Duration::from_millis(330));
 
     let thumbnail_top = hero as usize + 314 + 34 + 48 + 16 + 12;
-    let placeholder = pump.pixels.borrow()
-        [(thumbnail_top + 20) * size.width as usize + origin as usize + 24];
+    let placeholder =
+        pump.pixels.borrow()[(thumbnail_top + 20) * size.width as usize + origin as usize + 24];
 
     assert!(
         placeholder.b < placeholder.g.saturating_add(30),
@@ -4827,6 +4680,7 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
     let layout = ui.global::<ShellLayout>();
     let surface = size.width as f32 - layout.get_left() - layout.get_right();
     let gutter = (surface * 0.032).clamp(18.0, 68.0).round();
+
     let card = (surface - 2.0 * gutter - 20.0) / 2.0;
     let x = layout.get_left() + gutter + card - 26.0;
     let tip = ui.global::<crate::Tip>();
@@ -4838,6 +4692,7 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
         pump.step();
         position
     };
+
     let hits: Vec<_> = (300..1152)
         .step_by(5)
         .filter(|&y| {
@@ -4853,6 +4708,7 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
         .iter()
         .find(|&&y| y > first + 70)
         .expect("second row is reachable");
+
     hover(5.0, 60.0);
     pump.run_for(Duration::from_millis(250));
 
@@ -5446,7 +5302,7 @@ fn discover_manga_and_inline_schedule_render_the_warmed_artwork() {
 #[test]
 #[ignore = "queries actual public AniList and captures the native provider search with cover art"]
 fn review_live_provider_search() {
-    use akaru_app::{SearchFilters, SearchScope};
+    use akaru_app::{SearchArea, SearchConditions};
 
     let options = Options::parse(["--size".to_owned(), "1440x900".into()].into_iter()).unwrap();
     let (pump, ui) = setup(&options).unwrap();
@@ -5498,8 +5354,11 @@ fn review_live_provider_search() {
     let controller = crate::pages::search::SearchController::open(
         &ctx,
         &ui,
-        &SearchFilters::default(),
-        &SearchScope::Anime,
+        &SearchConditions {
+            area: SearchArea::Anime,
+            ..Default::default()
+        },
+        false,
     );
 
     artwork.set_sink({
@@ -5523,7 +5382,7 @@ fn review_live_provider_search() {
                 return;
             }
         }
-        panic!("{label}: {} | {}", data.get_status(), data.get_notice());
+        panic!("{label}: {} | {}", data.get_total(), data.get_notice());
     };
 
     wait("ranked anime and art", &|| {
@@ -5532,13 +5391,13 @@ fn review_live_provider_search() {
                 .get_cards()
                 .iter()
                 .take(8)
-                .filter(|card| card.poster.cover.size().width > 0)
+                .filter(|card| card.cover.size().width > 0)
                 .count()
                 >= 6
     });
 
-    assert_eq!(data.get_heading(), "Highest rated anime");
-    assert!(data.get_facets().row_count() >= 8);
+    assert_eq!(data.get_area_heading(), "Anime");
+    assert!(data.get_filters().row_count() >= 8);
     assert!(data.get_has_more());
 
     save(
@@ -5575,27 +5434,32 @@ fn review_live_provider_search() {
         data.get_cards().row_count() > 48
     });
 
-    data.set_source(1);
-    data.invoke_source_changed();
+    let manga = data
+        .get_areas()
+        .iter()
+        .position(|area| area.label == "Manga")
+        .unwrap();
+
+    data.invoke_area_picked(manga as i32);
     wait("ranked manga", &|| {
-        data.get_heading() == "Highest rated manga" && data.get_cards().row_count() >= 30
+        data.get_area_heading() == "Manga" && !data.get_busy() && data.get_cards().row_count() >= 30
     });
     data.set_query("Death Note".into());
     data.invoke_edited();
     wait("manga title search", &|| {
         data.get_cards()
             .iter()
-            .any(|card| card.poster.title.eq_ignore_ascii_case("Death Note"))
+            .any(|card| card.title.eq_ignore_ascii_case("Death Note"))
     });
 
     let matching = data
         .get_cards()
         .iter()
-        .find(|card| card.poster.title.eq_ignore_ascii_case("Death Note"))
+        .find(|card| card.title.eq_ignore_ascii_case("Death Note"))
         .unwrap();
 
     opened.borrow_mut().take();
-    data.invoke_open_row(matching.row);
+    data.invoke_open_row(matching.id);
     wait("manga opens reading page", &|| {
         matches!(
             *opened.borrow(),
@@ -6323,13 +6187,22 @@ fn page_backdrops_share_a_text_scrim_and_fade_into_the_screen() {
         let mut baseline = baseline.borrow_mut();
         if let Some(home) = baseline.as_ref() {
             if name == "title" {
-                assert_eq!(signature[..2], home[..2], "{name}: the open picture matches Home");
+                assert_eq!(
+                    signature[..2],
+                    home[..2],
+                    "{name}: the open picture matches Home"
+                );
                 assert!(
-                    signature.iter().zip(home).all(|(title, home)| title <= home),
+                    signature
+                        .iter()
+                        .zip(home)
+                        .all(|(title, home)| title <= home),
                     "{name}: the backdrop fades out by the tab row"
                 );
+
                 return;
             }
+
             assert_eq!(
                 signature, *home,
                 "{name}: full-height backdrop must match Libraries"
