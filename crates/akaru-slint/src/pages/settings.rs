@@ -9,6 +9,7 @@ use akaru_app::{
     BookSettings, ConnectionStatus, DebridProvider, EngineSettings, HomeLibrary, HomePageLayout,
     LibraryRoot, MangaReaderSettings, PlaybackPreferences, PresencePreferences, ProfileId,
     ProfileSettings, SettingsTab,
+    autodl::{self, Target},
     extensions::InstalledPalette,
     link::LinkPreferences,
     settings::NavigationPosition,
@@ -1075,6 +1076,7 @@ impl SettingsHub {
                     &app.auto_download_snapshot()
                         .map(|snapshot| snapshot.settings)
                         .unwrap_or_default(),
+                    &state.settings.streaming,
                 ));
                 rows
             }
@@ -1677,12 +1679,11 @@ impl SettingsHub {
             "link.enabled" => preferences.enabled = value == "true",
             "link.remote" => preferences.companion_remote = value == "true",
             "link.library" => {
-                preferences.shared_root = self
-                    .state
-                    .borrow()
-                    .roots
+                let roots = &self.state.borrow().roots;
+
+                preferences.shared_root = roots
                     .iter()
-                    .find(|root| root.directory.to_string_lossy() == value)
+                    .find(|root| folder_label(roots, root) == value)
                     .map(|root| root.id.clone());
             }
             _ => return,
@@ -1834,6 +1835,7 @@ impl SettingsHub {
             "open.accounts" => self
                 .ctx
                 .open(Page::Settings(SettingsTab::ProfilesAndAccounts)),
+            "link.library" => self.ctx.open(Page::Settings(SettingsTab::LocalLibrary)),
             "open.requests" => self.ctx.open(Page::Settings(SettingsTab::Requests)),
             "open.servers" => self.ctx.open(Page::Settings(SettingsTab::MediaServers)),
             "read-aloud" => ui
@@ -2174,7 +2176,23 @@ fn button(id: &str, section: &str, label: &str, detail: &str, action: &str) -> S
     }
 }
 
-pub(crate) fn auto_download_rows(settings: &akaru_app::autodl::Settings) -> Vec<SettingRow> {
+fn missing_target(target: Target, streaming: &StreamingSettings) -> &'static str {
+    match target {
+        Target::QBittorrent if streaming.qbittorrent.is_none() => {
+            "Set up qBittorrent under Torrent streaming first."
+        }
+        Target::Transmission if streaming.transmission.is_none() => {
+            "Set up Transmission under Torrent streaming first."
+        }
+        Target::Debrid if streaming.debrid.is_none() => "Connect an account under Debrid first.",
+        _ => "",
+    }
+}
+
+pub(crate) fn auto_download_rows(
+    settings: &autodl::Settings,
+    streaming: &StreamingSettings,
+) -> Vec<SettingRow> {
     vec![
         toggle(
             "autodl.enabled",
@@ -2187,7 +2205,7 @@ pub(crate) fn auto_download_rows(settings: &akaru_app::autodl::Settings) -> Vec<
             "autodl.target",
             "",
             "Send downloads to",
-            "Use the accounts you connected above.",
+            missing_target(settings.target, streaming),
             super::autodl::target_label(settings.target).to_owned(),
             super::autodl::TARGETS
                 .into_iter()
@@ -2352,6 +2370,15 @@ pub(crate) fn streaming_rows(
             return button(id, section, label, "Install a provider first.", "Install");
         }
 
+        let any = "Any provider".to_owned();
+        let value = providers
+            .iter()
+            .find(|(provider, _)| provider == selected)
+            .map_or_else(|| any.clone(), |(_, label)| label.clone());
+        let options = std::iter::once(any)
+            .chain(providers.into_iter().map(|(_, label)| label))
+            .collect();
+
         choice(id, section, label, "", value, options)
     };
     let expand = |index: usize| {
@@ -2370,15 +2397,6 @@ pub(crate) fn streaming_rows(
                 "",
             ),
             toggle(
-        let any = "Any provider".to_owned();
-        let value = providers
-            .iter()
-            .find(|(provider, _)| provider == selected)
-            .map_or_else(|| any.clone(), |(_, label)| label.clone());
-        let options = std::iter::once(any)
-            .chain(providers.into_iter().map(|(_, label)| label))
-            .collect();
-
                 "streaming.dub",
                 "",
                 "Prefer dubbed episodes",
@@ -2713,7 +2731,11 @@ pub(crate) fn shortcut_rows(bindings: &[Binding], settings: &ProfileSettings) ->
             &format!("shortcut:{}", binding.id),
             heading,
             &binding.label,
-            "",
+            if binding.action.works() {
+                ""
+            } else {
+                "This key does nothing yet."
+            },
             &shortcuts::display(binding.chord(&settings.shortcuts)),
         ));
     }
@@ -2757,11 +2779,7 @@ pub(crate) fn about_rows() -> Vec<SettingRow> {
                 ""
             },
             title,
-            if binding.action.works() {
-                ""
-            } else {
-                "This key does nothing yet."
-            },
+            "",
             "View",
         ));
     }
@@ -2769,42 +2787,65 @@ pub(crate) fn about_rows() -> Vec<SettingRow> {
     rows
 }
 
-pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> Vec<SettingRow> {
+fn folder_label(roots: &[LibraryRoot], folder: &LibraryRoot) -> String {
+    let name = folder.directory.file_name();
+    let shared = roots
+        .iter()
+        .filter(|root| root.directory.file_name() == name)
+        .count()
+        > 1;
+
+    match name {
+        Some(name) if !shared => name.to_string_lossy().into_owned(),
+        _ => folder.directory.to_string_lossy().into_owned(),
+    }
+}
+
+fn shared_folder_row(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> SettingRow {
+    let id = "link.library";
+    let label = "Shared folder";
+
+    if roots.is_empty() {
+        return button(
+            id,
+            "",
+            label,
+            "Add a media folder first to share it.",
+            "Add folder",
+        );
+    }
+
+    let none = "None".to_owned();
     let selected = roots
         .iter()
         .find(|root| Some(&root.id) == preferences.shared_root.as_ref())
-        .map_or_else(
-            || "None".to_owned(),
-            |root| root.directory.to_string_lossy().into_owned(),
-        );
-    let options = std::iter::once("None".to_owned())
-        .chain(
-            roots
-                .iter()
-                .map(|root| root.directory.to_string_lossy().into_owned()),
-        )
+        .map_or_else(|| none.clone(), |root| folder_label(roots, root));
+    let options = std::iter::once(none)
+        .chain(roots.iter().map(|root| folder_label(roots, root)))
         .collect();
 
-    let mut rows = vec![
-        toggle(
-            "link.enabled",
-            "Akaru Link",
-            "Use Akaru Link",
-            "Adds Akaru Link to the menu.",
-            preferences.enabled,
-        ),
-    ];
+    choice(
+        id,
+        "",
+        label,
+        "Paired devices can browse and play files from this folder.",
+        selected,
+        options,
+    )
+}
+
+pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) -> Vec<SettingRow> {
+    let mut rows = vec![toggle(
+        "link.enabled",
+        "Akaru Link",
+        "Use Akaru Link",
+        "Adds Akaru Link to the menu.",
+        preferences.enabled,
+    )];
 
     if preferences.enabled {
         rows.extend([
-            choice(
-                "link.library",
-                "",
-                "Shared local library",
-                "Paired devices can browse and play files from this folder.",
-                selected,
-                options,
-            ),
+            shared_folder_row(preferences, roots),
             toggle(
                 "link.remote",
                 "",
@@ -2827,10 +2868,17 @@ pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) ->
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::{EngineSettings, PresencePreferences, ProfileSettings};
+    use akaru_app::{
+        DebridProvider, EngineSettings, LibraryRoot, LibraryRootId, PresencePreferences,
+        ProfileSettings, autodl::Target, streaming::StreamingSettings,
+    };
     use slint::Model;
 
-    use super::{GIBIBYTE, MEBIBYTE, app_rows, download_rows, parse_free_space};
+    use super::{
+        GIBIBYTE, MEBIBYTE, app_rows, download_rows, folder_label, missing_target,
+        parse_free_space, shared_folder_row,
+    };
+    use crate::SettingControl;
 
     #[test]
     fn download_disk_reserve_shows_and_preserves_exact_values() {
@@ -2879,6 +2927,40 @@ mod tests {
         preferences.cover_art = false;
 
         assert_eq!(cover(preferences), Some(false));
+    }
+
+    #[test]
+    fn shared_folders_show_their_name_unless_two_share_it() {
+        let folder = |id: &str, path: &str| LibraryRoot::new(LibraryRootId::new(id), path);
+        let roots = [
+            folder("a", "/Media/Films"),
+            folder("b", "/Backup/Films"),
+            folder("c", "/Media/Shows"),
+        ];
+        let labels = roots
+            .iter()
+            .map(|root| folder_label(&roots, root))
+            .collect::<Vec<_>>();
+
+        assert_eq!(labels, ["/Media/Films", "/Backup/Films", "Shows"]);
+        assert_eq!(
+            shared_folder_row(&Default::default(), &[]).kind,
+            SettingControl::Button
+        );
+    }
+
+    #[test]
+    fn new_episodes_say_what_is_missing_before_they_can_be_sent_on() {
+        let mut streaming = StreamingSettings::default();
+
+        assert_eq!(missing_target(Target::BuiltIn, &streaming), "");
+        assert!(missing_target(Target::QBittorrent, &streaming).contains("qBittorrent"));
+        assert!(missing_target(Target::Transmission, &streaming).contains("Transmission"));
+        assert!(missing_target(Target::Debrid, &streaming).contains("Debrid"));
+
+        streaming.debrid = Some(DebridProvider::TorBox);
+
+        assert_eq!(missing_target(Target::Debrid, &streaming), "");
     }
 
     #[test]

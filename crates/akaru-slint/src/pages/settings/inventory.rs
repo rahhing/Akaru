@@ -150,7 +150,7 @@ fn inventory() -> Vec<SettingRow> {
         reading_rows(state.manga, state.books),
         streaming_rows(&app, &streaming, [true; 3], Some([true; 4])),
         download_rows(&downloads),
-        auto_download_rows(&Default::default()),
+        auto_download_rows(&Default::default(), &streaming),
         app_rows(presence),
         link_rows(&link, &roots),
         shortcut_rows(&bindings, &state.settings),
@@ -230,6 +230,7 @@ fn search_can_find_a_sentence_keyword_or_choice_inside_closed_options() {
         ("download voices", "read-aloud"),
         ("manga zoom", "manga.zoom"),
         ("larger edge", "manga.fit"),
+        ("fit width", "manga.fit"),
         ("sepia", "books.theme"),
         ("books width", "books.width"),
     ] {

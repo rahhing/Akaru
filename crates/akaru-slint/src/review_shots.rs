@@ -2812,7 +2812,7 @@ fn review_auto_downloader(shots: &Shots) {
     crate::pages::settings::present(
         ui,
         SettingsPanel::AutoDownloader,
-        crate::pages::settings::auto_download_rows(&snapshot.settings),
+        crate::pages::settings::auto_download_rows(&snapshot.settings, &Default::default()),
     );
     shots.take("99-auto-downloader-preferences.png");
 }
