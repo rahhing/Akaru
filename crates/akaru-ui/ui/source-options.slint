@@ -54,7 +54,7 @@ component OnlineOptions inherits VerticalLayout {
             }
             Rectangle { horizontal-stretch: 1; }
             if StreamingData.provider-index > 0: Button {
-                text: StreamingData.mapping-open ? "Close" : "Mapping";
+                text: StreamingData.mapping-open ? "Close" : "Fix match";
                 intent: ButtonIntent.gray-outline;
                 size: Tokens.button-md;
                 clicked => { StreamingData.mapping-open = !StreamingData.mapping-open; }
@@ -65,8 +65,8 @@ component OnlineOptions inherits VerticalLayout {
             presence: root.mapping-presence;
             active: root.mapping-open;
             TextField {
-                label: "Provider series ID";
-                placeholder: "Use the provider’s match";
+                label: "Show ID at this provider";
+                placeholder: "Found automatically";
                 text <=> StreamingData.mapped-series;
             }
             TextField {
@@ -78,7 +78,7 @@ component OnlineOptions inherits VerticalLayout {
             HorizontalLayout {
                 alignment: start;
                 Button {
-                    text: "Save mapping";
+                    text: "Save match";
                     size: Tokens.button-md;
                     intent: ButtonIntent.white;
                     enabled: !StreamingData.busy;
@@ -110,7 +110,7 @@ component ReleaseOptions inherits VerticalLayout {
 
     if StreamingData.providers.length > 1: VerticalLayout {
         OptionSwitch {
-            label: "Search across providers";
+            label: "Search all providers";
             checked: StreamingData.search-across;
             toggled => { StreamingData.search-across = !StreamingData.search-across; StreamingData.refine(); }
         }
@@ -132,7 +132,7 @@ component ReleaseOptions inherits VerticalLayout {
 
     VerticalLayout {
         TextField {
-            placeholder: "Refine the title or release";
+            placeholder: "Title or release name";
             icon: @image-url("assets/icons/search.svg");
             has-icon: true;
             text <=> StreamingData.query;
@@ -266,7 +266,7 @@ export component SourceOptions inherits VerticalLayout {
     if StreamingData.tab == 1: OnlineOptions { }
     if StreamingData.tab > 1: ReleaseOptions { compact: root.compact; }
     if StreamingData.tab > 1 || StreamingData.preferred: OptionSwitch {
-        label: "Prefer this source";
+        label: "Use this source first";
         checked: StreamingData.preferred;
         enabled: !StreamingData.busy;
         toggled => { StreamingData.prefer-source(); }

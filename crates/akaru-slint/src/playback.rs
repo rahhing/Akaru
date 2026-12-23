@@ -35,11 +35,11 @@ const COMPLETION_PERCENT: u8 = 90;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlayError {
-    #[error("launch with --clip to play a file from the offline catalog")]
+    #[error("this file can’t be played here")]
     MissingClip,
-    #[error("the local playback file is unavailable")]
+    #[error("the file is no longer there. Check that its drive is connected")]
     LocalFile(#[source] std::io::Error),
-    #[error("the server provided no media parts")]
+    #[error("the server has no file for this title")]
     NoParts,
     #[error(transparent)]
     Link(#[from] PlayLinkError),
@@ -446,7 +446,7 @@ pub async fn prepare(
                 app,
                 path,
                 None,
-                Some("Watch Together".to_owned()),
+                Some("Watch together".to_owned()),
                 Some(file.name),
             )
             .await

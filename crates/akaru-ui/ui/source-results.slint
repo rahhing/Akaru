@@ -33,7 +33,7 @@ component ResultHeader inherits HorizontalLayout {
     }
 
     if SourcePresentation.releases && ((StreamingData.tab == 2 && StreamingData.auto-select) || (StreamingData.tab == 3 && StreamingData.cached-debrid)): Button {
-        text: StreamingData.tab == 3 ? "Check & play" : "Quick play";
+        text: StreamingData.tab == 3 ? "Check and play" : "Quick play";
         icon: @image-url("assets/icons/play.svg");
         has-icon: true;
         size: Tokens.button-md;
@@ -66,7 +66,7 @@ component ResultHeader inherits HorizontalLayout {
         if StreamingData.release-sort != 0: Button {
             text: root.direction;
             size: Tokens.button-md;
-            accessible-label: StreamingData.sort-descending ? "Sort ascending" : "Sort descending";
+            accessible-label: StreamingData.sort-descending ? "Lowest first" : "Highest first";
             enabled: !StreamingData.busy;
             clicked => { StreamingData.sort-releases(StreamingData.release-sort); }
         }
@@ -135,7 +135,7 @@ component SourceResult inherits Row {
         : root.stream.detail;
 
     pure function join(a: string, b: string) -> string {
-        return a == "" ? b : b == "" ? a : a + "  ·  " + b;
+        return a == "" ? b : b == "" ? a : a + " · " + b;
     }
 
     hovered: hit.has-hover || root.current;
@@ -295,7 +295,7 @@ component EmptyResults inherits EmptyState {
     icon: @image-url("assets/icons/extensions.svg");
     title: StreamingData.needs-account ? "Connect your account"
         : StreamingData.needs-provider ? "Add a provider"
-        : StreamingData.file-picker ? "No files available" : "No results";
+        : StreamingData.file-picker ? "No files" : "No results";
     help: StreamingData.message;
     action: StreamingData.needs-account ? "Streaming settings"
         : StreamingData.needs-provider ? "Open Extensions"

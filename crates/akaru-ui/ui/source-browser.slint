@@ -160,7 +160,7 @@ component BrowserHeader inherits HorizontalLayout {
         cross-axis-self-alignment: center;
         text: StreamingData.file-picker ? "Choose a file"
             : StreamingData.tab == 3 ? "Choose a debrid release"
-            : StreamingData.tab == 2 ? "Select a torrent to stream"
+            : StreamingData.tab == 2 ? "Choose a torrent"
             : StreamingData.tab == 1 ? "Choose a stream" : "Play from library";
         horizontal-stretch: 1;
     }
@@ -185,7 +185,7 @@ component BrowserHeader inherits HorizontalLayout {
     }
     IconButton {
         icon: @image-url("assets/icons/close.svg");
-        tip: "Close playback sources";
+        tip: "Close sources";
         size: Tokens.button-md;
         clicked => { StreamingData.close-browser(); }
     }
