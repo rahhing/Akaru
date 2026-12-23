@@ -21,7 +21,7 @@ use slint::{
 use crate::{
     AppWindow, DownloadQueueRow, DownloadsData, Ids, Motion, SavedDownloadCard, SyncRuleDraft,
     SyncRuleRow,
-    diff_model::DiffModel,
+    diff_model::{DiffModel, sync_rows},
     focus::{self, Exit, PageFocus},
     navigation::Page,
     pages::{Context, Controller},
@@ -846,8 +846,8 @@ impl DownloadsController {
             self.schedule_leaving_cleanup();
         }
 
-        sync_vec_model(&self.saved_model, &saved_cards);
-        sync_vec_model(&self.rules_model, &rule_rows);
+        sync_rows(&self.saved_model, &saved_cards);
+        sync_rows(&self.rules_model, &rule_rows);
     }
 
     fn schedule_leaving_cleanup(self: &Rc<Self>) {
@@ -927,22 +927,6 @@ impl Controller for DownloadsController {
         }
         if let Some(handle) = self.listener.borrow_mut().take() {
             handle.abort();
-        }
-    }
-}
-
-fn sync_vec_model<T: Clone + PartialEq + 'static>(model: &VecModel<T>, target: &[T]) {
-    while model.row_count() > target.len() {
-        model.remove(model.row_count() - 1);
-    }
-
-    for (index, item) in target.iter().enumerate() {
-        if let Some(existing) = model.row_data(index) {
-            if &existing != item {
-                model.set_row_data(index, item.clone());
-            }
-        } else {
-            model.push(item.clone());
         }
     }
 }

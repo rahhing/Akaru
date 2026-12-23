@@ -9,7 +9,10 @@ use akaru_app::{AniListRateLimit, TitleKey, anilist_rate_limit_status};
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use tokio::time::Instant;
 
-use crate::{AppWindow, NoticeData, NoticeRow, NoticeTone, navigation::Page, pages::Context};
+use crate::{
+    AppWindow, NoticeData, NoticeRow, NoticeTone, diff_model::sync_rows, navigation::Page,
+    pages::Context,
+};
 
 pub const RAIL_NOTICES: i32 = 36;
 const HISTORY_LIMIT: usize = 30;
@@ -106,6 +109,8 @@ pub struct Notifications {
     ui: slint::Weak<AppWindow>,
     history: RefCell<History>,
     slots: RefCell<ToastSlots>,
+    toast_rows: Rc<VecModel<NoticeRow>>,
+    history_rows: Rc<VecModel<NoticeRow>>,
     rate: Cell<Option<AniListRateLimit>>,
     last_rate: Cell<Option<Instant>>,
     timer: Timer,
@@ -119,6 +124,8 @@ impl Notifications {
             ui: ui.as_weak(),
             history: RefCell::default(),
             slots: RefCell::default(),
+            toast_rows: Rc::default(),
+            history_rows: Rc::default(),
             rate: Cell::new(None),
             last_rate: Cell::new(None),
             timer: Timer::default(),
@@ -418,10 +425,21 @@ impl Notifications {
             .map(|e| e.row.clone())
             .collect::<Vec<_>>();
 
+        let toast_rows = ModelRc::from(self.toast_rows.clone());
+        let history_rows = ModelRc::from(self.history_rows.clone());
+
         self.slots.borrow_mut().place(&mut toasts);
+        sync_rows(&self.toast_rows, &toasts);
+        sync_rows(&self.history_rows, &rows);
+
         data.set_unread(unread as i32);
-        data.set_toasts(ModelRc::new(VecModel::from(toasts)));
-        data.set_history(ModelRc::new(VecModel::from(rows)));
+        if data.get_toasts() != toast_rows {
+            data.set_toasts(toast_rows);
+        }
+        if data.get_history() != history_rows {
+            data.set_history(history_rows);
+        }
+
         drop(history);
         self.tick();
 

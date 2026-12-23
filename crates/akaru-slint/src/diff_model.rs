@@ -6,7 +6,7 @@ use std::{
 };
 
 use akaru_app::{ScopeClosed, Subscription, Vector, VectorDiff, View, ViewUpdate};
-use slint::{Model, ModelNotify, ModelTracker};
+use slint::{Model, ModelNotify, ModelTracker, VecModel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowChange {
@@ -214,6 +214,22 @@ impl<T: Clone + 'static> DiffModel<T> {
             RowChange::Added { index, count } => self.notify.row_added(index, count),
             RowChange::Removed { index, count } => self.notify.row_removed(index, count),
             RowChange::Reset => self.notify.reset(),
+        }
+    }
+}
+
+pub fn sync_rows<T: Clone + PartialEq + 'static>(model: &VecModel<T>, target: &[T]) {
+    while model.row_count() > target.len() {
+        model.remove(model.row_count() - 1);
+    }
+
+    for (index, item) in target.iter().enumerate() {
+        if let Some(existing) = model.row_data(index) {
+            if &existing != item {
+                model.set_row_data(index, item.clone());
+            }
+        } else {
+            model.push(item.clone());
         }
     }
 }
