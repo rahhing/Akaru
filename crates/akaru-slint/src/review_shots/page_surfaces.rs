@@ -23,9 +23,9 @@ use super::{
 };
 use crate::{
     AppWindow, BookParagraphData, BookReaderData, BooksData, DownloadsData, LinkData,
-    LinkDeviceRow, ListRow, ListSection, MangaReaderData, Motion, MusicData, MyListsData,
-    NoticeAct, NoticeKind, OnboardingData, PageKind, ProfilesData, SeerrData, SeerrRequestRow,
-    SettingsData, SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
+    LinkDeviceRow, ListRow, ListSection, MangaData, MangaReaderData, Motion, MusicData,
+    MyListsData, NoticeAct, NoticeKind, OnboardingData, PageKind, ProfilesData, SeerrData,
+    SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
     artwork_store::ArtworkStore,
     cards::Cards,
     focus::{self, Step},
@@ -34,7 +34,7 @@ use crate::{
     navigation::Page,
     pages::{
         Command, Context, Controller, book_reader::set_book_appearance, books::BooksController,
-        link::show_devices, my_lists::MyListsController, notice,
+        link::show_devices, manga::MangaController, my_lists::MyListsController, notice,
     },
     roam::Roam,
 };
@@ -646,4 +646,26 @@ fn a_failed_book_source_is_named_on_its_own_page_until_a_retry() {
     data.invoke_action("home".into(), 0);
 
     assert_eq!(data.get_notice(), failed);
+}
+
+#[test]
+fn a_manga_notice_outlives_the_search_of_the_library_folders() {
+    let (pump, ui, _context) = review_window(1040, 760);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let context = offline_context(&ui, &runtime, directory.path());
+    let data = ui.global::<MangaData>();
+
+    let controller = MangaController::open(&context, &ui, None).unwrap();
+
+    assert_eq!(data.get_notice(), notice::offline());
+
+    pump.run_for(Duration::from_millis(400));
+
+    assert_eq!(data.get_notice(), notice::offline());
+
+    controller.trending_is(notice::failed("Manga"));
+
+    assert_eq!(data.get_notice(), notice::failed("Manga"));
 }

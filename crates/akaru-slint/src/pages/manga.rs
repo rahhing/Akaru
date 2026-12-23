@@ -17,7 +17,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, DownloadPhase, DownloadStatus, HoverCard, Ids, MangaChapterRow, MangaData, MangaRow,
-    MangaSpotlight, Notice, NoticeAct, Poster, TitlePersonRow,
+    MangaSpotlight, Notice, NoticeAct, NoticeKind, Poster, TitlePersonRow,
     artwork::Kind,
     browser,
     focus::{self, Exit, PageFocus},
@@ -99,6 +99,7 @@ pub struct MangaController {
     title: RefCell<Option<MangaTitle>>,
     entries: Vec<AniListEntry>,
     trending: RefCell<Vec<MangaTitle>>,
+    trending_state: RefCell<Notice>,
     local: RefCell<Vec<LocalReadingItem>>,
     items: RefCell<Vec<Item>>,
     providers: RefCell<Vec<ReadingProvider>>,
@@ -149,6 +150,7 @@ impl MangaController {
             entries,
             title: RefCell::default(),
             trending: RefCell::default(),
+            trending_state: RefCell::default(),
             local: RefCell::default(),
             items: RefCell::default(),
             providers: RefCell::default(),
@@ -557,15 +559,15 @@ impl MangaController {
                 },
             );
         } else {
-            self.render_home();
+            let offline = self.ctx.offline.get();
 
-            if self.ctx.offline.get() {
-                if self.entries.is_empty() && self.local.borrow().is_empty() {
-                    self.notify(notice::offline());
-                }
+            self.trending_is(if offline {
+                notice::offline()
             } else {
-                self.notify(notice::loading());
+                notice::loading()
+            });
 
+            if !offline {
                 let profile = self.profile.clone();
                 let weak = Rc::downgrade(self);
 
@@ -577,15 +579,10 @@ impl MangaController {
                         match trending {
                             Ok(trending) => {
                                 *this.trending.borrow_mut() = trending;
-                                this.render_home();
+                                this.trending_is(Notice::default());
                             }
                             Err(error) => {
-                                let mut notice = notice::failure("Manga", &error);
-
-                                if !this.entries.is_empty() || !this.local.borrow().is_empty() {
-                                    notice.title = "Trending manga couldn’t be loaded".into();
-                                }
-                                this.notify(notice);
+                                this.trending_is(notice::failure("Manga", &error));
                             }
                         }
                     },
@@ -916,6 +913,11 @@ impl MangaController {
         );
     }
 
+    pub(crate) fn trending_is(&self, state: Notice) {
+        *self.trending_state.borrow_mut() = state;
+        self.render_home();
+    }
+
     fn render_home(&self) {
         let mut rows = Vec::new();
         let mut items = Vec::new();
@@ -1013,15 +1015,21 @@ impl MangaController {
             }
         }
 
-        self.notify(if rows.is_empty() {
-            notice::empty(
+        let state = self.trending_state.borrow().clone();
+
+        self.notify(match (rows.is_empty(), state.kind) {
+            (true, NoticeKind::None) => notice::empty(
                 "No manga here yet",
                 "Add a library folder, or add manga to your AniList list.",
                 "Open settings",
                 NoticeAct::Settings,
-            )
-        } else {
-            Notice::default()
+            ),
+            (true, _) => state,
+            (false, NoticeKind::Failed) => Notice {
+                title: "Trending manga couldn’t be loaded".into(),
+                ..state
+            },
+            (false, _) => Notice::default(),
         });
 
         *self.items.borrow_mut() = items;
