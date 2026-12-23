@@ -9,6 +9,7 @@ import { ColorPicker } from "components/color-picker.slint";
 import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Motion, SoftLight } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
+import { StyleGrid, StyleGridSize } from "components/style-picker.slint";
 import { FieldFocus, FocusState, Ids } from "state.slint";
 import { SeerrSettingsPanel } from "seerr.slint";
 import { AccentOption, AppearancePreview, NavigationEdge, SettingCard, SettingControl, SettingsData, SettingsPanel, SettingRow, ShellLayout, ThemeOption } from "settings-data.slint";
@@ -783,7 +784,9 @@ component PreferenceRow inherits Rectangle {
     callback drag(int, int);
     property <SettingControl> kind: root.setting.kind;
     property <bool> positions: root.kind == SettingControl.position;
-    property <bool> gallery: root.kind == SettingControl.themes || root.positions;
+    property <bool> styles: root.setting.id == "appearance.style";
+    property <int> style-columns: root.width >= 700px ? 3 : 2;
+    property <bool> gallery: root.kind == SettingControl.themes || root.positions || root.styles;
     property <bool> more-themes: root.setting.id == "appearance.themes";
     property <int> galleries: root.more-themes ? max(0, SettingsData.themes.length - 1) : 1;
     property <length> gallery-height: clamp(round(root.width / 7px) * 1px, 112px, 152px);
@@ -795,7 +798,7 @@ component PreferenceRow inherits Rectangle {
     property <float> picker: root.picking ? 1 : 0;
     property <bool> result: root.kind == SettingControl.result;
     property <bool> more: root.kind == SettingControl.disclosure;
-    property <bool> dropdown: root.kind == SettingControl.choice && root.setting.options.length > 4;
+    property <bool> dropdown: root.kind == SettingControl.choice && root.setting.options.length > 4 && !root.styles;
     property <length> segment-width: root.setting.id == "autodl.target" || root.setting.id == "streaming.active-debrid" ? 472px
         : root.setting.id == "link.library" || root.setting.id == "streaming.torrent-provider" || root.setting.id == "streaming.online-provider" ? min(480px, 162px * root.setting.options.length)
         : root.setting.id == "manga.fit" ? 424px
@@ -818,14 +821,24 @@ component PreferenceRow inherits Rectangle {
         : max(root.control-height, root.label-height);
     property <length> regular-height: max(64px, root.line-height + 26px);
 
-    height: root.gallery ? (root.gallery-height + 12px) * root.galleries + 12px
+    height: root.styles ? StyleGridSize.height(root.width, root.style-columns) + 24px
+        : root.gallery ? (root.gallery-height + 12px) * root.galleries + 12px
         : root.kind == SettingControl.home-item ? 60px
         : root.more ? 50px
         : root.regular-height + root.picker * 248px;
 
     animate picker { duration: Motion.base; easing: Tokens.ease-calm; }
 
-    if root.gallery: Rectangle {
+    if root.styles: StyleGrid {
+        x: 0px;
+        y: 10px;
+        width: parent.width;
+        height: self.preferred-height;
+        columns: root.style-columns;
+        focused: root.focused-item;
+    }
+
+    if root.gallery && !root.styles: Rectangle {
         for index in root.galleries: PreviewGallery {
             x: 0px;
             y: 10px + index * (root.gallery-height + 12px);
@@ -934,7 +947,7 @@ component PreferenceRow inherits Rectangle {
             focused: root.focused-item >= 0;
             activated => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
         }
-        if root.kind == SettingControl.choice && !root.dropdown: Segments {
+        if root.kind == SettingControl.choice && !root.dropdown && !root.styles: Segments {
             setting: root.setting;
             focused-item: root.focused-item;
         }

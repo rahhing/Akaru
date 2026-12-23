@@ -138,6 +138,17 @@ pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
         .map_or("Classic", |(_, label, _)| *label);
 
     let mut rows = vec![
+        choice(
+            "appearance.style",
+            "Style",
+            "Style",
+            "Changes Home and the way you move through the app.",
+            styles::of(&settings.appearance.style).name.to_owned(),
+            styles::STYLES
+                .iter()
+                .map(|style| style.name.to_owned())
+                .collect(),
+        ),
         SettingRow {
             kind: SettingControl::Themes,
             ..row(
@@ -221,17 +232,6 @@ pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
         ),
     ];
 
-    rows.push(choice(
-        "appearance.style",
-        "Style",
-        "Style",
-        "Changes Home and the way you move through the app.",
-        styles::of(&settings.appearance.style).name.to_owned(),
-        styles::STYLES
-            .iter()
-            .map(|style| style.name.to_owned())
-            .collect(),
-    ));
     rows.extend(card_size_rows(settings));
     rows.push(toggle(
         "appearance.hide-spoilers",
