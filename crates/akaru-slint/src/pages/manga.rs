@@ -27,7 +27,7 @@ use crate::{
         downloads::live::{self, LiveDownloads},
         manga_reader::ReaderRequest,
         notice,
-        shelves::{Shelf, refreshed},
+        shelves::{Shelf, refresh},
     },
 };
 
@@ -1953,7 +1953,7 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
             cards: entries,
         });
     }
-    data.set_shelves(refreshed(data.get_shelves(), shelves));
+    refresh(data.get_shelves(), shelves, |model| data.set_shelves(model));
 }
 
 pub(super) fn chapter_label(chapter: &MangaChapter) -> String {

@@ -639,7 +639,7 @@ impl NovelsController {
             )
         };
 
-        data.set_shelves(shelves::refreshed(data.get_shelves(), rows));
+        shelves::refresh(data.get_shelves(), rows, |model| data.set_shelves(model));
         data.set_notice(notice);
         if !data.get_entry() {
             if let Some((id, card)) = featured.or_else(|| {

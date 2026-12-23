@@ -34,7 +34,19 @@ impl From<Shelf> for MangaShelf {
     }
 }
 
-pub(super) fn refreshed(shown: ModelRc<MangaShelf>, next: Vec<Shelf>) -> ModelRc<MangaShelf> {
+pub(super) fn refresh(
+    shown: ModelRc<MangaShelf>,
+    next: Vec<Shelf>,
+    show: impl FnOnce(ModelRc<MangaShelf>),
+) {
+    let model = refreshed(shown.clone(), next);
+
+    if model != shown {
+        show(model);
+    }
+}
+
+fn refreshed(shown: ModelRc<MangaShelf>, next: Vec<Shelf>) -> ModelRc<MangaShelf> {
     let Some(rows) = shown.as_any().downcast_ref::<VecModel<MangaShelf>>() else {
         return ModelRc::new(VecModel::from(
             next.into_iter().map(MangaShelf::from).collect::<Vec<_>>(),
@@ -137,5 +149,24 @@ mod tests {
 
         assert!(entries(&searched, 0) != before);
         assert_eq!(names(&searched), [("Results".into(), 1)]);
+    }
+
+    #[test]
+    fn a_refresh_hands_the_page_no_second_model() {
+        let shown = refreshed(ModelRc::default(), vec![shelf("Reading", &["A"])]);
+        let mut handed = 0;
+
+        refresh(shown.clone(), vec![shelf("Reading", &["A"])], |_| {
+            handed += 1
+        });
+        refresh(shown, vec![shelf("Reading", &["A", "B"])], |_| handed += 1);
+
+        assert_eq!(handed, 0);
+
+        refresh(ModelRc::default(), vec![shelf("Reading", &["A"])], |_| {
+            handed += 1
+        });
+
+        assert_eq!(handed, 1);
     }
 }
