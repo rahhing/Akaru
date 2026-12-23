@@ -1,7 +1,5 @@
-import { Row, Surface, Surfaces, Tag } from "components/surface.slint";
+import { RowRule, Surfaces, Tag } from "components/surface.slint";
 import { Thumb } from "components/thumb.slint";
-import { ShelfHeading } from "components/carousel.slint";
-import { PageHeading } from "pages-frame.slint";
 import { Motion } from "components/motion.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -18,6 +16,8 @@ import { ProviderPosterShelf } from "components/poster.slint";
 import { TitleSummary } from "components/title-summary.slint";
 import { Notice, NoticeKind, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
 import { WaitingShelf } from "components/waiting.slint";
+import { GroupHead, PlaceHeading, SettingsLayout, SettingsSurface } from "settings-parts.slint";
+import { Look } from "styles.slint";
 
 export struct SeerrRail {
     title: string,
@@ -109,6 +109,30 @@ component Note inherits Text {
     wrap: word-wrap;
 }
 
+component Group inherits SettingsSurface {
+    in property <string> title;
+    in property <string> detail;
+    in property <image> icon;
+    in property <length> inset;
+
+    label: root.title;
+
+    VerticalLayout {
+        padding-left: root.inset;
+        padding-right: root.inset;
+        padding-bottom: Surfaces.boxed ? SettingsLayout.space(16px) : 0px;
+        spacing: SettingsLayout.space(12px);
+
+        GroupHead {
+            title: root.title;
+            detail: root.detail;
+            icon: root.icon;
+        }
+
+        @children
+    }
+}
+
 export component SeerrRails inherits VerticalLayout {
     in property <bool> shown;
     in property <length> viewport-top;
@@ -159,15 +183,16 @@ export component SeerrSettingsPanel inherits ScrollView {
     in property <string> description;
 
     in property <length> lane;
+    property <length> inset: SettingsLayout.inset(root.width - root.lane);
     content-width: self.width - root.lane;
 
     VerticalLayout {
         padding-top: root.height < 670px ? 8px : 20px;
         padding-bottom: 32px + ShellLayout.bottom-overlay;
-        spacing: 10px;
+        spacing: SettingsLayout.group-gap;
         alignment: start;
 
-        PageHeading {
+        PlaceHeading {
             title: root.heading;
             subtitle: root.description;
         }
@@ -177,16 +202,14 @@ export component SeerrSettingsPanel inherits ScrollView {
             color: Theme.brand-text;
         }
 
-        if !SeerrData.connected: ShelfHeading {
-            text: "Connect";
-        }
+        if !SeerrData.connected: Group {
+            inset: root.inset;
+            title: "Connect";
+            detail: "Enter the address of your Overseerr or Jellyseerr server.";
+            icon: @image-url("assets/icons/server.svg");
 
-        if !SeerrData.connected: Surface {
             VerticalLayout {
-                padding: 16px;
-                padding-left: Surfaces.inset;
-                padding-right: self.padding-left;
-                spacing: 12px;
+                spacing: SettingsLayout.space(12px);
 
                 HorizontalLayout {
                     spacing: 8px;
@@ -206,6 +229,7 @@ export component SeerrSettingsPanel inherits ScrollView {
                         alignment: end;
 
                         Button {
+                            keyboard: true;
                             text: "Check";
                             size: Tokens.button-lg;
                             intent: ButtonIntent.gray-outline;
@@ -265,6 +289,7 @@ export component SeerrSettingsPanel inherits ScrollView {
                         alignment: start;
 
                         Button {
+                            keyboard: true;
                             text: SeerrData.working ? "Connecting…" : "Connect";
                             size: Tokens.button-lg;
                             intent: ButtonIntent.white;
@@ -278,15 +303,12 @@ export component SeerrSettingsPanel inherits ScrollView {
             }
         }
 
-        if SeerrData.connected: ShelfHeading {
-            text: "Account";
-        }
+        if SeerrData.connected: Group {
+            inset: root.inset;
+            title: "Account";
+            icon: @image-url("assets/icons/users.svg");
 
-        if SeerrData.connected: Surface {
             HorizontalLayout {
-                padding: 16px;
-                padding-left: Surfaces.inset;
-                padding-right: self.padding-left;
                 spacing: 12px;
 
                 VerticalLayout {
@@ -313,8 +335,10 @@ export component SeerrSettingsPanel inherits ScrollView {
                     alignment: center;
 
                     Button {
+                        keyboard: true;
                         text: "Disconnect";
-                        intent: ButtonIntent.gray-outline;
+                        size: SettingsLayout.control;
+                        rounded: true;
                         enabled: !SeerrData.working;
                         clicked => {
                             SeerrData.disconnect();
@@ -324,93 +348,103 @@ export component SeerrSettingsPanel inherits ScrollView {
             }
         }
 
-        if SeerrData.connected: HorizontalLayout {
-            spacing: 8px;
+        if SeerrData.connected: SettingsSurface {
+            label: "My requests";
 
-            ShelfHeading {
-                cross-axis-self-alignment: center;
-                horizontal-stretch: 1;
-                text: "My requests";
-            }
+            VerticalLayout {
+                padding-left: root.inset;
+                padding-right: root.inset;
+                padding-bottom: Surfaces.boxed ? SettingsLayout.space(8px) : 0px;
 
-            Button {
-                cross-axis-self-alignment: center;
-                text: SeerrData.requests-loading ? "Loading…" : "Refresh";
-                intent: ButtonIntent.gray-outline;
-                enabled: !SeerrData.requests-loading;
-                clicked => { SeerrData.refresh-requests(); }
-            }
-        }
-
-        if SeerrData.connected && SeerrData.requests.length == 0 && !SeerrData.requests-loading: RowNotice {
-            text: SeerrData.requests-failed ? "Your requests could not be loaded" : "Nothing requested yet. Find films and shows in Discover under Movies & TV.";
-            action: SeerrData.requests-failed ? "Try again" : "";
-            warning: SeerrData.requests-failed;
-            pressed => { SeerrData.refresh-requests(); }
-        }
-
-        for request[index] in SeerrData.connected ? SeerrData.requests : []: Row {
-            height: 92px;
-            separate: true;
-
-            HorizontalLayout {
-                padding: 10px;
-                padding-left: min(10px, Surfaces.inset);
-                padding-right: self.padding-left;
-                spacing: 12px;
-
-                Thumb {
-                    width: 48px;
-                    source: request.poster;
-                }
-
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 4px;
-                    horizontal-stretch: 1;
-
-                    Text {
-                        text: request.title;
-                        color: Theme.ink;
-                        font-size: 14px;
-                        font-weight: Tokens.weight-medium;
-                        overflow: elide;
-                    }
-
-                    Note {
-                        text: request.detail;
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-
-                    Tag {
-                        text: request.status;
-                    }
-                }
-
-                if request.cancellable: VerticalLayout {
-                    alignment: center;
+                GroupHead {
+                    title: "My requests";
+                    icon: @image-url("assets/icons/film.svg");
 
                     Button {
-                        text: "Cancel request";
-                        intent: ButtonIntent.gray-outline;
-                        enabled: !SeerrData.working;
-                        clicked => {
-                            SeerrData.cancel(index);
+                        keyboard: true;
+                        text: SeerrData.requests-loading ? "Loading…" : "Refresh";
+                        size: SettingsLayout.control;
+                        rounded: true;
+                        enabled: !SeerrData.requests-loading;
+                        clicked => { SeerrData.refresh-requests(); }
+                    }
+                }
+
+                if SeerrData.requests.length == 0 && !SeerrData.requests-loading: RowNotice {
+                    text: SeerrData.requests-failed ? "Your requests could not be loaded" : "Nothing requested yet. Find films and shows in Discover under Movies & TV.";
+                    action: SeerrData.requests-failed ? "Try again" : "";
+                    warning: SeerrData.requests-failed;
+                    pressed => { SeerrData.refresh-requests(); }
+                }
+
+                for request[index] in SeerrData.requests: Rectangle {
+                    height: max(84px, SettingsLayout.row);
+
+                    if index < SeerrData.requests.length - 1: RowRule {
+                        x: 1px - root.inset;
+                        width: parent.width + 2 * root.inset - 2px;
+                        inset: 0px;
+                    }
+
+                    HorizontalLayout {
+                        padding-top: 10px;
+                        padding-bottom: 10px;
+                        spacing: 12px;
+
+                        Thumb {
+                            width: 44px;
+                            source: request.poster;
                         }
-                    }
-                }
 
-                VerticalLayout {
-                    alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            horizontal-stretch: 1;
 
-                    Button {
-                        text: "Open";
-                        intent: ButtonIntent.gray-subtle;
-                        clicked => {
-                            SeerrData.open-request(index);
+                            Text {
+                                text: request.title;
+                                color: Theme.ink;
+                                font-size: 15px;
+                                font-weight: Tokens.weight-semibold;
+                                overflow: elide;
+                            }
+
+                            Note {
+                                text: request.detail;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Tag {
+                                text: request.status;
+                            }
+                        }
+
+                        if request.cancellable: VerticalLayout {
+                            alignment: center;
+
+                            Button {
+                                keyboard: true;
+                                text: "Cancel request";
+                                size: SettingsLayout.control;
+                                rounded: true;
+                                enabled: !SeerrData.working;
+                                clicked => { SeerrData.cancel(index); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Button {
+                                keyboard: true;
+                                text: "Open";
+                                size: SettingsLayout.control;
+                                rounded: true;
+                                clicked => { SeerrData.open-request(index); }
+                            }
                         }
                     }
                 }

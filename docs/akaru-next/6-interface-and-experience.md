@@ -1972,11 +1972,14 @@ Seanime's webview slots are not available, because Akaru has no web view.
 - A sidebar on the left, 292 px wide and 220 px in narrow windows, with a search field and nine
   places in three groups: **Akaru** (Look and feel, Home), **Media** (Library and servers,
   Playback, Reading, Streaming and downloads) and **You** (Accounts and sharing, Shortcuts and
-  backup, About). The soft selection light glides to the current place.
-- Content up to 1148 px wide in rounded cards. A row has a name, one short sentence when it helps
+  backup, About). The current place is marked the way the style marks tabs:
+  soft light, line, flat tile or brightness only.
+- Content up to 1148 px wide. The groups, their headings, rows, corners and distances follow the
+  chosen style through the shared parts: cards in Floating, Poster, Mosaic and Today, open groups
+  without a box in the others. A row has a name, one short sentence when it helps
   and its control on the right: a segmented picker for up to four choices, a switch, a slider with
-  its value, or a dropdown for long lists. Controls are 36 px high and drop below the name when
-  they do not fit. The scrollbar sits in the page margin, outside the cards.
+  its value, or a dropdown for long lists. Controls are 36 px high, 32 px in dense
+  styles, and drop below the name when they do not fit. The scrollbar sits in the page margin, outside the cards.
 - Rarely used rows fold out under **More options** in their card. Closing keeps the rows until the
   fold ends. Reduced motion opens and closes at once.
 - Search matches the start of words in names, sentences, choices, card titles and a list of
@@ -2050,6 +2053,12 @@ failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
 
 #### 6.6.15.1 Look and feel
 
+- **Style** comes first and is the largest part of the page: every style of
+  [6.6.1.1](#6611-styles) as a drawing with its name and one line. It changes the whole app and
+  leaves the shelves and settings as they are. The arrow keys walk the drawings as a grid, and only
+  Left from the first column goes to the list of places.
+- Card sizes, titles under covers, the picture behind pages and the position of the bar stay the
+  person's own choice on top of the style.
 - **Navigation bar position**: Match the style (the default), top, left, right or bottom. Left and
   right are the icon rail; top and bottom are a horizontal bar with the same items, badges, profile
   avatar and settings. Match the style uses the navigation of the chosen style. The `ShellLayout` global exposes the inset of each edge, and pages, the top menu,
@@ -2058,10 +2067,9 @@ failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
 - **Names in the bar**: Icons only, Automatic (names when there is room, or when pointing at a side
   bar) or Always, which keeps a side bar open. **Bar transparency**: 0% is solid. **Bar style**
   changes a bar on the left or right.
-- **Theme**: Akaru Dark (the default), the presets of [6.11.4](#6114-presets) including the light
+- **Theme** means colours: Akaru Dark (the default), the presets of [6.11.4](#6114-presets) including the light
   Paper, installed palette extensions, and Custom when a background colour is entered.
 - **Accent colour**: seven swatches, a six-digit hex value, or the theme's own accent.
-- **Style**: a tile with a small drawing for each of the styles of [6.6.1.1](#6611-styles).
 - **Previews**: each position and theme is a miniature of the app in its own colours, drawn with
   the current bar position: the bar, the accent, surfaces and cards. The selected option has the soft
   light and a check mark.

@@ -1,0 +1,132 @@
+import { Theme } from "generated/theme.slint";
+import { Icon, SectionHeader } from "components/basics.slint";
+import { PageLayout } from "components/page-layout.slint";
+import { Surface, Surfaces } from "components/surface.slint";
+import { PageHeading } from "pages-frame.slint";
+import { Look, SurfaceForm } from "styles.slint";
+
+export global SettingsLayout {
+    public pure function margin(width: length) -> length {
+        return round(max(PageLayout.gutter(width), (width - 1488px) / 2) / 1px) * 1px;
+    }
+    public pure function sidebar(width: length) -> length {
+        return clamp(round((width - 1000px) / 4px) * 1px + 220px, 220px, 292px);
+    }
+    public pure function content-x(width: length) -> length {
+        return self.margin(width) + self.sidebar(width) + clamp(round((width - 780px) / 12px) * 1px, 18px, 48px);
+    }
+    public pure function content-width(width: length) -> length {
+        return min(1148px, width - self.content-x(width) - self.margin(width));
+    }
+    out property <length> scroll-lane: 16px;
+    out property <length> control: clamp(round(Look.row-height * 0.6 / 1px) * 1px, 32px, 36px);
+    out property <length> row: max(44px, Look.row-height);
+    out property <length> group-gap: self.space(Surfaces.boxed ? 18px : 28px);
+    public pure function inset(width: length) -> length {
+        return !Surfaces.boxed ? 0px : width < 600px ? 16px : 20px;
+    }
+    public pure function space(size: length) -> length {
+        return round(size * Look.spacing / 1px) * 1px;
+    }
+    public pure function center(space: length) -> length {
+        return round(space / 2px) * 1px;
+    }
+    public pure function link-top(index: int, row-height: length, group-height: length) -> length {
+        return index * row-height + group-height * (index < 2 ? 1 : index < 6 ? 2 : 3);
+    }
+}
+
+export component SettingsDescription inherits Text {
+    color: Theme.ink.with-alpha(0.58);
+    font-size: 13px;
+    wrap: word-wrap;
+}
+
+export component GroupHead inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <image> icon;
+    property <length> text-x: Surfaces.boxed ? 36px : 0px;
+    property <length> top: SettingsLayout.space(17px);
+    property <length> text-width: root.width - root.text-x - tools.preferred-width;
+    property <length> text-height: Surfaces.boxed
+        ? name.preferred-height + (root.detail == "" ? 0px : 2px + intro.preferred-height)
+        : open.preferred-height;
+
+    height: root.top + root.text-height + SettingsLayout.space(9px);
+
+    if Surfaces.boxed: Icon {
+        x: 2px;
+        y: root.top + (root.detail == "" ? 1px : 9px);
+        source: root.icon;
+        tint: Theme.ink.with-alpha(0.9);
+        size: 20px;
+    }
+
+    name := Text {
+        visible: Surfaces.boxed;
+        x: root.text-x;
+        y: root.top;
+        width: root.text-width;
+        text: root.title;
+        color: Theme.ink;
+        font-size: min(Look.section-size, 18px);
+        font-weight: Look.section-weight;
+        wrap: word-wrap;
+    }
+
+    intro := SettingsDescription {
+        visible: Surfaces.boxed;
+        x: root.text-x;
+        y: name.y + name.height + 2px;
+        width: root.text-width;
+        text: root.detail;
+    }
+
+    open := SectionHeader {
+        visible: !Surfaces.boxed;
+        x: 0px;
+        y: root.top;
+        width: root.width;
+        height: self.preferred-height;
+        text: root.title;
+        detail: root.detail;
+    }
+
+    tools := HorizontalLayout {
+        x: parent.width - self.width;
+        y: root.top + (root.text-height - self.height) / 2;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        spacing: 8px;
+
+        @children
+    }
+}
+
+export component SettingsSurface inherits Surface {
+    panel: true;
+    background: Look.surface == SurfaceForm.glass ? Theme.ink.with-alpha(0.052) : Surfaces.fill;
+}
+
+export component PlaceHeading inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+
+    if PageLayout.titled: PageHeading {
+        title: root.title;
+        subtitle: root.subtitle;
+    }
+
+    if !PageLayout.titled: Text {
+        height: PageLayout.heading-height;
+        text: root.title;
+        color: Theme.ink;
+        font-size: Look.page-size;
+        font-weight: Look.page-weight;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if !PageLayout.titled && root.subtitle != "": SettingsDescription { text: root.subtitle; }
+}

@@ -1,0 +1,274 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { AccentOption, AppearancePreview, NavigationEdge, SettingsData, ShellLayout, ThemeOption } from "../settings-data.slint";
+import { Look } from "../styles.slint";
+import { ArtworkAccent } from "artwork-accent.slint";
+import { Icon } from "basics.slint";
+import { Button } from "buttons.slint";
+import { Motion } from "motion.slint";
+import { TabLight } from "tabs.slint";
+
+global PreviewLayout {
+    public pure function center(space: length) -> length {
+        return round(space / 2px) * 1px;
+    }
+}
+
+export component ActionTarget inherits Rectangle {
+    in property <string> label;
+    in property <bool> current;
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    in property <bool> subtle;
+    out property <bool> hot: hit.has-hover || keys.has-focus || root.focused;
+    callback activated();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.current ? "Selected" : "";
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.activated(); } }
+    min-width: 0px;
+    border-radius: Look.row-corner;
+    border-width: 1px;
+    border-color: keys.has-focus || root.focused ? Theme.ink.with-alpha(0.55) : transparent;
+    background: Theme.ink.with-alpha(!root.enabled ? 0 : hit.has-hover ? 0.095 : root.subtle ? 0.055 : 0);
+    transform-scale: hit.pressed && root.enabled ? Motion.press-scale : 1;
+    animate transform-scale, border-color, background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    @children
+
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space {
+                root.activated();
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.activated(); }
+    }
+}
+
+component Miniature inherits Rectangle {
+    in property <AppearancePreview> palette;
+    in property <NavigationEdge> edge;
+    property <bool> horizontal: root.edge == NavigationEdge.top || root.edge == NavigationEdge.bottom;
+    property <length> inset: root.width < 120px ? 5px : 8px;
+    property <length> bar: root.width < 120px ? 6px : 8px;
+
+    background: root.palette.background;
+    border-radius: Look.card-corner * 0.84;
+    clip: true;
+
+    Rectangle {
+        x: root.horizontal ? PreviewLayout.center(root.width - self.width)
+            : root.edge == NavigationEdge.left ? root.inset : root.width - root.inset - self.width;
+        y: !root.horizontal ? PreviewLayout.center(root.height - self.height)
+            : root.edge == NavigationEdge.top ? root.inset : root.height - root.inset - self.height;
+        width: root.horizontal ? round(root.width * 0.44 / 1px) * 1px : root.bar;
+        height: root.horizontal ? root.bar : root.height - root.inset * 3;
+        border-radius: root.bar / 2;
+        background: root.palette.ink.with-alpha(0.25);
+
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: root.horizontal ? round(parent.width * 0.23 / 1px) * 1px : parent.width - 2px;
+            height: root.horizontal ? parent.height - 2px : 10px;
+            border-radius: root.bar / 2;
+            background: root.palette.accent;
+        }
+    }
+
+    Rectangle {
+        property <length> extra: root.bar + 5px;
+        x: root.inset + (root.edge == NavigationEdge.left ? self.extra : 0px);
+        y: root.inset + (root.edge == NavigationEdge.top ? self.extra : 0px);
+        width: parent.width - 2 * root.inset - (root.horizontal ? 0px : self.extra);
+        height: parent.height - 2 * root.inset - (root.horizontal ? self.extra : 0px);
+
+        Rectangle {
+            y: 0px;
+            height: round(parent.height * 0.53 / 1px) * 1px;
+            border-radius: Look.card-corner / 2;
+            background: root.palette.ink.with-alpha(0.2);
+        }
+
+        HorizontalLayout {
+            y: round(parent.height * 0.53 / 1px) * 1px + 5px;
+            height: parent.height - self.y;
+            spacing: root.width < 120px ? 3px : 5px;
+
+            for index in 4: Rectangle {
+                border-radius: Look.card-corner / 3;
+                background: root.palette.ink.with-alpha(0.14);
+            }
+        }
+    }
+}
+
+component PreviewOption inherits ActionTarget {
+    in property <AppearancePreview> palette;
+    in property <NavigationEdge> edge;
+    horizontal-stretch: 1;
+    border-radius: Look.card-corner * 4 / 3;
+    property <bool> narrow: root.width < 115px || name.preferred-width + 36px > root.width;
+    border-color: Theme.ink.with-alpha(root.focused ? 0.75 : root.narrow && root.current ? 0.5 : root.hot ? 0.25 : 0.09);
+    subtle: true;
+
+    Miniature {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: parent.height - 47px;
+        palette: root.palette;
+        edge: root.edge;
+    }
+
+    name := Text {
+        x: root.narrow ? 6px : 12px;
+        y: parent.height - 41px;
+        width: parent.width - self.x - (root.current && !root.narrow ? 24px : 6px);
+        height: 40px;
+        text: root.label;
+        color: Theme.ink.with-alpha(root.current || root.hot ? 1 : 0.65);
+        font-size: root.width < 130px ? 12px : 14px;
+        font-weight: Tokens.weight-semibold;
+        vertical-alignment: center;
+        overflow: elide;
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    if root.current && !root.narrow: Icon {
+        x: parent.width - 27px;
+        y: parent.height - 28px;
+        size: 14px;
+        source: @image-url("../assets/icons/check.svg");
+        tint: Theme.ink;
+    }
+}
+
+export component ThemeGallery inherits Rectangle {
+    in property <bool> positions;
+    in property <int> group;
+    in property <int> focused-item: -1;
+    property <int> columns: 5;
+    property <length> gap: root.width < 740px ? 8px : 12px;
+    property <length> column: (root.width + root.gap) / root.columns;
+    property <int> selected-position: ShellLayout.match-style ? 0 : ShellLayout.edge == NavigationEdge.top ? 1 : ShellLayout.edge == NavigationEdge.left ? 2 : ShellLayout.edge == NavigationEdge.right ? 3 : 4;
+    property <int> selected-theme: -1;
+    property <int> selected: root.positions ? root.selected-position : root.selected-theme;
+
+    TabLight {
+        width: root.width;
+        height: root.height;
+        target-x: max(0, root.selected) * root.column;
+        target-y: root.height - 39px;
+        target-width: root.column - root.gap;
+        target-height: 36px;
+        selection: root.selected;
+        shown: root.selected >= 0;
+    }
+
+    if root.positions: HorizontalLayout {
+        spacing: root.gap;
+        for position[index] in ["Match the style", "Top", "Left", "Right", "Bottom"]: PreviewOption {
+            label: position;
+            palette: SettingsData.preview;
+            edge: index <= 1 ? NavigationEdge.top : index == 2 ? NavigationEdge.left : index == 3 ? NavigationEdge.right : NavigationEdge.bottom;
+            current: index == root.selected-position;
+            focused: root.focused-item == index;
+            activated => {
+                if index == 0 { SettingsData.select-style-navigation(); }
+                else { SettingsData.select-edge(self.edge); }
+            }
+        }
+    }
+
+    if !root.positions && root.group < SettingsData.themes.length: HorizontalLayout {
+        spacing: root.gap;
+        for index in SettingsData.themes[root.group].options.length: PreviewOption {
+            property <ThemeOption> option: SettingsData.themes[root.group].options[index];
+            label: self.option.name;
+            palette: self.option.preview;
+            edge: ShellLayout.edge;
+            current: self.option.selected;
+            focused: root.focused-item == index;
+            activated => { SettingsData.select-theme(self.option.id); }
+            init => { if self.current { root.selected-theme = index; } }
+            changed current => {
+                if self.current { root.selected-theme = index; }
+                else if root.selected-theme == index { root.selected-theme = -1; }
+            }
+        }
+        for index in max(0, 5 - SettingsData.themes[root.group].options.length): Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+export component AccentChoice inherits Rectangle {
+    in property <int> focused-item: -1;
+    property <length> step: min(36px, (root.width - 88px) / max(1, SettingsData.accents.length));
+    property <int> active: -1;
+
+    TabLight {
+        width: root.width;
+        height: root.height;
+        target-x: ArtworkAccent.fixed ? max(0, root.active) * root.step : root.width - 84px;
+        target-width: ArtworkAccent.fixed ? root.step : 84px;
+        target-height: 36px;
+        shown: !ArtworkAccent.fixed || root.active >= 0;
+        selection: ArtworkAccent.fixed ? root.active : SettingsData.accents.length;
+    }
+
+    for index in SettingsData.accents.length: ActionTarget {
+        property <AccentOption> accent: SettingsData.accents[index];
+        x: round(index * root.step / 1px) * 1px;
+        width: root.step;
+        height: 36px;
+        border-radius: self.height / 2;
+        label: self.accent.name;
+        current: ArtworkAccent.fixed && self.accent.selected;
+        focused: root.focused-item == index;
+        activated => { SettingsData.select-accent(self.accent.hex); }
+        init => { if self.current { root.active = index; } }
+        changed current => {
+            if self.current { root.active = index; }
+            else if root.active == index { root.active = -1; }
+        }
+
+        Rectangle {
+            x: PreviewLayout.center(parent.width - self.width);
+            y: 6px;
+            width: 24px;
+            height: 24px;
+            border-radius: self.height / 2;
+            background: parent.accent.color;
+            if parent.current: Icon {
+                source: @image-url("../assets/icons/check.svg");
+                size: 14px;
+                tint: #fff;
+            }
+        }
+    }
+
+    Button {
+        size: 36px;
+        rounded: true;
+        x: parent.width - 84px;
+        width: 84px;
+        text: "Artwork";
+        padding-x: 14px;
+        accessible-label: "Follow artwork colours";
+        accessible-description: ArtworkAccent.fixed ? "" : "Selected";
+        focused: root.focused-item == SettingsData.accents.length;
+        clicked => { SettingsData.select-accent(""); }
+    }
+}
+
