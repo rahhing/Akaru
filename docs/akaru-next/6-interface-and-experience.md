@@ -1484,6 +1484,28 @@ The bar, menus and settings of the manga and book readers follow the style. The 
 page do not: they keep the settings of the reader. The TV guide takes its row height from
 `LiveTvData.guide-row`, which follows `row-height`; Rust reads it from there to place the programmes.
 
+#### 6.6.1.2 Mosaic
+
+Home is one wall of tiles of different sizes, and the navigation is a dock of the same tiles.
+
+- **Layout.** `board::arrange` in `akaru-slint/src/styles/mosaic/board.rs` computes every tile from
+  the width, the window height and what each tile holds. It puts tiles into bands. In every band the
+  widths fill the row and all columns end on the same line, so no number of sections and no window
+  size leaves a hole. Slint only draws the places it gets back through `MosaicData.arrange`.
+- **Order.** Shelves keep the order chosen in the Home settings. The first shelf with episodes is the
+  large tile. Without one, the featured title is.
+- **Own tiles.** Three small tiles fill gaps beside the shelves: finished in the last 7 days, the
+  music that plays and the manga in progress. Each appears only while it has something to show.
+- **Keys.** An arrow key goes to the nearest tile in its direction and enters it at the item closest
+  to the one left behind.
+- **Loading.** A tile holds pictures only while it is within 360 px of the visible part of the page.
+- **Dock.** `StyleNavigation` stands at the bottom centre: places, More, tools, profile. The tile of
+  the open page is a little larger and carries its name; for a page inside More, the More tile takes
+  that page's icon and name. Tiles are 52 px, 44 px in windows lower than 760 px, and shrink to 32 px
+  before anything leaves the dock. They are solid, so the transparency of the navigation does not
+  change them.
+- **Room.** The dock reports its height, its margin and 12 px as `room.bottom`. Pages end above it.
+
 ### 6.6.2 Libraries and library pages
 
 Seanime has no counterpart.
