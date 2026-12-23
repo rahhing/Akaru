@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use akaru_downloads::{SourceAuth, extension_from_url};
 use akaru_net::{AddressPolicy, ClientProfile, FetchRequest, RedirectMode, ScopedClient};
 use akaru_secrets::{SecretId, SecretValue};
-use akaru_servers::{BrowseQuery, MediaKind, MediaRequest, PageRequest, SortBy, segment};
+use akaru_servers::{BrowseQuery, MediaKind, PageRequest, SortBy};
 use akaru_store::{Record, TableSpec};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
@@ -16,9 +16,7 @@ use super::{
     books::book_id,
     epub::{node_text, parse_xml},
 };
-use crate::{
-    App, MediaError, ProfileId, ServerBackend, ServerId, ServerItemId, context::ProfilePreference,
-};
+use crate::{App, MediaError, ProfileId, ServerId, ServerItemId, context::ProfilePreference};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct OpdsCatalog {
@@ -237,10 +235,7 @@ impl App {
                 continue;
             };
 
-            if !matches!(
-                session.source.profile().backend,
-                ServerBackend::Jellyfin | ServerBackend::Emby
-            ) {
+            if session.source.books().is_none() {
                 continue;
             }
 
@@ -304,12 +299,11 @@ impl App {
     ) -> Result<ReadingFile, ReadingError> {
         let (_, profile) = self.media_profile()?;
         let session = profile.session(server)?;
-        let endpoint = session
-            .endpoint()
+        let books = session
+            .source
+            .books()
             .ok_or(ReadingError::BookDownloadUnavailable)?;
-        let path = format!("/Items/{}/Download", segment(item.as_str()));
-
-        let url = MediaRequest::get(path).url(&endpoint)?;
+        let url = books.book_url(item)?;
 
         Ok(ReadingFile {
             url,

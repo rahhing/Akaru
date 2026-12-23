@@ -218,6 +218,10 @@ pub trait DownloadResolve: Send + Sync {
     ) -> ServerResult<Vec<MediaPart>>;
 }
 
+pub trait Books: Send + Sync {
+    fn book_url(&self, item: &ServerItemId) -> ServerResult<Url>;
+}
+
 #[async_trait]
 pub trait LiveTv: Send + Sync {
     async fn channels(&self) -> ServerResult<Vec<TvChannel>>;
@@ -319,6 +323,7 @@ capabilities!(
     playback_init => PlaybackInit,
     playback_report => PlaybackReport,
     download_resolve => DownloadResolve,
+    books => Books,
     external_ids => ExternalIds,
     live_tv => LiveTv,
     dvr => Dvr,

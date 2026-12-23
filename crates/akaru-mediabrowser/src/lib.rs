@@ -1,4 +1,5 @@
 mod auth;
+mod books;
 mod browse;
 mod dialect;
 mod discovery;
@@ -18,9 +19,9 @@ mod transcode;
 use std::sync::Arc;
 
 use akaru_servers::{
-    Browse, ClientIdentity, DownloadResolve, Dvr, Endpoint, ExternalIds, FetchResponse, Health,
-    Hubs, IdentityProtocol, LibraryEvents, LiveTv, Music, PlaybackInit, PlaybackReport, Search,
-    SeekPreviews, ServerConnection, ServerError, ServerFeature, ServerHttp, ServerIdentity,
+    Books, Browse, ClientIdentity, DownloadResolve, Dvr, Endpoint, ExternalIds, FetchResponse,
+    Health, Hubs, IdentityProtocol, LibraryEvents, LiveTv, Music, PlaybackInit, PlaybackReport,
+    Search, SeekPreviews, ServerConnection, ServerError, ServerFeature, ServerHttp, ServerIdentity,
     ServerProfile, ServerResult, Source, Token, WatchState, scalar,
 };
 use akaru_types::ServerId;
@@ -177,6 +178,9 @@ impl Source for MediaBrowserClient {
         Some(self)
     }
     fn download_resolve(&self) -> Option<&dyn DownloadResolve> {
+        Some(self)
+    }
+    fn books(&self) -> Option<&dyn Books> {
         Some(self)
     }
     fn external_ids(&self) -> Option<&dyn ExternalIds> {
