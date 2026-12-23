@@ -16,7 +16,10 @@ use slint::{
 };
 
 use super::{super::Shots, SETTLE_STEP, pages, settle, watch, window};
-use crate::{PageKind, appearance, styles::STYLES};
+use crate::{
+    PageKind, appearance,
+    styles::{self, STYLES},
+};
 
 const COLUMNS: u32 = 6;
 const THUMBNAIL_WIDTH: u32 = 480;
@@ -226,6 +229,8 @@ fn outside_the_window(shots: &Shots) -> BTreeSet<String> {
 
 fn walk(style: &'static str, size: PhysicalSize) -> Walk {
     let (pump, ui, _context) = window(size);
+
+    styles::offer(&ui);
 
     let shots = Shots {
         pump,
