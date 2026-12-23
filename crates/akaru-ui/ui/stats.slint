@@ -1,3 +1,4 @@
+import { Surface } from "page-surface.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
@@ -52,7 +53,7 @@ export global StatsData {
     callback refresh();
 }
 
-component MetricCard inherits Rectangle {
+component MetricCard inherits Surface {
     in property <StatsMetric> metric;
     in property <float> progress: 1;
     in property <bool> compact;
@@ -62,10 +63,6 @@ component MetricCard inherits Rectangle {
         : (root.metric.magnitude == round(root.metric.magnitude) ? root.minutes : round(root.metric.magnitude * root.progress * 10) / 10) + root.metric.unit;
 
     min-height: root.compact ? 50px + min(40px, value.preferred-height) : root.metric.detail == "" ? 86px : 94px + min(34px, detail.preferred-height);
-    background: Theme.ink.with-alpha(0.055);
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.06);
     accessible-role: groupbox;
     accessible-label: root.metric.name + ", " + root.metric.count;
 
@@ -289,16 +286,13 @@ component AxesPlot inherits Rectangle {
     }
 }
 
-export component ChartCard inherits Rectangle {
+export component ChartCard inherits Surface {
     in property <float> progress: 1;
     in property <bool> comparison;
     in property <StatsPlot> plot;
     property <int> rank-cols: self.width >= 580px && root.plot.points.length > 5 ? 2 : 1;
     min-height: root.comparison ? 192px : body.preferred-height;
-    background: Theme.ink.with-alpha(0.045);
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.07);
-    border-radius: root.comparison ? 12px : 22px;
+    panel: !root.comparison;
     property <length> inset: root.comparison ? 14px : 20px;
 
     body := VerticalLayout {

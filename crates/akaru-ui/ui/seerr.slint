@@ -1,3 +1,5 @@
+import { Surface, Tag } from "page-surface.slint";
+import { Thumb } from "components/thumb.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageHeading } from "pages-frame.slint";
 import { Motion } from "components/motion.slint";
@@ -107,52 +109,6 @@ component Note inherits Text {
     wrap: word-wrap;
 }
 
-component Panel inherits Rectangle {
-    border-radius: 12px;
-    background: Theme.paper;
-    border-width: 1px;
-    border-color: Theme.border;
-}
-
-component Pill inherits Rectangle {
-    in property <string> text;
-
-    height: 22px;
-    width: label.preferred-width + 16px;
-    border-radius: self.height / 2;
-    background: Theme.ink.with-alpha(0.10);
-
-    label := Text {
-        text: root.text;
-        color: Theme.ink;
-        font-size: 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        font-weight: Tokens.weight-semibold;
-    }
-}
-
-component Cover inherits Rectangle {
-    in property <image> source;
-
-    border-radius: 6px;
-    clip: true;
-    background: Theme.gray-900;
-
-    if root.source.width == 0: Icon {
-        source: @image-url("assets/icons/film.svg");
-        tint: Theme.muted;
-        size: 20px;
-    }
-
-    Image {
-        width: parent.width;
-        height: parent.height;
-        source: root.source;
-        image-fit: cover;
-    }
-}
-
 export component SeerrRails inherits VerticalLayout {
     in property <bool> shown;
     in property <length> viewport-top;
@@ -225,7 +181,7 @@ export component SeerrSettingsPanel inherits ScrollView {
             text: "Connect";
         }
 
-        if !SeerrData.connected: Panel {
+        if !SeerrData.connected: Surface {
             VerticalLayout {
                 padding: 16px;
                 spacing: 12px;
@@ -324,7 +280,7 @@ export component SeerrSettingsPanel inherits ScrollView {
             text: "Account";
         }
 
-        if SeerrData.connected: Panel {
+        if SeerrData.connected: Surface {
             HorizontalLayout {
                 padding: 16px;
                 spacing: 12px;
@@ -390,14 +346,14 @@ export component SeerrSettingsPanel inherits ScrollView {
             pressed => { SeerrData.refresh-requests(); }
         }
 
-        for request[index] in SeerrData.connected ? SeerrData.requests : []: Panel {
+        for request[index] in SeerrData.connected ? SeerrData.requests : []: Surface {
             height: 92px;
 
             HorizontalLayout {
                 padding: 10px;
                 spacing: 12px;
 
-                Cover {
+                Thumb {
                     width: 48px;
                     source: request.poster;
                 }
@@ -423,7 +379,7 @@ export component SeerrSettingsPanel inherits ScrollView {
                 VerticalLayout {
                     alignment: center;
 
-                    Pill {
+                    Tag {
                         text: request.status;
                     }
                 }
@@ -574,7 +530,7 @@ export component SeerrSheet inherits Modal {
         if SeerrData.sheet-status != "": HorizontalLayout {
             alignment: start;
 
-            Pill { text: SeerrData.sheet-status; }
+            Tag { text: SeerrData.sheet-status; }
         }
     }
 

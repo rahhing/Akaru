@@ -1,3 +1,6 @@
+import { Surface, Tag } from "page-surface.slint";
+import { Thumb } from "components/thumb.slint";
+import { WaitingRows } from "components/waiting.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Arrival, PageBody, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
@@ -81,24 +84,6 @@ export global ScheduleData {
     callback layout-changed();
 }
 
-component ReleaseTag inherits Rectangle {
-    in property <string> tag;
-
-    height: 20px;
-    width: ceil(label.preferred-width / 1px) * 1px + 12px;
-    border-radius: 6px;
-    background: Theme.ink.with-alpha(0.10);
-
-    label := Text {
-        text: root.tag;
-        color: Theme.ink;
-        font-size: 12px;
-        font-weight: Tokens.weight-semibold;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-}
-
 component FinaleFlag inherits Rectangle {
     width: 14px;
     height: 14px;
@@ -180,12 +165,11 @@ component DayEntryLine inherits Rectangle {
     }
 }
 
-component CalendarDayTile inherits Rectangle {
+component CalendarDayTile inherits Surface {
     in property <CalendarDayCell> day;
     in property <int> index;
     in property <bool> show-stills;
     in property <bool> show-watched;
-    in property <bool> focused;
     callback open(int);
 
     property <int> active-entry: -1;
@@ -196,15 +180,14 @@ component CalendarDayTile inherits Rectangle {
         ? clamp(floor((self.height - 62px) / 39px), 1, 4) : self.line-capacity;
     property <bool> has-image: root.show-stills && root.preview.width > 0;
     height: 160px;
-    border-radius: 12px;
     clip: true;
-    background: Theme.ink.with-alpha(touch.has-hover ? 0.095 : root.day.is-today ? 0.08 : root.day.in-month ? 0.04 : 0.015);
+    hovered: touch.has-hover || root.day.is-today;
     accessible-role: button;
     accessible-label: root.day.date-label + ", " + root.day.entry-count + (root.day.entry-count == 1 ? " release" : " releases");
     accessible-action-default => { root.open(root.index); }
     transform-scale: touch.pressed ? Motion.press-scale : 1;
 
-    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     FillPicture {
         source: root.preview;
@@ -283,7 +266,7 @@ component CalendarDayTile inherits Rectangle {
 
     if root.day.is-today: Rectangle {
         border-width: 1px;
-        border-radius: 12px;
+        border-radius: root.border-radius;
         border-color: Theme.ink.with-alpha(0.40);
     }
 
@@ -312,10 +295,9 @@ component ReleasesHeading inherits HorizontalLayout {
     }
 }
 
-component UpcomingCard inherits Rectangle {
+component UpcomingCard inherits Surface {
     in property <CalendarCellEntry> entry;
     in property <bool> show-watched;
-    in property <bool> focused;
     in property <bool> compact;
     in property <bool> show-open-arrow;
     callback open(int);
@@ -325,43 +307,19 @@ component UpcomingCard inherits Rectangle {
     accessible-label: "Open " + root.entry.title;
     accessible-enabled: root.entry.resolvable;
     accessible-action-default => { if root.entry.resolvable { root.open(root.entry.id); } }
-    border-radius: 12px;
+    hovered: touch.has-hover;
+    pressed: touch.pressed;
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
-    background: Theme.ink.with-alpha(touch.has-hover ? 0.10 : 0.045);
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.gray-600 : Theme.border;
-
-    animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     HorizontalLayout {
         padding: 10px;
         spacing: 12px;
 
-        Rectangle {
+        Thumb {
             width: root.compact ? 40px : 42px;
             height: root.compact ? 56px : 60px;
-            border-radius: 6px;
-            clip: true;
-            background: Theme.gray-800;
-
-            Image {
-                width: parent.width;
-                height: parent.height;
-                source: root.entry.artwork;
-                opacity: root.entry.artwork.width > 0 ? 1 : 0;
-                animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
-                image-fit: cover;
-            }
-
-            if root.entry.artwork.width == 0: Text {
-                text: root.entry.tag;
-                color: Theme.muted;
-                font-size: 12px;
-                font-weight: Tokens.weight-bold;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+            source: root.entry.artwork;
         }
 
         VerticalLayout {
@@ -399,19 +357,19 @@ component UpcomingCard inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
 
-                ReleaseTag {
+                Tag {
                     y: (parent.height - self.height) / 2;
-                    tag: root.entry.tag;
+                    text: root.entry.tag;
                 }
 
-                if root.entry.delayed: ReleaseTag {
+                if root.entry.delayed: Tag {
                     y: (parent.height - self.height) / 2;
-                    tag: "Delayed";
+                    text: "Delayed";
                 }
 
-                if root.entry.premiere: ReleaseTag {
+                if root.entry.premiere: Tag {
                     y: (parent.height - self.height) / 2;
-                    tag: "Premiere";
+                    text: "Premiere";
                 }
 
                 Text {
@@ -450,19 +408,15 @@ component UpcomingCard inherits Rectangle {
     }
 }
 
-component FeatureRelease inherits Rectangle {
+component FeatureRelease inherits Surface {
     in property <CalendarCellEntry> entry;
-    in property <bool> focused;
     callback open(int);
 
     height: clamp(self.width * 0.49, 142px, 235px);
-    border-radius: 12px;
     clip: true;
-    border-width: 1px;
-    border-color: hit.has-hover || root.focused ? Theme.ink.with-alpha(0.40) : Theme.border;
-    background: Theme.paper;
+    hovered: hit.has-hover;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
-    animate transform-scale, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
     accessible-role: button;
     accessible-enabled: root.entry.resolvable;
     accessible-action-default => { if root.entry.resolvable { root.open(root.entry.id); } }
@@ -487,9 +441,9 @@ component FeatureRelease inherits Rectangle {
         height: 24px;
         alignment: start;
         spacing: 6px;
-        ReleaseTag { cross-axis-self-alignment: center; tag: root.entry.tag; }
-        if root.entry.delayed: ReleaseTag { cross-axis-self-alignment: center; tag: "Delayed"; }
-        if root.entry.premiere: ReleaseTag { cross-axis-self-alignment: center; tag: "Premiere"; }
+        Tag { cross-axis-self-alignment: center; text: root.entry.tag; }
+        if root.entry.delayed: Tag { cross-axis-self-alignment: center; text: "Delayed"; }
+        if root.entry.premiere: Tag { cross-axis-self-alignment: center; text: "Premiere"; }
         if root.entry.finale: FinaleFlag { cross-axis-self-alignment: center; }
     }
 
@@ -829,11 +783,10 @@ export component SchedulePage inherits Rectangle {
                                 for row in clamp(ScheduleData.week-count, 4, 6): HorizontalLayout {
                                     spacing: 8px;
 
-                                    for col in 7: Rectangle {
+                                    for col in 7: WaitingRows {
                                         horizontal-stretch: 1;
-                                        height: root.grid-height;
-                                        border-radius: Tokens.radius-lg;
-                                        background: Theme.ink.with-alpha(0.04);
+                                        count: 1;
+                                        row-height: root.grid-height;
                                     }
                                 }
                             }
@@ -874,11 +827,7 @@ export component SchedulePage inherits Rectangle {
                             if ScheduleData.loading: VerticalLayout {
                                 spacing: 8px;
 
-                                for idx in 4: Rectangle {
-                                    height: 80px;
-                                    border-radius: Tokens.radius-lg;
-                                    background: Theme.ink.with-alpha(0.04);
-                                }
+                                WaitingRows { count: 4; row-height: 80px; }
                             }
 
                             for day[idx] in ScheduleData.days: Rectangle {
@@ -894,18 +843,14 @@ export component SchedulePage inherits Rectangle {
                                     }
                                 }
 
-                                Rectangle {
+                                Surface {
                                     y: 0px;
                                     height: agenda.preferred-height;
-                                    border-radius: 12px;
-                                    background: Theme.ink.with-alpha(day-touch.has-hover ? 0.095 : day.is-today ? 0.08 : 0.04);
-                                    border-width: day.is-today ? 1px : 0px;
-                                    border-color: Theme.ink.with-alpha(0.40);
+                                    hovered: day-touch.has-hover || day.is-today;
+                                    focused: focused;
                                     accessible-role: button;
                                     accessible-label: day.date-label + ", " + day.entry-count + (day.entry-count == 1 ? " release" : " releases");
                                     accessible-action-default => { ScheduleData.open-day(idx); }
-
-                                    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
                                     day-touch := TouchArea {
                                         enabled: scheduled;
@@ -999,20 +944,15 @@ export component SchedulePage inherits Rectangle {
                 if ScheduleData.loading: HorizontalLayout {
                     spacing: 12px;
 
-                    for col in root.upcoming-columns: Rectangle {
+                    for col in root.upcoming-columns: WaitingRows {
                         horizontal-stretch: 1;
-                        height: root.release-height;
-                        border-radius: Tokens.radius-lg;
-                        background: Theme.ink.with-alpha(0.04);
+                        count: 1;
+                        row-height: root.release-height;
                     }
                 }
 
-                if !ScheduleData.loading && ScheduleData.upcoming.length == 0: Rectangle {
+                if !ScheduleData.loading && ScheduleData.upcoming.length == 0: Surface {
                     height: 68px;
-                    border-radius: Tokens.radius;
-                    background: Theme.paper;
-                    border-width: 1px;
-                    border-color: Theme.border;
 
                     HorizontalLayout {
                         alignment: center;

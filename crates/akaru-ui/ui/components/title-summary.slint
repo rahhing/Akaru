@@ -1,7 +1,6 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { Icon } from "basics.slint";
-import { CardPicture } from "carousel.slint";
+import { Thumb } from "thumb.slint";
 
 export component TitleSummary inherits HorizontalLayout {
     in property <image> cover;
@@ -14,20 +13,10 @@ export component TitleSummary inherits HorizontalLayout {
     VerticalLayout {
         alignment: start;
 
-        Rectangle {
+        Thumb {
             width: root.compact ? 80px : 120px;
             height: root.compact ? 120px : 180px;
-            border-radius: 12px;
-            clip: true;
-            background: Theme.gray-900;
-
-            if root.cover.width == 0: Icon {
-                source: @image-url("../assets/icons/film.svg");
-                tint: Theme.muted;
-                size: 24px;
-            }
-
-            CardPicture { source: root.cover; }
+            source: root.cover;
         }
     }
 

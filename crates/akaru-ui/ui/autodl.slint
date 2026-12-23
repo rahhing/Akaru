@@ -1,3 +1,6 @@
+import { EmptyState } from "components/empty-state.slint";
+import { Surface, Tag } from "page-surface.slint";
+import { Thumb } from "components/thumb.slint";
 import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Arrival, PageBody, PageHeading, PageScroll } from "pages-frame.slint";
@@ -82,14 +85,7 @@ component RowText inherits Text {
     overflow: elide;
 }
 
-component RowSurface inherits Rectangle {
-    background: Theme.paper;
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: Theme.border;
-}
-
-component AutoRuleCard inherits RowSurface {
+component AutoRuleCard inherits Surface {
     in property <AutoRuleRow> entry;
 
     height: 78px;
@@ -99,27 +95,13 @@ component AutoRuleCard inherits RowSurface {
         padding-right: 16px;
         spacing: 14px;
 
-        Rectangle {
+        Thumb {
             width: 46px;
             height: 46px;
-            y: (parent.height - self.height) / 2;
-            clip: true;
-            border-radius: self.width / 2;
-            background: Theme.subtle;
-            border-width: 1px;
-            border-color: Theme.border;
-
-            if root.entry.cover.width > 0: FillPicture {
-                width: parent.width;
-                height: parent.height;
-                source: root.entry.cover;
-            }
-
-            if root.entry.cover.width == 0: Icon {
-                source: @image-url("assets/icons/rss.svg");
-                tint: Theme.muted-highlight;
-                size: 18px;
-            }
+            cross-axis-self-alignment: center;
+            round: true;
+            icon: @image-url("assets/icons/rss.svg");
+            source: root.entry.cover;
         }
 
         VerticalLayout {
@@ -155,7 +137,7 @@ component AutoRuleCard inherits RowSurface {
     }
 }
 
-component AutoListCard inherits RowSurface {
+component AutoListCard inherits Surface {
     in property <AutoListRow> entry;
     in property <string> action;
     in property <string> button;
@@ -181,20 +163,9 @@ component AutoListCard inherits RowSurface {
         if root.entry.state != "": VerticalLayout {
             alignment: center;
 
-            Rectangle {
-                width: ceil((state.preferred-width + 20px) / 1px) * 1px;
-                height: 26px;
-                border-radius: 13px;
-                background: Theme.subtle;
-
-                state := Text {
-                    x: floor((parent.width - self.width) / 2 / 1px) * 1px;
-                    y: floor((parent.height - self.height) / 2 / 1px) * 1px;
-                    text: root.entry.state;
-                    color: root.entry.tone == 1 ? Theme.brand-text : root.entry.tone == 2 ? Theme.status-success : root.entry.tone == 3 ? Theme.status-error : Theme.muted-highlight;
-                    font-size: Tokens.text-xs;
-                    font-weight: Tokens.weight-semibold;
-                }
+            Tag {
+                text: root.entry.state;
+                warning: root.entry.tone == 3;
             }
         }
 
@@ -254,7 +225,7 @@ component FormField inherits VerticalLayout {
     }
 }
 
-component FormSet inherits RowSurface {
+component FormSet inherits Surface {
     in property <string> legend;
     in property <[AutoField]> fields;
     in property <bool> paired;
@@ -295,59 +266,6 @@ component FormSet inherits RowSurface {
         }
 
         @children
-    }
-}
-
-component AutoEmpty inherits RowSurface {
-    in property <string> title;
-    in property <string> detail;
-    in property <string> action-label;
-    callback clicked();
-
-    height: 184px;
-
-    VerticalLayout {
-        alignment: center;
-        spacing: 10px;
-        padding: 24px;
-
-        HorizontalLayout {
-            alignment: center;
-
-            Icon {
-                source: @image-url("assets/icons/rss.svg");
-                size: 30px;
-                tint: Theme.muted;
-            }
-        }
-
-        Text {
-            text: root.title;
-            color: Theme.ink;
-            font-size: 18px;
-            font-weight: Tokens.weight-semibold;
-            horizontal-alignment: center;
-        }
-
-        Text {
-            text: root.detail;
-            color: Theme.muted-highlight;
-            font-size: Tokens.text-sm;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-
-        if root.action-label != "": HorizontalLayout {
-            alignment: center;
-            padding-top: 4px;
-
-            Button {
-                text: root.action-label;
-                size: Tokens.button-md;
-                intent: ButtonIntent.primary-subtle;
-                clicked => { root.clicked(); }
-            }
-        }
     }
 }
 
@@ -489,11 +407,13 @@ export component AutoDownloaderPage inherits Rectangle {
             if AutoDownloaderData.tab == 0 && AutoDownloaderData.editor == 0: VerticalLayout {
                 spacing: 10px;
 
-                if AutoDownloaderData.rules.length == 0: AutoEmpty {
+                if AutoDownloaderData.rules.length == 0: EmptyState {
+                    height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
+                    icon: @image-url("assets/icons/rss.svg");
                     title: "No rules yet";
-                    detail: AutoDownloaderData.available ? "Choose an AniList title and the releases to download." : "Add a library folder and an input in Settings to start polling.";
-                    action-label: AutoDownloaderData.available ? "New rule" : "Open settings";
-                    clicked => {
+                    help: AutoDownloaderData.available ? "Choose a title and which releases to download." : "Choose a library folder and a place to look for releases in Settings first.";
+                    action: AutoDownloaderData.available ? "New rule" : "Open settings";
+                    pressed => {
                         if AutoDownloaderData.available {
                             AutoDownloaderData.action("edit-rule", "");
                         } else {
@@ -508,11 +428,13 @@ export component AutoDownloaderPage inherits Rectangle {
             if AutoDownloaderData.tab == 1 && AutoDownloaderData.editor == 0: VerticalLayout {
                 spacing: 10px;
 
-                if AutoDownloaderData.profiles.length == 0: AutoEmpty {
+                if AutoDownloaderData.profiles.length == 0: EmptyState {
+                    height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
+                    icon: @image-url("assets/icons/rss.svg");
                     title: "No scoring profiles";
-                    detail: "Create a profile to rank releases and share its conditions across rules.";
-                    action-label: "New profile";
-                    clicked => { AutoDownloaderData.action("edit-profile", ""); }
+                    help: "A profile decides which release is best. Many rules can share one.";
+                    action: "New profile";
+                    pressed => { AutoDownloaderData.action("edit-profile", ""); }
                 }
 
                 for row in AutoDownloaderData.profiles: AutoListCard {
@@ -525,11 +447,13 @@ export component AutoDownloaderPage inherits Rectangle {
             if AutoDownloaderData.tab == 2 && AutoDownloaderData.editor == 0: VerticalLayout {
                 spacing: 10px;
 
-                if AutoDownloaderData.queue.length == 0: AutoEmpty {
-                    title: "Queue is empty";
-                    detail: "Matches and completed transfers appear here.";
-                    action-label: AutoDownloaderData.available ? "Check now" : "Open rules";
-                    clicked => {
+                if AutoDownloaderData.queue.length == 0: EmptyState {
+                    height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
+                    icon: @image-url("assets/icons/rss.svg");
+                    title: "Nothing in the queue";
+                    help: "Releases that match your rules show up here.";
+                    action: AutoDownloaderData.available ? "Check now" : "Open rules";
+                    pressed => {
                         if AutoDownloaderData.available {
                             AutoDownloaderData.action("check-now", "");
                         } else {
