@@ -749,6 +749,9 @@ export component StyleNavigation inherits NavigationFrame {
 - **Scrolled pages.** `PagePlace.at-top` is false once the page is scrolled by more than 24 px.
   `RailPage` reports it; a page that scrolls under the navigation without it calls `PagePlace.moved`.
   Cinema hides its words then, until the pointer or the keys reach the navigation.
+- **Shorter pages.** When a filter or a smaller window makes a `RailPage` end above the place
+  that is shown, the page glides back to its new end. A place that could not be reached yet, such as
+  a restored one on a page that is still filling, stays as it is.
 - **Every link stays reachable.** A look shows all places, tools, the profile and More, or puts them
   in its own menu.
 

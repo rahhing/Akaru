@@ -20,9 +20,21 @@ export component RailPage inherits Flickable {
     mouse-drag-pan-enabled: RailPointer.hovered == 0;
     init => {
         RailPointer.hovered = 0;
+        root.furthest-before = root.furthest;
         PagePlace.moved(self.content-y);
     }
     changed content-y => { PagePlace.moved(self.content-y); }
+
+    property <length> furthest: root.height > 0px ? min(0px, root.height - root.content-height) : 0px;
+    property <length> furthest-before;
+    changed furthest => {
+        let was-reachable = root.gliding || root.content-y > root.furthest-before - 1px;
+
+        root.furthest-before = root.furthest;
+        if was-reachable && root.content-y < root.furthest {
+            root.glide-to(root.furthest);
+        }
+    }
 
     property <int> returns: PagePlace.returns;
     changed returns => { root.glide-to(0px); }
@@ -43,7 +55,7 @@ export component RailPage inherits Flickable {
     }
 
     public function glide-to(target: length) {
-        let end = clamp(target, min(0px, root.height - root.content-height), 0px);
+        let end = clamp(target, root.furthest, 0px);
         if !Motion.on {
             root.content-y = end;
             return;
@@ -67,7 +79,7 @@ export component RailPage inherits Flickable {
 
     public function pan(delta: length) {
         root.gliding = false;
-        self.content-y = clamp(self.content-y + delta, min(0px, self.height - self.content-height), 0px);
+        self.content-y = clamp(self.content-y + delta, root.furthest, 0px);
     }
 }
 

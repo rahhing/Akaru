@@ -8,8 +8,8 @@ use slint::{
     platform::WindowEvent,
 };
 
-use super::Shots;
-use crate::PageKind;
+use super::{Pump, Shots};
+use crate::{AppWindow, MangaChapterRow, MangaData, PageKind};
 
 pub(super) fn take(shots: &Shots, name: &str) {
     if super::idle::records(shots, name) {
@@ -58,7 +58,7 @@ pub(super) fn reading_art(tone: u8) -> Image {
 }
 
 pub(super) fn show_manga(shots: &Shots) -> Vec<(crate::MangaRow, String)> {
-    use crate::{MangaData, MangaRow};
+    use crate::MangaRow;
 
     let data = shots.ui.global::<MangaData>();
     let title = "The Star Cartographer";
@@ -137,7 +137,7 @@ pub(super) fn review_manga(shots: &Shots) {
 }
 
 pub(super) fn manga_entry(shots: &Shots, title: &str, cover: Image) {
-    use crate::{MangaChapterRow, MangaData, TitlePersonRow};
+    use crate::TitlePersonRow;
 
     let data = shots.ui.global::<MangaData>();
 
@@ -652,9 +652,7 @@ pub(super) fn show_books(ui: &crate::AppWindow) {
 fn reading_gallery(width: u32, height: u32) {
     use slint::{Model, PhysicalSize};
 
-    use crate::{
-        BooksData, MangaData, MangaShelf, NovelSection, NovelsData, Poster, navigation::Page,
-    };
+    use crate::{BooksData, MangaShelf, NovelSection, NovelsData, Poster, navigation::Page};
 
     let reduced = std::env::var_os("AKARU_REVIEW_REDUCED").is_some();
     let suffix = if reduced { "-reduced" } else { "" };
@@ -757,7 +755,7 @@ fn reading_gallery(width: u32, height: u32) {
         BOOKS
             .iter()
             .enumerate()
-            .map(|(index, title)| crate::MangaChapterRow {
+            .map(|(index, title)| MangaChapterRow {
                 index: index as i32,
                 name: (*title).into(),
                 number: (index + 1).to_string().into(),
@@ -790,8 +788,8 @@ fn reading_gallery(width: u32, height: u32) {
 
 fn reading_edge_cases(shots: &Shots) {
     use crate::{
-        BookReaderData, BooksData, MangaData, MangaImage, MangaReaderData, NavigationEdge,
-        NovelsData, ShellLayout,
+        BookReaderData, BooksData, MangaImage, MangaReaderData, NavigationEdge, NovelsData,
+        ShellLayout,
     };
 
     let ui = &shots.ui;
@@ -1501,4 +1499,71 @@ fn a_reading_shelf_keeps_its_heading_clear_of_the_covers() {
         "the heading is {} px tall",
         heading.height
     );
+}
+
+fn show_chapters(pump: &Pump, ui: &AppWindow, count: i32) {
+    ui.global::<MangaData>()
+        .set_chapter_rows(ModelRc::new(VecModel::from(
+            (0..count)
+                .map(|index| MangaChapterRow {
+                    index,
+                    name: format!("Chapter {index}").into(),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>(),
+        )));
+    pump.pass(Duration::from_millis(900));
+}
+
+#[test]
+fn a_shorter_chapter_list_brings_the_page_back_into_view() {
+    let (pump, ui, _context) = super::review_window(1024, 640);
+    let data = ui.global::<MangaData>();
+
+    let scroll_to_the_end = || {
+        ui.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(500.0, 400.0),
+            delta_x: 0.0,
+            delta_y: -10_000.0,
+        });
+        pump.pass(Duration::from_millis(900));
+    };
+
+    ui.set_page(PageKind::MangaTitle);
+    show_chapters(&pump, &ui, 40);
+    scroll_to_the_end();
+
+    let end_of_many = data.get_scroll();
+
+    assert!(end_of_many < -640.0, "scrolled to {end_of_many}");
+
+    show_chapters(&pump, &ui, 1);
+
+    let end_of_one = data.get_scroll();
+
+    assert!(
+        end_of_one > end_of_many,
+        "the page stayed at {end_of_one}, below its content"
+    );
+
+    scroll_to_the_end();
+
+    assert_eq!(data.get_scroll(), end_of_one);
+}
+
+#[test]
+fn a_restored_place_stays_while_the_page_is_still_filling() {
+    const RESTORED: f32 = -900.0;
+
+    let (pump, ui, _context) = super::review_window(1024, 640);
+    let data = ui.global::<MangaData>();
+
+    data.set_scroll(RESTORED);
+    ui.set_page(PageKind::MangaTitle);
+
+    for count in [6, 1, 40] {
+        show_chapters(&pump, &ui, count);
+
+        assert_eq!(data.get_scroll(), RESTORED, "with {count} chapters");
+    }
 }
