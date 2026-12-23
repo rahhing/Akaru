@@ -11,7 +11,7 @@ import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
 import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
 import { Look } from "../../styles.slint";
-import { WordInk } from "words.slint";
+import { LeadPicture, WordInk } from "words.slint";
 
 global WordMetrics {
     out property <length> detail-height: 80px;
@@ -240,8 +240,11 @@ component TitleWords inherits Rectangle {
     property <int> on-page: clamp(root.episodes.length - root.first, 0, root.shown);
     property <bool> paged: root.episodes.length > root.shown;
     property <int> visit: HomeData.lead-visit;
-    property <int> chosen: root.episodes[root.first + root.selected].id;
-    property <string> picture: root.episodes[root.first + root.selected].backdrop-url;
+    property <Episode> lead: root.episodes[root.first + root.selected];
+    property <int> chosen: root.lead.id;
+    property <string> picture: root.lead.backdrop-url;
+    property <bool> veiled: TitleMenu.hidden(0, root.lead.id, root.lead.series, TitleMenu.revision)
+        || (root.lead.unseen && SettingsData.hide-spoiler-thumbnails);
 
     height: WordMetrics.list-height(root.word, root.shown, root.paged);
 
@@ -257,7 +260,8 @@ component TitleWords inherits Rectangle {
     }
 
     function follow() {
-        HomeData.follow(root.chosen);
+        LeadPicture.veiled = root.veiled;
+        if !root.veiled { HomeData.follow(root.chosen); }
     }
 
     function restart() {
@@ -271,6 +275,7 @@ component TitleWords inherits Rectangle {
     changed visit => { root.restart(); }
     changed chosen => { root.follow(); }
     changed picture => { root.follow(); }
+    changed veiled => { root.follow(); }
     changed focused => {
         root.select(root.focused);
         if root.focused >= 0 { root.follow(); }
@@ -338,6 +343,7 @@ component FeaturedWords inherits Rectangle {
         + (root.item.genres.length > 2 ? ", " + root.item.genres[2] : "");
 
     height: WordMetrics.line-height(root.word) + WordMetrics.detail-height;
+    init => { LeadPicture.veiled = false; }
 
     TouchArea {
         mouse-cursor: pointer;
@@ -417,7 +423,12 @@ export component StyleHome inherits HomeFrame {
         width: root.width + ShellLayout.left + ShellLayout.right;
         height: root.height;
 
-        HomePicture { source: HomeData.banner; }
+        HomePicture {
+            source: HomeData.banner;
+            opacity: LeadPicture.veiled ? 0 : 1;
+
+            animate opacity { duration: LeadPicture.veiled ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+        }
 
         Rectangle {
             background: @linear-gradient(90deg, Theme.background.with-alpha(0.92) 0%, Theme.background.with-alpha(0.82) 40%, Theme.background.with-alpha(0.72) 84%, Theme.background.with-alpha(0.5) 100%);

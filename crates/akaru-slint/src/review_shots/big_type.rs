@@ -16,7 +16,8 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, Episode, FocusState, HomeData, HomeRail, Ids, LibrariesData,
-    Motion, NavState, Navigation, NavigationEdge, PageKind, ShellLayout, Slide, appearance, styles,
+    Motion, NavState, Navigation, NavigationEdge, PageKind, SettingsData, ShellLayout, Slide,
+    TitleMenu, appearance, styles,
 };
 
 const REGULAR: PhysicalSize = PhysicalSize::new(1440, 900);
@@ -539,6 +540,71 @@ fn the_picture_behind_the_libraries_fades_without_an_edge() {
     for (line, pair) in shades.windows(2).enumerate() {
         assert!(pair[0].abs_diff(pair[1]) <= 8, "{pair:?} at {}", line + 100);
     }
+}
+
+fn brightest(shots: &Shots) -> u8 {
+    let pixels = shots.pump.pixels.borrow();
+    let width = shots.size.width as usize;
+
+    (200..260)
+        .flat_map(|y| (1150..1250).map(move |x| y * width + x))
+        .map(|at| pixels[at].g)
+        .max()
+        .unwrap_or_default()
+}
+
+fn assert_picture(shots: &Shots, seen: bool) {
+    shots.ui.global::<HomeData>().set_banner(flat(255));
+    rest(shots);
+
+    let home = brightest(shots);
+
+    open_menu(shots);
+
+    let menu = brightest(shots);
+
+    shots.ui.global::<NavState>().set_more_open(false);
+    rest(shots);
+
+    assert_eq!((home > 40, menu > 40), (seen, seen), "{home} {menu}");
+}
+
+#[test]
+fn a_hidden_title_does_not_show_its_picture() {
+    let (shots, followed) = stage(REGULAR, words(3));
+    let menu = shots.ui.global::<TitleMenu>();
+
+    assert_picture(&shots, true);
+
+    followed.borrow_mut().clear();
+    menu.on_hidden(|_, _, _, _| true);
+    menu.set_revision(menu.get_revision() + 1);
+    assert_picture(&shots, false);
+
+    assert!(followed.borrow().is_empty());
+
+    menu.on_hidden(|_, _, _, _| false);
+    menu.set_revision(menu.get_revision() + 1);
+    assert_picture(&shots, true);
+}
+
+#[test]
+fn an_unwatched_episode_does_not_show_its_picture_while_spoilers_are_hidden() {
+    let mut titles = words(3);
+
+    for title in &mut titles {
+        title.unseen = true;
+    }
+
+    let (shots, _) = stage(REGULAR, titles);
+
+    assert_picture(&shots, true);
+
+    shots
+        .ui
+        .global::<SettingsData>()
+        .set_hide_spoiler_thumbnails(true);
+    assert_picture(&shots, false);
 }
 
 fn open_menu(shots: &Shots) {

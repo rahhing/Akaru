@@ -18,7 +18,7 @@ import { Avatar } from "../../profiles.slint";
 import { NavigationFrame } from "../../navigation/frame.slint";
 import { Navigation, NavState } from "../../navigation/model.slint";
 import { NavigationProfile, NavigationSheet, NavigationTarget, NavigationTools, WindowHandle } from "../../navigation/parts.slint";
-import { WordInk } from "words.slint";
+import { LeadPicture, WordInk } from "words.slint";
 
 component PageWord inherits NavigationTarget {
     in property <length> room;
@@ -153,13 +153,14 @@ component PlacesMenu inherits NavigationSheet {
     property <length> words-height: root.words * root.word-line;
     property <length> signs-height: root.signs * root.sign-line;
     property <int> place: NavState.more-focus;
+    property <image> home-picture: LeadPicture.veiled ? @image-url("") : HomeData.banner;
     property <image> own-picture: root.place == Navigation.libraries.key ? LibrariesData.banner
         : root.place == Navigation.discover.key ? HomeData.next-banner
         : root.place == Navigation.schedule.key ? HomeData.previous-banner
         : root.place == Navigation.manga.key ? MangaData.banner
         : root.place == Navigation.novels.key ? NovelsData.banner
-        : root.place == Navigation.music.key ? MusicData.backdrop : HomeData.banner;
-    property <image> picture: root.own-picture.width > 0 ? root.own-picture : HomeData.banner;
+        : root.place == Navigation.music.key ? MusicData.backdrop : root.home-picture;
+    property <image> picture: root.own-picture.width > 0 ? root.own-picture : root.home-picture;
 
     function show(word-top: length, word-height: length) {
         let top = word-top - list.absolute-position.y;
