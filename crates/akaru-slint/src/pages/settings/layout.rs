@@ -1,6 +1,6 @@
 use akaru_app::HomeSection;
 
-use super::{HomeLibraryChoice, State, button, row, toggle};
+use super::{HomeLibraryChoice, State, button, row, table::Described, toggle};
 use crate::{SettingControl, SettingRow};
 
 pub(super) fn home_choices(state: &State) -> Vec<HomeLibraryChoice> {
@@ -29,14 +29,16 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
             "Featured backdrop",
             "Show a large picture and a featured title.",
             state.home.backdrop,
-        ),
+        )
+        .words("banner hero featured background artwork wallpaper"),
         button(
             "open.appearance",
             "",
             "Card sizes and colours",
             "Change how cards look on Home and in your library.",
             "Look and feel",
-        ),
+        )
+        .words("poster size theme"),
     ];
 
     rows.extend(
@@ -54,6 +56,7 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
                 } else {
                     "Hidden".into()
                 },
+                words: "home layout order reorder visibility show hide shelves rows".into(),
                 ..row(
                     &format!("home.section:{index}"),
                     if index == 0 { "Home sections" } else { "" },
@@ -63,12 +66,15 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
             }),
     );
 
-    rows.push(row(
-        "home.libraries",
-        "Pin libraries",
-        "Libraries on Home",
-        "Turn a library on to add it, then move it under Home sections.",
-    ));
+    rows.push(
+        row(
+            "home.libraries",
+            "Pin libraries",
+            "Libraries on Home",
+            "Turn a library on to add it, then move it under Home sections.",
+        )
+        .words("pin library shelf poster"),
+    );
 
     let choices = home_choices(state);
 
@@ -99,13 +105,16 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
         "Check your servers for new libraries.",
         "Refresh",
     ));
-    rows.push(button(
-        "home.reset",
-        "Reset",
-        "Restore default Home",
-        "Removes pinned libraries and restores the original order.",
-        "Reset layout",
-    ));
+    rows.push(
+        button(
+            "home.reset",
+            "Reset",
+            "Restore default Home",
+            "Removes pinned libraries and restores the original order.",
+            "Reset layout",
+        )
+        .words("reset default original"),
+    );
     rows
 }
 

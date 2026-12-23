@@ -5,29 +5,6 @@ use crate::{SettingControl, SettingRow, SettingsPanel};
 
 const SHORTEST_PLURAL: usize = 4;
 
-pub(super) fn keywords(id: &str) -> &'static str {
-    match id {
-        "home.backdrop" => "banner hero featured background artwork wallpaper",
-        "home.libraries" => "pin library shelf poster",
-        "home.reset" => "reset default original",
-        "open.appearance" => "poster size theme",
-        "open.servers" => "plex jellyfin emby sign in log in login password server account",
-        "open.requests" => "overseerr jellyseerr seerr requests server sign in",
-        "library.add" => "local files media library scan movies",
-        "open.inbox" => "match inbox wrong missing unknown",
-        "live-tv.enabled" => "tv guide channels tuner dvr recordings iptv",
-        "live-tv.guide" => "tv guide epg channels recordings",
-        "shortcuts.reset" => "default keyboard keys key bindings hotkeys",
-        "transfer.export" => "backup save move json",
-        "transfer.import" => "restore backup load move json",
-        id if id.starts_with("home.section:") => {
-            "home layout order reorder visibility show hide shelves rows"
-        }
-        id if id.starts_with("shortcut:") => "keyboard key binding shortcut hotkey",
-        _ => "",
-    }
-}
-
 fn words(text: &str) -> Vec<String> {
     text.split(|letter: char| !letter.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -65,7 +42,6 @@ impl<'a> Candidate<'a> {
             &row.value,
             &row.action,
             &row.words,
-            keywords(&row.id),
         ]
         .into_iter()
         .flat_map(words)

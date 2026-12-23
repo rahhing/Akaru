@@ -60,7 +60,7 @@ pub use sections::{panel, parse_tab, tab};
 pub(crate) use sharing::{app_rows, link_rows};
 use streaming::client_label;
 pub(crate) use streaming::streaming_rows;
-use table::{Setting, find};
+use table::{Described, Setting, find};
 
 const MORE: &str = "more:";
 const EXPORT_NAME: &str = "akaru-settings.json";
@@ -290,11 +290,11 @@ impl SettingsHub {
         data.set_heading(heading.into());
         data.set_description(description.into());
         self.render(ui);
-        data.set_highlight(self.reachable(ui, &target).into());
+        data.set_highlight(self.reachable(ui, panel, &target));
         data.set_revision(data.get_revision().wrapping_add(1));
     }
 
-    fn reachable<'a>(&self, ui: &AppWindow, target: &'a str) -> &'a str {
+    fn reachable(&self, ui: &AppWindow, panel: SettingsPanel, target: &str) -> SharedString {
         let shown = ui
             .global::<SettingsData>()
             .get_rows()
@@ -302,10 +302,15 @@ impl SettingsHub {
             .any(|row| row.id == target);
 
         if shown {
-            target
-        } else {
-            parent(target).unwrap_or(target)
+            return target.into();
         }
+
+        self.rows_for(&self.state.borrow(), section(panel), true)
+            .into_iter()
+            .find(|row| row.id == target)
+            .map(|row| row.belongs_to)
+            .filter(|parent| !parent.is_empty() && !parent.starts_with(MORE))
+            .unwrap_or_else(|| target.into())
     }
 
     fn select(self: &Rc<Self>, ui: &AppWindow, panel: SettingsPanel, target: &str) {
@@ -1976,13 +1981,6 @@ fn is_group(id: &str) -> bool {
     id.starts_with(MORE) || STREAMING_GROUPS.iter().any(|(key, _)| *key == id)
 }
 
-fn parent(id: &str) -> Option<&'static str> {
-    Some(match id {
-        "live-tv.servers" | "live-tv.guide" => "live-tv.enabled",
-        _ => return None,
-    })
-}
-
 fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
     let mut group = SharedString::new();
     let mut visible = true;
@@ -1994,16 +1992,11 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
             visible = true;
         }
 
-        let extra = match row.id.as_str() {
-            _ if row.belongs_to.starts_with(MORE) => Some(row.belongs_to.as_str()),
-            _ => None,
-        };
+        if row.belongs_to.starts_with(MORE) {
+            let open = expanded.contains(&row.belongs_to.as_str());
 
-        if let Some(id) = extra {
-            let open = expanded.contains(&id);
-
-            arranged.push(disclosure(id, &row.section, open));
-            group = id.into();
+            arranged.push(disclosure(&row.belongs_to, &row.section, open));
+            group = row.belongs_to.clone();
             row.section = SharedString::new();
             visible = open;
         }
@@ -2013,7 +2006,7 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
             arranged.push(row);
         } else if all || visible {
             row.disclosure = if row.belongs_to.is_empty() {
-                parent(&row.id).map_or_else(|| group.clone(), Into::into)
+                group.clone()
             } else {
                 row.belongs_to.clone()
             };
@@ -2032,13 +2025,16 @@ fn disclosure(id: &str, section: &str, open: bool) -> SettingRow {
 }
 
 fn live_tv_rows(enabled: bool) -> Vec<SettingRow> {
-    let mut rows = vec![toggle(
-        "live-tv.enabled",
-        "Live TV",
-        "Show Live TV",
-        "Adds Live TV to the menu for this profile.",
-        enabled,
-    )];
+    let mut rows = vec![
+        toggle(
+            "live-tv.enabled",
+            "Live TV",
+            "Show Live TV",
+            "Adds Live TV to the menu for this profile.",
+            enabled,
+        )
+        .words("tv guide channels tuner dvr recordings iptv"),
+    ];
 
     if enabled {
         rows.extend([
@@ -2048,14 +2044,17 @@ fn live_tv_rows(enabled: bool) -> Vec<SettingRow> {
                 "Media servers",
                 "Connect a server that has Live TV set up.",
                 "Manage servers",
-            ),
+            )
+            .belongs_to("live-tv.enabled"),
             button(
                 "live-tv.guide",
                 "",
                 "Programme guide",
                 "Browse channels, recordings and rules.",
                 "Open Live TV",
-            ),
+            )
+            .belongs_to("live-tv.enabled")
+            .words("tv guide epg channels recordings"),
         ]);
     }
     rows
@@ -2076,20 +2075,26 @@ fn library_rows(roots: &[LibraryRoot], connected: bool) -> Vec<SettingRow> {
         })
         .collect();
 
-    rows.push(button(
-        "library.add",
-        if roots.is_empty() { "Folders" } else { "" },
-        "Add a folder",
-        "Scan a folder for films, shows, anime and music.",
-        "Add folder",
-    ));
-    rows.push(button(
-        "open.inbox",
-        "",
-        "Unmatched files",
-        "Review files Akaru could not identify.",
-        "Open match inbox",
-    ));
+    rows.push(
+        button(
+            "library.add",
+            if roots.is_empty() { "Folders" } else { "" },
+            "Add a folder",
+            "Scan a folder for films, shows, anime and music.",
+            "Add folder",
+        )
+        .words("local files media library scan movies"),
+    );
+    rows.push(
+        button(
+            "open.inbox",
+            "",
+            "Unmatched files",
+            "Review files Akaru could not identify.",
+            "Open match inbox",
+        )
+        .words("match inbox wrong missing unknown"),
+    );
     rows.extend([
         button(
             "open.servers",
@@ -2101,26 +2106,31 @@ fn library_rows(roots: &[LibraryRoot], connected: bool) -> Vec<SettingRow> {
                 "Sign in to a server to browse its libraries."
             },
             if connected { "Manage" } else { "Connect" },
-        ),
+        )
+        .words("plex jellyfin emby sign in log in login password server account"),
         button(
             "open.requests",
             "",
             "Requests",
             "Ask for films and shows through Overseerr or Jellyseerr.",
             "Manage",
-        ),
+        )
+        .words("overseerr jellyseerr seerr requests server sign in"),
     ]);
     rows
 }
 
 pub(crate) fn shortcut_rows(bindings: &[Binding], settings: &ProfileSettings) -> Vec<SettingRow> {
-    let mut rows = vec![button(
-        "shortcuts.reset",
-        "Shortcuts",
-        "Restore the default shortcuts",
-        "Removes every change you made on this profile.",
-        "Reset all",
-    )];
+    let mut rows = vec![
+        button(
+            "shortcuts.reset",
+            "Shortcuts",
+            "Restore the default shortcuts",
+            "Removes every change you made on this profile.",
+            "Reset all",
+        )
+        .words("default keyboard keys key bindings hotkeys"),
+    ];
     let mut section = "";
 
     for binding in bindings {
@@ -2131,17 +2141,20 @@ pub(crate) fn shortcut_rows(bindings: &[Binding], settings: &ProfileSettings) ->
         let heading = if group == section { "" } else { group };
 
         section = group;
-        rows.push(button(
-            &format!("shortcut:{}", binding.id),
-            heading,
-            &binding.label,
-            if binding.action.works() {
-                ""
-            } else {
-                "This key does nothing yet."
-            },
-            &shortcuts::display(binding.chord(&settings.shortcuts)),
-        ));
+        rows.push(
+            button(
+                &format!("shortcut:{}", binding.id),
+                heading,
+                &binding.label,
+                if binding.action.works() {
+                    ""
+                } else {
+                    "This key does nothing yet."
+                },
+                &shortcuts::display(binding.chord(&settings.shortcuts)),
+            )
+            .words("keyboard key binding shortcut hotkey"),
+        );
     }
 
     rows
@@ -2155,14 +2168,16 @@ pub(crate) fn transfer_rows() -> Vec<SettingRow> {
             "Export settings",
             "Saves look, playback, streaming and shortcut settings. Home, reading, sharing and downloads are not included.",
             "Export…",
-        ),
+        )
+        .words("backup save move json"),
         button(
             "transfer.import",
             "",
             "Import settings",
             "Replaces those settings on this profile with the ones in a file.",
             "Import…",
-        ),
+        )
+        .words("restore backup load move json"),
     ]
 }
 
@@ -2189,30 +2204,4 @@ pub(crate) fn about_rows() -> Vec<SettingRow> {
     }
 
     rows
-}
-
-#[cfg(test)]
-mod tests {
-    use akaru_app::ProfileSettings;
-
-    #[test]
-    fn label_choices_reflect_the_saved_navigation_setting() {
-        let mut settings = ProfileSettings::default();
-
-        for (choice, name) in [
-            ("Icons only", "Icons only"),
-            ("On hover", "Automatic"),
-            ("Always", "Always"),
-        ] {
-            settings.interface.navigation.set_label_choice(choice);
-
-            let row = super::appearance_rows(&settings)
-                .into_iter()
-                .find(|row| row.id == "navigation.labels")
-                .unwrap();
-
-            assert_eq!(row.value, name);
-            assert_eq!(super::look::stored_label(name), choice);
-        }
-    }
 }

@@ -18,7 +18,7 @@ use serde_json::Value;
 use slint::{ComponentHandle, Model};
 use tokio::runtime::Runtime;
 
-use super::{SECTION_ORDER, SettingsHub, heading, is_group, search::keywords};
+use super::{SECTION_ORDER, SettingsHub, heading, is_group};
 use crate::{
     AppWindow, NavigationEdge, SettingControl, SettingRow, SettingsData, SettingsPanel,
     artwork_store::ArtworkStore,
@@ -408,11 +408,7 @@ impl<'a> Recorder<'a> {
                     options.join(", "),
                     row.disclosure,
                     row.action,
-                    if row.words.is_empty() {
-                        keywords(&row.id)
-                    } else {
-                        &row.words
-                    },
+                    row.words,
                 )
                 .unwrap();
             }

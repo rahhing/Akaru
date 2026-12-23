@@ -275,8 +275,7 @@ component AmountControl inherits Rectangle {
 
     amount := Text {
         x: parent.width - self.width;
-        width: root.setting.width > 0px ? root.setting.width
-            : 54px;
+        width: root.setting.width > 0px ? root.setting.width : 54px;
         height: parent.height;
         text: root.setting.options[root.value] + (root.transparency ? "%" : "");
         font-size: 13px;

@@ -164,7 +164,7 @@ fn label_name(stored: &str) -> &str {
         .map_or(stored, |(_, name)| name)
 }
 
-pub(super) fn stored_label(name: &str) -> &str {
+fn stored_label(name: &str) -> &str {
     LABEL_CHOICES
         .iter()
         .find(|(_, label)| *label == name)
@@ -243,4 +243,30 @@ fn colour_and_position_rows() -> [SettingRow; 6] {
             )
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn label_choices_reflect_the_saved_navigation_setting() {
+        let mut settings = ProfileSettings::default();
+
+        for (choice, name) in [
+            ("Icons only", "Icons only"),
+            ("On hover", "Automatic"),
+            ("Always", "Always"),
+        ] {
+            settings.interface.navigation.set_label_choice(choice);
+
+            let row = appearance_rows(&settings)
+                .into_iter()
+                .find(|row| row.id == "navigation.labels")
+                .unwrap();
+
+            assert_eq!(row.value, name);
+            assert_eq!(stored_label(name), choice);
+        }
+    }
 }
