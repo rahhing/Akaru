@@ -219,6 +219,16 @@ export component Waiting inherits Rectangle {
     in property <string> status;
     in property <bool> active;
     in property <bool> failed;
+    property <int> beat;
+
+    pulse := Timer {
+        interval: 160ms;
+        running: root.active && Motion.unattended;
+        triggered => {
+            Motion.moved-unattended();
+            root.beat = mod(root.beat + 1, 12);
+        }
+    }
 
     height: 56px;
     border-radius: Tokens.radius-lg;
@@ -239,7 +249,7 @@ export component Waiting inherits Rectangle {
                 height: 10px;
                 border-radius: 5px;
                 background: root.failed ? Hues.red-400 : root.active ? Theme.brand-400 : Theme.muted;
-                opacity: root.active && Motion.on ? 0.45 + 0.55 * abs(sin(animation-tick() / 1.4s * 180deg)) : 1;
+                opacity: pulse.running ? 0.75 + 0.25 * cos(root.beat * 30deg) : 1;
             }
         }
 

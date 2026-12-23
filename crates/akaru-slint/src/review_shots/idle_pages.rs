@@ -5,13 +5,14 @@ use super::super::{
     trackers, wide,
 };
 use crate::{
-    AccountsData, ActionItem, DownloadQueueRow, DownloadsData, Episode, EpisodeRow, HomeData,
-    HoverCard, InboxFileRow, InboxGroupRow, InboxRootRow, InboxSuggestion, LibrariesData,
-    LibraryData, LibraryTile, ListFilter, ListRow, ListSection, MangaChapterRow, MangaImage,
-    MangaReaderData, MangaShelf, MatchInboxData, MyListsData, NavState, NoticeData, NoticeRow,
-    NovelSection, NovelsData, OnboardingData, PageKind, PlaybackFailure, Poster, ProfilesData,
-    RewatchData, SavedDownloadCard, SettingsData, SignInData, SignInStep, Slide, SpotlightData,
-    StatsData, StatsDay, StatsMetric, Tip, TitleData, TitleHeader, TitleMenu, TitlePersonRow,
+    AccountsData, ActionItem, BackdropSpotlightData, DownloadQueueRow, DownloadsData, Episode,
+    EpisodeRow, HomeData, HoverCard, InboxFileRow, InboxGroupRow, InboxRootRow, InboxSuggestion,
+    LibrariesData, LibraryData, LibraryTile, ListFilter, ListRow, ListSection, MangaChapterRow,
+    MangaImage, MangaReaderData, MangaShelf, MatchInboxData, MyListsData, NavState, NoticeData,
+    NoticeRow, NovelSection, NovelsData, OnboardingData, PageKind, PlaybackFailure, Poster,
+    ProfilesData, RewatchData, SavedDownloadCard, SettingsData, SignInData, SignInStep, Slide,
+    SpotlightData, StatsData, StatsDay, StatsMetric, Tip, TitleData, TitleHeader, TitleMenu,
+    TitlePersonRow,
 };
 
 const PICTURES: usize = 6;
@@ -59,6 +60,13 @@ fn slides(count: i32) -> ModelRc<Slide> {
         banner: lockers(),
         has_banner: true,
     }))
+}
+
+pub(super) fn show_featured(shots: &Shots) {
+    let featured = shots.ui.global::<BackdropSpotlightData>();
+
+    featured.set_item(slides(1).row_data(0).unwrap());
+    featured.set_count(3);
 }
 
 pub(super) fn show_home(shots: &Shots) {
@@ -157,7 +165,7 @@ pub(super) fn discover(shots: &Shots) {
     shots.take("discover-anime");
 
     scroll(shots, -4000.0);
-    shots.take("discover-anime-scrolled-away");
+    shots.take("discover-scrolled-away");
     scroll(shots, 4000.0);
 
     shots.ui.set_tab(1);
