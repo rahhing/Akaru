@@ -5,15 +5,17 @@ use akaru_mediabrowser::{
 };
 use akaru_servers::{
     Browse, ClientIdentity, Endpoint, EndpointError, ExternalIds, ExternalLookup, ExternalSeason,
-    HubKind, Hubs, IdLinks, LibraryEvents, MediaKind, PageRequest, PlayMethod, PlaybackInit,
-    PlaybackReport, PlaybackRequest, PlaybackState, PlaybackUpdate, Search, SearchQuery,
-    ServerError, ServerHttp, Token, WatchState,
+    HubKind, Hubs, IdLinks, IdentityProtocol, LibraryEvents, MediaKind, MediaRequest, PageRequest,
+    PlayMethod, PlaybackInit, PlaybackReport, PlaybackRequest, PlaybackState, PlaybackUpdate,
+    Search, SearchQuery, ServerConnection, ServerError, ServerHttp, ServerIdentity, ServerResult,
+    Token, WatchState,
 };
 use akaru_testkit::{
     Replay,
     contract::{SourceSample, check_source},
 };
 use akaru_types::{ImdbId, LibraryId, ServerId, ServerItemId, TvdbId, VersionId};
+use serde_json::json;
 
 #[tokio::test]
 async fn item_absence_and_playback_failure_are_distinct() {
@@ -341,11 +343,11 @@ async fn a_cross_host_identity_redirect_is_refused_before_sign_in() {
     replay.finish();
 }
 
-#[tokio::test]
 #[expect(deprecated)]
-async fn a_slower_trusted_https_endpoint_wins_over_http() {
+fn secure_replay(recording: &str) -> (Replay, Vec<u8>) {
     let certificate = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()]).unwrap();
     let der = certificate.cert.der().clone();
+    let root = der.as_ref().to_vec();
     let key =
         rustls::pki_types::PrivatePkcs8KeyDer::from(certificate.signing_key.serialize_der()).into();
 
@@ -355,26 +357,105 @@ async fn a_slower_trusted_https_endpoint_wins_over_http() {
     .with_safe_default_protocol_versions()
     .unwrap()
     .with_no_client_auth()
-    .with_single_cert(vec![der.clone()], key)
+    .with_single_cert(vec![der], key)
     .unwrap();
     let config = std::sync::Arc::new(config);
 
-    let secure = Replay::listen(
-        include_str!("../../../fixtures/servers/jellyfin/race-https.json"),
-        "https",
-        move |socket| {
-            rustls::StreamOwned::new(
-                rustls::ServerConnection::new(config.clone()).unwrap(),
-                socket,
-            )
-        },
-    );
+    let replay = Replay::listen(recording, "https", move |socket| {
+        rustls::StreamOwned::new(
+            rustls::ServerConnection::new(config.clone()).unwrap(),
+            socket,
+        )
+    });
+
+    (replay, root)
+}
+
+fn fixture_identity(value: &serde_json::Value) -> ServerResult<ServerIdentity> {
+    Ok(ServerIdentity {
+        id: ServerId::new(value["Id"].as_str().ok_or(ServerError::MissingIdentity)?),
+        name: None,
+        version: None,
+        backend: value["Backend"].as_str().and_then(|name| name.parse().ok()),
+    })
+}
+
+#[tokio::test]
+async fn failover_tries_https_first_except_on_plex() {
+    for (backend, secure_first) in [("jellyfin", true), ("emby", true), ("plex", false)] {
+        let identity = json!({
+            "method": "GET", "path": "/identity",
+            "response": { "Id": "fixture", "Backend": backend }
+        });
+        let answer = |status: u16| json!({ "method": "GET", "path": "/data", "status": status, "response": {} });
+
+        let used = json!([identity, answer(200)]).to_string();
+        let unused = json!([]).to_string();
+
+        let (secure_steps, plain_steps) = if secure_first {
+            (&used, &unused)
+        } else {
+            (&unused, &used)
+        };
+
+        let active = Replay::start(&json!([identity, answer(503)]).to_string());
+        let plain = Replay::start(plain_steps);
+        let (secure, root) = secure_replay(secure_steps);
+
+        let candidates = vec![
+            Endpoint::lan_http(active.base.clone()),
+            Endpoint::lan_http(plain.base.clone()),
+            Endpoint::new(secure.base.clone()),
+        ];
+
+        let http = ServerHttp::with_tls_root(&root).unwrap();
+        let (verified, found) = http
+            .verify(&candidates[0], "/identity", fixture_identity, |_| true)
+            .await
+            .unwrap();
+
+        let connection = ServerConnection::new(
+            http,
+            verified,
+            candidates,
+            found,
+            IdentityProtocol {
+                path: "/identity",
+                decode: fixture_identity,
+            },
+            Vec::new(),
+        );
+
+        connection
+            .request(MediaRequest::get("/data"))
+            .await
+            .unwrap();
+
+        let expected = if secure_first {
+            &secure.base
+        } else {
+            &plain.base
+        };
+
+        assert_eq!(&connection.endpoint(), expected, "{backend}");
+
+        active.finish();
+        plain.finish();
+        secure.finish();
+    }
+}
+
+#[tokio::test]
+async fn a_slower_trusted_https_endpoint_wins_over_http() {
+    let (secure, root) = secure_replay(include_str!(
+        "../../../fixtures/servers/jellyfin/race-https.json"
+    ));
     let insecure = Replay::start(include_str!(
         "../../../fixtures/servers/jellyfin/race-http.json"
     ));
 
     let client = MediaBrowserClient::connect(
-        ServerHttp::with_tls_root(der.as_ref()).unwrap(),
+        ServerHttp::with_tls_root(&root).unwrap(),
         ClientIdentity::generate(),
         Dialect::Jellyfin,
         ServerId::new("jellyfin-server"),
