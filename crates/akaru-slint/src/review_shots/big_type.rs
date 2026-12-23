@@ -16,8 +16,8 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, Episode, FocusState, HomeData, HomeRail, Ids, LibrariesData,
-    Motion, NavState, Navigation, NavigationEdge, PageKind, SettingsData, ShellLayout, Slide,
-    TitleMenu, appearance, styles,
+    Motion, MusicData, NavState, Navigation, NavigationEdge, PageKind, SettingsData, ShellLayout,
+    Slide, TitleMenu, appearance, styles,
 };
 
 const REGULAR: PhysicalSize = PhysicalSize::new(1440, 900);
@@ -666,6 +666,29 @@ fn an_open_menu_rests_and_a_click_beside_it_closes_it() {
     rest(&shots);
 
     assert!(!shots.ui.global::<NavState>().get_more_open());
+}
+
+#[test]
+fn the_menu_ends_above_the_small_music_player() {
+    let (shots, _) = stage(REGULAR, words(3));
+    let music = shots.ui.global::<MusicData>();
+
+    music.set_visible(true);
+    music.set_video(false);
+    open_menu(&shots);
+
+    let profile = shots.ui.global::<Navigation>().get_profile().name;
+    let last = if profile.is_empty() {
+        labelled(&shots.ui, "Profile")
+    } else {
+        labelled(&shots.ui, &profile)
+    };
+    let player = labelled(&shots.ui, "Open now playing");
+
+    assert!(
+        last.origin.y + last.size.height <= player.origin.y,
+        "{last:?} {player:?}"
+    );
 }
 
 #[test]

@@ -145,10 +145,11 @@ component PlacesMenu inherits NavigationSheet {
 
     property <bool> stacked: root.width < 760px;
     property <length> room: root.height - root.top - 28px;
+    property <length> player: MusicData.visible && !MusicData.video ? 96px : 0px;
     property <int> words: Navigation.places.length + 1 + (Navigation.live-channels.hidden ? 0 : 1);
     property <int> signs: Navigation.tools.length + 4 + (Navigation.auto-downloader.hidden ? 0 : 1) + (Navigation.link-devices.hidden ? 0 : 1);
     property <length> word-line: floor(clamp(min(root.room / root.words, root.width * 0.075), 34px, 150px) / 1px) * 1px;
-    property <length> sign-line: floor(clamp(root.room / root.signs, 34px, max(48px, root.word-line * 0.5)) / 1px) * 1px;
+    property <length> sign-line: floor(clamp((root.room - root.player) / root.signs, 34px, max(48px, root.word-line * 0.5)) / 1px) * 1px;
     property <length> sign-size: clamp(round(root.sign-line * 0.46 / 1px) * 1px, 18px, 34px);
     property <length> words-height: root.words * root.word-line;
     property <length> signs-height: root.signs * root.sign-line;
@@ -188,7 +189,7 @@ component PlacesMenu inherits NavigationSheet {
         height: root.height - root.top;
         interactive: self.content-height > self.height;
         content-width: self.width;
-        content-height: max(self.height, (root.stacked ? root.words-height + 20px + root.signs-height : max(root.words-height, root.signs-height)) + 28px);
+        content-height: max(self.height, (root.stacked ? root.words-height + 20px + root.signs-height + root.player : max(root.words-height, root.signs-height + root.player)) + 28px);
 
         TouchArea {
             width: list.content-width;
@@ -230,7 +231,7 @@ component PlacesMenu inherits NavigationSheet {
 
         VerticalLayout {
             x: root.stacked ? root.gutter : root.width - root.gutter - 260px;
-            y: root.stacked ? root.words-height + 20px : list.height - 28px - root.signs-height;
+            y: root.stacked ? root.words-height + 20px : max(0px, list.height - 28px - root.player - root.signs-height);
             height: root.signs-height;
             alignment: start;
 
