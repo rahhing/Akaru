@@ -20,6 +20,8 @@ mod cost;
 mod dense;
 #[path = "every_style.rs"]
 mod every_style;
+
+pub(super) use every_style::labels;
 #[path = "idle_pages.rs"]
 mod pages;
 #[path = "idle_session.rs"]

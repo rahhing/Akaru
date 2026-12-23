@@ -198,16 +198,20 @@ fn labelled_areas(
     }
 }
 
-fn outside_the_window(shots: &Shots) -> BTreeSet<String> {
-    let (width, height) = (shots.size.width as f32, shots.size.height as f32);
+pub(crate) fn labels(shots: &Shots) -> Vec<(String, LogicalRect)> {
     let root = WindowInner::from_pub(shots.ui.window())
         .window_item_rc()
         .expect("the window has a root item");
     let mut areas = Vec::new();
 
     labelled_areas(&root, None, &mut areas);
-
     areas
+}
+
+fn outside_the_window(shots: &Shots) -> BTreeSet<String> {
+    let (width, height) = (shots.size.width as f32, shots.size.height as f32);
+
+    labels(shots)
         .into_iter()
         .filter(|(_, area)| {
             area.width() > 0.0

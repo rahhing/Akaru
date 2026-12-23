@@ -13,17 +13,16 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, MosaicData, MosaicPlace,
-    MosaicReading, Motion, MusicCardData, MusicData, NavigationEdge, PageKind, ShellLayout, Styles,
-    styles,
+    MosaicReading, Motion, MusicCardData, MusicData, NavigationEdge, PageKind, ShellLayout, styles,
 };
 
 const AIRING: i32 = 41;
 const LONG: &str = "The Extraordinarily Long Chronicle of the Lighthouse Keepers and the Forty Harbors They Left Behind One Winter";
 
-struct Board {
-    shots: Shots,
+pub(super) struct Board {
+    pub(super) shots: Shots,
     _context: SlintContext,
-    opened: Rc<RefCell<Vec<String>>>,
+    pub(super) opened: Rc<RefCell<Vec<String>>>,
 }
 
 fn covers(row: i32, title: &str, count: usize) -> HomeRail {
@@ -104,15 +103,23 @@ fn show_everything(ui: &AppWindow) {
 
 fn choose(ui: &AppWindow) {
     styles::offer(ui);
-    ui.global::<Styles>().set_key("mosaic".into());
+    styles::apply(ui, styles::of("mosaic"));
     ui.global::<HomeData>().set_managed_layout(true);
     ui.global::<HomeData>().set_backdrop_enabled(true);
     ui.set_page(PageKind::Home);
     ui.set_rail_current(0);
 }
 
+fn dock(ui: &AppWindow) {
+    let shell = ui.global::<ShellLayout>();
+
+    shell.set_edge(NavigationEdge::Bottom);
+    shell.set_look("mosaic".into());
+}
+
 pub(super) fn at_rest(shots: &Shots) {
     choose(&shots.ui);
+    dock(&shots.ui);
     show_everything(&shots.ui);
     shots.take("mosaic");
 
@@ -128,11 +135,15 @@ pub(super) fn at_rest(shots: &Shots) {
 }
 
 impl Board {
-    fn new(width: u32, height: u32) -> Self {
-        Self::on(NavigationEdge::Top, width, height)
+    pub(super) fn new(width: u32, height: u32) -> Self {
+        let board = Self::with_bar(NavigationEdge::Bottom, width, height);
+
+        dock(&board.shots.ui);
+        board.rest();
+        board
     }
 
-    fn on(edge: NavigationEdge, width: u32, height: u32) -> Self {
+    fn with_bar(edge: NavigationEdge, width: u32, height: u32) -> Self {
         let (pump, ui, context) = review_window(width, height);
         let opened = Rc::new(RefCell::new(Vec::new()));
         let home = ui.global::<HomeData>();
@@ -171,7 +182,7 @@ impl Board {
         board
     }
 
-    fn rest(&self) {
+    pub(super) fn rest(&self) {
         for _ in 0..8 {
             self.shots.advance(Duration::from_millis(180));
         }
@@ -207,7 +218,7 @@ impl Board {
         });
     }
 
-    fn click(&self, x: f32, y: f32) -> Vec<String> {
+    pub(super) fn click(&self, x: f32, y: f32) -> Vec<String> {
         let position = LogicalPosition::new(x, y);
         let button = PointerEventButton::Left;
 
@@ -242,24 +253,36 @@ impl Board {
     }
 }
 
+fn every_tile_opens_what_it_shows(width: u32, height: u32) {
+    let board = Board::new(width, height);
+    let layout = board.layout();
+    let shelf = |index: usize| slint::Model::row_data(&layout.shelves, index).unwrap();
+
+    assert_eq!(board.open(&shelf(0), 0.3, 0.3), ["episode 1"]);
+    assert_eq!(board.open(&shelf(1), 0.6, 0.3).len(), 1);
+    assert_eq!(board.open(&shelf(2), 0.5, 0.4), ["episode 6"]);
+    assert_eq!(board.open(&layout.week, 0.5, 0.3), ["week 0"]);
+    assert_eq!(board.open(&layout.reading, 0.7, 0.3), ["reading 0"]);
+    assert_eq!(board.open(&layout.feature, 0.6, 0.3), ["title 1"]);
+
+    board.open(&layout.music, 0.5, 0.5);
+
+    assert!(board.shots.ui.global::<MusicData>().get_expanded());
+}
+
 #[test]
-fn every_mosaic_tile_opens_what_it_shows() {
-    for (width, height) in [(1024, 640), (1440, 900), (1920, 1080)] {
-        let board = Board::new(width, height);
-        let layout = board.layout();
-        let shelf = |index: usize| slint::Model::row_data(&layout.shelves, index).unwrap();
+fn every_tile_opens_in_a_compact_window() {
+    every_tile_opens_what_it_shows(1024, 640);
+}
 
-        assert_eq!(board.open(&shelf(0), 0.3, 0.3), ["episode 1"]);
-        assert_eq!(board.open(&shelf(1), 0.6, 0.3).len(), 1);
-        assert_eq!(board.open(&shelf(2), 0.5, 0.4), ["episode 6"]);
-        assert_eq!(board.open(&layout.week, 0.5, 0.3), ["week 0"]);
-        assert_eq!(board.open(&layout.reading, 0.7, 0.3), ["reading 0"]);
-        assert_eq!(board.open(&layout.feature, 0.6, 0.3), ["title 1"]);
+#[test]
+fn every_tile_opens_in_a_regular_window() {
+    every_tile_opens_what_it_shows(1440, 900);
+}
 
-        board.open(&layout.music, 0.5, 0.5);
-
-        assert!(board.shots.ui.global::<MusicData>().get_expanded());
-    }
+#[test]
+fn every_tile_opens_in_a_wide_window() {
+    every_tile_opens_what_it_shows(1920, 1080);
 }
 
 #[test]
@@ -291,40 +314,47 @@ fn the_mosaic_keeps_up_with_what_home_holds() {
     assert!(single != again);
 }
 
-#[test]
-fn long_names_and_single_titles_fit_a_mosaic_tile() {
-    for (width, height) in [(1024, 640), (1920, 1080)] {
-        let board = Board::new(width, height);
-        let mut episode = episodes().remove(0);
-        let mut poster = airing(1);
-        let mut title = posters(1).remove(0);
+fn long_names_fit(width: u32, height: u32) {
+    let board = Board::new(width, height);
+    let mut episode = episodes().remove(0);
+    let mut poster = airing(1);
+    let mut title = posters(1).remove(0);
 
-        episode.series = LONG.into();
-        episode.title = LONG.into();
-        title.title = LONG.into();
-        title.status_label = "Ep. 1200 · Dubbed".into();
-        poster.posters = ModelRc::from([title]);
-        show_rails(
-            &board.shots.ui,
-            vec![
-                rail(1, 1, LONG, vec![episode.clone()]),
-                poster,
-                rail(1, 2, LONG, vec![episode]),
-                covers(3, LONG, 1),
-            ],
-        );
-        board.rest();
+    episode.series = LONG.into();
+    episode.title = LONG.into();
+    title.title = LONG.into();
+    title.status_label = "Ep. 1200 · Dubbed".into();
+    poster.posters = ModelRc::from([title]);
+    show_rails(
+        &board.shots.ui,
+        vec![
+            rail(1, 1, LONG, vec![episode.clone()]),
+            poster,
+            rail(1, 2, LONG, vec![episode]),
+            covers(3, LONG, 1),
+        ],
+    );
+    board.rest();
 
-        if !board.shots.output.as_os_str().is_empty() {
-            board.shots.take(&format!("mosaic-long-{width}.png"));
-        }
-
-        let layout = board.layout();
-        let lead = slint::Model::row_data(&layout.shelves, 0).unwrap();
-
-        assert!(lead.width <= board.shots.ui.get_browsing_content_width());
-        assert_eq!(board.open(&lead, 0.3, 0.2), ["episode 1"]);
+    if !board.shots.output.as_os_str().is_empty() {
+        board.shots.take(&format!("mosaic-long-{width}.png"));
     }
+
+    let layout = board.layout();
+    let lead = slint::Model::row_data(&layout.shelves, 0).unwrap();
+
+    assert!(lead.width <= board.shots.ui.get_browsing_content_width());
+    assert_eq!(board.open(&lead, 0.3, 0.2), ["episode 1"]);
+}
+
+#[test]
+fn long_names_and_single_titles_fit_a_compact_mosaic() {
+    long_names_fit(1024, 640);
+}
+
+#[test]
+fn long_names_and_single_titles_fit_a_wide_mosaic() {
+    long_names_fit(1920, 1080);
 }
 
 #[test]
@@ -356,21 +386,28 @@ fn a_mosaic_without_motion_lands_at_once() {
 #[ignore = "run in an isolated test process with AKARU_REVIEW_SHOTS"]
 fn review_home_mosaic() {
     let size = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1440x900".into());
-    let edge = match std::env::var("AKARU_REVIEW_EDGE").as_deref() {
-        Ok("left") => NavigationEdge::Left,
-        Ok("right") => NavigationEdge::Right,
-        Ok("bottom") => NavigationEdge::Bottom,
-        _ => NavigationEdge::Top,
-    };
+    let edge = std::env::var("AKARU_REVIEW_EDGE").unwrap_or_else(|_| "dock".into());
     let (width, height) = size.split_once('x').expect("a size such as 1440x900");
 
-    let board = Board::on(edge, width.parse().unwrap(), height.parse().unwrap());
+    let bar = match edge.as_str() {
+        "left" => Some(NavigationEdge::Left),
+        "right" => Some(NavigationEdge::Right),
+        "bottom" => Some(NavigationEdge::Bottom),
+        "top" => Some(NavigationEdge::Top),
+        _ => None,
+    };
+    let (across, down) = (width.parse().unwrap(), height.parse().unwrap());
+
+    let board = match bar {
+        Some(bar) => Board::with_bar(bar, across, down),
+        None => Board::new(across, down),
+    };
     let ui = &board.shots.ui;
     let home = ui.global::<HomeData>();
     let take = |state: &str| {
         board
             .shots
-            .take(&format!("mosaic-{size}-{edge:?}-{state}.png"));
+            .take(&format!("mosaic-{size}-{edge}-{state}.png"));
     };
 
     take("full");

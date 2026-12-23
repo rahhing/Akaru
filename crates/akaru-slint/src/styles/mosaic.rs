@@ -11,8 +11,8 @@ use super::{Block, Look, Move, Stops, Style};
 use crate::{
     AppWindow, BackdropForm, BackdropSpotlightData, CaptionForm, ControlForm, HeadingForm,
     HomeData, HomeRail, LiftForm, MosaicBoard, MosaicData, MosaicForm, MosaicPlace, MosaicReading,
-    MusicData, SectionForm, SurfaceForm, TabForm, artwork::Kind, focus, navigation::Page,
-    pages::Context,
+    MusicData, NavigationEdge, SectionForm, SurfaceForm, TabForm, artwork::Kind, focus,
+    navigation::Page, navigation_look, pages::Context,
 };
 
 pub(super) const STYLE: Style = Style {
@@ -27,6 +27,11 @@ pub(super) const STYLE: Style = Style {
         Block(5.0, 65.0, 24.0, 27.0, 0.3),
         Block(31.0, 65.0, 64.0, 27.0, 0.24),
     ],
+    navigation: Some(navigation_look::Look {
+        edge: NavigationEdge::Bottom,
+        stops: navigation_look::in_line,
+        menu: navigation_look::others,
+    }),
     order,
     step,
     prepare,

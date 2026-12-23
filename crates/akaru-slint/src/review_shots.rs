@@ -69,6 +69,8 @@ mod idle;
 mod live_tv_shots;
 #[path = "review_shots/home_mosaic.rs"]
 mod home_mosaic;
+#[path = "review_shots/mosaic_dock.rs"]
+mod mosaic_dock;
 #[path = "review_shots/media.rs"]
 mod media;
 #[path = "review_shots/motion.rs"]

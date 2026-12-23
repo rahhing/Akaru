@@ -1,0 +1,188 @@
+import { Icon } from "../../components/basics.slint";
+import { Motion } from "../../components/motion.slint";
+import { CountBadge } from "../../components/nav-bar.slint";
+import { NavItem } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { NavigationFrame } from "../../navigation/frame.slint";
+import { Navigation, NavState } from "../../navigation/model.slint";
+import { NavigationTarget, TipSide } from "../../navigation/parts.slint";
+import { ProfilesData } from "../../profiles.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { FocusState, Ids, Tip } from "../../state.slint";
+
+global Dock {
+    in-out property <length> tile: 52px;
+    in-out property <length> tall: 64px;
+    out property <length> radius: 16px;
+    out property <color> resting: Theme.paper-lighter.mix(Theme.ink, 0.92);
+    out property <color> lit: Theme.paper-lighter.mix(Theme.ink, 0.86);
+    out property <color> raised: Theme.paper-lighter.mix(Theme.ink, 0.78);
+}
+
+component DockTile inherits VerticalLayout {
+    in property <NavItem> item;
+    in property <bool> current;
+    in property <string> name: root.item.label;
+    in property <image> picture: root.item.icon;
+    callback chosen(int);
+
+    alignment: end;
+
+    face := NavigationTarget {
+        item: root.item;
+        current: root.current;
+        named: root.current && ShellLayout.expand-navigation;
+        tip-side: TipSide.above;
+        width: self.named ? 52px + ceil(word.preferred-width / 1px) * 1px + 22px : self.current ? Dock.tall : Dock.tile;
+        height: self.current ? Dock.tall : Dock.tile;
+        border-radius: Dock.radius;
+        border-width: self.focused ? 2px : 1px;
+        border-color: self.focused ? Theme.ring : Theme.ink.with-alpha(self.current ? 0.17 : 0.1);
+        background: self.current ? Dock.raised
+            : self.hovered || self.focused || (self.item.key == Ids.more && NavState.more-open) ? Dock.lit : Dock.resting;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: #00000070;
+        chosen(key) => { root.chosen(key); }
+
+        animate width, height { duration: Motion.base; easing: Tokens.ease-calm; }
+        animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        Icon {
+            x: face.named ? 20px : (parent.width - self.width) / 2;
+            source: root.picture;
+            size: 20px;
+            tint: face.ink;
+
+            animate tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+
+        Rectangle {
+            x: 52px;
+            width: max(0px, parent.width - 64px);
+            clip: true;
+            visible: face.named;
+
+            word := Text {
+                x: 0px;
+                text: root.name;
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: Tokens.weight-semibold;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.item.badge != "": CountBadge {
+            x: parent.width - self.width + 5px;
+            y: -5px;
+            text: root.item.badge;
+            quiet: root.item.quiet;
+        }
+    }
+}
+
+component ProfileTile inherits VerticalLayout {
+    property <bool> focused: FocusState.is(Ids.rail, Ids.rail-row, Ids.avatar);
+
+    alignment: end;
+
+    Rectangle {
+        function toggle() {
+            Tip.open = false;
+            ProfilesData.menu-open = !ProfilesData.menu-open;
+        }
+
+        width: Dock.tile;
+        height: Dock.tile;
+        border-radius: Dock.radius;
+        clip: true;
+        background: Dock.resting;
+        transform-scale: touch.pressed ? Motion.press-scale : 1;
+        accessible-role: button;
+        accessible-label: ProfilesData.current.name == "" ? "Profile" : ProfilesData.current.name;
+        accessible-action-default => { self.toggle(); }
+
+        animate transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        if !ProfilesData.current.has-avatar: Text {
+            text: ProfilesData.current.initial;
+            color: Theme.ink;
+            font-size: 19px;
+            font-weight: Tokens.weight-semibold;
+        }
+
+        if ProfilesData.current.has-avatar: Image {
+            width: parent.width;
+            height: parent.height;
+            source: ProfilesData.current.avatar;
+            image-fit: cover;
+        }
+
+        Rectangle {
+            border-radius: Dock.radius;
+            border-width: root.focused ? 2px : 1px;
+            border-color: root.focused ? Theme.ring
+                : Theme.ink.with-alpha(touch.has-hover || ProfilesData.menu-open ? 0.42 : 0.14);
+
+            animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { parent.toggle(); }
+        }
+    }
+}
+
+export component StyleNavigation inherits NavigationFrame {
+    property <bool> low: root.height < 760px;
+    property <length> tile: clamp(floor((root.width - 270px) / 14px) * 1px, 32px, root.low ? 44px : 52px);
+    property <length> margin: root.low ? 12px : 18px;
+
+    room: { bottom: Dock.tall + root.margin + 12px, top: ShellLayout.strip-height };
+    bar-x: tiles.x;
+    bar-y: tiles.y;
+    bar-width: tiles.width;
+    bar-height: tiles.height;
+
+    init => { root.measure(); }
+    changed tile => { root.measure(); }
+
+    function measure() {
+        Dock.tile = root.tile;
+        Dock.tall = root.tile + (root.low ? 8px : 12px);
+    }
+
+    tiles := HorizontalLayout {
+        x: round((root.width - self.width) / 2px) * 1px;
+        y: root.height - self.height - root.margin;
+        width: self.preferred-width;
+        height: Dock.tall;
+        spacing: 8px;
+
+        for item in Navigation.places: DockTile {
+            item: item;
+            current: item.key == Navigation.current;
+            chosen(key) => { root.open(key); }
+        }
+
+        DockTile {
+            item: Navigation.more;
+            current: Navigation.in-others;
+            name: Navigation.current-link.label;
+            picture: Navigation.in-others ? Navigation.current-link.icon : Navigation.more.icon;
+        }
+
+        Rectangle { width: 4px; }
+
+        for item in Navigation.tools: DockTile {
+            item: item;
+            current: item.key == Navigation.current;
+            chosen(key) => { root.open(key); }
+        }
+
+        ProfileTile { }
+    }
+}
