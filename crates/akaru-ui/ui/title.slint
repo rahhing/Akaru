@@ -11,11 +11,11 @@ import { SelectField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { MountedTitleForm } from "title/forms.slint";
-import { TitleForms, ShownTitle } from "title/model.slint";
+import { ReadingForms, TitleForms, ShownTitle } from "title/model.slint";
 import { TitleMetrics } from "title/parts.slint";
 import { CharacterTile } from "title/sections.slint";
 
-export { CharacterTile, TitleForms, TitleMetrics, ShownTitle }
+export { CharacterTile, ReadingForms, TitleForms, TitleMetrics, ShownTitle }
 
 component SourceCopies inherits ScrollView {
     out property <length> ideal-height: max(56px, TitleData.source-rows.length * 82px);

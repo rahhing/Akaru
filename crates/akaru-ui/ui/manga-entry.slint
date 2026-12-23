@@ -13,7 +13,7 @@ import { SelectField, TextField } from "components/field.slint";
 import { ReaderSurface } from "components/reader-chrome.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
-import { CharacterTile, TitleMetrics } from "title.slint";
+import { CharacterTile, ReadingForms, TitleMetrics } from "title.slint";
 import { Motion } from "components/motion.slint";
 import { ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
 import { MangaData, ReadingRow } from "reading.slint";
@@ -442,8 +442,8 @@ export component MangaEntryPage inherits Rectangle {
 
     property <length> gutter: PageLayout.gutter(root.width);
     property <length> column-width: root.width - 2 * root.gutter;
-    property <length> cover-width: clamp(root.width * 0.12, 144px, 216px);
-    property <length> heading-size: max(32px, TitleMetrics.title-size(root.width));
+    property <length> cover-width: ReadingForms.pictured ? clamp(root.width * 0.12, 144px, 216px) : 0px;
+    property <length> heading-size: ReadingForms.title-size(root.column-width, max(32px, TitleMetrics.title-size(root.width)), MangaData.title);
     property <bool> focused-header: FocusState.row-in(Ids.manga) == 0;
     changed focused-header => { if self.focused-header { page.glide-to(0px); } }
 
@@ -474,7 +474,7 @@ export component MangaEntryPage inherits Rectangle {
             width: page.width;
             height: self.preferred-height;
             alignment: start;
-            padding-top: 32px;
+            padding-top: ReadingForms.lead(root.height, 32px);
             padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: root.gutter;
             padding-right: root.gutter;
@@ -483,7 +483,7 @@ export component MangaEntryPage inherits Rectangle {
             HorizontalLayout {
                 spacing: root.width >= 1280px ? 32px : 24px;
 
-                Rectangle {
+                if ReadingForms.pictured: Rectangle {
                     width: root.cover-width;
                     height: root.cover-width * 1.455;
                     border-radius: 12px;
@@ -510,8 +510,8 @@ export component MangaEntryPage inherits Rectangle {
                         text: MangaData.title;
                         color: Theme.ink;
                         font-size: root.heading-size;
-                        font-weight: Tokens.weight-bold;
-                        letter-spacing: Tokens.tracking-tight * root.heading-size;
+                        font-weight: ReadingForms.weight;
+                        letter-spacing: ReadingForms.tracking * root.heading-size;
                         wrap: word-wrap;
                         overflow: elide;
                         max-height: 2.45 * root.heading-size;

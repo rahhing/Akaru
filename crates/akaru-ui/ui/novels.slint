@@ -5,7 +5,7 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { FocusState, HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
-import { TitleMetrics } from "title.slint";
+import { ReadingForms, TitleMetrics } from "title.slint";
 import { MangaChapterRow, MangaShelf, ReadingShelf, ReadingSpotlight } from "reading.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { MediaBackdrop } from "components/banner.slint";
@@ -194,8 +194,8 @@ component SectionPicker inherits Rectangle {
 component NovelHeader inherits SpotlightMotion {
     callback top();
     in property <length> available;
-    property <length> cover-width: clamp(root.available * 0.12, 144px, 216px);
-    property <length> heading-size: max(32px, TitleMetrics.title-size(root.available));
+    property <length> cover-width: ReadingForms.pictured ? clamp(root.available * 0.12, 144px, 216px) : 0px;
+    property <length> heading-size: ReadingForms.title-size(root.available, max(32px, TitleMetrics.title-size(root.available)), NovelsData.title);
     height: header.preferred-height;
     identity: NovelsData.title;
     property <bool> focused: FocusState.row-in(Ids.novels) == 1;
@@ -203,7 +203,7 @@ component NovelHeader inherits SpotlightMotion {
 
     header := HorizontalLayout {
         spacing: root.available >= 1280px ? 32px : 24px;
-        Rectangle {
+        if ReadingForms.pictured: Rectangle {
             width: root.cover-width;
             height: root.cover-width * 1.455;
             border-radius: 12px;
@@ -233,8 +233,8 @@ component NovelHeader inherits SpotlightMotion {
                 text: NovelsData.title;
                 color: Theme.ink;
                 font-size: root.heading-size;
-                letter-spacing: Tokens.tracking-tight * root.heading-size;
-                font-weight: Tokens.weight-bold;
+                letter-spacing: ReadingForms.tracking * root.heading-size;
+                font-weight: ReadingForms.weight;
                 wrap: word-wrap;
                 max-height: 2.4 * root.heading-size;
                 overflow: elide;
@@ -551,7 +551,7 @@ export component NovelsPage inherits Rectangle {
             alignment: start;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            padding-top: NovelsData.entry ? 32px : PageLayout.heading-top;
+            padding-top: NovelsData.entry ? ReadingForms.lead(root.height, 32px) : PageLayout.heading-top;
             padding-bottom: Tokens.section-gap-wide + ShellLayout.bottom-overlay;
             spacing: 24px;
 
