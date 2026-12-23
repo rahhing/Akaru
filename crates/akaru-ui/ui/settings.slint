@@ -1247,6 +1247,17 @@ export component SettingsContent inherits Rectangle {
         root.desired-y = 0px;
     }
 
+    property <string> message: SettingsData.message;
+    property <bool> notice;
+
+    changed message => { root.notice = root.message != ""; }
+
+    Timer {
+        interval: 6s;
+        running: root.notice;
+        triggered => { root.notice = false; }
+    }
+
     Timer {
         interval: 1500ms;
         running: SettingsData.highlight != "";
@@ -1326,6 +1337,32 @@ export component SettingsContent inherits Rectangle {
                 fallback: SettingsSections.links[SettingsData.cards[index].place].icon;
                 reveal(top, size, jump) => { parent.show-row(self.y + top, size, jump); }
             }
+        }
+    }
+
+    if !root.requests && root.notice && root.scroll-offset < -72px: Rectangle {
+        x: round((parent.width - self.width) / 2px) * 1px;
+        y: parent.height - self.height - 20px - ShellLayout.bottom-overlay;
+        width: min(parent.width, notice-text.preferred-width + 36px);
+        height: notice-text.preferred-height + 24px;
+        border-radius: 22px;
+        border-width: 1px;
+        border-color: Theme.ink.with-alpha(0.14);
+        background: Theme.popup;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #00000066;
+
+        notice-text := Text {
+            x: 18px;
+            y: 12px;
+            width: min(self.preferred-width, root.width - 36px);
+            text: root.message;
+            wrap: word-wrap;
+            color: Theme.ink;
+            font-size: Tokens.text-sm;
+            accessible-role: text;
+            accessible-label: self.text;
         }
     }
 }
