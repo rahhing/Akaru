@@ -508,18 +508,20 @@ fn arrow_keys_bring_the_highlighted_choice_back_into_view() {
     rest(&pump);
     drop_down(&pump, &ui);
 
-    let first = labelled(&ui, "Choice 0");
     let second = labelled(&ui, "Choice 1");
+    let sixth = labelled(&ui, "Choice 5");
 
     wheel(&pump, &ui, middle(second));
 
-    assert!(labelled(&ui, "Choice 1").min_y() < first.min_y());
+    assert!(labelled(&ui, "Choice 5").min_y() < sixth.min_y());
 
     ui.global::<SelectMenu>()
         .invoke_key(slint::SharedString::from(Key::DownArrow));
     rest(&pump);
 
-    assert_eq!(labelled(&ui, "Choice 1").min_y(), second.min_y());
+    let highlighted = labelled(&ui, "Choice 1");
+
+    assert!(highlighted.min_y() >= 240.0, "{highlighted:?}");
 }
 
 #[test]

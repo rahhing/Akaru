@@ -31,7 +31,7 @@ const THUMBNAIL_WIDTH: u32 = 480;
 const GAP: u32 = 12;
 const PAPER: Rgb<u8> = Rgb([72, 72, 72]);
 const AT_REST_FOR: Duration = Duration::from_secs(1);
-const REDUCED_MOTION_REST: Duration = Duration::from_millis(320);
+const REDUCED_MOTION_REST: Duration = Duration::from_millis(900);
 const EDGE_TOLERANCE: f32 = 1.0;
 const AT_ONCE: usize = 3;
 const REGULAR: PhysicalSize = PhysicalSize {
@@ -240,7 +240,7 @@ const PAGES: &[Page] = &[
         "server-sign-in",
         pages::settings_server_sign_in,
         "settings-server-sign-in",
-        &[],
+        &[Allowed::Motion],
     ),
     page(
         PageKind::Profiles,

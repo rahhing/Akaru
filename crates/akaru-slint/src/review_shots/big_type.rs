@@ -585,6 +585,7 @@ fn a_hidden_title_does_not_show_its_picture() {
 
     menu.on_hidden(|_, _, _, _| false);
     menu.set_revision(menu.get_revision() + 1);
+    rest(&shots);
     assert_picture(&shots, true);
 }
 

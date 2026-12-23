@@ -356,6 +356,9 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
     assert!(press("up"));
     assert_eq!(state.get_row(), ids.get_libraries_inbox_row());
     assert!(press("enter"));
+
+    pump.run_for(Duration::from_millis(200));
+
     assert!(matches!(session.router.current(), Page::MatchInbox(_)));
 
     session

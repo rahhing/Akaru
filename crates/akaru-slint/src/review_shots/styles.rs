@@ -6,7 +6,7 @@ use slint::{ComponentHandle, Model, ModelRc, PhysicalSize};
 use super::{
     Shots,
     browse::{fill_home, show_features, slides},
-    find::{click, labelled, middle},
+    find::{all_labelled, click, labelled, middle},
     motion::motion_shots,
     review_window,
 };
@@ -334,17 +334,21 @@ fn every_place_opens(width: u32, height: u32) {
         assert!(fit >= 3, "{} shows only {fit} places", style.key);
 
         for link in links {
-            let area = labelled(&ui, &link.label);
+            let areas = all_labelled(&ui, &link.label);
 
             assert!(
-                area.min_x() >= 0.0 && area.max_x() <= width as f32,
+                areas
+                    .iter()
+                    .all(|area| area.min_x() >= 0.0 && area.max_x() <= width as f32),
                 "{}: {} leaves the window",
                 style.key,
                 link.label
             );
 
             opened.set(None);
-            click(&pump, &ui, middle(area));
+            for area in areas {
+                click(&pump, &ui, middle(area));
+            }
 
             assert_eq!(
                 opened.get(),

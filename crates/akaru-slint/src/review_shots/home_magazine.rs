@@ -239,6 +239,8 @@ fn cover_edges(shots: &Shots, title: &str) -> Vec<usize> {
 
 #[test]
 fn covers_arrive_where_their_waiting_shapes_stood() {
+    const PAST_THE_OPENING: f32 = 700.0;
+
     let shots = stage();
     let styles = shots.ui.global::<Styles>();
     let waiting = |row, title: &str| HomeRail {
@@ -259,11 +261,17 @@ fn covers_arrive_where_their_waiting_shapes_stood() {
     let title = shelves[strip].title.clone();
 
     show_rails(&shots.ui, shelves.to_vec());
-    shots.advance(Duration::from_secs(1));
+    shots.ui.global::<HomeData>().set_scroll(-PAST_THE_OPENING);
+    for _ in 0..3 {
+        shots.advance(Duration::from_secs(1));
+    }
 
     let below = labelled(&shots.ui, &title).origin.y - 300.0;
 
-    shots.ui.global::<HomeData>().set_scroll(-below);
+    shots
+        .ui
+        .global::<HomeData>()
+        .set_scroll(-PAST_THE_OPENING - below);
     shots.advance(Duration::from_secs(1));
 
     let shapes = cover_edges(&shots, &title);
@@ -275,7 +283,9 @@ fn covers_arrive_where_their_waiting_shapes_stood() {
             .map(|waiting| shelf(waiting.row, &waiting.title, posters(12)))
             .collect(),
     );
-    shots.advance(Duration::from_secs(2));
+    for _ in 0..3 {
+        shots.advance(Duration::from_secs(1));
+    }
 
     let covers = cover_edges(&shots, &title);
 

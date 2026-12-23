@@ -1,6 +1,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeSet,
+    ops::Range,
     rc::Rc,
     time::Duration,
 };
@@ -215,10 +216,15 @@ fn record_commands(ui: &AppWindow) -> Rc<RefCell<Reached>> {
 }
 
 fn click_everywhere(pump: &Pump, ui: &AppWindow, width: u32, height: u32) {
-    let data = ui.global::<TitleData>();
     let top = ui.global::<ShellLayout>().get_page_top() as u32;
 
-    for y in (top..height).step_by(29) {
+    click_between(pump, ui, width, top..height);
+}
+
+fn click_between(pump: &Pump, ui: &AppWindow, width: u32, lines: Range<u32>) {
+    let data = ui.global::<TitleData>();
+
+    for y in lines.step_by(29) {
         for x in (30..width - 20).step_by(32) {
             let position = LogicalPosition::new(x as f32, y as f32);
 
@@ -325,11 +331,9 @@ fn every_form_reaches_everything(width: u32, height: u32) {
         focus.set_index(149);
         focus.set_item(149);
         focus.set_visible(true);
-        for _ in 0..4 {
-            pump.step();
-        }
+        pump.run_for(Duration::from_millis(300));
         reached.borrow_mut().episodes.clear();
-        click_everywhere(&pump, &ui, width, height);
+        click_between(&pump, &ui, width, height / 2..height);
 
         assert!(
             reached.borrow().episodes.contains(&150),

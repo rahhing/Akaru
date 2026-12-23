@@ -313,7 +313,7 @@ idle_pages! {
     Extensions => extensions_is_idle, super::review_extensions, [];
     Music => music_is_idle, super::review_music, [];
     Settings => settings_is_idle, super::review_settings, [];
-    SettingsServerSignIn => settings_server_sign_in_is_idle, pages::settings_server_sign_in, [];
+    SettingsServerSignIn => settings_server_sign_in_is_idle, pages::settings_server_sign_in, [allow("settings-server-sign-in", Moving::TextCaret, CARET_BLINKS)];
     Search => search_is_idle, super::review_search, [allow("7", Moving::TextCaret, CARET_BLINKS)];
     LiveTv => live_tv_is_idle, super::review_live_tv, [];
     AutoDownloader => auto_downloader_is_idle, super::review_auto_downloader, [];

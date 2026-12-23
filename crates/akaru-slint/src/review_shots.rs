@@ -1526,9 +1526,7 @@ fn review_downloads(shots: &Shots) {
     downloads.set_tab(3);
     downloads.set_trip_cap(1);
     downloads.set_trip_ready(true);
-    downloads.set_trip_summary(
-        "2 episodes · about 2.4 GB of 5 GB · Video files only".into(),
-    );
+    downloads.set_trip_summary("2 episodes · about 2.4 GB of 5 GB · Video files only".into());
     downloads.set_trip_items(ModelRc::new(VecModel::from(vec![
         "Planet Earth · S1 E3 · 1.1 GB".into(),
         "Planet Earth · S1 E4 · 1.3 GB".into(),
@@ -2113,21 +2111,21 @@ fn seerr_rails() -> Vec<SeerrRail> {
                     "Show · 2024"
                 };
 
-                    seerr_card(
-                        number,
-                        &format!("Sample title {}", number + 1),
-                        subtitle,
-                        badge,
-                    )
-                })
-                .collect::<Vec<_>>();
+                seerr_card(
+                    number,
+                    &format!("Sample title {}", number + 1),
+                    subtitle,
+                    badge,
+                )
+            })
+            .collect::<Vec<_>>();
 
-            SeerrRail {
-                title: title.into(),
-                cards: ModelRc::new(VecModel::from(cards)),
-            }
-        })
-        .collect()
+        SeerrRail {
+            title: title.into(),
+            cards: ModelRc::new(VecModel::from(cards)),
+        }
+    })
+    .collect()
 }
 
 fn review_seerr(shots: &Shots) {
@@ -3277,7 +3275,8 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     shots.pump.step();
 
     let gutter = options.width as usize - 5;
-    let starting_brightness = pixel(gutter, 210).r;
+    let title_height = || find::labelled(ui, "Test featured title").min_y();
+    let starting_height = title_height();
     let mut saw_scroll = false;
 
     for delta_y in [-67.5, -81.25, 81.25, 500.0] {
@@ -3287,7 +3286,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
             delta_y,
         });
         shots.advance(Duration::from_millis(330));
-        saw_scroll |= pixel(gutter, 210).r < starting_brightness.saturating_sub(15);
+        saw_scroll |= title_height() < starting_height;
         for y in 624..635 {
             let value = pixel(gutter, y).r;
             let nearby = pixel(gutter, y - 2).r.max(pixel(gutter, y + 2).r);
@@ -3313,7 +3312,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 2);
 
-    click(83.0, 112.0);
+    find::click_labelled(&shots.pump, ui, "Anime");
 
     assert_eq!(ui.get_tab(), 0);
 
@@ -3414,8 +3413,8 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
         save(&PathBuf::from(path), &shots.pump, shots.size).unwrap();
     }
 
-    let footer_x = (hover.get_x() + hover.get_width() / 2.0) as usize;
-    let footer_y = (hover.get_y() + hover.get_height() - 15.0).min(875.0) as usize;
+    let footer_x = (hover.get_x() + 18.0) as usize;
+    let footer_y = (hover.get_y() + hover.get_height() * 0.76) as usize;
 
     let footer = pixel(footer_x, footer_y);
 
@@ -4751,6 +4750,7 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
         let center = y * size.width as usize + x as usize;
 
         let (inside, beside) = (idle[center - 11], idle[center - 20]);
+
         let difference = inside
             .r
             .abs_diff(beside.r)
@@ -4843,9 +4843,13 @@ fn calendar_popup_clicks_open_the_selected_show() {
     });
     calendar.set_day_modal_open(true);
     pump.run_for(Duration::from_millis(330));
-    // Both actions use the entire row, including its blank space past the title.
-    for y in [485.0, 573.0] {
-        let position = LogicalPosition::new(900.0, y);
+
+    for title in ["First series", "Second series"] {
+        const BLANK_SPACE_PAST_THE_TITLE: f32 = 900.0;
+
+        let row = find::labelled(&ui, title);
+        let position = LogicalPosition::new(BLANK_SPACE_PAST_THE_TITLE, row.center().y);
+
         for event in [
             WindowEvent::PointerMoved { position },
             WindowEvent::PointerPressed {
@@ -5521,6 +5525,10 @@ fn library_continue_watching_matches_home_card_sizing_and_click() {
     )
     .unwrap();
     let (pump, ui) = setup(&options).unwrap();
+
+    crate::styles::offer(&ui);
+    crate::appearance::apply(&ui, &akaru_app::ProfileSettings::default(), &[]);
+
     let ids = ui.global::<Ids>();
     let home = ui.global::<HomeData>();
     let library = ui.global::<LibraryData>();
