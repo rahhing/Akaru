@@ -18,6 +18,7 @@ const TILE: usize = 8;
 const DEPTH: usize = 256;
 const PORTION: usize = 64;
 const SEGMENT: usize = 32;
+const HEAVY: usize = 256 * 1024;
 
 type Tails<'a> = std::slice::IterMut<'a, Vec<f32>>;
 
@@ -184,7 +185,12 @@ impl Filter {
     fn apply(&self, input: &[f32], tail: &mut Vec<f32>) -> Vec<f32> {
         let rows = input.len() / self.input;
         let step = self.stride * self.output;
-        let portion = portion(rows);
+        let portion = if self.weights.len() > HEAVY {
+            rows.div_ceil(rayon::current_num_threads())
+                .next_multiple_of(TILE)
+        } else {
+            portion(rows)
+        };
 
         let mut output = vec![0.0; rows * step];
 

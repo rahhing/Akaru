@@ -1,4 +1,10 @@
-use std::{env, fs, path::PathBuf, sync::atomic::AtomicBool, time::Instant};
+use std::{
+    env, fs,
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
 
 use candle_core::{Device, Tensor};
 use serde::Deserialize;
@@ -6,6 +12,7 @@ use serde::Deserialize;
 use super::{
     super::{
         decoder::{Decoder, Parts},
+        gpu::visitor,
         sampling::Sampling,
         text::Tokenizer,
     },
@@ -241,4 +248,75 @@ fn where_the_time_goes() {
 #[ignore = "needs the installed model, a reference recording and a graphics card"]
 fn the_graphics_card_follows_the_original_model() {
     follow(Accelerator::GraphicsCard, false);
+}
+
+#[test]
+#[ignore = "needs the installed model and a graphics card"]
+fn other_programs_get_the_graphics_card_in_between() {
+    let directory = PathBuf::from(env::var_os("AKARU_TTS_MODEL").unwrap());
+    let parts = Parts::open(&directory).unwrap();
+
+    let talker = Talker::load(&directory, &parts, Accelerator::GraphicsCard, &Device::Cpu).unwrap();
+    let decoder = Decoder::load(&parts, talker.card(), &Device::Cpu).unwrap();
+    let ids = Tokenizer::load(&directory)
+        .unwrap()
+        .encode("The river flowed quietly beneath the old stone bridge, and nobody came.")
+        .unwrap();
+    let mut visit = visitor().unwrap();
+
+    let mut waits = |during: &dyn Fn() -> bool| {
+        let mut waits = Vec::new();
+
+        while during() {
+            waits.push(visit());
+            thread::sleep(Duration::from_millis(4));
+        }
+        waits.sort();
+        (
+            waits.len(),
+            waits[waits.len() / 2],
+            waits[waits.len() * 99 / 100],
+        )
+    };
+    let start = Instant::now();
+
+    let alone = waits(&|| start.elapsed() < Duration::from_secs(3));
+    let speaking = AtomicBool::new(true);
+
+    let shared = thread::scope(|scope| {
+        scope.spawn(|| {
+            for seed in 0..4 {
+                let calm = Sampling {
+                    temperature: 0.6,
+                    top_k: 30,
+                    top_p: 0.9,
+                    penalty: 1.05,
+                };
+                let order = Order {
+                    ids: &ids,
+                    language: "english",
+                    voice: model(ModelId::Qwen3Tts06b).voice("ryan").unwrap(),
+                    semantic: calm,
+                    acoustic: calm,
+                    seed,
+                    limit: 60,
+                };
+
+                talker
+                    .generate(&order, &AtomicBool::new(false), |frames, _| {
+                        decoder.decode(frames, 0)?;
+                        Ok(true)
+                    })
+                    .unwrap();
+            }
+            speaking.store(false, Ordering::Relaxed);
+        });
+        waits(&|| speaking.load(Ordering::Relaxed))
+    });
+
+    eprintln!(
+        "small jobs, middle and 99th of 100 waits: alone {alone:?}, during speech {shared:?}"
+    );
+
+    assert!(shared.2 < Duration::from_millis(16));
 }
