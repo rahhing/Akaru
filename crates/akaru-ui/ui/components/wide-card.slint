@@ -56,20 +56,20 @@ export component WideCard inherits Rectangle {
         spacing: 2px;
 
         Text {
-            height: 20px;
+            height: round(self.font-size * 1.33 / 1px) * 1px;
             text: root.name;
             color: Theme.ink.with-alpha(0.94);
-            font-size: 15px;
+            font-size: EpisodeMetrics.title-size;
             font-weight: Tokens.weight-semibold;
             overflow: elide;
             vertical-alignment: center;
         }
 
         Text {
-            height: 17px;
+            height: round(self.font-size * 1.33 / 1px) * 1px;
             text: root.detail;
             color: Theme.ink.with-alpha(0.56);
-            font-size: 13px;
+            font-size: EpisodeMetrics.detail-size;
             overflow: elide;
             vertical-alignment: center;
         }

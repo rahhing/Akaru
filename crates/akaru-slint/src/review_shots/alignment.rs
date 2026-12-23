@@ -11,9 +11,10 @@ use super::{
     review_window,
 };
 use crate::{
-    AutoDownloaderData, AutoField, AutoListRow, CalendarCellEntry, CalendarDayCell, ExtensionsData,
-    LibrariesData, LibraryTile, ListRow, ListSection, Look, Motion, MyListsData, PageKind,
-    ScheduleData, ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm,
+    AutoDownloaderData, AutoField, AutoListRow, CalendarCellEntry, CalendarDayCell, Episode,
+    ExtensionsData, HomeRail, LibrariesData, LibraryData, LibraryTile, ListRow, ListSection, Look,
+    Motion, MyListsData, PageKind, ScheduleData, ShellLayout, StatsData, StatsMetric, StatsSource,
+    SurfaceForm,
     styles::{self, STYLES},
 };
 
@@ -457,6 +458,46 @@ fn the_arrow_keys_know_how_many_library_cards_stand_side_by_side() {
             beside as i32,
             "{}",
             style.name
+        );
+    }
+}
+
+#[test]
+fn both_lines_under_an_episode_fit_on_its_card_in_every_style() {
+    let shots = window(true);
+    let episodes = ModelRc::from(
+        [Episode {
+            series: "Orbit of Ash".into(),
+            season: 1,
+            episode: 4,
+            title: "Low Orbit".into(),
+            ..Default::default()
+        }]
+        .as_slice(),
+    );
+
+    shots
+        .ui
+        .global::<LibraryData>()
+        .set_continue_watching(HomeRail {
+            title: "Continue watching".into(),
+            kind: 1,
+            episodes,
+            ..Default::default()
+        });
+    shots.ui.set_page(PageKind::Library);
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        let card = labelled(&shots.ui, "Orbit of Ash, Season 1, Episode 4");
+        let detail = labelled(&shots.ui, "S1 E4 · Low Orbit");
+
+        assert!(
+            detail.max_y() <= card.max_y(),
+            "{}: {detail:?} {card:?}",
+            style.name,
         );
     }
 }
