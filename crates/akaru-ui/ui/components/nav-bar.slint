@@ -8,6 +8,7 @@ import { Icon } from "basics.slint";
 import { AkaruLogo } from "logo.slint";
 import { Motion, SoftLight } from "motion.slint";
 import { Navigation, NavState } from "../navigation/model.slint";
+import { Look } from "../styles.slint";
 
 export component CountBadge inherits Rectangle {
     in property <string> text;
@@ -308,7 +309,7 @@ component MenuEntry inherits Rectangle {
     property <bool> focused: NavState.more-focus == root.item.key;
     visible: !root.item.hidden;
     height: root.item.hidden ? 0px : 42px;
-    border-radius: 13px;
+    border-radius: Look.panel-corner * 0.65;
     background: Theme.ink.with-alpha(entry-touch.pressed ? 0.14 : entry-touch.has-hover || self.focused ? 0.09 : 0);
     accessible-role: button;
     accessible-label: root.item.label;
@@ -386,7 +387,7 @@ export component NavMoreMenu inherits Rectangle {
             : root.bottom ? NavState.bar-top - self.height - 12px + root.rise : NavState.bar-bottom + 12px - root.rise;
         width: 290px;
         height: list.preferred-height;
-        border-radius: 20px;
+        border-radius: Look.panel-corner;
         border-width: 1px;
         border-color: Theme.ink.with-alpha(0.12);
         background: Theme.paper.with-alpha(0.62);
