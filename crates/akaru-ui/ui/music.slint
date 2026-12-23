@@ -11,8 +11,8 @@ import { Button, ButtonIntent, Controls, IconButton } from "components/buttons.s
 import { Segmented, TabLight } from "components/tabs.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { CaptionForm, Look } from "styles.slint";
-import { PageHeading } from "pages-frame.slint";
-import { Drawer, SheetTitle } from "components/overlay.slint";
+import { PageHeading, SheetTitle } from "pages-frame.slint";
+import { Drawer } from "components/overlay.slint";
 import { MediaBackdrop } from "components/banner.slint";
 
 export enum MusicMode { library, album, artist, playlist }
@@ -545,7 +545,14 @@ export component MusicPage inherits Rectangle {
                     spacing: 12px;
                     alignment: end;
 
-                    PageHeading { title: MusicData.header.title; }
+                    Text {
+                        text: MusicData.header.title;
+                        color: Theme.ink;
+                        font-size: clamp(Look.page-size, 28px, 56px);
+                        font-weight: Look.page-weight;
+                        letter-spacing: Look.page-tracking * self.font-size;
+                        overflow: elide;
+                    }
 
                     if MusicData.header.subtitle != "": Text {
                         text: MusicData.header.subtitle;

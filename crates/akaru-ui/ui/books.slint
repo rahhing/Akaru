@@ -128,6 +128,7 @@ export component BooksPage inherits Rectangle {
 
             PageHeading {
                 title: BooksData.heading;
+                subtitle: BooksData.source-page && !PageLayout.titled ? BooksData.heading : "";
                 if BooksData.source-page: Button { rounded: true; size: 40px; text: "Sources"; clicked => { BooksData.action("home", 0); } }
                 if !BooksData.source-page: Button { rounded: true; size: 40px; text: "Manga"; clicked => { BooksData.action("manga", 0); } }
                 if !BooksData.source-page: Button { rounded: true; size: 40px; intent: ButtonIntent.white; text: BooksData.add-catalog ? "Close" : "Add OPDS catalog"; clicked => { BooksData.action("catalog-form", 0); } }

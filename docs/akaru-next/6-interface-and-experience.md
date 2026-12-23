@@ -1443,7 +1443,7 @@ asks which style is shown.
 | `spacing`, `page-margin`, `card-size` | Factors on the distance between sections, the page margin and the person's own card size |
 | `grid-gap`, `row-height` | Distance between cards and the least height of a row |
 | `caption`, `lift` | Text of covers, and what a card does under the pointer |
-| `episodes` | Lists of episodes: `columns`, `cards`, `numbered` or `table` |
+| `episodes` | Lists of episodes and chapters: `columns`, `cards`, `numbered` or `table` |
 | `backdrop`, `backdrop-strength` | Artwork behind pages. The person's own switch wins |
 | `title-form`, `player-form` | The header of a title page and the player controls |
 
@@ -1458,9 +1458,16 @@ asks which style is shown.
 | `Tag`, `Thumb` | A short state in words, and a small cover or icon with a stand-in picture |
 | `PagePanel`, `Modal`, `SheetTitle` | A panel beside its button, a dialog, and the title of either |
 | `EmptyState`, `WaitingRows` | Nothing to show, and still loading |
+| `ProgressLine` | A thin line for how far something has come |
+| `ChapterLine`, `ChapterForm` | One chapter of a manga or novel, as a table row, a card or a numbered line |
+| `BarButton`, `SettingsCard` | A button in the bar of a reader, and a group in its settings |
 
 Content in a `Surface` or `Row` is indented by `Surfaces.inset`, which is zero in a style without
 boxes, so that text there starts level with its heading.
+
+The bar, menus and settings of the manga and book readers follow the style. The paper, the text and the
+page do not: they keep the settings of the reader. The TV guide takes its row height from
+`LiveTvData.guide-row`, which follows `row-height`; Rust reads it from there to place the programmes.
 
 ### 6.6.2 Libraries and library pages
 
