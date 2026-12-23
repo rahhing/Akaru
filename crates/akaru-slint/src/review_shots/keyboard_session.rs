@@ -176,6 +176,32 @@ fn a_sheet_keeps_the_keyboard_until_it_closes() {
 }
 
 #[test]
+fn the_back_shortcut_works_while_tab_walks_the_controls() {
+    if !runs_alone("the_back_shortcut_works_while_tab_walks_the_controls") {
+        return;
+    }
+
+    let visiting = visit();
+
+    visiting.open(Page::Schedule, PageKind::Schedule);
+    visiting.open(Page::MyLists(Default::default()), PageKind::MyLists);
+    press(&visiting, Key::Tab);
+    press(&visiting, Key::Tab);
+
+    let left: SharedString = Key::LeftArrow.into();
+
+    assert!(
+        visiting
+            .ui
+            .invoke_key(left, false, false, false, true, false)
+    );
+
+    visiting.wait(Duration::from_secs(1));
+
+    assert_eq!(visiting.ui.get_page(), PageKind::Schedule);
+}
+
+#[test]
 fn the_keyboard_survives_a_control_that_disappears() {
     if !runs_alone("the_keyboard_survives_a_control_that_disappears") {
         return;

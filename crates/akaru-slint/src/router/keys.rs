@@ -65,7 +65,12 @@ impl Router {
             return true;
         }
 
-        if let Some(handled) = self.walks_controls(&ui, pressed) {
+        let through_history = matches!(
+            self.settings.global(pressed),
+            Some(GlobalAction::HistoryBack | GlobalAction::HistoryForward)
+        );
+
+        if !through_history && let Some(handled) = self.walks_controls(&ui, pressed) {
             return handled;
         }
 
