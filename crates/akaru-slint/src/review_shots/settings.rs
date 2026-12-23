@@ -504,7 +504,7 @@ fn the_compact_side_bar_gives_back_the_names_it_had_before_it_was_folded() {
         ("On hover", NavigationLabels::OnHover),
     ] {
         data.invoke_change("navigation.labels".into(), choice.into());
-        press("Show signs only");
+        press("Show icons only");
 
         assert_eq!(layout.get_navigation_labels(), NavigationLabels::IconsOnly);
 
