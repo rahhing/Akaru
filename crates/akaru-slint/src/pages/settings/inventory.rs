@@ -5,43 +5,138 @@ use akaru_app::{App, LibraryRootId};
 use super::*;
 
 const BEFORE: &[&str] = &[
-    "navigation.expand", "navigation.keep-expanded", "navigation.solid", "navigation.hide-menu",
-    "motion.reduce", "discord", "discord.cover-art", "discord.reading", "open.appearance",
-    "appearance.navigation-style", "appearance.navigation-transparency", "appearance.navigation-blur",
-    "appearance.continue-card-size", "appearance.media-card-size", "appearance.hide-spoilers",
-    "home.backdrop", "home.section:", "home.libraries", "home.no-libraries", "home.loading",
-    "home.pin:", "home.refresh", "home.reset", "library.remove:", "library.add", "open.inbox",
-    "live-tv.enabled", "live-tv.servers", "live-tv.guide", "read-aloud",
-    "manga.mode", "manga.fit", "manga.rtl", "manga.stretch", "manga.gap", "manga.gap-shadow",
-    "manga.progress", "manga.offset", "manga.zoom",
-    "books.mode", "books.theme", "books.size", "books.line", "books.margins", "books.width",
-    "binge.intro", "binge.recap", "binge.credits", "binge.next", "player.opengl", "player.details",
-    "streaming.show-online", "streaming.online-provider", "streaming.dub", "streaming.show-torrents",
-    "streaming.torrent-provider", "streaming.resolution", "streaming.auto", "streaming.client",
-    "streaming.edit-client", "streaming.show-debrid", "streaming.active-debrid",
-    "streaming.account:0", "streaming.account:1", "streaming.account:2", "streaming.account:3",
-    "streaming.extensions", "autodl.enabled", "autodl.target", "open.autodl",
-    "downloads.folder", "downloads.folder-reset", "downloads.concurrency", "downloads.per-server",
-    "downloads.free", "shortcuts.reset", "transfer.export", "transfer.import", "about.version",
-    "link.enabled", "link.library", "link.remote", "link.open",
+    "navigation.expand",
+    "navigation.keep-expanded",
+    "navigation.solid",
+    "navigation.hide-menu",
+    "motion.reduce",
+    "discord",
+    "discord.cover-art",
+    "discord.reading",
+    "open.appearance",
+    "appearance.navigation-style",
+    "appearance.navigation-transparency",
+    "appearance.navigation-blur",
+    "appearance.continue-card-size",
+    "appearance.media-card-size",
+    "appearance.hide-spoilers",
+    "home.backdrop",
+    "home.section:",
+    "home.libraries",
+    "home.no-libraries",
+    "home.loading",
+    "home.pin:",
+    "home.refresh",
+    "home.reset",
+    "library.remove:",
+    "library.add",
+    "open.inbox",
+    "live-tv.enabled",
+    "live-tv.servers",
+    "live-tv.guide",
+    "read-aloud",
+    "manga.mode",
+    "manga.fit",
+    "manga.rtl",
+    "manga.stretch",
+    "manga.gap",
+    "manga.gap-shadow",
+    "manga.progress",
+    "manga.offset",
+    "manga.zoom",
+    "books.mode",
+    "books.theme",
+    "books.size",
+    "books.line",
+    "books.margins",
+    "books.width",
+    "binge.intro",
+    "binge.recap",
+    "binge.credits",
+    "binge.next",
+    "player.opengl",
+    "player.details",
+    "streaming.show-online",
+    "streaming.online-provider",
+    "streaming.dub",
+    "streaming.show-torrents",
+    "streaming.torrent-provider",
+    "streaming.resolution",
+    "streaming.auto",
+    "streaming.client",
+    "streaming.edit-client",
+    "streaming.show-debrid",
+    "streaming.active-debrid",
+    "streaming.account:0",
+    "streaming.account:1",
+    "streaming.account:2",
+    "streaming.account:3",
+    "streaming.extensions",
+    "autodl.enabled",
+    "autodl.target",
+    "open.autodl",
+    "downloads.folder",
+    "downloads.folder-reset",
+    "downloads.concurrency",
+    "downloads.per-server",
+    "downloads.free",
+    "shortcuts.reset",
+    "transfer.export",
+    "transfer.import",
+    "about.version",
+    "link.enabled",
+    "link.library",
+    "link.remote",
+    "link.open",
 ];
 
-const REMOVED: &[&str] = &["navigation.solid", "navigation.hide-menu", "appearance.navigation-blur"];
+const REMOVED: &[&str] = &[
+    "navigation.solid",
+    "navigation.hide-menu",
+    "appearance.navigation-blur",
+];
 
 const NEW_CONTROLS: &[&str] = &[
-    "appearance.theme", "appearance.themes", "appearance.accent", "appearance.custom-accent",
-    "appearance.background", "navigation.labels", "navigation.position", "open.accounts",
-    "open.servers", "open.requests", "more:theme", "more:downloads", "more:books", "more:manga", "more:video",
+    "appearance.theme",
+    "appearance.themes",
+    "appearance.accent",
+    "appearance.custom-accent",
+    "appearance.background",
+    "navigation.labels",
+    "navigation.position",
+    "open.accounts",
+    "open.servers",
+    "open.requests",
+    "more:theme",
+    "more:downloads",
+    "more:books",
+    "more:manga",
+    "more:video",
 ];
 
 fn inventory() -> Vec<SettingRow> {
     let state = State::default();
-    let roots = [LibraryRoot::new(LibraryRootId::new("films"), "/Media/Films")];
+    let roots = [LibraryRoot::new(
+        LibraryRootId::new("films"),
+        "/Media/Films",
+    )];
     let app = App::synthetic().unwrap();
-    let streaming = StreamingSettings { torrent_client: TorrentClient::QBittorrent, ..Default::default() };
-    let presence = PresencePreferences { discord: true, ..Default::default() };
-    let downloads = EngineSettings { custom_root: Some("/Media/Downloads".into()), ..Default::default() };
-    let link = LinkPreferences { enabled: true, ..Default::default() };
+    let streaming = StreamingSettings {
+        torrent_client: TorrentClient::QBittorrent,
+        ..Default::default()
+    };
+    let presence = PresencePreferences {
+        discord: true,
+        ..Default::default()
+    };
+    let downloads = EngineSettings {
+        custom_root: Some("/Media/Downloads".into()),
+        ..Default::default()
+    };
+    let link = LinkPreferences {
+        enabled: true,
+        ..Default::default()
+    };
     let bindings = shortcuts::bindings().collect::<Vec<_>>();
     let mut rows = Vec::new();
 
@@ -74,7 +169,12 @@ fn inventory() -> Vec<SettingRow> {
         }],
         ..Default::default()
     };
-    rows.extend(home_rows(&loading).into_iter().filter(|row| row.id == "home.loading" || row.id.starts_with("home.pin:")));
+
+    rows.extend(
+        home_rows(&loading)
+            .into_iter()
+            .filter(|row| row.id == "home.loading" || row.id.starts_with("home.pin:")),
+    );
     rows
 }
 
@@ -89,24 +189,39 @@ fn settings_inventory_keeps_every_id_except_the_three_retired_bar_switches() {
 
     for row in inventory() {
         let id = row.id.as_str();
+
         assert!(ids.insert(row.id.to_string()), "duplicate setting {id}");
-        let family = ["home.section:", "home.pin:", "library.remove:"].into_iter()
-            .find(|prefix| id.starts_with(prefix)).unwrap_or(id);
+
+        let family = ["home.section:", "home.pin:", "library.remove:"]
+            .into_iter()
+            .find(|prefix| id.starts_with(prefix))
+            .unwrap_or(id);
 
         if family == "navigation.labels" {
-            after.extend(["navigation.expand".into(), "navigation.keep-expanded".into()]);
+            after.extend([
+                "navigation.expand".into(),
+                "navigation.keep-expanded".into(),
+            ]);
         }
         after.insert(family.to_owned());
     }
 
-    assert_eq!(before.difference(&after).cloned().collect::<BTreeSet<_>>(), REMOVED.iter().copied().map(str::to_owned).collect());
-    assert_eq!(after.difference(&before).cloned().collect::<BTreeSet<_>>(), NEW_CONTROLS.iter().copied().map(str::to_owned).collect());
+    assert_eq!(
+        before.difference(&after).cloned().collect::<BTreeSet<_>>(),
+        REMOVED.iter().copied().map(str::to_owned).collect()
+    );
+    assert_eq!(
+        after.difference(&before).cloned().collect::<BTreeSet<_>>(),
+        NEW_CONTROLS.iter().copied().map(str::to_owned).collect()
+    );
 }
 
 #[test]
 fn search_can_find_a_sentence_keyword_or_choice_inside_closed_options() {
     let mut rows = reading_rows(Default::default(), Default::default());
+
     arrange(&mut rows, &[], true);
+
     let catalog = [(SettingsPanel::Reading, rows)];
     for (query, expected) in [
         ("voice", "read-aloud"),
@@ -118,14 +233,22 @@ fn search_can_find_a_sentence_keyword_or_choice_inside_closed_options() {
         ("books width", "books.width"),
     ] {
         let hits = results(&catalog, query);
-        assert!(hits.iter().any(|row| row.id == expected && row.kind == SettingControl::Result && row.detail.contains("Reading")), "{query}");
+
+        assert!(
+            hits.iter().any(|row| row.id == expected
+                && row.kind == SettingControl::Result
+                && row.detail.contains("Reading")),
+            "{query}"
+        );
     }
 }
 
 #[test]
 fn home_slots_track_identity_across_reorders_and_reject_invalid_moves() {
     let mut state = State::default();
+
     state.home.set_visible(2, false);
+
     let originals = state.home.items().to_vec();
 
     for (from, to) in [(2, 0), (0, 7), (3, 5), (1, 0), (7, 2)] {
@@ -136,6 +259,7 @@ fn home_slots_track_identity_across_reorders_and_reject_invalid_moves() {
     }
 
     let layout = state.home.clone();
+
     assert!(!move_section(&mut state, 0, usize::MAX, false));
     assert!(!move_section(&mut state, 99, 2, false));
     assert_eq!(layout, state.home);

@@ -136,7 +136,7 @@ export component SettingsSidebar inherits Rectangle {
     property <int> active: SettingsData.section-index;
     property <int> focused: FocusState.index-in(Ids.settings, 0);
     property <bool> compact: root.height < 670px;
-    property <length> group-height: root.compact ? 30px : 42px;
+    property <length> group-height: 42px;
     property <int> request: SettingsData.focus-search;
 
     changed request => { input.focus(); }
@@ -221,7 +221,7 @@ export component SettingsSidebar inherits Rectangle {
         content-width: self.width;
         content-height: max(self.height, SettingsLayout.link-top(8, root.group-height) + 52px);
 
-        for title[group] in ["Akaru", "Media", "You"]: Text {
+        for title[group] in ["General", "Media", "You"]: Text {
             x: 12px;
             y: SettingsLayout.link-top(group == 0 ? 0 : group == 1 ? 2 : 6, root.group-height) - 24px;
             text: title;
@@ -313,7 +313,7 @@ component Miniature inherits Rectangle {
             y: 0px;
             height: round(parent.height * 0.53 / 1px) * 1px;
             border-radius: 6px;
-            background: @linear-gradient(110deg, root.palette.ink.with-alpha(0.14), root.palette.accent.with-alpha(0.60));
+            background: @linear-gradient(110deg, root.palette.ink.with-alpha(0.13), root.palette.ink.with-alpha(0.28));
         }
 
         HorizontalLayout {
@@ -784,9 +784,9 @@ component PreferenceRow inherits Rectangle {
     property <bool> picking: root.custom && (root.accent ? SettingsData.accent-picker-open : SettingsData.background-picker-open);
     property <bool> result: root.kind == SettingControl.result;
     property <bool> more: root.kind == SettingControl.disclosure;
-    property <bool> dropdown: root.kind == SettingControl.choice && (root.setting.options.length > 4 || root.setting.id == "link.library"
-        || root.setting.id == "streaming.torrent-provider" || root.setting.id == "streaming.online-provider");
+    property <bool> dropdown: root.kind == SettingControl.choice && root.setting.options.length > 4;
     property <length> segment-width: root.setting.id == "autodl.target" || root.setting.id == "streaming.active-debrid" ? 472px
+        : root.setting.id == "link.library" || root.setting.id == "streaming.torrent-provider" || root.setting.id == "streaming.online-provider" ? min(480px, 162px * root.setting.options.length)
         : root.setting.id == "manga.fit" ? 424px
         : root.setting.id == "manga.mode" || root.setting.id == "streaming.client" ? 348px
         : root.setting.id == "appearance.navigation-style" ? 248px
