@@ -2458,7 +2458,7 @@ impl PlayerController {
                 .unwrap_or_default()
         };
 
-        data.set_preview_time(format_time(at).into());
+        data.set_preview_time(clock::short_time(at).into());
         data.set_preview_chapter(chapter.into());
 
         if let Some(previews) = self.previews.borrow_mut().as_mut() {
@@ -2635,7 +2635,7 @@ impl PlayerController {
                         span.label.clone()
                     }
                     .into(),
-                    detail: format_time(span.start).into(),
+                    detail: clock::short_time(span.start).into(),
                     selected: span.start <= position && position < span.end,
                     heading: false,
                 })

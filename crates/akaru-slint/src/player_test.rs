@@ -393,6 +393,16 @@ fn a_pause_rests_under_a_still_pointer_until_it_moves_along_the_controls() {
 }
 
 #[test]
+fn the_seek_preview_writes_times_like_the_clock() {
+    let stage = Stage::open(PlayerStyle::Islands);
+    let video = stage.video();
+
+    video.invoke_hover_at(0.5);
+
+    assert_eq!(video.get_preview_time(), "0:03");
+}
+
+#[test]
 fn a_held_key_stops_at_full_volume() {
     let stage = Stage::open(PlayerStyle::Islands);
     let video = stage.video();
