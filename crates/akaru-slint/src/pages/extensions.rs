@@ -29,31 +29,31 @@ use crate::{
 };
 
 const KINDS: [(&str, &str); 11] = [
-    ("anime-torrent-provider", "Anime torrent"),
+    ("anime-torrent-provider", "Anime torrents"),
     ("onlinestream-provider", "Online streaming"),
     ("manga-provider", "Manga"),
-    ("catalog-source", "Catalog sources"),
+    ("catalog-source", "Catalogs"),
     ("metadata-provider", "Metadata providers"),
     ("tracker", "Trackers"),
-    ("release-feed", "Release feeds"),
+    ("release-feed", "RSS feeds"),
     ("plugin", "Plugins"),
-    ("palette", "Palettes"),
+    ("palette", "Themes"),
     ("novel-provider", "Novels"),
     ("", "Other"),
 ];
 const GROUPS: [&str; 14] = [
-    "Needs permissions",
+    "Waiting for your permission",
     "Not working",
-    "Disabled",
+    "Off",
     "Plugins",
-    "Catalog sources",
-    "Anime torrent",
+    "Catalogs",
+    "Anime torrents",
     "Manga",
     "Online streaming",
     "Metadata providers",
     "Trackers",
-    "Release feeds",
-    "Palettes",
+    "RSS feeds",
+    "Themes",
     "Novels",
     "Other",
 ];
@@ -489,7 +489,7 @@ impl ExtensionsController {
             author: entry.authors.join(", ").into(),
             version: entry.version.as_str().into(),
             description: if entry.description.is_empty() {
-                "No description provided".into()
+                "No description".into()
             } else {
                 entry.description.as_str().into()
             },
@@ -670,7 +670,7 @@ impl ExtensionsController {
                                 .into(),
                         ),
                         Err(error) => {
-                            data.set_detail_notice(error.to_string().into());
+                            data.set_detail_notice(crate::text::explain(&error).into());
                             this.sync_snapshot();
                         }
                     }
@@ -712,7 +712,7 @@ impl ExtensionsController {
                 match result {
                     Ok(Some(path)) => this.run(Work::Folder(path)),
                     Ok(None) => {}
-                    Err(error) => this.ctx.toast(&error.to_string()),
+                    Err(error) => this.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -756,7 +756,7 @@ impl ExtensionsController {
 
         data.set_modal_title(format!("Uninstall {}?", data.get_detail().name).into());
         data.set_modal_subtitle(
-            "This removes the extension and its preferences from this profile.".into(),
+            "This removes the extension and its settings from this profile.".into(),
         );
         data.set_modal_action("Uninstall".into());
         data.set_modal_notice("".into());
@@ -835,7 +835,7 @@ impl ExtensionsController {
                             this.ctx.toast(&notice);
                         }
                     }
-                    _ => this.ctx.toast("Could not open the extension link"),
+                    _ => this.ctx.toast("Couldn’t open the link. Try again."),
                 }
             },
         );
@@ -904,7 +904,7 @@ impl ExtensionsController {
         let action = match consent.operation() {
             ExtensionChange::Install => "Install",
             ExtensionChange::Update => "Update",
-            ExtensionChange::Enable => "Enable",
+            ExtensionChange::Enable => "Turn on",
         };
         let version = consent.previous_version().map_or_else(
             || entry.version.clone(),
@@ -946,7 +946,7 @@ impl ExtensionsController {
             data.set_failed(false);
         }
         if matches!(work, Work::Refresh) {
-            data.set_message("Checking repositories…".into());
+            data.set_message("Checking for updates…".into());
             data.set_failed(false);
         }
 
@@ -1032,7 +1032,7 @@ impl ExtensionsController {
             }
             Ok(Done::RepositoryRemoved) => self.sync_snapshot(),
             Err(error) => {
-                let message = error.to_string();
+                let message = crate::text::explain(&error);
 
                 match data.get_modal().as_str() {
                     "consent" => {
@@ -1070,7 +1070,7 @@ impl ExtensionsController {
                 self.render(&ui);
                 self.render_detail(&ui);
             }
-            Err(error) => self.show_error(&ui, &error.to_string()),
+            Err(error) => self.show_error(&ui, &crate::text::explain(&error)),
         }
     }
 }
@@ -1240,30 +1240,30 @@ fn card_status(
             return ("Update available", false);
         }
         if item.repository_removed {
-            return ("Source removed", false);
+            return ("No more updates", false);
         }
         if !item.enabled {
-            return ("Disabled", false);
+            return ("Off", false);
         }
-        return ("Enabled", false);
+        return ("On", false);
     }
 
     match entry.compatibility.as_str() {
-        "requires-browser" => ("Requires browser", true),
-        "unsupported" => ("Unsupported", true),
-        _ if !entry.available => ("Unavailable", true),
-        "native" => ("Native", false),
-        "compatible" => ("Compatible", false),
-        "partial" => ("Partial", false),
-        _ => ("Review on install", false),
+        "requires-browser" => ("Doesn’t work here", true),
+        "unsupported" => ("Doesn’t work here", true),
+        _ if !entry.available => ("Not available", true),
+        "native" => ("Works fully", false),
+        "compatible" => ("Works", false),
+        "partial" => ("Works partly", false),
+        _ => ("Not tested", false),
     }
 }
 
 fn trust(trust: ExtensionTrust) -> &'static str {
     match trust {
-        ExtensionTrust::Bundled => "Bundled",
+        ExtensionTrust::Bundled => "Comes with Akaru",
         ExtensionTrust::TrustedRepository => "Trusted",
-        ExtensionTrust::Unverified => "Unverified",
+        ExtensionTrust::Unverified => "Not verified",
     }
 }
 
@@ -1271,13 +1271,13 @@ fn permission_notes(entry: &MarketplaceExtension) -> Vec<ExtensionNote> {
     let mut notes = Vec::new();
 
     if entry.public_network {
-        notes.push(note("Connect to public websites", false));
+        notes.push(note("Connect to websites", false));
     }
 
     if !entry.permissions.network_domains.is_empty() {
         notes.push(note(
             format!(
-                "Known domains · {}",
+                "Websites it uses · {}",
                 entry.permissions.network_domains.join(", ")
             ),
             false,
@@ -1299,7 +1299,7 @@ fn permission_notes(entry: &MarketplaceExtension) -> Vec<ExtensionNote> {
     }));
 
     if notes.is_empty() {
-        notes.push(note("No permissions declared", false));
+        notes.push(note("Asks for no permissions", false));
     }
 
     notes
@@ -1311,7 +1311,7 @@ fn consent_notes(consent: &ExtensionConsent) -> Vec<ExtensionNote> {
 
     if entry.trust == ExtensionTrust::Unverified {
         notes.push(note(
-            "The repository’s identity and publisher have not been verified.",
+            "Nobody has checked who made this extension. Install it only if you trust the source.",
             true,
         ));
     }
@@ -1320,32 +1320,32 @@ fn consent_notes(consent: &ExtensionConsent) -> Vec<ExtensionNote> {
         let diff = consent.permission_diff();
 
         if diff.is_empty() {
-            notes.push(note("No permission changes", false));
+            notes.push(note("The permissions stay the same", false));
         }
 
         for domain in &diff.added_domains {
-            notes.push(note(format!("Added domain · {domain}"), false));
+            notes.push(note(format!("New website · {domain}"), false));
         }
         for scope in &diff.added_scopes {
             let label = permission_label(scope);
 
             notes.push(if sensitive(scope) {
-                note(format!("Added sensitive permission · {label}"), true)
+                note(format!("New sensitive permission · {label}"), true)
             } else {
-                note(format!("Added · {label}"), false)
+                note(format!("New permission · {label}"), false)
             });
         }
         for domain in &diff.removed_domains {
-            notes.push(note(format!("Removed domain · {domain}"), false));
+            notes.push(note(format!("No longer uses · {domain}"), false));
         }
         for scope in &diff.removed_scopes {
             notes.push(note(
-                format!("Removed · {}", permission_label(scope)),
+                format!("No longer needs · {}", permission_label(scope)),
                 false,
             ));
         }
 
-        notes.push(note("Requested by this version", false));
+        notes.push(note("This version can", false));
     }
 
     notes.extend(permission_notes(entry));
@@ -1368,24 +1368,24 @@ fn sensitive(scope: &str) -> bool {
 fn permission_label(scope: &str) -> &str {
     match scope {
         "storage" => "Save data for this extension",
-        "database" => "Access the extension database",
+        "database" => "Use the extension database",
         "playback" | "player.control" => "Control playback",
-        "debrid" => "Use debrid services",
-        "anilist" => "Access your AniList lists",
-        "anilist-token" => "Access your AniList token",
-        "system" => "Access system features",
+        "debrid" => "Use your debrid account",
+        "anilist" => "See and change your AniList lists",
+        "anilist-token" => "Use your AniList account",
+        "system" => "Use system features, such as files and programs",
         "browser" => "Control a browser",
-        "network.local" => "Connect to private network addresses",
-        "auth" => "Access authentication features",
-        "settings" => "Access app settings",
+        "network.local" => "Connect to devices on your home network",
+        "auth" => "Use sign-in features",
+        "settings" => "See and change Akaru’s settings",
         "extensions" => "Manage other extensions",
         "library.read" => "Read your media library",
         "library.write" => "Change your media library",
-        "ui.surfaces" => "Add app interface elements",
+        "ui.surfaces" => "Add things to Akaru’s pages",
         "notification" => "Send notifications",
-        "torrent-client" => "Use the torrent client",
-        "cron" => "Schedule background tasks",
-        "custom-client" => "Use custom network clients",
+        "torrent-client" => "Use your torrent app",
+        "cron" => "Work in the background",
+        "custom-client" => "Use its own way to connect",
         _ => scope,
     }
 }
@@ -1453,15 +1453,15 @@ fn provider_summary(settings: &ExtensionProviderSettings) -> String {
                 labels.push("Dubbed episodes");
             }
             if !settings.episode_servers.is_empty() {
-                labels.push("Multiple episode servers");
+                labels.push("Several servers for each episode");
             }
         }
         ExtensionProviderSettings::MangaProvider(settings) => {
             if settings.supports_multi_scanlator {
-                labels.push("Multiple scanlators");
+                labels.push("Several scanlators");
             }
             if settings.supports_multi_language {
-                labels.push("Multiple languages");
+                labels.push("Several languages");
             }
         }
         ExtensionProviderSettings::CatalogSource(settings) => {
@@ -1475,7 +1475,7 @@ fn provider_summary(settings: &ExtensionProviderSettings) -> String {
     }
 
     if labels.is_empty() {
-        "No optional provider features reported".to_owned()
+        "No extra features".to_owned()
     } else {
         labels.join(" · ")
     }

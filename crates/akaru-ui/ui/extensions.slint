@@ -305,7 +305,7 @@ export component ExtensionsPage inherits Rectangle {
                 title: "Extensions";
                 subtitle: ExtensionsData.update-count > 0
                     ? (ExtensionsData.update-count == 1 ? "1 update available" : ExtensionsData.update-count + " updates available")
-                    : "Providers, sources and palettes";
+                    : "Add more sources, trackers and themes";
 
                 HorizontalLayout {
                     height: 40px;
@@ -350,7 +350,7 @@ export component ExtensionsPage inherits Rectangle {
                 spacing: 10px;
 
                 Segmented {
-                    items: ["Installed", "Marketplace"];
+                    items: ["Installed", "Browse"];
                     current <=> ExtensionsData.tab;
                     section-id: Ids.extensions;
                     row-id: 1;
@@ -376,7 +376,7 @@ export component ExtensionsPage inherits Rectangle {
                     width: 176px;
                     horizontal-stretch: 0;
                     accessible-label: "Kind";
-                    model: ["All kinds", "Anime torrent", "Online streaming", "Manga", "Catalog sources", "Metadata providers", "Trackers", "Release feeds", "Plugins", "Palettes", "Novels", "Other"];
+                    model: ["All kinds", "Anime torrents", "Online streaming", "Manga", "Catalogs", "Metadata providers", "Trackers", "Release calendars", "Plugins", "Themes", "Novels", "Other"];
                     current-index: ExtensionsData.kind;
                     selected(index) => { ExtensionsData.kind-selected(index); }
                 }
@@ -427,8 +427,8 @@ export component ExtensionsPage inherits Rectangle {
                     height: max(280px, root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 260px);
                     kind: root.filtered ? NoticeKind.no-match : NoticeKind.empty;
                     icon: @image-url("assets/icons/extensions.svg");
-                    title: root.filtered ? "No matching extensions"
-                        : ExtensionsData.tab == 0 ? "No extensions installed" : "No extensions available";
+                    title: root.filtered ? "No extensions match"
+                        : ExtensionsData.tab == 0 ? "No extensions installed" : "No extensions to show";
                     help: root.filtered ? "Try another word or clear your filters."
                         : ExtensionsData.tab == 0 ? "Install one from the Marketplace or from a folder."
                         : "Refresh, or add a repository of your own.";
@@ -609,7 +609,7 @@ component ExtensionSheet inherits Modal {
 
         if ExtensionsData.detail.code: Button {
             cross-axis-self-alignment: center;
-            text: "Code";
+            text: "Source code";
             intent: ButtonIntent.gray-outline;
             interactive: root.active;
             clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, true); }
@@ -706,7 +706,7 @@ component ExtensionSheet inherits Modal {
         spacing: 8px;
 
         if ExtensionsData.detail-installed: Button {
-            text: ExtensionsData.detail-enabled ? "Disable" : "Enable";
+            text: ExtensionsData.detail-enabled ? "Turn off" : "Turn on";
             size: Tokens.button-md;
             intent: ButtonIntent.gray-outline;
             interactive: root.active;
@@ -726,7 +726,7 @@ component ExtensionSheet inherits Modal {
         Rectangle { horizontal-stretch: 1; }
 
         if ExtensionsData.detail-updatable: Button {
-            text: "Review update";
+            text: "Update…";
             size: Tokens.button-md;
             intent: ButtonIntent.white;
             interactive: root.active;
@@ -735,7 +735,7 @@ component ExtensionSheet inherits Modal {
         }
 
         if !ExtensionsData.detail-installed: Button {
-            text: ExtensionsData.can-install ? "Review and install" : "Unavailable";
+            text: ExtensionsData.can-install ? "Review and install" : "Not available";
             size: Tokens.button-md;
             intent: ButtonIntent.white;
             enabled: root.active && ExtensionsData.can-install && !ExtensionsData.busy;
