@@ -1,3 +1,384 @@
-import { StyleHome as FloatingHome } from "../floating/home.slint";
+import { FocusRing, Icon } from "../../components/basics.slint";
+import { Button } from "../../components/buttons.slint";
+import { RailViewport } from "../../components/carousel.slint";
+import { Motion, Reveal } from "../../components/motion.slint";
+import { PageLayout } from "../../components/page-layout.slint";
+import { PosterMetrics, PosterRail } from "../../components/poster.slint";
+import { Episode, HomeRail } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { HomeData } from "../../pages.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { FocusState, Ids } from "../../state.slint";
+import { EpisodeFace, EpisodePicture, WatchedBar } from "../../home/episode-face.slint";
+import { ShelfLanes } from "../../home/lanes.slint";
+import { FirstSteps, HomeFrame, HomeScroll, RevealedRow, HomeTools } from "../../home/parts.slint";
 
-export component StyleHome inherits FloatingHome { }
+global CompactMetrics {
+    out property <length> gap: 12px;
+    out property <length> heading: 22px;
+    out property <length> heading-gap: 10px;
+    out property <length> waiting: 20px;
+
+    public pure function tile-columns(width: length) -> int {
+        return clamp(round((width + self.gap) / (340px * ShellLayout.continue-card-scale + self.gap)), 1, 12);
+    }
+
+    public pure function fit(width: length, columns: int) -> length {
+        return max(0px, floor((width - (columns - 1) * self.gap) / columns / 1px) * 1px);
+    }
+
+    public pure function spread(width: length, columns: int) -> length {
+        return columns > 1 ? (width - columns * self.fit(width, columns)) / (columns - 1) : self.gap;
+    }
+
+    public pure function tile-height(tile: length) -> length {
+        return round(clamp(tile * 0.256, 72px, 132px) / 1px) * 1px;
+    }
+
+    public pure function poster-columns(width: length) -> int {
+        return PageLayout.columns(width, PosterMetrics.scaled-width(112px), self.gap, 48);
+    }
+}
+
+component CompactHeading inherits Rectangle {
+    in property <string> text;
+    in property <bool> expandable;
+    callback open();
+
+    height: CompactMetrics.heading;
+
+    title := Text {
+        x: 0px;
+        width: min(self.preferred-width, max(0px, root.width - 24px));
+        text: root.text;
+        color: Theme.ink;
+        font-size: 17px;
+        font-weight: Tokens.weight-semibold;
+        letter-spacing: -0.2px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    if root.expandable: Rectangle {
+        x: 0px;
+        y: -7px;
+        width: title.width + 24px;
+        height: 36px;
+        accessible-role: button;
+        accessible-label: "Open " + root.text;
+        accessible-action-default => { root.open(); }
+
+        Icon {
+            x: title.width + (touch.has-hover ? 7px : 5px);
+            size: 16px;
+            source: @image-url("../../assets/icons/chevron-right.svg");
+            tint: Theme.ink.with-alpha(touch.has-hover ? 0.95 : 0.48);
+
+            animate x, tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.open(); }
+        }
+    }
+}
+
+component CompactTile inherits EpisodeFace {
+    property <length> picture-width: round(min(root.height * 16 / 9, root.width * 0.46) / 1px) * 1px;
+    property <bool> started: root.episode.progress > 0;
+
+    clip: true;
+    background: Theme.ink.with-alpha(root.hovered || root.focused ? 0.11 : 0.045);
+
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    EpisodePicture {
+        x: 0px;
+        width: root.picture-width;
+        height: root.height;
+        source: root.episode.thumbnail;
+        hidden: root.hide-art;
+        hovered: root.hovered;
+        pressed: root.pressed;
+    }
+
+    Rectangle {
+        x: root.picture-width + 14px;
+        y: round((root.height - self.height) / 2px) * 1px;
+        width: max(0px, root.width - self.x - 14px);
+        height: 57px;
+
+        Text {
+            y: 0px;
+            width: parent.width;
+            height: 18px;
+            text: root.heading;
+            color: Theme.ink.with-alpha(0.94);
+            font-size: 14px;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
+        Text {
+            y: 20px;
+            width: parent.width;
+            height: 17px;
+            text: root.caption;
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 13px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
+        if root.started: WatchedBar {
+            x: 0px;
+            y: 48px;
+            width: max(0px, parent.width - (left.text == "" ? 0px : left.width + 10px));
+            height: 3px;
+            progress: root.episode.progress;
+            track: Theme.ink.with-alpha(0.16);
+        }
+
+        left := Text {
+            x: root.started ? parent.width - self.width : 0px;
+            y: 41px;
+            width: round(min(self.preferred-width, parent.width) / 1px) * 1px;
+            height: 16px;
+            text: root.episode.left != "" ? root.episode.left : root.started ? "" : root.episode.length != "" ? root.episode.length : "Next up";
+            color: Theme.ink.with-alpha(0.62);
+            font-size: 12px;
+            font-weight: Tokens.weight-medium;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+
+    FocusRing {
+        width: root.width;
+        height: root.height;
+        radius: root.corner;
+        spread: 0px;
+        shown: root.focused;
+    }
+}
+
+component CompactTiles inherits Rectangle {
+    in property <[Episode]> episodes;
+    in property <int> row-id;
+    in property <int> lanes;
+    in property <length> tile-width;
+    in property <length> tile-height;
+    in property <length> gap;
+    callback pan-page(length);
+
+    property <length> pitch: root.tile-width + root.gap;
+    property <int> focused-index: FocusState.index-in(Ids.home, root.row-id);
+
+    strip := RailViewport {
+        arrows: true;
+        width: root.width;
+        height: root.height;
+        content-width: max(0px, ceil(root.episodes.length / root.lanes) * root.pitch - root.gap);
+        section-id: Ids.home;
+        row-id: root.row-id;
+        pitch: root.pitch;
+        card-width: root.tile-width;
+        focused-index: root.focused-index < 0 ? -1 : floor(root.focused-index / root.lanes);
+        pan-page(delta) => { root.pan-page(delta); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+
+        for episode[index] in root.episodes: CompactTile {
+            x: round(floor(index / root.lanes) * root.pitch / 1px) * 1px;
+            y: mod(index, root.lanes) * (root.tile-height + CompactMetrics.gap);
+            width: root.tile-width;
+            height: root.tile-height;
+            episode: episode;
+            focused: index == root.focused-index;
+            rail: strip.interaction;
+            input(event, x, y) => { strip.input(event, x, y); }
+            open(id) => { HomeData.open-episode(id); }
+        }
+    }
+}
+
+component CompactShelf inherits Rectangle {
+    in property <HomeRail> rail;
+    in property <bool> leading;
+    in property <bool> near;
+    in property <length> heading-inset;
+    callback pan-page(length);
+
+    property <bool> wide: root.rail.kind == 1;
+    property <int> count: root.wide ? root.rail.episodes.length : root.rail.posters.length;
+    property <int> columns: root.wide ? CompactMetrics.tile-columns(root.width) : CompactMetrics.poster-columns(root.width);
+    property <int> lanes: root.leading && root.count > root.columns ? 2 : 1;
+    property <length> card-width: CompactMetrics.fit(root.width, root.columns);
+    property <length> gap: CompactMetrics.spread(root.width, root.columns);
+    property <bool> detailed: root.rail.kind == 0 && root.count > 0 && root.rail.posters[0].status-label != "";
+    property <length> poster-height: PosterMetrics.body-height(root.card-width) + PosterMetrics.dense-caption(root.detailed);
+    property <length> card-height: root.wide ? CompactMetrics.tile-height(root.card-width) : root.poster-height;
+    property <length> lane-gap: root.wide ? CompactMetrics.gap : 8px;
+    property <length> body-top: CompactMetrics.heading + CompactMetrics.heading-gap;
+    property <length> body-height: root.count > 0 ? root.lanes * (root.card-height + root.lane-gap) - root.lane-gap
+        : root.rail.loading ? root.poster-height
+        : root.rail.kind == 2 ? 40px : CompactMetrics.waiting;
+
+    height: root.body-top + root.body-height;
+
+    function arrange() {
+        if root.leading { ShelfLanes.arrange(root.rail.row, root.lanes); }
+    }
+
+    init => { root.arrange(); }
+    changed lanes => { root.arrange(); }
+    changed leading => { root.arrange(); }
+
+    CompactHeading {
+        x: 0px;
+        y: 0px;
+        width: root.width - root.heading-inset;
+        text: root.rail.title;
+        expandable: root.rail.kind == 3;
+        open => { HomeData.open-library(root.rail.row); }
+    }
+
+    if root.near && root.wide && root.count > 0: CompactTiles {
+        x: 0px;
+        y: root.body-top;
+        width: root.width;
+        height: root.body-height;
+        episodes: root.rail.episodes;
+        row-id: root.rail.row;
+        lanes: root.lanes;
+        tile-width: root.card-width;
+        tile-height: root.card-height;
+        gap: root.gap;
+        pan-page(delta) => { root.pan-page(delta); }
+    }
+
+    if root.near && !root.wide && root.count > 0: PosterRail {
+        x: 0px;
+        y: root.body-top;
+        width: root.width;
+        posters: root.rail.posters;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        dense: true;
+        detailed: root.detailed;
+        lanes: root.lanes;
+        gap: root.gap;
+        lane-gap: root.lane-gap;
+        card-width: root.card-width;
+        pan-page(delta) => { root.pan-page(delta); }
+        open(id) => { HomeData.open-title(id); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+    }
+
+    if root.near && root.count == 0 && root.rail.loading: Rectangle {
+        x: 0px;
+        y: root.body-top;
+        width: root.width;
+        height: root.body-height;
+
+        for slot in root.columns: Rectangle {
+            x: round(slot * (root.card-width + root.gap) / 1px) * 1px;
+            y: 0px;
+            width: root.card-width;
+            height: PosterMetrics.body-height(root.card-width);
+            border-radius: 10px;
+            background: Theme.ink.with-alpha(0.05);
+        }
+    }
+
+    if root.near && root.count == 0 && !root.rail.loading: HorizontalLayout {
+        x: 0px;
+        y: root.body-top;
+        width: root.width;
+        height: root.body-height;
+        spacing: 12px;
+        alignment: start;
+
+        Text {
+            text: root.rail.empty;
+            color: Theme.muted;
+            font-size: 13px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
+        if root.rail.kind == 2: Button {
+            text: "Try again";
+            rounded: true;
+            focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+            clicked => { HomeData.retry-airing(); }
+        }
+    }
+}
+
+export component StyleHome inherits HomeFrame {
+    tools-top: tools.y + page.content-y;
+    gutter: clamp(round(root.width * 0.0135 / 1px) * 1px, 16px, 32px);
+
+    changed top-focused => { if root.top-focused { page.glide-to(0px); } }
+    changed content-row => {
+        if root.content-row == HomeData.actions-row { page.glide-to(0px); }
+    }
+
+    page := HomeScroll {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-height: column.y + column.preferred-height + 32px + ShellLayout.bottom-overlay;
+
+        column := VerticalLayout {
+            x: root.column-x;
+            y: ShellLayout.page-top + 6px;
+            width: root.column-width;
+            spacing: 24px;
+            alignment: start;
+
+            if HomeData.no-sources: FirstSteps {
+                add-source(kind) => { HomeData.add-source(kind); }
+            }
+
+            for rail[index] in HomeData.rails: row := RevealedRow {
+                property <length> top: column.y + self.y + page.content-y;
+
+                current: root.content-row == rail.row;
+                height: shelf.height;
+                reveal(top, height) => { page.reveal(column.y + top, height); }
+
+                Reveal {
+                    order: index + 1;
+
+                    shelf := CompactShelf {
+                        x: 0px;
+                        y: 0px;
+                        width: root.column-width;
+                        rail: rail;
+                        leading: index == 0;
+                        near: row.top < page.height + self.height && row.top + self.height > -self.height;
+                        heading-inset: index == 0 && !HomeData.no-sources ? 48px : 0px;
+                        pan-page(delta) => { page.pan(delta); }
+                    }
+                }
+            }
+
+            if HomeData.status != "": Text {
+                text: HomeData.status;
+                color: Theme.muted;
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
+            }
+        }
+
+        tools := HomeTools {
+            x: root.column-x + root.column-width - self.width;
+            y: column.y - 7px;
+        }
+    }
+}
