@@ -114,6 +114,11 @@ public enum AkaruTokens {
     public static let textTitleLg: CGFloat = 41.6
     public static let textEditorialTitle: CGFloat = 34
     public static let textSettingsHeading: CGFloat = 33
+    public static let textQuestion: CGFloat = 44
+    public static let textSearchField: CGFloat = 22
+    public static let textBestMatch: CGFloat = 42
+    public static let textBigType: CGFloat = 58
+    public static let textSentence: CGFloat = 27
     public static let trackingTight: CGFloat = -0.025
     public static let badgeTracking: CGFloat = 0.05
     public static let backdropFocalY: CGFloat = 0.06
@@ -163,6 +168,8 @@ public enum AkaruTokens {
     public static let motionPageEnter: Double = 0.22
     public static let motionGlide: Double = 0.56
     public static let motionStagger: Double = 0.035
+    public static let motionField: Double = 0.3
+    public static let motionSpotlight: Double = 0.26
     public static let easePress: (CGFloat, CGFloat, CGFloat, CGFloat) = (0.25, 1, 0.5, 1)
     public static let easeMiniPlayer: (CGFloat, CGFloat, CGFloat, CGFloat) = (0.22, 1, 0.36, 1)
     public static let easeCalm: (CGFloat, CGFloat, CGFloat, CGFloat) = (0.33, 1, 0.68, 1)
