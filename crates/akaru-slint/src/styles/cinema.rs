@@ -1,11 +1,7 @@
-use akaru_app::settings::HomeStyle;
-
-use super::{Block, Style, stacked, usual};
-use crate::HomeLook;
+use super::{Block, Style};
 
 pub(super) const STYLE: Style = Style {
-    choice: HomeStyle::Cinema,
-    look: HomeLook::Cinema,
+    key: "cinema",
     name: "Cinema",
     line: "One picture fills the window",
     preview: &[
@@ -18,6 +14,5 @@ pub(super) const STYLE: Style = Style {
         Block(50.0, 92.0, 20.0, 8.0, 0.34),
         Block(72.0, 92.0, 20.0, 8.0, 0.34),
     ],
-    order: stacked,
-    step: usual,
+    ..Style::PLAIN
 };

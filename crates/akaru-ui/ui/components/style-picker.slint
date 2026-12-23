@@ -1,12 +1,12 @@
-import { FocusRing } from "../components/basics.slint";
-import { Button } from "../components/buttons.slint";
-import { Motion } from "../components/motion.slint";
+import { FocusRing } from "basics.slint";
+import { Button } from "buttons.slint";
+import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { HomeLook, HomePreviewBlock, HomeStyleOption, HomeStyles } from "look.slint";
+import { StyleOption, StylePreviewBlock, Styles } from "../styles.slint";
 
-export component HomeStylePreview inherits Rectangle {
-    in property <[HomePreviewBlock]> blocks;
+export component StylePreview inherits Rectangle {
+    in property <[StylePreviewBlock]> blocks;
 
     clip: true;
     border-radius: 14px;
@@ -22,8 +22,8 @@ export component HomeStylePreview inherits Rectangle {
     }
 }
 
-export component HomeStyleTile inherits Rectangle {
-    in property <HomeStyleOption> option;
+export component StyleTile inherits Rectangle {
+    in property <StyleOption> option;
     in property <bool> current;
     in property <bool> focused;
     in property <bool> enabled: true;
@@ -34,7 +34,7 @@ export component HomeStyleTile inherits Rectangle {
     accessible-checked: root.current;
     accessible-action-default => { root.chosen(); }
 
-    picture := HomeStylePreview {
+    picture := StylePreview {
         x: 0px;
         y: 0px;
         width: root.width;
@@ -97,32 +97,32 @@ export component HomeStyleTile inherits Rectangle {
     }
 }
 
-export component HomeStyleGrid inherits Rectangle {
-    in property <int> columns: HomeStyles.columns;
+export component StyleGrid inherits Rectangle {
+    in property <int> columns: Styles.columns;
     in property <int> focused: -1;
     in property <bool> enabled: true;
     in property <length> gap: 14px;
     property <length> tile-width: floor((root.width - (root.columns - 1) * root.gap) / root.columns / 1px) * 1px;
     in property <length> tile-height: round(root.tile-width / 1px * 0.5) * 1px + 46px;
 
-    preferred-height: ceil(HomeStyles.options.length / root.columns) * (root.tile-height + root.gap) - root.gap;
+    preferred-height: ceil(Styles.options.length / root.columns) * (root.tile-height + root.gap) - root.gap;
     accessible-role: groupbox;
-    accessible-label: "Home style";
+    accessible-label: "Style";
 
-    for option[index] in HomeStyles.options: HomeStyleTile {
+    for option[index] in Styles.options: StyleTile {
         x: mod(index, root.columns) * (root.tile-width + root.gap);
         y: floor(index / root.columns) * (root.tile-height + root.gap);
         width: root.tile-width;
         height: root.tile-height;
         option: option;
-        current: option.look == HomeStyles.look;
+        current: option.key == Styles.key;
         focused: root.focused == index;
         enabled: root.enabled;
-        chosen => { HomeStyles.choose(option.look); }
+        chosen => { Styles.choose(option.key); }
     }
 }
 
-export component HomeStyleSheet inherits Rectangle {
+export component StyleSheet inherits Rectangle {
     in property <float> presence;
     in property <bool> open;
     callback close();
@@ -159,7 +159,7 @@ export component HomeStyleSheet inherits Rectangle {
 
             HorizontalLayout {
                 Text {
-                    text: "Home style";
+                    text: "Style";
                     color: Theme.ink;
                     font-size: 22px;
                     font-weight: Tokens.weight-semibold;
@@ -174,9 +174,9 @@ export component HomeStyleSheet inherits Rectangle {
                 }
             }
 
-            HomeStyleGrid {
+            StyleGrid {
                 height: self.preferred-height;
-                focused: HomeStyles.focused;
+                focused: Styles.focused;
                 enabled: root.open;
             }
         }

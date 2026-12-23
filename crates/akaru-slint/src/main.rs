@@ -39,6 +39,7 @@ mod shell;
 mod shortcuts;
 mod smart_backdrop;
 mod stream;
+mod styles;
 mod text;
 mod window_chrome;
 

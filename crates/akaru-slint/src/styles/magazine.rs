@@ -1,11 +1,7 @@
-use akaru_app::settings::HomeStyle;
-
-use super::{Block, Style, stacked, usual};
-use crate::HomeLook;
+use super::{Block, Style};
 
 pub(super) const STYLE: Style = Style {
-    choice: HomeStyle::Magazine,
-    look: HomeLook::Magazine,
+    key: "magazine",
     name: "Magazine",
     line: "Like opening a good magazine",
     preview: &[
@@ -18,6 +14,5 @@ pub(super) const STYLE: Style = Style {
         Block(51.0, 73.0, 44.0, 8.0, 0.22),
         Block(51.0, 84.0, 44.0, 8.0, 0.22),
     ],
-    order: stacked,
-    step: usual,
+    ..Style::PLAIN
 };

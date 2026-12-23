@@ -1,6 +1,5 @@
 mod airing;
 mod smart;
-pub(crate) mod styles;
 
 use std::{
     any::Any,
@@ -17,16 +16,16 @@ use akaru_focus::{Direction, Flow, Focus, Intent, Row, RowId, Target};
 use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
-use self::styles::{Move, Shelf, Stops};
 use super::{Context, Controller, Saved, backdrop::Backdrop};
 use crate::{
-    AppWindow, Episode, HomeData, HomeRail, HomeStyles, Ids, MenuRow, Poster,
+    AppWindow, Episode, HomeData, HomeRail, Ids, MenuRow, Poster, Styles,
     cards::{Fetch, install_episode_art, install_poster_art},
     diff_model::{DiffModel, bind},
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
     picker::{self, PickerError},
+    styles::{self, Move, Shelf, Stops},
 };
 
 struct Rail {
@@ -749,7 +748,7 @@ impl HomeController {
         }
 
         data.set_panel(panel);
-        ui.global::<HomeStyles>().set_focused(-1);
+        ui.global::<Styles>().set_focused(-1);
         if panel == 2 {
             self.load_playlists();
         } else if panel == 3 {
@@ -1090,7 +1089,7 @@ impl HomeController {
     }
 
     fn step(&self, ui: &AppWindow, direction: Direction) -> Option<bool> {
-        let style = styles::by_look(ui.global::<HomeStyles>().get_look());
+        let style = styles::shown(ui);
         let mut focus = self.focus.borrow_mut();
 
         let current = focus
@@ -1111,13 +1110,13 @@ impl HomeController {
     }
 
     fn style_key(&self, ui: &AppWindow, intent: Intent) {
-        let styles = ui.global::<HomeStyles>();
+        let styles = ui.global::<Styles>();
         let count = styles::STYLES.len() as i32;
         let columns = styles.get_columns();
         let focused = styles.get_focused();
         let shown = styles::STYLES
             .iter()
-            .position(|style| style.look == styles.get_look())
+            .position(|style| style.key == styles::shown(ui).key)
             .unwrap_or_default() as i32;
 
         match intent {
@@ -1136,7 +1135,7 @@ impl HomeController {
                 }
             }
             Intent::Activate if focused >= 0 => {
-                styles.invoke_choose(styles::STYLES[focused as usize].look);
+                styles.invoke_choose(styles::STYLES[focused as usize].key.into());
             }
             _ => {}
         }
@@ -1146,9 +1145,7 @@ impl HomeController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
-        let style = styles::by_look(ui.global::<HomeStyles>().get_look());
-
-        let rows = (style.order)(self.stops(&ui));
+        let rows = (styles::shown(&ui).order)(self.stops(&ui));
 
         let mut focus = self.focus.borrow_mut();
 
@@ -1314,7 +1311,7 @@ impl Controller for HomeController {
             home.invoke_open_panel(home.get_panel());
             return Some(true);
         }
-        if home.get_panel() == ui.global::<HomeStyles>().get_panel() {
+        if home.get_panel() == ui.global::<Styles>().get_panel() {
             self.style_key(ui, intent);
             return Some(true);
         }

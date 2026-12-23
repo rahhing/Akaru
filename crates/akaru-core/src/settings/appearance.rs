@@ -32,7 +32,7 @@ pub struct AppearanceSettings {
     #[serde(default = "default_navigation_transparency")]
     pub navigation_transparency: u8,
     #[serde(default)]
-    pub home_style: HomeStyle,
+    pub style: String,
 }
 
 impl Default for AppearanceSettings {
@@ -45,24 +45,8 @@ impl Default for AppearanceSettings {
             media_card_size: CardSize::default(),
             navigation_style: NavigationStyle::default(),
             navigation_transparency: DEFAULT_NAVIGATION_TRANSPARENCY,
-            home_style: HomeStyle::default(),
+            style: String::new(),
         }
-    }
-}
-
-stable_enum! {
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub enum HomeStyle {
-        #[default]
-        Floating = "floating",
-        Poster = "poster",
-        Cinema = "cinema",
-        BigType = "big-type",
-        Mosaic = "mosaic",
-        Stage = "stage",
-        Magazine = "magazine",
-        Compact = "compact",
-        Today = "today",
     }
 }
 

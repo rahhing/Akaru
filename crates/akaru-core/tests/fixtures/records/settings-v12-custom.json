@@ -223,7 +223,7 @@
     "media_card_size": "compact",
     "navigation_style": "floating",
     "navigation_transparency": 65,
-    "home_style": "mosaic"
+    "style": "mosaic"
   },
   "player": {
     "subtitles_enabled": false,

@@ -99,7 +99,7 @@
     "media_card_size": "default",
     "navigation_style": "classic",
     "navigation_transparency": 40,
-    "home_style": "floating"
+    "style": "floating"
   },
   "player": {
     "subtitles_enabled": true,

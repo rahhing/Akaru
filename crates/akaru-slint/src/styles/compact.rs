@@ -1,11 +1,7 @@
-use akaru_app::settings::HomeStyle;
-
-use super::{Block, Style, stacked, usual};
-use crate::HomeLook;
+use super::{Block, Style};
 
 pub(super) const STYLE: Style = Style {
-    choice: HomeStyle::Compact,
-    look: HomeLook::Compact,
+    key: "compact",
     name: "Compact",
     line: "More on the screen, no large picture",
     preview: &[
@@ -42,6 +38,5 @@ pub(super) const STYLE: Style = Style {
         Block(77.0, 78.0, 10.0, 18.0, 0.26),
         Block(89.0, 78.0, 10.0, 18.0, 0.26),
     ],
-    order: stacked,
-    step: usual,
+    ..Style::PLAIN
 };

@@ -1,20 +1,12 @@
+import { StyleHomes } from "mounted-styles.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { Motion } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { BigTypeHome } from "home/big-type.slint";
-import { CinemaHome } from "home/cinema.slint";
-import { CompactHome } from "home/compact.slint";
-import { FloatingHome } from "home/floating.slint";
-import { MagazineHome } from "home/magazine.slint";
-import { MosaicHome } from "home/mosaic.slint";
-import { PosterHome } from "home/poster.slint";
-import { StageHome } from "home/stage.slint";
-import { TodayHome } from "home/today.slint";
-import { HomeLook, HomeStyles } from "home/look.slint";
-import { HomeStyleSheet } from "home/picker.slint";
+import { StyleSheet } from "components/style-picker.slint";
 import { HomeData } from "pages.slint";
+import { Styles } from "styles.slint";
 
 export global SmartHome {
     in-out property <string> mood;
@@ -61,10 +53,10 @@ component HomeControlRow inherits Rectangle {
 }
 
 export component HomePage inherits Rectangle {
-    property <HomeLook> shown;
-    property <bool> settled: root.shown == HomeStyles.look;
+    property <string> shown;
+    property <bool> settled: root.shown == Styles.key;
     property <float> style-presence: root.settled ? 1 : 0;
-    property <bool> choosing: HomeData.panel == HomeStyles.panel;
+    property <bool> choosing: HomeData.panel == Styles.panel;
     property <int> panel: root.choosing ? 0 : HomeData.panel;
     property <int> shown-panel;
     property <float> panel-presence: root.panel != 0 ? 1 : 0;
@@ -76,60 +68,16 @@ export component HomePage inherits Rectangle {
 
     init => {
         root.shown-panel = root.panel;
-        root.shown = HomeStyles.look;
+        root.shown = Styles.key;
     }
     changed panel => { if root.panel != 0 { root.shown-panel = root.panel; } }
     changed style-presence => {
-        if root.style-presence == 0 && !root.settled { root.shown = HomeStyles.look; }
+        if root.style-presence == 0 && !root.settled { root.shown = Styles.key; }
     }
 
-    Rectangle {
+    StyleHomes {
         opacity: root.style-presence;
-
-        if root.shown == HomeLook.floating: FloatingHome {
-            width: parent.width;
-            height: parent.height;
-        }
-
-        if root.shown == HomeLook.poster: PosterHome {
-            width: parent.width;
-            height: parent.height;
-        }
-
-        if root.shown == HomeLook.cinema: CinemaHome {
-            width: parent.width;
-            height: parent.height;
-        }
-
-        if root.shown == HomeLook.big-type: BigTypeHome {
-            width: parent.width;
-            height: parent.height;
-        }
-
-        if root.shown == HomeLook.mosaic: MosaicHome {
-            width: parent.width;
-            height: parent.height;
-        }
-
-        if root.shown == HomeLook.stage: StageHome {
-            width: parent.width;
-            height: parent.height;
-        }
-
-        if root.shown == HomeLook.magazine: MagazineHome {
-            width: parent.width;
-            height: parent.height;
-        }
-
-        if root.shown == HomeLook.compact: CompactHome {
-            width: parent.width;
-            height: parent.height;
-        }
-
-        if root.shown == HomeLook.today: TodayHome {
-            width: parent.width;
-            height: parent.height;
-        }
+        key: root.shown;
     }
 
     if root.panel-presence > 0: Rectangle {
@@ -335,9 +283,9 @@ export component HomePage inherits Rectangle {
         }
     }
 
-    if root.style-sheet > 0: HomeStyleSheet {
+    if root.style-sheet > 0: StyleSheet {
         presence: root.style-sheet;
         open: root.choosing;
-        close => { HomeData.open-panel(HomeStyles.panel); }
+        close => { HomeData.open-panel(Styles.panel); }
     }
 }

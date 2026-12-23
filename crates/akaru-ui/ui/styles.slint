@@ -1,0 +1,23 @@
+export struct StylePreviewBlock {
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    light: float,
+}
+
+export struct StyleOption {
+    key: string,
+    name: string,
+    line: string,
+    preview: [StylePreviewBlock],
+}
+
+export global Styles {
+    out property <int> panel: 6;
+    out property <int> columns: 3;
+    in-out property <string> key;
+    in-out property <[StyleOption]> options;
+    in-out property <int> focused: -1;
+    callback choose(string);
+}

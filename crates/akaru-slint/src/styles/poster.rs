@@ -1,11 +1,7 @@
-use akaru_app::settings::HomeStyle;
-
-use super::{Block, Style, stacked, usual};
-use crate::HomeLook;
+use super::{Block, Style};
 
 pub(super) const STYLE: Style = Style {
-    choice: HomeStyle::Poster,
-    look: HomeLook::Poster,
+    key: "poster",
     name: "Poster",
     line: "The cover beside the title, artwork behind",
     preview: &[
@@ -20,6 +16,5 @@ pub(super) const STYLE: Style = Style {
         Block(60.0, 72.0, 16.0, 28.0, 0.24),
         Block(78.0, 72.0, 16.0, 28.0, 0.24),
     ],
-    order: stacked,
-    step: usual,
+    ..Style::PLAIN
 };

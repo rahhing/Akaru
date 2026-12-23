@@ -1,11 +1,7 @@
-use akaru_app::settings::HomeStyle;
-
-use super::{Block, Style, stacked, usual};
-use crate::HomeLook;
+use super::{Block, Style};
 
 pub(super) const STYLE: Style = Style {
-    choice: HomeStyle::Today,
-    look: HomeLook::Today,
+    key: "today",
     name: "Today",
     line: "What is on and where you were",
     preview: &[
@@ -19,6 +15,5 @@ pub(super) const STYLE: Style = Style {
         Block(53.0, 68.0, 42.0, 8.0, 0.22),
         Block(5.0, 84.0, 90.0, 16.0, 0.2),
     ],
-    order: stacked,
-    step: usual,
+    ..Style::PLAIN
 };

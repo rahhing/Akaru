@@ -13,11 +13,11 @@ pub use akaru_app::{
     settings::{
         AccessibilitySettings, AppearanceSettings, BannerPosition, BannerSettings, BingeSettings,
         CardSize, ContentSettings, ContinueWatchingSort, HomeBanner, HomeItem, HomeLayout,
-        HomeLibrarySource, HomeRailFilter, HomeStyle, InterfaceSettings, InterfaceTweaks,
-        KeyBinding, LibraryPresentation, LibrarySort, ListStatus, MenuItem, MotionPreference,
-        NavigationLabels, NavigationPosition, NavigationSettings, NavigationStyle, Palette,
-        PlayerSettings, Preloading, ProfileSettings, Rgb, ShortcutOverride, SortingSettings,
-        TextSize, ThemePreset, ThemeScheme, ThemeSettings, TitleBanner, TitleBannerSize,
+        HomeLibrarySource, HomeRailFilter, InterfaceSettings, InterfaceTweaks, KeyBinding,
+        LibraryPresentation, LibrarySort, ListStatus, MenuItem, MotionPreference, NavigationLabels,
+        NavigationPosition, NavigationSettings, NavigationStyle, Palette, PlayerSettings,
+        Preloading, ProfileSettings, Rgb, ShortcutOverride, SortingSettings, TextSize, ThemePreset,
+        ThemeScheme, ThemeSettings, TitleBanner, TitleBannerSize,
     },
     streaming::{
         StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingMap,
@@ -124,7 +124,6 @@ remote_enums! {
     NavigationLabels { IconsOnly, OnHover, Always }
     NavigationPosition { Left, Right, Top, Bottom }
     NavigationStyle { Classic, Floating }
-    HomeStyle { Floating, Poster, Cinema, BigType, Mosaic, Stage, Magazine, Compact, Today }
     CardSize { Compact, Default, Large }
     SearchOrder { Relevant, Score, Popular, Trending, Newest, Title }
     SearchMediaFormat { Tv, TvShort, Movie, Special, Ova, Ona, Music, Manga, Novel, OneShot }
@@ -514,7 +513,7 @@ pub struct AppearanceSettings {
     pub media_card_size: CardSize,
     pub navigation_style: NavigationStyle,
     pub navigation_transparency: u8,
-    pub home_style: HomeStyle,
+    pub style: String,
 }
 
 #[uniffi::remote(Record)]

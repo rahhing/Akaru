@@ -16,8 +16,7 @@ use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
 
 use crate::{
     AccentOption, AppWindow, AppearancePreview, NavigationEdge, NavigationLook,
-    NavigationStyleOption, SettingsData, ShellLayout, Theme, ThemeGroup, ThemeOption,
-    pages::home::styles,
+    NavigationStyleOption, SettingsData, ShellLayout, Theme, ThemeGroup, ThemeOption, styles,
 };
 
 pub const NAVIGATION_STYLES: [(NavigationStyle, &str, &str); 2] = [
@@ -319,8 +318,8 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     layout.set_continue_card_scale(card_scale(settings.appearance.continue_watching_card_size));
     layout.set_media_card_scale(card_scale(settings.appearance.media_card_size));
 
-    ui.global::<crate::HomeStyles>()
-        .set_look(styles::of(settings.appearance.home_style).look);
+    ui.global::<crate::Styles>()
+        .set_key(styles::of(&settings.appearance.style).key.into());
 
     let reduced = interface.accessibility.motion == MotionPreference::Reduce;
 

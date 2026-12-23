@@ -1,11 +1,7 @@
-use akaru_app::settings::HomeStyle;
-
-use super::{Block, Style, stacked, usual};
-use crate::HomeLook;
+use super::{Block, Style};
 
 pub(super) const STYLE: Style = Style {
-    choice: HomeStyle::Mosaic,
-    look: HomeLook::Mosaic,
+    key: "mosaic",
     name: "Mosaic",
     line: "Everything at a glance in tiles",
     preview: &[
@@ -17,6 +13,5 @@ pub(super) const STYLE: Style = Style {
         Block(29.0, 65.0, 22.0, 27.0, 0.3),
         Block(53.0, 65.0, 42.0, 27.0, 0.24),
     ],
-    order: stacked,
-    step: usual,
+    ..Style::PLAIN
 };

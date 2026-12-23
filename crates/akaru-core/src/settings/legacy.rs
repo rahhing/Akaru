@@ -5,7 +5,7 @@ use serde::{Deserialize, Deserializer, de::IntoDeserializer};
 
 use super::{
     AccessibilitySettings, AppearanceSettings, BannerSettings, BingeSettings, CardSize,
-    ContentSettings, DEFAULT_NAVIGATION_TRANSPARENCY, HomeLayout, HomeStyle, InterfaceSettings,
+    ContentSettings, DEFAULT_NAVIGATION_TRANSPARENCY, HomeLayout, InterfaceSettings,
     InterfaceTweaks, MenuItem, NavigationLabels, NavigationPosition, NavigationSettings,
     NavigationStyle, PlayerSettings, Preloading, ProfileSettings, Rgb, ShortcutOverride,
     SortingSettings, StreamingSettings, ThemeSettings, appearance::default_navigation_transparency,
@@ -139,7 +139,7 @@ impl From<AppearanceSettingsV5> for AppearanceSettings {
             media_card_size: old.media_card_size,
             navigation_style: old.navigation_style,
             navigation_transparency: old.navigation_transparency,
-            home_style: HomeStyle::default(),
+            style: String::new(),
         }
     }
 }
@@ -166,7 +166,7 @@ impl From<AppearanceSettingsV4> for AppearanceSettings {
             media_card_size: old.media_card_size,
             navigation_style: old.navigation_style,
             navigation_transparency: old.navigation_transparency,
-            home_style: HomeStyle::default(),
+            style: String::new(),
         }
     }
 }
@@ -192,7 +192,7 @@ impl From<AppearanceSettingsV3> for AppearanceSettings {
             media_card_size: old.media_card_size,
             navigation_style: old.navigation_style,
             navigation_transparency: 0,
-            home_style: HomeStyle::default(),
+            style: String::new(),
         }
     }
 }
@@ -217,7 +217,7 @@ impl From<AppearanceSettingsV2> for AppearanceSettings {
             media_card_size: old.media_card_size,
             navigation_style: NavigationStyle::default(),
             navigation_transparency: 0,
-            home_style: HomeStyle::default(),
+            style: String::new(),
         }
     }
 }

@@ -1,12 +1,12 @@
-import { HomeHero } from "../components/hero.slint";
-import { Reveal } from "../components/motion.slint";
-import { PageLayout } from "../components/page-layout.slint";
-import { Tokens } from "../generated/tokens.slint";
-import { BackdropSpotlightData, HomeData } from "../pages.slint";
-import { ShellLayout } from "../settings-data.slint";
-import { HomeFrame, HomeGlow, HomeScroll, HomeShelves, ToolsButton } from "parts.slint";
+import { HomeHero } from "../../components/hero.slint";
+import { Reveal } from "../../components/motion.slint";
+import { PageLayout } from "../../components/page-layout.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { HomeFrame, HomeGlow, HomeScroll, HomeShelves, ToolsButton } from "../../home/parts.slint";
 
-export component FloatingHome inherits HomeFrame {
+export component StyleHome inherits HomeFrame {
     property <length> hero-top: ShellLayout.page-top + 8px;
     property <length> hero-height: PageLayout.hero-height(root.column-width, root.height);
 

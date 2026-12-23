@@ -1,11 +1,7 @@
-use akaru_app::settings::HomeStyle;
-
-use super::{Block, Style, stacked, usual};
-use crate::HomeLook;
+use super::{Block, Style};
 
 pub(super) const STYLE: Style = Style {
-    choice: HomeStyle::BigType,
-    look: HomeLook::BigType,
+    key: "big-type",
     name: "Big type",
     line: "Titles as huge words",
     preview: &[
@@ -14,6 +10,5 @@ pub(super) const STYLE: Style = Style {
         Block(6.0, 54.0, 70.0, 14.0, 0.26),
         Block(6.0, 75.0, 40.0, 14.0, 0.26),
     ],
-    order: stacked,
-    step: usual,
+    ..Style::PLAIN
 };

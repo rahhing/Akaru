@@ -1,11 +1,7 @@
-use akaru_app::settings::HomeStyle;
-
-use super::{Block, Style, stacked, usual};
-use crate::HomeLook;
+use super::{Block, Style};
 
 pub(super) const STYLE: Style = Style {
-    choice: HomeStyle::Floating,
-    look: HomeLook::Floating,
+    key: "floating",
     name: "Floating",
     line: "A card with its neighbours peeking in",
     preview: &[
@@ -18,6 +14,5 @@ pub(super) const STYLE: Style = Style {
         Block(62.0, 66.0, 17.0, 26.0, 0.24),
         Block(81.0, 66.0, 14.0, 26.0, 0.24),
     ],
-    order: stacked,
-    step: usual,
+    ..Style::PLAIN
 };

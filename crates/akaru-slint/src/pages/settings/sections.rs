@@ -158,7 +158,7 @@ fn introduction(title: &str) -> &'static str {
     match title {
         "Theme" => "See how each theme looks with your colours.",
         "Navigation" => "Choose where the bar goes and how it looks.",
-        "Home screen" => "Choose how Home looks.",
+        "Style" => "Pick the look you like. Your shelves and settings stay the same.",
         "Cards and motion" => "Set card sizes and choose how the app moves.",
         "Layout" => "Choose what appears above your shelves.",
         "Home sections" => "Drag a handle or use the arrows to change the order.",
@@ -259,8 +259,8 @@ pub(super) fn keywords(id: &str) -> &'static str {
         "navigation.position" => "position sidebar side rail dock top left right bottom",
         "navigation.labels" => "labels expand keep expanded sidebar names icons on hover room",
         "appearance.navigation-transparency" => "background glass solid transparent opacity blur",
-        "appearance.home-style" => {
-            "home look layout design floating poster cinema mosaic stage magazine compact today"
+        "appearance.style" => {
+            "home navigation look layout design floating poster cinema mosaic stage magazine compact today"
         }
         "appearance.hide-spoilers" => "spoiler protection reveal thumbnail title description",
         "motion.reduce" => "animation accessibility reduce motion transitions fades",

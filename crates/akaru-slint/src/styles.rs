@@ -1,0 +1,130 @@
+use akaru_app::HomeSection;
+use akaru_focus::{Direction, Focus, Row, RowId};
+use slint::{ComponentHandle, ModelRc, VecModel};
+
+use crate::{AppWindow, StyleOption, StylePreviewBlock, Styles};
+
+macro_rules! styles {
+    ($($name:ident),+ $(,)?) => {
+        $(mod $name;)+
+
+        pub(crate) const STYLES: &[Style] = &[$($name::STYLE),+];
+    };
+}
+
+styles![
+    floating, poster, cinema, big_type, mosaic, stage, magazine, compact, today,
+];
+
+pub(crate) struct Style {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub line: &'static str,
+    pub preview: &'static [Block],
+    pub order: fn(Stops) -> Vec<Row>,
+    pub step: fn(&[Row], Focus, Direction) -> Move,
+}
+
+impl Style {
+    const PLAIN: Self = Self {
+        key: "",
+        name: "",
+        line: "",
+        preview: &[],
+        order: Stops::stacked,
+        step: |_, _, _| Move::Usual,
+    };
+}
+
+pub(crate) struct Block(f32, f32, f32, f32, f32);
+
+pub(crate) struct Stops {
+    pub feature: Option<Row>,
+    pub tools: Option<Row>,
+    pub shelves: Vec<Shelf>,
+}
+
+pub(crate) struct Shelf {
+    pub section: Option<HomeSection>,
+    pub row: Row,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+pub(crate) enum Move {
+    Usual,
+    Stay,
+    To(RowId, usize),
+}
+
+impl Stops {
+    pub fn stacked(self) -> Vec<Row> {
+        self.feature
+            .into_iter()
+            .chain(self.tools)
+            .chain(self.shelves.into_iter().map(|shelf| shelf.row))
+            .collect()
+    }
+}
+
+pub(crate) fn of(key: &str) -> &'static Style {
+    find(STYLES, key)
+}
+
+fn find<'a>(styles: &'a [Style], key: &str) -> &'a Style {
+    styles
+        .iter()
+        .find(|style| style.key == key)
+        .unwrap_or(&styles[0])
+}
+
+pub(crate) fn shown(ui: &AppWindow) -> &'static Style {
+    of(&ui.global::<Styles>().get_key())
+}
+
+pub(crate) fn by_name(name: &str) -> Option<&'static Style> {
+    STYLES.iter().find(|style| style.name == name)
+}
+
+pub(crate) fn offer(ui: &AppWindow) {
+    let options = STYLES
+        .iter()
+        .map(|style| StyleOption {
+            key: style.key.into(),
+            name: style.name.into(),
+            line: style.line.into(),
+            preview: ModelRc::new(VecModel::from(
+                style
+                    .preview
+                    .iter()
+                    .map(|&Block(x, y, width, height, light)| StylePreviewBlock {
+                        x,
+                        y,
+                        width,
+                        height,
+                        light,
+                    })
+                    .collect::<Vec<_>>(),
+            )),
+        })
+        .collect::<Vec<_>>();
+
+    ui.global::<Styles>()
+        .set_options(ModelRc::new(VecModel::from(options)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_removed_style_falls_back_to_the_first() {
+        let without_last = &STYLES[..STYLES.len() - 1];
+        let removed = STYLES[STYLES.len() - 1].key;
+
+        assert_eq!(find(STYLES, removed).key, removed);
+        assert_eq!(find(without_last, removed).key, "floating");
+        assert_eq!(of("").key, "floating");
+        assert_eq!(of("never-existed").key, "floating");
+    }
+}

@@ -102,7 +102,7 @@ const NEW_CONTROLS: &[&str] = &[
     "appearance.accent",
     "appearance.custom-accent",
     "appearance.background",
-    "appearance.home-style",
+    "appearance.style",
     "navigation.labels",
     "navigation.position",
     "open.accounts",
