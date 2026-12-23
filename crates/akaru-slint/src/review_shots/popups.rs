@@ -14,6 +14,7 @@ use crate::{
     SeerrData, SettingControl, SettingRow, SettingsData, SettingsPanel, ShellLayout, Tip,
     TitleData, TitleMenu, TtsData, TtsPanel, VideoData, VideoMenuKind, WatchOrderData,
     pages::settings::present,
+    styles::{self, STYLES},
 };
 
 const EARLY: Duration = Duration::from_millis(60);
@@ -243,6 +244,7 @@ fn every_surface_opens_and_closes_on_the_next_frame_with_reduced_motion() {
     };
     let mut failures = Vec::new();
 
+    styles::apply(&ui, &STYLES[0]);
     ui.global::<Motion>().set_live(true);
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
     ui.global::<ShellLayout>().set_reduced_motion(true);
@@ -297,6 +299,7 @@ fn every_surface_fades_in_and_out_and_then_rests() {
     };
     let mut failures = Vec::new();
 
+    styles::apply(&ui, &STYLES[0]);
     ui.global::<Motion>().set_live(true);
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
 
@@ -352,6 +355,7 @@ fn a_tooltip_waits_and_then_fades() {
     };
     let tip = ui.global::<Tip>();
 
+    styles::apply(&ui, &STYLES[0]);
     ui.global::<Motion>().set_live(true);
     stage.turn_to(PageKind::Home);
 
