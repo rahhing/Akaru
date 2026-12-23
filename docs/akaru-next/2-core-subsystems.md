@@ -1001,17 +1001,24 @@ embedding are read from the file when needed, which keeps 622 MB out of memory.
 It has three back ends with the same sampler, prompts and checks:
 
 - **Graphics card** (`qwen/gpu.rs`): the whole frame runs in wgpu compute shaders on Vulkan or Metal,
-  the same wgpu that Slint uses. Up to eight frames are recorded at once, so the processor only
-  uploads the prompt and reads the codes. The codec runs there too. Weights stay in the 16-bit
-  format of the file and are widened in the shader. Automatic mode picks a discrete card with enough
-  storage buffer space; integrated graphics stay on the processor.
+  the same wgpu that Slint uses. The processor only uploads the prompt and reads the codes. The codec
+  runs there too. Work is handed over in turns of one or two milliseconds with at most one waiting
+  behind the turn that runs, so a film or the interface never waits behind a whole sentence. Weights
+  stay in the 16-bit format of the file and are widened in the shader. Automatic mode picks a discrete
+  card with enough storage buffer space; integrated graphics stay on the processor.
 - **Processor with AVX-512 VNNI** (`qwen/swift.rs`, `stack.rs`, `crew.rs`, `packed.rs`): weights are
-  packed into 8-bit blocks of 128 with their own scale. One team of threads stays together for a
-  batch of frames and meets at a spinning barrier between steps, instead of forking and joining
-  a pool for each product.
+  8-bit with one scale for every 64, activations have a sign and eight bits with one scale for every
+  four. One team of threads stays together for a batch of frames. Its members claim the parts of each
+  step from a shared counter, so a thread that the system pauses does not hold up the others.
+  `qwen/waveform.rs` runs the filters of the codec in short segments and carries the end of each
+  segment over to the next, so nothing leaves the cache and nothing is computed twice.
 - **Other processors**: candle with the dense weights.
 
-A card that is lost, runs out of memory or does not answer within five seconds ends the attempt. The
+Parity is measured against Qwen's own implementation with greedy sampling (`qwen/talker/parity.rs`).
+The graphics card and candle give the same codes for every frame. The rounded processor engine has a
+first hidden state with a cosine likeness of 0.9997 and at least 45 of the first 48 codes.
+
+If no usable card is found when the voice loads, the processor back end is used. A card that is lost, runs out of memory or does not answer within five seconds ends the attempt. The
 app then loads the processor back end and repeats the same sentence, so reading continues.
 
 Sampling adds hashed Gumbel noise to the scores that pass top-k, top-p and the repetition penalty.
@@ -1027,8 +1034,10 @@ is then generated again with calmer settings, at most twice, and the least fault
 Edge silence is trimmed, pauses inside a sentence are shortened to 340 ms, and a faint sound after a
 gap at the very end is removed.
 
-Only the first sentence of a run is played before it is complete, in pieces that grow from half a
-second to two seconds. Later sentences are checked as a whole first. The model supplies no alignment.
+Only the first sentence of a run is played before it is complete, and only when it should last longer
+than 3.5 seconds, in pieces that grow from half a second to two seconds. What has been played cannot be
+taken back, so such a sentence is finished even if a later part fails a check. Every other sentence is
+checked as a whole first. The model supplies no alignment.
 Word timings spread the words over the audible parts by their length, so they do not drift in pauses.
 Speed uses waveform-similarity overlap-add at 24 kHz to preserve pitch. If synthesis takes longer
 than playback, the stream waits for more audio.
