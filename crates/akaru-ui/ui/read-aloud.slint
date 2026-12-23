@@ -286,7 +286,7 @@ component Voices inherits VerticalLayout {
             }
         }
     }
-    if TtsData.model.voices.length == 0: Detail { text: "No voices are available in this build. Choose another model."; }
+    if TtsData.model.voices.length == 0: Detail { text: "This model has no voices here. Choose another model."; }
 }
 
 component Manage inherits VerticalLayout {
@@ -295,7 +295,7 @@ component Manage inherits VerticalLayout {
     alignment: start;
     HorizontalLayout {
         height: 36px;
-        Title { text: root.compact && TtsData.advanced ? "Listening preferences" : "Local models"; horizontal-stretch: 1; }
+        Title { text: root.compact && TtsData.advanced ? "Listening settings" : "Models"; horizontal-stretch: 1; }
         Button { rounded: true; text: "Compare models"; size: Tokens.button-md; clicked => { TtsData.command("models", TtsData.selected); } }
     }
     for model[index] in (root.compact && TtsData.advanced ? [] : TtsData.models): line := Row {
@@ -310,7 +310,7 @@ component Manage inherits VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
                 spacing: 5px;
-                Detail { text: TtsData.deleting == index ? "Delete this model from disk?" : model.status; }
+                Detail { text: TtsData.deleting == index ? "Delete this model from this computer?" : model.status; }
                 if model.downloading || model.partial: Progress { model: model; }
             }
             if TtsData.deleting != index: Button {
@@ -345,7 +345,7 @@ component Manage inherits VerticalLayout {
         spacing: 8px;
         height: 36px;
         Detail { text: "Highlight spoken words"; color: Theme.foreground; horizontal-stretch: 1; }
-        if TtsData.custom: Button { rounded: true; text: "Use theme"; size: Tokens.button-md; clicked => { TtsData.color-picked(""); } }
+        if TtsData.custom: Button { rounded: true; text: "Use theme colour"; size: Tokens.button-md; clicked => { TtsData.color-picked(""); } }
         if TtsData.highlight: Rectangle {
             width: 102px;
             height: 36px;
@@ -382,7 +382,7 @@ component Manage inherits VerticalLayout {
     }
     if TtsData.advanced: VerticalLayout {
         spacing: 6px;
-        for label[index] in ["Device", "Processor threads", "Sentence pause", "Paragraph pause", "Look-ahead sentences"]: Adjust {
+        for label[index] in ["Device", "Processor threads", "Sentence pause", "Paragraph pause", "Sentences prepared ahead"]: Adjust {
             label: label;
             key: ["device", "threads", "sentence", "paragraph", "ahead"][index];
             value: TtsData.tuning[index];
@@ -425,7 +425,7 @@ component ListeningSheet inherits Rectangle {
                         horizontal-stretch: 1;
                         spacing: 3px;
                         Title { text: root.models ? "Choose a model" : root.voices ? "Choose a voice" : "Read aloud"; font-size: clamp(Look.section-size, 18px, 26px); font-weight: Look.section-weight; }
-                        Detail { text: root.models ? "Download once to read novels aloud on this computer." : root.voices ? TtsData.model.name + "  ·  Preview a voice before you start." : "Manage voices and listening preferences for novels."; }
+                        Detail { text: root.models ? "Download a model once to listen to novels on this computer." : root.voices ? TtsData.model.name + " · Preview a voice before you start." : "Voices and listening settings for novels."; }
                     }
                     IconButton {
                         size: 36px;
@@ -462,7 +462,7 @@ component ListeningSheet inherits Rectangle {
                         horizontal-stretch: 1;
                         Detail {
                             text: TtsData.message != "" ? TtsData.message : root.models ? (TtsData.model.issue != "" ? TtsData.model.issue : TtsData.model.status)
-                                : TtsData.active < 0 ? "Choose a model to get started." : TtsData.models[TtsData.active].name + "  ·  " + TtsData.voice-name;
+                                : TtsData.active < 0 ? "Choose a model to get started." : TtsData.models[TtsData.active].name + " · " + TtsData.voice-name;
                             color: TtsData.message != "" ? Theme.status-error : Theme.muted-highlight;
                             wrap: word-wrap;
                         }

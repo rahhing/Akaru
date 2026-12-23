@@ -175,9 +175,9 @@ fn word_at(words: &[WordTiming], position: Duration) -> Option<Range<usize>> {
 pub(super) enum Error {
     #[error(transparent)]
     Service(#[from] TtsServiceError),
-    #[error("Could not save reading preferences.")]
+    #[error("Couldn’t save the listening settings. Try again.")]
     Save,
-    #[error("The audio player stopped unexpectedly.")]
+    #[error("The sound stopped. Press play to try again.")]
     Playback,
     #[error("There is no more text to read.")]
     Empty,

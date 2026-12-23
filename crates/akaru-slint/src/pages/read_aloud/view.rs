@@ -2,11 +2,11 @@ use akaru_app::{TtsDevice, TtsModelView, TtsSettings};
 use akaru_tts::{Fit, HardwareProfile, InstallState, RequirementCheck, RequirementKind};
 use slint::{Color, ModelRc, SharedString, VecModel};
 
-use crate::{StatsPlot, StatsPlotKind, StatsPoint, TtsData, TtsModelRow, TtsVoiceRow};
+use crate::{StatsPlot, StatsPlotKind, StatsPoint, TtsData, TtsModelRow, TtsVoiceRow, text::size};
 
 const GIB: u64 = 1 << 30;
 
-fn size(bytes: u64) -> String {
+fn memory(bytes: u64) -> String {
     if bytes >= GIB {
         format!("{:.1} GB", bytes as f64 / GIB as f64)
     } else {
@@ -42,12 +42,13 @@ fn chart(
     let max = recommended.max(available).max(1) as f32;
     let format = |amount: u64| match kind {
         RequirementKind::Threads => amount.to_string(),
-        _ => size(amount),
+        RequirementKind::Disk => size(amount),
+        RequirementKind::Memory | RequirementKind::GpuMemory => memory(amount),
     };
     let subtitle = match check {
-        None => "Not required".to_owned(),
-        Some(_) if kind == RequirementKind::GpuMemory => "Optional acceleration".to_owned(),
-        Some(c) => format!("Minimum of {}", format(c.minimum)),
+        None => "Not needed".to_owned(),
+        Some(_) if kind == RequirementKind::GpuMemory => "Optional, makes it faster".to_owned(),
+        Some(c) => format!("At least {}", format(c.minimum)),
     };
 
     let point = |label: &str, value, shade| StatsPoint {
@@ -64,7 +65,7 @@ fn chart(
     let points = vec![
         point(
             if kind == RequirementKind::Disk {
-                "Required"
+                "Needed"
             } else {
                 "Recommended"
             },
@@ -107,7 +108,7 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
     let mut issue = "";
 
     if bytes == 0 || spec.voices.is_empty() {
-        issue = "This model is unavailable in this build.";
+        issue = "This model doesn’t work in this version of Akaru.";
     } else if let Some(check) = view.checks.iter().find(|check| {
         check.fit() == Fit::Unsupported
             && !(check.kind == RequirementKind::Disk && view.state == InstallState::Installed)
@@ -115,7 +116,7 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
         issue = match check.kind {
             RequirementKind::Memory => "Not enough memory. Try a smaller model.",
             RequirementKind::Threads => "Too few processor threads. Try a smaller model.",
-            RequirementKind::Disk => "Free up disk space to download this model.",
+            RequirementKind::Disk => "Not enough free space. Free some up to download this model.",
             RequirementKind::GpuMemory => "Not enough graphics memory.",
         };
     }
