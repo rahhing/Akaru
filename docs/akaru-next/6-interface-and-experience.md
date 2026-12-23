@@ -1537,6 +1537,29 @@ One page for any title (anime, show or movie), whatever its sources (`app/(main)
 - **Actions:** the white play button names what it does (Resume S1 E4, Play, Watch again), then
   Download, save to My Lists, incognito and More. More holds the remaining title actions.
 
+**Forms**
+
+The page has three forms. A style names the one it wants; `refined` is the default and is what the
+sections above and below describe. An unknown name also shows `refined`.
+
+| Form | Header | Seasons | Episodes | Tabs |
+|---|---|---|---|---|
+| `refined` | The cover beside the text | Pills with posters | A grid in one or two columns | A row above the content |
+| `cinema` | The artwork fills the window, no cover | One line with small posters | A row of large cards | Below the episodes, without an Episodes tab |
+| `type` | The title in huge words, no cover | One line of words | A numbered list with large names; the row in progress or under the pointer shows its still | Large words above the seasons |
+
+- **One file each:** `crates/akaru-ui/ui/title/<form>.slint`, mounted in `title/forms.slint`. A form
+  inherits `TitleForm`, which owns scrolling, the backdrop, focus and the Related, Characters,
+  Trailers and Details panels. The form places the header, seasons, tabs and episodes.
+- **Shared model:** `ShownTitle` holds the derived texts and commands. `TitleForms` holds the chosen
+  form and what it tells the controller: the order of its focus rows, its episode columns, whether
+  the episodes run sideways and whether they stand apart from the tabs.
+- **Titles that are too long** shrink to at most half size, wrap to two lines and then end in an
+  ellipsis.
+- **Related titles** are searched for when their panel comes into view.
+- **Manga and novel pages** keep their own layout and take the cover, title size and top space from
+  `ReadingForms`.
+
 **Links and details rows**
 - External links: AniList, TMDB, IMDb, and the server's web page.
 - "Trailer". It opens Seanime's trailer modal (1024 px wide, 16:9, 12 px radius) with Akaru's own

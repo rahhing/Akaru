@@ -1,8 +1,13 @@
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, VecModel, platform::WindowEvent};
 
 use super::super::{
-    Shots, browse::feature, lockers, music_art, pictured, profile, rail,
-    reading_shots::reading_art, still, strings, trackers, wide,
+    Shots,
+    browse::feature,
+    lockers, music_art, pictured, profile, rail,
+    reading_shots::reading_art,
+    still, strings,
+    title_page::{FORMS, choose_form},
+    trackers, wide,
 };
 use crate::{
     AccountsData, ActionItem, BackdropSpotlightData, DownloadQueueRow, DownloadsData, Episode,
@@ -246,11 +251,15 @@ pub(super) fn title(shots: &Shots) {
     let title = shots.ui.global::<TitleData>();
 
     show_title(shots);
-    shots.take("title");
+    for form in FORMS {
+        choose_form(&shots.ui, form);
+        shots.take(&format!("title-{form}"));
 
-    title.set_scroll(-700.0);
-    shots.take("title-scrolled");
-    title.set_scroll(0.0);
+        title.set_scroll(-700.0);
+        shots.take(&format!("title-{form}-scrolled"));
+        title.set_scroll(0.0);
+    }
+    choose_form(&shots.ui, FORMS[0]);
 
     title.set_source_drawer(true);
     shots.take("title-sources");

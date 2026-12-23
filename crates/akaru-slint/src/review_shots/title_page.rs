@@ -1,7 +1,14 @@
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeSet,
+    rc::Rc,
+    time::Duration,
+};
 
 use slint::{
-    ComponentHandle, Image, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, VecModel,
+    ComponentHandle, Image, LogicalPosition, Model, ModelRc, PhysicalSize, Rgba8Pixel,
+    SharedPixelBuffer, VecModel,
+    platform::{PointerEventButton, WindowEvent},
 };
 
 use super::{
@@ -9,9 +16,15 @@ use super::{
     strings,
 };
 use crate::{
-    AppWindow, EpisodeRow, Motion, PageKind, SeasonPill, ShellLayout, StreamingData, TitleData,
-    TitleHeader,
+    AppWindow, EpisodeRow, FocusState, Ids, Motion, PageKind, SeasonPill, ShellLayout,
+    StreamingData, TitleData, TitleForms, TitleHeader,
 };
+
+pub(super) const FORMS: [&str; 3] = ["refined", "cinema", "type"];
+
+pub(super) fn choose_form(ui: &AppWindow, form: &str) {
+    ui.global::<TitleForms>().set_chosen(form.into());
+}
 
 const EPISODES: i32 = 240;
 
@@ -81,25 +94,250 @@ fn show_series(ui: &AppWindow, banner: Image) {
 }
 
 #[test]
-fn description_stays_readable_on_a_white_backdrop() {
+fn text_stays_readable_on_a_white_backdrop_in_every_form() {
     let (pump, ui, _context) = review_window(1440, 900);
 
     ui.global::<ShellLayout>().set_reduced_motion(true);
     show_series(&ui, white_banner());
-    pump.run_for(Duration::from_secs(1));
 
-    let pixels = pump.pixels.borrow();
-    let title_top = ui.global::<ShellLayout>().get_page_top() as usize + 38;
+    let page_top = ui.global::<ShellLayout>().get_page_top() as usize;
 
-    let brightest_unlettered = (700..970)
-        .flat_map(|x| (title_top..title_top + 36).map(move |y| (x, y)))
-        .map(|(x, y)| pixels[y * 1440 + x].r)
-        .max()
-        .unwrap();
-    let open_picture = pixels[260 * 1440 + 1400].r;
+    for (form, columns, top) in [
+        ("refined", 700..970, page_top + 38),
+        ("cinema", 500..720, 262),
+        ("type", 750..830, page_top + 60),
+    ] {
+        choose_form(&ui, form);
+        pump.run_for(Duration::from_millis(600));
 
-    assert!(brightest_unlettered < 90, "{brightest_unlettered}");
-    assert!(open_picture > 140, "{open_picture}");
+        let pixels = pump.pixels.borrow();
+        let brightest_unlettered = columns
+            .flat_map(|x| (top..top + 30).map(move |y| (x, y)))
+            .map(|(x, y)| pixels[y * 1440 + x].r)
+            .max()
+            .unwrap();
+        let open_picture = pixels[260 * 1440 + 1400].r;
+
+        assert!(brightest_unlettered < 90, "{form}: {brightest_unlettered}");
+        assert!(open_picture > 140, "{form}: {open_picture}");
+    }
+}
+
+#[derive(Debug, Default)]
+struct Reached {
+    commands: BTreeSet<&'static str>,
+    episodes: BTreeSet<i32>,
+    seasons: BTreeSet<i32>,
+    tabs: BTreeSet<i32>,
+}
+
+fn record_commands(ui: &AppWindow) -> Rc<RefCell<Reached>> {
+    let reached = Rc::new(RefCell::new(Reached::default()));
+    let data = ui.global::<TitleData>();
+    let command = |name: &'static str| {
+        let reached = reached.clone();
+
+        move || {
+            reached.borrow_mut().commands.insert(name);
+        }
+    };
+
+    data.on_play(command("play"));
+    data.on_toggle_saved(command("save"));
+
+    let act = command("download");
+
+    data.on_act(move |_| act());
+
+    let source = command("source");
+    let copies = command("play from");
+
+    data.on_play_from(move |key| if key < 0 { source() } else { copies() });
+
+    let download = command("download episode");
+
+    data.on_download_episode(move |_| download());
+
+    let seen = reached.clone();
+
+    data.on_play_episode(move |key| {
+        seen.borrow_mut().episodes.insert(key);
+    });
+
+    let seen = reached.clone();
+
+    data.on_select_season(move |index| {
+        seen.borrow_mut().seasons.insert(index);
+    });
+
+    let seen = reached.clone();
+
+    data.on_select_tab(move |tab| {
+        seen.borrow_mut().tabs.insert(tab);
+    });
+
+    reached
+}
+
+fn click_everywhere(pump: &super::Pump, ui: &AppWindow, width: u32, height: u32) {
+    let data = ui.global::<TitleData>();
+    let top = ui.global::<ShellLayout>().get_page_top() as u32;
+
+    for y in (top..height).step_by(17) {
+        for x in (30..width - 20).step_by(22) {
+            let position = LogicalPosition::new(x as f32, y as f32);
+
+            for event in [
+                WindowEvent::PointerMoved { position },
+                WindowEvent::PointerPressed {
+                    position,
+                    button: PointerEventButton::Left,
+                },
+                WindowEvent::PointerReleased {
+                    position,
+                    button: PointerEventButton::Left,
+                },
+            ] {
+                ui.window().dispatch_event(event);
+            }
+
+            let changed = data.get_tab() != 0
+                || data.get_season() != 0
+                || data.get_expanded()
+                || data.get_episode_info_open();
+
+            if changed {
+                data.set_tab(0);
+                data.set_season(0);
+                data.set_expanded(false);
+                data.set_episode_info_open(false);
+                pump.step();
+            }
+        }
+        pump.step();
+    }
+}
+
+fn every_form_reaches_everything(width: u32, height: u32) {
+    let (pump, ui, _context) = review_window(width, height);
+    let data = ui.global::<TitleData>();
+    let focus = ui.global::<FocusState>();
+    let ids = ui.global::<Ids>();
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    show_series(&ui, still(120));
+    data.set_can_download(true);
+    data.set_tab(0);
+
+    let episodes = data
+        .get_episodes()
+        .iter()
+        .map(|row| EpisodeRow {
+            sources: strings(&["Home server"]),
+            ..row
+        })
+        .collect::<Vec<_>>();
+
+    data.set_episodes(ModelRc::new(VecModel::from(episodes)));
+
+    let reached = record_commands(&ui);
+
+    for form in FORMS {
+        *reached.borrow_mut() = Reached::default();
+        choose_form(&ui, form);
+        data.set_scroll(0.0);
+        pump.run_for(Duration::from_millis(300));
+        click_everywhere(&pump, &ui, width, height);
+        data.set_scroll(-(height as f32) * 0.45);
+        pump.step();
+        click_everywhere(&pump, &ui, width, height);
+
+        {
+            let reached = reached.borrow();
+            let expected = [
+                "download",
+                "download episode",
+                "play",
+                "play from",
+                "save",
+                "source",
+            ];
+
+            assert_eq!(
+                reached.commands.iter().copied().collect::<Vec<_>>(),
+                expected,
+                "{form}"
+            );
+            assert!(reached.episodes.len() >= 3, "{form}: {reached:?}");
+            assert!(reached.seasons.contains(&1), "{form}: {reached:?}");
+            assert!(reached.tabs.contains(&4), "{form}: {reached:?}");
+        }
+
+        focus.set_section(ids.get_title());
+        focus.set_row(ids.get_title_episodes_row());
+        focus.set_index(149);
+        focus.set_item(149);
+        focus.set_visible(true);
+        for _ in 0..4 {
+            pump.step();
+        }
+        reached.borrow_mut().episodes.clear();
+        click_everywhere(&pump, &ui, width, height);
+
+        assert!(reached.borrow().episodes.contains(&150), "{form}");
+        assert!(!pump.window.has_active_animations(), "{form}");
+
+        focus.set_visible(false);
+        focus.set_row(-1);
+        focus.set_index(-1);
+        focus.set_item(-1);
+        pump.step();
+    }
+}
+
+#[test]
+fn every_form_reaches_everything_in_a_small_window() {
+    every_form_reaches_everything(1024, 640);
+}
+
+#[test]
+fn every_form_reaches_everything_in_a_usual_window() {
+    every_form_reaches_everything(1440, 900);
+}
+
+#[test]
+fn every_form_tells_its_focus_order() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let ids = ui.global::<Ids>();
+    let forms = ui.global::<TitleForms>();
+    let actions = ids.get_title_actions_row();
+    let seasons = ids.get_title_seasons_row();
+    let tabs = ids.get_title_tabs_row();
+    let episodes = ids.get_title_episodes_row();
+
+    show_series(&ui, still(120));
+    for (form, expected) in [
+        ("refined", [actions, seasons, tabs, episodes]),
+        ("cinema", [actions, seasons, episodes, tabs]),
+        ("type", [actions, tabs, seasons, episodes]),
+        (
+            "a form that was removed",
+            [actions, seasons, tabs, episodes],
+        ),
+    ] {
+        choose_form(&ui, form);
+        pump.step();
+        pump.step();
+
+        let order = forms
+            .get_order()
+            .iter()
+            .filter(|row| expected.contains(row))
+            .collect::<Vec<_>>();
+
+        assert_eq!(order, expected, "{form}");
+        assert_eq!(forms.get_across(), form == "cinema", "{form}");
+    }
 }
 
 #[test]
@@ -163,6 +401,62 @@ fn title_strips(folder: &str, width: u32, height: u32) {
     shots.strip("sources-open", 12);
     data.set_source_drawer(false);
     shots.strip("sources-close", 6);
+}
+
+fn form_pictures(width: u32, height: u32) {
+    let folder = format!("title-forms-{width}");
+    let shots: Shots = motion_shots(&folder, PhysicalSize::new(width, height)).unwrap();
+    let ui = &shots.ui;
+    let data = ui.global::<TitleData>();
+    let focus = ui.global::<FocusState>();
+    let ids = ui.global::<Ids>();
+
+    for form in FORMS {
+        let take = |state: &str| {
+            shots.pump.run_for(Duration::from_millis(900));
+            shots.take(&format!("{form}-{state}.png"));
+        };
+
+        choose_form(ui, form);
+        show_series(ui, still(120));
+        take("show");
+
+        data.set_scroll(-(height as f32) * 0.6);
+        take("scrolled");
+        data.set_scroll(0.0);
+
+        focus.set_section(ids.get_title());
+        focus.set_row(ids.get_title_episodes_row());
+        focus.set_index(5);
+        focus.set_item(5);
+        focus.set_visible(true);
+        take("focus");
+        focus.set_visible(false);
+        focus.set_row(-1);
+        focus.set_index(-1);
+        data.set_scroll(0.0);
+
+        show_series(ui, Image::default());
+        take("no-artwork");
+    }
+}
+
+#[test]
+#[ignore = "renders the title page into AKARU_REVIEW_SHOTS"]
+fn review_title_forms_small() {
+    form_pictures(1024, 640);
+}
+
+#[test]
+#[ignore = "renders the title page into AKARU_REVIEW_SHOTS"]
+fn review_title_forms_wide() {
+    form_pictures(1920, 1080);
+}
+
+#[test]
+#[ignore = "renders the title page into AKARU_REVIEW_SHOTS"]
+fn review_title_forms_large() {
+    form_pictures(2560, 1440);
 }
 
 #[test]

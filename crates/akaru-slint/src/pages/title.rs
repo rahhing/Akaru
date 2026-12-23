@@ -2743,6 +2743,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rows_follow_the_order_of_the_form() {
+        let row = |id| Row::new(focus::row(id), Flow::Horizontal, focus::indexed(1));
+        let ids = |rows: &[Row]| rows.iter().map(|row| row.id).collect::<Vec<_>>();
+        let mut rows = [row(1), row(3), row(2), row(5)];
+
+        order_rows(&mut rows, &[]);
+
+        assert_eq!(ids(&rows), [1, 3, 2, 5].map(focus::row));
+
+        order_rows(&mut rows, &[1, 3, 5, 2]);
+
+        assert_eq!(ids(&rows), [1, 3, 5, 2].map(focus::row));
+    }
+
+    #[test]
     fn title_toolbar_follows_the_visible_header_actions() {
         let keys = toolbar_keys(true, true, true, true);
 
