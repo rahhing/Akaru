@@ -5,7 +5,7 @@ import { FocusState, Tip } from "../state.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { Icon } from "basics.slint";
 import { Controls } from "controls.slint";
-import { Look } from "../styles.slint";
+import { Look, SurfaceForm } from "../styles.slint";
 export { Controls }
 
 export enum ButtonIntent { white, white-subtle, gray-basic, gray-subtle, gray-outline, primary-subtle, danger }
@@ -102,8 +102,9 @@ export component ButtonRing inherits Rectangle {
 
 export global Glass {
     in-out property <bool> live: true;
+    out property <bool> blurred: self.live && Look.surface == SurfaceForm.glass;
     out property <length> blur: 24px;
-    out property <color> tint: self.live ? Theme.background.with-alpha(0.28) : Theme.background.with-alpha(0.85);
+    out property <color> tint: self.blurred ? Theme.background.with-alpha(0.28) : Theme.background.with-alpha(0.85);
 }
 
 component ButtonGlass inherits Rectangle {
@@ -113,7 +114,7 @@ component ButtonGlass inherits Rectangle {
     in property <bool> blur-enabled;
 
     background: Glass.tint;
-    backdrop-blur: root.blur-enabled && Glass.live ? Glass.blur : 0px;
+    backdrop-blur: root.blur-enabled && Glass.blurred ? Glass.blur : 0px;
 
     Rectangle {
         background: ButtonLook.fill(root.intent, root.hovered, root.pressed);

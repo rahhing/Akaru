@@ -99,7 +99,7 @@ export component Segmented inherits Rectangle {
     border-color: Theme.ink.with-alpha(root.glass ? 0.13 : 0.08);
     background: !TabLook.boxed ? transparent : root.glass ? Glass.tint
         : root.filled || (Look.tabs == TabForm.tile && root.outlined) ? Theme.ink.with-alpha(0.045) : transparent;
-    backdrop-blur: root.glass && TabLook.boxed && root.blur-enabled ? Glass.blur : 0px;
+    backdrop-blur: root.glass && TabLook.boxed && root.blur-enabled && Glass.blurred ? Glass.blur : 0px;
 
     TabLight {
         inset: Tokens.segment-padding-x;
