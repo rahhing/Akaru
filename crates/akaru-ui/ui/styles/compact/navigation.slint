@@ -122,6 +122,14 @@ export component StyleNavigation inherits NavigationFrame {
     bar-height: root.height;
 
     Rectangle {
+        x: root.column;
+        y: 0px;
+        width: root.width - root.column;
+        height: ShellLayout.strip-height;
+        background: Theme.background;
+    }
+
+    Rectangle {
         x: 0px;
         y: 0px;
         width: root.column;
