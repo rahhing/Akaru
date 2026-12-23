@@ -1,16 +1,18 @@
 use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
 
+use akaru_app::{ProfileSettings, settings::MotionPreference};
 use slint::{ComponentHandle, Model, ModelRc, PhysicalSize};
 
 use super::{
     Shots,
     browse::{fill_home, show_features, slides},
+    find::{click, labelled, middle},
     motion::motion_shots,
     review_window,
 };
 use crate::{
-    BackdropSpotlightData, FocusState, HomeData, Ids, Motion, MountedStyles, NavigationEdge,
-    PageKind, ShellLayout, Styles,
+    BackdropSpotlightData, FocusState, HomeData, Ids, Motion, MountedStyles, Navigation,
+    NavigationEdge, PageKind, ShellLayout, Styles,
     styles::{self, Look, STYLES, Style},
 };
 
@@ -244,4 +246,89 @@ fn a_new_style_asks_for_its_own_focus_rows() {
 
         assert!(asked.get() > 0, "{} kept the old rows", style.key);
     }
+}
+
+fn every_place_opens(width: u32, height: u32) {
+    let (pump, ui, _context) = review_window(width, height);
+    let opened = Rc::new(Cell::new(None));
+    let pressed = Rc::new(Cell::new(0));
+
+    ui.on_navigate({
+        let opened = opened.clone();
+        move |key| opened.set(Some(key))
+    });
+    ui.on_minimize({
+        let pressed = pressed.clone();
+        move || pressed.set(pressed.get() + 1)
+    });
+    ui.on_close_window({
+        let pressed = pressed.clone();
+        move || pressed.set(pressed.get() + 1)
+    });
+    ui.set_page(PageKind::Home);
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+
+    for style in STYLES {
+        let mut profile = ProfileSettings::default();
+
+        profile.appearance.style = style.key.into();
+        profile.interface.accessibility.motion = MotionPreference::Reduce;
+        crate::appearance::apply(&ui, &profile, &[]);
+        pump.run_for(Duration::from_millis(100));
+
+        let model = ui.global::<Navigation>();
+
+        if model.get_own_menu() {
+            continue;
+        }
+
+        let fit = usize::try_from(model.get_fit()).unwrap();
+        let links = model
+            .get_places()
+            .iter()
+            .take(fit)
+            .chain(model.get_tools().iter())
+            .collect::<Vec<_>>();
+
+        assert!(fit >= 3, "{} shows only {fit} places", style.key);
+
+        for link in links {
+            let area = labelled(&ui, &link.label);
+
+            assert!(
+                area.min_x() >= 0.0 && area.max_x() <= width as f32,
+                "{}: {} leaves the window",
+                style.key,
+                link.label
+            );
+
+            opened.set(None);
+            click(&pump, &ui, middle(area));
+
+            assert_eq!(
+                opened.get(),
+                Some(link.key),
+                "{}: {}",
+                style.key,
+                link.label
+            );
+        }
+
+        for button in ["Minimize", "Close"] {
+            pressed.set(0);
+            click(&pump, &ui, middle(labelled(&ui, button)));
+
+            assert_eq!(pressed.get(), 1, "{}: {button}", style.key);
+        }
+    }
+}
+
+#[test]
+fn every_style_opens_every_place_in_a_small_window() {
+    every_place_opens(1024, 640);
+}
+
+#[test]
+fn every_style_opens_every_place_in_a_regular_window() {
+    every_place_opens(1440, 900);
 }

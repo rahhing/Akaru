@@ -1,0 +1,67 @@
+import { AkaruLogo } from "../../components/logo.slint";
+import { Motion } from "../../components/motion.slint";
+import { PageLayout } from "../../components/page-layout.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { TopFall } from "../../home/top-fall.slint";
+import { NavigationFrame } from "../../navigation/frame.slint";
+import { NavState } from "../../navigation/model.slint";
+import { NavigationProfile, NavigationTools, NavigationWords, WindowHandle } from "../../navigation/parts.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { FocusState, Ids, PagePlace } from "../../state.slint";
+
+export component StyleNavigation inherits NavigationFrame {
+    property <length> line: 36px;
+    property <length> inset: PageLayout.gutter(root.width);
+    property <length> buttons-width: ShellLayout.window-buttons ? 132px : 0px;
+    property <bool> called: PagePlace.at-top || near.has-hover || NavState.more-open
+        || FocusState.row-in(Ids.rail) >= 0;
+    property <float> presence: root.called ? 1 : 0;
+
+    animate presence { duration: root.called ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+
+    room: { top: 72px, buttons-middle: root.line };
+    bar-height: 64px;
+    fit: words.fit;
+
+    TopFall { height: 104px; }
+
+    near := WindowHandle {
+        x: 0px;
+        y: 0px;
+        width: root.width - root.buttons-width;
+        height: 72px;
+        drag => { root.drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+
+        mark := AkaruLogo {
+            x: max(ShellLayout.titlebar-leading + 12px, root.inset);
+            y: root.line - self.height / 2;
+            width: 30px;
+        }
+
+        words := NavigationWords {
+            x: mark.x + mark.width + 14px;
+            y: root.line - self.height / 2 - (1 - root.presence) * 6px;
+            opacity: root.presence;
+            room: tools.x - self.x - 16px;
+            chosen(key) => { root.open(key); }
+        }
+
+        tools := HorizontalLayout {
+            x: near.width - self.width - (ShellLayout.window-buttons ? 6px : root.inset);
+            y: root.line - self.height / 2;
+            width: self.preferred-width;
+            height: 38px;
+            spacing: 6px;
+
+            NavigationTools {
+                icon-size: 17px;
+                chosen(key) => { root.open(key); }
+            }
+            VerticalLayout {
+                alignment: center;
+                NavigationProfile { size: 28px; }
+            }
+        }
+    }
+}

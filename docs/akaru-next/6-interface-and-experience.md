@@ -665,11 +665,13 @@ A look draws the model and sends its commands. It holds no links, counts or page
 | `akaru-ui/ui/navigation/frame.slint` | `NavigationFrame`, which every look inherits |
 | `akaru-ui/ui/navigation/parts.slint` | Links, tools, profile, dock tile, full-window menu, drag area |
 | `akaru-ui/ui/navigation/host.slint` | Mounts the bar or the look of the style, and the More menu |
-| `akaru-slint/src/navigation_look.rs` | `Look`: the edge and the order in which keys walk the links |
+| `akaru-ui/ui/home/top-fall.slint` | `TopFall`, the dark fall-off behind a look without a box. It becomes dense while the page is scrolled |
+| `akaru-slint/src/navigation_look.rs` | `Look`: the edge and the order in which keys walk the links. `TOP_LINE` fits a line at the top |
 
-The look of a style is the file `navigation.slint` in its folder, which exports `StyleNavigation`,
-and the field `navigation: Some(Look { edge, stops, menu })` in its Rust file. The build mounts the
-file; a style without one keeps the bar. A test compares the two lists.
+The look of a style is the file `navigation.slint` in the folder of its [style](#6611-styles), which
+exports `StyleNavigation`, and the field `navigation: Some(TOP_LINE)`, or its own
+`Look { edge, stops, menu }`, in its Rust file. The build mounts the file; a style without one keeps
+the bar. A test compares the two lists.
 
 A look with words at the top left and tools at the right is complete with this:
 
@@ -679,10 +681,12 @@ export component StyleNavigation inherits NavigationFrame {
     bar-height: 72px;
     fit: words.fit;
 
-    PictureFall { y: 0; height: 110px; }
+    TopFall { height: 110px; }
 
     WindowHandle {
-        y: 0;
+        x: 0px;
+        y: 0px;
+        width: root.width - (ShellLayout.window-buttons ? 132px : 0px);
         height: 72px;
         drag => { root.drag(); }
         toggle-maximize => { root.toggle-maximize(); }
@@ -720,6 +724,8 @@ export component StyleNavigation inherits NavigationFrame {
 - **Keys.** `Look.edge` is the side of the window the look sits at, which decides the direction to
   the page. `Look.stops` lists the links in the order they stand on the screen: `in_line` is places,
   More, tools, profile. `Look.menu` lists the entries of the open menu.
+- **Scrolled pages.** `PagePlace.at-top` is false once the page is scrolled by more than 24 px. Cinema
+  hides its words then, until the pointer or the keys reach the navigation.
 - **Every link stays reachable.** A look shows all places, tools, the profile and More, or puts them
   in its own menu.
 
@@ -1323,7 +1329,7 @@ longer exists shows Floating, and the setting is kept until the person picks aga
 | File | Holds |
 |---|---|
 | `akaru-ui/ui/styles/<key>/home.slint` | `StyleHome`, the Home screen of the style |
-| `akaru-ui/ui/styles/<key>/navigation.slint` | `StyleNavigation`, if the style draws its own navigation. Without it the usual bar is shown |
+| `akaru-ui/ui/styles/<key>/navigation.slint` | `StyleNavigation`, if the style draws its own [navigation](#6511-how-to-add-a-navigation-look). Without it the usual bar is shown |
 | `akaru-slint/src/styles/<name>.rs` | `STYLE`, the description of the style |
 | `akaru-slint/src/styles.rs` | The `styles![...]` list, in the order of the picker |
 | `akaru-ui/ui/home/parts.slint`, `feature.slint` | What the styles share: frame, scrolling page, shelves, Home menu, full picture, title block |
@@ -1403,6 +1409,7 @@ The folder is named like the key. A key with a hyphen (`big-type`) has a file wi
 | `order` | The rows in the order the arrow keys walk them. `Stops` has the feature, the Home menu, the shelves and `lead`, the number of titles the style shows as its lead (`HomeData.lead-count`) |
 | `step` | Where one key press goes when the rows do not lie below each other: `Usual`, `Stay` or `To` a row and item |
 | `follows` | The artwork follows the focused title or the one given to `HomeData.follow(id)`, after a pause of 140 ms. The last picture stays until the next one is there |
+| `navigation` | The side and key order of the navigation the style draws |
 | `look` | How the whole app looks in this style. What it leaves out is the look of Floating (`..Look::FLOATING`) |
 
 **What a look decides.** `Look` in `akaru-ui/ui/styles.slint` holds the values of the chosen style. The
@@ -1979,7 +1986,7 @@ failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
 - **Theme**: Akaru Dark (the default), the presets of [6.11.4](#6114-presets) including the light
   Paper, installed palette extensions, and Custom when a background colour is entered.
 - **Accent colour**: seven swatches, a six-digit hex value, or the theme's own accent.
-- **Style**: one of the styles of [6.6.1.1](#6611-styles).
+- **Style**: a tile with a small drawing for each of the styles of [6.6.1.1](#6611-styles).
 - **Previews**: each position and theme is a miniature of the app in its own colours, drawn with
   the current bar position: the bar, the accent, surfaces and cards. The selected option has the soft
   light and a check mark.

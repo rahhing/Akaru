@@ -6,7 +6,7 @@ import { PagePlace } from "../state.slint";
 export component TopFall inherits Rectangle {
     property <float> covered: PagePlace.at-top ? 0 : 1;
     property <float> near: 0.62 + root.covered * 0.38;
-    property <float> middle: 0.38 + root.covered * 0.57;
+    property <float> middle: 0.38 + root.covered * 0.6;
 
     animate covered { duration: Motion.base; easing: Tokens.ease-calm; }
 

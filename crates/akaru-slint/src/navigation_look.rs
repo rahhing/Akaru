@@ -25,6 +25,12 @@ pub const BAR: Look = Look {
     menu: others,
 };
 
+pub const TOP_LINE: Look = Look {
+    edge: NavigationEdge::Top,
+    stops: in_line,
+    menu: others,
+};
+
 impl Links {
     pub fn read(ui: &AppWindow) -> Self {
         let model = ui.global::<Navigation>();

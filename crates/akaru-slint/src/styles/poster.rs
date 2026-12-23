@@ -1,5 +1,5 @@
 use super::{Block, Look, Style};
-use crate::{BackdropForm, ControlForm, PlayerForm, TabForm};
+use crate::{BackdropForm, ControlForm, PlayerForm, TabForm, navigation_look::TOP_LINE};
 
 pub(super) const STYLE: Style = Style {
     key: "poster",
@@ -33,5 +33,6 @@ pub(super) const STYLE: Style = Style {
         player_form: PlayerForm::Floating,
         ..Look::FLOATING
     },
+    navigation: Some(TOP_LINE),
     ..Style::PLAIN
 };

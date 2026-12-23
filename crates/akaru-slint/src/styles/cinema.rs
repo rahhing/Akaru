@@ -1,5 +1,8 @@
 use super::{Block, Look, SEMIBOLD, Style};
-use crate::{BackdropForm, CaptionForm, EpisodeForm, SurfaceForm, TabForm, TitleForm};
+use crate::{
+    BackdropForm, CaptionForm, EpisodeForm, SurfaceForm, TabForm, TitleForm,
+    navigation_look::TOP_LINE,
+};
 
 pub(super) const STYLE: Style = Style {
     key: "cinema",
@@ -36,5 +39,6 @@ pub(super) const STYLE: Style = Style {
         title_form: TitleForm::Cinema,
         ..Look::FLOATING
     },
+    navigation: Some(TOP_LINE),
     ..Style::PLAIN
 };
