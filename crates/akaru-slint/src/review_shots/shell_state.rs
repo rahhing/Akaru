@@ -14,8 +14,9 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData,
-    MangaReaderData, Motion, NavState, NavigationEdge, NavigationLabels, NoticeData, PageKind,
-    Poster, SelectMenu, SettingsData, SettingsPanel, ShellLayout, Slide, TitleMenu, appearance,
+    MangaReaderData, Motion, NavState, Navigation, NavigationEdge, NavigationLabels, NoticeData,
+    PageKind, Poster, SelectMenu, SettingsData, SettingsPanel, ShellLayout, Slide, TitleMenu,
+    appearance,
     keys::named,
     navigation::Page,
     pages::settings::{appearance_rows, present},
@@ -265,6 +266,27 @@ fn a_side_bar_tip_closes_after_its_count_changes_under_the_pointer() {
     rest(&pump);
 
     assert!(!ui.get_tip_shown());
+}
+
+#[test]
+fn the_search_page_lights_no_other_entry_of_a_side_bar() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+
+    compact_side_bar(&ui);
+
+    let home_beside = |entry: i32| {
+        ui.set_rail_current(entry);
+        rest(&pump);
+
+        picture(&pump, labelled(&ui, "Home"))
+    };
+
+    let dark = home_beside(Page::Libraries.rail_key());
+    let lit = home_beside(Page::Home.rail_key());
+    let searching = home_beside(ui.global::<Navigation>().get_search().key);
+
+    assert!(lit != dark);
+    assert!(searching == dark);
 }
 
 #[test]

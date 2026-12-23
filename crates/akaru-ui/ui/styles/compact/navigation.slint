@@ -185,7 +185,7 @@ export component StyleNavigation inherits NavigationFrame {
             width: parent.width;
             height: parent.height;
             selection: Navigation.current;
-            shown: root.lit-at >= 0px && (root.lit-below || (self.target-y >= places.y - 1px && self.target-y + SideMetrics.row <= places.y + places.height + 1px));
+            shown: Navigation.current != Navigation.search.key && root.lit-at >= 0px && (root.lit-below || (self.target-y >= places.y - 1px && self.target-y + SideMetrics.row <= places.y + places.height + 1px));
             target-x: SideMetrics.padding;
             target-y: 1px + root.lit-at + (root.lit-below ? foot.y : places.y + places.content-y);
             target-width: root.inner;
@@ -200,7 +200,6 @@ export component StyleNavigation inherits NavigationFrame {
             SideRow {
                 item: Navigation.search;
                 narrow: root.narrow;
-                current: false;
                 chosen(key) => { root.open(key); }
             }
 
