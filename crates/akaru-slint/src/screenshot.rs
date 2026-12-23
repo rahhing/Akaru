@@ -82,7 +82,7 @@ impl Platform for CapturePlatform {
     }
 }
 
-struct Pump {
+pub(crate) struct Pump {
     clock: Rc<Cell<Duration>>,
     events: Receiver<Event>,
     window: Rc<MinimalSoftwareWindow>,
@@ -108,7 +108,7 @@ impl Pump {
         ran
     }
 
-    fn run_for(&self, duration: Duration) {
+    pub(crate) fn run_for(&self, duration: Duration) {
         let end = Instant::now() + duration;
 
         while Instant::now() < end {
@@ -286,7 +286,7 @@ mod mpris_test;
 
 #[cfg(test)]
 #[path = "review_shots.rs"]
-mod review_shots;
+pub(crate) mod review_shots;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "presence/exit_test.rs"]

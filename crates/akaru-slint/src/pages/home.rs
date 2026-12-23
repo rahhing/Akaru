@@ -1323,17 +1323,7 @@ impl HomeController {
         match intent {
             Intent::Move(_) if focused < 0 => styles.set_focused(shown),
             Intent::Move(direction) => {
-                let next = focused
-                    + match direction {
-                        Direction::Left => -1,
-                        Direction::Right => 1,
-                        Direction::Up => -columns,
-                        Direction::Down => columns,
-                    };
-
-                if (0..count).contains(&next) {
-                    styles.set_focused(next);
-                }
+                styles.set_focused(next_tile(focused, direction, columns, count));
             }
             Intent::Activate if focused >= 0 => {
                 styles.invoke_choose(styles::STYLES[focused as usize].key.into());
@@ -1686,6 +1676,22 @@ pub(crate) fn show_banner(data: &HomeData<'_>, image: Image) {
     data.set_banner(image);
 }
 
+fn next_tile(focused: i32, direction: Direction, columns: i32, count: i32) -> i32 {
+    let next = focused
+        + match direction {
+            Direction::Left => -1,
+            Direction::Right => 1,
+            Direction::Up => -columns,
+            Direction::Down => columns,
+        };
+
+    if (0..count).contains(&next) {
+        next
+    } else {
+        focused
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1741,5 +1747,22 @@ mod tests {
         check(shelves(), renamed, 2);
         check(Vec::new(), shelves(), 3);
         check(shelves(), Vec::new(), 3);
+    }
+
+    #[test]
+    fn the_arrows_reach_every_style_and_stop_at_the_edges() {
+        let (columns, count) = (3, 8);
+
+        let walk = |from, direction| next_tile(from, direction, columns, count);
+
+        assert_eq!(walk(0, Direction::Right), 1);
+        assert_eq!(walk(2, Direction::Right), 3);
+        assert_eq!(walk(4, Direction::Down), 7);
+        assert_eq!(walk(4, Direction::Up), 1);
+
+        assert_eq!(walk(0, Direction::Left), 0);
+        assert_eq!(walk(1, Direction::Up), 1);
+        assert_eq!(walk(5, Direction::Down), 5);
+        assert_eq!(walk(7, Direction::Right), 7);
     }
 }

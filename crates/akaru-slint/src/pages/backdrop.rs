@@ -548,3 +548,71 @@ pub(super) fn poster_subject(ctx: &super::Context, poster: &Poster) -> Slide {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use akaru_app::App;
+    use slint::{Rgba8Pixel, SharedPixelBuffer};
+
+    use super::*;
+    use crate::screenshot::review_shots::review_window;
+
+    const TURNING: &str = "https://images.test/turning.jpg";
+    const FIRST: &str = "https://images.test/first.jpg";
+    const SECOND: &str = "https://images.test/second.jpg";
+
+    fn picture(width: u32) -> Image {
+        Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::new(width, 9))
+    }
+
+    #[test]
+    fn a_following_picture_settles_on_the_last_chosen_title_and_never_returns_to_the_rotation() {
+        let (pump, ui, _context) = review_window(1024, 640);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        let app = Arc::new(App::synthetic().unwrap());
+        let artwork = ArtworkStore::install(runtime.handle().clone(), app).unwrap();
+
+        for (url, width) in [(TURNING, 11), (FIRST, 12), (SECOND, 13)] {
+            artwork.seed(url, &picture(width));
+        }
+
+        let backdrop = Backdrop::new(
+            &ui,
+            artwork,
+            |ui, image| ui.global::<crate::HomeData>().set_banner(image),
+            || vec![TURNING.to_owned()],
+            |url| Slide {
+                title: url.into(),
+                ..Slide::default()
+            },
+        );
+        let banner = || ui.global::<crate::HomeData>().get_banner().size().width;
+        let title = || ui.global::<BackdropSpotlightData>().get_item().title;
+
+        backdrop.connect_home(&ui, TURNING.to_owned());
+        backdrop.set_following(true);
+
+        backdrop.follow(FIRST);
+        backdrop.follow(SECOND);
+
+        assert_ne!(banner(), 13);
+
+        pump.run_for(HOVER_SETTLE * 2);
+
+        assert_eq!(banner(), 13);
+        assert_eq!(title(), SECOND);
+
+        backdrop.follow("");
+        pump.run_for(HOVER_SETTLE * 2);
+        backdrop.refresh();
+
+        assert_ne!(title(), TURNING);
+        assert_ne!(banner(), 11);
+    }
+}

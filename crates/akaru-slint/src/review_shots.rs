@@ -2959,7 +2959,7 @@ fn review_link(shots: &Shots) {
     data.set_enabled(false);
 }
 
-fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintContext) {
+pub(crate) fn review_window(width: u32, height: u32) -> (Pump, AppWindow, SlintContext) {
     let (sender, events) = std::sync::mpsc::channel();
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(Duration::ZERO));
