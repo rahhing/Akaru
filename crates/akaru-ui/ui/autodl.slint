@@ -1,5 +1,6 @@
+import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { Arrival, PageHeading, PageScroll } from "pages-frame.slint";
+import { Arrival, PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -366,15 +367,10 @@ export component AutoDownloaderPage inherits Rectangle {
         content-height: col.preferred-height;
         horizontal-scrollbar-policy: always-off;
 
-        col := VerticalLayout {
+        col := PageBody {
             width: parent.width;
             height: self.preferred-height;
             opacity: entrance.progress;
-            alignment: start;
-            padding-left: PageLayout.gutter(root.width);
-            padding-right: PageLayout.gutter(root.width);
-            padding-top: 20px;
-            padding-bottom: 48px + ShellLayout.bottom-overlay;
             spacing: 0px;
 
             if AutoDownloaderData.editor == 0: PageHeading {
@@ -550,7 +546,7 @@ export component AutoDownloaderPage inherits Rectangle {
             }
 
             if AutoDownloaderData.tab == 3 && AutoDownloaderData.editor == 0: VerticalLayout {
-                spacing: 34px;
+                spacing: PageLayout.shelf-gap(root.width);
 
                 HorizontalLayout {
                     spacing: 16px;
@@ -610,12 +606,7 @@ export component AutoDownloaderPage inherits Rectangle {
                 if AutoDownloaderData.feeds.length > 0: VerticalLayout {
                     spacing: 14px;
 
-                    Text {
-                        text: "RSS feeds";
-                        color: Theme.ink;
-                        font-size: 22px;
-                        font-weight: Tokens.weight-semibold;
-                    }
+                    ShelfHeading { text: "RSS feeds"; }
 
                     for row in AutoDownloaderData.feeds: AutoListCard {
                         entry: row;

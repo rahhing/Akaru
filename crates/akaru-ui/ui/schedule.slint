@@ -1,5 +1,6 @@
+import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { Arrival, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
+import { Arrival, PageBody, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
 import { Motion, SoftLight } from "components/motion.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
@@ -303,12 +304,7 @@ component ReleasesHeading inherits HorizontalLayout {
     spacing: 10px;
     alignment: start;
 
-    Text {
-        text: root.title;
-        color: Theme.ink;
-        font-size: 22px;
-        font-weight: Tokens.weight-semibold;
-    }
+    ShelfHeading { text: root.title; }
     if root.count > 0: CountBadge {
         cross-axis-self-alignment: center;
         text: root.count;
@@ -726,14 +722,8 @@ export component SchedulePage inherits Rectangle {
         content-y <=> ScheduleData.scroll;
         content-width: self.width;
 
-        VerticalLayout {
+        PageBody {
             width: parent.width;
-            padding-left: root.page-padding;
-            padding-right: root.page-padding;
-            padding-top: 20px;
-            padding-bottom: 48px + ShellLayout.bottom-overlay;
-            spacing: 34px;
-            alignment: start;
 
             VerticalLayout {
                 spacing: 20px;
@@ -810,12 +800,7 @@ export component SchedulePage inherits Rectangle {
                         y: 0px;
                         opacity: 0.35 + arrival.progress * 0.65;
                         spacing: 14px;
-                        Text {
-                            text: ScheduleData.month-label;
-                            color: Theme.ink;
-                            font-size: 22px;
-                            font-weight: Tokens.weight-semibold;
-                        }
+                        ShelfHeading { text: ScheduleData.month-label; }
 
                         if !root.compact: VerticalLayout {
                             spacing: 8px;

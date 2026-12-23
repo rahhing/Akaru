@@ -1,6 +1,7 @@
+import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
-import { Arrival, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
+import { Arrival, PageBody, PageHeading, PagePanel, PageScroll } from "pages-frame.slint";
 import { Motion } from "components/motion.slint";
 import { CountBadge } from "components/nav-bar.slint";
 import { Theme } from "generated/theme.slint";
@@ -438,14 +439,8 @@ export component MyListsPage inherits Rectangle {
             MyListsData.menu-open = false;
         }
 
-        VerticalLayout {
+        PageBody {
             width: scroll.width;
-            padding-left: root.gutter;
-            padding-right: root.gutter;
-            padding-top: 20px;
-            padding-bottom: 48px + ShellLayout.bottom-overlay;
-            spacing: 34px;
-            alignment: start;
 
             VerticalLayout {
                 spacing: 24px;
@@ -575,7 +570,7 @@ export component MyListsPage inherits Rectangle {
             }
 
             VerticalLayout {
-                spacing: 34px;
+                spacing: PageLayout.shelf-gap(root.width);
                 accessible-role: tab-panel;
                 accessible-label: root.tab == 1 ? "Manga" : "Anime";
 
@@ -590,14 +585,9 @@ export component MyListsPage inherits Rectangle {
                             height: 28px;
                             spacing: 10px;
                             alignment: start;
-                            Text {
+                            ShelfHeading {
                                 text: group.name;
                                 max-width: root.content-width - 90px;
-                                font-size: 22px;
-                                font-weight: Tokens.weight-semibold;
-                                color: Theme.ink;
-                                vertical-alignment: center;
-                                overflow: elide;
                             }
                             CountBadge {
                                 cross-axis-self-alignment: center;

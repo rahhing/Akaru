@@ -1,3 +1,5 @@
+import { ShelfHeading } from "components/carousel.slint";
+import { PageHeading } from "pages-frame.slint";
 import { Motion } from "components/motion.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
@@ -97,12 +99,6 @@ export global SeerrData {
     callback select-folder(string);
     callback submit();
     callback close-sheet();
-}
-
-component Heading inherits Text {
-    color: Theme.ink;
-    font-size: 22px;
-    font-weight: Tokens.weight-semibold;
 }
 
 component Note inherits Text {
@@ -215,18 +211,9 @@ export component SeerrSettingsPanel inherits ScrollView {
         spacing: 10px;
         alignment: start;
 
-        Text {
-            height: 38px;
-            text: root.heading;
-            color: Theme.ink;
-            font-size: 30px;
-            font-weight: Tokens.weight-bold;
-            letter-spacing: -0.6px;
-            vertical-alignment: center;
-        }
-
-        Note {
-            text: root.description;
+        PageHeading {
+            title: root.heading;
+            subtitle: root.description;
         }
 
         if SeerrData.message != "": Note {
@@ -234,9 +221,7 @@ export component SeerrSettingsPanel inherits ScrollView {
             color: Theme.brand-text;
         }
 
-        if !SeerrData.connected: Heading {
-            height: 36px;
-            vertical-alignment: bottom;
+        if !SeerrData.connected: ShelfHeading {
             text: "Connect";
         }
 
@@ -335,9 +320,7 @@ export component SeerrSettingsPanel inherits ScrollView {
             }
         }
 
-        if SeerrData.connected: Heading {
-            height: 36px;
-            vertical-alignment: bottom;
+        if SeerrData.connected: ShelfHeading {
             text: "Account";
         }
 
@@ -385,8 +368,8 @@ export component SeerrSettingsPanel inherits ScrollView {
             height: 44px;
             spacing: 8px;
 
-            Heading {
-                vertical-alignment: center;
+            ShelfHeading {
+                cross-axis-self-alignment: center;
                 horizontal-stretch: 1;
                 text: "My requests";
             }

@@ -1,6 +1,7 @@
+import { ShelfHeading } from "components/carousel.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
-import { Arrival, PageHeading, PageScroll } from "pages-frame.slint";
+import { Arrival, PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { Motion } from "components/motion.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -373,13 +374,7 @@ export component StatsSection inherits VerticalLayout {
 
     if root.heading: VerticalLayout {
         spacing: 4px;
-        Text {
-            text: root.source.name;
-            color: Theme.ink;
-            font-size: 22px;
-            font-weight: Tokens.weight-semibold;
-            overflow: elide;
-        }
+        ShelfHeading { text: root.source.name; }
         if root.source.scope != "": Text {
             text: root.source.scope;
             color: Theme.muted-highlight;
@@ -458,14 +453,8 @@ export component StatsPage inherits Rectangle {
         content-width: self.width;
         bottom-inset: ShellLayout.bottom-overlay;
 
-        VerticalLayout {
+        PageBody {
             width: parent.width;
-            alignment: start;
-            padding-left: root.inset;
-            padding-right: root.inset;
-            padding-top: 20px;
-            padding-bottom: 40px + ShellLayout.bottom-overlay;
-            spacing: 34px;
 
             PageHeading {
                 title: "Stats";
@@ -499,13 +488,10 @@ export component StatsPage inherits Rectangle {
             if StatsData.recent.length > 0: VerticalLayout {
                 spacing: 14px;
                 HorizontalLayout {
-                    Text {
-                        text: "Watch history";
-                        color: Theme.ink;
-                        font-size: 22px;
-                        font-weight: Tokens.weight-semibold;
+                    ShelfHeading {
+                        cross-axis-self-alignment: center;
                         horizontal-stretch: 1;
-                        vertical-alignment: center;
+                        text: "Watch history";
                     }
                     if StatsData.recent.length > 4: Button {
                         text: StatsData.history-expanded ? "Show less" : "Show more";

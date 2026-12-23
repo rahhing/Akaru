@@ -3,6 +3,7 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Motion } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
+import { ShellLayout } from "settings-data.slint";
 import { StyleVoice } from "styles.slint";
 
 export component PageHeading inherits HorizontalLayout {
@@ -48,6 +49,17 @@ export component Arrival inherits Rectangle {
             if root.progress == 0 { root.starting = false; }
         }
     }
+}
+
+export component PageBody inherits VerticalLayout {
+    in property <length> page-width: self.width;
+
+    padding-left: PageLayout.gutter(root.page-width);
+    padding-right: PageLayout.gutter(root.page-width);
+    padding-top: PageLayout.heading-top;
+    padding-bottom: 48px + ShellLayout.bottom-overlay;
+    spacing: PageLayout.shelf-gap(root.page-width);
+    alignment: start;
 }
 
 export component PageScroll inherits ScrollView {

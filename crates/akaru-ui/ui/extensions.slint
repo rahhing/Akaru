@@ -1,6 +1,7 @@
+import { ShelfHeading } from "components/carousel.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PageLayout } from "components/page-layout.slint";
-import { PageHeading, PageScroll } from "pages-frame.slint";
+import { PageBody, PageHeading, PageScroll } from "pages-frame.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -297,12 +298,7 @@ component ExtensionGroup inherits VerticalLayout {
 
     spacing: root.group.title == "" ? 0px : 14px;
 
-    if root.group.title != "": Text {
-        text: root.group.title;
-        color: Theme.ink;
-        font-size: 22px;
-        font-weight: Tokens.weight-semibold;
-    }
+    if root.group.title != "": ShelfHeading { text: root.group.title; }
 
     Rectangle {
         height: ceil(root.group.cards.length / (1.0 * root.columns)) * (196px + root.gap) - root.gap;
@@ -328,14 +324,12 @@ export component ExtensionsPage inherits Rectangle {
         width: parent.width - self.x;
         y: ShellLayout.page-top;
         height: parent.height - self.y;
-        padding-top: 20px;
         spacing: 0px;
 
-        VerticalLayout {
+        PageBody {
             vertical-stretch: 0;
             height: self.preferred-height;
-            padding-left: PageLayout.gutter(root.width);
-            padding-right: PageLayout.gutter(root.width);
+            padding-bottom: 0px;
             spacing: 0px;
 
             PageHeading {
@@ -457,14 +451,10 @@ export component ExtensionsPage inherits Rectangle {
             content-height: grid.preferred-height;
             content-y <=> ExtensionsData.scroll;
 
-            grid := VerticalLayout {
+            grid := PageBody {
                 width: parent.width;
                 height: self.preferred-height;
-                padding-left: PageLayout.gutter(root.width);
-                padding-right: PageLayout.gutter(root.width);
-                padding-bottom: 48px + ShellLayout.bottom-overlay;
-                spacing: 34px;
-                alignment: start;
+                padding-top: 0px;
 
                 if ExtensionsData.groups.length == 0: Rectangle {
                     height: 224px;

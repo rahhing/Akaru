@@ -644,13 +644,7 @@ export component DiscoverPage inherits Rectangle {
                     HorizontalLayout {
                         spacing: 12px;
                         alignment: start;
-                        Text {
-                            text: day.heading;
-                            color: Theme.ink;
-                            font-size: 22px;
-                            font-weight: Tokens.weight-semibold;
-                            vertical-alignment: center;
-                        }
+                        ShelfHeading { text: day.heading; }
                         if day.today: Text {
                             text: "Today";
                             color: Theme.brand-text;
