@@ -729,8 +729,9 @@ component MiniPlayer inherits Rectangle {
 
     width: 400px;
     height: 88px;
-    background: Theme.paper-lighter;
-    border-color: Theme.border;
+    background: Theme.paper.with-alpha(0.62);
+    backdrop-blur: 28px;
+    border-color: Theme.ink.with-alpha(0.12);
     border-width: 1px;
     border-radius: 22px;
     drop-shadow-color: #00000088;
@@ -827,6 +828,7 @@ component MiniPlayer inherits Rectangle {
 
 component NowPlaying inherits Rectangle {
     property <length> side: clamp(root.height - 440px, 144px, 360px);
+    property <length> gutter: PageLayout.gutter(root.width);
     property <length> drawer-width: min(448px, root.width - 32px);
     property <float> queue-presence: MusicData.queue-open ? 1 : 0;
     property <float> art-presence: MusicData.has-backdrop ? 1 : 0;
@@ -848,9 +850,9 @@ component NowPlaying inherits Rectangle {
     }
 
     HorizontalLayout {
-        x: 32px;
+        x: root.gutter;
         y: 21px;
-        width: parent.width - 64px;
+        width: parent.width - 2 * root.gutter;
         height: 40px;
         spacing: 10px;
 
@@ -886,9 +888,9 @@ component NowPlaying inherits Rectangle {
     }
 
     HorizontalLayout {
-        x: 52px;
+        x: root.gutter;
         y: 80px;
-        width: root.width - 104px;
+        width: root.width - 2 * root.gutter;
         height: root.height - 104px;
         spacing: 56px;
 
