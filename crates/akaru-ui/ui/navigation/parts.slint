@@ -156,11 +156,14 @@ export component NavigationWords inherits Rectangle {
     in property <length> side-padding: 12px;
     in property <length> spacing: 2px;
     out property <int> fit;
-    out property <length> light-x;
-    out property <length> light-width;
+    out property <length> light-x: Navigation.in-others ? more.x : root.word-x;
+    out property <length> light-width: Navigation.in-others ? more.width : root.word-width;
+    out property <bool> lit: Navigation.in-others || Navigation.place-of(Navigation.current) >= 0;
     callback chosen(int);
 
     property <length> words-end;
+    property <length> word-x;
+    property <length> word-width;
 
     width: root.words-end + more.width;
     height: 38px;
@@ -191,7 +194,7 @@ export component NavigationWords inherits Rectangle {
             font-size: root.font-size;
             font-weight: root.font-weight;
             side-padding: root.side-padding;
-            placed(x, width) => { root.light-x = x; root.light-width = width; }
+            placed(x, width) => { root.word-x = x; root.word-width = width; }
             chosen(key) => { root.chosen(key); }
         }
     }
@@ -203,7 +206,6 @@ export component NavigationWords inherits Rectangle {
         font-size: root.font-size;
         font-weight: root.font-weight;
         side-padding: root.side-padding;
-        placed(x, width) => { root.light-x = x; root.light-width = width; }
     }
 }
 

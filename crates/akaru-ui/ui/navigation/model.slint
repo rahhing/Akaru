@@ -63,7 +63,7 @@ export global Navigation {
         return count > 99 ? "99+" : count > 0 ? "" + count : "";
     }
 
-    pure function place-of(key: int) -> int {
+    public pure function place-of(key: int) -> int {
         return self.places[0].key == key ? 0 : self.places[1].key == key ? 1 : self.places[2].key == key ? 2
             : self.places[3].key == key ? 3 : self.places[4].key == key ? 4 : self.places[5].key == key ? 5
             : self.places[6].key == key ? 6 : self.places[7].key == key ? 7 : -1;
