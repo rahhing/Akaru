@@ -1,5 +1,5 @@
 use akaru_app::{TtsDevice, TtsModelView, TtsRuntime, TtsSettings};
-use akaru_tts::{Fit, HardwareProfile, InstallState, RequirementCheck, RequirementKind};
+use akaru_tts::{Fit, HardwareProfile, InstallState, ModelId, RequirementCheck, RequirementKind};
 use slint::{Color, ModelRc, SharedString, VecModel};
 
 use crate::{StatsPlot, StatsPlotKind, StatsPoint, TtsData, TtsModelRow, TtsVoiceRow, text::size};
@@ -176,6 +176,15 @@ pub(crate) fn model_row(view: &TtsModelView, hardware: &HardwareProfile) -> TtsM
     row
 }
 
+pub(crate) fn recommended(models: &[TtsModelView]) -> usize {
+    let place = |id: ModelId| models.iter().position(|model| model.spec.id == id);
+
+    place(ModelId::Qwen3Tts06b)
+        .filter(|&index| models[index].fit == Fit::Comfortable)
+        .or_else(|| place(ModelId::Kokoro82m))
+        .unwrap_or(0)
+}
+
 pub(crate) fn runtime(runtime: &TtsRuntime) -> &'static str {
     if runtime.graphics_card.is_some() {
         "On the graphics card"
@@ -223,5 +232,50 @@ pub(crate) fn preferences(data: &TtsData<'_>, settings: &TtsSettings) {
     data.set_custom(settings.highlight_color.is_some());
     if let Some(rgb) = settings.highlight_color {
         data.set_chosen(Color::from_argb_encoded(rgb | 0xff000000));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use akaru_app::TtsModelView;
+    use akaru_tts::{Gpu, HardwareProfile, InstallState, ModelId, assess, catalog};
+
+    use super::recommended;
+
+    #[test]
+    fn the_natural_voice_is_recommended_only_where_it_runs_well() {
+        let mut hardware = HardwareProfile {
+            memory_total: 32 << 30,
+            threads: 16,
+            disk_free: 64 << 30,
+            gpus: vec![Gpu {
+                name: "Graphics".into(),
+                memory: Some(16 << 30),
+            }],
+            ..Default::default()
+        };
+        let choice = |hardware: &HardwareProfile| {
+            let models = catalog()
+                .iter()
+                .map(|spec| {
+                    let (fit, checks) = assess(spec, hardware);
+
+                    TtsModelView {
+                        spec,
+                        state: InstallState::Missing,
+                        fit,
+                        checks,
+                    }
+                })
+                .collect::<Vec<_>>();
+
+            models[recommended(&models)].spec.id
+        };
+
+        assert_eq!(choice(&hardware), ModelId::Qwen3Tts06b);
+
+        hardware.gpus.clear();
+
+        assert_eq!(choice(&hardware), ModelId::Kokoro82m);
     }
 }

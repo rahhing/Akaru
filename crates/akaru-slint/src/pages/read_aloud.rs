@@ -274,11 +274,17 @@ fn warm(ctx: &Rc<Context>, ui: &AppWindow) {
 fn render(state: &State, data: &TtsData<'_>) {
     let models = state.models.borrow();
     let downloads = state.downloads.borrow();
+    let recommended = view::recommended(&models);
 
     let rows = models
         .iter()
-        .map(|model| {
+        .enumerate()
+        .map(|(index, model)| {
             let mut row = view::model_row(model, &state.hardware.borrow());
+
+            if index == recommended {
+                row.fit = "Recommended for this computer".into();
+            }
 
             if let Some(download) = downloads.get(&model.spec.id) {
                 view::progress(&mut row, download.done, download.total, true);
@@ -438,7 +444,10 @@ fn open(ctx: &Rc<Context>, ui: &AppWindow, command: &str) {
             state.hardware.replace(hardware);
             state.models.replace(models);
             render(state, &data);
-            data.set_selected(data.get_active().max(0));
+            data.set_selected(match data.get_active() {
+                active if active >= 0 => active,
+                _ => view::recommended(&state.models.borrow()) as i32,
+            });
             if !reader {
                 data.set_panel(TtsPanel::Settings);
             } else if data.get_active() < 0 || !data.get_model().issue.is_empty() {

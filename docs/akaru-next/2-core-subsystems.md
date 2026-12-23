@@ -955,6 +955,10 @@ logical processor count, physical memory, detected graphics memory and free spac
 volume. It reports available memory separately. Missing graphics memory information can make the
 estimate conservative.
 
+The model list recommends Qwen3-TTS 0.6B where every requirement is comfortably met, including the
+graphics memory, and Kokoro everywhere else. The recommended model is selected first until the reader
+chooses one.
+
 Akaru shares model files across profiles in `tts/models/<model slug>` under the platform data
 directory. Each file has an exact byte count and a SHA-256 digest. The installer requests
 `https://huggingface.co/<owner>/<model>/resolve/<commit>/<path>` with the full 40-digit hexadecimal
