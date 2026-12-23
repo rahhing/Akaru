@@ -1,19 +1,36 @@
 use std::rc::Rc;
 
 use akaru_focus::{Direction, Focus, Intent};
+use akaru_player::keymap::Modifiers;
 use slint::ComponentHandle;
 
 use super::Router;
 use crate::{
-    AppWindow, FieldFocus, FocusState, Ids, NavState, Navigation, NavigationEdge, ProfilesData,
-    SearchData, ShellLayout, SpotlightData,
+    AppWindow, FieldFocus, FocusState, Ids, LinkData, NavState, Navigation, NavigationEdge,
+    NoticeData, PlaybackFailure, ProfilesData, SearchData, ShellLayout, SpotlightData, TtsData,
+    TtsPanel,
     focus::{self, Chrome},
     keys::Pressed,
     navigation::Page,
     navigation_look::{self, Links},
     pages::Controller,
+    rewatch,
     shortcuts::GlobalAction,
 };
+
+type Layer = fn(&Router, &AppWindow, &Pressed) -> Option<bool>;
+
+const LAYERS: [Layer; 9] = [
+    Router::more_menu_key,
+    Router::profile_menu_key,
+    Router::open_more_key,
+    Router::read_aloud_key,
+    Router::rewatch_key,
+    Router::playback_failure_key,
+    Router::notices_key,
+    Router::link_key,
+    Router::metadata_key,
+];
 
 impl Router {
     pub(super) fn key(&self, pressed: &Pressed) -> bool {
@@ -21,120 +38,8 @@ impl Router {
             return false;
         };
 
-        let nav = ui.global::<NavState>();
-        let state = ui.global::<FocusState>();
-        let ids = ui.global::<Ids>();
-        let intent = pressed.routed().intent;
-
-        if nav.get_more_open() {
-            if self.settings.global(pressed) == Some(GlobalAction::HistoryBack) {
-                nav.set_more_open(false);
-            } else if let Some(key) = more_key(&ui, intent) {
-                self.rail(key);
-                return true;
-            }
-            if !nav.get_more_open() {
-                state.set_visible(true);
-                self.focus_bar(&ui, ids.get_more());
-            }
-            return true;
-        }
-
-        if ui.global::<ProfilesData>().get_menu_open()
-            && matches!(intent, Some(Intent::Back | Intent::Dismiss))
-        {
-            ui.global::<ProfilesData>().set_menu_open(false);
-            state.set_visible(true);
-            self.focus_bar(&ui, ids.get_avatar());
-            return true;
-        }
-
-        if ui.get_chrome()
-            && state.get_visible()
-            && state.get_section() == ids.get_rail()
-            && state.get_item() == ids.get_more()
-            && intent == Some(Intent::Move(Chrome::read(&ui).to_content()))
-        {
-            open_more(&ui);
-            return true;
-        }
-
-        let speech = ui.global::<crate::TtsData>();
-
-        if speech.get_panel() != crate::TtsPanel::Closed {
-            if !pressed.repeat
-                && matches!(
-                    pressed.routed().intent,
-                    Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
-                )
-            {
-                speech.invoke_dismiss();
-            }
-            return true;
-        }
-
-        if crate::rewatch::key(&ui, pressed) {
-            return true;
-        }
-
-        let failure = ui.global::<crate::PlaybackFailure>();
-
-        if failure.get_visible() {
-            use akaru_focus::Intent;
-
-            if !pressed.repeat {
-                match pressed.routed().intent {
-                    Some(Intent::Back | Intent::Dismiss) => failure.invoke_dismiss(),
-                    Some(Intent::Activate)
-                        if failure.get_choose_source() || !failure.get_alternative().is_empty() =>
-                    {
-                        failure.invoke_retry()
-                    }
-                    Some(Intent::Activate) => failure.invoke_dismiss(),
-                    _ => {}
-                }
-            }
-            return true;
-        }
-
-        let notices = ui.global::<crate::NoticeData>();
-        let m = pressed.modifiers;
-
-        if ui.get_chrome()
-            && !pressed.repeat
-            && m.alt
-            && !m.control
-            && !m.shift
-            && !m.meta
-            && pressed.text.eq_ignore_ascii_case("n")
-        {
-            self.ctx.notices.toggle();
-            return true;
-        }
-        if notices.get_open()
-            && matches!(
-                pressed.routed().intent,
-                Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss),
-            )
-        {
-            return self.ctx.notices.close();
-        }
-
-        if ui.global::<crate::LinkData>().get_open() {
-            return matches!(
-                pressed.routed().intent,
-                Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
-            ) && self.link.close();
-        }
-        if ui.global::<crate::LinkData>().get_chat_open() && ui.global::<FieldFocus>().get_editing()
-        {
-            return false;
-        }
-        if self.metadata.open() {
-            return matches!(
-                pressed.routed().intent,
-                Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
-            ) && self.metadata.close();
+        if let Some(handled) = LAYERS.iter().find_map(|layer| layer(self, &ui, pressed)) {
+            return handled;
         }
 
         let global = self.settings.global(pressed);
@@ -152,11 +57,7 @@ impl Router {
             return handled;
         }
 
-        if matches!(
-            pressed.routed().intent,
-            Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
-        ) && self.seerr.close()
-        {
+        if closes(pressed) && self.seerr.close() {
             return true;
         }
 
@@ -180,10 +81,7 @@ impl Router {
                 return true;
             }
 
-            return matches!(
-                pressed.routed().intent,
-                Some(akaru_focus::Intent::Back | akaru_focus::Intent::Dismiss)
-            ) && self.back();
+            return closes(pressed) && self.back();
         }
 
         let Some(controller) = self.active.borrow().clone() else {
@@ -206,6 +104,136 @@ impl Router {
             self.settle_field(&ui, &controller);
         }
         handled
+    }
+
+    fn more_menu_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let nav = ui.global::<NavState>();
+
+        if !nav.get_more_open() {
+            return None;
+        }
+
+        if self.settings.global(pressed) == Some(GlobalAction::HistoryBack) {
+            nav.set_more_open(false);
+        } else if let Some(key) = more_key(ui, pressed.routed().intent) {
+            self.rail(key);
+            return Some(true);
+        }
+        if !nav.get_more_open() {
+            self.return_to_bar(ui, ui.global::<Ids>().get_more());
+        }
+
+        Some(true)
+    }
+
+    fn profile_menu_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let profiles = ui.global::<ProfilesData>();
+
+        if !profiles.get_menu_open() || !closes(pressed) {
+            return None;
+        }
+
+        profiles.set_menu_open(false);
+        self.return_to_bar(ui, ui.global::<Ids>().get_avatar());
+
+        Some(true)
+    }
+
+    fn return_to_bar(&self, ui: &AppWindow, key: i32) {
+        ui.global::<FocusState>().set_visible(true);
+        self.focus_bar(ui, key);
+    }
+
+    fn open_more_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let state = ui.global::<FocusState>();
+        let ids = ui.global::<Ids>();
+
+        let on_more = ui.get_chrome()
+            && state.get_visible()
+            && state.get_section() == ids.get_rail()
+            && state.get_item() == ids.get_more();
+
+        if !on_more || pressed.routed().intent != Some(Intent::Move(Chrome::read(ui).to_content()))
+        {
+            return None;
+        }
+
+        open_more(ui);
+
+        Some(true)
+    }
+
+    fn read_aloud_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let speech = ui.global::<TtsData>();
+
+        if speech.get_panel() == TtsPanel::Closed {
+            return None;
+        }
+
+        if !pressed.repeat && closes(pressed) {
+            speech.invoke_dismiss();
+        }
+
+        Some(true)
+    }
+
+    fn rewatch_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        rewatch::key(ui, pressed).then_some(true)
+    }
+
+    fn playback_failure_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let failure = ui.global::<PlaybackFailure>();
+
+        if !failure.get_visible() {
+            return None;
+        }
+
+        if !pressed.repeat {
+            let offers_another =
+                failure.get_choose_source() || !failure.get_alternative().is_empty();
+
+            match pressed.routed().intent {
+                Some(Intent::Activate) if offers_another => failure.invoke_retry(),
+                Some(Intent::Back | Intent::Dismiss | Intent::Activate) => failure.invoke_dismiss(),
+                _ => {}
+            }
+        }
+
+        Some(true)
+    }
+
+    fn notices_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let only_alt = Modifiers {
+            alt: true,
+            ..Default::default()
+        };
+
+        if ui.get_chrome()
+            && !pressed.repeat
+            && pressed.modifiers == only_alt
+            && pressed.text.eq_ignore_ascii_case("n")
+        {
+            self.ctx.notices.toggle();
+            return Some(true);
+        }
+
+        (ui.global::<NoticeData>().get_open() && closes(pressed)).then(|| self.ctx.notices.close())
+    }
+
+    fn link_key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        let link = ui.global::<LinkData>();
+
+        if link.get_open() {
+            return Some(closes(pressed) && self.link.close());
+        }
+
+        (link.get_chat_open() && ui.global::<FieldFocus>().get_editing()).then_some(false)
+    }
+
+    fn metadata_key(&self, _: &AppWindow, pressed: &Pressed) -> Option<bool> {
+        self.metadata
+            .open()
+            .then(|| closes(pressed) && self.metadata.close())
     }
 
     fn advanced_search(&self, ui: &AppWindow, current: &Page) {
@@ -292,6 +320,13 @@ impl Router {
 
         controller.activate(ui, focus)
     }
+}
+
+fn closes(pressed: &Pressed) -> bool {
+    matches!(
+        pressed.routed().intent,
+        Some(Intent::Back | Intent::Dismiss)
+    )
 }
 
 fn more_keys(ui: &AppWindow) -> Vec<i32> {
