@@ -46,6 +46,8 @@ use crate::{
     playback::{self, Prepared, Remote, StreamItem, Timeline},
 };
 
+mod capture;
+mod cast;
 mod chapters;
 mod clock;
 mod controls;
@@ -59,6 +61,7 @@ mod previews;
 mod rest;
 mod shelf;
 mod sound_and_text;
+mod statistics;
 mod track_memory;
 mod up_next;
 
@@ -83,6 +86,9 @@ const STILL_SIZE: (u32, u32) = (1920, 1080);
 const STILL_WAIT: Duration = Duration::from_secs(10);
 const FRAME_WAIT: Duration = Duration::from_secs(10);
 const PIP_ROW: i32 = 9;
+const CAST_ROW: i32 = 10;
+const CAPTURE_ROW: i32 = 11;
+const STATISTICS_ROW: i32 = 12;
 const JUMP: i32 = 10;
 
 #[derive(Debug, thiserror::Error)]
@@ -409,21 +415,6 @@ impl PlayerHost {
         };
 
         data.set_subsurface(presenter.path() == PresentationPath::WaylandSubsurface);
-
-        let details = controller
-            .ctx
-            .app
-            .settings()
-            .is_ok_and(|settings| settings.player.show_video_details);
-
-        data.set_diagnostics(
-            if details {
-                self.diagnostics()
-            } else {
-                String::new()
-            }
-            .into(),
-        );
         presenter.set_visible(true);
 
         let weak = Rc::downgrade(&controller);
@@ -438,25 +429,6 @@ impl PlayerHost {
     fn redraws_with_video(&self) -> bool {
         self.presenter()
             .is_some_and(|presenter| presenter.path() == PresentationPath::OpenGlUnderlay)
-    }
-
-    fn diagnostics(&self) -> String {
-        let Some(presenter) = self.presenter() else {
-            return String::new();
-        };
-        let path = match presenter.path() {
-            PresentationPath::WaylandSubsurface => "Wayland subsurface",
-            PresentationPath::OpenGlUnderlay => "OpenGL underlay",
-            PresentationPath::Software => "Software video",
-            _ => "Desktop video",
-        };
-
-        #[cfg(target_os = "linux")]
-        if let Some(reason) = presenter.fallback() {
-            return format!("{path} · {reason}");
-        }
-
-        path.to_owned()
     }
 
     fn mark_baseline(&self, snapshot: &PlayerSnapshot) {
@@ -705,6 +677,7 @@ pub struct PlayerController {
     subtitle_targets: RefCell<Vec<TrackTarget>>,
     track_column: Cell<TrackKind>,
     shelf: shelf::State,
+    cast: cast::Cast,
     session: Arc<PlayerSession>,
     host: Option<Rc<PlayerHost>>,
     previews: RefCell<Option<previews::Previews>>,
@@ -775,6 +748,16 @@ fn publish_kind(data: &VideoData<'_>, prepared: &Prepared) {
         .is_some_and(|stream| stream.item.next_card().is_some());
 
     data.set_can_advance(live || prepared.remote.is_some() || stream_next);
+}
+
+fn action_row(key: i32, label: &str) -> MenuRow {
+    MenuRow {
+        key,
+        label: label.into(),
+        detail: SharedString::new(),
+        selected: false,
+        heading: false,
+    }
 }
 
 fn live_time_text(snapshot: &PlayerSnapshot) -> String {
@@ -970,6 +953,7 @@ impl PlayerController {
             subtitle_targets: RefCell::default(),
             track_column: Cell::new(TrackKind::Audio),
             shelf: shelf::State::default(),
+            cast: cast::Cast::default(),
             session,
             host,
             previews: RefCell::new(None),
@@ -1034,7 +1018,8 @@ impl PlayerController {
         data.set_still(Image::default());
         data.set_status("Loading…".into());
         data.set_subsurface(false);
-        data.set_diagnostics("".into());
+        data.set_facts_open(false);
+        data.set_cast_open(false);
         up_next::clear(&data);
         data.set_pip_active(false);
         data.set_compact(false);
@@ -1551,6 +1536,7 @@ impl PlayerController {
         self.playback.replace(prepared);
         self.restore_shader();
         self.shelf.change_item();
+        self.cast_follows_the_item();
         self.close_episodes();
         self.disturb();
         if self.menu_open() {
@@ -1846,13 +1832,20 @@ impl PlayerController {
         drop(chrome);
 
         if data.get_tight() && !data.get_compact() {
-            rows.push(MenuRow {
-                key: PIP_ROW,
-                label: "Picture in picture".into(),
-                detail: SharedString::new(),
-                selected: false,
-                heading: false,
-            });
+            rows.push(action_row(PIP_ROW, "Picture in picture"));
+        }
+
+        if !data.get_compact() {
+            let snapshot = self.session.snapshot();
+            let filmed = snapshot.video.is_some() && !labels::audio(&playback, &snapshot);
+
+            if playback.live.is_none() && self.playing_title().is_some() {
+                rows.push(action_row(CAST_ROW, "Characters"));
+            }
+            if filmed {
+                rows.push(action_row(CAPTURE_ROW, "Save a picture of the video"));
+            }
+            rows.push(action_row(STATISTICS_ROW, "Playback details"));
         }
 
         data.set_menu_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
@@ -2212,7 +2205,10 @@ impl PlayerController {
                 && playback.trailer.is_none()
                 && !audio
                 && self.pip.borrow().is_none(),
-            covered: self.menu_open() || self.shelf.is_open(),
+            covered: self.menu_open()
+                || self.shelf.is_open()
+                || self.cast_open()
+                || self.statistics_open(),
             pointer_on_controls: data.get_pointer_on_controls(),
         };
 
@@ -2321,9 +2317,9 @@ impl PlayerController {
             }
             PlayerAction::TogglePictureInPicture => self.toggle_pip(),
             PlayerAction::ToggleEpisodes => self.toggle_episodes(),
-            PlayerAction::CharacterStrip => {
-                self.ctx.toast("The character list isn’t available yet")
-            }
+            PlayerAction::CharacterStrip => self.toggle_cast(),
+            PlayerAction::Statistics => self.toggle_statistics(),
+            PlayerAction::Screenshot => self.save_picture(),
             _ => self.show_controls(),
         }
     }
@@ -2771,6 +2767,15 @@ impl PlayerController {
                     self.toggle_pip();
                 } else if key == TRACK_MEMORY_ROW {
                     self.toggle_tracks();
+                } else if key == CAST_ROW {
+                    self.close_menu();
+                    self.toggle_cast();
+                } else if key == CAPTURE_ROW {
+                    self.close_menu();
+                    self.save_picture();
+                } else if key == STATISTICS_ROW {
+                    self.close_menu();
+                    self.toggle_statistics();
                 } else if key == PICTURE_ROW {
                     self.open_menu(VideoMenuKind::Picture);
                 } else if key == SHADERS_ROW {
@@ -2943,6 +2948,8 @@ impl PlayerController {
         if self.left.get() {
             return;
         }
+
+        self.refresh_statistics();
 
         let snapshot = self.session.snapshot();
         let index = self.part.get();
@@ -3305,6 +3312,7 @@ impl Controller for PlayerController {
 
     fn artwork(&self, url: &str, image: &Image) {
         self.shelf.artwork(url, image);
+        self.cast.artwork(url, image);
     }
 
     fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
@@ -3335,6 +3343,16 @@ impl Controller for PlayerController {
 
         if self.shelf.is_open() {
             self.close_episodes();
+            return true;
+        }
+
+        if self.cast_open() {
+            self.close_cast();
+            return true;
+        }
+
+        if self.statistics_open() {
+            self.toggle_statistics();
             return true;
         }
 
@@ -3370,6 +3388,7 @@ impl Controller for PlayerController {
 
         self.left.set(true);
         self.shelf.change_item();
+        self.cast.change_item();
         self.ctx.presence.clear();
         self.ctx.power.player(false, false);
 

@@ -1113,7 +1113,6 @@ fn review_player(shots: &Shots) {
     video.set_progress(0.33);
     video.set_buffered(0.65);
     video.set_still(still);
-    video.set_diagnostics("OpenGL underlay · 1440 × 900 · 60 fps".into());
     video.set_menu_rows(ModelRc::new(VecModel::from(Vec::from(rows))));
     shots.take("22-player.png");
 
@@ -1131,23 +1130,18 @@ fn review_player(shots: &Shots) {
     shaders.label = "Shaders".into();
     shaders.detail = "Unknown".into();
     video.set_menu_rows(ModelRc::new(VecModel::from(software_rows)));
-    video.set_diagnostics("Software video".into());
     video.set_series_title("星降る夜 · 별이 빛나는 밤 🌙".into());
     shots.take("101-software-player-settings.png");
     video.set_menu_rows(hardware_rows);
     video.set_series_title("Orbit of Ash".into());
-    video.set_diagnostics("OpenGL underlay · 1440 × 900 · 60 fps".into());
 
     shots.advance(Duration::from_millis(400));
     shots.advance(Duration::from_millis(400));
     player::come_to_rest(&shots.pump);
 
     let menu = player::region(&shots.ui, player::ROWS);
-    let diagnostics = player::region(&shots.ui, player::DETAILS);
 
-    assert!(player::shown(&menu) && player::shown(&diagnostics));
-    assert_eq!(diagnostics.x, menu.x);
-    assert_eq!(diagnostics.y + diagnostics.height + 6.0, menu.y);
+    assert!(player::shown(&menu));
     assert!(menu.x + menu.width <= shots.size.width as f32);
 
     if let Some(path) = std::env::var_os("AKARU_REVIEW_FROSTED_VIDEO") {

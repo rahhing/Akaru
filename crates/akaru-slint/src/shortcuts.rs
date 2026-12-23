@@ -23,17 +23,6 @@ pub enum Action {
     Player(PlayerAction),
 }
 
-impl Action {
-    pub fn works(self) -> bool {
-        !matches!(
-            self,
-            Self::Player(
-                PlayerAction::Screenshot | PlayerAction::CharacterStrip | PlayerAction::Statistics
-            )
-        )
-    }
-}
-
 pub struct Binding {
     pub id: String,
     pub label: String,
@@ -167,9 +156,9 @@ pub fn bindings() -> impl Iterator<Item = Binding> {
                 ToggleEpisodes => "Episode list",
                 SpeedDown => "Decrease speed",
                 SpeedUp => "Increase speed",
-                Screenshot => "Take a screenshot",
-                CharacterStrip => "Character strip",
-                Statistics => "Playback statistics",
+                Screenshot => "Save a picture of the video",
+                CharacterStrip => "Characters",
+                Statistics => "Playback details",
                 SeekStart => "Jump to start",
                 SeekEnd => "Jump to end",
                 SeekPercent(_) => "Jump to percentage",

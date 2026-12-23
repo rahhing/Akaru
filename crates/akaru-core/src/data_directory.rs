@@ -150,11 +150,21 @@ pub fn runtime_directory() -> PathBuf {
     platform::runtime()
 }
 
+pub fn pictures_directory() -> Result<PathBuf, DataDirectoryError> {
+    pictures(dirs::picture_dir(), dirs::home_dir()).ok_or(DataDirectoryError::Unavailable)
+}
+
+fn pictures(chosen: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    chosen
+        .or_else(|| home.map(|home| home.join("Pictures")))
+        .map(|folder| folder.join("Akaru"))
+}
+
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf};
 
-    use super::{adopted, known_folders, xdg};
+    use super::{adopted, known_folders, pictures, xdg};
 
     fn absolute(relative: &str) -> PathBuf {
         if cfg!(windows) {
@@ -215,6 +225,22 @@ mod tests {
             known_folders::previous(Some(data.clone())),
             Some(data.join("Satra"))
         );
+    }
+
+    #[test]
+    fn pictures_go_to_the_chosen_folder_or_to_pictures_at_home() {
+        let chosen = absolute("Bilder");
+        let home = absolute("home");
+
+        assert_eq!(
+            pictures(Some(chosen.clone()), Some(home.clone())),
+            Some(chosen.join("Akaru"))
+        );
+        assert_eq!(
+            pictures(None, Some(home.clone())),
+            Some(home.join("Pictures").join("Akaru"))
+        );
+        assert_eq!(pictures(None, None), None);
     }
 
     #[test]

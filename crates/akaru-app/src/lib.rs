@@ -67,7 +67,7 @@ use akaru_core::{
 };
 pub use akaru_core::{
     DataDirectoryError, DomainEvent, MAX_AVATAR_BYTES, Profile, ProfileError, ProfilePin,
-    ProfileSettings, ScopeClosed, StartError, cache_directory, data_directory,
+    ProfileSettings, ScopeClosed, StartError, cache_directory, data_directory, pictures_directory,
     records::{DownloadFilter, SeriesTracks, SyncTarget, TitleShaderPreferences, TrackSignature},
     runtime_directory, settings,
 };
@@ -101,7 +101,9 @@ pub use akaru_types::{
 };
 pub use anilist::*;
 pub use binge::{BingeCountdown, NextAction, QueueItem, ResolvedNext, automatic_skip, skip_target};
-pub use calendar::{CalendarPreferences, CalendarSnapshot, ResolvedCalendarEntry, SchedulePart, WeekStart};
+pub use calendar::{
+    CalendarPreferences, CalendarSnapshot, ResolvedCalendarEntry, SchedulePart, WeekStart,
+};
 pub use catalog::{
     Card, CatalogRail, CollectionStatus, CollectionView, EpisodeCard, HomeView, LibraryQuery,
     LibrarySort, Progress, RailKind, SeriesEpisode, SpotlightView, TitleView, Viewport,

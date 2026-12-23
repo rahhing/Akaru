@@ -52,7 +52,7 @@ binge.intro | Episode playback | Skip intros |  | Toggle | false |  | 0 | 0 |  |
 binge.recap |  | Skip recaps |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip previously
 binge.credits |  | Skip credits |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip outro ending ed
 binge.next |  | Play the next episode automatically |  | Toggle | false |  | 0 | 0 |  |  |  | autoplay auto play binge
-more:video | Video output | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+player.opengl | Video output | Use OpenGL for video | Try this if videos stay black or stutter. Restart Akaru to use it. | Toggle | false |  | 0 | 0 |  |  |  | graphics renderer hardware acceleration gpu black screen stutter flicker problem
 
 ## Reading
 
@@ -116,9 +116,9 @@ shortcut:player.ToggleFullscreen |  | Full screen |  | Button | false |  | 0 | 0
 shortcut:player.TogglePictureInPicture |  | Picture in picture |  | Button | false |  | 0 | 0 |  |  | P | keyboard key binding shortcut hotkey
 shortcut:player.SpeedDown |  | Decrease speed |  | Button | false |  | 0 | 0 |  |  | [ | keyboard key binding shortcut hotkey
 shortcut:player.SpeedUp |  | Increase speed |  | Button | false |  | 0 | 0 |  |  | ] | keyboard key binding shortcut hotkey
-shortcut:player.Screenshot |  | Take a screenshot | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
-shortcut:player.CharacterStrip |  | Character strip | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
-shortcut:player.Statistics |  | Playback statistics | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
+shortcut:player.Screenshot |  | Save a picture of the video |  | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
+shortcut:player.CharacterStrip |  | Characters |  | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
+shortcut:player.Statistics |  | Playback details |  | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
 shortcut:player.SeekStart |  | Jump to start |  | Button | false |  | 0 | 0 |  |  | Home | keyboard key binding shortcut hotkey
 shortcut:player.SeekEnd |  | Jump to end |  | Button | false |  | 0 | 0 |  |  | End | keyboard key binding shortcut hotkey
 shortcut:player.FrameBackStep |  | Previous frame |  | Button | false |  | 0 | 0 |  |  | , | keyboard key binding shortcut hotkey
@@ -212,9 +212,7 @@ binge.intro | Episode playback | Skip intros |  | Toggle | false |  | 0 | 0 |  |
 binge.recap |  | Skip recaps |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip previously
 binge.credits |  | Skip credits |  | Toggle | false |  | 0 | 0 |  |  |  | auto skip outro ending ed
 binge.next |  | Play the next episode automatically |  | Toggle | false |  | 0 | 0 |  |  |  | autoplay auto play binge
-more:video | Video output | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-player.opengl |  | Use OpenGL for video | Try this if videos stay black or stutter. Restart Akaru to use it. | Toggle | false |  | 0 | 0 |  | more:video |  | graphics renderer hardware acceleration gpu black screen stutter flicker problem
-player.details |  | Show technical video details | Adds them above the settings menu in the player. | Toggle | false |  | 0 | 0 |  | more:video |  | renderer diagnostics advanced output codec technical
+player.opengl | Video output | Use OpenGL for video | Try this if videos stay black or stutter. Restart Akaru to use it. | Toggle | false |  | 0 | 0 |  |  |  | graphics renderer hardware acceleration gpu black screen stutter flicker problem
 
 ## Reading
 
@@ -305,9 +303,9 @@ shortcut:player.ToggleFullscreen |  | Full screen |  | Button | false |  | 0 | 0
 shortcut:player.TogglePictureInPicture |  | Picture in picture |  | Button | false |  | 0 | 0 |  |  | P | keyboard key binding shortcut hotkey
 shortcut:player.SpeedDown |  | Decrease speed |  | Button | false |  | 0 | 0 |  |  | [ | keyboard key binding shortcut hotkey
 shortcut:player.SpeedUp |  | Increase speed |  | Button | false |  | 0 | 0 |  |  | ] | keyboard key binding shortcut hotkey
-shortcut:player.Screenshot |  | Take a screenshot | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
-shortcut:player.CharacterStrip |  | Character strip | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
-shortcut:player.Statistics |  | Playback statistics | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
+shortcut:player.Screenshot |  | Save a picture of the video |  | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
+shortcut:player.CharacterStrip |  | Characters |  | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
+shortcut:player.Statistics |  | Playback details |  | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
 shortcut:player.SeekStart |  | Jump to start |  | Button | false |  | 0 | 0 |  |  | Home | keyboard key binding shortcut hotkey
 shortcut:player.SeekEnd |  | Jump to end |  | Button | false |  | 0 | 0 |  |  | End | keyboard key binding shortcut hotkey
 shortcut:player.FrameBackStep |  | Previous frame |  | Button | false |  | 0 | 0 |  |  | , | keyboard key binding shortcut hotkey
@@ -400,7 +398,7 @@ binge.intro | Episode playback | Skip intros |  | Toggle | true |  | 0 | 0 |  | 
 binge.recap |  | Skip recaps |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip previously
 binge.credits |  | Skip credits |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip outro ending ed
 binge.next |  | Play the next episode automatically |  | Toggle | true |  | 0 | 0 |  |  |  | autoplay auto play binge
-more:video | Video output | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
+player.opengl | Video output | Use OpenGL for video | Try this if videos stay black or stutter. Restart Akaru to use it. | Toggle | true |  | 0 | 0 |  |  |  | graphics renderer hardware acceleration gpu black screen stutter flicker problem
 
 ## Reading
 
@@ -465,9 +463,9 @@ shortcut:player.ToggleFullscreen |  | Full screen |  | Button | false |  | 0 | 0
 shortcut:player.TogglePictureInPicture |  | Picture in picture |  | Button | false |  | 0 | 0 |  |  | P | keyboard key binding shortcut hotkey
 shortcut:player.SpeedDown |  | Decrease speed |  | Button | false |  | 0 | 0 |  |  | [ | keyboard key binding shortcut hotkey
 shortcut:player.SpeedUp |  | Increase speed |  | Button | false |  | 0 | 0 |  |  | ] | keyboard key binding shortcut hotkey
-shortcut:player.Screenshot |  | Take a screenshot | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
-shortcut:player.CharacterStrip |  | Character strip | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
-shortcut:player.Statistics |  | Playback statistics | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
+shortcut:player.Screenshot |  | Save a picture of the video |  | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
+shortcut:player.CharacterStrip |  | Characters |  | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
+shortcut:player.Statistics |  | Playback details |  | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
 shortcut:player.SeekStart |  | Jump to start |  | Button | false |  | 0 | 0 |  |  | Home | keyboard key binding shortcut hotkey
 shortcut:player.SeekEnd |  | Jump to end |  | Button | false |  | 0 | 0 |  |  | End | keyboard key binding shortcut hotkey
 shortcut:player.FrameBackStep |  | Previous frame |  | Button | false |  | 0 | 0 |  |  | , | keyboard key binding shortcut hotkey
@@ -565,9 +563,7 @@ binge.intro | Episode playback | Skip intros |  | Toggle | true |  | 0 | 0 |  | 
 binge.recap |  | Skip recaps |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip previously
 binge.credits |  | Skip credits |  | Toggle | true |  | 0 | 0 |  |  |  | auto skip outro ending ed
 binge.next |  | Play the next episode automatically |  | Toggle | true |  | 0 | 0 |  |  |  | autoplay auto play binge
-more:video | Video output | More options |  | Disclosure | false |  | 0 | 0 |  |  |  | 
-player.opengl |  | Use OpenGL for video | Try this if videos stay black or stutter. Restart Akaru to use it. | Toggle | true |  | 0 | 0 |  | more:video |  | graphics renderer hardware acceleration gpu black screen stutter flicker problem
-player.details |  | Show technical video details | Adds them above the settings menu in the player. | Toggle | true |  | 0 | 0 |  | more:video |  | renderer diagnostics advanced output codec technical
+player.opengl | Video output | Use OpenGL for video | Try this if videos stay black or stutter. Restart Akaru to use it. | Toggle | true |  | 0 | 0 |  |  |  | graphics renderer hardware acceleration gpu black screen stutter flicker problem
 
 ## Reading
 
@@ -660,9 +656,9 @@ shortcut:player.ToggleFullscreen |  | Full screen |  | Button | false |  | 0 | 0
 shortcut:player.TogglePictureInPicture |  | Picture in picture |  | Button | false |  | 0 | 0 |  |  | P | keyboard key binding shortcut hotkey
 shortcut:player.SpeedDown |  | Decrease speed |  | Button | false |  | 0 | 0 |  |  | [ | keyboard key binding shortcut hotkey
 shortcut:player.SpeedUp |  | Increase speed |  | Button | false |  | 0 | 0 |  |  | ] | keyboard key binding shortcut hotkey
-shortcut:player.Screenshot |  | Take a screenshot | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
-shortcut:player.CharacterStrip |  | Character strip | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
-shortcut:player.Statistics |  | Playback statistics | This key does nothing yet. | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
+shortcut:player.Screenshot |  | Save a picture of the video |  | Button | false |  | 0 | 0 |  |  | I | keyboard key binding shortcut hotkey
+shortcut:player.CharacterStrip |  | Characters |  | Button | false |  | 0 | 0 |  |  | H | keyboard key binding shortcut hotkey
+shortcut:player.Statistics |  | Playback details |  | Button | false |  | 0 | 0 |  |  | Z | keyboard key binding shortcut hotkey
 shortcut:player.SeekStart |  | Jump to start |  | Button | false |  | 0 | 0 |  |  | Home | keyboard key binding shortcut hotkey
 shortcut:player.SeekEnd |  | Jump to end |  | Button | false |  | 0 | 0 |  |  | End | keyboard key binding shortcut hotkey
 shortcut:player.FrameBackStep |  | Previous frame |  | Button | false |  | 0 | 0 |  |  | , | keyboard key binding shortcut hotkey

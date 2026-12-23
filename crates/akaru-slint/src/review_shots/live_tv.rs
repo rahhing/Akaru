@@ -299,7 +299,6 @@ pub(super) fn review_live_tv(shots: &Shots) {
 
     shots.ui.set_page(PageKind::Player);
     video.set_menu(VideoMenuKind::None);
-    video.set_diagnostics("".into());
     video.set_series_title("9.1 · KQED".into());
     video.set_episode_title("Evening News".into());
     video.set_live(true);

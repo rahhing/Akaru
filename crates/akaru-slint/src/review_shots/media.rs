@@ -14,7 +14,7 @@ use super::{
     live_tv_shots::{live_channels, live_programmes},
     motion::motion_shots,
     music_card, music_cards,
-    player::{DETAILS, ROWS, TRACKS, region, shown},
+    player::{ROWS, TRACKS, region, shown},
     review_live_tv, review_music, review_window, still,
 };
 use crate::{
@@ -275,7 +275,6 @@ fn frost_tracks_the_menu_only_while_moving() {
     video.on_frost_changed(move |_| counted.set(counted.get() + 1));
     ui.global::<Motion>().set_live(true);
     ui.set_page(PageKind::Player);
-    video.set_diagnostics("Software video".into());
     video.set_menu_rows(ModelRc::new(VecModel::from(vec![MenuRow::default(); 5])));
     pump.run_for(Duration::from_secs(2));
     video.set_menu(VideoMenuKind::Settings);
@@ -288,13 +287,10 @@ fn frost_tracks_the_menu_only_while_moving() {
     advance(20);
 
     let open = region(&ui, ROWS);
-    let details = region(&ui, DETAILS);
 
     assert!(shown(&opening) && shown(&open));
     assert!(opening.strength < open.strength);
     assert_eq!(open.strength, 1.0);
-    assert_eq!(details.x, open.x);
-    assert_eq!(details.y + details.height + 6.0, open.y);
 
     let count = reports.get();
 
@@ -317,7 +313,6 @@ fn frost_tracks_the_menu_only_while_moving() {
     advance(20);
 
     assert!(!shown(&region(&ui, ROWS)));
-    assert!(!shown(&region(&ui, DETAILS)));
 
     ui.global::<ShellLayout>().set_reduced_motion(true);
     video.set_menu(VideoMenuKind::Audio);
@@ -364,7 +359,6 @@ fn player(shots: &Shots, strips: bool) {
         })
         .collect::<Vec<_>>(),
     )));
-    video.set_diagnostics("Software video".into());
     shots.take("controls.png");
     video.set_menu(VideoMenuKind::Settings);
     if strips {

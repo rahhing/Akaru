@@ -4,6 +4,7 @@ import { Icon } from "components/basics.slint";
 import { FillPicture } from "components/picture.slint";
 import { Motion } from "components/motion.slint";
 import { CompactControls } from "player/compact.slint";
+import { CastStrip, FactSheet } from "player/details.slint";
 import { EpisodeList } from "player/episode-list.slint";
 import { JumpRipple, PauseFlash, SeekPreview, StatusHint, Toast } from "player/hints.slint";
 import { VideoFrostRect, VideoMenuKind } from "player/kinds.slint";
@@ -33,7 +34,7 @@ export component PlayerPage inherits Rectangle {
     property <bool> full: !VideoData.compact;
     property <bool> shown: VideoData.controls-visible || root.menu-open || VideoData.episodes-open;
     property <float> presence: root.shown ? 1 : 0;
-    property <bool> rests: VideoData.resting && root.full && !root.embedded && !VideoData.episodes-open && !root.menu-open;
+    property <bool> rests: VideoData.resting && root.full && !root.embedded && !VideoData.episodes-open && !VideoData.facts-open && !VideoData.cast-open && !root.menu-open;
     property <float> rest-presence: root.rests ? 1 : 0;
     property <bool> skip-open: VideoData.skip-label != "" && VideoData.up-next == "" && !root.menu-open && root.full && !preview.visible;
     property <float> skip-presence: root.skip-open ? 1 : 0;
@@ -70,9 +71,11 @@ export component PlayerPage inherits Rectangle {
     };
     property <length> right-edge: root.width - PlayerStage.side
         - list.presence * (root.list-width + root.margin - PlayerStage.side + (root.shrinks ? 56px : 16px));
+    property <length> over: root.shown && root.full ? PlayerStage.ceiling : 28px;
     property <length> lowest: min(root.height - PlayerStage.floor, root.frame.y + root.frame.height - root.shrink * 20px);
 
     animate shrink { duration: Motion.enter; easing: Tokens.ease-calm; }
+    animate over { duration: Motion.base; easing: Tokens.ease-calm; }
 
     property <bool> still-blurs: PlayerStage.blur > 0px && !VideoData.pip-active;
     property <bool> held: (PlayerStage.held && root.presence > 0) || tracks.held || rows.held || list.held;
@@ -86,7 +89,7 @@ export component PlayerPage inherits Rectangle {
         PlayerStage.shown(PlayerStage.fourth),
         PlayerStage.shown(PlayerStage.fifth),
         preview.frost,
-        details.frost,
+        facts.frost,
         rows.frost,
         tracks.frost,
         next.frost,
@@ -94,6 +97,7 @@ export component PlayerPage inherits Rectangle {
         status.frost,
         volume.frost,
         list.frost,
+        cast.frost,
     ];
 
     function place() {
@@ -252,36 +256,31 @@ export component PlayerPage inherits Rectangle {
             height: max(120px, root.height - self.y - PlayerStage.floor);
         }
 
+        facts := FactSheet {
+            open: VideoData.facts-open && root.full && !VideoData.pip-active;
+            x: root.frame.x + root.margin;
+            y: root.over + self.rise;
+            room: root.frame.width - 2 * root.margin;
+        }
+
+        cast := CastStrip {
+            open: VideoData.cast-open && root.full && !VideoData.pip-active;
+            x: root.frame.x + (root.frame.width - self.width) / 2;
+            y: root.over + self.rise;
+            room: root.frame.width - 2 * root.margin;
+        }
+
         preview := SeekPreview {
             allowed: root.full && root.shown && !root.menu-open;
             page: root.page;
             page-width: root.width;
         }
 
-        details := Panel {
-            open: VideoData.menu == VideoMenuKind.settings && VideoData.diagnostics != "" && root.full;
-            x: rows.x;
-            y: rows.y - self.height - 6px;
-            width: rows.width;
-            height: detail-text.preferred-height + 20px;
-            border-radius: min(20px, self.height / 2);
-
-            detail-text := Text {
-                x: 14px;
-                y: 10px;
-                width: parent.width - 28px;
-                text: VideoData.diagnostics;
-                color: Overlay.light.with-alpha(0.85);
-                font-size: Tokens.text-xs;
-                wrap: word-wrap;
-            }
-        }
-
         rows := RowsMenu {
             open: root.menu-open && !root.tracks-open && root.full;
             x: root.width - PlayerStage.side - self.width;
             y: root.height - PlayerStage.floor - self.height + self.rise;
-            available: max(64px, root.height - PlayerStage.floor - 16px - (VideoData.diagnostics != "" ? details.height + 6px : 0px));
+            available: max(64px, root.height - PlayerStage.floor - 16px);
         }
 
         tracks := TracksMenu {
@@ -325,12 +324,12 @@ export component PlayerPage inherits Rectangle {
         volume := VolumeHint {
             allowed: root.full && !(VolumeTone.open && root.shown);
             x: root.frame.x + (root.frame.width - self.width) / 2;
-            y: root.shown ? PlayerStage.ceiling : 28px;
+            y: root.over + cast.presence * (cast.height + 8px);
         }
 
         toast := Toast {
             x: root.frame.x + (root.frame.width - self.width) / 2;
-            y: (root.shown && root.full ? PlayerStage.ceiling : 28px) + (volume.visible ? volume.height + 8px : 0px);
+            y: root.over + cast.presence * (cast.height + 8px) + (volume.visible ? volume.height + 8px : 0px);
             room: root.frame.width - 32px;
         }
     }

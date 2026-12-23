@@ -272,6 +272,15 @@ impl PlayerController {
         self.playing_item().is_some_and(|playing| !playing.film)
     }
 
+    pub(super) fn playing_title(&self) -> Option<TitleKey> {
+        let playing = self.playing_item()?;
+
+        self.known_shelf(&playing)
+            .map(|shelf| shelf.card.key.clone())
+            .or_else(|| playing.title.map(|(title, _)| title))
+            .or(playing.server)
+    }
+
     fn known_shelf(&self, playing: &Playing) -> Option<Rc<Shelf>> {
         let own = self.shelf.shelf.borrow().clone();
         let left_by_title_page = self.ctx.shelf.borrow().clone();

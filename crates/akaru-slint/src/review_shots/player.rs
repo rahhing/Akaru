@@ -5,14 +5,14 @@ use std::{
 };
 
 use slint::{
-    ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, SharedString, VecModel,
+    ComponentHandle, Image, LogicalPosition, Model, ModelRc, PhysicalSize, SharedString, VecModel,
     platform::{PointerEventButton, WindowEvent},
 };
 
 use super::{Pump, SlintContext, hover_seek_bar, motion::motion_shots, review_window, still};
 use crate::{
-    AppWindow, MenuRow, Motion, PageKind, PlayerEpisode, PlayerStyle, SeekSegment, ShellLayout,
-    TrackRow, VideoData, VideoFrostRect, VideoMenuKind,
+    AppWindow, MenuRow, Motion, PageKind, PlayerEpisode, PlayerFact, PlayerStyle, SeekSegment,
+    ShellLayout, TitlePersonRow, TrackRow, VideoData, VideoFrostRect, VideoMenuKind,
 };
 
 pub(super) const TITLE_PILL: usize = 0;
@@ -20,12 +20,13 @@ pub(super) const MOVES_PILL: usize = 1;
 pub(super) const LINE_PILL: usize = 2;
 pub(super) const TOOLS_PILL: usize = 3;
 pub(super) const VOLUME_CAPSULE: usize = 4;
-pub(super) const DETAILS: usize = 6;
+pub(super) const FACTS: usize = 6;
 pub(super) const ROWS: usize = 7;
 pub(super) const TRACKS: usize = 8;
 pub(super) const UP_NEXT: usize = 9;
 pub(super) const VOLUME_HINT: usize = 12;
 pub(super) const EPISODES: usize = 13;
+pub(super) const CAST: usize = 14;
 
 const FRAME: Duration = Duration::from_millis(16);
 const STYLES: [(PlayerStyle, &str); 3] = [
@@ -100,6 +101,30 @@ fn film(ui: &AppWindow) {
         ("Shaders", "Off", false),
         ("Picture", "Fit", false),
         ("Chapters", "4", false),
+        ("Characters", "", false),
+        ("Save a picture of the video", "", false),
+        ("Playback details", "", false),
+    ];
+    let facts = [
+        ("Video", "H.265 · 3840 × 2160 · 23.976 fps"),
+        ("Colours", "Dolby Vision, profile 8 · yuv420p10"),
+        ("Decoded by", "Graphics card (vulkan)"),
+        ("Shown by", "The desktop (Wayland)"),
+        ("Sound", "Dolby Digital Plus · 5.1"),
+        ("Video data", "14.2 Mbit/s"),
+        ("Sound data", "640 kbit/s"),
+        ("Loaded ahead", "48 seconds"),
+        ("Frames lost", "0"),
+    ];
+    let people = [
+        ("Ash Verren", "Main"),
+        ("Mira of the Long Harbour", "Main"),
+        ("Tomas", "Supporting"),
+        ("Keeper", "Supporting"),
+        ("Ilse Marrow", "Supporting"),
+        ("Old Dace", "Supporting"),
+        ("The Signalman", ""),
+        ("Nim", "Supporting"),
     ];
     let titles = [
         "The Beginning of Night",
@@ -167,7 +192,22 @@ fn film(ui: &AppWindow) {
             heading: false,
         },
     )));
-    video.set_diagnostics("Software video".into());
+    video.set_facts(list(facts.map(|(label, value)| PlayerFact {
+        label: label.into(),
+        value: value.into(),
+    })));
+    video.set_cast(list(people.into_iter().enumerate().map(
+        |(index, (name, detail))| TitlePersonRow {
+            name: name.into(),
+            detail: detail.into(),
+            portrait: if index == 3 {
+                Image::default()
+            } else {
+                still(90 + index as u8 * 14)
+            },
+            portrait_url: SharedString::default(),
+        },
+    )));
     video.set_episodes_available(true);
     video.set_seasons(list(["Season 1", "Season 2"].map(SharedString::from)));
     video.set_season(1);
@@ -293,6 +333,14 @@ fn menus_pause_screen_and_episode_list_come_to_rest() {
         settles("up next");
         video.set_up_next("".into());
         settles("up next");
+        video.set_facts_open(true);
+        settles("the playback details");
+        video.set_facts_open(false);
+        settles("the playback details");
+        video.set_cast_open(true);
+        settles("the characters");
+        video.set_cast_open(false);
+        settles("the characters");
     }
 }
 
@@ -328,6 +376,14 @@ fn reduced_motion_only_shows_end_states() {
         jumps_there("the pause screen");
         video.set_resting(false);
         jumps_there("the pause screen");
+        video.set_facts_open(true);
+        jumps_there("the playback details");
+        video.set_facts_open(false);
+        jumps_there("the playback details");
+        video.set_cast_open(true);
+        jumps_there("the characters");
+        video.set_cast_open(false);
+        jumps_there("the characters");
     }
 }
 
@@ -367,29 +423,91 @@ fn each_style_blurs_only_the_glass_it_shows() {
     }
 }
 
-#[test]
-fn video_details_sit_right_above_the_settings_menu_in_every_style() {
-    let (pump, ui, _context) = opened(1440, 900);
+fn details_and_characters_fit(width: u32, height: u32) {
+    let (pump, ui, _context) = opened(width, height);
     let video = ui.global::<VideoData>();
+    let inside = |panel: &VideoFrostRect, what: &str| {
+        assert!(shown(panel), "{what} is not blurred at {width}");
+        assert!(
+            panel.x >= 0.0 && panel.x + panel.width <= width as f32,
+            "{what} leaves the window at {width}: {panel:?}"
+        );
+        assert!(
+            panel.y >= 0.0 && panel.y + panel.height <= height as f32,
+            "{what} leaves the window at {width}: {panel:?}"
+        );
+    };
 
     for (style, name) in STYLES {
         video.set_style(style);
-        video.set_menu(VideoMenuKind::Settings);
+
+        for controls in [true, false] {
+            video.set_controls_visible(controls);
+            video.set_facts_open(true);
+            come_to_rest(&pump);
+            inside(&region(&ui, FACTS), name);
+
+            video.set_facts_open(false);
+            video.set_cast_open(true);
+            come_to_rest(&pump);
+
+            let cast = region(&ui, CAST);
+
+            inside(&cast, name);
+            assert!(!shown(&region(&ui, FACTS)), "{name}");
+            assert!(
+                (cast.x + cast.width / 2.0 - width as f32 / 2.0).abs() < 1.0,
+                "{name} does not centre the characters at {width}: {cast:?}"
+            );
+
+            video.set_volume(video.get_volume() + 5.0);
+            frames(&pump, 20);
+
+            let hint = region(&ui, VOLUME_HINT);
+
+            assert!(shown(&hint), "{name}");
+            assert!(hint.y >= cast.y + cast.height, "{name}: {hint:?} {cast:?}");
+
+            video.set_cast_open(false);
+            come_to_rest(&pump);
+            assert!(!shown(&region(&ui, CAST)), "{name}");
+        }
+
+        video.set_volume(70.0);
+        video.set_controls_visible(true);
         come_to_rest(&pump);
-
-        let menu = region(&ui, ROWS);
-        let details = region(&ui, DETAILS);
-
-        assert!(shown(&menu) && shown(&details), "{name}");
-        assert_eq!(details.x, menu.x, "{name}");
-        assert_eq!(details.y + details.height + 6.0, menu.y, "{name}");
-
-        video.set_menu(VideoMenuKind::None);
-        come_to_rest(&pump);
-
-        assert!(!shown(&region(&ui, ROWS)), "{name}");
-        assert!(!shown(&region(&ui, DETAILS)), "{name}");
     }
+}
+
+#[test]
+fn playback_details_and_characters_fit_a_small_window() {
+    details_and_characters_fit(1024, 640);
+}
+
+#[test]
+fn playback_details_and_characters_fit_a_regular_window() {
+    details_and_characters_fit(1440, 900);
+}
+
+#[test]
+fn playback_details_and_characters_fit_a_large_window() {
+    details_and_characters_fit(2000, 1125);
+}
+
+#[test]
+fn a_title_without_characters_says_so_in_one_line() {
+    let (pump, ui, _context) = opened(1024, 640);
+    let video = ui.global::<VideoData>();
+
+    video.set_cast(ModelRc::default());
+    video.set_cast_note("There is no character list for this title.".into());
+    video.set_cast_open(true);
+    come_to_rest(&pump);
+
+    let note = region(&ui, CAST);
+
+    assert_eq!(note.height, 56.0);
+    assert!(note.width > 200.0 && note.width < 500.0, "{note:?}");
 }
 
 #[test]
@@ -716,6 +834,14 @@ fn render(width: u32, height: u32) {
         video.set_episodes_open(true);
         take("episodes");
         video.set_episodes_open(false);
+
+        video.set_facts_open(true);
+        take("facts");
+        video.set_facts_open(false);
+
+        video.set_cast_open(true);
+        take("cast");
+        video.set_cast_open(false);
 
         video.set_skip_label("Skip intro".into());
         take("skip");

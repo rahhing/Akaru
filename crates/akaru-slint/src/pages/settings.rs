@@ -2151,11 +2151,7 @@ pub(crate) fn shortcut_rows(bindings: &[Binding], settings: &ProfileSettings) ->
                 &format!("shortcut:{}", binding.id),
                 heading,
                 &binding.label,
-                if binding.action.works() {
-                    ""
-                } else {
-                    "This key does nothing yet."
-                },
+                "",
                 &shortcuts::display(binding.chord(&settings.shortcuts)),
             )
             .words("keyboard key binding shortcut hotkey"),

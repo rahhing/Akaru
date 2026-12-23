@@ -94,6 +94,7 @@ const REMOVED: &[&str] = &[
     "navigation.solid",
     "navigation.hide-menu",
     "appearance.navigation-blur",
+    "player.details",
 ];
 
 const NEW_CONTROLS: &[&str] = &[
@@ -114,7 +115,6 @@ const NEW_CONTROLS: &[&str] = &[
     "more:downloads",
     "more:books",
     "more:manga",
-    "more:video",
 ];
 
 fn inventory() -> Vec<SettingRow> {
@@ -182,7 +182,7 @@ fn inventory() -> Vec<SettingRow> {
 }
 
 #[test]
-fn settings_inventory_keeps_every_id_except_the_three_retired_bar_switches() {
+fn settings_inventory_keeps_every_id_except_the_retired_switches() {
     let mut before: BTreeSet<String> = BEFORE.iter().copied().map(str::to_owned).collect();
     let mut after = BTreeSet::new();
     let mut ids = BTreeSet::new();

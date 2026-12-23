@@ -2606,9 +2606,9 @@ else is Seanime's.
 | F | Full screen |
 | P | Picture in picture |
 | [ / ] | Speed ±0.1 |
-| I | Screenshot |
-| H | Character strip |
-| Z | Statistics |
+| I | Save a picture of the video in Pictures/Akaru |
+| H | Characters |
+| Z | Playback details |
 | Home / End | Start, end |
 | 0–9 | Jump to 0–90 % |
 | , / . | Step one frame |

@@ -13,7 +13,8 @@ use akaru_secrets::SecretStore;
 use akaru_store::{Store, StoreError};
 use akaru_types::{ProfileId, TitleKey};
 pub use data_directory::{
-    DataDirectoryError, cache_directory, data_directory, downloads_directory, runtime_directory,
+    DataDirectoryError, cache_directory, data_directory, downloads_directory, pictures_directory,
+    runtime_directory,
 };
 pub use events::DomainEvent;
 use parking_lot::RwLock;

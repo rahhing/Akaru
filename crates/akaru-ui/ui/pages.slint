@@ -189,6 +189,11 @@ export global TitleData {
 
 export enum PlayerStyle { islands, floating, big-type }
 
+export struct PlayerFact {
+    label: string,
+    value: string,
+}
+
 export struct TrackRow {
     id: int,
     name: string,
@@ -222,7 +227,6 @@ export global VideoData {
     in-out property <[SeekSegment]> segments;
     in-out property <string> skip-label;
     in-out property <bool> subsurface;
-    in-out property <string> diagnostics;
     in-out property <string> up-next;
     in-out property <string> next-title;
     in-out property <bool> next-choose-source;
@@ -273,6 +277,11 @@ export global VideoData {
     in-out property <int> jump-amount;
     in-out property <int> current-episode: -1;
     in-out property <bool> video-moves: true;
+    in-out property <bool> facts-open;
+    in-out property <[PlayerFact]> facts;
+    in-out property <bool> cast-open;
+    in-out property <string> cast-note;
+    in-out property <[TitlePersonRow]> cast;
     callback pick-audio(int);
     callback pick-subtitle(int);
     callback change-subtitle-size(int);
