@@ -1018,6 +1018,12 @@ Parity is measured against Qwen's own implementation with greedy sampling (`qwen
 The graphics card and candle give the same codes for every frame. The rounded processor engine has a
 first hidden state with a cosine likeness of 0.9997 and at least 45 of the first 48 codes.
 
+On a Ryzen 7 9800X3D with eight threads and a Radeon RX 9070 XT, 109 invented lines take Qwen3-TTS 0.6B
+0.36 seconds of work for each second of speech, on the graphics card and on the processor alike, with
+every repeated attempt included. Kokoro takes 0.21 on the processor. A line that plays early starts
+after about 0.4 seconds once the voice is loaded. A small job of another program waits 2.6 ms in the
+middle and 5.7 ms at the 99th percentile while the card speaks, against 0.4 and 0.5 ms alone.
+
 If no usable card is found when the voice loads, the processor back end is used. A card that is lost, runs out of memory or does not answer within five seconds ends the attempt. The
 app then loads the processor back end and repeats the same sentence, so reading continues.
 
@@ -1031,11 +1037,11 @@ time and the shader and the processor draw alike.
 punctuation it derives the shortest, usual and longest credible length. It rejects a piece that is
 empty, too short or too long, or that holds one voiced sound for longer than the limit. The sentence
 is then generated again with calmer settings, at most twice, and the least faulty attempt is kept.
-Edge silence is trimmed, pauses inside a sentence are shortened to 340 ms, and a faint sound after a
+Edge silence is trimmed for both engines, pauses inside a sentence are shortened to 340 ms, and a faint sound after a
 gap at the very end is removed.
 
 Only the first sentence of a run is played before it is complete, and only when it should last longer
-than 3.5 seconds, in pieces that grow from half a second to two seconds. What has been played cannot be
+than 2.7 seconds, in pieces that grow from half a second to two seconds. What has been played cannot be
 taken back, so such a sentence is finished even if a later part fails a check. Every other sentence is
 checked as a whole first. The model supplies no alignment.
 Word timings spread the words over the audible parts by their length, so they do not drift in pauses.
