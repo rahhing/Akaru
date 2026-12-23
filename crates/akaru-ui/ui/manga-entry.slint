@@ -1,6 +1,6 @@
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
 import { RailPage, ShelfHeading } from "components/carousel.slint";
-import { Modal } from "components/overlay.slint";
+import { Modal, SheetFocus } from "components/overlay.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
@@ -354,45 +354,50 @@ component SourceMenu inherits ReaderSurface {
     height: options.preferred-height;
     active: MangaData.source-menu;
 
-    options := VerticalLayout {
-        padding: 14px;
-        spacing: 10px;
+    SheetFocus {
+        active: root.active;
+        dismiss => { MangaData.source-menu = false; }
 
-        if MangaData.scanlators.length > 1: AddonSelect {
-            label: "Scanlator";
-            label-width: 98px;
-            field-width: 205px;
-            model: MangaData.scanlators;
-            current-index: MangaData.scanlator-index;
-            selected(index) => { MangaData.filter(MangaData.language-index, index); }
-        }
-        if MangaData.languages.length > 1: AddonSelect {
-            label: "Language";
-            label-width: 98px;
-            field-width: 205px;
-            model: MangaData.languages;
-            current-index: MangaData.language-index;
-            selected(index) => { MangaData.filter(index, MangaData.scanlator-index); }
-        }
+        options := VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
 
-        HorizontalLayout {
-            alignment: center;
-            spacing: 8px;
-            Button {
-                text: MangaData.refreshing ? "Refreshing" : "Refresh";
-                rounded: true;
-                icon: @image-url("assets/icons/refresh.svg");
-                has-icon: true;
-                enabled: MangaData.has-source && !MangaData.refreshing;
-                clicked => { MangaData.source-menu = false; MangaData.refresh(); }
+            if MangaData.scanlators.length > 1: AddonSelect {
+                label: "Scanlator";
+                label-width: 98px;
+                field-width: 205px;
+                model: MangaData.scanlators;
+                current-index: MangaData.scanlator-index;
+                selected(index) => { MangaData.filter(MangaData.language-index, index); }
             }
-            Button {
-                text: "Manual match";
-                rounded: true;
-                icon: @image-url("assets/icons/search.svg");
-                has-icon: true;
-                enabled: MangaData.providers.length > 0;
-                clicked => { MangaData.source-menu = false; MangaData.manual-match(); }
+            if MangaData.languages.length > 1: AddonSelect {
+                label: "Language";
+                label-width: 98px;
+                field-width: 205px;
+                model: MangaData.languages;
+                current-index: MangaData.language-index;
+                selected(index) => { MangaData.filter(index, MangaData.scanlator-index); }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                Button {
+                    text: MangaData.refreshing ? "Refreshing" : "Refresh";
+                    rounded: true;
+                    icon: @image-url("assets/icons/refresh.svg");
+                    has-icon: true;
+                    enabled: MangaData.has-source && !MangaData.refreshing;
+                    clicked => { MangaData.source-menu = false; MangaData.refresh(); }
+                }
+                Button {
+                    text: "Manual match";
+                    rounded: true;
+                    icon: @image-url("assets/icons/search.svg");
+                    has-icon: true;
+                    enabled: MangaData.providers.length > 0;
+                    clicked => { MangaData.source-menu = false; MangaData.manual-match(); }
+                }
             }
         }
     }

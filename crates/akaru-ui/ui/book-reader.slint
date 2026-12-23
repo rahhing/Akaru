@@ -1,9 +1,9 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, CapsuleToolbar, Controls, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, CapsuleToolbar, Controls, IconButton, PressArea } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
-import { StatusPopout } from "components/overlay.slint";
+import { SheetFocus, StatusPopout } from "components/overlay.slint";
 import { Motion } from "components/motion.slint";
 import { TabLight } from "components/tabs.slint";
 import { Look } from "styles.slint";
@@ -209,8 +209,7 @@ component ThemeTile inherits Rectangle {
         }
     }
 
-    hit := TouchArea {
-        mouse-cursor: pointer;
+    hit := PressArea {
         clicked => { root.clicked(); }
     }
 }
@@ -397,48 +396,53 @@ component ContentsPicker inherits ReaderSurface {
     height: min(360px, BookReaderData.contents.length * root.line + 20px);
     active: BookReaderData.contents-open;
 
-    list := ScrollView {
-        x: 10px;
-        y: 10px;
-        width: parent.width - 20px;
-        height: parent.height - 20px;
-        content-height: BookReaderData.contents.length * root.line;
-        init => {
-            self.content-y = clamp(-(BookReaderData.toc-index - 3) * root.line, min(0px, self.height - self.content-height), 0px);
-        }
+    SheetFocus {
+        active: root.active;
+        dismiss => { BookReaderData.contents-open = false; }
 
-        TabLight {
-            target-y: BookReaderData.toc-index * root.line;
-            target-height: root.line;
-            target-width: list.width;
-            selection: BookReaderData.toc-index;
-        }
-
-        for entry[index] in BookReaderData.contents: Rectangle {
-            y: index * root.line;
-            width: list.width;
-            height: root.line;
-            border-radius: Look.row-corner;
-            background: pick.has-hover ? Theme.ink.with-alpha(0.08) : transparent;
-            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-            accessible-role: button;
-            accessible-label: entry;
-            accessible-action-default => { if root.active { root.chosen(index); } }
-
-            Text {
-                x: 12px;
-                width: parent.width - 24px;
-                text: entry;
-                color: index == BookReaderData.toc-index ? Theme.ink : Theme.ink.with-alpha(0.66);
-                font-size: Tokens.text-sm;
-                vertical-alignment: center;
-                overflow: elide;
+        list := ScrollView {
+            x: 10px;
+            y: 10px;
+            width: parent.width - 20px;
+            height: parent.height - 20px;
+            content-height: BookReaderData.contents.length * root.line;
+            init => {
+                self.content-y = clamp(-(BookReaderData.toc-index - 3) * root.line, min(0px, self.height - self.content-height), 0px);
             }
 
-            pick := TouchArea {
-                enabled: root.active;
-                mouse-cursor: pointer;
-                clicked => { root.chosen(index); }
+            TabLight {
+                target-y: BookReaderData.toc-index * root.line;
+                target-height: root.line;
+                target-width: list.width;
+                selection: BookReaderData.toc-index;
+            }
+
+            for entry[index] in BookReaderData.contents: Rectangle {
+                y: index * root.line;
+                width: list.width;
+                height: root.line;
+                border-radius: Look.row-corner;
+                background: pick.has-hover ? Theme.ink.with-alpha(0.08) : transparent;
+                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+                accessible-role: button;
+                accessible-label: entry;
+                accessible-action-default => { if root.active { root.chosen(index); } }
+
+                Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    text: entry;
+                    color: index == BookReaderData.toc-index ? Theme.ink : Theme.ink.with-alpha(0.66);
+                    font-size: Tokens.text-sm;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                pick := PressArea {
+                    radius: parent.border-radius;
+                    enabled: root.active;
+                    clicked => { root.chosen(index); }
+                }
             }
         }
     }

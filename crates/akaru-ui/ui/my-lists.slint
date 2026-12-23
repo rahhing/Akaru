@@ -116,6 +116,7 @@ component FilterMenu inherits PagePanel {
     width: 464px;
     menu: true;
     title: "Filters";
+    trapped: MyListsData.filters-open;
     close => { MyListsData.filters-open = false; }
 
     VerticalLayout {
@@ -189,6 +190,7 @@ component ListEditor inherits PagePanel {
     property <bool> manga: MyListsData.tab == 1;
     title: root.draft.title;
     caption: "Edit list entry";
+    trapped: MyListsData.editing;
     close => { MyListsData.close-editor(); }
 
     VerticalLayout {

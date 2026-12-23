@@ -5,7 +5,7 @@ import { RailPage, ShelfHeading } from "components/carousel.slint";
 import { PageHeading } from "pages-frame.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, HoverCard, Ids } from "state.slint";
@@ -193,8 +193,8 @@ export component ReadingRow inherits Row {
     accessible-role: button;
     accessible-label: root.entry.label;
     accessible-action-default => { root.chosen(); }
-    key := TouchArea {
-        mouse-cursor: pointer;
+    key := PressArea {
+        radius: root.border-radius;
         clicked => { root.chosen(); }
     }
 

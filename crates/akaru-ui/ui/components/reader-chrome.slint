@@ -181,9 +181,9 @@ export component BarButton inherits Rectangle {
         @children
     }
 
-    hit := TouchArea {
+    hit := PressArea {
+        radius: root.border-radius;
         enabled: root.enabled;
-        mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 }

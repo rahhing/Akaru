@@ -2195,7 +2195,7 @@ impl Controller for TitleController {
             ) {
                 data.set_episode_info_open(false);
             }
-            return Some(true);
+            return Some(key != akaru_focus::Key::Tab);
         }
         if pressed.text.eq_ignore_ascii_case("d")
             && !pressed.repeat

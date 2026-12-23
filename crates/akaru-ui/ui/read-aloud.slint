@@ -1,7 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, Controls, IconButton, ToggleSwitch } from "components/buttons.slint";
+import { Button, ButtonIntent, Controls, IconButton, PressArea, ToggleSwitch } from "components/buttons.slint";
+import { SheetFocus } from "components/overlay.slint";
 import { Motion } from "components/motion.slint";
 import { ProgressLine } from "components/progress.slint";
 import { Row, Surface, Surfaces } from "components/surface.slint";
@@ -149,7 +150,7 @@ component ModelCard inherits Surface {
     accessible-label: model.name;
     accessible-checked: chosen;
     accessible-action-default => { TtsData.choose(root.index); }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { TtsData.choose(root.index); } }
+    touch := PressArea { radius: root.border-radius; clicked => { TtsData.choose(root.index); } }
     VerticalLayout {
         padding: 14px;
         spacing: 6px;
@@ -261,7 +262,7 @@ component Voices inherits VerticalLayout {
             accessible-label: voice.name + ", " + voice.detail;
             accessible-checked: TtsData.voice == index;
             accessible-action-default => { TtsData.command("voice", index); }
-            hit := TouchArea { mouse-cursor: pointer; clicked => { TtsData.command("voice", index); } }
+            hit := PressArea { radius: line.border-radius; clicked => { TtsData.command("voice", index); } }
             HorizontalLayout {
                 padding-left: min(14px, line.inset);
                 padding-right: min(14px, line.inset);
@@ -359,7 +360,7 @@ component Manage inherits VerticalLayout {
             accessible-role: button;
             accessible-label: "Highlight colour";
             accessible-action-default => { TtsData.picker = true; }
-            TouchArea { mouse-cursor: pointer; clicked => { TtsData.picker = true; } }
+            PressArea { radius: parent.border-radius; clicked => { TtsData.picker = true; } }
         }
         ToggleSwitch { label: "Highlight spoken words"; checked: TtsData.highlight; toggled => { TtsData.command("highlight", 0); } }
     }
@@ -406,76 +407,81 @@ component ListeningSheet inherits Rectangle {
         height: min(root.height - 32px, 162px + body.preferred-height);
         y: (root.height - self.height) / 2 + (1 - root.presence) * Motion.rise;
 
-        VerticalLayout {
-            padding-left: 22px;
-            padding-right: 22px;
-            padding-top: 16px;
-            padding-bottom: 16px;
-            spacing: 12px;
-            HorizontalLayout {
+        SheetFocus {
+            active: root.active && !TtsData.picker;
+            dismiss => { TtsData.dismiss(); }
+
+            VerticalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 16px;
+                padding-bottom: 16px;
                 spacing: 12px;
-                height: 50px;
-                Icon { source: @image-url("assets/icons/audio-lines.svg"); size: 28px; tint: Theme.ink; cross-axis-self-alignment: center; }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 3px;
-                    Title { text: root.models ? "Choose a model" : root.voices ? "Choose a voice" : "Read aloud"; font-size: clamp(Look.section-size, 18px, 26px); font-weight: Look.section-weight; }
-                    Detail { text: root.models ? "Download once to read novels aloud on this computer." : root.voices ? TtsData.model.name + "  ·  Preview a voice before you start." : "Manage voices and listening preferences for novels."; }
-                }
-                IconButton {
-                    size: 36px;
-                    icon: @image-url("assets/icons/close.svg");
-                    tip: "Close";
-                    cross-axis-self-alignment: center;
-                    clicked => { TtsData.dismiss(); }
-                }
-            }
-            ScrollView {
-                vertical-stretch: 1;
-                property <TtsPanel> current: root.current;
-                changed current => { self.content-y = 0px; }
-                content-width: self.width;
-                content-height: body.preferred-height;
-                body := VerticalLayout {
-                    width: parent.width;
-                    height: self.preferred-height;
-                    alignment: start;
-                    if root.models: Models { }
-                    if root.voices: Voices { }
-                    if root.manage: Manage { compact: root.height < 800px; }
-                }
-            }
-            Rectangle { height: 1px; background: Surfaces.rule; }
-            HorizontalLayout {
-                height: 36px;
-                spacing: 10px;
-                if root.voices: Button { rounded: true; text: "Models"; clicked => { TtsData.command("models", TtsData.selected); } }
-                if !root.manage: Button { rounded: true; text: "Settings"; clicked => { TtsData.command("settings", 0); } }
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 4px;
-                    horizontal-stretch: 1;
-                    Detail {
-                        text: TtsData.message != "" ? TtsData.message : root.models ? (TtsData.model.issue != "" ? TtsData.model.issue : TtsData.model.status)
-                            : TtsData.active < 0 ? "Choose a model to get started." : TtsData.models[TtsData.active].name + "  ·  " + TtsData.voice-name;
-                        color: TtsData.message != "" ? Theme.status-error : Theme.muted-highlight;
-                        wrap: word-wrap;
+                HorizontalLayout {
+                    spacing: 12px;
+                    height: 50px;
+                    Icon { source: @image-url("assets/icons/audio-lines.svg"); size: 28px; tint: Theme.ink; cross-axis-self-alignment: center; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Title { text: root.models ? "Choose a model" : root.voices ? "Choose a voice" : "Read aloud"; font-size: clamp(Look.section-size, 18px, 26px); font-weight: Look.section-weight; }
+                        Detail { text: root.models ? "Download once to read novels aloud on this computer." : root.voices ? TtsData.model.name + "  ·  Preview a voice before you start." : "Manage voices and listening preferences for novels."; }
                     }
-                    if root.models && TtsData.model.downloading: Progress { model: TtsData.model; }
+                    IconButton {
+                        size: 36px;
+                        icon: @image-url("assets/icons/close.svg");
+                        tip: "Close";
+                        cross-axis-self-alignment: center;
+                        clicked => { TtsData.dismiss(); }
+                    }
                 }
-                if root.models: Button {
-                    rounded: true;
-                    text: TtsData.model.downloading ? "Cancel" : TtsData.model.installed ? "Choose voice" : TtsData.model.retry ? "Retry" : TtsData.model.partial ? "Resume" : "Download";
-                    intent: ButtonIntent.white;
-                    enabled: TtsData.model.issue == "" || TtsData.model.downloading;
-                    clicked => { TtsData.command(TtsData.model.downloading ? "cancel" : TtsData.model.installed ? "voices" : "download", TtsData.selected); }
+                ScrollView {
+                    vertical-stretch: 1;
+                    property <TtsPanel> current: root.current;
+                    changed current => { self.content-y = 0px; }
+                    content-width: self.width;
+                    content-height: body.preferred-height;
+                    body := VerticalLayout {
+                        width: parent.width;
+                        height: self.preferred-height;
+                        alignment: start;
+                        if root.models: Models { }
+                        if root.voices: Voices { }
+                        if root.manage: Manage { compact: root.height < 800px; }
+                    }
                 }
-                if !root.models: Button {
-                    rounded: true;
-                    text: TtsData.reader && TtsData.ready ? "Start listening" : "Done";
-                    intent: ButtonIntent.white;
-                    enabled: !root.voices || TtsData.voice >= 0;
-                    clicked => { TtsData.command(TtsData.reader && TtsData.ready ? "start" : "close", 0); }
+                Rectangle { height: 1px; background: Surfaces.rule; }
+                HorizontalLayout {
+                    height: 36px;
+                    spacing: 10px;
+                    if root.voices: Button { rounded: true; text: "Models"; clicked => { TtsData.command("models", TtsData.selected); } }
+                    if !root.manage: Button { rounded: true; text: "Settings"; clicked => { TtsData.command("settings", 0); } }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        Detail {
+                            text: TtsData.message != "" ? TtsData.message : root.models ? (TtsData.model.issue != "" ? TtsData.model.issue : TtsData.model.status)
+                                : TtsData.active < 0 ? "Choose a model to get started." : TtsData.models[TtsData.active].name + "  ·  " + TtsData.voice-name;
+                            color: TtsData.message != "" ? Theme.status-error : Theme.muted-highlight;
+                            wrap: word-wrap;
+                        }
+                        if root.models && TtsData.model.downloading: Progress { model: TtsData.model; }
+                    }
+                    if root.models: Button {
+                        rounded: true;
+                        text: TtsData.model.downloading ? "Cancel" : TtsData.model.installed ? "Choose voice" : TtsData.model.retry ? "Retry" : TtsData.model.partial ? "Resume" : "Download";
+                        intent: ButtonIntent.white;
+                        enabled: TtsData.model.issue == "" || TtsData.model.downloading;
+                        clicked => { TtsData.command(TtsData.model.downloading ? "cancel" : TtsData.model.installed ? "voices" : "download", TtsData.selected); }
+                    }
+                    if !root.models: Button {
+                        rounded: true;
+                        text: TtsData.reader && TtsData.ready ? "Start listening" : "Done";
+                        intent: ButtonIntent.white;
+                        enabled: !root.voices || TtsData.voice >= 0;
+                        clicked => { TtsData.command(TtsData.reader && TtsData.ready ? "start" : "close", 0); }
+                    }
                 }
             }
         }
@@ -491,9 +497,14 @@ component ListeningSheet inherits Rectangle {
             y: (root.height - self.height) / 2 + (1 - self.presence) * Motion.rise;
             presence: root.picker-presence;
             active: TtsData.picker;
-            picker := ColorPicker {
-                initial: TtsData.accent;
-                picked(value) => { TtsData.color-picked(value); TtsData.picker = false; }
+            SheetFocus {
+                active: TtsData.picker;
+                dismiss => { TtsData.picker = false; }
+
+                picker := ColorPicker {
+                    initial: TtsData.accent;
+                    picked(value) => { TtsData.color-picked(value); TtsData.picker = false; }
+                }
             }
         }
     }

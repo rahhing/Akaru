@@ -353,6 +353,7 @@ component CategorySheet inherits ReaderSheet {
     property <bool> ready;
     init => { root.ready = true; }
     panel-width: 464px;
+    trapped: false;
     close => { NovelsData.dismiss-picker(); }
 
     TextField {

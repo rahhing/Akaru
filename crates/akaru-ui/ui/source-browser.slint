@@ -7,6 +7,7 @@ import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { Motion } from "components/motion.slint";
+import { SheetFocus } from "components/overlay.slint";
 import { FillPicture } from "components/picture.slint";
 import { Segmented } from "components/tabs.slint";
 import { Icon } from "components/basics.slint";
@@ -215,42 +216,48 @@ export component SourceBrowser inherits Rectangle {
         clip: true;
 
         TouchArea { }
-        VerticalLayout {
-            padding: 20px;
-            spacing: 16px;
-            BrowserHeader { }
+        SheetFocus {
+            active: root.open;
+            cursor: true;
+            dismiss => { StreamingData.close-browser(); }
 
-            HorizontalLayout {
-                spacing: 18px;
-                ScrollView {
-                    width: clamp(sheet.width * 0.32, 240px, 440px);
-                    horizontal-scrollbar-policy: always-off;
-                    content-width: self.width;
-                    property <int> tab: StreamingData.tab;
-                    property <bool> file-picker: StreamingData.file-picker;
-                    changed tab => { self.content-y = 0px; }
-                    changed file-picker => { self.content-y = 0px; }
-                    VerticalLayout {
-                        width: parent.width;
-                        padding-right: 8px;
-                        spacing: 14px;
-                        alignment: start;
-                        SourceContext {
-                            max-art-height: root.compact || StreamingData.file-picker ? 230px : sheet.height * 0.235;
-                        }
-                        if StreamingData.tab == 0 && StreamingData.message != "": Text {
-                            text: StreamingData.message;
-                            color: Theme.muted-highlight;
-                            font-size: Tokens.text-sm;
-                            wrap: word-wrap;
-                        }
-                        if StreamingData.tab > 0 && !StreamingData.file-picker && !SourcePresentation.setup: SourceOptions {
-                            compact: sheet.height < 670px;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 16px;
+                BrowserHeader { }
+
+                HorizontalLayout {
+                    spacing: 18px;
+                    ScrollView {
+                        width: clamp(sheet.width * 0.32, 240px, 440px);
+                        horizontal-scrollbar-policy: always-off;
+                        content-width: self.width;
+                        property <int> tab: StreamingData.tab;
+                        property <bool> file-picker: StreamingData.file-picker;
+                        changed tab => { self.content-y = 0px; }
+                        changed file-picker => { self.content-y = 0px; }
+                        VerticalLayout {
+                            width: parent.width;
+                            padding-right: 8px;
+                            spacing: 14px;
+                            alignment: start;
+                            SourceContext {
+                                max-art-height: root.compact || StreamingData.file-picker ? 230px : sheet.height * 0.235;
+                            }
+                            if StreamingData.tab == 0 && StreamingData.message != "": Text {
+                                text: StreamingData.message;
+                                color: Theme.muted-highlight;
+                                font-size: Tokens.text-sm;
+                                wrap: word-wrap;
+                            }
+                            if StreamingData.tab > 0 && !StreamingData.file-picker && !SourcePresentation.setup: SourceOptions {
+                                compact: sheet.height < 670px;
+                            }
                         }
                     }
+                    if StreamingData.tab > 0: SourceResults { compact-sort: sheet.width < 980px; }
+                    @children
                 }
-                if StreamingData.tab > 0: SourceResults { compact-sort: sheet.width < 980px; }
-                @children
             }
         }
 

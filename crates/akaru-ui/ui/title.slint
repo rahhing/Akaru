@@ -6,7 +6,8 @@ import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { SettingsData, ShellLayout } from "settings-data.slint";
 import { Icon } from "components/basics.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.slint";
+import { SheetFocus } from "components/overlay.slint";
 import { SelectField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
@@ -40,8 +41,8 @@ component SourceCopies inherits ScrollView {
             accessible-role: button;
             accessible-label: "Play from " + copy.name + ", " + copy.quality + ", " + copy.place;
             accessible-action-default => { TitleData.choose-copy(index, false); }
-            touch := TouchArea {
-                mouse-cursor: pointer;
+            touch := PressArea {
+                radius: option.border-radius;
                 clicked => { TitleData.choose-copy(index, false); }
             }
             HorizontalLayout {
@@ -102,6 +103,7 @@ component TitlePanel inherits Rectangle {
     in property <float> presence;
     in property <bool> open;
     in property <bool> menu;
+    in property <bool> cursor;
     in property <length> anchor-y;
     in property <length> anchor-right;
     callback close();
@@ -126,29 +128,35 @@ component TitlePanel inherits Rectangle {
         transform-scale: Motion.panel-scale + root.presence * (1 - Motion.panel-scale);
         clip: true;
         TouchArea { }
-        layout := VerticalLayout {
-            padding: root.menu ? 14px : 24px;
-            spacing: 12px;
-            HorizontalLayout {
+        SheetFocus {
+            active: root.open;
+            cursor: root.cursor;
+            dismiss => { root.close(); }
+
+            layout := VerticalLayout {
+                padding: root.menu ? 14px : 24px;
                 spacing: 12px;
-                Text {
-                    text: root.title;
-                    color: Theme.ink;
-                    font-size: root.menu ? 18px : 22px;
-                    font-weight: Tokens.weight-semibold;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    min-width: 0px;
-                    horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.title;
+                        color: Theme.ink;
+                        font-size: root.menu ? 18px : 22px;
+                        font-weight: Tokens.weight-semibold;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                    }
+                    IconButton {
+                        icon: @image-url("assets/icons/close.svg");
+                        tip: "Close";
+                        size: 36px;
+                        clicked => { root.close(); }
+                    }
                 }
-                IconButton {
-                    icon: @image-url("assets/icons/close.svg");
-                    tip: "Close";
-                    size: 36px;
-                    clicked => { root.close(); }
-                }
+                @children
             }
-            @children
         }
         if !root.open: TouchArea { }
     }
@@ -182,6 +190,7 @@ export component TitlePage inherits Rectangle {
         open: TitleData.episode-info-open;
         title: root.info-masked && SettingsData.hide-spoiler-titles ? "Episode details" : TitleData.episode-info.title;
         panel-width: 660px;
+        cursor: true;
         close => { TitleData.episode-info-open = false; }
         if TitleData.episode-info.label != "" || TitleData.episode-info.length != "": Text {
             text: TitleData.episode-info.label + (TitleData.episode-info.label != "" && TitleData.episode-info.length != "" ? " · " : "") + TitleData.episode-info.length;
@@ -262,6 +271,7 @@ export component TitlePage inherits Rectangle {
     if root.source-presence > 0 && !StreamingData.available: TitlePanel {
         title: "Play from";
         panel-width: 520px;
+        cursor: true;
         menu: true;
         presence: root.source-presence;
         open: TitleData.source-drawer;
