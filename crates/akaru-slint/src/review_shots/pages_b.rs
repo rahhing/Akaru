@@ -512,7 +512,6 @@ fn render_pages_b(folder: &str, width: u32, height: u32, animate: bool) {
     shots.take("17-profiles.png");
 
     profiles.set_unlocking(1);
-    profiles.set_unlocking_name("Sam".into());
     profiles.set_notice("Wrong PIN. Try again.".into());
     if animate {
         shots.strip("strip-profiles-pin", 12);

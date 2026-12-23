@@ -436,7 +436,6 @@ pub(super) fn profiles(shots: &Shots) {
     shots.take("profiles");
 
     data.set_unlocking(1);
-    data.set_unlocking_name("Sam".into());
     shots.take("profiles-pin");
     data.set_unlocking(-1);
 }

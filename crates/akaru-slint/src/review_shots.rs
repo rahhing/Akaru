@@ -736,7 +736,6 @@ fn review_screens() {
     shots.take("16-profiles.png");
 
     profiles.set_unlocking(1);
-    profiles.set_unlocking_name("Sam".into());
     profiles.set_pin("12".into());
     shots.take("17-profiles-pin.png");
 

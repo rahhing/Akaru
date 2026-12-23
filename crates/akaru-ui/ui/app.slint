@@ -266,6 +266,7 @@ export component AppWindow inherits Window {
     property <bool> editing: FieldFocus.editing;
     property <length> link-chat-bottom: max(ShellLayout.bottom, root.page == PageKind.player ? 96px : 0px);
     out property <bool> chrome: root.framed-page(root.page);
+    property <bool> standalone: root.page == PageKind.sign-in || root.page == PageKind.profiles || root.page == PageKind.onboarding;
     property <bool> framed: root.framed-page(root.shown-page);
     changed page => {
         root.show-page();
@@ -308,7 +309,7 @@ export component AppWindow inherits Window {
     }
 
     keys := FocusScope {
-        property <bool> trapped: profile-menu.open || editor.open || (root.page == PageKind.settings && SettingsData.license != "") || request.open
+        property <bool> trapped: profile-menu.open || editor.open || token.open || (root.page == PageKind.match-inbox && (MatchInboxData.manage-roots || InboxPreview.changes.length > 0)) || (root.page == PageKind.profiles && ProfilesData.unlocking >= 0) || (root.page == PageKind.settings && SettingsData.license != "") || request.open
             || plex.open || link.open || chat.open || title-menu.open || list-menu.open
             || metadata.open || matching.open || order.open || notifications.open;
 
@@ -815,7 +816,20 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if !root.chrome && ShellLayout.titlebar-inset > 0: TouchArea {
+        if root.standalone && ShellLayout.strip-height > 0px: TopBar {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            beside-bar: false;
+            maximized: root.is-maximized;
+            window-buttons: root.window-buttons;
+            drag => { root.drag(); }
+            minimize => { root.minimize(); }
+            toggle-maximize => { root.toggle-maximize(); }
+            close => { root.close-window(); }
+        }
+
+        if !root.chrome && !root.standalone && ShellLayout.titlebar-inset > 0: TouchArea {
             y: 0px;
             width: root.width;
             height: ShellLayout.titlebar-inset;
