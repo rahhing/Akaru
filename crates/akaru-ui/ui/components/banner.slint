@@ -236,6 +236,7 @@ export component MediaBackdrop inherits Rectangle {
     in property <bool> pointer-preview;
     in property <bool> extends-under-navigation: true;
     in property <bool> carried;
+    in property <bool> under-list;
     out property <length> content-start: BackdropLayout.lower-content(root.height);
 
     property <image> front;
@@ -406,6 +407,14 @@ export component MediaBackdrop inherits Rectangle {
         width: root.paint-width;
         height: root.paint-height * 0.49;
         background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0.97) 12%, Theme.background.with-alpha(0.56) 52%, transparent 100%);
+    }
+
+    if root.under-list: Rectangle {
+        x: -root.bleed-left;
+        y: root.viewport-height * 0.24;
+        width: root.paint-width;
+        height: max(0px, root.paint-height - self.y);
+        background: @linear-gradient(180deg, transparent 0%, Theme.background.with-alpha(0.7) 36%, Theme.background.with-alpha(0.88) 64%, Theme.background 100%);
     }
 
     Rectangle {
