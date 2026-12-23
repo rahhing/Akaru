@@ -515,3 +515,28 @@ fn episode_selector_respects_season_and_ignores_non_video_and_samples() {
 
     assert_eq!(unmatched.select(&files), None);
 }
+
+#[tokio::test]
+async fn only_torbox_adds_cached_and_only_real_debrid_selects_every_video() {
+    let mut answers = Vec::new();
+
+    for kind in [
+        ProviderKind::TorBox,
+        ProviderKind::RealDebrid,
+        ProviderKind::AllDebrid,
+        ProviderKind::Premiumize,
+    ] {
+        let replay = Replay::start(kind, Vec::new()).await;
+
+        answers.push((
+            replay.provider.adds_only_cached(),
+            replay.provider.selects_every_video(),
+        ));
+        replay.finish().await;
+    }
+
+    assert_eq!(
+        answers,
+        [(true, false), (false, true), (false, false), (false, false)]
+    );
+}

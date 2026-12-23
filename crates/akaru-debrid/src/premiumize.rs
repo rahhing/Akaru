@@ -8,9 +8,40 @@ use crate::{
     ProviderKind, ResponseIssue, Torrent, TorrentFile, TorrentId, TorrentSource, TorrentState,
     http::{Body, Http, Part},
     model::{premium_active, unix_seconds},
+    rules::{Code, Failure, Refusal, Reply, Rules, status_mark},
 };
 
-pub(crate) struct Premiumize(pub(crate) Http);
+pub(crate) const RULES: Rules = Rules {
+    base: "https://www.premiumize.me/api",
+    windows: &[],
+    open: |http| Box::new(Premiumize(http)),
+    valid_id: |id| !id.trim().is_empty(),
+    read: |_, document| Reply {
+        success: status_mark(document),
+        code: document["code"].as_str().map(Code::Text),
+    },
+    data: |document| document,
+    classify,
+};
+
+fn classify(refusal: &Refusal<'_>) -> Option<Failure> {
+    let Some(Code::Text(code)) = refusal.code else {
+        return None;
+    };
+
+    Some(match code {
+        "authentication_failed" => Failure::Authentication,
+        "permission_denied" => Failure::PermissionDenied,
+        "service_limit_reached" | "account_limit_reached" => Failure::Quota,
+        "service_unsupported" => Failure::UnsupportedFile,
+        "not_found" => Failure::NotFound,
+        "rate_limit_reached" => Failure::RateLimited,
+        "service_down" | "transient_error" | "link_generation_failed" => Failure::ProviderOutage,
+        _ => return None,
+    })
+}
+
+pub(crate) struct Premiumize(Http);
 
 #[async_trait]
 impl DebridProvider for Premiumize {
@@ -78,7 +109,7 @@ impl DebridProvider for Premiumize {
         source: TorrentSource<'_>,
         mode: AddMode,
     ) -> Result<TorrentId, DebridError> {
-        source.validate(self.kind(), mode)?;
+        source.validate(self, mode)?;
 
         let body = match source {
             TorrentSource::Magnet(magnet) => Body::form([("src", magnet)]),

@@ -6,9 +6,56 @@ use crate::{
     ProviderKind, ResponseIssue, Torrent, TorrentFile, TorrentId, TorrentSource, TorrentState,
     http::{Body, Http, Part},
     model::unix_seconds,
+    rate::{MINUTE, SECOND},
+    rules::{Code, Failure, Refusal, Reply, Rules, numeric, status_mark, wrapped},
 };
 
-pub(crate) struct AllDebrid(pub(crate) Http);
+pub(crate) const RULES: Rules = Rules {
+    base: "https://api.alldebrid.com",
+    windows: &[(12, SECOND), (600, MINUTE)],
+    open: |http| Box::new(AllDebrid(http)),
+    valid_id: numeric,
+    read: |_, document| Reply {
+        success: status_mark(document),
+        code: document["error"]["code"].as_str().map(Code::Text),
+    },
+    data: wrapped,
+    classify,
+};
+
+fn classify(refusal: &Refusal<'_>) -> Option<Failure> {
+    let named = match refusal.code {
+        Some(Code::Text(code)) => classify_code(code),
+        _ => None,
+    };
+    let overloaded = refusal.status == 503 && refusal.retry_after.is_some();
+
+    named.or(overloaded.then_some(Failure::RateLimited))
+}
+
+fn classify_code(code: &str) -> Option<Failure> {
+    Some(match code {
+        "AUTH_MISSING_APIKEY" | "AUTH_BAD_APIKEY" => Failure::Authentication,
+        "AUTH_BLOCKED" | "AUTH_USER_BANNED" | "MAGNET_MUST_BE_PREMIUM" => Failure::PermissionDenied,
+        "LINK_TOO_MANY_DOWNLOADS"
+        | "LINK_HOST_LIMIT_REACHED"
+        | "FREE_TRIAL_LIMIT_REACHED"
+        | "MAGNET_TOO_MANY_ACTIVE"
+        | "MAGNET_TOO_MANY"
+        | "MAGNET_TOO_LARGE" => Failure::Quota,
+        "MAGNET_INVALID_FILE" | "LINK_NOT_SUPPORTED" | "LINK_HOST_NOT_SUPPORTED" => {
+            Failure::UnsupportedFile
+        }
+        "MAGNET_INVALID_ID" | "LINK_DOWN" => Failure::NotFound,
+        "MAGNET_NO_SERVER"
+        | "LINK_HOST_UNAVAILABLE"
+        | "LINK_TEMPORARY_UNAVAILABLE"
+        | "LINK_HOST_FULL" => Failure::ProviderOutage,
+        _ => return None,
+    })
+}
+
+pub(crate) struct AllDebrid(Http);
 
 #[async_trait]
 impl DebridProvider for AllDebrid {
@@ -39,7 +86,7 @@ impl DebridProvider for AllDebrid {
         source: TorrentSource<'_>,
         mode: AddMode,
     ) -> Result<TorrentId, DebridError> {
-        source.validate(self.kind(), mode)?;
+        source.validate(self, mode)?;
 
         let response: Uploaded = match source {
             TorrentSource::Magnet(magnet) => {

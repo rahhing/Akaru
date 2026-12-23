@@ -3,10 +3,8 @@ use std::{collections::VecDeque, time::Duration};
 use parking_lot::Mutex;
 use tokio::time::{Instant, sleep_until};
 
-use crate::ProviderKind;
-
-const SECOND: Duration = Duration::from_secs(1);
-const MINUTE: Duration = Duration::from_secs(60);
+pub(crate) const SECOND: Duration = Duration::from_secs(1);
+pub(crate) const MINUTE: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 struct Schedule {
@@ -21,14 +19,7 @@ pub(crate) struct RateLimit {
 }
 
 impl RateLimit {
-    pub(crate) fn new(provider: ProviderKind) -> Self {
-        let windows: &[_] = match provider {
-            ProviderKind::TorBox => &[(300, MINUTE)],
-            ProviderKind::RealDebrid => &[(250, MINUTE)],
-            ProviderKind::AllDebrid => &[(12, SECOND), (600, MINUTE)],
-            ProviderKind::Premiumize => &[],
-        };
-
+    pub(crate) fn new(windows: &'static [(usize, Duration)]) -> Self {
         Self {
             windows,
             schedule: Mutex::default(),
@@ -93,14 +84,14 @@ mod tests {
     use tokio::time::Instant;
 
     use super::{MINUTE, RateLimit, SECOND};
-    use crate::ProviderKind;
+    use crate::{ProviderKind, rules::Rules};
 
     #[test]
     fn published_windows_bound_bursts_and_sustained_requests() {
         let start = Instant::now();
 
         for (provider, count) in [(ProviderKind::TorBox, 300), (ProviderKind::RealDebrid, 250)] {
-            let limit = RateLimit::new(provider);
+            let limit = RateLimit::new(Rules::of(provider).windows);
 
             for _ in 0..count {
                 assert_eq!(limit.try_acquire(start, false), None);
@@ -110,7 +101,7 @@ mod tests {
             assert_eq!(limit.try_acquire(start + MINUTE, false), None);
         }
 
-        let limit = RateLimit::new(ProviderKind::AllDebrid);
+        let limit = RateLimit::new(Rules::of(ProviderKind::AllDebrid).windows);
 
         for second in 0..50 {
             let now = start + second * SECOND;
