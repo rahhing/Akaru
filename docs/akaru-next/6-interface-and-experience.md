@@ -1337,6 +1337,16 @@ longer exists shows Floating, and the setting is kept until the person picks aga
 `akaru-ui/build.rs` finds the folders and writes the components that show them. No other file names a
 style.
 
+**How a style is checked**
+
+`every_style_draws_every_page_regular` and `_compact` walk every style over every page at 1440 × 900
+and 1024 × 640. A page must draw something, keep its labelled parts inside the window, come to rest,
+and stay still when motion is reduced. A new style is included as soon as it is in the list.
+
+`every_style_sheets_regular` and `_compact` are ignored tests that write pictures into the folder
+`AKARU_SHEETS`: `<key>-<width>.png` with all pages side by side, and `<key>-<width>/` with each page
+in full size. `AKARU_REVIEW_STYLE=poster,cinema` limits all four to those styles.
+
 **How to add a style**
 
 1. Create `akaru-ui/ui/styles/plain/home.slint`:
