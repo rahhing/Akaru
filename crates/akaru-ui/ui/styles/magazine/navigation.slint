@@ -130,9 +130,9 @@ export component StyleNavigation inherits NavigationFrame {
             width: self.preferred-width;
             height: parent.height;
 
-            for item in [Navigation.downloads, Navigation.notifications, Navigation.settings]: NavigationSign {
-                item: item;
-                current: item.key == Navigation.current;
+            for index in [1, 2, 3]: NavigationSign {
+                item: Navigation.tools[index];
+                current: self.item.key == Navigation.current;
                 chosen(key) => { root.open(key); }
             }
 

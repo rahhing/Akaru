@@ -238,22 +238,21 @@ fn a_top_bar_tip_closes_after_its_count_changes_under_the_pointer() {
     assert!(!ui.get_tip_shown());
 }
 
-fn compact_side_bar(ui: &AppWindow) {
+fn signs_only(ui: &AppWindow, style: &str) {
     let mut settings = ProfileSettings::default();
 
-    settings.appearance.style = "compact".into();
+    settings.appearance.style = style.into();
     appearance::apply(ui, &settings, &[]);
     ui.global::<ShellLayout>()
         .set_navigation_labels(NavigationLabels::IconsOnly);
     ui.set_page(PageKind::Libraries);
 }
 
-#[test]
-fn a_side_bar_tip_closes_after_its_count_changes_under_the_pointer() {
+fn a_tip_closes_after_its_count_changes(style: &str) {
     let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
     let away = LogicalPosition::new(700.0, 450.0);
 
-    compact_side_bar(&ui);
+    signs_only(&ui, style);
     rest(&pump);
     hover(&pump, &ui, middle(labelled(&ui, "Downloads")));
     rest(&pump);
@@ -269,10 +268,30 @@ fn a_side_bar_tip_closes_after_its_count_changes_under_the_pointer() {
 }
 
 #[test]
+fn a_side_bar_tip_closes_after_its_count_changes_under_the_pointer() {
+    a_tip_closes_after_its_count_changes("compact");
+}
+
+#[test]
+fn a_masthead_tip_closes_after_its_count_changes_under_the_pointer() {
+    a_tip_closes_after_its_count_changes("magazine");
+}
+
+#[test]
+fn a_dock_tip_closes_after_its_count_changes_under_the_pointer() {
+    a_tip_closes_after_its_count_changes("mosaic");
+}
+
+#[test]
+fn a_column_tip_closes_after_its_count_changes_under_the_pointer() {
+    a_tip_closes_after_its_count_changes("stage");
+}
+
+#[test]
 fn the_search_page_lights_no_other_entry_of_a_side_bar() {
     let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
 
-    compact_side_bar(&ui);
+    signs_only(&ui, "compact");
 
     let home_beside = |entry: i32| {
         ui.set_rail_current(entry);

@@ -177,9 +177,9 @@ export component StyleNavigation inherits NavigationFrame {
 
         Rectangle { width: 4px; }
 
-        for item in Navigation.tools: DockTile {
-            item: item;
-            current: item.key == Navigation.current;
+        for index in Navigation.tools.length: DockTile {
+            item: Navigation.tools[index];
+            current: self.item.key == Navigation.current;
             chosen(key) => { root.open(key); }
         }
 

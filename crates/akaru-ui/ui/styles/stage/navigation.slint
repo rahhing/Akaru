@@ -195,11 +195,11 @@ export component StyleNavigation inherits NavigationFrame {
             changed y => { NavState.side-anchor = self.absolute-position.y + self.height / 2; }
         }
 
-        for item[index] in Navigation.tools: ColumnEntry {
-            y: item.key == Navigation.search.key ? root.search-y : root.tools-y + (index - 1) * root.pitch;
+        for index in Navigation.tools.length: ColumnEntry {
+            y: self.item.key == Navigation.search.key ? root.search-y : root.tools-y + (index - 1) * root.pitch;
             height: root.pitch - 4px;
-            item: item;
-            current: item.key == Navigation.current;
+            item: Navigation.tools[index];
+            current: self.item.key == Navigation.current;
             presence: root.presence;
             chosen(key) => { root.pick(key); }
         }
