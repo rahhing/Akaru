@@ -226,12 +226,13 @@ fn snapshot(
     now: Timestamp,
 ) -> Result<ActivityStats, StoreError> {
     let today = day(now);
-    let mut stats = ActivityStats::default();
-
-    stats.recent = store
-        .load(&RECENT, profile.as_str())?
-        .unwrap_or_default()
-        .0;
+    let mut stats = ActivityStats {
+        recent: store
+            .load(&RECENT, profile.as_str())?
+            .unwrap_or_default()
+            .0,
+        ..ActivityStats::default()
+    };
 
     let mut titles = BTreeSet::new();
     stats.videos_in_progress = continuity::activity(store, profile, |title, episode, at| {
