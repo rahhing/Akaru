@@ -406,7 +406,7 @@ impl SignInController {
                 self.data(|data| {
                     data.set_code(code.into());
                     data.set_link(url.as_str().into());
-                    data.set_status("Waiting for you to allow akaru on Plex".into());
+                    data.set_status("Waiting for you to allow Akaru on Plex".into());
                 });
                 self.open_link(url);
                 self.watch(id);
