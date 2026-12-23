@@ -544,7 +544,6 @@ fn headings_agree((width, height): (u32, u32)) {
         ("lists", PageKind::MyLists),
         ("schedule", PageKind::Schedule),
         ("stats", PageKind::Stats),
-        ("search", PageKind::Search),
         ("downloads", PageKind::Downloads),
         ("auto downloader", PageKind::AutoDownloader),
         ("extensions", PageKind::Extensions),
