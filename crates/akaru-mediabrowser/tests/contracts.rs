@@ -5,10 +5,9 @@ use akaru_mediabrowser::{
 };
 use akaru_servers::{
     Browse, ClientIdentity, Endpoint, EndpointError, ExternalIds, ExternalLookup, ExternalSeason,
-    HubKind, Hubs, IdLinks, IdentityProtocol, LibraryEvents, MediaKind, MediaRequest, PageRequest,
-    PlayMethod, PlaybackInit, PlaybackReport, PlaybackRequest, PlaybackState, PlaybackUpdate,
-    Search, SearchQuery, ServerConnection, ServerError, ServerHttp, ServerIdentity, ServerResult,
-    Token, WatchState,
+    HubKind, Hubs, IdLinks, LibraryEvents, MediaKind, PageRequest, PlayMethod, PlaybackInit,
+    PlaybackReport, PlaybackRequest, PlaybackState, PlaybackUpdate, Search, SearchQuery,
+    ServerError, ServerHttp, Token, WatchState,
 };
 use akaru_testkit::{
     Replay,
@@ -371,73 +370,45 @@ fn secure_replay(recording: &str) -> (Replay, Vec<u8>) {
     (replay, root)
 }
 
-fn fixture_identity(value: &serde_json::Value) -> ServerResult<ServerIdentity> {
-    Ok(ServerIdentity {
-        id: ServerId::new(value["Id"].as_str().ok_or(ServerError::MissingIdentity)?),
-        name: None,
-        version: None,
-        backend: value["Backend"].as_str().and_then(|name| name.parse().ok()),
-    })
-}
-
 #[tokio::test]
-async fn failover_tries_https_first_except_on_plex() {
-    for (backend, secure_first) in [("jellyfin", true), ("emby", true), ("plex", false)] {
+async fn failover_tries_https_before_an_earlier_http_address() {
+    for (dialect, product) in [
+        (Dialect::Jellyfin, "Jellyfin Server"),
+        (Dialect::Emby, "Emby Server"),
+    ] {
         let identity = json!({
-            "method": "GET", "path": "/identity",
-            "response": { "Id": "fixture", "Backend": backend }
+            "method": "GET", "path": "/System/Info/Public",
+            "response": { "Id": "fixture-server", "ProductName": product, "Version": "10.11.0" }
         });
-        let answer = |status: u16| json!({ "method": "GET", "path": "/data", "status": status, "response": {} });
+        let unavailable = json!({ "method": "GET", "path": "/System/Info/Public", "status": 503 });
+        let failed = json!({ "method": "GET", "path": "/Users/viewer/Views", "status": 503 });
+        let answered = json!({
+            "method": "GET", "path": "/Users/viewer/Views", "response": { "Items": [] }
+        });
 
-        let used = json!([identity, answer(200)]).to_string();
-        let unused = json!([]).to_string();
+        let active = Replay::start(&json!([identity, failed]).to_string());
+        let plain = Replay::start(&json!([unavailable]).to_string());
+        let (secure, root) = secure_replay(&json!([unavailable, identity, answered]).to_string());
 
-        let (secure_steps, plain_steps) = if secure_first {
-            (&used, &unused)
-        } else {
-            (&unused, &used)
-        };
+        let client = MediaBrowserClient::connect(
+            ServerHttp::with_tls_root(&root).unwrap(),
+            ClientIdentity::generate(),
+            dialect,
+            ServerId::new("fixture-server"),
+            "viewer",
+            vec![
+                Endpoint::lan_http(active.base.clone()),
+                Endpoint::lan_http(plain.base.clone()),
+                Endpoint::new(secure.base.clone()),
+            ],
+            Token::new("test-token"),
+        )
+        .await
+        .unwrap();
 
-        let active = Replay::start(&json!([identity, answer(503)]).to_string());
-        let plain = Replay::start(plain_steps);
-        let (secure, root) = secure_replay(secure_steps);
-
-        let candidates = vec![
-            Endpoint::lan_http(active.base.clone()),
-            Endpoint::lan_http(plain.base.clone()),
-            Endpoint::new(secure.base.clone()),
-        ];
-
-        let http = ServerHttp::with_tls_root(&root).unwrap();
-        let (verified, found) = http
-            .verify(&candidates[0], "/identity", fixture_identity, |_| true)
-            .await
-            .unwrap();
-
-        let connection = ServerConnection::new(
-            http,
-            verified,
-            candidates,
-            found,
-            IdentityProtocol {
-                path: "/identity",
-                decode: fixture_identity,
-            },
-            Vec::new(),
-        );
-
-        connection
-            .request(MediaRequest::get("/data"))
-            .await
-            .unwrap();
-
-        let expected = if secure_first {
-            &secure.base
-        } else {
-            &plain.base
-        };
-
-        assert_eq!(&connection.endpoint(), expected, "{backend}");
+        assert_eq!(client.endpoint(), active.base);
+        assert!(client.libraries().await.unwrap().is_empty());
+        assert_eq!(client.endpoint(), secure.base);
 
         active.finish();
         plain.finish();

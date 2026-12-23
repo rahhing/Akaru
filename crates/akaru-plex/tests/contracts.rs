@@ -78,6 +78,41 @@ async fn failover_checks_identity_before_tokens_and_only_promotes_success() {
 }
 
 #[tokio::test]
+async fn failover_keeps_the_published_order_even_when_https_comes_later() {
+    let active = Replay::start(include_str!("../../../fixtures/servers/plex/primary.json"));
+    let plain = Replay::start(include_str!("../../../fixtures/servers/plex/failover.json"));
+    let unused = Replay::start("[]");
+    let secure = Url::parse(&unused.base.as_str().replacen("http", "https", 1)).unwrap();
+
+    let client = PlexClient::connect(
+        ServerHttp::new().unwrap(),
+        ClientIdentity::generate(),
+        ServerId::new("plex-server"),
+        vec![
+            Endpoint::lan_http(active.base.clone()),
+            Endpoint::lan_http(plain.base.clone()),
+            Endpoint::new(secure),
+        ],
+        Token::new("test-token"),
+    )
+    .await
+    .unwrap();
+
+    assert!(
+        client
+            .item(&ServerItemId::new("42"))
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(client.endpoint(), plain.base);
+
+    active.finish();
+    plain.finish();
+    unused.finish();
+}
+
+#[tokio::test]
 async fn pin_flow_uses_software_identity_and_discovers_server_resources() {
     let replay = Replay::start(include_str!("../../../fixtures/servers/plex/sign-in.json"));
     let mut api = replay.base.clone();
