@@ -5,8 +5,9 @@ use akaru_focus::{Direction, Focus, Row, RowId};
 use slint::{ComponentHandle, Image, Model, ModelExt, ModelRc, VecModel};
 
 use crate::{
-    AppWindow, HomeRail, StyleOption, StylePreviewBlock, StyleVoice, Styles, navigation_look::Look,
-    pages::Context,
+    AppWindow, BackdropForm, CaptionForm, ControlForm, EpisodeForm, HeadingForm, HomeRail,
+    LiftForm, PlayerForm, SectionForm, StyleOption, StylePreviewBlock, Styles, SurfaceForm,
+    TabForm, TitleForm, navigation_look, pages::Context,
 };
 
 macro_rules! styles {
@@ -14,6 +15,94 @@ macro_rules! styles {
         $(mod $name;)+
 
         pub(crate) const STYLES: &[Style] = &[$($name::STYLE),+];
+    };
+}
+
+macro_rules! look {
+    ($($field:ident: $kind:ty, $get:ident, $set:ident;)+) => {
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub(crate) struct Look {
+            $(pub $field: $kind,)+
+        }
+
+        impl Look {
+            fn show(&self, ui: &AppWindow) {
+                let look = ui.global::<crate::Look>();
+
+                $(look.$set(self.$field);)+
+            }
+
+            #[cfg(test)]
+            pub fn shown(ui: &AppWindow) -> Self {
+                let look = ui.global::<crate::Look>();
+
+                Self { $($field: look.$get(),)+ }
+            }
+        }
+    };
+}
+
+look! {
+    card_corner: f32, get_card_corner, set_card_corner;
+    panel_corner: f32, get_panel_corner, set_panel_corner;
+    row_corner: f32, get_row_corner, set_row_corner;
+    control_corner: f32, get_control_corner, set_control_corner;
+    surface: SurfaceForm, get_surface, set_surface;
+    control: ControlForm, get_control, set_control;
+    tabs: TabForm, get_tabs, set_tabs;
+    heading: HeadingForm, get_heading, set_heading;
+    page_size: f32, get_page_size, set_page_size;
+    page_weight: i32, get_page_weight, set_page_weight;
+    page_tracking: f32, get_page_tracking, set_page_tracking;
+    section: SectionForm, get_section, set_section;
+    section_size: f32, get_section_size, set_section_size;
+    section_weight: i32, get_section_weight, set_section_weight;
+    spacing: f32, get_spacing, set_spacing;
+    page_margin: f32, get_page_margin, set_page_margin;
+    grid_gap: f32, get_grid_gap, set_grid_gap;
+    row_height: f32, get_row_height, set_row_height;
+    card_size: f32, get_card_size, set_card_size;
+    caption: CaptionForm, get_caption, set_caption;
+    lift: LiftForm, get_lift, set_lift;
+    episodes: EpisodeForm, get_episodes, set_episodes;
+    backdrop: BackdropForm, get_backdrop, set_backdrop;
+    backdrop_strength: f32, get_backdrop_strength, set_backdrop_strength;
+    title_form: TitleForm, get_title_form, set_title_form;
+    player_form: PlayerForm, get_player_form, set_player_form;
+}
+
+const PILL: f32 = 999.0;
+const SEMIBOLD: i32 = 600;
+const BOLD: i32 = 700;
+
+impl Look {
+    const FLOATING: Self = Self {
+        card_corner: 12.0,
+        panel_corner: 20.0,
+        row_corner: 12.0,
+        control_corner: PILL,
+        surface: SurfaceForm::Glass,
+        control: ControlForm::Pill,
+        tabs: TabForm::Haze,
+        heading: HeadingForm::Plain,
+        page_size: 30.0,
+        page_weight: BOLD,
+        page_tracking: 0.0,
+        section: SectionForm::Plain,
+        section_size: 22.0,
+        section_weight: SEMIBOLD,
+        spacing: 1.0,
+        page_margin: 1.0,
+        grid_gap: 20.0,
+        row_height: 60.0,
+        card_size: 1.0,
+        caption: CaptionForm::Below,
+        lift: LiftForm::Zoom,
+        episodes: EpisodeForm::Columns,
+        backdrop: BackdropForm::Top,
+        backdrop_strength: 1.0,
+        title_form: TitleForm::Refined,
+        player_form: PlayerForm::Islands,
     };
 }
 
@@ -27,9 +116,8 @@ pub(crate) struct Style {
     pub line: &'static str,
     pub preview: &'static [Block],
     pub follows: bool,
-    pub title_form: &'static str,
-    pub voice: Voice,
-    pub navigation: Option<Look>,
+    pub look: Look,
+    pub navigation: Option<navigation_look::Look>,
     pub shows_day: bool,
     pub order: fn(Stops) -> Vec<Row>,
     pub arrange: fn(&[HomeRail]) -> Vec<i32>,
@@ -47,8 +135,7 @@ impl Style {
         line: "",
         preview: &[],
         follows: false,
-        title_form: "refined",
-        voice: Voice::PLAIN,
+        look: Look::FLOATING,
         navigation: None,
         shows_day: false,
         order: Stops::stacked,
@@ -58,26 +145,6 @@ impl Style {
         connect: |_, _| {},
         activate: |_, _| false,
         artwork: |_, _, _| {},
-    };
-}
-
-pub(crate) struct Voice {
-    pub page_size: f32,
-    pub page_weight: i32,
-    pub section_size: f32,
-    pub section_weight: i32,
-    pub spacing: f32,
-    pub card_size: f32,
-}
-
-impl Voice {
-    const PLAIN: Self = Self {
-        page_size: 30.0,
-        page_weight: 700,
-        section_size: 22.0,
-        section_weight: 600,
-        spacing: 1.0,
-        card_size: 1.0,
     };
 }
 
@@ -150,16 +217,8 @@ pub(crate) fn shown(ui: &AppWindow) -> &'static Style {
 }
 
 pub(crate) fn apply(ui: &AppWindow, style: &Style) {
-    let chosen = ui.global::<Styles>();
-    let voice = ui.global::<StyleVoice>();
-
-    voice.set_page_size(style.voice.page_size);
-    voice.set_page_weight(style.voice.page_weight);
-    voice.set_section_size(style.voice.section_size);
-    voice.set_section_weight(style.voice.section_weight);
-    voice.set_spacing(style.voice.spacing);
-    chosen.set_title_form(style.title_form.into());
-    chosen.set_key(style.key.into());
+    style.look.show(ui);
+    ui.global::<Styles>().set_key(style.key.into());
 }
 
 pub(crate) fn by_name(name: &str) -> Option<&'static Style> {

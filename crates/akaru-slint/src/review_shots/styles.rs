@@ -11,7 +11,7 @@ use super::{
 use crate::{
     BackdropSpotlightData, FocusState, HomeData, Ids, Motion, MountedStyles, NavigationEdge,
     PageKind, ShellLayout, Styles,
-    styles::{STYLES, Style},
+    styles::{self, Look, STYLES, Style},
 };
 
 const LONG: &str = "The Extraordinarily Long and Winding Chronicle of the Last Lighthouse Keeper at the End of the Northern Sea";
@@ -47,7 +47,7 @@ fn pictures(width: u32, height: u32) {
     let layout = ui.global::<ShellLayout>();
 
     crate::smart_backdrop::bind(ui);
-    crate::styles::offer(ui);
+    styles::offer(ui);
     ui.set_page(PageKind::Home);
     for style in asked_for() {
         let take = |state: &str| {
@@ -55,7 +55,7 @@ fn pictures(width: u32, height: u32) {
             shots.take(&format!("{}-{state}.png", style.key));
         };
 
-        crate::styles::apply(ui, style);
+        styles::apply(ui, style);
         fill_home(ui);
         take("top");
 
@@ -132,7 +132,7 @@ fn stage() -> Shots {
 
     ui.global::<Motion>().set_live(true);
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
-    crate::styles::offer(&ui);
+    styles::offer(&ui);
     ui.set_page(PageKind::Home);
     fill_home(&ui);
 
@@ -190,13 +190,31 @@ fn a_style_draws_its_own_navigation_exactly_when_it_says_so() {
 }
 
 #[test]
+fn the_interface_starts_with_the_look_of_the_first_style() {
+    let (_pump, ui, _context) = review_window(1024, 640);
+
+    assert_eq!(Look::shown(&ui), STYLES[0].look);
+}
+
+#[test]
+fn a_chosen_style_shows_its_whole_look() {
+    let (_pump, ui, _context) = review_window(1024, 640);
+
+    for style in STYLES.iter().rev() {
+        styles::apply(&ui, style);
+
+        assert_eq!(Look::shown(&ui), style.look, "{}", style.key);
+    }
+}
+
+#[test]
 fn reduced_motion_changes_the_style_without_an_animation() {
     let shots = stage();
 
     shots.ui.global::<ShellLayout>().set_reduced_motion(true);
     rest(&shots);
     for style in STYLES {
-        crate::styles::apply(&shots.ui, style);
+        styles::apply(&shots.ui, style);
         for _ in 0..4 {
             shots.advance(Duration::from_millis(16));
         }
@@ -221,7 +239,7 @@ fn a_new_style_asks_for_its_own_focus_rows() {
         .on_feature_changed(move || asks.set(asks.get() + 1));
     for style in &STYLES[1..] {
         asked.set(0);
-        crate::styles::apply(&shots.ui, style);
+        styles::apply(&shots.ui, style);
         rest(&shots);
 
         assert!(asked.get() > 0, "{} kept the old rows", style.key);

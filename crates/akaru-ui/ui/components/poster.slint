@@ -2,6 +2,7 @@ import { Motion } from "motion.slint";
 import { CardPicture, PlayHint, RailState, RailTouch, RailViewport, ShelfHeading } from "carousel.slint";
 import { ArtworkAccent } from "artwork-accent.slint";
 import { ShellLayout } from "../settings-data.slint";
+import { Look } from "../styles.slint";
 import { Button, ButtonIntent, IconButton } from "buttons.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
@@ -13,11 +14,11 @@ export global PosterMetrics {
     out property <length> caption-height: 48px;
 
     public pure function scaled-width(width: length) -> length {
-        return width * ShellLayout.media-card-scale;
+        return width * ShellLayout.media-card-scale * Look.card-size;
     }
 
     public pure function column-limit(default-limit: int) -> int {
-        return max(1, round(default-limit / ShellLayout.media-card-scale));
+        return max(1, round(default-limit / (ShellLayout.media-card-scale * Look.card-size)));
     }
 
     public pure function body-height(width: length) -> length {

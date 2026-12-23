@@ -1,9 +1,10 @@
 use akaru_focus::{Flow, Row};
 
-use super::{Block, Stops, Style};
+use super::{Block, Look, SEMIBOLD, Stops, Style};
 use crate::{
-    NavigationEdge,
-    navigation_look::{self, Links, Look},
+    BackdropForm, CaptionForm, ControlForm, EpisodeForm, HeadingForm, LiftForm, NavigationEdge,
+    PlayerForm, SectionForm, SurfaceForm, TabForm,
+    navigation_look::{self, Links},
 };
 
 pub(super) const STYLE: Style = Style {
@@ -54,12 +55,38 @@ pub(super) const STYLE: Style = Style {
         Block(75.7, 74.0, 8.6, 21.0, 0.26),
         Block(85.8, 74.0, 8.6, 21.0, 0.26),
     ],
-    navigation: Some(Look {
+    navigation: Some(navigation_look::Look {
         edge: NavigationEdge::Left,
         stops: side_stops,
         menu: navigation_look::others,
     }),
     order,
+    look: Look {
+        card_corner: 6.0,
+        panel_corner: 10.0,
+        row_corner: 6.0,
+        control_corner: 8.0,
+        surface: SurfaceForm::Line,
+        control: ControlForm::Block,
+        tabs: TabForm::Line,
+        heading: HeadingForm::Dense,
+        page_size: 18.0,
+        page_weight: SEMIBOLD,
+        section: SectionForm::Small,
+        section_size: 14.0,
+        spacing: 0.65,
+        page_margin: 0.55,
+        grid_gap: 12.0,
+        row_height: 38.0,
+        card_size: 0.72,
+        caption: CaptionForm::Tight,
+        lift: LiftForm::Ring,
+        episodes: EpisodeForm::Table,
+        backdrop: BackdropForm::None,
+        backdrop_strength: 0.0,
+        player_form: PlayerForm::Floating,
+        ..Look::FLOATING
+    },
     ..Style::PLAIN
 };
 

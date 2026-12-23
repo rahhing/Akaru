@@ -4,8 +4,11 @@ use akaru_app::{HomeSection, TodayRow};
 use akaru_focus::{Flow, Row};
 use slint::{Model, ModelRc};
 
-use super::{Block, Shelf, ShelfState, Stops, Style};
-use crate::HomeRail;
+use super::{BOLD, Block, Look, Shelf, ShelfState, Stops, Style};
+use crate::{
+    BackdropForm, ControlForm, EpisodeForm, HeadingForm, HomeRail, LiftForm, PlayerForm,
+    SectionForm, SurfaceForm, TabForm, TitleForm,
+};
 
 pub(super) const STYLE: Style = Style {
     key: "magazine",
@@ -22,13 +25,37 @@ pub(super) const STYLE: Style = Style {
         Block(36.5, 84.0, 27.0, 5.0, 0.2),
         Block(68.0, 84.0, 27.0, 5.0, 0.2),
     ],
-    title_form: "type",
     order,
     arrange: |rails| {
         arrange(rails.iter().map(Contents::of_rail))
             .into_iter()
             .map(|spread| spread as i32)
             .collect()
+    },
+    look: Look {
+        card_corner: 3.0,
+        panel_corner: 4.0,
+        row_corner: 4.0,
+        control_corner: 4.0,
+        surface: SurfaceForm::Line,
+        control: ControlForm::Block,
+        tabs: TabForm::Line,
+        heading: HeadingForm::Masthead,
+        section: SectionForm::Ruled,
+        section_size: 28.0,
+        section_weight: BOLD,
+        spacing: 1.3,
+        page_margin: 1.35,
+        grid_gap: 28.0,
+        row_height: 68.0,
+        card_size: 1.1,
+        lift: LiftForm::Ring,
+        episodes: EpisodeForm::Numbered,
+        backdrop: BackdropForm::None,
+        backdrop_strength: 0.0,
+        title_form: TitleForm::Type,
+        player_form: PlayerForm::Type,
+        ..Look::FLOATING
     },
     ..Style::PLAIN
 };

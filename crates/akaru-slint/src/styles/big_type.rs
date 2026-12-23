@@ -1,10 +1,10 @@
 use akaru_app::{HomeSection, TodayRow};
 use akaru_focus::{Flow, Item, Row};
 
-use super::{Block, Stops, Style};
+use super::{BOLD, Block, Look, Stops, Style};
 use crate::{
-    NavigationEdge, focus,
-    navigation_look::{self, Look},
+    BackdropForm, ControlForm, EpisodeForm, HeadingForm, LiftForm, NavigationEdge, PlayerForm,
+    SectionForm, SurfaceForm, TabForm, TitleForm, focus, navigation_look,
 };
 
 pub(super) const STYLE: Style = Style {
@@ -17,14 +17,39 @@ pub(super) const STYLE: Style = Style {
         Block(6.0, 54.0, 70.0, 14.0, 0.26),
         Block(6.0, 75.0, 40.0, 14.0, 0.26),
     ],
-    title_form: "type",
-    navigation: Some(Look {
+    navigation: Some(navigation_look::Look {
         edge: NavigationEdge::Top,
         stops: navigation_look::in_line,
         menu: navigation_look::everything_else,
     }),
     follows: true,
     order: words_first,
+    look: Look {
+        card_corner: 4.0,
+        panel_corner: 8.0,
+        row_corner: 4.0,
+        control_corner: 4.0,
+        surface: SurfaceForm::Line,
+        control: ControlForm::Plain,
+        tabs: TabForm::Word,
+        heading: HeadingForm::Giant,
+        page_size: 88.0,
+        page_tracking: -0.035,
+        section: SectionForm::Large,
+        section_size: 40.0,
+        section_weight: BOLD,
+        spacing: 1.2,
+        page_margin: 1.1,
+        grid_gap: 24.0,
+        row_height: 72.0,
+        lift: LiftForm::Ring,
+        episodes: EpisodeForm::Numbered,
+        backdrop: BackdropForm::Full,
+        backdrop_strength: 0.45,
+        title_form: TitleForm::Type,
+        player_form: PlayerForm::Type,
+        ..Look::FLOATING
+    },
     ..Style::PLAIN
 };
 

@@ -1403,8 +1403,26 @@ The folder is named like the key. A key with a hyphen (`big-type`) has a file wi
 | `order` | The rows in the order the arrow keys walk them. `Stops` has the feature, the Home menu, the shelves and `lead`, the number of titles the style shows as its lead (`HomeData.lead-count`) |
 | `step` | Where one key press goes when the rows do not lie below each other: `Usual`, `Stay` or `To` a row and item |
 | `follows` | The artwork follows the focused title or the one given to `HomeData.follow(id)`, after a pause of 140 ms. The last picture stays until the next one is there |
-| `title_form` | The form of the title page: `refined`, `cinema` or `type` |
-| `voice` | Size and weight of page and section headings, the distance between sections and the size of cards. Pages read it through `StyleVoice` in the shared headings and shelves |
+| `look` | How the whole app looks in this style. What it leaves out is the look of Floating (`..Look::FLOATING`) |
+
+**What a look decides.** `Look` in `akaru-ui/ui/styles.slint` holds the values of the chosen style. The
+shared parts in `components/` read it, so a page follows a style by using the shared parts and never
+asks which style is shown.
+
+| Field | Meaning |
+|---|---|
+| `card-corner`, `panel-corner`, `row-corner`, `control-corner` | Corners; a control corner of 999 px is a pill |
+| `surface` | Groups, rows and text cards: `glass` with a thin edge, `tile` in one flat tone, `line` with rules between rows, `bare` |
+| `control` | Buttons and fields: `pill`, `block`, or `plain` without a box. The main action stays filled |
+| `tabs` | The chosen tab: `haze`, `line` under it, `word` by brightness, `tile` behind it |
+| `heading`, `page-size`, `page-weight`, `page-tracking` | The head of a page. With `masthead` the navigation prints the title |
+| `section`, `section-size`, `section-weight` | Headings of shelves and groups |
+| `spacing`, `page-margin`, `card-size` | Factors on the distance between sections, the page margin and the person's own card size |
+| `grid-gap`, `row-height` | Distance between cards and the least height of a row |
+| `caption`, `lift` | Text of covers, and what a card does under the pointer |
+| `episodes` | Lists of episodes: `columns`, `cards`, `numbered` or `table` |
+| `backdrop`, `backdrop-strength` | Artwork behind pages. The person's own switch wins |
+| `title-form`, `player-form` | The header of a title page and the player controls |
 
 ### 6.6.2 Libraries and library pages
 

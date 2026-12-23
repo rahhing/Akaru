@@ -20,17 +20,49 @@ export global Styles {
     out property <int> panel: 6;
     out property <int> columns: 3;
     in-out property <string> key;
-    in-out property <string> title-form: "refined";
     in-out property <[StyleOption]> options;
     in-out property <int> focused: -1;
     callback choose(string);
     pure callback arrange(string, [HomeRail]) -> [int];
 }
 
-export global StyleVoice {
+export enum SurfaceForm { glass, tile, line, bare }
+export enum ControlForm { pill, block, plain }
+export enum TabForm { haze, line, word, tile }
+export enum HeadingForm { plain, giant, masthead, dense }
+export enum SectionForm { plain, ruled, large, small }
+export enum CaptionForm { below, hover, tight }
+export enum LiftForm { zoom, ring, rise }
+export enum EpisodeForm { columns, cards, numbered, table }
+export enum BackdropForm { top, full, none }
+export enum TitleForm { refined, cinema, type }
+export enum PlayerForm { islands, floating, type }
+
+export global Look {
+    in-out property <length> card-corner: 12px;
+    in-out property <length> panel-corner: 20px;
+    in-out property <length> row-corner: 12px;
+    in-out property <length> control-corner: 999px;
+    in-out property <SurfaceForm> surface: SurfaceForm.glass;
+    in-out property <ControlForm> control: ControlForm.pill;
+    in-out property <TabForm> tabs: TabForm.haze;
+    in-out property <HeadingForm> heading: HeadingForm.plain;
     in-out property <length> page-size: 30px;
     in-out property <int> page-weight: Tokens.weight-bold;
+    in-out property <float> page-tracking: 0;
+    in-out property <SectionForm> section: SectionForm.plain;
     in-out property <length> section-size: 22px;
     in-out property <int> section-weight: Tokens.weight-semibold;
     in-out property <float> spacing: 1;
+    in-out property <float> page-margin: 1;
+    in-out property <length> grid-gap: 20px;
+    in-out property <length> row-height: 60px;
+    in-out property <float> card-size: 1;
+    in-out property <CaptionForm> caption: CaptionForm.below;
+    in-out property <LiftForm> lift: LiftForm.zoom;
+    in-out property <EpisodeForm> episodes: EpisodeForm.columns;
+    in-out property <BackdropForm> backdrop: BackdropForm.top;
+    in-out property <float> backdrop-strength: 1;
+    in-out property <TitleForm> title-form: TitleForm.refined;
+    in-out property <PlayerForm> player-form: PlayerForm.islands;
 }

@@ -7,10 +7,12 @@ use akaru_focus::{Direction, Flow, Focus, Row, RowId};
 use slint::{ComponentHandle, Image, Model, ModelExt, ModelRc, SharedString, VecModel};
 
 use self::board::{Area, Form, Space, Tile, Wish};
-use super::{Block, Move, Stops, Style};
+use super::{Block, Look, Move, Stops, Style};
 use crate::{
-    AppWindow, BackdropSpotlightData, HomeData, HomeRail, MosaicBoard, MosaicData, MosaicForm,
-    MosaicPlace, MosaicReading, MusicData, artwork::Kind, focus, navigation::Page, pages::Context,
+    AppWindow, BackdropForm, BackdropSpotlightData, CaptionForm, ControlForm, HeadingForm,
+    HomeData, HomeRail, LiftForm, MosaicBoard, MosaicData, MosaicForm, MosaicPlace, MosaicReading,
+    MusicData, SectionForm, SurfaceForm, TabForm, artwork::Kind, focus, navigation::Page,
+    pages::Context,
 };
 
 pub(super) const STYLE: Style = Style {
@@ -31,6 +33,28 @@ pub(super) const STYLE: Style = Style {
     connect,
     activate,
     artwork,
+    look: Look {
+        card_corner: 14.0,
+        panel_corner: 16.0,
+        control_corner: 12.0,
+        surface: SurfaceForm::Tile,
+        control: ControlForm::Block,
+        tabs: TabForm::Tile,
+        heading: HeadingForm::Dense,
+        page_size: 24.0,
+        section: SectionForm::Small,
+        section_size: 15.0,
+        spacing: 0.8,
+        page_margin: 0.8,
+        grid_gap: 14.0,
+        row_height: 56.0,
+        card_size: 0.95,
+        caption: CaptionForm::Tight,
+        lift: LiftForm::Ring,
+        backdrop: BackdropForm::None,
+        backdrop_strength: 0.0,
+        ..Look::FLOATING
+    },
     ..Style::PLAIN
 };
 

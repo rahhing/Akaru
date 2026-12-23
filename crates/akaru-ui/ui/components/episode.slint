@@ -5,6 +5,7 @@ import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Episode, HomeRail } from "../data.slint";
 import { SettingsData, ShellLayout } from "../settings-data.slint";
+import { Look } from "../styles.slint";
 import { TitleData } from "../pages.slint";
 import { FocusState, PageBackdrop, TitleMenu } from "../state.slint";
 import { FocusRing, Icon } from "basics.slint";
@@ -314,7 +315,7 @@ export component EpisodeRailSection inherits VerticalLayout {
         section-id: root.section-id;
         row-id: root.rail.row;
         viewport-width: root.viewport-width;
-        scale: ShellLayout.continue-card-scale;
+        scale: ShellLayout.continue-card-scale * Look.card-size;
         pan-page(delta) => { root.pan-page(delta); }
         open(id) => { root.open(id); }
         scrolled(row, offset) => { root.scrolled(row, offset); }

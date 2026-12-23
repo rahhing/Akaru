@@ -329,10 +329,8 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
             .collect::<Vec<_>>(),
     )));
 
-    let scale = |size| card_scale(size) * style.voice.card_size;
-
-    layout.set_continue_card_scale(scale(settings.appearance.continue_watching_card_size));
-    layout.set_media_card_scale(scale(settings.appearance.media_card_size));
+    layout.set_continue_card_scale(card_scale(settings.appearance.continue_watching_card_size));
+    layout.set_media_card_scale(card_scale(settings.appearance.media_card_size));
     styles::apply(ui, style);
 
     let reduced = interface.accessibility.motion == MotionPreference::Reduce;

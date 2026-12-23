@@ -1330,7 +1330,9 @@ impl Shell {
         };
         let offsets = self.offsets.borrow();
         let offset = |row: RowId| offsets.get(&row).copied().unwrap_or_default();
-        let poster_width = 190.0 * ui.global::<crate::ShellLayout>().get_media_card_scale();
+        let poster_width = 190.0
+            * ui.global::<crate::ShellLayout>().get_media_card_scale()
+            * ui.global::<crate::Look>().get_card_size();
         let poster_pitch = poster_width + 20.;
         let poster_body = poster_width * 1.45;
         let seerr = ui.global::<SeerrData>();

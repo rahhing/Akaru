@@ -5,7 +5,7 @@ import { Motion } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
 import { PagePlace } from "state.slint";
-import { StyleVoice } from "styles.slint";
+import { Look } from "styles.slint";
 
 export component PageHeading inherits HorizontalLayout {
     in property <string> title;
@@ -22,8 +22,8 @@ export component PageHeading inherits HorizontalLayout {
             height: PageLayout.heading-height;
             text: root.title;
             color: Theme.ink;
-            font-size: StyleVoice.page-size;
-            font-weight: StyleVoice.page-weight;
+            font-size: Look.page-size;
+            font-weight: Look.page-weight;
             vertical-alignment: center;
             overflow: elide;
         }

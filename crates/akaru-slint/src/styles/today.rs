@@ -1,10 +1,10 @@
 use akaru_app::{HomeSection, TodayRow};
 use akaru_focus::Row;
 
-use super::{Block, DayRows, Stops, Style};
+use super::{Block, DayRows, Look, Stops, Style};
 use crate::{
-    NavigationEdge,
-    navigation_look::{self, Look},
+    ControlForm, EpisodeForm, LiftForm, NavigationEdge, SectionForm, SurfaceForm, TabForm,
+    TitleForm, navigation_look,
 };
 
 pub(super) const STYLE: Style = Style {
@@ -34,14 +34,34 @@ pub(super) const STYLE: Style = Style {
         Block(66.6, 80.0, 13.0, 20.0, 0.26),
         Block(82.0, 80.0, 13.0, 20.0, 0.26),
     ],
-    title_form: "cinema",
-    navigation: Some(Look {
+    navigation: Some(navigation_look::Look {
         edge: NavigationEdge::Top,
         stops: navigation_look::in_line,
         menu: navigation_look::others,
     }),
     shows_day: true,
     order,
+    look: Look {
+        card_corner: 10.0,
+        panel_corner: 14.0,
+        row_corner: 10.0,
+        control_corner: 10.0,
+        surface: SurfaceForm::Tile,
+        control: ControlForm::Block,
+        tabs: TabForm::Line,
+        page_size: 26.0,
+        section: SectionForm::Small,
+        section_size: 18.0,
+        spacing: 0.9,
+        page_margin: 0.9,
+        grid_gap: 16.0,
+        row_height: 54.0,
+        card_size: 0.95,
+        lift: LiftForm::Rise,
+        episodes: EpisodeForm::Cards,
+        title_form: TitleForm::Cinema,
+        ..Look::FLOATING
+    },
     ..Style::PLAIN
 };
 

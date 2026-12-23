@@ -5,7 +5,7 @@ import { Motion } from "motion.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { ShellLayout } from "../settings-data.slint";
-import { StyleVoice } from "../styles.slint";
+import { Look } from "../styles.slint";
 
 enum Axis { undecided, horizontal, vertical }
 
@@ -97,7 +97,7 @@ export component ShelfHeading inherits Rectangle {
     in property <string> text;
     in property <bool> expandable;
     callback open();
-    height: max(28px, round(StyleVoice.section-size * 1.28 / 1px) * 1px);
+    height: max(28px, round(Look.section-size * 1.28 / 1px) * 1px);
     preferred-width: title.preferred-width + (root.expandable ? 26px : 0px);
     min-width: 0px;
 
@@ -106,8 +106,8 @@ export component ShelfHeading inherits Rectangle {
         width: min(self.preferred-width, max(0px, root.width - (root.expandable ? 26px : 0px)));
         text: root.text;
         color: Theme.ink;
-        font-size: StyleVoice.section-size;
-        font-weight: StyleVoice.section-weight;
+        font-size: Look.section-size;
+        font-weight: Look.section-weight;
         letter-spacing: -0.4px;
         overflow: elide;
         vertical-alignment: center;
