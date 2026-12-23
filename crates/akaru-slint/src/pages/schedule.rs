@@ -2,7 +2,6 @@ use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
     rc::{Rc, Weak},
-    time::Duration,
 };
 
 use akaru_app::{
@@ -11,7 +10,7 @@ use akaru_app::{
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, Target};
 use jiff::{Timestamp as JiffTimestamp, ToSpan, ZonedDateTime, civil::Date, tz::TimeZone};
-use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
     AppWindow, CalendarCellEntry, CalendarDayCell, Ids, ScheduleData,
@@ -19,11 +18,10 @@ use crate::{
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
-    pages::{Context, Controller, Saved, logical_width},
+    pages::{Context, Controller, Saved},
 };
 
 const CELL_COUNT: usize = 42;
-const STILL_ROTATION: Duration = Duration::from_secs(5);
 const UPCOMING_HORIZON_DAYS: i64 = 30;
 const UPCOMING_LIMIT: usize = 24;
 const RECENT_LIMIT: usize = 3;
@@ -43,13 +41,10 @@ pub struct ScheduleController {
     preferences: RefCell<CalendarPreferences>,
     raw_entries: RefCell<Vec<ResolvedCalendarEntry>>,
     rendered_entries: RefCell<Vec<ResolvedCalendarEntry>>,
-    day_stills: RefCell<Vec<Vec<String>>>,
     selected_day: Cell<Option<usize>>,
-    still_tick: Cell<usize>,
     generation: Cell<u64>,
     pending: RefCell<Option<tokio::task::AbortHandle>>,
     preference_write: RefCell<Option<tokio::task::JoinHandle<()>>>,
-    still_timer: Timer,
     snapshot_meta: RefCell<SnapshotMeta>,
 }
 
@@ -79,13 +74,10 @@ impl ScheduleController {
             preferences: RefCell::new(preferences),
             raw_entries: RefCell::new(Vec::new()),
             rendered_entries: RefCell::new(Vec::new()),
-            day_stills: RefCell::new(vec![Vec::new(); CELL_COUNT]),
             selected_day: Cell::new(None),
-            still_tick: Cell::new(0),
             generation: Cell::new(0),
             pending: RefCell::new(None),
             preference_write: RefCell::new(None),
-            still_timer: Timer::default(),
             snapshot_meta: RefCell::new(SnapshotMeta::default()),
         });
 
@@ -96,7 +88,6 @@ impl ScheduleController {
         data.set_scroll(0.0);
         controller.sync_preferences_ui(ui);
         controller.connect(ui);
-        controller.start_still_timer();
         controller.load_month(false);
 
         controller
@@ -250,57 +241,6 @@ impl ScheduleController {
                 controller.sync_focus_rows();
             }
         });
-    }
-
-    fn start_still_timer(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-
-        self.still_timer
-            .start(TimerMode::Repeated, STILL_ROTATION, move || {
-                if let Some(controller) = weak.upgrade() {
-                    controller.advance_stills();
-                }
-            });
-    }
-
-    fn advance_stills(&self) {
-        if !self.preferences.borrow().show_still_images {
-            return;
-        }
-
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-
-        let tick = self.still_tick.get().wrapping_add(1);
-
-        self.still_tick.set(tick);
-
-        let data = ui.global::<ScheduleData>();
-        let stills = self.day_stills.borrow();
-        let current = data.get_days();
-        let mut updated = Vec::with_capacity(current.row_count());
-        let mut changed = false;
-
-        for (index, mut day) in slint::Model::iter(&current).enumerate() {
-            if let Some(urls) = stills.get(index)
-                && urls.len() > 1
-            {
-                let url = &urls[tick % urls.len()];
-                let image = self.image(url, Kind::Banner);
-
-                if image.size().width > 0 {
-                    day.bg = image;
-                    changed = true;
-                }
-            }
-
-            updated.push(day);
-        }
-
-        if changed {
-            data.set_days(ModelRc::new(VecModel::from(updated)));
-        }
     }
 
     fn shift_month(&self, delta: i32) {
@@ -526,7 +466,6 @@ impl ScheduleController {
 
         let tz = TimeZone::system();
         let mut by_date: BTreeMap<Date, Vec<CalendarCellEntry>> = BTreeMap::new();
-        let mut stills_by_date: BTreeMap<Date, Vec<String>> = BTreeMap::new();
         let mut upcoming = Vec::new();
         let mut recent = Vec::new();
         let now_ms = Timestamp::now().unix_millis();
@@ -610,35 +549,28 @@ impl ScheduleController {
                 recent.push((aired_at, cell_entry.clone()));
             }
             by_date.entry(date).or_default().push(cell_entry);
-
-            if !bg_url.is_empty() {
-                let list = stills_by_date.entry(date).or_default();
-                if !list.contains(&bg_url) {
-                    list.push(bg_url);
-                }
-            }
         }
 
         recent.sort_by_key(|(air_time, _)| std::cmp::Reverse(*air_time));
+
         let recent = recent
             .into_iter()
             .take(RECENT_LIMIT)
             .map(|(_, entry)| entry)
             .collect::<Vec<_>>();
 
-        let tick = self.still_tick.get();
         let mut day_cells = Vec::with_capacity(CELL_COUNT);
-        let mut new_stills = Vec::with_capacity(CELL_COUNT);
 
         for date in &dates {
             let entries = by_date.remove(date).unwrap_or_default();
             let entry_count = i32::try_from(entries.len()).unwrap_or(0);
             let more_count = entry_count.saturating_sub(4);
-            let stills = stills_by_date.remove(date).unwrap_or_default();
-            let bg = if prefs.show_still_images && !stills.is_empty() {
-                let url = &stills[tick % stills.len()];
-
-                self.image(url, Kind::Banner)
+            let bg = if prefs.show_still_images {
+                entries
+                    .iter()
+                    .find(|entry| !entry.feature_url.is_empty())
+                    .map(|entry| self.image(&entry.feature_url, Kind::Banner))
+                    .unwrap_or_default()
             } else {
                 Image::default()
             };
@@ -653,11 +585,9 @@ impl ScheduleController {
                 entries: ModelRc::new(VecModel::from(entries)),
                 bg,
             });
-            new_stills.push(stills);
         }
 
         *self.rendered_entries.borrow_mut() = resolved.into_iter().cloned().collect();
-        *self.day_stills.borrow_mut() = new_stills;
 
         let weekdays: [SharedString; 7] = match prefs.week_start {
             WeekStart::Monday => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
@@ -667,6 +597,7 @@ impl ScheduleController {
         let meta = self.snapshot_meta.borrow();
         let data = ui.global::<ScheduleData>();
 
+        data.set_grid_start(grid_position(dates[0]));
         data.set_month_label(format_month_label(year, month).into());
         data.set_status_line(format_status_line(month_entry_count, &meta).into());
         data.set_weekday_labels(ModelRc::new(VecModel::from(weekdays.to_vec())));
@@ -715,6 +646,7 @@ impl ScheduleController {
 
         let data = ui.global::<ScheduleData>();
         let mut rows = Vec::new();
+
         if !data.get_anilist_signed_in() && !data.get_loading() {
             rows.push(Row::new(
                 focus::row(CONNECT_ROW),
@@ -728,7 +660,7 @@ impl ScheduleController {
             focus::indexed(5),
         ));
 
-        if logical_width(&ui) < 1024.0 {
+        if data.get_compact() {
             let days = data.get_days();
             let keys = days
                 .iter()
@@ -752,6 +684,7 @@ impl ScheduleController {
         }
 
         let recent = data.get_recent();
+
         if recent.row_count() > 0 {
             rows.push(Row::new(
                 focus::row(RECENT_ROW),
@@ -883,8 +816,8 @@ impl Controller for ScheduleController {
             HEADER_ROW => match item {
                 0 => self.shift_month(-1),
                 1 => data.invoke_go_today(),
-                2 => self.load_month(true),
-                3 => self.shift_month(1),
+                2 => self.shift_month(1),
+                3 => self.load_month(true),
                 4 => self.toggle_settings(ui),
                 _ => return false,
             },
@@ -991,26 +924,23 @@ impl Controller for ScheduleController {
         };
 
         let data = ui.global::<ScheduleData>();
-        let stills = self.day_stills.borrow();
-        let tick = self.still_tick.get();
         let days = data.get_days();
         let mut updated_days = Vec::with_capacity(days.row_count());
         let mut days_changed = false;
 
-        for (index, mut day) in days.iter().enumerate() {
-            if data.get_show_still_images()
-                && let Some(urls) = stills.get(index)
-                && !urls.is_empty()
-                && urls[tick % urls.len()] == url
-            {
-                day.bg = image.clone();
-                days_changed = true;
-            }
-
+        for mut day in days.iter() {
+            let mut needs_cover = data.get_show_still_images();
             let mut entries_changed = false;
             let mut entries = Vec::new();
 
-            for mut entry in slint::Model::iter(&day.entries) {
+            for mut entry in day.entries.iter() {
+                if needs_cover && !entry.feature_url.is_empty() {
+                    needs_cover = false;
+                    if entry.feature_url == url {
+                        day.bg = image.clone();
+                        days_changed = true;
+                    }
+                }
                 if entry.artwork_url == url {
                     entry.artwork = image.clone();
                     entries_changed = true;
@@ -1037,6 +967,7 @@ impl Controller for ScheduleController {
         let refresh = |model: ModelRc<CalendarCellEntry>| {
             let mut rows = Vec::with_capacity(model.row_count());
             let mut changed = false;
+
             for mut entry in model.iter() {
                 if entry.artwork_url == url {
                     entry.artwork = image.clone();
@@ -1050,6 +981,7 @@ impl Controller for ScheduleController {
             }
             changed.then(|| ModelRc::new(VecModel::from(rows)))
         };
+
         if let Some(rows) = refresh(data.get_upcoming()) {
             data.set_upcoming(rows);
         }
@@ -1082,11 +1014,14 @@ impl Controller for ScheduleController {
     }
 
     fn leave(&self) {
-        self.still_timer.stop();
         if let Some(task) = self.pending.borrow_mut().take() {
             task.abort();
         }
     }
+}
+
+fn grid_position(date: Date) -> i32 {
+    i32::from(date.year()) * 366 + i32::from(date.day_of_year())
 }
 
 fn grid_dates(year: i16, month: i8, week_start: WeekStart) -> [Date; CELL_COUNT] {
@@ -1230,6 +1165,18 @@ mod presentation_tests {
     use super::*;
 
     #[test]
+    fn calendar_grid_moves_chronologically_across_year_and_week_boundaries() {
+        let start = |year, month, day| grid_position(grid_dates(year, month, day)[0]);
+        let december = start(2026, 12, WeekStart::Monday);
+        let january = start(2027, 1, WeekStart::Monday);
+
+        assert!(december < january);
+        assert!(january > start(2027, 1, WeekStart::Sunday));
+        assert!(january < start(2027, 2, WeekStart::Monday));
+        assert_eq!(december, start(2026, 12, WeekStart::Monday));
+    }
+
+    #[test]
     fn schedule_summary_does_not_expose_cache_state() {
         let saved = SnapshotMeta {
             tracked_count: 201,
@@ -1237,14 +1184,17 @@ mod presentation_tests {
             delayed_indefinitely: 1,
             ..Default::default()
         };
+
         assert_eq!(
             format_status_line(4, &saved),
             "201 tracked titles · 4 releases this month · 1 delayed indefinitely",
         );
+
         let live = SnapshotMeta {
             last_updated: None,
             ..saved
         };
+
         assert_eq!(format_status_line(4, &live), format_status_line(4, &saved));
     }
 }

@@ -1,6 +1,7 @@
 import { Arrival, PageHeading, PageScroll } from "pages-frame.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ScrollView } from "std-widgets.slint";
+import { CountBadge } from "components/nav-bar.slint";
 import { Icon } from "components/basics.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
@@ -375,14 +376,20 @@ export component SearchPage inherits Rectangle {
 
             if SearchData.facets.length > 0: HorizontalLayout {
                 height: 36px;
+                spacing: 8px;
                 Text {
-                    text: SearchData.active-filters > 0 ? "Filters (" + SearchData.active-filters + ")" : "Filters";
+                    text: "Filters";
                     color: Theme.ink;
                     font-size: 15px;
                     font-weight: Tokens.weight-semibold;
                     vertical-alignment: center;
-                    horizontal-stretch: 1;
                 }
+                if SearchData.active-filters > 0: CountBadge {
+                    cross-axis-self-alignment: center;
+                    text: SearchData.active-filters;
+                    quiet: true;
+                }
+                Rectangle { horizontal-stretch: 1; }
                 if SearchData.active-filters > 0: Button {
                     text: "Clear all";
                     rounded: true;

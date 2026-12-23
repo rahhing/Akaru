@@ -82,3 +82,22 @@ export component PageScroll inherits ScrollView {
         }
     }
 }
+
+export component PagePanel inherits Rectangle {
+    in property <float> presence;
+    in property <bool> menu;
+    opacity: root.presence;
+    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
+    border-radius: root.menu ? 20px : 24px;
+    background: Theme.paper.with-alpha(0.62);
+    backdrop-blur: root.presence * 28px;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.12);
+    drop-shadow-blur: 28px;
+    drop-shadow-offset-y: 10px;
+    drop-shadow-color: #00000066;
+    accessible-role: groupbox;
+
+    TouchArea { }
+    @children
+}
