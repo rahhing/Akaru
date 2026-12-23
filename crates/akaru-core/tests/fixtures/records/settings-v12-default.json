@@ -92,14 +92,14 @@
     ]
   },
   "appearance": {
-    "navigation_position": "top",
+    "navigation_position": "style",
     "accent": null,
     "extension_theme": null,
     "continue_watching_card_size": "default",
     "media_card_size": "default",
     "navigation_style": "classic",
     "navigation_transparency": 40,
-    "style": "floating"
+    "style": ""
   },
   "player": {
     "subtitles_enabled": true,
@@ -110,7 +110,9 @@
     "speed_percent": 100,
     "binge": null,
     "force_opengl": null,
-    "show_video_details": false
+    "show_video_details": false,
+    "style": "match",
+    "pause_screen": true
   },
   "shortcuts": [],
   "streaming": {

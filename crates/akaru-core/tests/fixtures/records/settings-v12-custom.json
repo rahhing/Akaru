@@ -230,7 +230,7 @@
     "subtitle_scale_percent": 135,
     "subtitle_language": "de, en",
     "audio_language": "ja",
-    "volume": 55,
+    "volume": 130,
     "speed_percent": 175,
     "binge": {
       "auto_skip_intro": true,
@@ -239,7 +239,9 @@
       "auto_play_next": true
     },
     "force_opengl": true,
-    "show_video_details": true
+    "show_video_details": true,
+    "style": "big-type",
+    "pause_screen": false
   },
   "shortcuts": [
     {

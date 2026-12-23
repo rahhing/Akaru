@@ -2,14 +2,14 @@ use akaru_store::Record;
 
 use super::{
     AppearanceSettings, CardSize, HomeLayout, MenuItem, NavigationLabels, NavigationPosition,
-    NavigationStyle, PlayerSettings, ProfileSettings, Rgb, SettingsError, SettingsTransferError,
+    NavigationStyle, PlayerStyle, ProfileSettings, Rgb, SettingsError, SettingsTransferError,
     ShortcutOverride, StreamingSettings,
     legacy::{
         AppearanceSettingsV1, AppearanceSettingsV2, AppearanceSettingsV3, AppearanceSettingsV4,
         InterfaceSettingsV1, NavigationSettingsV1, NavigationSettingsV2, PlayerSettingsV1,
-        ProfileSettingsV1, ProfileSettingsV2, ProfileSettingsV3, ProfileSettingsV4,
-        ProfileSettingsV5, ProfileSettingsV6, ProfileSettingsV7, ProfileSettingsV8,
-        ProfileSettingsV10, ProfileSettingsV11,
+        PlayerSettingsV2, ProfileSettingsV1, ProfileSettingsV2, ProfileSettingsV3,
+        ProfileSettingsV4, ProfileSettingsV5, ProfileSettingsV6, ProfileSettingsV7,
+        ProfileSettingsV8, ProfileSettingsV10, ProfileSettingsV11,
     },
 };
 
@@ -116,7 +116,7 @@ fn version_four_records_keep_everything_and_leave_the_sidebar_unpinned() {
         },
         home: Default::default(),
         appearance: Default::default(),
-        player: PlayerSettings {
+        player: PlayerSettingsV2 {
             volume: 57,
             show_video_details: true,
             ..Default::default()
@@ -330,7 +330,7 @@ fn removed_navigation_styles_load_as_classic_without_losing_profile_settings() {
         interface: InterfaceSettingsV1<NavigationSettingsV2>,
         home: HomeLayout,
         appearance: LegacyAppearance<'a>,
-        player: PlayerSettings,
+        player: PlayerSettingsV2,
         shortcuts: Vec<ShortcutOverride>,
         streaming: StreamingSettings,
     }
@@ -410,6 +410,8 @@ fn version_eleven_keeps_everything_and_starts_with_the_usual_style() {
     old.appearance.navigation_transparency = 0;
     old.appearance.media_card_size = CardSize::Large;
     old.player.volume = 35;
+    old.player.audio_language = "ja".into();
+    old.player.show_video_details = true;
 
     let payload = postcard::to_allocvec(&old).unwrap();
     let upgraded = ProfileSettings::upgrade(11, &payload).unwrap();
@@ -422,9 +424,35 @@ fn version_eleven_keeps_everything_and_starts_with_the_usual_style() {
     );
     assert_eq!(upgraded.appearance.navigation_transparency, 0);
     assert_eq!(upgraded.appearance.media_card_size, CardSize::Large);
+    assert_eq!(upgraded.player.style, PlayerStyle::Match);
+    assert!(upgraded.player.pause_screen);
     assert_eq!(upgraded.player.volume, 35);
+    assert_eq!(upgraded.player.audio_language, "ja");
+    assert!(upgraded.player.show_video_details);
     assert_eq!(upgraded.interface, old.interface);
     assert_eq!(ProfileSettings::import(&backup).unwrap(), upgraded);
+}
+
+#[test]
+fn the_player_look_survives_storage_and_backup() {
+    for style in [
+        PlayerStyle::Match,
+        PlayerStyle::Islands,
+        PlayerStyle::Floating,
+        PlayerStyle::BigType,
+    ] {
+        let mut settings = ProfileSettings::default();
+
+        settings.player.style = style;
+        settings.player.pause_screen = false;
+
+        let payload = postcard::to_allocvec(&settings).unwrap();
+        let stored: ProfileSettings = postcard::from_bytes(&payload).unwrap();
+        let imported = ProfileSettings::import(&settings.export().unwrap()).unwrap();
+
+        assert_eq!(stored, settings);
+        assert_eq!(imported, settings);
+    }
 }
 
 #[test]
@@ -479,11 +507,15 @@ fn imports_reject_foreign_documents() {
 fn out_of_range_player_values_are_rejected() {
     let mut settings = ProfileSettings::default();
 
-    settings.player.volume = 140;
+    settings.player.volume = 150;
+
+    assert_eq!(settings.validate(), Ok(()));
+
+    settings.player.volume = 151;
 
     assert!(matches!(
         settings.validate(),
-        Err(SettingsError::Volume(140))
+        Err(SettingsError::Volume(151))
     ));
 
     settings.player.volume = 80;

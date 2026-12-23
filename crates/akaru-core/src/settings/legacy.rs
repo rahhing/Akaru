@@ -43,7 +43,7 @@ pub(super) struct ProfileSettingsV11 {
     pub(super) interface: InterfaceSettings,
     pub(super) home: HomeLayout,
     pub(super) appearance: AppearanceSettingsV4,
-    pub(super) player: PlayerSettings,
+    pub(super) player: PlayerSettingsV2,
     pub(super) shortcuts: Vec<ShortcutOverride>,
     pub(super) streaming: StreamingSettings,
 }
@@ -54,7 +54,7 @@ impl From<ProfileSettingsV11> for ProfileSettings {
             interface: old.interface,
             home: old.home,
             appearance: old.appearance.into(),
-            player: old.player,
+            player: old.player.into(),
             shortcuts: old.shortcuts,
             streaming: old.streaming,
         }
@@ -63,7 +63,7 @@ impl From<ProfileSettingsV11> for ProfileSettings {
 
 #[derive(Default, Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
-pub(super) struct LegacyProfile<A, N = NavigationSettingsV2, P = PlayerSettings> {
+pub(super) struct LegacyProfile<A, N = NavigationSettingsV2, P = PlayerSettingsV2> {
     pub(super) interface: InterfaceSettingsV1<N>,
     pub(super) home: HomeLayout,
     #[serde(default)]
@@ -350,7 +350,56 @@ impl From<PlayerSettingsV1> for PlayerSettings {
             speed_percent: old.speed_percent,
             binge: old.binge,
             force_opengl: old.force_opengl,
-            show_video_details: false,
+            ..Default::default()
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+pub(super) struct PlayerSettingsV2 {
+    pub(super) subtitles_enabled: bool,
+    pub(super) subtitle_scale_percent: u8,
+    pub(super) subtitle_language: String,
+    pub(super) audio_language: String,
+    pub(super) volume: u8,
+    pub(super) speed_percent: u16,
+    pub(super) binge: Option<BingeSettings>,
+    pub(super) force_opengl: Option<bool>,
+    pub(super) show_video_details: bool,
+}
+
+impl Default for PlayerSettingsV2 {
+    fn default() -> Self {
+        let current = PlayerSettings::default();
+
+        Self {
+            subtitles_enabled: current.subtitles_enabled,
+            subtitle_scale_percent: current.subtitle_scale_percent,
+            subtitle_language: current.subtitle_language,
+            audio_language: current.audio_language,
+            volume: current.volume,
+            speed_percent: current.speed_percent,
+            binge: current.binge,
+            force_opengl: current.force_opengl,
+            show_video_details: current.show_video_details,
+        }
+    }
+}
+
+impl From<PlayerSettingsV2> for PlayerSettings {
+    fn from(old: PlayerSettingsV2) -> Self {
+        Self {
+            subtitles_enabled: old.subtitles_enabled,
+            subtitle_scale_percent: old.subtitle_scale_percent,
+            subtitle_language: old.subtitle_language,
+            audio_language: old.audio_language,
+            volume: old.volume,
+            speed_percent: old.speed_percent,
+            binge: old.binge,
+            force_opengl: old.force_opengl,
+            show_video_details: old.show_video_details,
+            ..Default::default()
         }
     }
 }

@@ -1,4 +1,18 @@
+use akaru_types::stable_enum;
 use serde::{Deserialize, Serialize};
+
+pub const LOUDEST_VOLUME: u8 = 150;
+
+stable_enum! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub enum PlayerStyle {
+        #[default]
+        Match = "match",
+        Islands = "islands",
+        Floating = "floating",
+        BigType = "big-type",
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PlayerSettings {
@@ -11,6 +25,14 @@ pub struct PlayerSettings {
     pub binge: Option<BingeSettings>,
     pub force_opengl: Option<bool>,
     pub show_video_details: bool,
+    #[serde(default)]
+    pub style: PlayerStyle,
+    #[serde(default = "default_pause_screen")]
+    pub pause_screen: bool,
+}
+
+const fn default_pause_screen() -> bool {
+    true
 }
 
 impl Default for PlayerSettings {
@@ -25,6 +47,8 @@ impl Default for PlayerSettings {
             binge: None,
             force_opengl: None,
             show_video_details: false,
+            style: PlayerStyle::default(),
+            pause_screen: default_pause_screen(),
         }
     }
 }

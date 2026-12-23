@@ -16,8 +16,8 @@ pub use akaru_app::{
         HomeLibrarySource, HomeRailFilter, InterfaceSettings, InterfaceTweaks, KeyBinding,
         LibraryPresentation, LibrarySort, ListStatus, MenuItem, MotionPreference, NavigationLabels,
         NavigationPosition, NavigationSettings, NavigationStyle, Palette, PlayerSettings,
-        Preloading, ProfileSettings, Rgb, ShortcutOverride, SortingSettings, TextSize, ThemePreset,
-        ThemeScheme, ThemeSettings, TitleBanner, TitleBannerSize,
+        PlayerStyle, Preloading, ProfileSettings, Rgb, ShortcutOverride, SortingSettings, TextSize,
+        ThemePreset, ThemeScheme, ThemeSettings, TitleBanner, TitleBannerSize,
     },
     streaming::{
         StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingMap,
@@ -124,6 +124,7 @@ remote_enums! {
     NavigationLabels { IconsOnly, OnHover, Always }
     NavigationPosition { Style, Left, Right, Top, Bottom }
     NavigationStyle { Classic, Floating }
+    PlayerStyle { Match, Islands, Floating, BigType }
     CardSize { Compact, Default, Large }
     SearchOrder { Relevant, Score, Popular, Trending, Newest, Title }
     SearchMediaFormat { Tv, TvShort, Movie, Special, Ova, Ona, Music, Manga, Novel, OneShot }
@@ -527,6 +528,8 @@ pub struct PlayerSettings {
     pub binge: Option<BingeSettings>,
     pub force_opengl: Option<bool>,
     pub show_video_details: bool,
+    pub style: PlayerStyle,
+    pub pause_screen: bool,
 }
 
 #[uniffi::remote(Record)]

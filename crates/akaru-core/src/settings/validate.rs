@@ -1,4 +1,4 @@
-use super::ProfileSettings;
+use super::{LOUDEST_VOLUME, ProfileSettings};
 
 impl ProfileSettings {
     pub fn validate(&self) -> Result<(), SettingsError> {
@@ -29,7 +29,7 @@ impl ProfileSettings {
             return Err(SettingsError::SubtitleScale(player.subtitle_scale_percent));
         }
 
-        if player.volume > 100 {
+        if player.volume > LOUDEST_VOLUME {
             return Err(SettingsError::Volume(player.volume));
         }
 
@@ -63,7 +63,7 @@ pub enum SettingsError {
     InterfaceZoom(u8),
     #[error("subtitle scale {0}% is outside 50–200%")]
     SubtitleScale(u8),
-    #[error("volume {0}% is outside 0–100%")]
+    #[error("volume {0}% is outside 0–150%")]
     Volume(u8),
     #[error("playback speed {0}% is outside 25–300%")]
     PlaybackSpeed(u16),

@@ -22,7 +22,9 @@ pub use interface::{
     NavigationLabels, NavigationSettings, Preloading, SortingSettings, TextSize, TitleBanner,
     TitleBannerSize,
 };
-pub use player::{BingeSettings, KeyBinding, PlayerSettings, ShortcutOverride};
+pub use player::{
+    BingeSettings, KeyBinding, LOUDEST_VOLUME, PlayerSettings, PlayerStyle, ShortcutOverride,
+};
 use serde::{Deserialize, Serialize};
 pub use streaming::{
     StreamingEpisodeMapping, StreamingSettings, StreamingSource, TitleStreamingMap,
