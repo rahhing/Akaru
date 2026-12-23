@@ -11,7 +11,7 @@ import { Motion, SoftLight } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { FieldFocus, FocusState, Ids } from "state.slint";
 import { SeerrSettingsPanel } from "seerr.slint";
-import { AppearancePreview, NavigationEdge, SettingCard, SettingControl, SettingsData, SettingsPanel, SettingRow, ShellLayout } from "settings-data.slint";
+import { AccentOption, AppearancePreview, NavigationEdge, SettingCard, SettingControl, SettingsData, SettingsPanel, SettingRow, ShellLayout, ThemeOption } from "settings-data.slint";
 
 export global SettingsLayout {
     public pure function margin(width: length) -> length {
@@ -408,13 +408,14 @@ component PreviewGallery inherits Rectangle {
 
     if !root.positions && root.group < SettingsData.themes.length: HorizontalLayout {
         spacing: root.gap;
-        for option[index] in SettingsData.themes[root.group].options: PreviewOption {
-            label: option.name;
-            palette: option.preview;
+        for index in SettingsData.themes[root.group].options.length: PreviewOption {
+            property <ThemeOption> option: SettingsData.themes[root.group].options[index];
+            label: self.option.name;
+            palette: self.option.preview;
             edge: ShellLayout.edge;
-            current: option.selected;
+            current: self.option.selected;
             focused: root.focused-item == index;
-            activated => { SettingsData.select-theme(option.id); }
+            activated => { SettingsData.select-theme(self.option.id); }
             init => { if self.current { root.selected-theme = index; } }
             changed current => {
                 if self.current { root.selected-theme = index; }
@@ -438,15 +439,16 @@ component Swatches inherits Rectangle {
         selection: ArtworkAccent.fixed ? root.active : SettingsData.accents.length;
     }
 
-    for accent[index] in SettingsData.accents: ActionTarget {
+    for index in SettingsData.accents.length: ActionTarget {
+        property <AccentOption> accent: SettingsData.accents[index];
         x: round(index * root.step / 1px) * 1px;
         width: root.step;
         height: 36px;
         border-radius: 18px;
-        label: accent.name;
-        current: ArtworkAccent.fixed && accent.selected;
+        label: self.accent.name;
+        current: ArtworkAccent.fixed && self.accent.selected;
         focused: root.focused-item == index;
-        activated => { SettingsData.select-accent(accent.hex); }
+        activated => { SettingsData.select-accent(self.accent.hex); }
         init => { if self.current { root.active = index; } }
         changed current => {
             if self.current { root.active = index; }
@@ -459,7 +461,7 @@ component Swatches inherits Rectangle {
             width: 24px;
             height: 24px;
             border-radius: 12px;
-            background: accent.color;
+            background: parent.accent.color;
             if parent.current: Icon {
                 source: @image-url("assets/icons/check.svg");
                 size: 14px;

@@ -1,8 +1,10 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
+use akaru_app::{ProfileSettings, settings::Rgb};
 use slint::{
-    ComponentHandle, LogicalPosition, ModelRc, VecModel,
+    ComponentHandle, LogicalPosition, ModelRc, Rgb8Pixel, VecModel,
     platform::{Key, WindowEvent},
+    private_unstable_api::re_exports::LogicalRect,
 };
 
 use super::{
@@ -12,7 +14,9 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData, Motion,
-    NavState, NavigationEdge, NavigationLabels, NoticeData, PageKind, Poster, ShellLayout, Slide,
+    NavState, NavigationEdge, NavigationLabels, NoticeData, PageKind, Poster, SettingsPanel,
+    ShellLayout, Slide, appearance,
+    pages::settings::{appearance_rows, present},
 };
 
 const WIDTH: u32 = 1280;
@@ -39,6 +43,15 @@ fn point_at(ui: &AppWindow, section: i32, row: i32) {
     focus.set_item(0);
     focus.set_index(0);
     focus.set_visible(true);
+}
+
+fn picture(pump: &Pump, area: LogicalRect) -> Vec<Rgb8Pixel> {
+    let pixels = pump.pixels.borrow();
+    let columns = area.min_x() as usize..area.max_x() as usize;
+
+    (area.min_y() as usize..area.max_y() as usize)
+        .flat_map(|y| pixels[y * WIDTH as usize..][columns.clone()].to_vec())
+        .collect()
 }
 
 fn shelf(row: i32, title: &str) -> HomeRail {
@@ -208,4 +221,70 @@ fn a_page_on_its_way_out_does_not_open_its_cards() {
     click(&pump, &ui, card);
 
     assert_eq!(opened.get(), 1);
+}
+
+fn look_and_feel(ui: &AppWindow, settings: &ProfileSettings) {
+    appearance::apply(ui, settings, &[]);
+    appearance::choices(ui, settings, &[]);
+    present(ui, SettingsPanel::Appearance, appearance_rows(settings));
+}
+
+#[test]
+fn a_custom_accent_leaves_no_swatch_lit() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let mut settings = ProfileSettings::default();
+    let area = |ui: &AppWindow| {
+        let first = labelled(ui, "Iris");
+        let last = labelled(ui, "Orchid");
+
+        first.union(&last)
+    };
+
+    settings.appearance.accent = Some(Rgb(0x12, 0x34, 0x56));
+    look_and_feel(&ui, &settings);
+    ui.set_page(PageKind::Settings);
+    rest(&pump);
+
+    let custom = picture(&pump, area(&ui));
+
+    settings.appearance.accent = Some(Rgb(0x39, 0xa7, 0x74));
+    look_and_feel(&ui, &settings);
+    rest(&pump);
+
+    assert!(picture(&pump, area(&ui)) != custom);
+
+    settings.appearance.accent = Some(Rgb(0x12, 0x34, 0x56));
+    look_and_feel(&ui, &settings);
+    rest(&pump);
+
+    assert!(picture(&pump, area(&ui)) == custom);
+}
+
+#[test]
+fn a_theme_from_another_row_leaves_the_first_row_unlit() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let mut settings = ProfileSettings::default();
+    let area = |ui: &AppWindow| {
+        let first = labelled(ui, "OLED");
+        let last = labelled(ui, "Paper");
+
+        first.union(&last)
+    };
+
+    appearance::choose_theme(&mut settings, "midnight", &[]);
+    look_and_feel(&ui, &settings);
+    ui.set_page(PageKind::Settings);
+    rest(&pump);
+
+    let elsewhere = picture(&pump, area(&ui));
+
+    appearance::choose_theme(&mut settings, "glacier", &[]);
+    look_and_feel(&ui, &settings);
+    rest(&pump);
+
+    appearance::choose_theme(&mut settings, "midnight", &[]);
+    look_and_feel(&ui, &settings);
+    rest(&pump);
+
+    assert!(picture(&pump, area(&ui)) == elsewhere);
 }
