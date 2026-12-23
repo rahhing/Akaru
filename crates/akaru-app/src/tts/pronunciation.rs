@@ -5,9 +5,7 @@ use akaru_tts::Correction;
 use serde::{Deserialize, Serialize};
 
 use super::TtsServiceError;
-use crate::{App, ProfileId};
-
-const TTS_PRONUNCIATIONS: TableSpec<&str, TtsPronunciations> = TableSpec::new("tts_pronunciations");
+use crate::{App, ProfileId, context::ProfilePreference};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct TtsPronunciations {
@@ -16,6 +14,10 @@ pub struct TtsPronunciations {
 }
 
 impl Record for TtsPronunciations {}
+
+impl ProfilePreference for TtsPronunciations {
+    const TABLE: TableSpec<&'static str, Self> = TableSpec::new("tts_pronunciations");
+}
 
 impl TtsPronunciations {
     pub fn entries(&self, novel: Option<&str>) -> &[Correction] {
@@ -61,7 +63,7 @@ impl TtsPronunciations {
 
 impl App {
     pub fn tts_pronunciations(&self) -> Result<TtsPronunciations, TtsServiceError> {
-        Ok(self.read_profile_preference(&TTS_PRONUNCIATIONS)?)
+        Ok(self.preference()?)
     }
 
     pub async fn set_tts_pronunciations(
@@ -69,9 +71,7 @@ impl App {
         profile: ProfileId,
         pronunciations: TtsPronunciations,
     ) -> Result<(), TtsServiceError> {
-        Ok(self
-            .write_profile_preference(profile, TTS_PRONUNCIATIONS, pronunciations)
-            .await?)
+        Ok(self.set_preference(profile, pronunciations).await?)
     }
 }
 
