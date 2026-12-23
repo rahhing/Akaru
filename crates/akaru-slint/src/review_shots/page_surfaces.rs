@@ -103,3 +103,16 @@ fn stopped_mini_player_cannot_open_the_full_player() {
 
     assert!(!data.get_expanded());
 }
+
+#[test]
+fn music_player_forgets_its_focus_when_it_closes() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<MusicData>();
+
+    play_music(&pump, &ui);
+    data.set_player_focus(4);
+    data.set_expanded(false);
+    frames(&pump, 30);
+
+    assert_eq!(data.get_player_focus(), -1);
+}

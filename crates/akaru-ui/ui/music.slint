@@ -1140,6 +1140,8 @@ export component MusicOverlay inherits Rectangle {
     property <float> full: root.playing && MusicData.expanded ? 1 : 0;
     property <bool> queue-shown: MusicData.queue-open;
     changed queue-shown => { MusicData.queue-focus = -1; }
+    property <bool> opened: MusicData.expanded;
+    changed opened => { MusicData.player-focus = -1; }
     animate dock { duration: root.playing ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
     animate full { duration: MusicData.expanded ? Motion.enter : Motion.exit; easing: Tokens.ease-calm; }
 
