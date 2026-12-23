@@ -439,7 +439,8 @@ until `akaru-metadata` provides one). `Library::with_id_mappings` adds the `akar
 - **Scan.** `Library::scan(root, ScanMode)` returns a `ScanReport` (discovered, evaluated,
   updated, unchanged). Files persist one record each with indexes by title, root and state;
   `files_for_title`, `files_for_root`, `files_in_state` and `inbox` read them, and
-  `subscribe` delivers `LibraryEvent`s for the Match Inbox and views.
+  `listen` hands each `LibraryEvent` to a callback, `subscribe` to a channel. The facade waits
+  for them and passes them on in batches of 50 ms, so a quiet library wakes nothing.
 - **Tiers.** Automatic needs a score of at least 14 and a lead of at least 3 over the next
   candidate; scores from 6 up go to review with at most eight candidates; the rest stay
   unmatched. Rule evaluation order is fixed and versioned (`RULES_VERSION`).

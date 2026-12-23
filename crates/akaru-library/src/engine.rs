@@ -144,13 +144,15 @@ pub enum ReviewAction {
     Reopen,
 }
 
+type Listener = Box<dyn Fn(LibraryEvent) -> bool + Send>;
+
 pub struct Library {
     pub(crate) store: Arc<Store>,
     pub(crate) mutation: Mutex<()>,
     catalog: RwLock<Arc<CandidateIndex>>,
     metadata: Arc<dyn EpisodeMetadata>,
     mappings: Option<Arc<Index>>,
-    listeners: Mutex<Vec<mpsc::Sender<LibraryEvent>>>,
+    listeners: Mutex<Vec<Listener>>,
 }
 
 impl Library {
@@ -184,15 +186,19 @@ impl Library {
     pub fn subscribe(&self) -> mpsc::Receiver<LibraryEvent> {
         let (sender, receiver) = mpsc::channel();
 
-        self.listeners.lock().push(sender);
+        self.listen(move |event| sender.send(event).is_ok());
 
         receiver
+    }
+
+    pub fn listen(&self, listener: impl Fn(LibraryEvent) -> bool + Send + 'static) {
+        self.listeners.lock().push(Box::new(listener));
     }
 
     pub(crate) fn emit(&self, event: LibraryEvent) {
         self.listeners
             .lock()
-            .retain(|listener| listener.send(event.clone()).is_ok());
+            .retain(|listener| listener(event.clone()));
     }
 
     pub(crate) fn files_changed(&self, root: &LibraryRootId, files: Vec<LocalFileId>) {

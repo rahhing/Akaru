@@ -1,7 +1,8 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    iter,
     path::{Path, PathBuf},
-    sync::{Arc, mpsc},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -18,7 +19,7 @@ use akaru_metadata::{
 use akaru_store::{Record, Store, StoreError, TableSpec};
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use tokio::task::JoinError;
+use tokio::{sync::mpsc::unbounded_channel, task::JoinError, time::sleep};
 use uuid::Uuid;
 
 use crate::{App, EpisodeRef, LocalFileId, Timestamp, TitleKey, View};
@@ -31,6 +32,7 @@ mod tests;
 
 const PROFILES: TableSpec<&str, LibraryProfileRecord> = TableSpec::new("app_local_library");
 const HISTORY_LIMIT: usize = 100;
+const EVENT_BATCH: Duration = Duration::from_millis(50);
 
 #[derive(Debug, thiserror::Error)]
 pub enum LocalLibraryError {
@@ -275,7 +277,9 @@ impl LocalLibrary {
         let scope = profile.view_scope();
         let events = View::new(scope.child(), []);
         let progress = View::new(scope.child(), []);
-        let receiver = self.library.subscribe();
+        let (sender, mut receiver) = unbounded_channel();
+
+        self.library.listen(move |event| sender.send(event).is_ok());
 
         let active = Arc::new(LocalProfile {
             profile,
@@ -297,14 +301,13 @@ impl LocalLibrary {
 
         let relay = Arc::downgrade(&active);
         let _task = active.scope.spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_millis(50));
-
-            loop {
-                tick.tick().await;
+            while let Some(first) = receiver.recv().await {
+                sleep(EVENT_BATCH).await;
 
                 let Some(active) = relay.upgrade() else { break };
+                let rest = iter::from_fn(|| receiver.try_recv().ok());
 
-                active.relay_events(&receiver);
+                active.relay_events(iter::once(first).chain(rest));
             }
         });
         let restore = active.clone();
@@ -486,13 +489,7 @@ impl LocalProfile {
         }
     }
 
-    fn relay_events(&self, receiver: &mpsc::Receiver<LibraryEvent>) {
-        let events: Vec<_> = receiver.try_iter().collect();
-
-        if events.is_empty() {
-            return;
-        }
-
+    fn relay_events(&self, events: impl Iterator<Item = LibraryEvent>) {
         let Ok(roots) = self.roots() else { return };
         let mut values = self.events.state().values.lock();
 
