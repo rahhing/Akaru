@@ -11,7 +11,7 @@ use akaru_app::{
     PlaybackPreferences, PresencePreferences, ProfileId, ProfileSettings, SettingsTab,
     extensions::InstalledPalette,
     link::LinkPreferences,
-    settings::{CardSize, MotionPreference, NavigationPosition},
+    settings::NavigationPosition,
     streaming::{StreamingSettings, StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
 use futures_util::{StreamExt, stream};
@@ -33,6 +33,7 @@ mod controller;
 #[cfg(test)]
 mod inventory;
 mod layout;
+mod look;
 mod playback;
 #[cfg(test)]
 pub(crate) mod record;
@@ -40,8 +41,8 @@ mod sections;
 mod table;
 
 pub use controller::SettingsController;
-pub(crate) use layout::appearance_rows;
-use layout::{home_choices, home_rows, stored_label};
+use layout::{home_choices, home_rows};
+pub(crate) use look::appearance_rows;
 use playback::playback;
 pub(crate) use playback::player_rows;
 use sections::{SECTION_ORDER, anchor, results, section};
@@ -1115,7 +1116,7 @@ impl SettingsHub {
     }
 
     fn change_table(self: &Rc<Self>, ui: &AppWindow, id: &str, value: &str) -> bool {
-        self.change_playback(ui, id, value)
+        self.change_playback(ui, id, value) || self.change_look(ui, id, value)
     }
 
     fn change_profile<S>(
@@ -1201,58 +1202,7 @@ impl SettingsHub {
         let on = value == "true";
 
         match id {
-            "appearance.hide-spoilers" => self.update(ui, move |settings| {
-                settings.interface.content.hide_spoilers = on;
-            }),
-            "appearance.navigation-transparency" => {
-                if let Ok(value) = value.parse::<u8>()
-                    && value <= 100
-                {
-                    self.update(ui, move |settings| {
-                        settings.appearance.navigation_transparency = value
-                    });
-                }
-            }
-            "appearance.navigation-style" => {
-                if let Some((style, _, _)) = appearance::NAVIGATION_STYLES
-                    .into_iter()
-                    .find(|(_, label, _)| *label == value)
-                {
-                    self.update(ui, move |settings| {
-                        settings.appearance.navigation_style = style
-                    });
-                }
-            }
-            "appearance.style" => {
-                if let Some(style) = styles::by_name(value) {
-                    self.choose_style(ui, style);
-                }
-            }
-            "appearance.continue-card-size" | "appearance.media-card-size" => {
-                let size = match value {
-                    "Compact" => CardSize::Compact,
-                    "Default" => CardSize::Default,
-                    "Large" => CardSize::Large,
-                    _ => return,
-                };
-                let resume = id == "appearance.continue-card-size";
-
-                self.update(ui, move |settings| {
-                    if resume {
-                        settings.appearance.continue_watching_card_size = size;
-                    } else {
-                        settings.appearance.media_card_size = size;
-                    }
-                });
-            }
             "link.enabled" | "link.library" | "link.remote" => self.change_link(ui, id, value),
-            "navigation.labels" => {
-                let value = stored_label(value).to_owned();
-
-                self.update(ui, move |settings| {
-                    settings.interface.navigation.set_label_choice(&value);
-                });
-            }
             "navigation.expand" | "navigation.keep-expanded" => {
                 let expand = id == "navigation.expand";
 
@@ -1265,17 +1215,6 @@ impl SettingsHub {
                         (false, false, "Icons only") => "Icons only",
                         _ => "On hover",
                     });
-                });
-            }
-            "motion.reduce" => {
-                let reduced = on || value == "Reduced";
-
-                self.update(ui, move |settings| {
-                    settings.interface.accessibility.motion = if reduced {
-                        MotionPreference::Reduce
-                    } else {
-                        MotionPreference::System
-                    };
                 });
             }
             "read-aloud" => ui
@@ -2281,8 +2220,7 @@ fn choice(
         .unwrap_or_default();
     let amount = matches!(
         id,
-        "appearance.navigation-transparency"
-            | "books.size"
+        "books.size"
             | "books.line"
             | "books.margins"
             | "books.width"
@@ -2394,7 +2332,6 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
 
         let extra = match row.id.as_str() {
             _ if row.belongs_to.starts_with(MORE) => Some(row.belongs_to.as_str()),
-            "appearance.themes" => Some("more:theme"),
             "manga.stretch" => Some("more:manga"),
             "books.line" => Some("more:books"),
             "downloads.per-server" => Some("more:downloads"),
@@ -3156,7 +3093,7 @@ mod tests {
                 .unwrap();
 
             assert_eq!(row.value, name);
-            assert_eq!(super::stored_label(name), choice);
+            assert_eq!(super::look::stored_label(name), choice);
         }
     }
 }

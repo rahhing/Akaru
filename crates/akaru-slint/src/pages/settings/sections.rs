@@ -251,19 +251,6 @@ pub(crate) fn present(ui: &AppWindow, panel: SettingsPanel, rows: Vec<SettingRow
 
 pub(super) fn keywords(id: &str) -> &'static str {
     match id {
-        "appearance.theme" | "appearance.themes" => {
-            "appearance dark light oled default palette preset midnight ember paper"
-        }
-        "appearance.accent" => "accent color colour artwork swatch highlight",
-        "appearance.background" => "background custom hex color colour",
-        "navigation.position" => "position sidebar side rail dock top left right bottom",
-        "navigation.labels" => "labels expand keep expanded sidebar names icons on hover room",
-        "appearance.navigation-transparency" => "background glass solid transparent opacity blur",
-        "appearance.style" => {
-            "home navigation look layout design floating poster cinema mosaic stage magazine compact today"
-        }
-        "appearance.hide-spoilers" => "spoiler protection reveal thumbnail title description",
-        "motion.reduce" => "animation accessibility reduce motion transitions fades",
         "home.backdrop" => "banner hero featured background artwork",
         "home.libraries" => "pin library shelf poster",
         "open.accounts" => {
