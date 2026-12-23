@@ -263,9 +263,8 @@ impl From<NavigationSettingsV2> for NavigationSettings {
     fn from(old: NavigationSettingsV2) -> Self {
         Self {
             labels: match (old.expand_sidebar_on_hover, old.keep_sidebar_expanded) {
-                (false, _) => NavigationLabels::IconsOnly,
-                (true, false) => NavigationLabels::OnHover,
                 (true, true) => NavigationLabels::Always,
+                _ => NavigationLabels::OnHover,
             },
             unpinned_items: old.unpinned_items,
             preloading: old.preloading,
@@ -1353,8 +1352,8 @@ mod tests {
     #[test]
     fn old_navigation_migrates_in_stored_profiles_and_backups() {
         for (expand, keep, labels) in [
-            (false, false, NavigationLabels::IconsOnly),
-            (false, true, NavigationLabels::IconsOnly),
+            (false, false, NavigationLabels::OnHover),
+            (false, true, NavigationLabels::OnHover),
             (true, false, NavigationLabels::OnHover),
             (true, true, NavigationLabels::Always),
         ] {
