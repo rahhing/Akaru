@@ -1587,6 +1587,7 @@ Libraries shows its tiles as shared 16:9 cards (`WideCard`) with the name and "2
 below the picture. The style's `card-size` sets how many stand side by side, and `EpisodeMetrics.columns`
 gives the arrow keys the same number. Rows of cards stand at least 20 px apart. "Match inbox" is at the
 right end of the heading. Both pages start at the top of the page in a style that shows no artwork.
+Where the picture fills the window (`BackdropForm.full`), both pages darken it behind the list.
 
 The two lines under a library and under an episode take their sizes and their height from
 `EpisodeMetrics`: 15 and 13 px in 48 px, or 14 and 12 px in 46 px where `Look.caption` is `tight`.

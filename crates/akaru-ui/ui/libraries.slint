@@ -16,7 +16,7 @@ import { EpisodeMetrics, EpisodeRailSection } from "components/episode.slint";
 import { TextField } from "components/field.slint";
 import { GridMetrics, VirtualGrid } from "components/grid.slint";
 import { GenreChips } from "components/tabs.slint";
-import { Look } from "styles.slint";
+import { BackdropForm, Look } from "styles.slint";
 import { WideCard } from "components/wide-card.slint";
 import { NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { WaitingGrid } from "components/waiting.slint";
@@ -50,6 +50,7 @@ export component LibrariesPage inherits Rectangle {
         width: root.width;
         viewport-height: root.height;
         source: root.banner;
+        under-list: Look.backdrop == BackdropForm.full;
         scroll: -page.content-y;
     }
 
@@ -218,6 +219,7 @@ export component LibraryPage inherits Rectangle {
         viewport-height: root.height;
         pointer-preview: HoverCard.open && HoverCard.poster.banner-url != "";
         source: root.banner;
+        under-list: Look.backdrop == BackdropForm.full;
         scroll: -page.content-y;
     }
 
