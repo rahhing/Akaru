@@ -36,11 +36,13 @@ export component VirtualGrid inherits Rectangle {
     property <length> card-width: GridMetrics.card-width(root.width, root.columns);
     property <int> rows: ceil(root.posters.length / root.columns);
     property <int> first: root.first-row * root.columns;
+    property <int> window-first;
     property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
 
     height: max(0px, root.rows * root.pitch - GridMetrics.gap);
 
     changed first => {
+        root.window-first = root.first;
         root.window-changed(root.first, root.first + root.slots - 1);
     }
     changed slots => {
@@ -52,11 +54,12 @@ export component VirtualGrid inherits Rectangle {
         }
     }
     init => {
+        root.window-first = root.first;
         root.window-changed(root.first, root.first + root.slots - 1);
     }
 
     for slot[index] in root.slots: Rectangle {
-        property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
+        property <int> item: root.window-first + mod(mod(index - root.window-first, root.slots) + root.slots, root.slots);
         property <Poster> entry: self.item < root.posters.length ? root.posters[self.item] : { };
 
         init => { card.poster = self.entry; }
