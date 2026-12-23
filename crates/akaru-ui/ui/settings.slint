@@ -870,10 +870,11 @@ export component SettingsContent inherits Rectangle {
     }
 
     if !root.requests: ScrollView {
-        x: 0px;
-        width: parent.width + SettingsLayout.scroll-lane;
+        property <length> light-room: Surfaces.boxed ? 0px : 10px;
+        x: -self.light-room;
+        width: parent.width + self.light-room + SettingsLayout.scroll-lane;
         content-y <=> root.scroll-offset;
-        content-width: root.width;
+        content-width: root.width + self.light-room;
         property <length> limit: min(0px, self.height - self.content-height);
         property <length> available: self.height - ShellLayout.bottom-overlay;
 
@@ -900,6 +901,7 @@ export component SettingsContent inherits Rectangle {
         VerticalLayout {
             function show-row(top: length, size: length, jump: bool) { parent.reveal(top, size, jump); }
             y: (1 - root.presence) * Motion.rise;
+            padding-left: parent.light-room;
             padding-top: root.compact ? 8px : 20px;
             padding-bottom: 32px + ShellLayout.bottom-overlay;
             spacing: SettingsLayout.group-gap;
