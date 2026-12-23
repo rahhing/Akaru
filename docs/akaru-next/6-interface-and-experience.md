@@ -729,8 +729,9 @@ export component StyleNavigation inherits NavigationFrame {
 - **Keys.** `Look.edge` is the side of the window the look sits at, which decides the direction to
   the page. `Look.stops` lists the links in the order they stand on the screen: `in_line` is places,
   More, tools, profile. `Look.menu` lists the entries of the open menu.
-- **Scrolled pages.** `PagePlace.at-top` is false once the page is scrolled by more than 24 px. Cinema
-  hides its words then, until the pointer or the keys reach the navigation.
+- **Scrolled pages.** `PagePlace.at-top` is false once the page is scrolled by more than 24 px.
+  `RailPage` reports it; a page that scrolls under the navigation without it calls `PagePlace.moved`.
+  Cinema hides its words then, until the pointer or the keys reach the navigation.
 - **Every link stays reachable.** A look shows all places, tools, the profile and More, or puts them
   in its own menu.
 
