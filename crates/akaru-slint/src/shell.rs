@@ -6,6 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use akaru_app::SavedCardKey;
 use akaru_focus::{
     Flow, Intent, Item, ItemKey, Navigator, Outcome, Rect, Row, RowId, Section, SectionId, Target,
 };
@@ -17,6 +18,7 @@ use crate::{
     HoverCard, Ids, Notice, Poster, SeerrData, Slide,
     artwork::{Artwork, Job, Kind},
     catalog::{Aired, Catalog, Shelf, ShelfKind, Title, now_seconds},
+    concealed::Concealed,
     focus::Chrome,
     keys::Pressed,
     loader::{self, Source, Update},
@@ -25,6 +27,7 @@ use crate::{
 };
 
 const SLIDE_LIMIT: usize = 12;
+const MANGA_SLIDE_LIMIT: usize = 6;
 const EXTRA_ROW: u64 = 10;
 const SCHEDULE_ROW: u64 = 120;
 const SCHEDULE_DAY_ROWS: u64 = 256;
@@ -77,6 +80,7 @@ pub struct Shell {
     navigator: RefCell<Navigator>,
     catalog: RefCell<Catalog>,
     title_kinds: RefCell<Option<HashMap<i32, akaru_app::AniListKind>>>,
+    concealed: RefCell<Rc<Concealed>>,
     images: RefCell<HashMap<(i32, Kind), Image>>,
     banners: RefCell<HashSet<i32>>,
     offsets: RefCell<HashMap<RowId, f32>>,
@@ -142,6 +146,7 @@ impl Shell {
             navigator: RefCell::new(Navigator::new()),
             catalog: RefCell::new(Catalog::default()),
             title_kinds: RefCell::default(),
+            concealed: RefCell::default(),
             images: RefCell::new(HashMap::new()),
             banners: RefCell::new(HashSet::new()),
             offsets: RefCell::new(HashMap::new()),
@@ -581,13 +586,6 @@ impl Shell {
             .map(|title| title.id)
             .collect();
 
-        let slides: Vec<Slide> = catalog
-            .trending
-            .iter()
-            .filter(|title| title.banner.is_some() || title.cover.is_none())
-            .take(SLIDE_LIMIT)
-            .map(|title| self.slide(title, now))
-            .collect();
         let genres: Vec<SharedString> = std::iter::once("All".into())
             .chain(top_genres(&catalog.trending).into_iter().map(Into::into))
             .collect();
@@ -603,33 +601,6 @@ impl Shell {
             .and_then(|index| self.manga_genres.row_data(index))
             .and_then(|selected| manga_genres.iter().position(|label| *label == selected))
             .unwrap_or_default() as i32;
-        let manga_slides: Vec<Slide> = catalog
-            .shelves
-            .iter()
-            .find(|shelf| shelf.kind == ShelfKind::Manga)
-            .map(|shelf| {
-                let mut titles = shelf
-                    .titles
-                    .iter()
-                    .filter(|title| title.banner.is_some() || title.cover.is_none())
-                    .take(6)
-                    .collect::<Vec<_>>();
-
-                if titles.is_empty() {
-                    titles.extend(shelf.titles.iter().take(6));
-                }
-                titles
-                    .into_iter()
-                    .map(|title| {
-                        let mut slide = self.slide(title, now);
-
-                        slide.episodes = "Manga".into();
-                        slide.releasing = false;
-                        slide
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
         let aired: Vec<Episode> = catalog
             .aired
             .iter()
@@ -644,13 +615,10 @@ impl Shell {
         let genre = selected_genre
             .and_then(|selected| genres.iter().position(|label| *label == selected))
             .unwrap_or_default() as i32;
-        let last_slide = slides.len().saturating_sub(1) as i32;
 
-        self.slides.set_vec(slides);
         self.genres.set_vec(genres);
         self.manga_genres.set_vec(manga_genres);
         self.aired.set_vec(aired);
-        self.manga_slides.set_vec(manga_slides);
 
         let shelves = catalog
             .shelves
@@ -672,19 +640,13 @@ impl Shell {
         *self.shelves.borrow_mut() = shelves;
         *self.catalog.borrow_mut() = catalog;
         self.title_kinds.borrow_mut().take();
+        self.show_slides();
 
         if let Some(ui) = self.ui.upgrade() {
             ui.set_genre(genre);
             ui.global::<DiscoverControls>().set_manga_genre(manga_genre);
             ui.global::<crate::HomeData>().invoke_schedule_updated();
 
-            let last_slide = if ui.get_tab() == 2 {
-                self.manga_slides.row_count().saturating_sub(1) as i32
-            } else {
-                last_slide
-            };
-
-            ui.set_slide_index(ui.get_slide_index().clamp(0, last_slide));
             ui.global::<DiscoverControls>()
                 .set_notice(if self.discover_empty() {
                     notice::empty(
@@ -1611,6 +1573,73 @@ impl Shell {
             progress_text: SharedString::new(),
             library: false,
             status_label: SharedString::new(),
+        }
+    }
+
+    pub fn conceal_with(&self, concealed: Rc<Concealed>) {
+        self.concealed.replace(concealed);
+        self.show_slides();
+    }
+
+    pub fn show_slides(&self) {
+        let catalog = self.catalog.borrow();
+        let concealed = self.concealed.borrow();
+        let now = now_seconds();
+
+        let pictured = |title: &&Title| title.banner.is_some() || title.cover.is_none();
+        let id = |title: &Title| akaru_app::AniListId::new(title.id.unsigned_abs());
+        let open_anime = |title: &&Title| {
+            !concealed.holds(&SavedCardKey::Title(akaru_app::TitleKey::AniList(id(
+                title,
+            ))))
+        };
+        let open_manga = |title: &&Title| !concealed.holds(&SavedCardKey::Manga(id(title)));
+
+        let slides = catalog
+            .trending
+            .iter()
+            .filter(pictured)
+            .filter(open_anime)
+            .take(SLIDE_LIMIT)
+            .map(|title| self.slide(title, now))
+            .collect::<Vec<_>>();
+        let manga = catalog
+            .shelves
+            .iter()
+            .find(|shelf| shelf.kind == ShelfKind::Manga)
+            .map_or(&[][..], |shelf| &shelf.titles);
+        let mut manga_titles = manga
+            .iter()
+            .filter(pictured)
+            .filter(open_manga)
+            .take(MANGA_SLIDE_LIMIT)
+            .collect::<Vec<_>>();
+
+        if manga_titles.is_empty() {
+            manga_titles.extend(manga.iter().filter(open_manga).take(MANGA_SLIDE_LIMIT));
+        }
+
+        let manga_slides = manga_titles
+            .into_iter()
+            .map(|title| Slide {
+                episodes: "Manga".into(),
+                releasing: false,
+                ..self.slide(title, now)
+            })
+            .collect::<Vec<_>>();
+
+        self.slides.set_vec(slides);
+        self.manga_slides.set_vec(manga_slides);
+
+        if let Some(ui) = self.ui.upgrade() {
+            let shown = if ui.get_tab() == 2 {
+                &self.manga_slides
+            } else {
+                &self.slides
+            };
+            let last = shown.row_count().saturating_sub(1) as i32;
+
+            ui.set_slide_index(ui.get_slide_index().clamp(0, last));
         }
     }
 

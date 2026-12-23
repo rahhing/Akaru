@@ -199,6 +199,14 @@ impl Router {
                     self.settings.toggle_spoilers(&ui);
                 }
             }
+            Command::ConcealedChanged => {
+                let controller = self.active.borrow().clone();
+
+                self.discover.show_slides();
+                if let Some(controller) = controller {
+                    controller.concealed_changed();
+                }
+            }
             #[cfg(target_os = "linux")]
             Command::StopPlayback => {
                 if matches!(self.current(), Page::Player(_)) {

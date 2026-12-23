@@ -300,9 +300,9 @@ export component PosterCard inherits Rectangle {
             FocusState.visible = false;
         }
         if root.owner == 0 {
-            if root.hovered { PageBackdrop.hover(root.poster.banner-url); }
+            if root.hovered && !root.concealed { PageBackdrop.hover(root.poster.banner-url); }
             else { PageBackdrop.leave(); }
-        } else if root.hovered {
+        } else if root.hovered && !root.concealed {
             root.pointer-preview(root.poster.id);
         } else if !HoverCard.open || HoverCard.owner != root.owner {
             root.pointer-preview(-1);

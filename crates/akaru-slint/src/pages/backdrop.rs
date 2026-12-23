@@ -120,13 +120,7 @@ impl Backdrop {
 
         backdrop.on_reset_spoilers(move || {
             if let Some(backdrop) = reset.upgrade() {
-                backdrop.settle.stop();
-                backdrop.hovered.take();
-                backdrop.focused.take();
-                backdrop.popup.take();
-                backdrop.settling_for.take();
-                backdrop.show("");
-                backdrop.show_rotation();
+                backdrop.start_over();
             }
         });
 
@@ -181,6 +175,26 @@ impl Backdrop {
                 backdrop.show_rotation();
             }
         });
+    }
+
+    fn start_over(&self) {
+        self.settle.stop();
+        self.hovered.take();
+        self.focused.take();
+        self.popup.take();
+        self.settling_for.take();
+        self.show("");
+        self.show_rotation();
+    }
+
+    pub(super) fn reconsider(&self) {
+        let shown = self.shown.borrow().clone();
+
+        if self.rotation_candidates().contains(&shown) {
+            self.refresh();
+        } else {
+            self.start_over();
+        }
     }
 
     pub(super) fn following(&self) -> bool {

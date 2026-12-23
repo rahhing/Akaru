@@ -11,6 +11,7 @@ mod bind;
 mod browser;
 mod cards;
 mod catalog;
+mod concealed;
 mod desktop_instance;
 mod diff_model;
 mod focus;

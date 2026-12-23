@@ -100,6 +100,8 @@ pub trait Controller {
 
     fn artwork_absent(&self, _url: &str) {}
 
+    fn concealed_changed(&self) {}
+
     fn scroll(&self) -> f32 {
         0.0
     }
@@ -145,6 +147,7 @@ pub enum Command {
     Replace(Page),
     Reload,
     ToggleSpoilers,
+    ConcealedChanged,
     #[cfg(target_os = "linux")]
     StopPlayback,
 }

@@ -111,6 +111,7 @@ impl Router {
 
         bind_auto_downloads(&ctx, ui);
 
+        discover.conceal_with(router.ctx.cards.concealed.clone());
         router.connect(ui);
         router.roam.bind(ui);
         router

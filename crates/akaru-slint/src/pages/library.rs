@@ -469,11 +469,13 @@ impl LibraryController {
             .iter()
             .skip(window.first)
             .take(window.last.saturating_sub(window.first).saturating_add(1))
+            .filter(|poster| !self.ctx.cards.conceals(poster.id, &poster.title))
             .map(|poster| poster.banner_url.to_string())
             .chain(
                 resume
                     .iter()
                     .filter(|episode| !protect || !episode.unseen)
+                    .filter(|episode| !self.ctx.cards.conceals(episode.id, &episode.series))
                     .map(|episode| episode.backdrop_url.to_string()),
             )
             .collect()
@@ -749,6 +751,10 @@ impl Controller for LibraryController {
         }
 
         repeats_the_query
+    }
+
+    fn concealed_changed(&self) {
+        self.backdrop.reconsider();
     }
 
     fn focus(&self) -> &RefCell<PageFocus> {

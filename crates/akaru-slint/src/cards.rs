@@ -1,14 +1,14 @@
 use std::{borrow::Cow, cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use akaru_app::{
-    Availability, Card, EpisodeCard, EpisodeRef, MediaDuration, MetadataOverride, TitleKey,
-    TitleKind,
+    Availability, Card, EpisodeCard, EpisodeRef, MediaDuration, MetadataOverride, SavedCardKey,
+    TitleKey, TitleKind,
 };
 use slint::{Image, ModelRc, SharedString, VecModel};
 
 use crate::{
     Episode, EpisodeRow, Poster, TitleHeader, artwork::Kind, artwork_store::ArtworkStore,
-    diff_model::DiffModel, frames::Frames, text,
+    concealed::Concealed, diff_model::DiffModel, frames::Frames, text,
 };
 
 const FIRST_ID: i32 = 1 << 24;
@@ -49,6 +49,7 @@ pub struct Cards {
     pub registry: RefCell<Registry>,
     pub artwork: Rc<ArtworkStore>,
     pub frames: Frames,
+    pub concealed: Rc<Concealed>,
     overrides: RefCell<HashMap<TitleKey, MetadataOverride>>,
 }
 
@@ -58,6 +59,7 @@ impl Cards {
             registry: RefCell::new(Registry::default()),
             artwork,
             frames,
+            concealed: Rc::default(),
             overrides: RefCell::new(HashMap::new()),
         })
     }
@@ -68,6 +70,14 @@ impl Cards {
 
     pub fn key(&self, id: i32) -> Option<TitleKey> {
         self.registry.borrow().key(id).cloned()
+    }
+
+    pub fn conceals(&self, id: i32, title: &str) -> bool {
+        self.concealed.holds_card(0, id, title)
+            || (self.concealed.holds_some()
+                && self
+                    .key(id)
+                    .is_some_and(|key| self.concealed.holds(&SavedCardKey::Title(key))))
     }
 
     fn image(&self, url: &str, kind: Kind, fetch: Fetch) -> Image {

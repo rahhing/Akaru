@@ -469,6 +469,7 @@ impl HomeController {
                     .rows()
                     .iter()
                     .filter(|episode| !protect || !episode.unseen)
+                    .filter(|episode| !self.ctx.cards.conceals(episode.id, &episode.series))
                     .map(|episode| episode.backdrop_url.to_string())
                     .collect::<Vec<_>>()
             });
@@ -476,6 +477,7 @@ impl HomeController {
             rail.model
                 .rows()
                 .iter()
+                .filter(|poster| !self.ctx.cards.conceals(poster.id, &poster.title))
                 .map(|poster| poster.banner_url.to_string())
                 .collect::<Vec<_>>()
         });
@@ -514,7 +516,9 @@ impl HomeController {
                     .iter()
                     .find(|episode| episode.id == id)
                     .map(|episode| {
-                        (!protect || !episode.unseen).then(|| episode.backdrop_url.clone())
+                        (!(protect && episode.unseen)
+                            && !self.ctx.cards.conceals(episode.id, &episode.series))
+                        .then(|| episode.backdrop_url.clone())
                     })
             });
         let url = match episode {
@@ -528,7 +532,9 @@ impl HomeController {
                     rail.model
                         .rows()
                         .iter()
-                        .find(|poster| poster.id == id)
+                        .find(|poster| {
+                            poster.id == id && !self.ctx.cards.conceals(id, &poster.title)
+                        })
                         .map(|poster| poster.banner_url.clone())
                 }),
         };
@@ -558,6 +564,7 @@ impl HomeController {
                             episode.backdrop_url == url
                                 && chosen(episode.id)
                                 && !(protected && episode.unseen)
+                                && !self.ctx.cards.conceals(episode.id, &episode.series)
                         })
                         .cloned()
                 })
@@ -576,7 +583,11 @@ impl HomeController {
                     rail.model
                         .rows()
                         .iter()
-                        .find(|poster| poster.banner_url == url && chosen(poster.id))
+                        .find(|poster| {
+                            poster.banner_url == url
+                                && chosen(poster.id)
+                                && !self.ctx.cards.conceals(poster.id, &poster.title)
+                        })
                         .cloned()
                 })
         };
@@ -1617,6 +1628,10 @@ impl Controller for HomeController {
 
     fn title_preview(&self, id: akaru_app::AniListId) -> Option<akaru_app::Card> {
         self.airing.preview(id)
+    }
+
+    fn concealed_changed(&self) {
+        self.backdrop.reconsider();
     }
 
     fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {

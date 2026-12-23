@@ -1,5 +1,5 @@
 //! Profile-local actions never mutate provider lists or persist transient row indices.
-use std::{collections::HashSet, rc::Rc};
+use std::rc::Rc;
 
 use akaru_app::{CardPreferences, MediaAction, SavedCardKey, TitleKey};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -37,7 +37,6 @@ pub(super) struct Actions {
     cards: CardPreferences,
     writable: bool,
     writing: bool,
-    hidden: HashSet<(i32, i32, String)>,
     offset: usize,
     displayed: Vec<SavedCardKey>,
 }
@@ -178,21 +177,25 @@ impl MetadataUi {
         title: &str,
         resolve: impl FnOnce() -> Option<Page>,
     ) -> bool {
-        let state = self.quick.borrow();
-        (!state.hidden.is_empty() && state.hidden.contains(&(owner, id, title.to_owned())))
-            || (!state.cards.hidden.is_empty()
+        let concealed = &self.ctx.cards.concealed;
+
+        concealed.holds_card(owner, id, title)
+            || (concealed.holds_some()
                 && resolve()
                     .as_ref()
                     .and_then(stable)
-                    .is_some_and(|key| state.cards.hidden.contains(&key)))
+                    .is_some_and(|key| concealed.holds(&key)))
     }
 
     pub(super) fn reset_quick(&self) {
         let stored = self.ctx.app.card_preferences();
+        let writable = stored.is_ok();
+        let cards = stored.unwrap_or_default();
 
+        self.ctx.cards.concealed.reset(cards.hidden.clone());
         self.quick.replace(Actions {
-            writable: stored.is_ok(),
-            cards: stored.unwrap_or_default(),
+            writable,
+            cards,
             ..Actions::default()
         });
         if let Some(ui) = self.ctx.ui.upgrade() {
@@ -250,10 +253,12 @@ impl MetadataUi {
                     return;
                 };
 
+                this.ctx.cards.concealed.keep(cards.hidden.clone());
                 this.quick.borrow_mut().cards = cards;
                 if let Some(ui) = this.ctx.ui.upgrade() {
                     this.publish_cards(&ui);
                 }
+                this.ctx.command(Command::ConcealedChanged);
                 this.ctx.toast(message);
             },
         );
@@ -320,7 +325,7 @@ impl MetadataUi {
                 ));
             }
         } else {
-            let hidden = state.hidden.contains(&(owner, id, title.to_owned()));
+            let hidden = self.ctx.cards.concealed.holds_card(owner, id, title);
 
             rows.push(item(
                 HIDE,
@@ -459,17 +464,14 @@ impl MetadataUi {
                     return true;
                 }
 
-                let key = (owner, id, title);
-                let mut state = self.quick.borrow_mut();
-
-                if !state.hidden.remove(&key) {
-                    state.hidden.insert(key);
-                }
-                drop(state);
-
                 let menu = ui.global::<TitleMenu>();
 
+                self.ctx
+                    .cards
+                    .concealed
+                    .toggle_for_session((owner, id, title));
                 menu.set_revision(menu.get_revision().wrapping_add(1));
+                self.ctx.command(Command::ConcealedChanged);
             }
             MORE if owner == 1 => {
                 ui.global::<crate::MyListsData>()

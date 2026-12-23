@@ -1556,7 +1556,9 @@ impl MangaController {
             .iter()
             .enumerate()
             .filter_map(|(index, item)| match item {
-                Item::Title(id) if seen.insert(*id) => Some((*id, index as i32)),
+                Item::Title(id) if !self.conceals(*id) && seen.insert(*id) => {
+                    Some((*id, index as i32))
+                }
                 _ => None,
             })
             .take(reading::LIMIT)
@@ -1575,7 +1577,17 @@ impl MangaController {
             .borrow()
             .get(self.rotating.get())
             .map(|choice| choice.1)
-            .or_else(|| (!self.items.borrow().is_empty()).then_some(0))
+            .or_else(|| match self.items.borrow().first()? {
+                Item::Title(id) if self.conceals(*id) => None,
+                _ => Some(0),
+            })
+    }
+
+    fn conceals(&self, id: AniListId) -> bool {
+        self.ctx
+            .cards
+            .concealed
+            .holds(&akaru_app::SavedCardKey::Manga(id))
     }
 
     fn preview(&self, index: i32) {
@@ -2015,6 +2027,12 @@ impl MangaController {
 }
 
 impl Controller for MangaController {
+    fn concealed_changed(&self) {
+        if self.id.is_none() {
+            self.refresh_spotlight();
+        }
+    }
+
     fn card_destination(&self, owner: i32, id: i32) -> Option<Page> {
         if owner != 2 || self.id.is_some() {
             return None;

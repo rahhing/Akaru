@@ -30,6 +30,8 @@ use crate::{
     presence::{ReadingContext, ReadingKind},
 };
 
+const NOVEL_CARDS: i32 = 6;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum NovelRequest {
     #[default]
@@ -849,17 +851,12 @@ impl NovelsController {
         let data = ui.global::<NovelsData>();
         let sources = self.shelves.borrow();
         let mut id = 0;
-        let mut choices = Vec::new();
-        let mut seen = BTreeSet::new();
         let mut rows = Vec::new();
 
         for shelf in sources.iter() {
             let mut cards = Vec::new();
 
             for card in &shelf.cards {
-                if choices.len() < reading::LIMIT && seen.insert(card.title.as_str()) {
-                    choices.push(id);
-                }
                 cards.push(Poster {
                     id,
                     title: card.title.as_str().into(),
@@ -938,14 +935,39 @@ impl NovelsController {
         data.set_notice(notice);
         drop(sources);
         if !data.get_entry() {
-            self.choices.replace(choices);
-            self.show_feature(0);
+            self.choose_features();
         } else {
             self.sync_focus(ui);
         }
         if self.pending.get() == 0 {
             self.restore_scroll();
         }
+    }
+
+    fn choose_features(&self) {
+        let mut seen = BTreeSet::new();
+
+        let choices = self
+            .shelves
+            .borrow()
+            .iter()
+            .flat_map(|shelf| &shelf.cards)
+            .enumerate()
+            .filter_map(|(index, card)| {
+                let id = i32::try_from(index).ok()?;
+                let title = card.title.as_str();
+
+                let shown = !self.ctx.cards.concealed.holds_card(NOVEL_CARDS, id, title)
+                    && seen.insert(title.to_owned());
+
+                shown.then_some(id)
+            })
+            .take(reading::LIMIT)
+            .collect::<Vec<_>>();
+        let first = choices.first().copied();
+
+        self.choices.replace(choices);
+        self.show_feature(first.unwrap_or(-1));
     }
 
     fn show_feature(&self, id: i32) {
@@ -1301,6 +1323,27 @@ impl NovelsController {
 impl Controller for NovelsController {
     fn focus(&self) -> &RefCell<PageFocus> {
         &self.focus
+    }
+
+    fn concealed_changed(&self) {
+        let entry = self
+            .ctx
+            .ui
+            .upgrade()
+            .is_none_or(|ui| ui.global::<NovelsData>().get_entry());
+        let shown = self.featured.get();
+
+        if entry {
+            return;
+        }
+
+        self.choose_features();
+
+        let kept = self.choices.borrow().contains(&shown);
+
+        if kept {
+            self.show_feature(shown);
+        }
     }
 
     fn back(&self) -> bool {
