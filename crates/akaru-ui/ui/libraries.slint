@@ -1,4 +1,4 @@
-import { CardPicture, RailPage } from "components/carousel.slint";
+import { RailPage } from "components/carousel.slint";
 import { Reveal } from "components/motion.slint";
 import { Button } from "components/buttons.slint";
 import { PageLayout } from "components/page-layout.slint";
@@ -10,87 +10,13 @@ import { Tokens } from "generated/tokens.slint";
 import { HomeRail, LibraryTile, Poster } from "data.slint";
 import { StatsSection, StatsSource } from "stats.slint";
 import { FocusState, HoverCard, Ids, PageBackdrop, PagePlace, Tip } from "state.slint";
-import { FocusRing, Icon, SectionHeader } from "components/basics.slint";
+import { SectionHeader } from "components/basics.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeMetrics, EpisodeRailSection } from "components/episode.slint";
 import { TextField } from "components/field.slint";
 import { GridMetrics, VirtualGrid } from "components/grid.slint";
 import { GenreChips } from "components/tabs.slint";
-
-component Tile inherits Rectangle {
-    in property <LibraryTile> tile;
-    in property <bool> focused;
-    callback open(int);
-
-    height: EpisodeMetrics.card-height(self.width);
-    accessible-role: button;
-    accessible-label: root.tile.name;
-    accessible-description: root.tile.detail;
-    accessible-action-default => { root.open(root.tile.key); }
-
-    art := Rectangle {
-        y: 0px;
-        height: parent.width * 9 / 16;
-        border-radius: Tokens.radius-lg;
-        clip: true;
-        background: Theme.subtle-highlight;
-
-        if root.tile.artwork.width == 0: Icon {
-            source: @image-url("assets/icons/libraries.svg");
-            size: 32px;
-            tint: Theme.ink.with-alpha(0.3);
-        }
-
-        CardPicture {
-            source: root.tile.artwork;
-            hovered: touch.has-hover;
-            pressed: touch.pressed;
-        }
-    }
-
-    FocusRing {
-        y: 0px;
-        height: art.height;
-        radius: Tokens.radius-lg;
-        spread: 0px;
-        shown: root.focused;
-    }
-
-    VerticalLayout {
-        y: art.height;
-        height: EpisodeMetrics.caption-height;
-        padding-top: 9px;
-        spacing: 2px;
-
-        Text {
-            height: 20px;
-            text: root.tile.name;
-            color: Theme.ink.with-alpha(0.94);
-            font-size: 15px;
-            font-weight: Tokens.weight-semibold;
-            overflow: elide;
-            vertical-alignment: center;
-        }
-
-        Text {
-            height: 17px;
-            text: root.tile.detail + (root.tile.detail != "" && root.tile.source != "" ? " · " : "") + root.tile.source;
-            color: Theme.ink.with-alpha(0.56);
-            font-size: 13px;
-            overflow: elide;
-            vertical-alignment: center;
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.open(root.tile.key); }
-        changed has-hover => {
-            if self.has-hover { PageBackdrop.hover(root.tile.artwork-url); }
-            else { PageBackdrop.leave(); }
-        }
-    }
-}
+import { WideCard } from "components/wide-card.slint";
 
 export component LibrariesPage inherits Rectangle {
     in property <string> heading;
@@ -185,14 +111,22 @@ export component LibrariesPage inherits Rectangle {
                     if root.tiles.length > 0: Rectangle {
                         height: ceil(root.tiles.length / root.columns) * root.tile-pitch - EpisodeMetrics.gap;
 
-                        for tile[index] in root.tiles: Tile {
+                        for tile[index] in root.tiles: WideCard {
                             x: mod(index, root.columns) * (root.tile-width + EpisodeMetrics.gap);
                             y: floor(index / root.columns) * root.tile-pitch;
                             width: root.tile-width;
-                            tile: tile;
+                            picture: tile.artwork;
+                            stand-in: @image-url("assets/icons/libraries.svg");
+                            name: tile.name;
+                            detail: tile.detail + (tile.detail != "" && tile.source != "" ? " · " : "") + tile.source;
+                            description: tile.detail;
                             focused: index == root.focused-index;
                             changed focused => { if self.focused { page.reveal(column.y + 54px + self.y, self.height); } }
-                            open(key) => { root.open-library(key); }
+                            open => { root.open-library(tile.key); }
+                            hovering(hovered) => {
+                                if hovered { PageBackdrop.hover(tile.artwork-url); }
+                                else { PageBackdrop.leave(); }
+                            }
                         }
                     }
                 }

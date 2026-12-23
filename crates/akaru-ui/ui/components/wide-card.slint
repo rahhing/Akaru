@@ -1,0 +1,83 @@
+import { CardPicture } from "carousel.slint";
+import { FocusRing, Icon } from "basics.slint";
+import { EpisodeMetrics } from "episode.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+
+export component WideCard inherits Rectangle {
+    in property <image> picture;
+    in property <image> stand-in;
+    in property <string> name;
+    in property <string> detail;
+    in property <string> description: root.detail;
+    in property <bool> focused;
+    property <length> corner: Tokens.radius-lg;
+    callback open();
+    callback hovering(bool);
+
+    height: EpisodeMetrics.card-height(self.width);
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-description: root.description;
+    accessible-action-default => { root.open(); }
+
+    art := Rectangle {
+        y: 0px;
+        height: parent.width * 9 / 16;
+        border-radius: root.corner;
+        clip: true;
+        background: Theme.subtle-highlight;
+
+        if root.picture.width == 0: Icon {
+            source: root.stand-in;
+            size: 32px;
+            tint: Theme.ink.with-alpha(0.3);
+        }
+
+        CardPicture {
+            source: root.picture;
+            hovered: touch.has-hover;
+            pressed: touch.pressed;
+        }
+    }
+
+    FocusRing {
+        y: 0px;
+        height: art.height;
+        radius: root.corner;
+        spread: 0px;
+        shown: root.focused;
+    }
+
+    VerticalLayout {
+        y: art.height;
+        height: EpisodeMetrics.caption-height;
+        padding-top: 9px;
+        spacing: 2px;
+
+        Text {
+            height: 20px;
+            text: root.name;
+            color: Theme.ink.with-alpha(0.94);
+            font-size: 15px;
+            font-weight: Tokens.weight-semibold;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
+        Text {
+            height: 17px;
+            text: root.detail;
+            color: Theme.ink.with-alpha(0.56);
+            font-size: 13px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open(); }
+        changed has-hover => { root.hovering(self.has-hover); }
+    }
+}
