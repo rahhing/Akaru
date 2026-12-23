@@ -69,7 +69,7 @@ component EpisodeCard inherits EpisodeBase {
         x: 0px;
         y: 0px;
         height: round(self.width * 0.5625 / 1px) * 1px;
-        border-radius: root.border-radius;
+        corner: root.border-radius;
         item: root.item;
         hidden: root.hide-art;
         hot: root.hot;
@@ -254,5 +254,6 @@ export component CinemaForm inherits TitleForm {
         gap: 28px;
         rest: 0.42;
         bare: true;
+        chosen => { root.show-section(); }
     }
 }

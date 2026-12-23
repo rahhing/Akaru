@@ -5,6 +5,7 @@ use slint::{
     ComponentHandle, LogicalPosition, ModelRc, Rgb8Pixel, VecModel,
     platform::{Key, WindowEvent},
     private_unstable_api::re_exports::LogicalRect,
+    winit_030::winit::event::{ElementState, MouseButton},
 };
 
 use super::{
@@ -13,13 +14,15 @@ use super::{
     review_window,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData,
+    AppWindow, BackdropSpotlightData, FieldFocus, FocusState, HomeData, HomeRail, Ids, LibraryData,
     MangaReaderData, Motion, NavState, Navigation, NavigationEdge, NavigationLabels, NoticeData,
     PageKind, Poster, SelectMenu, SettingsData, SettingsPanel, ShellLayout, Slide, TitleMenu,
     appearance,
     keys::named,
-    navigation::Page,
+    navigation::{Page, Place},
     pages::settings::{appearance_rows, present},
+    styles::{self, STYLES},
+    window_chrome::history_button,
 };
 
 const WIDTH: u32 = 1280;
@@ -571,4 +574,74 @@ fn an_open_home_panel_keeps_keys_away_from_the_page_behind_it() {
     press("escape");
 
     assert_eq!(home.get_panel(), 0);
+}
+
+#[test]
+fn a_title_reached_by_going_back_lights_the_link_it_was_opened_from_in_every_style() {
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+
+    let session = crate::start_session(&ui, &options, crate::router::Video::Headless).unwrap();
+    let title = Page::Title(crate::synthetic_key("1"));
+    let settings = Page::Settings(akaru_app::SettingsTab::Appearance);
+
+    let step = |arrow| {
+        ui.invoke_key(
+            named(arrow).unwrap().into(),
+            false,
+            false,
+            false,
+            !cfg!(target_os = "macos"),
+            cfg!(target_os = "macos"),
+        );
+        pump.run_for(Duration::from_millis(80));
+    };
+    let click = |button| {
+        for state in [ElementState::Pressed, ElementState::Released] {
+            assert!(history_button(&ui, button, state));
+        }
+        pump.run_for(Duration::from_millis(80));
+    };
+    let lit = || ui.get_rail_current();
+
+    for style in STYLES {
+        styles::apply(&ui, style);
+
+        for (from, link) in [
+            (Page::Home, Place::Home),
+            (Page::Libraries, Place::Libraries),
+        ] {
+            session.router.reset(from);
+            session.router.open(title.clone());
+            pump.run_for(Duration::from_millis(80));
+
+            assert_eq!(session.router.current(), title, "{}", style.name);
+            assert_eq!(lit(), link.key(), "{}: opened", style.name);
+
+            session.router.open(settings.clone());
+            pump.run_for(Duration::from_millis(80));
+
+            assert_eq!(lit(), Place::Settings.key(), "{}: settings", style.name);
+
+            step("left");
+
+            assert_eq!(session.router.current(), title, "{}", style.name);
+            assert_eq!(lit(), link.key(), "{}: back", style.name);
+
+            step("right");
+
+            assert_eq!(session.router.current(), settings, "{}", style.name);
+            assert_eq!(lit(), Place::Settings.key(), "{}: forward", style.name);
+
+            click(MouseButton::Back);
+
+            assert_eq!(session.router.current(), title, "{}", style.name);
+
+            ui.global::<FieldFocus>().set_editing(true);
+            click(MouseButton::Forward);
+            ui.global::<FieldFocus>().set_editing(false);
+
+            assert_eq!(session.router.current(), settings, "{}", style.name);
+        }
+    }
 }

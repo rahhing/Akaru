@@ -2,6 +2,8 @@ use akaru_focus::{Device, Key, KeyEvent, Phase, Routed, route};
 use akaru_player::keymap::{Key as PlayerKey, KeyChord, Modifiers};
 use slint::platform::Key as SlintKey;
 
+use crate::shortcuts::GlobalAction;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pressed {
     pub text: String,
@@ -34,6 +36,9 @@ const PLAYER_KEYS: [(SlintKey, PlayerKey); 9] = [
     (SlintKey::Space, PlayerKey::Space),
 ];
 
+pub const MOUSE_BACK: char = '\u{f7f0}';
+pub const MOUSE_FORWARD: char = '\u{f7f1}';
+
 impl Pressed {
     pub fn plain(text: impl Into<String>) -> Self {
         Self {
@@ -48,6 +53,14 @@ impl Pressed {
 
         match (characters.next(), characters.next()) {
             (Some(character), None) => Some(character),
+            _ => None,
+        }
+    }
+
+    pub fn mouse_history(&self) -> Option<GlobalAction> {
+        match self.character()? {
+            MOUSE_BACK => Some(GlobalAction::HistoryBack),
+            MOUSE_FORWARD => Some(GlobalAction::HistoryForward),
             _ => None,
         }
     }
@@ -81,6 +94,10 @@ impl Pressed {
     }
 
     pub fn chord(&self) -> Option<KeyChord> {
+        if self.mouse_history().is_some() {
+            return None;
+        }
+
         let character = self.character()?;
         let key = PLAYER_KEYS
             .iter()

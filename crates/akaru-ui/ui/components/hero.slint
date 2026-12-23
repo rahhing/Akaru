@@ -1,6 +1,6 @@
 import { PageLayout } from "page-layout.slint";
 import { Theme } from "../generated/theme.slint";
-import { HeadingForm, Look } from "../styles.slint";
+import { BackdropForm, HeadingForm, Look, TitleForm } from "../styles.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Slide } from "../data.slint";
 import { Controls } from "controls.slint";
@@ -269,14 +269,16 @@ export component BackdropSpotlight inherits Rectangle {
     out property <bool> hovered: meta-touch.has-hover || markers-touch.has-hover;
     property <length> cover-width: root.editorial ? clamp(root.width * 0.084, 92px, 156px) : min(Tokens.hero-cover-width, max(110px, (root.height - root.top-inset - 35px) * 0.64));
     property <length> cover-height: root.cover-width * 14 / 9;
-    property <bool> has-cover: root.slide.cover.width > 0;
+    property <bool> filling: root.editorial && Look.title-form == TitleForm.cinema && Look.backdrop == BackdropForm.full;
+    property <bool> has-cover: root.slide.cover.width > 0 && !root.filling;
     property <length> cover-space: root.has-cover ? root.cover-width + Tokens.hero-gap : 0px;
-    property <length> copy-width: min(root.editorial ? clamp(root.width * 0.44, 260px, 530px) : Tokens.hero-synopsis-max, max(120px, root.width - 2 * root.content-x - root.cover-width - Tokens.hero-gap));
+    property <length> copy-width: min(root.editorial ? clamp(root.width * 0.44, 260px, 530px) : Tokens.hero-synopsis-max, max(120px, root.width - 2 * root.content-x - (root.filling ? 0px : root.cover-width + Tokens.hero-gap)));
 
     property <bool> giant: root.editorial && Look.heading == HeadingForm.giant;
     property <length> title-size: root.giant ? clamp(round(root.width * 0.04 / 1px) * 1px, 32px, 72px)
+        : root.filling ? round(clamp(min(root.width * 0.0355, root.height * 0.13), 34px, 96px) / 1px) * 1px
         : root.editorial && root.width >= 920px ? 34px : Tokens.text-3xl;
-    property <length> title-width: root.giant ? max(root.copy-width, min(root.width - 2 * root.content-x - root.cover-space, root.title-size * 16)) : root.copy-width;
+    property <length> title-width: root.giant || root.filling ? max(root.copy-width, min(root.width - 2 * root.content-x - root.cover-space, root.title-size * 16)) : root.copy-width;
 
     height: Tokens.hero-container-height;
     visible: root.slide.title != "";
@@ -397,9 +399,9 @@ export component BackdropSpotlight inherits Rectangle {
                         text: root.slide.title;
                         ink-color: Theme.ink;
                         font-size: root.title-size;
-                        font-weight: root.giant ? Look.page-weight : root.editorial ? Tokens.weight-semibold : Tokens.weight-regular;
-                        letter-spacing: root.giant ? Look.page-tracking * root.title-size : 0px;
-                        max-text-height: root.giant ? root.title-size * 1.3 : root.editorial ? 82px : 74px;
+                        font-weight: root.giant ? Look.page-weight : root.filling ? 800 : root.editorial ? Tokens.weight-semibold : Tokens.weight-regular;
+                        letter-spacing: root.giant || root.filling ? Look.page-tracking * root.title-size : 0px;
+                        max-text-height: root.giant ? root.title-size * 1.3 : root.filling ? root.title-size * 2.45 : root.editorial ? 82px : 74px;
                     }
 
                     if root.editorial && (root.facts != "" || root.slide.score > 0): Rectangle {
@@ -486,6 +488,7 @@ export component BackdropSpotlight inherits Rectangle {
                         alignment: start;
                         padding-top: root.editorial ? 12px : 0px;
                         if root.editorial: FeatureAction {
+                            on-page: true;
                             label: root.preview-label;
                             leads: true;
                             focused: root.preview-focused;

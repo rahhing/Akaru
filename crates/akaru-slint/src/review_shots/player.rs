@@ -306,6 +306,7 @@ fn reduced_motion_only_shows_end_states() {
     };
 
     ui.global::<ShellLayout>().set_reduced_motion(true);
+    video.set_style(PlayerStyle::BigType);
     frames(&pump, 30);
 
     for (style, name) in STYLES {

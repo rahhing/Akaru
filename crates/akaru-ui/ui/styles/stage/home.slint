@@ -1,6 +1,6 @@
 import { AudienceScore, Icon } from "../../components/basics.slint";
 import { ArtworkAccent } from "../../components/artwork-accent.slint";
-import { BackdropFeatures, BackdropFraming } from "../../components/banner.slint";
+import { BackdropFeatures, BackdropFraming, PageArt } from "../../components/banner.slint";
 import { CardPicture, RailState, RailTouch, RailViewport, ShelfArrow, ShelfHeading } from "../../components/carousel.slint";
 import { FeatureAction, SpotlightCopy } from "../../components/hero.slint";
 import { Motion } from "../../components/motion.slint";
@@ -58,6 +58,7 @@ component StageArtwork inherits Rectangle {
     property <bool> stale: root.source != (root.odd-shown ? root.odd : root.even);
     property <bool> missing: root.expected && root.source.width == 0;
     property <bool> turning: root.stale && root.resting && !root.missing;
+    property <bool> pictured: (root.odd-shown ? root.odd : root.even).width > 0;
 
     background: Theme.background;
     clip: true;
@@ -73,7 +74,9 @@ component StageArtwork inherits Rectangle {
     init => {
         root.even = root.source;
         ArtworkAccent.sampled = BackdropFraming.features(root.source).accent;
+        PageArt.home-pictured = root.pictured;
     }
+    changed pictured => { PageArt.home-pictured = root.pictured; }
     changed turning => { if root.turning { root.turn(); } }
 
     Timer {

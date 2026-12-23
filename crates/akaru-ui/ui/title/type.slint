@@ -105,7 +105,7 @@ component EpisodeLine inherits EpisodeBase {
         y: 6px;
         width: root.still-width;
         height: root.height - 12px;
-        border-radius: min(10px, Look.card-corner);
+        corner: min(10px, Look.card-corner);
         item: root.item;
         hidden: root.hide-art;
         hot: root.hot;
@@ -187,6 +187,7 @@ export component TypeForm inherits TitleForm {
     shade-end: ceil((root.gutter + header.text-end) / 1px) * 1px;
     tabs-top: header.y + header.height + (root.compact ? 24px : 52px);
     tabs-height: ceil(root.tab-size * 1.3 / 1px) * 1px;
+    tabs-gap: 12px;
     seasons-top: root.tabs-top + root.tabs-height + (root.compact ? 6px : 12px);
     seasons-height: ShownTitle.selectable ? 36px : 0px;
     body-top: root.seasons-top + root.seasons-height + 12px;
@@ -200,6 +201,15 @@ export component TypeForm inherits TitleForm {
         width: root.column-width;
         title-size: clamp(root.width * 0.0667, 50px, 168px);
         compact: root.compact;
+    }
+
+    if ShownTitle.section == 0: Rectangle {
+        x: root.gutter;
+        y: root.panel-y;
+        width: root.column-width;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.14);
+        opacity: 1 - root.uncovered;
     }
 
     TitleTabs {

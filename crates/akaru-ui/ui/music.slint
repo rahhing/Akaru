@@ -3,7 +3,7 @@ import { PageLayout } from "components/page-layout.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
-import { Overlay, Tokens } from "generated/tokens.slint";
+import { Tokens } from "generated/tokens.slint";
 import { FocusState, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusRing, Icon } from "components/basics.slint";
@@ -82,8 +82,8 @@ export global MusicData {
 global MusicLook {
     out property <length> track: max(36px, round(Look.row-height * 0.9 / 1px) * 1px);
     out property <length> gap: round(Look.grid-gap * 0.8 / 1px) * 1px;
-    out property <length> caption: Look.caption == CaptionForm.hover ? 0px : Look.caption == CaptionForm.tight ? 25px : 47px;
-    out property <length> row-gap: Look.caption == CaptionForm.hover ? self.gap : 15px;
+    out property <length> caption: Look.caption == CaptionForm.tight ? 25px : 47px;
+    out property <length> row-gap: 15px;
 
     public pure function columns(width: length) -> int {
         return PageLayout.columns(width, 146px * Look.card-size, self.gap, round(12 / Look.card-size));
@@ -168,7 +168,6 @@ component SquareCard inherits Rectangle {
     callback input(PointerEvent, length, length);
     callback clicked();
 
-    property <bool> lit: touch.hovered || root.focused;
     height: self.width + MusicLook.caption;
     accessible-role: button;
     accessible-label: root.entry.title + " " + root.entry.subtitle;
@@ -185,39 +184,9 @@ component SquareCard inherits Rectangle {
         placeholder: root.placeholder;
         hovered: touch.hovered;
         pressed: touch.pressed;
-
-        if Look.caption == CaptionForm.hover: Rectangle {
-            y: parent.height - self.height;
-            height: 54px;
-            background: Overlay.dark.with-alpha(0.86);
-            opacity: root.lit ? 1 : 0;
-            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-            VerticalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                alignment: center;
-                spacing: 2px;
-
-                Text {
-                    text: root.entry.title;
-                    color: Overlay.light;
-                    font-size: Tokens.text-sm;
-                    font-weight: Tokens.weight-semibold;
-                    overflow: elide;
-                }
-
-                Text {
-                    text: root.entry.subtitle;
-                    color: Overlay.light.with-alpha(0.7);
-                    font-size: Tokens.text-xs;
-                    overflow: elide;
-                }
-            }
-        }
     }
 
-    if Look.caption != CaptionForm.hover: Text {
+    Text {
         y: parent.width + 7px;
         height: 20px;
         width: parent.width;
@@ -228,7 +197,7 @@ component SquareCard inherits Rectangle {
         overflow: elide;
     }
 
-    if Look.caption == CaptionForm.below: Text {
+    if Look.caption != CaptionForm.tight: Text {
         y: parent.width + 28px;
         height: 17px;
         width: parent.width;
@@ -246,10 +215,9 @@ component SquareCard inherits Rectangle {
 
     FocusRing {
         radius: Look.card-corner;
-        x: -3px;
-        y: -3px;
-        width: root.width + 6px;
-        height: root.width + 6px;
+        spread: 0px;
+        y: 0px;
+        height: root.width;
         shown: root.focused;
     }
 

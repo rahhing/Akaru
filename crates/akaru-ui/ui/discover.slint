@@ -6,7 +6,7 @@ import { Arrival } from "pages-frame.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { ShellLayout } from "settings-data.slint";
-import { Look } from "styles.slint";
+import { BackdropForm, Look } from "styles.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Episode, Poster, Slide } from "data.slint";
@@ -234,6 +234,7 @@ export component DiscoverPage inherits Rectangle {
     property <int> content-row: FocusState.row-in(Ids.content);
     property <bool> top-focused: FocusState.in-top-bar;
     property <bool> schedule: root.tab == 1;
+    property <bool> shelves: !root.movies && !root.plex && !root.schedule;
     property <int> schedule-columns: clamp(floor(root.column-width / 290px), 1, 4);
     property <bool> schedule-menu;
     property <bool> schedule-preview;
@@ -287,6 +288,7 @@ export component DiscoverPage inherits Rectangle {
     }
 
     backdrop := MediaBackdrop {
+        under-list: Look.backdrop == BackdropForm.full;
         x: 0px;
         y: 0px;
         width: root.width;
@@ -480,7 +482,7 @@ export component DiscoverPage inherits Rectangle {
             opacity: root.arrived;
             width: root.column-width;
             height: column.preferred-height;
-            visible: !root.movies && !root.plex && !root.schedule;
+            visible: root.shelves;
             order: 1;
 
             column := VerticalLayout {
@@ -491,8 +493,8 @@ export component DiscoverPage inherits Rectangle {
                 if root.waiting && !root.manga: WaitingEpisodes { heading: true; }
                 if root.waiting && root.manga: WaitingShelf { heading: true; }
 
-                if root.bare && !root.waiting: DiscoverNotice { height: root.free-height; }
-                if !root.bare && Notices.visible(DiscoverControls.notice): DiscoverRowNotice { }
+                if root.shelves && root.bare && !root.waiting: DiscoverNotice { height: root.free-height; }
+                if root.shelves && !root.bare && Notices.visible(DiscoverControls.notice): DiscoverRowNotice { }
 
                 if !root.manga && (root.trending.length > 0 || root.genres.length > 1): VerticalLayout {
                     spacing: 14px;
@@ -620,8 +622,8 @@ export component DiscoverPage inherits Rectangle {
             }
 
             if root.waiting: WaitingRows { row-height: 100px; gap: 12px; }
-            if root.bare && !root.waiting: DiscoverNotice { height: root.free-height; schedule: true; }
-            if !root.bare && Notices.visible(DiscoverControls.notice): DiscoverRowNotice { }
+            if root.schedule && root.bare && !root.waiting: DiscoverNotice { height: root.free-height; schedule: true; }
+            if root.schedule && !root.bare && Notices.visible(DiscoverControls.notice): DiscoverRowNotice { }
 
             if root.schedule: VerticalLayout {
                 spacing: PageLayout.shelf-gap(root.width);

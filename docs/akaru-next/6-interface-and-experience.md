@@ -1502,7 +1502,7 @@ asks which style is shown.
 | `section`, `section-size`, `section-weight` | Headings of shelves and groups |
 | `spacing`, `page-margin`, `card-size` | Factors on the distance between sections, the page margin and the person's own card size |
 | `grid-gap`, `row-height` | Distance between cards and the least height of a row |
-| `caption`, `lift` | Text of covers, and what a card does under the pointer |
+| `caption`, `lift` | Text of covers, and what a card does under the pointer. With `hover` a cover without a picture keeps its name in view, and music always has its names below |
 | `episodes` | Lists of episodes and chapters: `columns`, `cards`, `numbered` or `table` |
 | `backdrop`, `backdrop-strength` | Artwork behind pages. The person's own switch wins |
 | `title-form`, `player-form` | The header of a title page and the player controls |
@@ -1587,6 +1587,7 @@ Libraries shows its tiles as shared 16:9 cards (`WideCard`) with the name and "2
 below the picture. The style's `card-size` sets how many stand side by side, and `EpisodeMetrics.columns`
 gives the arrow keys the same number. Rows of cards stand at least 20 px apart. "Match inbox" is at the
 right end of the heading. Both pages start at the top of the page in a style that shows no artwork.
+Where the picture fills the window (`BackdropForm.full`), both pages darken it behind the list.
 
 The two lines under a library and under an episode take their sizes and their height from
 `EpisodeMetrics`: 15 and 13 px in 48 px, or 14 and 12 px in 46 px where `Look.caption` is `tight`.
@@ -1666,6 +1667,8 @@ default and is what the sections above and below describe.
 - **One file each:** `crates/akaru-ui/ui/title/<form>.slint`, mounted in `title/forms.slint`. A form
   inherits `TitleForm`, which owns scrolling, the backdrop, focus and the Related, Characters,
   Trailers and Details panels. The form places the header, seasons, tabs and episodes.
+- **Libraries and Discover** follow the `cinema` form in a style with a `full` backdrop: the heading
+  drops its cover and sets the title large (`BackdropSpotlight`). The other forms keep the cover.
 - **Shared model:** `ShownTitle` holds the derived texts and commands. `TitleForms` holds the chosen
   form and what it tells the controller: the order of its focus rows, its episode columns, whether
   the episodes run sideways and whether they stand apart from the tabs.
@@ -1682,6 +1685,9 @@ default and is what the sections above and below describe.
 - **Page edge:** where a resting episode has no visible box, its picture or number starts on the page
   edge and the download icon ends on it; the box of the chosen or pointed-at episode reaches 12 px
   (14 px in `type`) past both edges. A visible box stands on the page edge itself.
+- **Scrolled:** in `refined` the seasons and the source button fade out before they reach the
+  navigation bar, because the tabs stay under it. In `type` a line below the tabs marks where the
+  rows end. In `cinema` choosing a section scrolls until it can be read.
 - **Titles that are too long** shrink to at most half size, wrap to two lines and then end in an
   ellipsis.
 - **Related titles** are searched for when their panel comes into view.
@@ -2476,8 +2482,9 @@ cancellable ten-second countdown that pauses with playback or buffering.
 or button. The timer starts again instead of hiding while the film is paused, the pointer is on a
 control, a menu or the episode list is open, or keyboard focus shows. The pause screen comes after
 1.5 s of an untouched pause, and only over a film or an episode: not over live TV, trailers, music
-or picture in picture, and not while a menu, the list or the pointer covers the controls. Play, any
-key and any pointer movement on a control end it at once.
+or picture in picture, and not while a menu or the list is open. Play, any key and any pointer
+movement on a control end it at once. A pointer that only lies on a control, such as after a click
+on Pause, does not hold it back.
 
 **As built: the episode list.** It uses the seasons the title page has already loaded. When the
 player was opened from somewhere else, it asks once for the title, at the first need. Choosing an
@@ -2724,7 +2731,8 @@ the voice and whether it runs on the graphics card or the processor.
 
 **Pronunciation** sits beside **Advanced** and also starts collapsed. The reader writes a word or name
 as it is printed and how to say it, for this novel or for every novel. Each profile has its own
-list, and an entry can be removed from the same place.
+list, and an entry can be removed from the same place. In a window lower than 800 px the list of
+models makes way while either section is open, so its fields are visible at once.
 
 **Rebinding**
 - Every binding can be changed in Settings → App → Keyboard shortcuts.
@@ -3016,6 +3024,7 @@ without a page show a toast that names the destination.
   [6.8.4](#684-transitions-and-scroll) requires. Escape (Back on a remote) asks the page first
   (close a menu, leave fullscreen, step back inside sign-in) and pops the stack only if the page
   does not consume it. Alt+Left and Alt+Right move through history from any page.
+  Pressed again while the page still loads, they go on from that page.
 - **Deferred navigation.** Pages request navigation through `Context::open` and
   `Context::back`. These run on a zero-delay timer, so a controller is never replaced inside one of
   its own callbacks.

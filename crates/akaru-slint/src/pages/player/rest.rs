@@ -5,6 +5,7 @@ pub(super) const REST_AFTER: Duration = Duration::from_millis(1500);
 #[derive(Debug, Default)]
 pub(super) struct Rest {
     still_since: Option<Instant>,
+    pointer_was_on_controls: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -18,11 +19,7 @@ pub(super) struct Stillness {
 
 impl Stillness {
     fn holds(self) -> bool {
-        self.enabled
-            && self.paused
-            && self.plain_video
-            && !self.covered
-            && !self.pointer_on_controls
+        self.enabled && self.paused && self.plain_video && !self.covered
     }
 }
 
@@ -32,7 +29,13 @@ impl Rest {
     }
 
     pub(super) fn observe(&mut self, now: Instant, stillness: Stillness) -> bool {
-        if !stillness.holds() {
+        let pointer_was_there = std::mem::replace(
+            &mut self.pointer_was_on_controls,
+            stillness.pointer_on_controls,
+        );
+        let pointer_arrives = stillness.pointer_on_controls && !pointer_was_there;
+
+        if pointer_arrives || !stillness.holds() {
             self.disturb();
             return false;
         }
@@ -84,10 +87,6 @@ mod tests {
                 ..PAUSED
             },
             Stillness {
-                pointer_on_controls: true,
-                ..PAUSED
-            },
-            Stillness {
                 enabled: false,
                 ..PAUSED
             },
@@ -103,6 +102,21 @@ mod tests {
             assert!(!rest.observe(ready, PAUSED));
             assert!(rest.observe(ready + REST_AFTER, PAUSED));
         }
+    }
+
+    #[test]
+    fn a_pointer_that_arrives_on_a_control_ends_it_but_one_that_lies_there_does_not() {
+        let (mut rest, ready) = rested();
+        let on_controls = Stillness {
+            pointer_on_controls: true,
+            ..PAUSED
+        };
+
+        assert!(rest.observe(ready, PAUSED));
+        assert!(!rest.observe(ready, on_controls));
+        assert!(!rest.observe(ready, on_controls));
+        assert!(rest.observe(ready + REST_AFTER, on_controls));
+        assert!(rest.observe(ready + REST_AFTER, PAUSED));
     }
 
     #[test]

@@ -51,7 +51,7 @@ pub enum AutoDownloadError {
     Secret(#[from] SecretError),
     #[error("enter an RSS address starting with http:// or https://")]
     FeedUrl,
-    #[error("enter an AniList ID and a title")]
+    #[error("enter an AniList number and a title")]
     RuleTitle,
     #[error("the last episode can’t be lower than the first")]
     RuleRange { first: u32, last: u32 },

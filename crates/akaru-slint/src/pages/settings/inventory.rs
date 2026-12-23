@@ -220,6 +220,32 @@ fn settings_inventory_keeps_every_id_except_the_three_retired_bar_switches() {
 }
 
 #[test]
+fn every_choice_has_room_for_its_longest_name() {
+    const LETTER: f32 = 7.0;
+    const EDGES: f32 = 20.0;
+    const USUAL: f32 = 92.0;
+    const SIDE_BY_SIDE: usize = 4;
+
+    let choices = inventory().into_iter().filter(|row| {
+        row.kind == SettingControl::Choice && row.options.row_count() <= SIDE_BY_SIDE
+    });
+
+    for row in choices {
+        let space = if row.width > 0.0 {
+            row.width / row.options.row_count() as f32
+        } else {
+            USUAL
+        };
+
+        for option in row.options.iter() {
+            let needed = option.chars().count() as f32 * LETTER + EDGES;
+
+            assert!(needed <= space, "{}: {option} has {space}", row.id);
+        }
+    }
+}
+
+#[test]
 fn search_can_find_a_sentence_keyword_or_choice_inside_closed_options() {
     let mut rows = reading_rows(Default::default(), Default::default());
 

@@ -102,6 +102,7 @@ export component PosterCard inherits Rectangle {
     callback pointer-preview(int);
     property <bool> small: root.dense || Look.caption == CaptionForm.tight;
     property <bool> over-picture: !root.dense && Look.caption == CaptionForm.hover;
+    property <bool> pictureless: root.show-empty-icon && root.poster.cover.width == 0;
     property <length> caption: root.dense ? PosterMetrics.dense-caption(root.detailed) : PosterMetrics.caption-height;
 
     width: PosterMetrics.scaled-width(190px);
@@ -123,7 +124,7 @@ export component PosterCard inherits Rectangle {
             clip: true;
             background: Theme.subtle-highlight;
 
-            if root.show-empty-icon && root.poster.cover.width == 0: Icon {
+            if root.pictureless: Icon {
                 source: root.empty-icon;
                 size: min(42px, parent.width / 4);
                 tint: Theme.muted;
@@ -177,7 +178,7 @@ export component PosterCard inherits Rectangle {
                 y: parent.height - self.height;
                 height: 58px;
                 background: #101016dc;
-                opacity: root.hovered || root.focused ? 1 : 0;
+                opacity: root.pictureless || root.hovered || root.focused ? 1 : 0;
                 animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
 
                 VerticalLayout {

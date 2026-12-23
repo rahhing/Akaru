@@ -238,6 +238,31 @@ mod tests {
     }
 
     #[test]
+    fn a_page_without_a_link_belongs_to_the_nearest_page_behind_it() {
+        let mut history: History<u32> = History::new(title("0"));
+
+        assert_eq!(history.place(), Place::Home);
+
+        history.push(Page::Libraries, 0);
+        history.push(title("1"), 0);
+
+        assert_eq!(history.place(), Place::Libraries);
+
+        history.push(Page::Settings(SettingsTab::App), 0);
+
+        assert_eq!(history.place(), Place::Settings);
+
+        history.back(0);
+
+        assert_eq!(history.place(), Place::Libraries);
+
+        history.forward(0);
+        history.push(title("2"), 0);
+
+        assert_eq!(history.place(), Place::Settings);
+    }
+
+    #[test]
     fn replacing_keeps_the_stack_below() {
         let mut history: History<u32> = History::new(Page::Home);
 

@@ -2,6 +2,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use slint::{
     ComponentHandle,
+    platform::WindowEvent as KeyEvent,
     winit_030::{
         EventResult, WinitWindowAccessor,
         winit::{
@@ -12,7 +13,10 @@ use slint::{
     },
 };
 
-use crate::{AppWindow, FocusState, Motion, ShellLayout, VideoData};
+use crate::{
+    AppWindow, FocusState, Motion, ShellLayout, VideoData,
+    keys::{MOUSE_BACK, MOUSE_FORWARD},
+};
 
 const MACOS_TITLEBAR_INSET: f32 = 28.0;
 const MACOS_TITLEBAR_LEADING: f32 = 78.0;
@@ -108,6 +112,13 @@ pub fn connect(ui: &AppWindow) {
     let mut resize = None;
 
     ui.window().on_winit_window_event(move |window, event| {
+        if let WindowEvent::MouseInput { state, button, .. } = event
+            && let Some(ui) = weak.upgrade()
+            && history_button(&ui, *button, *state)
+        {
+            return EventResult::PreventDefault;
+        }
+
         window
             .with_winit_window(|native| {
                 sight.borrow_mut().follow(event);
@@ -169,6 +180,24 @@ pub fn connect(ui: &AppWindow) {
             })
             .unwrap_or(EventResult::Propagate)
     });
+}
+
+pub fn history_button(ui: &AppWindow, button: MouseButton, state: ElementState) -> bool {
+    let text = match button {
+        MouseButton::Back => MOUSE_BACK,
+        MouseButton::Forward => MOUSE_FORWARD,
+        _ => return false,
+    };
+    let event = match state {
+        ElementState::Pressed => {
+            ui.global::<FocusState>().invoke_recover();
+            KeyEvent::KeyPressed { text: text.into() }
+        }
+        ElementState::Released => KeyEvent::KeyReleased { text: text.into() },
+    };
+
+    ui.window().dispatch_event(event);
+    true
 }
 
 fn resize_at(

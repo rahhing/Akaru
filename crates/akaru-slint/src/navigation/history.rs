@@ -1,4 +1,4 @@
-use super::{page::Page, play::PlayRequest};
+use super::{page::Page, place::Place, play::PlayRequest};
 
 #[derive(Clone, Debug)]
 pub struct Entry<S> {
@@ -27,6 +27,17 @@ impl<S: Default> History<S> {
 
     pub fn current(&self) -> &Page {
         &self.current.page
+    }
+
+    pub fn depth(&self) -> usize {
+        self.back.len()
+    }
+
+    pub fn place(&self) -> Place {
+        std::iter::once(&self.current)
+            .chain(self.back.iter().rev())
+            .find_map(|entry| entry.page.place())
+            .unwrap_or(Place::Home)
     }
 
     pub fn push(&mut self, page: Page, leaving: S) {

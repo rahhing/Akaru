@@ -235,12 +235,9 @@ impl DownloadsController {
                             Ok(report) => {
                                 controller.refresh();
 
-                                let rules =
-                                    usize::try_from(report.rules.evaluated).unwrap_or(usize::MAX);
-
                                 controller.ctx.toast(&format!(
                                     "Checked {}",
-                                    crate::text::count(rules, "rule", "rules")
+                                    crate::text::count(report.rules.evaluated, "rule", "rules")
                                 ));
                             }
                             Err(error) => controller.notice(&crate::text::explain(&error)),
@@ -1034,32 +1031,6 @@ fn saved_group_key(job: &DownloadJob) -> String {
         .series_title
         .clone()
         .unwrap_or_else(|| job.global_key.clone())
-}
-
-fn format_bytes(bytes: u64) -> String {
-    const KB: f64 = 1024.0;
-    const MB: f64 = KB * 1024.0;
-    const GB: f64 = MB * 1024.0;
-
-    let value = bytes as f64;
-
-    if value >= GB {
-        format!("{:.1} GB", value / GB)
-    } else if value >= MB {
-        format!("{:.1} MB", value / MB)
-    } else if value >= KB {
-        format!("{:.0} KB", value / KB)
-    } else {
-        format!("{bytes} B")
-    }
-}
-
-fn trip_size(bytes: u64) -> String {
-    if bytes >= 1_000_000_000 {
-        format!("{:.2} GB", bytes as f64 / 1_000_000_000.0)
-    } else {
-        format!("{} MB", bytes.div_ceil(1_000_000))
-    }
 }
 
 fn overview(queued: usize, saved: usize, bytes: u64) -> String {

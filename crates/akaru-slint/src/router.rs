@@ -4,6 +4,7 @@ mod keys;
 mod open;
 mod position;
 mod roaming;
+mod step;
 
 use std::{
     cell::{Cell, RefCell},
@@ -19,6 +20,7 @@ use self::{
     keys::open_more,
     open::{Content, PageError, load, requires_load},
     position::{Checkpoint, RouteHistory},
+    step::{Pending, Step},
 };
 #[cfg(test)]
 use crate::playback::Prepared;
@@ -56,7 +58,7 @@ pub struct Router {
     chrome: Chrome,
     on_discover: Cell<bool>,
     me: std::rc::Weak<Self>,
-    pending: RefCell<Option<tokio::task::AbortHandle>>,
+    pending: RefCell<Option<Pending>>,
     generation: Cell<u64>,
     source_destination: RefCell<Option<(Page, Option<StreamTarget>)>>,
     profiles: Rc<Profiles>,
@@ -206,43 +208,6 @@ impl Router {
         self.navigate(History::new(page), None);
     }
 
-    pub fn back(&self) -> bool {
-        if let Some(ui) = self.ctx.ui.upgrade()
-            && ui.global::<NavState>().get_more_open()
-        {
-            ui.global::<NavState>().set_more_open(false);
-            self.focus_bar(&ui, ui.global::<Ids>().get_more());
-            return true;
-        }
-
-        if self.pending.borrow().is_some() {
-            self.cancel_navigation();
-            return true;
-        }
-
-        let mut history = self.history.borrow().clone();
-
-        self.checkpoint_search(&mut history);
-        if let Some(saved) = history.back(Rc::new(self.save())) {
-            self.navigate(history, Some(Rc::unwrap_or_clone(saved)));
-            return true;
-        }
-
-        false
-    }
-
-    fn forward(&self) -> bool {
-        let mut history = self.history.borrow().clone();
-
-        self.checkpoint_search(&mut history);
-        if let Some(saved) = history.forward(Rc::new(self.save())) {
-            self.navigate(history, Some(Rc::unwrap_or_clone(saved)));
-            return true;
-        }
-
-        false
-    }
-
     fn checkpoint_search(&self, history: &mut RouteHistory) {
         if let Some(ui) = self.ctx.ui.upgrade()
             && let Some(page) = self
@@ -308,8 +273,8 @@ impl Router {
 
     fn cancel_navigation(&self) {
         self.source_destination.borrow_mut().take();
-        if let Some(task) = self.pending.borrow_mut().take() {
-            task.abort();
+        if let Some(pending) = self.pending.borrow_mut().take() {
+            pending.task.abort();
         }
 
         self.generation.set(self.generation.get() + 1);
@@ -358,6 +323,10 @@ impl Router {
             ui.set_route_loading(true);
         }
 
+        let step = saved.clone().map(|saved| Step {
+            history: history.clone(),
+            saved: Rc::new(saved),
+        });
         let generation = self.generation.get();
         let weak = self.me.clone();
         let app = self.ctx.app.clone();
@@ -431,7 +400,7 @@ impl Router {
             },
         );
 
-        *self.pending.borrow_mut() = Some(task);
+        *self.pending.borrow_mut() = Some(Pending { task, step });
     }
 
     fn finish_navigation(
@@ -445,7 +414,7 @@ impl Router {
         if *history.current() != page {
             history.replace(page.clone());
         }
-        if self.show(&page, saved, content) {
+        if self.show(&page, history.place(), saved, content) {
             self.link.route_changed(&self.current(), &page);
             *self.history.borrow_mut() = history;
         }
@@ -527,7 +496,7 @@ impl Router {
         self.host.borrow().clone()
     }
 
-    fn show(&self, page: &Page, saved: Option<Checkpoint>, content: Content) -> bool {
+    fn show(&self, page: &Page, place: Place, saved: Option<Checkpoint>, content: Content) -> bool {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;
         };
@@ -604,9 +573,7 @@ impl Router {
         self.extensions_badge.show(&self.ctx, &ui, page);
         self.downloads_badge.show(&self.ctx, &ui);
 
-        if let Some(place) = page.place() {
-            ui.set_rail_current(place.key());
-        }
+        ui.set_rail_current(place.key());
 
         self.on_discover.set(controller.is_none());
         self.discover.set_active(controller.is_none());

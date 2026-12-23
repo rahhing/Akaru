@@ -13,11 +13,11 @@ use super::{
     title_page::show_series,
 };
 use crate::{
-    AutoDownloaderData, AutoField, AutoListRow, CalendarCellEntry, CalendarDayCell, Episode,
-    EpisodeForm, EpisodeRow, ExtensionsData, FocusState, HomeRail, LibrariesData, LibraryData,
-    LibraryTile, ListRow, ListSection, Look, Motion, MyListsData, PageKind, ScheduleData,
-    ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm, TabForm, TitleData, TitleForm,
-    WatchOrderData,
+    AutoDownloaderData, AutoField, AutoListRow, BackdropForm, CalendarCellEntry, CalendarDayCell,
+    Episode, EpisodeForm, EpisodeRow, ExtensionsData, FocusState, HomeRail, LibrariesData,
+    LibraryData, LibraryTile, ListRow, ListSection, Look, Motion, MyListsData, PageKind,
+    ScheduleData, ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm, TabForm,
+    TitleData, TitleForm, WatchOrderData,
     styles::{self, STYLES},
 };
 
@@ -624,5 +624,35 @@ fn episodes_start_and_end_on_the_page_edge_in_every_style() {
 
             assert!((icon - right).abs() <= 1.0, "{name}: {icon} {right}");
         }
+    }
+}
+
+#[test]
+fn the_heading_of_libraries_stays_readable_over_a_white_picture_that_fills_the_window() {
+    let shots = window(true);
+    let mut white = SharedPixelBuffer::<Rgb8Pixel>::new(1920, 1080);
+
+    white.make_mut_slice().fill(Rgb8Pixel::new(255, 255, 255));
+    libraries(&shots);
+    shots
+        .ui
+        .global::<LibrariesData>()
+        .set_banner(Image::from_rgb8(white));
+
+    for style in STYLES {
+        styles::apply(&shots.ui, style);
+        rest(&shots);
+
+        if shots.ui.global::<Look>().get_backdrop() != BackdropForm::Full {
+            continue;
+        }
+
+        let beside = pixel(
+            &shots,
+            shots.size.width as f32 - 8.0,
+            middle_y(&shots, "Match inbox"),
+        );
+
+        assert!(beside.r < 128, "{}: {beside:?}", style.name);
     }
 }

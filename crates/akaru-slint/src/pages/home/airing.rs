@@ -431,7 +431,7 @@ impl HomeController {
         } else if offline {
             "You’re offline. Connect to see upcoming episodes."
         } else {
-            "Couldn’t load the schedule. Try again."
+            "Couldn’t load the schedule."
         };
 
         self.airing

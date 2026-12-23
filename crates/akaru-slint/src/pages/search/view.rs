@@ -1,13 +1,14 @@
 use akaru_app::{
-    AniListSeason, FILTERS, FilterView, SearchConditions, SearchFacets, SearchFailure, SearchHit,
-    SearchSkip, SearchSource, StageHit, TitleKind, Wish,
+    AniListSeason, Card, FILTERS, FilterView, SearchConditions, SearchFacets, SearchFailure,
+    SearchHit, SearchSkip, SearchSource, StageHit, TitleKind, Wish,
 };
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    Poster, SearchBest, SearchChip, SearchFilterGroup, SearchSide, SentenceWord,
+    AppWindow, HomeData, Poster, SearchBest, SearchChip, SearchFilterGroup, SearchSide,
+    SentenceWord,
     cards::{Cards, Fetch, kind_name, play_label},
-    pages::seerr,
+    pages::{home::episode_action, seerr},
 };
 
 const TAG_CHOICES: usize = 18;
@@ -122,6 +123,18 @@ pub fn sentence(conditions: &SearchConditions, facets: &SearchFacets) -> Vec<Sen
         .collect()
 }
 
+pub fn start_label(ui: &AppWindow, cards: &Cards, card: &Card) -> String {
+    if card.progress.is_some() {
+        return play_label(card);
+    }
+
+    ui.global::<HomeData>()
+        .get_continue_watching()
+        .iter()
+        .find(|episode| cards.key(episode.id).as_ref() == Some(&card.key))
+        .map_or_else(|| "Play".to_owned(), |episode| episode_action(&episode))
+}
+
 pub fn poster(cards: &Cards, hit: &StageHit, id: i32) -> Poster {
     match &hit.hit {
         SearchHit::Title { card, .. } => {
@@ -139,7 +152,8 @@ pub fn poster(cards: &Cards, hit: &StageHit, id: i32) -> Poster {
             poster.action = match (hit.credit.is_some(), card.kind) {
                 (true, _) => "Open".to_owned(),
                 (false, TitleKind::Manga) => "Read".to_owned(),
-                (false, _) if hit.owned => play_label(card),
+                (false, _) if hit.owned && card.progress.is_some() => play_label(card),
+                (false, _) if hit.owned => "Play".to_owned(),
                 (false, _) => "Details".to_owned(),
             }
             .into();
@@ -180,7 +194,7 @@ pub fn poster(cards: &Cards, hit: &StageHit, id: i32) -> Poster {
     }
 }
 
-pub fn best(cards: &Cards, hit: &StageHit, id: i32) -> SearchBest {
+pub fn best(ui: &AppWindow, cards: &Cards, hit: &StageHit, id: i32) -> SearchBest {
     let poster = poster(cards, hit, id);
     let Some(card) = hit.card() else {
         return SearchBest::default();
@@ -232,7 +246,7 @@ pub fn best(cards: &Cards, hit: &StageHit, id: i32) -> SearchBest {
         action: match (hit.credit.is_some(), reading, hit.owned) {
             (true, ..) | (_, false, false) => String::new(),
             (_, true, _) => "Read".to_owned(),
-            _ => play_label(card),
+            _ => start_label(ui, cards, card),
         }
         .into(),
         reading,

@@ -30,6 +30,7 @@ const PLAYER: &[Video] = &[
     )
     .section("Player look")
     .detail("How the buttons are laid out over the video.")
+    .width(520.0)
     .words("player look layout buttons islands floating big type"),
     Video::switch(
         "player.pause-screen",

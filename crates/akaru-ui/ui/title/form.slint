@@ -40,8 +40,10 @@ export component TitleForm inherits Rectangle {
     out property <length> column-width: root.width - 2 * root.gutter;
     out property <bool> compact: root.height < 760px || root.width < 1200px;
     out property <length> scroll: page.content-y;
+    in property <length> tabs-gap: 4px;
+    out property <float> clear-of-bar: clamp((root.tabs-top - ShellLayout.page-top + page.content-y - 20px) / 50px, 0, 1);
     out property <length> tabs-y: max(root.tabs-top, ShellLayout.page-top - page.content-y);
-    out property <length> panel-y: max(root.body-top, root.tabs-y + root.tabs-height + 4px);
+    out property <length> panel-y: max(root.body-top, root.tabs-y + root.tabs-height + root.tabs-gap);
     out property <length> panel-height: max(0px, min(root.height, root.height - root.panel-y - page.content-y));
     out property <length> panel-offset: root.panel-y - root.body-top;
     out property <float> incoming: root.switching && root.fading ? 0 : 1;
@@ -60,6 +62,7 @@ export component TitleForm inherits Rectangle {
         : root.section == 2 ? ceil(TitleData.characters.length / root.cast-columns) * 94px
         : root.section == 3 ? root.trailer-count * 60px
         : root.section == 4 ? details.preferred-height : 0px;
+    property <bool> summoned;
     property <length> keep-scroll;
     property <int> content-row: FocusState.row-in(Ids.title);
     property <bool> top-focused: FocusState.in-top-bar;
@@ -90,7 +93,9 @@ export component TitleForm inherits Rectangle {
     changed cast-columns => { TitleData.layout-changed(); }
     changed expandable => { TitleData.layout-changed(); }
     changed section => {
-        root.reset-view();
+        if root.summoned || (root.apart && root.content-row == Ids.title-tabs-row) { root.show-section(); }
+        else { root.reset-view(); }
+        root.summoned = false;
         TitleData.layout-changed();
     }
     changed related-seen => { root.report-section(); }
@@ -117,8 +122,15 @@ export component TitleForm inherits Rectangle {
         page.content-y = clamp(page.content-y + distance, min(0px, page.height - page.content-height), 0px);
     }
 
+    public function show-section() {
+        root.summoned = true;
+        root.reveal(root.tabs-top, min(root.body-top - root.tabs-top + root.body-height,
+            root.height - ShellLayout.page-top - ShellLayout.bottom-overlay - 20px), ShellLayout.page-top);
+    }
+
     public function reset-view() {
         glide.stop();
+        root.summoned = false;
         root.keep-scroll = min(root.pinned, max(0px, -page.content-y));
         if -page.content-y > root.pinned { page.content-y = -root.pinned; }
     }

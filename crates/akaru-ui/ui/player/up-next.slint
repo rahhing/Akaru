@@ -4,13 +4,39 @@ import { FillPicture } from "../components/picture.slint";
 import { Glass, PillButton } from "parts.slint";
 import { PlayerStage } from "stage.slint";
 
+struct Offer {
+    name: string,
+    title: string,
+    detail: string,
+    art: image,
+    countdown: int,
+    choose-source: bool,
+    skip-label: string,
+}
+
 export component UpNextCard inherits Glass {
-    property <bool> illustrated: VideoData.next-art.width > 0 && VideoData.next-art.height > 0 && root.width >= 344px;
-    property <bool> named: VideoData.next-title != "" && VideoData.next-title != VideoData.up-next;
+    property <bool> offered: VideoData.up-next != "";
+    property <Offer> current: {
+        name: VideoData.up-next,
+        title: VideoData.next-title,
+        detail: VideoData.next-detail,
+        art: VideoData.next-art,
+        countdown: VideoData.countdown,
+        choose-source: VideoData.next-choose-source,
+        skip-label: VideoData.skip-label,
+    };
+    property <Offer> kept;
+    property <Offer> offer: root.offered ? root.current : root.kept;
+
+    init => { root.kept = root.current; }
+    changed current => { if root.offered { root.kept = root.current; } }
+
+    property <bool> illustrated: root.offer.art.width > 0 && root.offer.art.height > 0 && root.width >= 344px;
+    property <bool> named: root.offer.title != "" && root.offer.title != root.offer.name;
     property <length> art-width: root.illustrated ? (root.width >= 408px ? 144px : 112px) : 0px;
     property <length> copy-x: root.illustrated ? root.art-width + 24px : 12px;
-    property <length> action-width: (root.width - 24px - (VideoData.skip-label == "" ? 8px : 16px)) / (VideoData.skip-label == "" ? 2 : 3);
-    height: root.illustrated || VideoData.next-detail != "" || root.named ? 157px : 132px;
+    property <length> action-width: (root.width - 24px - (root.offer.skip-label == "" ? 8px : 16px)) / (root.offer.skip-label == "" ? 2 : 3);
+    height: root.illustrated || root.offer.detail != "" || root.named ? 157px : 132px;
     border-radius: PlayerStage.panel-corner * 1.2;
 
     if root.illustrated: Rectangle {
@@ -23,7 +49,7 @@ export component UpNextCard inherits Glass {
         FillPicture {
             width: parent.width;
             height: parent.height;
-            source: VideoData.next-art;
+            source: root.offer.art;
         }
     }
 
@@ -33,8 +59,8 @@ export component UpNextCard inherits Glass {
         y: 12px;
         height: root.height - 76px;
         property <string> subtitle: root.named
-            ? VideoData.up-next + (VideoData.next-detail != "" && VideoData.next-detail != VideoData.up-next ? "  ·  " + VideoData.next-detail : "")
-            : VideoData.next-detail;
+            ? root.offer.name + (root.offer.detail != "" && root.offer.detail != root.offer.name ? "  ·  " + root.offer.detail : "")
+            : root.offer.detail;
         property <length> top: (self.height - (self.subtitle == "" ? 46px : 68px)) / 2;
 
         Text {
@@ -42,7 +68,7 @@ export component UpNextCard inherits Glass {
             width: parent.width;
             y: copy.top;
             height: 18px;
-            text: VideoData.countdown > 0 ? "Up next in " + VideoData.countdown + "s" : "Up next";
+            text: root.offer.countdown > 0 ? "Up next in " + root.offer.countdown + "s" : "Up next";
             font-size: Tokens.text-sm;
             font-weight: Tokens.weight-semibold;
             color: Overlay.light.with-alpha(0.8);
@@ -54,7 +80,7 @@ export component UpNextCard inherits Glass {
             width: parent.width;
             y: copy.top + 22px;
             height: 24px;
-            text: root.named ? VideoData.next-title : VideoData.up-next;
+            text: root.named ? root.offer.title : root.offer.name;
             font-size: Tokens.text-lg;
             font-weight: Tokens.weight-semibold;
             color: Overlay.light;
@@ -73,24 +99,24 @@ export component UpNextCard inherits Glass {
         }
     }
 
-    if VideoData.skip-label != "": PillButton {
+    if root.offer.skip-label != "": PillButton {
         x: 12px;
         y: parent.height - 52px;
         width: root.action-width;
         fluid: true;
-        label: VideoData.skip-label;
+        label: root.offer.skip-label;
         focused: PlayerStage.control == 9;
-        clicked => { VideoData.skip-marker(); }
+        clicked => { if root.offered { VideoData.skip-marker(); } }
     }
     PillButton {
-        x: 12px + (VideoData.skip-label == "" ? 0px : root.action-width + 8px);
+        x: 12px + (root.offer.skip-label == "" ? 0px : root.action-width + 8px);
         y: parent.height - 52px;
         width: root.action-width;
         fluid: true;
-        label: VideoData.next-choose-source ? (root.action-width < 126px ? "Sources" : "Choose source") : "Play now";
+        label: root.offer.choose-source ? (root.action-width < 126px ? "Sources" : "Choose source") : "Play now";
         primary: true;
         focused: PlayerStage.control == 10;
-        clicked => { VideoData.play-next(); }
+        clicked => { if root.offered { VideoData.play-next(); } }
     }
     PillButton {
         x: parent.width - self.width - 12px;
@@ -99,6 +125,6 @@ export component UpNextCard inherits Glass {
         fluid: true;
         label: "Cancel";
         focused: PlayerStage.control == 11;
-        clicked => { VideoData.cancel-next(); }
+        clicked => { if root.offered { VideoData.cancel-next(); } }
     }
 }

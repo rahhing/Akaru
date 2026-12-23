@@ -15,7 +15,7 @@ use crate::{
     AppWindow, HomeData, HoverCard, SearchData, SpotlightCover, SpotlightData, SpotlightGroup,
     SpotlightRow,
     artwork::Kind,
-    cards::{Fetch, kind_name, play_label},
+    cards::{Fetch, kind_name},
     diff_model::sync_rows,
     keys::Pressed,
     latest::Latest,
@@ -741,7 +741,9 @@ impl Spotlight {
                     .find(|card| card.key == key)
                     .map(|card| self.ctx.cards.poster(card, Fetch::Later));
                 let (cover, cover_url) = match poster {
-                    Some(poster) if poster.cover_url != "" => (poster.cover, poster.cover_url),
+                    Some(poster) if !poster.cover_url.is_empty() => {
+                        (poster.cover, poster.cover_url)
+                    }
                     _ => (episode.thumbnail.clone(), episode.thumbnail_url.clone()),
                 };
                 let detail = if episode.left.is_empty() {
@@ -1049,7 +1051,9 @@ impl Spotlight {
                 let playable = hit.owned && hit.credit.is_none() && card.kind != TitleKind::Manga;
 
                 let (label, kind, open, details) = if playable {
-                    let resumes = play_label(card).starts_with("Resume");
+                    let ui = self.ctx.ui.upgrade()?;
+                    let resumes =
+                        view::start_label(&ui, &self.ctx.cards, card).starts_with("Resume");
 
                     (
                         format!("{} {title}", if resumes { "Resume" } else { "Play" }),

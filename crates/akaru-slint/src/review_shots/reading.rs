@@ -8,8 +8,10 @@ use slint::{
     platform::WindowEvent,
 };
 
-use super::{Pump, Shots};
-use crate::{AppWindow, MangaChapterRow, MangaData, PageKind};
+use super::{Pump, Shots, music_card, music_cards};
+use crate::{
+    AppWindow, FocusState, Ids, MangaChapterRow, MangaData, MusicData, MusicMode, PageKind,
+};
 
 pub(super) fn take(shots: &Shots, name: &str) {
     if super::idle::records(shots, name) {
@@ -1502,16 +1504,17 @@ fn a_reading_shelf_keeps_its_heading_clear_of_the_covers() {
 }
 
 fn show_chapters(pump: &Pump, ui: &AppWindow, count: i32) {
-    ui.global::<MangaData>()
-        .set_chapter_rows(ModelRc::new(VecModel::from(
-            (0..count)
-                .map(|index| MangaChapterRow {
-                    index,
-                    name: format!("Chapter {index}").into(),
-                    ..Default::default()
-                })
-                .collect::<Vec<_>>(),
-        )));
+    let data = ui.global::<MangaData>();
+    let rows = (0..count)
+        .map(|index| MangaChapterRow {
+            index,
+            name: format!("Chapter {index}").into(),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
+
+    data.set_has_source(true);
+    data.set_chapter_rows(ModelRc::new(VecModel::from(rows)));
     pump.pass(Duration::from_millis(900));
 }
 
@@ -1566,4 +1569,35 @@ fn a_restored_place_stays_while_the_page_is_still_filling() {
 
         assert_eq!(data.get_scroll(), RESTORED, "with {count} chapters");
     }
+}
+
+#[test]
+fn a_chosen_album_is_ringed_on_every_side() {
+    const WIDTH: usize = 1440;
+    const ADDED: i32 = 3;
+
+    let (pump, ui, _context) = super::review_window(WIDTH as u32, 900);
+    let data = ui.global::<MusicData>();
+    let focus = ui.global::<FocusState>();
+
+    data.set_mode(MusicMode::Library);
+    data.set_added(music_cards(&[music_card("Low Orbit", "Night Atlas", 0)]));
+    ui.set_page(PageKind::Music);
+    pump.pass(Duration::from_millis(900));
+
+    let resting = pump.pixels.borrow().clone();
+
+    focus.set_section(ui.global::<Ids>().get_music());
+    focus.set_row(ADDED);
+    focus.set_item(0);
+    focus.set_index(0);
+    focus.set_visible(true);
+    pump.pass(Duration::from_millis(900));
+
+    let ringed = pump.pixels.borrow();
+    let changed = |x: usize, y: usize| resting[y * WIDTH + x] != ringed[y * WIDTH + x];
+    let edges = |line: Vec<bool>| line.windows(2).filter(|pair| pair[1] && !pair[0]).count();
+
+    assert_eq!(edges((230..500).map(|y| changed(133, y)).collect()), 2);
+    assert_eq!(edges((40..240).map(|x| changed(x, 360)).collect()), 2);
 }

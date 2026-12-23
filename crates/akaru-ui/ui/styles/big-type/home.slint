@@ -11,6 +11,7 @@ import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { SettingsData, ShellLayout } from "../../settings-data.slint";
 import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
 import { Look } from "../../styles.slint";
+import { WordInk } from "words.slint";
 
 global WordMetrics {
     out property <length> detail-height: 80px;
@@ -109,7 +110,7 @@ component TitleWord inherits Rectangle {
         height: root.line;
         word: root.word;
         text: root.name;
-        color: Theme.ink.with-alpha(root.selected ? 1 : touch.has-hover ? 0.68 : 0.44);
+        color: Theme.ink.with-alpha(root.selected ? 1 : touch.has-hover ? WordInk.title + 0.24 : WordInk.title);
         accessible-role: button;
         accessible-label: root.name;
         accessible-description: root.number;
@@ -207,7 +208,7 @@ component MoreWords inherits Rectangle {
         width: self.preferred-width;
         word: WordMetrics.more-size(root.word);
         text: root.label;
-        color: Theme.ink.with-alpha(root.focused || touch.has-hover ? 1 : 0.44);
+        color: Theme.ink.with-alpha(root.focused || touch.has-hover ? 1 : WordInk.title);
 
         animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
     }

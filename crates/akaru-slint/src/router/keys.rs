@@ -76,7 +76,7 @@ impl Router {
             return handled;
         }
 
-        let editing = ui.global::<FieldFocus>().get_editing();
+        let editing = ui.global::<FieldFocus>().get_editing() && pressed.mouse_history().is_none();
 
         match self.settings.global(pressed) {
             Some(GlobalAction::HistoryBack) if !editing => return self.back(),

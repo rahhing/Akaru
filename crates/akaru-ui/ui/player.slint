@@ -305,7 +305,7 @@ export component PlayerPage inherits Rectangle {
         }
 
         next := UpNextCard {
-            visible: root.next-presence > 0 && VideoData.up-next != "";
+            visible: root.next-presence > 0;
             presence: root.next-presence;
             opacity: root.next-presence;
             x: root.right-edge - self.width + (1 - root.next-presence) * (Motion.on ? 24px : 0px);

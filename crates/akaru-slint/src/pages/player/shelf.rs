@@ -587,7 +587,7 @@ impl PlayerController {
         }
 
         if episode.availability.is_empty() {
-            self.ctx.toast("This episode is not in your library yet");
+            self.ctx.toast("This episode isn’t in your library yet");
             return;
         }
 

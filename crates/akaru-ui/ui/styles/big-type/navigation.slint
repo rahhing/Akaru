@@ -18,6 +18,7 @@ import { Avatar } from "../../profiles.slint";
 import { NavigationFrame } from "../../navigation/frame.slint";
 import { Navigation, NavState } from "../../navigation/model.slint";
 import { NavigationProfile, NavigationSheet, NavigationTarget, NavigationTools, WindowHandle } from "../../navigation/parts.slint";
+import { WordInk } from "words.slint";
 
 component PageWord inherits NavigationTarget {
     in property <length> room;
@@ -78,7 +79,7 @@ component MenuWord inherits Rectangle {
     callback reached(length, length);
 
     property <bool> pointed: NavState.more-focus == root.item.key;
-    property <float> light: root.pointed ? 1 : root.signed ? 0.64 : 0.46;
+    property <float> light: root.pointed ? 1 : root.signed ? WordInk.sign : WordInk.place;
     property <length> name-x: root.signed ? round(root.size * 1.8 / 1px) * 1px : -0.045 * root.size;
 
     animate light { duration: Motion.quick; easing: Tokens.ease-calm; }
