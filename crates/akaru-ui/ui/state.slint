@@ -146,6 +146,8 @@ export global HoverCard {
     in-out property <length> rail-width;
     in-out property <bool> editable;
     in-out property <bool> date-icon;
+    property <bool> wide: self.width > self.height;
+    out property <bool> pictures-banner: self.poster.has-banner && (self.wide || (self.poster.cover.width == 0 && self.poster.cover-url == ""));
     callback load-banner(string);
     callback load-cover(string);
     property <string> backdrop-target: self.open && self.owner == 0 ? self.poster.banner-url : "";
@@ -206,10 +208,9 @@ export global HoverCard {
         self.height = height;
         self.closing = false;
         self.open = true;
-        if poster.has-banner && poster.banner.width == 0 && poster.banner-url != "" {
-            self.load-banner(poster.banner-url);
-        }
-        if !poster.has-banner && poster.cover-url != "" {
+        if self.pictures-banner {
+            if poster.banner.width == 0 && poster.banner-url != "" { self.load-banner(poster.banner-url); }
+        } else if poster.cover-url != "" {
             self.load-cover(poster.cover-url);
         }
     }

@@ -460,9 +460,9 @@ export component HoverPopup inherits Rectangle {
     property <bool> narrow: root.width < 170px;
     property <length> preview-padding: root.narrow ? 8px : 10px;
     property <length> action-height: Tokens.button-md;
-    property <bool> banner-ready: root.poster.banner.width > 0;
+    property <bool> banner-ready: HoverCard.pictures-banner && root.poster.banner.width > 0;
     property <bool> waited: false;
-    property <bool> waiting: root.poster.has-banner && !root.banner-ready && !root.waited;
+    property <bool> waiting: HoverCard.pictures-banner && !root.banner-ready && !root.waited;
     property <string> art-key: root.owner + ":" + root.poster.id;
 
     changed art-key => { root.waited = false; }

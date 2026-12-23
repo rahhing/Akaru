@@ -5626,7 +5626,7 @@ fn shared_hover_preview_does_not_flash_the_cover_or_accept_old_banner_art() {
     hover.set_owner(4);
     hover.set_x(160.0);
     hover.set_y(166.0);
-    hover.set_width(220.0);
+    hover.set_width(300.0);
     hover.set_height(285.0);
     hover.set_poster(Poster {
         id: 21,
@@ -5697,6 +5697,48 @@ fn shared_hover_preview_does_not_flash_the_cover_or_accept_old_banner_art() {
         samples(&blue) > 400,
         "the current banner should render as soon as it arrives"
     );
+}
+
+#[test]
+fn a_tall_hover_preview_shows_the_cover_and_a_wide_one_the_banner() {
+    let (pump, ui, _context) = review_window(900, 640);
+    let hover = ui.global::<HoverCard>();
+    let asked = Rc::new(RefCell::new(Vec::new()));
+
+    for load in ["cover", "banner"] {
+        let asked = asked.clone();
+        let note = move |url: slint::SharedString| asked.borrow_mut().push((load, url.to_string()));
+
+        match load {
+            "cover" => hover.on_load_cover(note),
+            _ => hover.on_load_banner(note),
+        }
+    }
+
+    ui.set_page(PageKind::Discover);
+    pump.step();
+
+    let poster = |id, cover_url: &str| Poster {
+        id,
+        title: "Beck".into(),
+        has_banner: true,
+        banner_url: "test://banner".into(),
+        cover_url: cover_url.into(),
+        ..Default::default()
+    };
+    let show = |poster, width, height| {
+        hover.invoke_show(poster, 160.0, 120.0, width, height);
+        pump.step();
+        asked.borrow_mut().split_off(0)
+    };
+
+    let tall = show(poster(1, "test://cover"), 220.0, 340.0);
+    let wide = show(poster(2, "test://cover"), 340.0, 220.0);
+    let bare = show(poster(3, ""), 220.0, 340.0);
+
+    assert_eq!(tall, [("cover", "test://cover".to_owned())]);
+    assert_eq!(wide, [("banner", "test://banner".to_owned())]);
+    assert_eq!(bare, [("banner", "test://banner".to_owned())]);
 }
 
 #[test]
