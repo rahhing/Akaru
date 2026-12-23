@@ -46,8 +46,9 @@ export component GroupHead inherits Rectangle {
     in property <string> title;
     in property <string> detail;
     in property <image> icon;
+    in property <bool> first;
     property <length> text-x: Surfaces.boxed ? 36px : 0px;
-    property <length> top: SettingsLayout.space(17px);
+    property <length> top: root.first && !Surfaces.boxed ? 0px : SettingsLayout.space(17px);
     property <length> text-width: root.width - root.text-x - tools.preferred-width;
     property <length> text-height: Surfaces.boxed
         ? name.preferred-height + (root.detail == "" ? 0px : 2px + intro.preferred-height)

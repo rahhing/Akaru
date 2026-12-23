@@ -713,6 +713,7 @@ component CardRow inherits Rectangle {
 component PreferenceCard inherits SettingsSurface {
     in property <SettingCard> card;
     in property <image> fallback;
+    in property <bool> first;
     callback reveal(length, length, bool);
     property <length> inset: SettingsLayout.inset(root.width);
     property <int> dragged: -1;
@@ -755,6 +756,7 @@ component PreferenceCard inherits SettingsSurface {
             title: root.card.title;
             detail: root.card.detail;
             icon: root.icon;
+            first: root.first;
         }
 
         for slot in root.card.count: CardRow {
@@ -898,6 +900,7 @@ export component SettingsContent inherits Rectangle {
 
             for index in SettingsData.cards.length: PreferenceCard {
                 card: SettingsData.cards[index];
+                first: index == 0 && !SettingsData.searching && SettingsData.message == "";
                 fallback: SettingsSections.links[SettingsData.cards[index].place].icon;
                 reveal(top, size, jump) => { parent.show-row(self.y + top, size, jump); }
             }
