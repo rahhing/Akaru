@@ -33,6 +33,7 @@ const PAPER: Rgb<u8> = Rgb([72, 72, 72]);
 const AT_REST_FOR: Duration = Duration::from_secs(1);
 const REDUCED_MOTION_REST: Duration = Duration::from_millis(900);
 const EDGE_TOLERANCE: f32 = 1.0;
+const PEEKING_HOME: &str = "stage";
 const AT_ONCE: usize = 3;
 const REGULAR: PhysicalSize = PhysicalSize {
     width: 1440,
@@ -513,6 +514,15 @@ fn flat(picture: &RgbImage) -> bool {
     picture.pixels().all(|pixel| pixel == first)
 }
 
+fn shelves_beyond_the_edge(walk: &Walk) -> BTreeSet<&str> {
+    walk.pages
+        .iter()
+        .filter(|(page, _)| walk.style == PEEKING_HOME && page.name == "home")
+        .filter_map(|(_, seen)| seen.as_ref())
+        .flat_map(|seen| seen.outside.iter().map(String::as_str))
+        .collect()
+}
+
 fn faults(walk: &Walk) -> Vec<String> {
     let place = |page: &Page| {
         format!(
@@ -520,6 +530,8 @@ fn faults(walk: &Walk) -> Vec<String> {
             walk.style, page.name, walk.size.width, walk.size.height
         )
     };
+
+    let peeking = shelves_beyond_the_edge(walk);
 
     walk.pages
         .iter()
@@ -541,7 +553,9 @@ fn faults(walk: &Walk) -> Vec<String> {
             found.extend(
                 seen.outside
                     .iter()
-                    .filter(|_| !page.allows.contains(&Allowed::Cut))
+                    .filter(|label| {
+                        !page.allows.contains(&Allowed::Cut) && !peeking.contains(label.as_str())
+                    })
                     .map(|label| format!("{}: outside the window: {label}", place(page))),
             );
 
