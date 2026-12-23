@@ -276,7 +276,7 @@ component AmountControl inherits Rectangle {
     amount := Text {
         x: parent.width - self.width;
         width: root.setting.width > 0px ? root.setting.width
-            : root.setting.id == "downloads.free" ? 112px : 54px;
+            : 54px;
         height: parent.height;
         text: root.setting.options[root.value] + (root.transparency ? "%" : "");
         font-size: 13px;
@@ -405,7 +405,7 @@ component PreferenceRow inherits Rectangle {
     property <bool> more: root.kind == SettingControl.disclosure;
     property <bool> dropdown: root.kind == SettingControl.choice && root.setting.options.length > 4;
     property <length> segment-width: root.setting.width > 0px ? root.setting.width
-        : root.setting.id == "autodl.target" || root.setting.id == "streaming.active-debrid" ? 472px
+        : root.setting.id == "streaming.active-debrid" ? 472px
         : root.setting.id == "link.library" || root.setting.id == "streaming.torrent-provider" || root.setting.id == "streaming.online-provider" ? min(480px, 162px * root.setting.options.length)
         : root.setting.id == "manga.fit" ? 424px
         : root.setting.id == "manga.mode" || root.setting.id == "streaming.client" ? 348px

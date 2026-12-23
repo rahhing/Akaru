@@ -9,7 +9,6 @@ use akaru_app::{
     BookSettings, ConnectionStatus, DebridProvider, EngineSettings, HomeLibrary, HomePageLayout,
     LibraryRoot, MangaReaderSettings, PlaybackPreferences, PresencePreferences, ProfileId,
     ProfileSettings, SettingsTab,
-    autodl::{self, Target},
     extensions::InstalledPalette,
     link::LinkPreferences,
     settings::NavigationPosition,
@@ -30,7 +29,9 @@ use crate::{
     styles,
 };
 
+mod autodl;
 mod controller;
+mod downloads;
 #[cfg(test)]
 mod inventory;
 mod layout;
@@ -43,7 +44,9 @@ mod search;
 mod sections;
 mod table;
 
+pub(crate) use autodl::auto_download_rows;
 pub use controller::SettingsController;
+pub(crate) use downloads::download_rows;
 use layout::{home_choices, home_rows};
 pub(crate) use look::appearance_rows;
 use playback::playback;
@@ -57,12 +60,6 @@ use table::{Setting, find};
 
 const MORE: &str = "more:";
 const EXPORT_NAME: &str = "akaru-settings.json";
-const MEBIBYTE: u64 = 1024 * 1024;
-const GIBIBYTE: u64 = 1024 * MEBIBYTE;
-const FREE_SPACE_CHOICES_GIB: [u64; 5] = [1, 5, 10, 20, 50];
-const CONCURRENCY_CHOICES: [usize; 6] = [1, 2, 3, 4, 5, 6];
-const SERVER_CONCURRENCY_CHOICES: [usize; 4] = [1, 2, 3, 4];
-
 const LICENSES: [(&str, &str); 11] = [
     (
         "Anime4K",
@@ -1157,6 +1154,8 @@ impl SettingsHub {
         self.change_playback(ui, id, value)
             || self.change_look(ui, id, value)
             || self.change_reading(ui, id, value)
+            || self.change_downloads(ui, id, value)
+            || self.change_auto_downloads(id, value)
     }
 
     fn change_profile<S>(
@@ -1201,41 +1200,6 @@ impl SettingsHub {
         }
         if id == "live-tv.enabled" {
             self.change_live_tv(ui, value == "true");
-            return;
-        }
-        if matches!(id, "autodl.enabled" | "autodl.target") {
-            let app = self.ctx.app.clone();
-            let Some(owner) = app.active_profile().map(|profile| profile.id) else {
-                return;
-            };
-            let Ok(snapshot) = app.auto_download_snapshot() else {
-                return;
-            };
-            let mut settings = snapshot.settings;
-            let weak = Rc::downgrade(self);
-
-            if id == "autodl.enabled" {
-                settings.enabled = value == "true";
-            } else {
-                settings.target = super::autodl::target(value);
-            }
-
-            self.ctx.spawn(
-                async move { app.set_auto_download_settings(owner, settings).await },
-                move |result| {
-                    if let Some(hub) = weak.upgrade()
-                        && let Some(ui) = hub.ctx.ui.upgrade()
-                    {
-                        let message = result
-                            .err()
-                            .map_or_else(String::new, |error| error.to_string());
-
-                        hub.message(&ui, &message);
-                        hub.render(&ui);
-                    }
-                },
-            );
-
             return;
         }
 
@@ -1322,9 +1286,6 @@ impl SettingsHub {
                     }
                     _ => settings.streaming.torrent_provider.clone_from(&provider),
                 });
-            }
-            "downloads.concurrency" | "downloads.per-server" | "downloads.free" => {
-                self.change_downloads(ui, id, value);
             }
             _ => {}
         }
@@ -1723,38 +1684,6 @@ impl SettingsHub {
         );
     }
 
-    fn change_downloads(&self, ui: &AppWindow, id: &str, value: &str) {
-        let mut settings = self.ctx.app.download_settings();
-
-        match id {
-            "downloads.concurrency" => {
-                let Ok(number) = value.parse::<usize>() else {
-                    return;
-                };
-
-                settings.global_concurrency = number;
-            }
-            "downloads.per-server" => {
-                let Ok(number) = value.parse::<usize>() else {
-                    return;
-                };
-
-                settings.server_concurrency = number;
-                settings.plex_concurrency = settings.plex_concurrency.min(number);
-            }
-            "downloads.free" => {
-                let Some(bytes) = parse_free_space(value) else {
-                    return;
-                };
-
-                settings.min_free_bytes = bytes;
-            }
-            _ => return,
-        }
-
-        self.save_downloads(ui, settings);
-    }
-
     fn save_downloads(&self, ui: &AppWindow, settings: EngineSettings) {
         if let Err(error) = self.ctx.app.set_download_settings(settings) {
             self.message(ui, &format!("Could not save download settings: {error}"));
@@ -2150,20 +2079,12 @@ fn choice(
         .iter()
         .position(|option| option == value.as_str())
         .unwrap_or_default();
-    let amount = matches!(
-        id,
-        "downloads.concurrency" | "downloads.per-server" | "downloads.free"
-    );
 
     SettingRow {
         selected: selected as i32,
         value: value.into(),
         options: ModelRc::new(VecModel::from(options)),
-        kind: if amount {
-            SettingControl::Amount
-        } else {
-            SettingControl::Choice
-        },
+        kind: SettingControl::Choice,
         ..row(id, section, label, detail)
     }
 }
@@ -2174,52 +2095,6 @@ fn button(id: &str, section: &str, label: &str, detail: &str, action: &str) -> S
         kind: SettingControl::Button,
         ..row(id, section, label, detail)
     }
-}
-
-fn missing_target(target: Target, streaming: &StreamingSettings) -> &'static str {
-    match target {
-        Target::QBittorrent if streaming.qbittorrent.is_none() => {
-            "Set up qBittorrent under Torrent streaming first."
-        }
-        Target::Transmission if streaming.transmission.is_none() => {
-            "Set up Transmission under Torrent streaming first."
-        }
-        Target::Debrid if streaming.debrid.is_none() => "Connect an account under Debrid first.",
-        _ => "",
-    }
-}
-
-pub(crate) fn auto_download_rows(
-    settings: &autodl::Settings,
-    streaming: &StreamingSettings,
-) -> Vec<SettingRow> {
-    vec![
-        toggle(
-            "autodl.enabled",
-            "Auto Downloader",
-            "Check for new episodes",
-            "Looks more often after a show you follow airs.",
-            settings.enabled,
-        ),
-        choice(
-            "autodl.target",
-            "",
-            "Send downloads to",
-            missing_target(settings.target, streaming),
-            super::autodl::target_label(settings.target).to_owned(),
-            super::autodl::TARGETS
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        ),
-        button(
-            "open.autodl",
-            "",
-            "RSS feeds and folders",
-            "Choose where to look for releases and save files.",
-            "Manage",
-        ),
-    ]
 }
 
 const DEBRID_ACCOUNTS: [(DebridProvider, &str); 4] = [
@@ -2291,7 +2166,6 @@ fn arrange(rows: &mut Vec<SettingRow>, expanded: &[&str], all: bool) {
 
         let extra = match row.id.as_str() {
             _ if row.belongs_to.starts_with(MORE) => Some(row.belongs_to.as_str()),
-            "downloads.per-server" => Some("more:downloads"),
             _ => None,
         };
 
@@ -2624,91 +2498,6 @@ fn library_rows(roots: &[LibraryRoot], connected: bool) -> Vec<SettingRow> {
     rows
 }
 
-fn free_space_label(bytes: u64) -> String {
-    if bytes >= GIBIBYTE && bytes.is_multiple_of(GIBIBYTE) {
-        format!("{} GB", bytes / GIBIBYTE)
-    } else if bytes >= MEBIBYTE && bytes.is_multiple_of(MEBIBYTE) {
-        format!("{} MB", bytes / MEBIBYTE)
-    } else {
-        format!("{bytes} B")
-    }
-}
-
-fn parse_free_space(label: &str) -> Option<u64> {
-    let (number, unit) = label.split_once(' ')?;
-    let scale = match unit {
-        "GB" => GIBIBYTE,
-        "MB" => MEBIBYTE,
-        "B" => 1,
-        _ => return None,
-    };
-    number.parse::<u64>().ok()?.checked_mul(scale)
-}
-
-pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
-    let folder = settings.custom_root.as_ref().map_or_else(
-        || "Akaru's own downloads folder".to_owned(),
-        |root| root.display().to_string(),
-    );
-    let mut rows = vec![button(
-        "downloads.folder",
-        "Downloads",
-        "Download folder",
-        &folder,
-        "Change",
-    )];
-
-    if settings.custom_root.is_some() {
-        rows.push(button(
-            "downloads.folder-reset",
-            "",
-            "Use the default folder",
-            "",
-            "Reset",
-        ));
-    }
-
-    rows.push(choice(
-        "downloads.concurrency",
-        "",
-        "Simultaneous downloads",
-        "",
-        settings.global_concurrency.to_string(),
-        CONCURRENCY_CHOICES
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-    ));
-    rows.push(choice(
-        "downloads.per-server",
-        "",
-        "Downloads per media server",
-        "Plex always uses one at a time.",
-        settings.server_concurrency.to_string(),
-        SERVER_CONCURRENCY_CHOICES
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-    ));
-
-    let default_reserve = EngineSettings::default().min_free_bytes;
-    let mut reserves = vec![default_reserve, settings.min_free_bytes];
-
-    reserves.extend(FREE_SPACE_CHOICES_GIB.map(|size| size * GIBIBYTE));
-    reserves.sort_unstable();
-    reserves.dedup();
-
-    rows.push(choice(
-        "downloads.free",
-        "",
-        "Keep free space",
-        "Downloads pause when less than this is left.",
-        free_space_label(settings.min_free_bytes),
-        reserves.into_iter().map(free_space_label).collect(),
-    ));
-    rows
-}
-
 pub(crate) fn shortcut_rows(bindings: &[Binding], settings: &ProfileSettings) -> Vec<SettingRow> {
     let mut rows = vec![button(
         "shortcuts.reset",
@@ -2868,45 +2657,10 @@ pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) ->
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::{
-        DebridProvider, EngineSettings, LibraryRoot, LibraryRootId, PresencePreferences,
-        ProfileSettings, autodl::Target, streaming::StreamingSettings,
-    };
-    use slint::Model;
+    use akaru_app::{LibraryRoot, LibraryRootId, PresencePreferences, ProfileSettings};
 
-    use super::{
-        GIBIBYTE, MEBIBYTE, app_rows, download_rows, folder_label, missing_target,
-        parse_free_space, shared_folder_row,
-    };
+    use super::{app_rows, folder_label, shared_folder_row};
     use crate::SettingControl;
-
-    #[test]
-    fn download_disk_reserve_shows_and_preserves_exact_values() {
-        let defaults = EngineSettings::default();
-
-        for (bytes, label) in [
-            (defaults.min_free_bytes, "64 MB"),
-            (3 * GIBIBYTE, "3 GB"),
-            (7 * MEBIBYTE + 1, "7340033 B"),
-            (0, "0 B"),
-        ] {
-            let settings = EngineSettings {
-                min_free_bytes: bytes,
-                ..defaults.clone()
-            };
-            let row = download_rows(&settings)
-                .into_iter()
-                .find(|row| row.id == "downloads.free")
-                .unwrap();
-
-            assert_eq!(row.value.as_str(), label);
-            assert!(row.options.iter().any(|option| option == row.value));
-            assert_eq!(parse_free_space(label), Some(bytes));
-        }
-
-        assert_eq!(parse_free_space("18446744073709551615 GB"), None);
-        assert_eq!(parse_free_space("1 invalid"), None);
-    }
 
     #[test]
     fn discord_cover_setting_follows_the_profile_and_requires_sharing() {
@@ -2947,20 +2701,6 @@ mod tests {
             shared_folder_row(&Default::default(), &[]).kind,
             SettingControl::Button
         );
-    }
-
-    #[test]
-    fn new_episodes_say_what_is_missing_before_they_can_be_sent_on() {
-        let mut streaming = StreamingSettings::default();
-
-        assert_eq!(missing_target(Target::BuiltIn, &streaming), "");
-        assert!(missing_target(Target::QBittorrent, &streaming).contains("qBittorrent"));
-        assert!(missing_target(Target::Transmission, &streaming).contains("Transmission"));
-        assert!(missing_target(Target::Debrid, &streaming).contains("Debrid"));
-
-        streaming.debrid = Some(DebridProvider::TorBox);
-
-        assert_eq!(missing_target(Target::Debrid, &streaming), "");
     }
 
     #[test]
