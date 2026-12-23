@@ -1,12 +1,7 @@
-import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { PosterMetrics } from "poster.slint";
+import { Quiet } from "quiet.slint";
 import { Look } from "../styles.slint";
-
-export component Quiet inherits Rectangle {
-    border-radius: Look.card-corner;
-    background: Theme.ink.with-alpha(0.05);
-}
 
 export component WaitingCard inherits Rectangle {
     in property <length> art-height;

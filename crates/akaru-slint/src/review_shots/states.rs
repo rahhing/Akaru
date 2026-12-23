@@ -286,15 +286,10 @@ fn stages() -> Vec<Stage> {
             page: PageKind::Schedule,
             subject: "The schedule",
             show: |ui, notice| {
-                ui.global::<ScheduleData>().set_quiet(
-                    if notice.kind == NoticeKind::Loading {
-                        "Loading schedule…"
-                    } else {
-                        ""
-                    }
-                    .into(),
-                );
-                ui.global::<ScheduleData>().set_notice(notice);
+                let schedule = ui.global::<ScheduleData>();
+
+                schedule.set_loading(notice.kind == NoticeKind::Loading);
+                schedule.set_notice(notice);
             },
             fill: |ui| super::schedule::fill(ui, 1),
         },
@@ -426,10 +421,13 @@ fn a_failed_source_shows_the_shared_state_and_its_button_on_every_page() {
         assert_eq!(shown.len(), 1, "{} shows the state once", stage.name);
 
         if stage.page == PageKind::Schedule {
-            let line = shown[0];
+            let agenda = shown[0];
 
-            assert!(line.size.height <= 64.0 && line.max_y() < 280.0, "{line:?}");
-            assert!(line.origin.x > 320.0 && line.max_x() <= 1024.0, "{line:?}");
+            assert!(
+                agenda.origin.x > 320.0 && agenda.max_x() <= 1024.0,
+                "{agenda:?}"
+            );
+            assert!(agenda.max_y() <= 640.0, "{agenda:?}");
         } else {
             assert!(
                 (shown[0].center().x - 512.0).abs() <= 1.0,

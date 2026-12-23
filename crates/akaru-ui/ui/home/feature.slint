@@ -3,6 +3,7 @@ import { PageArt } from "../components/banner.slint";
 import { FeatureButtons, FeatureSurface, SlideFacts, SpotlightCopy, SpotlightMotion } from "../components/hero.slint";
 import { Motion } from "../components/motion.slint";
 import { TurningPicture } from "../components/picture.slint";
+import { WaitingWords } from "../components/quiet.slint";
 import { Feature, Slide } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
@@ -164,6 +165,14 @@ export component HomeFeature inherits FeatureSurface {
                 }
             }
         }
+    }
+
+    if !root.ready: WaitingWords {
+        x: root.inset;
+        y: root.height - self.height - (root.marks-below ? 48px : 0px);
+        width: root.width - 2 * root.inset;
+        title-size: root.title-size;
+        button-height: root.button-height;
     }
 
     if root.marks-below: FeatureMarks {

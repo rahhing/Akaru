@@ -10,12 +10,11 @@ import { Button, ButtonIntent, PressArea } from "components/buttons.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
-import { PosterMetrics, PosterRail } from "components/poster.slint";
+import { PosterRail } from "components/poster.slint";
 import { Icon } from "components/basics.slint";
 import { Row, Surfaces } from "components/surface.slint";
 import { Look, Styles } from "styles.slint";
 import { Notice, NoticeKind, Notices, PageNotice } from "components/empty-state.slint";
-import { WaitingShelf } from "components/waiting.slint";
 
 import { MangaData, MangaRow, MangaShelf, MangaSpotlight, MangaImage } from "reading-data.slint";
 export { MangaChapterRow } from "reading-data.slint";
@@ -249,14 +248,15 @@ export component ReadingPage inherits Rectangle {
     in-out property <length> scroll;
     property <int> section: root.novel ? Ids.novels : Ids.manga;
     property <length> gutter: PageLayout.gutter(root.width);
+    property <bool> waiting: root.notice.kind == NoticeKind.loading;
     background: Theme.background;
 
-    if root.shelves.length > 0: StyleHomes {
+    if root.shelves.length > 0 || root.waiting: StyleHomes {
         key: Styles.key;
         scroll <=> root.scroll;
     }
 
-    if root.shelves.length == 0: RailPage {
+    if root.shelves.length == 0 && !root.waiting: RailPage {
         x: 0px;
         y: 0px;
         width: root.width;
@@ -282,11 +282,6 @@ export component ReadingPage inherits Rectangle {
                 icon: root.novel ? @image-url("assets/icons/novels.svg") : @image-url("assets/icons/book-open.svg");
                 notice: root.notice;
                 section-id: root.section;
-            }
-
-            for slot in root.notice.kind == NoticeKind.loading ? 2 : 0: WaitingShelf {
-                heading: true;
-                card-width: PosterMetrics.scaled-width(190px);
             }
         }
     }

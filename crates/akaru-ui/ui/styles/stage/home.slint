@@ -705,6 +705,8 @@ component StageShelf inherits Rectangle {
 }
 
 component WaitingStage inherits Rectangle {
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
     in property <float> opening;
     in property <length> gutter;
     in property <length> picture-height;
@@ -812,6 +814,7 @@ component StageAct inherits Rectangle {
         y: -StageMetrics.heading-space;
         width: max(0px, root.width - 2 * root.gutter - 174px - Feed.tools-width);
         text: root.rail.title;
+        waiting: Feed.waiting;
         expandable: root.rail.kind == 3;
         open => { HomeData.open-library(root.rail.row); }
     }
@@ -1056,7 +1059,7 @@ export component StyleHome inherits HomeFrame {
         }
     }
 
-    if root.acts > 1: Rectangle {
+    if root.acts > 1 && !Feed.waiting: Rectangle {
         x: controls.x - 14px;
         y: controls.y - 4px;
         width: controls.width + 18px;
@@ -1072,7 +1075,7 @@ export component StyleHome inherits HomeFrame {
         height: 36px;
         spacing: 8px;
 
-        if root.acts > 1: Text {
+        if root.acts > 1 && !Feed.waiting: Text {
             text: (root.act + 1) + " of " + root.acts;
             color: Theme.ink.with-alpha(0.86);
             font-size: 13px;
@@ -1080,14 +1083,14 @@ export component StyleHome inherits HomeFrame {
             vertical-alignment: center;
         }
 
-        if root.acts > 1: Rectangle { width: 2px; }
+        if root.acts > 1 && !Feed.waiting: Rectangle { width: 2px; }
 
-        if root.acts > 1: StepButton {
+        if root.acts > 1 && !Feed.waiting: StepButton {
             enabled: root.act > 0;
             clicked => { root.go-by-pointer(root.act - 1); }
         }
 
-        if root.acts > 1: StepButton {
+        if root.acts > 1 && !Feed.waiting: StepButton {
             down: true;
             enabled: root.act < root.acts - 1;
             clicked => { root.go-by-pointer(root.act + 1); }

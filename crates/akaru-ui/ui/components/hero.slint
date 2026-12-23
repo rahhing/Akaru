@@ -7,6 +7,7 @@ import { Controls } from "controls.slint";
 import { Motion } from "motion.slint";
 import { CardPicture, ShelfArrow } from "carousel.slint";
 import { TurningPicture } from "picture.slint";
+import { WaitingWords } from "quiet.slint";
 import { FocusState, HoverCard } from "../state.slint";
 import { BackdropSpotlightData } from "../pages.slint";
 import { AudienceScore, FocusRing, Icon, PillButton } from "basics.slint";
@@ -221,6 +222,8 @@ export component FeatureButtons inherits HorizontalLayout {
     callback act();
     property <int> focused: root.enabled ? FocusState.index-in(root.feature.section, 0) : -1;
     property <bool> actionable: root.feature.action != "";
+
+    visible: root.feature.item.title != "";
 
     alignment: start;
     spacing: 10px;
@@ -502,7 +505,7 @@ export component BackdropSpotlight inherits Rectangle {
                         font-size: root.title-size;
                         font-weight: root.giant ? Look.page-weight : root.filling ? 800 : root.editorial ? Tokens.weight-semibold : Tokens.weight-regular;
                         letter-spacing: root.giant || root.filling ? Look.page-tracking * root.title-size : 0px;
-                        max-text-height: root.giant ? root.title-size * 1.3 : root.filling ? root.title-size * 2.45 : root.editorial ? 82px : 74px;
+                        max-text-height: root.giant ? root.title-size * 1.3 : root.filling ? root.title-size * 2.45 : root.editorial ? root.title-size * 2.45 : 74px;
                     }
 
                     if root.editorial && (root.facts != "" || root.slide.score > 0): Rectangle {
@@ -658,6 +661,13 @@ component FeatureCard inherits FeaturePanel {
             border-radius: 12px;
             clip: true;
             CardPicture { source: root.item.cover; }
+        }
+
+        if root.current && root.item.title == "": WaitingWords {
+            x: root.inset;
+            y: root.height - self.height - round(clamp(root.height * 0.092, 24px, 44px) / 1px) * 1px;
+            width: min(760px, root.width - 2 * root.inset);
+            title-size: root.font;
         }
 
         body := VerticalLayout {

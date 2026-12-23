@@ -1,4 +1,5 @@
 import { FillPicture } from "picture.slint";
+import { QuietHeading } from "quiet.slint";
 import { BrowseMemory, FocusState, HoverCard, PageBackdrop, PagePlace } from "../state.slint";
 import { Icon } from "basics.slint";
 import { Motion } from "motion.slint";
@@ -115,6 +116,7 @@ export component RailTouch inherits TouchArea {
 export component ShelfHeading inherits Rectangle {
     in property <string> text;
     in property <bool> expandable;
+    in property <bool> waiting;
     in property <length> trailing: root.expandable ? 26px : 0px;
     out property <length> text-middle: title.y + title.height / 2;
     callback open();
@@ -124,6 +126,10 @@ export component ShelfHeading inherits Rectangle {
     min-width: 0px;
 
     if root.ruled: SectionRule { }
+
+    if root.waiting: QuietHeading {
+        y: title.y + round((title.height - self.height) / 2px) * 1px;
+    }
 
     title := Text {
         x: 0px;

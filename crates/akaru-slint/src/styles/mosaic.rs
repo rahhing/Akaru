@@ -280,7 +280,8 @@ fn arranged(ui: &AppWindow, space: Space) -> MosaicBoard {
         .map(|rail| (focus::row(rail.row), wish(&rail)))
         .collect();
     let extras = Extras {
-        feature: feed.get_enabled() && !feed.get_feature().item.title.is_empty(),
+        feature: feed.get_waiting()
+            || (feed.get_enabled() && !feed.get_feature().item.title.is_empty()),
         week: !feed.get_reading() && data.get_week_total() > 0,
         music: !feed.get_reading() && ui.global::<MusicData>().get_visible(),
         reading: !feed.get_reading() && !data.get_reading().title.is_empty(),

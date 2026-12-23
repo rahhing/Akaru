@@ -1219,7 +1219,9 @@ and one action.
 - The words never name a protocol, a code or an error. `pages/notice.rs` writes the cause to the log,
   which **Recent logs** in Spotlight shows.
 - While loading, the shapes in `components/waiting.slint` take the room of the real cards and do not
-  move.
+  move. Manga and Novels draw the opening and shelves of the chosen style while `Feed.waiting` is
+  true; `WaitingWords` and `QuietHeading` in `components/quiet.slint` stand in for their words, so
+  the page keeps its places when the titles arrive.
 
 **App start and route loading**
 - Seanime's pulsing 100 px logo, over an animated gradient with a word-by-word reveal, becomes the

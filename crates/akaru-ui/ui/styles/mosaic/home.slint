@@ -7,6 +7,7 @@ import { ScrollGlide } from "../../components/glide.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { TurningPicture } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
+import { QuietHeading, WaitingWords } from "../../components/quiet.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -58,6 +59,8 @@ component TileHeading inherits Rectangle {
     callback open();
 
     height: 26px;
+
+    if Feed.waiting: QuietHeading { size: 18px; }
 
     label := Text {
         x: 0px;
@@ -503,7 +506,16 @@ component FeatureTile inherits Rectangle {
         text: "Featured";
     }
 
+    if Feed.waiting: WaitingWords {
+        x: root.inset;
+        y: root.height - self.height - root.inset;
+        width: root.width - 2 * root.inset;
+        title-size: root.large ? 46px : 26px;
+        button-height: 40px;
+    }
+
     VerticalLayout {
+        visible: !Feed.waiting;
         x: root.inset;
         y: root.height - self.height - root.inset;
         width: min(root.width - 2 * root.inset, max(400px, root.width * 0.55));

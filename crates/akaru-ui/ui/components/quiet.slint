@@ -1,0 +1,49 @@
+import { Theme } from "../generated/theme.slint";
+import { Controls } from "controls.slint";
+import { Look } from "../styles.slint";
+
+export component Quiet inherits Rectangle {
+    border-radius: Look.card-corner;
+    background: Theme.ink.with-alpha(0.05);
+}
+
+export component QuietHeading inherits Quiet {
+    in property <length> size: Look.section-size;
+
+    x: 0px;
+    width: round(root.size * 7 / 1px) * 1px;
+    height: round(root.size * 0.72 / 1px) * 1px;
+    border-radius: self.height / 2;
+}
+
+export component WaitingWords inherits Rectangle {
+    in property <length> title-size;
+    in property <length> button-height: 44px;
+    property <length> title-height: round(root.title-size * 0.8 / 1px) * 1px;
+
+    height: root.title-height + 18px + 14px + 24px + root.button-height;
+
+    Quiet {
+        x: 0px;
+        y: 0px;
+        width: min(root.width, round(root.title-size * 7 / 1px) * 1px);
+        height: root.title-height;
+        border-radius: min(self.height / 2, 14px);
+    }
+
+    Quiet {
+        x: 0px;
+        y: root.title-height + 18px;
+        width: min(root.width * 0.8, 260px);
+        height: 14px;
+        border-radius: 7px;
+    }
+
+    Quiet {
+        x: 0px;
+        y: root.height - self.height;
+        width: min(root.width, 148px);
+        height: root.button-height;
+        border-radius: Controls.corner(self.height, true);
+    }
+}

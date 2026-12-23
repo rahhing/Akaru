@@ -230,6 +230,12 @@ feeds use `akaru-net` and revalidate at most every three hours with ETag and Las
 when provided. Recent AniList time windows are cached per profile. Cached releases remain
 available offline.
 
+**All anime** reads AniList week by week (`catalog/schedule.rs`). AniList counts every page of a
+request against its limit of 30 a minute, so a week asks for two pages and goes on only while
+the last page is full. A week saved after it ended is final and is not asked for again for 30
+days; other weeks are refreshed after six hours. When the limit is reached, the weeks already
+loaded stay on screen and the rest follow by themselves once AniList answers again.
+
 **Popular** uses the public [Cinemeta](https://v3-cinemeta.strem.io/) catalogs only when
 requested. The app asks `v3-cinemeta.strem.io` for the top series and movies for the
 selected year, including the following year in December. For future dates it also checks

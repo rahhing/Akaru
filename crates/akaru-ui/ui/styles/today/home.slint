@@ -7,6 +7,7 @@ import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
 import { FillPicture, TurningPicture } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
+import { Quiet, QuietHeading, WaitingWords } from "../../components/quiet.slint";
 import { Episode, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -197,7 +198,7 @@ component DayLine inherits Rectangle {
             limit: track.width;
         }
 
-        if !Feed.reading && DayPlan.loading && root.posters.length == 0: Rectangle {
+        if (Feed.reading ? Feed.waiting : DayPlan.loading) && root.posters.length == 0: Rectangle {
             for slot in floor((root.width + TodayMetrics.gap) / (root.card-width + TodayMetrics.gap)): Rectangle {
                 x: slot * (root.card-width + TodayMetrics.gap);
                 y: TodayMetrics.cards-top;
@@ -435,6 +436,17 @@ component ResumeStage inherits Rectangle {
             portrait: Feed.portrait;
             heading: Feed.feature.item.title;
             caption: Feed.feature.item.episodes;
+        }
+        if Feed.waiting: Quiet {
+            border-radius: 20px;
+
+            WaitingWords {
+                x: 24px;
+                y: root.height - 20px - self.height;
+                width: root.width - 48px;
+                title-size: 28px;
+                button-height: 40px;
+            }
         }
         FeatureSurface {
             count: root.count;
@@ -735,6 +747,11 @@ export component StyleHome inherits HomeFrame {
             width: root.day-width;
             height: root.day-height;
 
+            if Feed.waiting: QuietHeading {
+                y: 6px;
+                size: 34px;
+            }
+
             Text {
                 x: 0px;
                 y: 0px;
@@ -754,7 +771,7 @@ export component StyleHome inherits HomeFrame {
                 y: 44px;
                 width: parent.width;
                 height: 20px;
-                text: Feed.reading ? root.rails[0].posters.length + (root.rails[0].posters.length == 1 ? " title" : " titles") : DayPlan.detail;
+                text: Feed.waiting ? "" : Feed.reading ? root.rails[0].posters.length + (root.rails[0].posters.length == 1 ? " title" : " titles") : DayPlan.detail;
                 color: Theme.ink.with-alpha(0.62);
                 font-size: 15px;
                 overflow: elide;

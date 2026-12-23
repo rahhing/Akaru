@@ -4,6 +4,7 @@ import { RailViewport } from "../../components/carousel.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
 import { PosterMetrics } from "../../components/poster.slint";
+import { QuietHeading } from "../../components/quiet.slint";
 import { Episode, HomeRail } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -47,6 +48,8 @@ component CompactHeading inherits Rectangle {
     callback open();
 
     height: CompactMetrics.heading;
+
+    if Feed.waiting: QuietHeading { size: 17px; }
 
     title := Text {
         x: 0px;

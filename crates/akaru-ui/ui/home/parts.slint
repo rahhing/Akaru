@@ -234,7 +234,7 @@ export component HomeFrame inherits Rectangle {
     in property <length> tools-right: root.column-x + root.column-width;
     in property <length> tools-top;
     in property <length> gutter: PageLayout.gutter(root.width);
-    out property <bool> featured: Feed.enabled && root.feature.item.title != "";
+    out property <bool> featured: Feed.enabled && (Feed.waiting || root.feature.item.title != "");
     out property <length> column-x: root.gutter;
     out property <length> column-width: max(0px, root.width - 2 * root.column-x);
     out property <int> content-row: FocusState.row-in(root.section);
@@ -335,6 +335,7 @@ export component HomeShelf inherits VerticalLayout {
 
         ShelfHeading {
             text: root.rail.title;
+            waiting: Feed.waiting;
             expandable: root.rail.kind == 3;
             open => { HomeData.open-library(root.rail.row); }
         }

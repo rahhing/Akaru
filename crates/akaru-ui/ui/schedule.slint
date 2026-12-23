@@ -10,10 +10,11 @@ import { Tokens } from "generated/tokens.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton, ToggleSwitch } from "components/buttons.slint";
 import { FocusState, Ids } from "state.slint";
-import { NoticeLine, Notices } from "components/empty-state.slint";
+import { NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
+import { Quiet } from "components/quiet.slint";
 import { ShellLayout } from "settings-data.slint";
 import { CalendarCellEntry, CalendarDayCell, ScheduleData } from "schedule/data.slint";
-import { DayButton, DateLabel, ReleaseLine, AiredCard, NextCard } from "schedule/cards.slint";
+import { DayButton, DateLabel, ReleaseLine, AiredCard, NextCard, WaitingReleases } from "schedule/cards.slint";
 
 export { CalendarCellEntry, CalendarDayCell, ScheduleData }
 
@@ -178,7 +179,9 @@ export component SchedulePage inherits Rectangle {
     property <length> card-width: (root.list-width - (root.columns - 1) * root.card-gap) / root.columns;
     property <length> card-height: (ScheduleData.show-still-images ? min(200px, root.card-width * 0.54) : 0px) + 50px;
     property <int> header-focus: FocusState.index-in(Ids.schedule, 1);
-    property <bool> featured: ScheduleData.next.title != "";
+    property <bool> named: ScheduleData.next.title != "";
+    property <bool> featured: root.named || ScheduleData.next-expected;
+    property <bool> blank: ScheduleData.agenda.length == 0 && ScheduleData.aired.length == 0;
     property <length> space: page.height - ShellLayout.bottom-overlay;
     property <length> cell: root.compact ? 42px : clamp(floor(root.space / 19px) * 1px, 36px, 52px);
     property <length> month-height: 64px + root.cell * (root.compact ? 1 : ScheduleData.week-count);
@@ -287,7 +290,13 @@ export component SchedulePage inherits Rectangle {
             width: root.left;
             height: root.left-height;
 
-            if root.featured: NextCard {
+            if root.featured && !root.named: Quiet {
+                y: 0px;
+                height: root.hero-height;
+                border-radius: Look.panel-corner;
+            }
+
+            if root.named: NextCard {
                 y: 0px;
                 height: root.hero-height;
                 entry: ScheduleData.next;
@@ -345,9 +354,19 @@ export component SchedulePage inherits Rectangle {
             height: self.preferred-height;
             alignment: start;
 
-            if Notices.visible(ScheduleData.notice): NoticeLine {
+            if Notices.visible(ScheduleData.notice) && !root.blank: NoticeLine {
                 notice: ScheduleData.notice;
                 section-id: Ids.schedule;
+            }
+            if Notices.visible(ScheduleData.notice) && root.blank: PageNotice {
+                height: PageLayout.free(root.space, 48px + (root.compact ? agenda.y : 0px));
+                icon: @image-url("assets/icons/schedule.svg");
+                notice: ScheduleData.notice;
+                section-id: Ids.schedule;
+            }
+            if ScheduleData.loading: WaitingReleases {
+                date-width: root.date-width;
+                row-height: root.row-height;
             }
             if ScheduleData.quiet != "": Rectangle {
                 height: root.small ? 64px : 100px;

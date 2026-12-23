@@ -10,10 +10,12 @@ use std::{
 
 use akaru_app::{
     CalendarPreferences, ReleaseFilter, SchedulePart, SearchScope, Timestamp, WeekStart,
+    anilist_rate_limit_status,
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, Target};
 use jiff::{ToSpan, ZonedDateTime, civil::Date, tz::TimeZone};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use tokio::time::Instant;
 
 use self::feed::{Feed, Release};
 use crate::{
@@ -48,6 +50,7 @@ pub struct ScheduleController {
     preference_write: RefCell<Option<tokio::task::JoinHandle<()>>>,
     timer: Timer,
     loading: Cell<bool>,
+    resumes: Cell<bool>,
 }
 
 impl ScheduleController {
@@ -70,6 +73,7 @@ impl ScheduleController {
             preference_write: RefCell::default(),
             timer: Timer::default(),
             loading: Cell::new(false),
+            resumes: Cell::new(false),
         });
         let data = ui.global::<ScheduleData>();
 
@@ -341,6 +345,7 @@ impl ScheduleController {
         self.feed.replace(Feed::default());
         self.expanded.borrow_mut().clear();
         self.loading.set(true);
+        self.resumes.set(false);
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<ScheduleData>();
 
@@ -380,7 +385,15 @@ impl ScheduleController {
                     && !controller.offline()
                     && (prefs.part != SchedulePart::Following || feed.tracked > 0);
 
-                controller.loading.set(refresh && feed.releases.is_empty());
+                let resumes = online
+                    && feed.partial
+                    && prefs.part == SchedulePart::AllAnime
+                    && anilist_rests();
+
+                controller
+                    .loading
+                    .set((refresh || resumes) && feed.releases.is_empty());
+                controller.resumes.set(resumes);
                 controller.feed.replace(feed);
                 controller.render();
                 if let Some(ui) = controller.ctx.ui.upgrade() {
@@ -389,7 +402,7 @@ impl ScheduleController {
                         data.set_jump(data.get_jump().wrapping_add(1));
                     }
                 }
-                if refresh {
+                if refresh || resumes {
                     controller.request(true);
                 }
             },
@@ -553,8 +566,9 @@ impl ScheduleController {
             })
             .collect::<Vec<_>>();
 
-        let quiet = if self.loading.get() {
-            "Loading schedule…"
+        let loading = self.loading.get();
+        let quiet = if loading {
+            ""
         } else if month_count == 0 && rows.is_empty() {
             if feed.partial
                 || self.offline()
@@ -586,13 +600,15 @@ impl ScheduleController {
         };
 
         data.set_quiet(quiet.into());
+        data.set_loading(loading);
+        data.set_next_expected(loading && dates.last().is_some_and(|last| *last >= today));
         data.set_grid_start(grid_position(dates[0]));
         data.set_month_label(format_month_label(anchor.year(), anchor.month()).into());
         data.set_weekday_labels(ModelRc::new(VecModel::from(weekdays.to_vec())));
         data.set_week_count(week_count as i32);
         data.set_week((dates.binary_search(&anchor).unwrap_or_default() / 7) as i32);
         data.set_days(ModelRc::new(VecModel::from(cells)));
-        data.set_status_line(if self.loading.get() {
+        data.set_status_line(if loading {
             SharedString::default()
         } else {
             summary(month_count, &feed, prefs.part).into()
@@ -671,10 +687,12 @@ impl ScheduleController {
             }
         }
 
-        let note = if self.loading.get() {
+        let note = if loading {
             Notice::default()
         } else if self.offline() {
             notice::offline()
+        } else if self.resumes.get() {
+            Notice::default()
         } else if feed.partial {
             notice::failed("Some releases")
         } else if prefs.part == SchedulePart::Following && feed.tracked == 0 {
@@ -985,6 +1003,12 @@ impl Controller for ScheduleController {
     fn leave(&self) {
         self.stop();
     }
+}
+
+fn anilist_rests() -> bool {
+    anilist_rate_limit_status()
+        .borrow()
+        .is_some_and(|rate| rate.until > Instant::now())
 }
 
 fn digits(clock: &str) -> ModelRc<SharedString> {

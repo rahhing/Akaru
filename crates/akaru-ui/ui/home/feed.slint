@@ -1,3 +1,4 @@
+import { NoticeKind } from "../components/empty-state.slint";
 import { Episode, Feature, HomeRail, Poster } from "../data.slint";
 import { HomeData, BackdropSpotlightData } from "../pages.slint";
 import { MangaData, MangaShelf, NovelsData } from "../reading-data.slint";
@@ -14,14 +15,17 @@ export global Feed {
     out property <bool> enabled: self.reading || HomeData.backdrop-enabled;
     out property <bool> no-sources: !self.reading && HomeData.no-sources;
     out property <bool> managed-layout: self.reading || HomeData.managed-layout;
-    out property <string> status: self.novel ? NovelsData.notice.title : self.reading ? MangaData.notice.title : HomeData.status;
+    out property <bool> waiting: self.reading && self.shelves.length == 0
+        && (self.novel ? NovelsData.notice.kind : MangaData.notice.kind) == NoticeKind.loading;
+    property <[HomeRail]> waiting-rails: [{ row: 1, loading: true }, { row: 2, loading: true }, { row: 3, loading: true }];
+    out property <string> status: self.waiting ? "" : self.novel ? NovelsData.notice.title : self.reading ? MangaData.notice.title : HomeData.status;
     in-out property <length> reading-tools-width: 102px;
     out property <length> tools-width: self.reading ? self.reading-tools-width : 36px;
     out property <length> heading-inset: self.no-sources ? 0px : self.tools-width + 12px;
     out property <[MangaShelf]> shelves: self.novel ? NovelsData.shelves : MangaData.shelves;
     pure callback as-rails([MangaShelf]) -> [HomeRail];
     pure callback as-lead([Poster]) -> [Episode];
-    out property <[HomeRail]> rails: self.reading ? self.as-rails(self.shelves) : HomeData.rails;
+    out property <[HomeRail]> rails: self.waiting ? self.waiting-rails : self.reading ? self.as-rails(self.shelves) : HomeData.rails;
     out property <[Episode]> lead: !self.reading ? HomeData.continue-watching
         : self.shelves.length > 0 ? self.as-lead(self.shelves[0].entries) : [];
     out property <Feature> feature: self.novel ? NovelsData.feature : self.reading ? MangaData.feature : self.home;

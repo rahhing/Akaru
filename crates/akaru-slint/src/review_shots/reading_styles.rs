@@ -1,7 +1,10 @@
 use std::{cell::Cell, env, path::PathBuf, rc::Rc};
 
 use akaru_app::ProfileSettings;
-use slint::{ComponentHandle, Image, ModelRc, PhysicalSize, VecModel};
+use slint::{
+    ComponentHandle, Image, ModelRc, PhysicalSize, VecModel,
+    private_unstable_api::re_exports::LogicalRect,
+};
 
 use super::{
     Shots, browse,
@@ -10,11 +13,40 @@ use super::{
 };
 use crate::{
     DayPlan, DayStop, Episode, Feature, HomeData, HomeRail, Ids, MangaData, MangaShelf, Motion,
-    NovelsData, PageKind, Poster, appearance, navigation::Page, smart_backdrop, styles,
+    Notice, NovelsData, PageKind, Poster, appearance, navigation::Page, pages::notice,
+    smart_backdrop, styles,
 };
 
 fn rows<T: Clone + 'static>(data: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(data))
+}
+
+fn waiting_places(shots: &Shots, style: &str, capture: bool) -> [LogicalRect; 2] {
+    let ui = &shots.ui;
+    let manga = ui.global::<MangaData>();
+
+    manga.set_shelves(ModelRc::default());
+    manga.set_feature(Feature::default());
+    manga.set_notice(notice::loading());
+    ui.set_rail_current(Page::Manga.rail_key());
+    ui.set_page(PageKind::Manga);
+    for _ in 0..5 {
+        shots.pump.step();
+    }
+    if capture {
+        let path = shots.output.join(format!("{style}-waiting.png"));
+
+        save(&path, &shots.pump, shots.size).unwrap();
+    }
+
+    let places = if capture {
+        Default::default()
+    } else {
+        ["Featured titles", "Shelf controls"].map(|label| labelled(ui, label))
+    };
+
+    manga.set_notice(Notice::default());
+    places
 }
 
 fn reading_styles(size: PhysicalSize, capture: bool) {
@@ -53,6 +85,9 @@ fn reading_styles(size: PhysicalSize, capture: bool) {
 
         settings.appearance.style = style.key.into();
         appearance::apply(ui, &settings, &[]);
+
+        let waiting = waiting_places(&shots, style.key, capture);
+
         for sparse in [false, true] {
             let count = if sparse { 1 } else { 10 };
             let mut reference = None;
@@ -224,6 +259,10 @@ fn reading_styles(size: PhysicalSize, capture: bool) {
                         "{} {name}",
                         style.key
                     );
+
+                    if name == "manga" && !sparse {
+                        assert_eq!(waiting, [frame, tools], "{}", style.key);
+                    }
 
                     let geometry = (frame, shelf.origin.y, tools.origin.y);
                     let expected = reference.get_or_insert(geometry);

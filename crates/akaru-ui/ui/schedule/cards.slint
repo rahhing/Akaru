@@ -3,12 +3,14 @@ import { RowLight, Surfaces } from "../components/surface.slint";
 import { CardPicture } from "../components/carousel.slint";
 import { Motion } from "../components/motion.slint";
 import { FocusRing, Icon } from "../components/basics.slint";
+import { Quiet } from "../components/quiet.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Look, HeadingForm, SurfaceForm } from "../styles.slint";
 
 component ReleaseArt inherits Rectangle {
     in property <image> source;
+    in property <bool> pictureless;
     in property <bool> hovered;
     in property <bool> pressed;
     in property <float> anchor: 0.69;
@@ -16,12 +18,61 @@ component ReleaseArt inherits Rectangle {
     clip: true;
     border-radius: Look.card-corner;
     background: Theme.subtle;
+    if root.pictureless: Icon {
+        source: @image-url("../assets/icons/film.svg");
+        size: min(28px, root.height / 2);
+        tint: Theme.muted;
+    }
     CardPicture {
         source: root.source;
         hovered: root.hovered;
         pressed: root.pressed;
         width: root.panorama ? max(root.width, root.height * root.source.width / max(1, root.source.height)) : root.width;
         x: (root.width - self.width) * root.anchor;
+    }
+}
+
+export component WaitingReleases inherits Rectangle {
+    in property <length> date-width;
+    in property <length> row-height;
+    in property <int> count: 7;
+    property <length> art-height: round(root.row-height * 0.75 / 1px) * 1px;
+    property <length> art-width: ScheduleData.show-still-images ? min(root.width * 0.26, round(root.art-height * 1.76 / 1px) * 1px) : 0px;
+
+    height: root.count * root.row-height;
+    accessible-role: groupbox;
+    accessible-label: "Loading schedule";
+
+    for slot in root.count: Rectangle {
+        y: slot * root.row-height;
+        height: root.row-height;
+
+        if mod(slot, 3) == 0: Quiet {
+            x: 0px;
+            y: 12px;
+            width: round(root.date-width * 0.56 / 1px) * 1px;
+            height: 20px;
+            border-radius: 10px;
+        }
+        Quiet {
+            x: root.date-width;
+            width: root.art-width;
+            height: root.art-height;
+        }
+        Quiet {
+            x: root.date-width + root.art-width + (root.art-width > 0px ? 20px : 0px);
+            y: round(parent.height / 2px) * 1px - 18px;
+            width: round(root.width * (mod(slot, 2) == 0 ? 0.32 : 0.24) / 1px) * 1px;
+            height: 16px;
+            border-radius: 8px;
+        }
+        Quiet {
+            x: root.date-width + root.art-width + (root.art-width > 0px ? 20px : 0px);
+            y: round(parent.height / 2px) * 1px + 8px;
+            width: round(root.width * 0.12 / 1px) * 1px;
+            height: 11px;
+            border-radius: 5.5px;
+        }
     }
 }
 
@@ -220,6 +271,7 @@ export component ReleaseLine inherits Rectangle {
             height: round(self.width / 1.76px) * 1px;
             cross-axis-self-alignment: center;
             source: root.entry.artwork;
+            pictureless: root.entry.artwork-url == "";
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -279,7 +331,7 @@ export component AiredCard inherits Rectangle {
         clip: true;
         border-radius: Look.card-corner;
         background: Theme.subtle;
-        ReleaseArt { source: root.entry.artwork; anchor: mod(root.entry.day, 2) == 0 ? 0.30 : 0.69; hovered: hit.has-hover; pressed: hit.pressed; }
+        ReleaseArt { source: root.entry.artwork; pictureless: root.entry.artwork-url == ""; anchor: mod(root.entry.day, 2) == 0 ? 0.30 : 0.69; hovered: hit.has-hover; pressed: hit.pressed; }
         if root.entry.watched: Rectangle { background: #00000065; }
     }
     VerticalLayout {

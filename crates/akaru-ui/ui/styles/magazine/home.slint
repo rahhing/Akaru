@@ -6,6 +6,7 @@ import { FeatureAction, FeatureButtons, FeatureCover, FeaturePanel, SlideFacts, 
 import { Motion, Reveal } from "../../components/motion.slint";
 import { TurningPicture } from "../../components/picture.slint";
 import { PosterMetrics } from "../../components/poster.slint";
+import { QuietHeading, WaitingWords } from "../../components/quiet.slint";
 import { Episode, HomeRail, Poster } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -279,6 +280,13 @@ export component Opening inherits FeaturePanel {
         }
     }
 
+    if root.item.title == "": WaitingWords {
+        x: 0px;
+        y: round((root.height - self.height) / 2px) * 1px;
+        width: root.picture-x - 40px;
+        title-size: root.font;
+    }
+
     if root.multiple: HorizontalLayout {
         x: -8px;
         y: root.height - 36px;
@@ -305,6 +313,10 @@ component SectionTitle inherits Rectangle {
         y: 0px;
         height: 1px;
         background: Theme.ink.with-alpha(0.14);
+    }
+
+    if Feed.waiting: QuietHeading {
+        y: title.y + round((title.height - self.height) / 2px) * 1px;
     }
 
     title := Text {

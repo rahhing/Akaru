@@ -1,8 +1,10 @@
 import { Feed } from "../../home/feed.slint";
 import { FocusRing } from "../../components/basics.slint";
+import { Controls } from "../../components/controls.slint";
 import { FeatureAction, FeatureCover } from "../../components/hero.slint";
 import { Motion, Reveal } from "../../components/motion.slint";
 import { PageLayout } from "../../components/page-layout.slint";
+import { Quiet } from "../../components/quiet.slint";
 import { Episode, Slide } from "../../data.slint";
 import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
@@ -402,6 +404,31 @@ component FeaturedWords inherits Rectangle {
     }
 }
 
+component WaitingTitles inherits Rectangle {
+    in property <length> word;
+    in property <int> shown;
+    property <length> line: WordMetrics.line-height(root.word);
+
+    accessible-role: groupbox;
+    accessible-label: "Featured titles";
+
+    Quiet {
+        x: 0px;
+        y: root.line + 8px;
+        width: 148px;
+        height: 44px;
+        border-radius: Controls.corner(self.height, true);
+    }
+
+    for slot in root.shown: Quiet {
+        x: 0px;
+        y: slot * root.line + (slot > 0 ? WordMetrics.detail-height : 0px) + round((root.line - self.height) / 2px) * 1px;
+        width: min(root.width, round(root.word * (mod(slot, 2) == 0 ? 7 : 5) / 1px) * 1px);
+        height: round(root.word * 0.8 / 1px) * 1px;
+        border-radius: min(self.height / 2, 14px);
+    }
+}
+
 export component StyleHome inherits HomeFrame {
     property <bool> listing: (Feed.reading || HomeData.lead-continue) && Feed.lead.length > 0;
     property <bool> leading: root.listing || root.featured;
@@ -409,9 +436,10 @@ export component StyleHome inherits HomeFrame {
     property <length> shelf-gap: PageLayout.shelf-gap(root.width);
     property <length> lead-top: ShellLayout.page-top + round(clamp(root.height * 0.03, 8px, 44px) / 1px) * 1px;
     property <length> room: root.height - root.lead-top - WordMetrics.column-gap - WordMetrics.peek(root.height) - ShellLayout.bottom-overlay;
-    property <int> shown: WordMetrics.titles(root.room, root.word, Feed.lead.length);
-    property <length> list-height: root.listing
-        ? WordMetrics.list-height(root.word, root.shown, Feed.lead.length > root.shown)
+    property <int> listed: Feed.waiting ? 10 : Feed.lead.length;
+    property <int> shown: WordMetrics.titles(root.room, root.word, root.listed);
+    property <length> list-height: root.listing || Feed.waiting
+        ? WordMetrics.list-height(root.word, root.shown, root.listed > root.shown)
         : WordMetrics.line-height(root.word) + WordMetrics.detail-height;
     property <length> lead-height: max(root.list-height, min(root.room, round(root.height * 0.5 / 1px) * 1px));
     property <int> lead-focus: FocusState.index-in(Feed.section, Ids.home-continue-row);
@@ -483,7 +511,16 @@ export component StyleHome inherits HomeFrame {
             focused: root.lead-focus;
         }
 
-        if !root.listing && root.featured: FeaturedWords {
+        if Feed.waiting: WaitingTitles {
+            x: root.column-x;
+            y: root.lead-top + root.lead-height - root.list-height;
+            width: root.column-width;
+            height: root.list-height;
+            word: root.word;
+            shown: root.shown;
+        }
+
+        if !root.listing && !Feed.waiting && root.featured: FeaturedWords {
             x: root.column-x;
             y: root.lead-top + root.lead-height - root.list-height;
             width: root.column-width;
