@@ -141,7 +141,7 @@ component PointLegend inherits HorizontalLayout {
         horizontal-stretch: 1;
     }
     Text {
-        text: point.share == "" ? point.value : point.value + "  ·  " + point.share;
+        text: point.share == "" ? point.value : point.value + " · " + point.share;
         color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         vertical-alignment: center;
@@ -473,7 +473,7 @@ export component StatsPage inherits Rectangle {
             if StatsData.sections.length == 0 && StatsData.metrics.length > 0: StatsSection {
                 width: root.inner-width;
                 progress: local.progress;
-                source: {name: "akaru", metrics: StatsData.metrics};
+                source: {name: "Akaru", metrics: StatsData.metrics};
             }
             if StatsData.sections.length > 0 && StatsData.sections[0].overview: StatsSection {
                 width: root.inner-width;

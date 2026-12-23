@@ -140,9 +140,9 @@ impl StatsController {
                         this.state.borrow_mut().local = Some(stats);
                         this.rebuild();
                     }
-                    Ok(Err(error)) => data.set_notice(error.to_string().into()),
+                    Ok(Err(error)) => data.set_notice(crate::text::explain(&error).into()),
                     Err(_) => {
-                        data.set_notice("Your activity on this computer could not be read.".into())
+                        data.set_notice("Your activity on this computer couldn’t be read.".into())
                     }
                 }
             },
@@ -169,7 +169,7 @@ impl StatsController {
                 match result {
                     Ok(sources) => {
                         let message = if this.ctx.app.is_offline_mode() {
-                            "Offline · showing activity recorded on this device."
+                            "You’re offline. This is the activity from this device."
                         } else if sources.is_empty() {
                             "Connect a media server or tracker in Settings to see its stats."
                         } else {
@@ -180,9 +180,7 @@ impl StatsController {
                         data.set_history_status(message.into());
                         this.rebuild();
                     }
-                    Err(error) => data.set_history_status(
-                        format!("Your servers and trackers could not be read: {error}").into(),
-                    ),
+                    Err(error) => data.set_history_status(crate::text::explain(&error).into()),
                 }
             },
         );
@@ -257,7 +255,7 @@ fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -
     let own = local.map_or(&[][..], |stats| stats.recent.as_slice());
     let mut rows: Vec<_> = own
         .iter()
-        .map(|view| (view, "akaru".to_owned(), view.plays))
+        .map(|view| (view, "Akaru".to_owned(), view.plays))
         .collect();
 
     for source in sources {
@@ -272,7 +270,7 @@ fn recent_watches(local: Option<&ActivityStats>, sources: &[ConnectedHistory]) -
                 })
                 .min_by_key(|(view, _, _)| view.at.abs_diff(event.at))
             {
-                *origin = format!("akaru · {}", source.name);
+                *origin = format!("Akaru · {}", source.name);
                 *count = (*count).max(event.plays);
             } else {
                 rows.push((event, source.name.clone(), event.plays));
@@ -371,8 +369,8 @@ fn timeline_keeps_rewatches_and_does_not_infer_playback_from_titles() {
 
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0].detail.as_str(), "Plex");
-    assert_eq!(rows[1].detail.as_str(), "akaru · Plex");
-    assert_eq!(rows[2].detail.as_str(), "akaru");
+    assert_eq!(rows[1].detail.as_str(), "Akaru · Plex");
+    assert_eq!(rows[2].detail.as_str(), "Akaru");
 }
 
 fn amount(count: u64) -> String {
@@ -417,14 +415,14 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
     let mut plots = Vec::new();
 
     let values = [
-        metric("Watched in akaru", duration(watched), "Time spent watching"),
+        metric("Watched in Akaru", duration(watched), "Time spent watching"),
         metric(
-            "Listened in akaru",
+            "Listened in Akaru",
             duration(listened),
             "Time spent listening",
         ),
         metric(
-            "Connected sources",
+            "Servers and trackers",
             amount(
                 sources
                     .iter()
@@ -440,13 +438,13 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
             "Servers and trackers",
         ),
         metric(
-            "Finished in akaru",
+            "Finished in Akaru",
             amount(local.map_or(0, |s| {
                 u64::from(s.episodes_finished)
                     + u64::from(s.films_finished)
                     + u64::from(s.other_videos_finished)
             })),
-            "Films and episodes",
+            "Movies and episodes",
         ),
     ];
     let mut origins: Vec<(HistoryProvider, u64)> = Vec::new();
@@ -481,7 +479,7 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
                     HistoryProvider::Plex => "Plex",
                     HistoryProvider::Jellyfin => "Jellyfin",
                     HistoryProvider::Emby => "Emby",
-                    _ => "Local, shared & other",
+                    _ => "This device and shared",
                 };
                 HistoryPoint {
                     label: label.into(),
@@ -495,7 +493,7 @@ pub(crate) fn overview(local: Option<&ActivityStats>, sources: &[ConnectedHistor
 
         plots.push(plot(
             "Where you watched from",
-            "Your watch time in akaru, split by server.",
+            "Your watch time in Akaru, split by server.",
             HistoryChartKind::Ring,
             &points,
             true,
@@ -555,35 +553,35 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
 
     let metrics = [
         metric(
-            "Watched in akaru",
+            "Watched in Akaru",
             duration(stats.usage.watched_ms),
             "Time spent watching",
         ),
         metric(
-            "Listened in akaru",
+            "Listened in Akaru",
             duration(stats.usage.listened_ms),
             "Time spent listening",
         ),
         number(
             "Show episodes",
             stats.episodes_finished,
-            "Completed episodes",
+            "Finished episodes",
         ),
-        number("Movies", stats.films_finished, "Completed plays"),
+        number("Movies", stats.films_finished, "Finished movies"),
         number(
             "Other video",
             stats.other_videos_finished,
-            "Local and shared videos",
+            "Videos on this device and shared",
         ),
         number(
             "In progress",
             stats.videos_in_progress,
             "Started, not finished",
         ),
-        number("Music", stats.music_finished, "Completed tracks"),
+        number("Music", stats.music_finished, "Finished tracks"),
         number("Live TV", stats.live_sessions, "Times you tuned in"),
-        number("Manga", stats.manga_chapters_finished, "Completed chapters"),
-        number("Books", stats.books_finished, "Books finished"),
+        number("Manga", stats.manga_chapters_finished, "Finished chapters"),
+        number("Books", stats.books_finished, "Finished books"),
     ];
     let mut charts = week(stats).into_iter().collect::<Vec<_>>();
     let mix = [
@@ -605,7 +603,7 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
     if !mix.is_empty() {
         charts.push(plot(
             "What you finished",
-            "Episodes and films finished in this profile.",
+            "Episodes and movies finished in this profile.",
             HistoryChartKind::Ring,
             &mix,
             false,
@@ -613,7 +611,7 @@ pub(crate) fn local_dashboard(stats: Option<&ActivityStats>) -> StatsSource {
     }
     StatsSource {
         name: "akaru".into(),
-        scope: "Only this profile. Pauses and skipped parts are not counted.".into(),
+        scope: "Only this profile. Pauses and skipped parts aren’t counted.".into(),
         metrics: ModelRc::from(metrics.as_slice()),
         charts: ModelRc::from(charts.as_slice()),
         ..Default::default()
