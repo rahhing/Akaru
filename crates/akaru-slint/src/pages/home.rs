@@ -248,6 +248,7 @@ impl HomeController {
         data.set_aired(ModelRc::from(controller.aired.clone()));
         data.set_status(SharedString::new());
         data.set_scroll(0.0);
+        data.set_lead_first(0);
 
         let mut bindings: Vec<Box<dyn Any>> = Vec::new();
         let cards = ctx.cards.clone();
@@ -311,6 +312,7 @@ impl HomeController {
             .borrow_mut()
             .prefer(Target::row(content, controller.continue_row));
         controller.rebuild();
+        data.set_lead_visit(data.get_lead_visit().wrapping_add(1));
         controller
     }
 
@@ -345,6 +347,14 @@ impl HomeController {
 
         let weak = Rc::downgrade(self);
 
+        data.on_turn_lead(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.turn_lead();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
         data.on_follow(move |id| {
             if let Some(controller) = weak.upgrade() {
                 controller.follow(id);
@@ -353,9 +363,9 @@ impl HomeController {
 
         let weak = Rc::downgrade(self);
 
-        data.on_focus_moved(move |row, index| {
+        data.on_focus_moved(move |row, _| {
             if let Some(controller) = weak.upgrade() {
-                controller.follow_focus(row, index);
+                controller.follow_focus(row);
             }
         });
 
@@ -440,11 +450,14 @@ impl HomeController {
         std::iter::once(&self.resume).chain(self.rails.iter().map(|rail| &rail.wide))
     }
 
-    fn follow_focus(&self, row: i32, index: i32) {
-        let row = focus::row(row);
-        let index = usize::try_from(index).unwrap_or_default();
+    fn follow_focus(&self, row: i32) {
+        let focus = self
+            .focus
+            .borrow()
+            .focus()
+            .filter(|focus| focus.row == focus::row(row));
 
-        if let Some(id) = self.id_in(row, index) {
+        if let Some(id) = focus.and_then(|focus| self.id_at(focus)) {
             self.follow(id);
         }
     }
@@ -633,6 +646,13 @@ impl HomeController {
         let layout = self.layout.borrow();
 
         data.set_backdrop_enabled(layout.backdrop);
+        data.set_lead_continue(
+            !self.no_sources
+                && layout.items().iter().any(|item| {
+                    item.visible
+                        && matches!(item.section, HomeSection::Today(TodayRow::ContinueWatching))
+                }),
+        );
 
         let mut rows =
             layout
@@ -1195,6 +1215,35 @@ impl HomeController {
             tools: (!self.no_sources).then(|| chrome(data.get_actions_row(), 1)),
             shelves,
             lead: usize::try_from(data.get_lead_count()).unwrap_or_default(),
+            lead_first: usize::try_from(data.get_lead_first()).unwrap_or_default(),
+        }
+    }
+
+    fn turn_lead(&self) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<HomeData>();
+        let next = data.get_lead_first() + data.get_lead_count();
+        let first = if usize::try_from(next).is_ok_and(|next| next < self.resume.len()) {
+            next
+        } else {
+            0
+        };
+
+        data.set_lead_first(first);
+        self.rebuild();
+
+        let mut focus = self.focus.borrow_mut();
+
+        if focus
+            .focus()
+            .is_some_and(|current| current.row == self.continue_row)
+        {
+            let target = Target::item(focus.content(), self.continue_row, focus::key_of(first));
+
+            focus.focus_on(target);
+            focus.sync(&ui);
         }
     }
 
@@ -1508,6 +1557,10 @@ impl Controller for HomeController {
             return true;
         }
         if (styles::shown(ui).activate)(ui, focus) {
+            return true;
+        }
+        if focus.row == self.continue_row && focus::item_index(focus) == self.resume.len() {
+            self.turn_lead();
             return true;
         }
         match self.id_at(focus) {

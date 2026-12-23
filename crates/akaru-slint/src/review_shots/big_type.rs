@@ -1,0 +1,406 @@
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+
+use slint::{
+    ComponentHandle, Image, LogicalPosition, ModelRc, PhysicalSize, VecModel, Weak,
+    platform::{PointerEventButton, WindowEvent},
+};
+
+use super::{
+    Shots,
+    browse::{picture, posters},
+    motion::motion_shots,
+    rail, review_window, still, wide,
+};
+use crate::{
+    AppWindow, BackdropSpotlightData, Episode, FocusState, HomeData, HomeRail, Ids, Motion,
+    NavigationEdge, PageKind, ShellLayout, Slide, styles,
+};
+
+const REGULAR: PhysicalSize = PhysicalSize::new(1440, 900);
+
+const WORDS: [(&str, i32, i32, &str, f32); 9] = [
+    ("Glass Harbor", 1, 4, "Golden Light", 0.52),
+    ("Night Train", 2, 2, "Bogus Booty", 0.34),
+    ("The Last Gate", 1, 15, "Loud Night", 0.0),
+    ("Return of Kings", 0, 0, "Return of Kings", 0.3),
+    (
+        "Fantasy and Ash",
+        1,
+        1,
+        "Whisper, Chant, Prayer, Awaken",
+        0.63,
+    ),
+    (
+        "That Quiet Year I Spent as a Lighthouse Keeper and Everything That Came After",
+        1,
+        12,
+        "The Longest Episode Name Anybody Has Ever Tried to Fit Beside a Progress Bar",
+        0.9,
+    ),
+    ("Our Planet", 1, 7, "Fresh Water", 0.0),
+    ("Orbit of Ash", 1, 8, "Low Orbit", 0.1),
+    ("Harbor Lights", 3, 1, "First Snow", 0.2),
+];
+
+fn words(count: usize) -> Vec<Episode> {
+    WORDS
+        .iter()
+        .take(count)
+        .enumerate()
+        .map(
+            |(index, (series, season, episode, title, progress))| Episode {
+                backdrop_url: format!("h{}", index % 3).into(),
+                ..wide(
+                    index as i32 + 1,
+                    series,
+                    *season,
+                    *episode,
+                    title,
+                    *progress,
+                )
+            },
+        )
+        .collect()
+}
+
+fn banner(url: &str) -> Image {
+    picture(url, || {
+        still(url.trim_start_matches('h').parse::<u8>().unwrap_or(0) * 80 + 30)
+    })
+}
+
+fn feature() -> Slide {
+    Slide {
+        id: 1,
+        title: "Glass Harbor".into(),
+        episodes: "2016 · 2 seasons".into(),
+        genres: super::strings(&["Action", "Horror", "Mystery"]),
+        banner: banner("h0"),
+        has_banner: true,
+        ..Default::default()
+    }
+}
+
+fn fill(ui: &AppWindow, episodes: Vec<Episode>) -> Rc<RefCell<Vec<i32>>> {
+    let row = ui.global::<Ids>().get_home_continue_row();
+    let home = ui.global::<HomeData>();
+    let followed = Rc::new(RefCell::new(Vec::new()));
+
+    ui.global::<crate::Styles>()
+        .set_key(styles::of("big-type").key.into());
+    ui.set_page(PageKind::Home);
+    home.set_managed_layout(true);
+    home.set_lead_continue(true);
+    home.set_banner(banner("h0"));
+    home.set_play_label("Resume S1 E4".into());
+    ui.global::<BackdropSpotlightData>().set_item(feature());
+    home.set_continue_watching(ModelRc::new(VecModel::from(episodes.clone())));
+    home.set_rails(ModelRc::new(VecModel::from(vec![
+        rail(1, row, "Continue Watching", episodes),
+        HomeRail {
+            kind: 3,
+            row: 5,
+            title: "Recently Added".into(),
+            posters: ModelRc::new(VecModel::from(posters(14))),
+            ..Default::default()
+        },
+        HomeRail {
+            row: 6,
+            title: "Trending".into(),
+            loading: true,
+            ..Default::default()
+        },
+        HomeRail {
+            row: 7,
+            title: "Movies".into(),
+            empty: "No movies yet.".into(),
+            ..Default::default()
+        },
+    ])));
+
+    let weak: Weak<AppWindow> = ui.as_weak();
+    let log = followed.clone();
+
+    home.on_follow(move |id| {
+        log.borrow_mut().push(id);
+        weak.unwrap()
+            .global::<HomeData>()
+            .set_banner(banner(&format!("h{}", (id - 1) % 3)));
+    });
+
+    let weak = ui.as_weak();
+
+    home.on_turn_lead(move || {
+        let ui = weak.unwrap();
+        let home = ui.global::<HomeData>();
+        let next = home.get_lead_first() + home.get_lead_count();
+        let total = slint::Model::row_count(&home.get_continue_watching()) as i32;
+
+        home.set_lead_first(if next < total { next } else { 0 });
+    });
+
+    followed
+}
+
+fn stage(size: PhysicalSize, episodes: Vec<Episode>) -> (Shots, Rc<RefCell<Vec<i32>>>) {
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    ui.global::<Motion>().set_live(true);
+    ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
+
+    let followed = fill(&ui, episodes);
+    let shots = Shots {
+        pump,
+        ui,
+        output: PathBuf::new(),
+        size,
+    };
+
+    rest(&shots);
+    (shots, followed)
+}
+
+fn rest(shots: &Shots) {
+    for _ in 0..8 {
+        shots.advance(Duration::from_millis(300));
+    }
+}
+
+fn focus(ui: &AppWindow, row: i32, index: i32) {
+    let state = ui.global::<FocusState>();
+
+    state.set_section(ui.global::<Ids>().get_home());
+    state.set_row(row);
+    state.set_item(index);
+    state.set_index(index);
+    state.set_visible(index >= 0);
+}
+
+fn point(shots: &Shots, x: f32, y: f32) {
+    shots.ui.window().dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(x, y),
+    });
+    shots.pump.step();
+}
+
+fn click(shots: &Shots, x: f32, y: f32) {
+    let position = LogicalPosition::new(x, y);
+    let button = PointerEventButton::Left;
+
+    point(shots, x, y);
+    for event in [
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        shots.ui.window().dispatch_event(event);
+        shots.pump.step();
+    }
+}
+
+fn frames_while_waiting(shots: &Shots) -> usize {
+    let mut frames = 0;
+
+    for _ in 0..100 {
+        shots
+            .pump
+            .clock
+            .set(shots.pump.clock.get() + Duration::from_millis(40));
+        slint::platform::update_timers_and_animations();
+        shots.pump.window.draw_if_needed(|renderer| {
+            frames += 1;
+            renderer.render(&mut shots.pump.pixels.borrow_mut(), shots.pump.width);
+        });
+    }
+
+    frames
+}
+
+fn pictures(size: PhysicalSize) {
+    let shots = motion_shots(&format!("big-type-{}", size.width), size).unwrap();
+    let ui = &shots.ui;
+    let home = ui.global::<HomeData>();
+    let row = ui.global::<Ids>().get_home_continue_row();
+
+    fill(ui, words(9));
+    shots.strip("enter", 6);
+    shots.take("full.png");
+    focus(ui, row, 2);
+    shots.strip("select", 8);
+    shots.take("focus.png");
+    focus(ui, row, home.get_lead_count());
+    shots.take("focus-more.png");
+    home.invoke_turn_lead();
+    focus(ui, row, 0);
+    shots.take("second-page.png");
+    focus(ui, 5, 1);
+    shots.take("focus-shelf.png");
+    focus(ui, row, -1);
+    home.set_scroll(-(size.height as f32) * 0.9);
+    shots.take("scrolled.png");
+    home.set_scroll(0.0);
+    home.set_lead_first(0);
+    point(&shots, 200.0, size.height as f32 * 0.42);
+    shots.take("hover.png");
+    ui.global::<ShellLayout>().set_edge(NavigationEdge::Left);
+    shots.take("left.png");
+    ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
+    home.set_continue_watching(ModelRc::new(VecModel::from(words(1))));
+    shots.take("one.png");
+    home.set_continue_watching(ModelRc::default());
+    shots.take("nothing-to-continue.png");
+    ui.global::<BackdropSpotlightData>()
+        .set_item(Slide::default());
+    shots.take("no-feature.png");
+    home.set_no_sources(true);
+    home.set_rails(ModelRc::default());
+    shots.take("first-steps.png");
+}
+
+#[test]
+#[ignore = "renders the Big type Home into AKARU_REVIEW_SHOTS"]
+fn review_big_type_wide() {
+    pictures(PhysicalSize::new(1920, 1080));
+}
+
+#[test]
+#[ignore = "renders the Big type Home into AKARU_REVIEW_SHOTS"]
+fn review_big_type_regular() {
+    pictures(REGULAR);
+}
+
+#[test]
+#[ignore = "renders the Big type Home into AKARU_REVIEW_SHOTS"]
+fn review_big_type_compact() {
+    pictures(PhysicalSize::new(1024, 640));
+}
+
+#[test]
+#[ignore = "renders the Big type Home into AKARU_REVIEW_SHOTS"]
+fn review_big_type_extremes() {
+    let size = PhysicalSize::new(3840, 2160);
+    let shots = motion_shots("big-type-3840", size).unwrap();
+
+    fill(&shots.ui, words(9));
+    shots.take("full.png");
+}
+
+#[test]
+#[ignore = "renders the Big type Home into AKARU_REVIEW_SHOTS"]
+fn review_big_type_at_five_times_zoom() {
+    let size = PhysicalSize::new(384, 216);
+    let shots = motion_shots("big-type-384", size).unwrap();
+
+    fill(&shots.ui, words(9));
+    shots.take("full.png");
+}
+
+#[test]
+fn the_picture_follows_a_title_only_after_the_pointer_rests_on_it() {
+    let (shots, followed) = stage(REGULAR, words(3));
+
+    followed.borrow_mut().clear();
+    point(&shots, 300.0, 455.0);
+    shots.advance(Duration::from_millis(40));
+    point(&shots, 300.0, 880.0);
+    rest(&shots);
+
+    assert!(followed.borrow().is_empty(), "a passing pointer moved it");
+
+    point(&shots, 300.0, 455.0);
+    rest(&shots);
+
+    assert!(!followed.borrow().is_empty());
+}
+
+#[test]
+fn a_title_plays_and_its_details_open() {
+    let (shots, _) = stage(REGULAR, words(1));
+    let home = shots.ui.global::<HomeData>();
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let played = calls.clone();
+    let opened = calls.clone();
+
+    home.on_open_episode(move |id| played.borrow_mut().push(("play", id)));
+    home.on_open_title(move |id| opened.borrow_mut().push(("details", id)));
+    for y in (100..560).step_by(8) {
+        click(&shots, 230.0, y as f32);
+    }
+
+    let calls = calls.borrow();
+
+    assert!(calls.contains(&("play", 1)));
+    assert!(calls.contains(&("details", 1)));
+}
+
+#[test]
+fn a_resting_big_type_home_draws_nothing() {
+    let (shots, _) = stage(REGULAR, words(9));
+
+    assert!(!shots.ui.window().has_active_animations());
+    assert_eq!(frames_while_waiting(&shots), 0);
+}
+
+#[test]
+fn reduced_motion_changes_the_title_without_moving_anything() {
+    let (shots, followed) = stage(REGULAR, words(9));
+    let row = shots.ui.global::<Ids>().get_home_continue_row();
+
+    shots.ui.global::<ShellLayout>().set_reduced_motion(true);
+    rest(&shots);
+    followed.borrow_mut().clear();
+    focus(&shots.ui, row, 2);
+    shots.advance(Duration::from_millis(16));
+    shots.advance(Duration::from_millis(16));
+
+    assert!(!followed.borrow().is_empty());
+    assert!(followed.borrow().iter().all(|&id| id == 3));
+    assert!(!shots.ui.window().has_active_animations());
+    assert_eq!(frames_while_waiting(&shots), 0);
+}
+
+#[test]
+fn one_title_has_no_second_page() {
+    let (shots, _) = stage(REGULAR, words(1));
+    let home = shots.ui.global::<HomeData>();
+
+    assert_eq!(home.get_lead_count(), 1);
+}
+
+#[test]
+fn the_list_turns_its_pages_and_returns_to_the_first() {
+    let (shots, _) = stage(REGULAR, words(9));
+    let home = shots.ui.global::<HomeData>();
+    let page = home.get_lead_count();
+
+    assert!((3..9).contains(&page));
+
+    home.invoke_turn_lead();
+    rest(&shots);
+
+    assert_eq!(home.get_lead_first(), page);
+    assert_eq!(home.get_lead_count(), page.min(9 - page));
+
+    while home.get_lead_first() > 0 {
+        home.invoke_turn_lead();
+        rest(&shots);
+    }
+
+    assert_eq!(home.get_lead_count(), page);
+}
+
+#[test]
+fn a_long_title_ends_before_the_edge_of_the_page() {
+    let size = PhysicalSize::new(1024, 640);
+    let (shots, _) = stage(size, words(6).split_off(5));
+
+    shots.ui.global::<HomeData>().set_backdrop_enabled(false);
+    rest(&shots);
+
+    let pixels = shots.pump.pixels.borrow();
+    let width = size.width as usize;
+
+    let edge = |x: usize| (180..420).any(|y| pixels[y * width + x].r > 24);
+
+    assert!((60..960).any(edge), "the title is drawn");
+    assert!(!(990..1024).any(edge), "the title runs into the margin");
+}

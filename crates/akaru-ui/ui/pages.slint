@@ -26,6 +26,10 @@ export global HomeData {
     callback play();
     callback feature-changed();
     in-out property <int> lead-count;
+    in-out property <int> lead-first;
+    in-out property <int> lead-visit;
+    in-out property <bool> lead-continue;
+    callback turn-lead();
     callback focus-moved(int, int);
     callback follow(int);
     in-out property <bool> backdrop-enabled: true;

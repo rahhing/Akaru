@@ -132,6 +132,8 @@ pub(super) fn fill_home(ui: &AppWindow) {
     let home = ui.global::<HomeData>();
 
     home.set_managed_layout(true);
+    home.set_lead_continue(true);
+    home.set_continue_watching(ModelRc::new(VecModel::from(episodes())));
     home.set_rails(ModelRc::new(VecModel::from(vec![
         rail(
             1,

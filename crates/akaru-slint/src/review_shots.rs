@@ -47,6 +47,8 @@ use crate::{
 mod airing_next;
 #[path = "review_shots/bare_cards.rs"]
 mod bare_cards;
+#[path = "review_shots/big_type.rs"]
+mod big_type;
 #[path = "review_shots/browse.rs"]
 mod browse;
 #[path = "review_shots/carousel.rs"]

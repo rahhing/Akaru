@@ -80,6 +80,7 @@ pub(crate) struct Stops {
     pub tools: Option<Row>,
     pub shelves: Vec<Shelf>,
     pub lead: usize,
+    pub lead_first: usize,
 }
 
 #[allow(dead_code)]
