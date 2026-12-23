@@ -13,13 +13,14 @@ import { ShellLayout } from "../../settings-data.slint";
 import { BrowseMemory, FocusState, Ids, TitleMenu } from "../../state.slint";
 import { DayPlan, DayStop, WeekDay } from "../../home/day.slint";
 import { EpisodeFace, EpisodePicture, WatchedBar } from "../../home/episode-face.slint";
-import { FirstSteps, HomeFrame, HomeGlow, HomeScroll, HomeShelf, RevealedRow, HomeTools } from "../../home/parts.slint";
+import { FirstSteps, HomeFrame, HomeScroll, HomeShelf, RevealedRow, HomeTools } from "../../home/parts.slint";
 
 global TodayMetrics {
     out property <length> heading: 64px;
     out property <length> heading-gap: 16px;
     out property <length> line-top: 45px;
     out property <length> cards-top: 64px;
+    out property <length> retry-height: 44px;
     out property <length> gap: 18px;
     out property <length> least-gap: 10px;
     out property <length> week-gap: 12px;
@@ -163,6 +164,7 @@ component DayLine inherits Rectangle {
         scrolled(row, offset) => { HomeData.scrolled(row, offset); }
 
         track := Rectangle {
+            visible: !DayPlan.failed;
             x: 0px;
             y: TodayMetrics.line-top;
             width: max(root.width, DayPlan.line-width);
@@ -171,7 +173,7 @@ component DayLine inherits Rectangle {
             background: Theme.ink.with-alpha(0.14);
         }
 
-        if DayPlan.now >= 0: Rectangle {
+        if DayPlan.now >= 0 && !DayPlan.failed: Rectangle {
             x: 0px;
             y: TodayMetrics.line-top;
             width: DayPlan.now;
@@ -180,7 +182,7 @@ component DayLine inherits Rectangle {
             background: Theme.ink.with-alpha(0.55);
         }
 
-        if DayPlan.now >= 0: NowMark {
+        if DayPlan.now >= 0 && !DayPlan.failed: NowMark {
             width: track.width;
             height: TodayMetrics.cards-top;
             y: 0px;
@@ -199,9 +201,9 @@ component DayLine inherits Rectangle {
             }
         }
 
-        if DayPlan.retry: Button {
+        if DayPlan.failed: Button {
             x: 0px;
-            y: TodayMetrics.cards-top + 8px;
+            y: 4px;
             text: "Try again";
             rounded: true;
             focused: root.focused-index == 0;
@@ -587,12 +589,12 @@ export component StyleHome inherits HomeFrame {
     property <bool> has-week: root.has-day && DayPlan.week.length > 0;
     property <bool> narrow: root.column-width < 760px;
     property <bool> beside: root.has-resume && !root.narrow;
-    property <bool> planned: DayPlan.posters.length > 0 || DayPlan.loading || DayPlan.retry;
+    property <bool> planned: DayPlan.posters.length > 0 || DayPlan.loading;
     property <length> card-width: TodayMetrics.card-width(root.column-width);
     property <length> between: clamp(round(root.column-width * 0.026 / 1px) * 1px, 24px, 48px);
     property <length> stage-width: root.narrow ? root.column-width : round(clamp(root.column-width * 0.318, 290px, 760px) / 1px) * 1px;
     property <length> day-width: root.beside ? root.column-width - root.stage-width - root.between : root.column-width;
-    property <length> line-height: root.planned ? TodayMetrics.line-height(root.card-width) : TodayMetrics.cards-top;
+    property <length> line-height: DayPlan.failed ? TodayMetrics.retry-height : root.planned ? TodayMetrics.line-height(root.card-width) : TodayMetrics.cards-top;
     property <length> day-height: TodayMetrics.heading + (root.has-day ? TodayMetrics.heading-gap + root.line-height : 0px);
     property <length> stage-height: root.beside ? max(root.day-height, round(root.stage-width * 9 / 16 / 1px) * 1px)
         : round(min(root.stage-width * 9 / 16, 360px) / 1px) * 1px;
@@ -631,13 +633,6 @@ export component StyleHome inherits HomeFrame {
         }
         else if root.content-row == DayPlan.week-row { page.reveal(root.week-top, TodayMetrics.week-height); }
         else if root.content-row == HomeData.actions-row { page.reveal(root.shelves-top, tools.height); }
-    }
-
-    HomeGlow {
-        x: -ShellLayout.left;
-        y: 0px;
-        width: root.width + ShellLayout.left + ShellLayout.right;
-        height: min(root.height, root.top + root.day-height + 180px);
     }
 
     page := HomeScroll {

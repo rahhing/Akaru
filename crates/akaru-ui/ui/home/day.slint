@@ -26,6 +26,7 @@ export global DayPlan {
     in-out property <bool> retry;
     in-out property <[Poster]> posters;
     in-out property <[DayStop]> stops;
+    out property <bool> failed: self.retry && self.posters.length == 0;
     in-out property <[WeekDay]> week;
     in-out property <length> line-width;
     in-out property <length> now: -1px;
