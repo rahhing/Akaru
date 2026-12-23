@@ -16,10 +16,10 @@ use crate::{
 
 #[path = "cost.rs"]
 mod cost;
-#[path = "every_style.rs"]
-mod every_style;
 #[path = "idle_dense.rs"]
 mod dense;
+#[path = "every_style.rs"]
+mod every_style;
 #[path = "idle_pages.rs"]
 mod pages;
 #[path = "idle_session.rs"]

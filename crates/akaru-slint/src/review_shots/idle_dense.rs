@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     DayPlan, DayStop, Episode, FocusState, HomeData, HomeRail, Ids, Motion, NavigationEdge,
-    PageKind, Poster, ShelfLanes, ShellLayout, Styles, WeekDay,
+    NavigationLabels, PageKind, Poster, ShelfLanes, ShellLayout, Styles, WeekDay,
 };
 
 const SIZES: [(u32, u32); 3] = [(1024, 640), (1440, 900), (1920, 1080)];
@@ -321,14 +321,19 @@ fn two_lines_need_more_than_one_line_of_items() {
 
 #[test]
 fn a_narrow_today_puts_the_resume_card_below() {
-    for (width, stacked) in [(1440, false), (700, true)] {
-        stage(TODAY, PhysicalSize::new(width, 900), |shots| {
-            let today = shots.ui.global::<DayPlan>();
+    stage(TODAY, PhysicalSize::new(1024, 640), |shots| {
+        let today = shots.ui.global::<DayPlan>();
+        let layout = shots.ui.global::<ShellLayout>();
 
-            assert_eq!(today.get_stacked(), stacked);
-            assert!(today.get_room() > 0.0);
-        });
-    }
+        assert!(!today.get_stacked());
+
+        layout.set_edge(NavigationEdge::Left);
+        layout.set_navigation_labels(NavigationLabels::Always);
+        settle(&shots.pump, FRAME).expect("the side bar widens");
+
+        assert!(today.get_stacked());
+        assert!(today.get_room() > 0.0);
+    });
 }
 
 #[test]
