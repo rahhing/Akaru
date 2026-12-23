@@ -778,8 +778,8 @@ component Skeleton inherits Rectangle {
     }
 
     if root.spread == Spread.strip: Rectangle {
-        for slot in ceil(root.width / (root.card-width + 20px)): Rectangle {
-            x: slot * (root.card-width + 20px);
+        for slot in ceil(root.width / (root.card-width + Look.grid-gap)): Rectangle {
+            x: round(slot * (root.card-width + Look.grid-gap) / 1px) * 1px;
             y: 0px;
             width: root.card-width;
             height: PosterMetrics.body-height(root.card-width);
