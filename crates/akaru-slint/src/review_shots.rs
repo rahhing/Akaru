@@ -7449,9 +7449,14 @@ fn review_smart_home() {
     let first = labels();
 
     assert!(
-        first
-            .iter()
-            .all(|label| label.matches(" · ").count() == 2 && label.contains("This device"))
+        first.iter().all(|label| {
+            let length = label.rsplit(" · ").nth(1).unwrap_or_default();
+            let length = length.trim_end_matches(" left");
+
+            label.ends_with(" · This device")
+                && length.starts_with(|c: char| c.is_ascii_digit())
+                && length.ends_with(['m', 'h'])
+        })
     );
     assert_eq!(
         first.iter().collect::<std::collections::HashSet<_>>().len(),
