@@ -183,6 +183,7 @@ export component NotificationPanel inherits Popout {
         dismiss => { NoticeData.open = false; }
 
         main := VerticalLayout {
+            height: parent.height;
             padding: 16px;
             spacing: 12px;
             HorizontalLayout {
@@ -230,7 +231,9 @@ export component NotificationPanel inherits Popout {
 
             if NoticeData.history.length > 0: Flickable {
                 interactive: root.active;
-                height: min(max(0px, root.available-height - 80px), list.preferred-height);
+                min-height: 0px;
+                preferred-height: list.preferred-height;
+                vertical-stretch: 1;
                 content-height: list.preferred-height;
                 list := VerticalLayout {
                     width: parent.width;
