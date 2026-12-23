@@ -1,3 +1,5 @@
+import { Motion } from "motion.slint";
+import { Popout, Presence, SheetFocus } from "overlay.slint";
 import { Theme } from "../generated/theme.slint";
 import { Hues, Tokens } from "../generated/tokens.slint";
 import { Button, ButtonIntent, IconButton } from "buttons.slint";
@@ -7,6 +9,7 @@ export enum NoticeTone { info, success, warning, error }
 
 export struct NoticeRow {
     id: int,
+    slot: int,
     heading: string,
     detail: string,
     tone: NoticeTone,
@@ -31,29 +34,20 @@ export global NoticeData {
 component NoticeCard inherits Rectangle {
     in property <NoticeRow> notice;
     in property <bool> floating;
+    in property <bool> active: true;
     in property <bool> dark: Theme.background.red < 128;
     property <color> accent: root.notice.tone == NoticeTone.warning ? (root.dark ? Hues.amber-300 : Hues.amber-800)
         : root.notice.tone == NoticeTone.success ? (root.dark ? Hues.green-300 : Hues.green-700)
         : root.notice.tone == NoticeTone.error ? (root.dark ? Hues.red-300 : Hues.red-700)
         : (root.dark ? Hues.blue-300 : Hues.blue-700);
-    property <color> surface: root.notice.tone == NoticeTone.warning ? (root.dark ? #241a10 : #fff6e8)
-        : root.notice.tone == NoticeTone.success ? (root.dark ? #13251b : #edf9f0)
-        : root.notice.tone == NoticeTone.error ? (root.dark ? #2b171b : #fff2f3)
-        : (root.dark ? #151c29 : #f1f6ff);
     property <string> status: root.notice.tone != NoticeTone.warning ? "" : root.notice.id == NoticeData.active-id ? NoticeData.cooldown : "Cooldown ended";
+    property <bool> single-line: root.notice.detail == "" && root.status == "" && !root.notice.link;
     height: row.preferred-height;
 
-    background: root.floating
-        ? root.surface
+    background: root.floating ? transparent
         : (root.notice.id == NoticeData.active-id ? root.accent.with-alpha(0.08) : Theme.subtle);
     border-radius: 12px;
-    border-width: root.floating ? 1px : 0px;
-    border-color: root.accent.with-alpha(0.24);
-    drop-shadow-color: root.floating ? #00000066 : transparent;
-    drop-shadow-offset-y: 6px;
-    drop-shadow-blur: 20px;
-    // Keep an interactive toast from clicking controls through its background.
-    if root.floating: TouchArea { }
+    if root.floating: TouchArea { enabled: root.active; }
 
     row := HorizontalLayout {
         padding: 12px;
@@ -61,7 +55,7 @@ component NoticeCard inherits Rectangle {
         Icon {
             width: 18px;
             height: 18px;
-            y: 12px;
+            y: root.single-line ? (parent.height - self.height) / 2 : 12px;
             source: root.notice.tone == NoticeTone.success ? @image-url("../assets/icons/circle-check.svg")
                 : root.notice.tone == NoticeTone.warning || root.notice.tone == NoticeTone.error ? @image-url("../assets/icons/notice-warning.svg") : @image-url("../assets/icons/notice-info.svg");
             tint: root.accent;
@@ -69,6 +63,7 @@ component NoticeCard inherits Rectangle {
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 5px;
+            alignment: center;
             Text {
                 text: root.notice.heading;
                 color: Theme.ink;
@@ -93,7 +88,9 @@ component NoticeCard inherits Rectangle {
             if root.notice.link: HorizontalLayout {
                 alignment: start;
                 Button {
-                    size: Tokens.button-xs;
+                    interactive: root.active;
+                    keyboard: true;
+                    size: Tokens.button-md;
                     text: "Open title";
                     intent: ButtonIntent.gray-subtle;
                     clicked => { NoticeData.open-title(root.notice.id); }
@@ -101,8 +98,9 @@ component NoticeCard inherits Rectangle {
             }
         }
         if root.floating: IconButton {
-            size: 24px;
-            y: 0px;
+            interactive: root.active;
+            size: 36px;
+            y: root.single-line ? (parent.height - self.height) / 2 : 6px;
             icon: @image-url("../assets/icons/close.svg");
             tip: "Dismiss notification";
             intent: ButtonIntent.gray-basic;
@@ -113,79 +111,132 @@ component NoticeCard inherits Rectangle {
 
 export component NotificationStack inherits Rectangle {
     width: 360px;
-    height: stack.preferred-height;
-    stack := VerticalLayout {
-        spacing: 8px;
-        for notice in NoticeData.toasts: NoticeCard {
-            notice: notice;
-            floating: true;
+    property <length> first-height;
+    property <length> second-height;
+
+    pure function rank(slot: int) -> int {
+        if NoticeData.open { return -1; }
+        if NoticeData.toasts.length > 0 && NoticeData.toasts[0].slot == slot { return 0; }
+        if NoticeData.toasts.length > 1 && NoticeData.toasts[1].slot == slot { return 1; }
+        if NoticeData.toasts.length > 2 && NoticeData.toasts[2].slot == slot { return 2; }
+        return -1;
+    }
+
+    for slot in 6: holder := Rectangle {
+        property <int> rank: root.rank(slot);
+        property <NoticeRow> current: self.rank >= 0 ? NoticeData.toasts[self.rank] : { id: -1 };
+        property <NoticeRow> retained;
+        property <length> target: self.rank == 0 ? 0px : root.first-height + 8px + (self.rank == 2 ? root.second-height + 8px : 0px);
+        property <length> resting-y;
+
+        function sync() {
+            if self.rank >= 0 {
+                self.retained = self.current;
+                self.resting-y = self.target;
+            }
+        }
+        init => { self.sync(); }
+        changed current => { self.sync(); }
+        changed target => { self.sync(); }
+
+        transition := Presence { open: holder.rank >= 0; }
+        if transition.mounted: toast := Popout {
+            property <length> position: holder.resting-y;
+            property <int> rank: holder.rank;
+            presence: transition.amount;
+            x: (1 - self.presence) * Motion.rise;
+            y: self.position;
+            width: root.width;
+            height: card.height;
+            animate position { duration: Motion.base; easing: Tokens.ease-calm; }
+
+            function measure() {
+                if self.rank == 0 { root.first-height = self.height; }
+                if self.rank == 1 { root.second-height = self.height; }
+            }
+            init => { self.measure(); }
+            changed rank => { self.measure(); }
+            changed height => { self.measure(); }
+
+            card := NoticeCard {
+                active: transition.open;
+                floating: true;
+                notice: holder.rank >= 0 ? holder.current : holder.retained;
+            }
         }
     }
 }
 
-export component NotificationPanel inherits Rectangle {
+export component NotificationPanel inherits Popout {
     width: 390px;
+    in property <bool> active;
     in property <length> available-height: 450px;
     height: min(root.available-height, main.preferred-height);
-    border-radius: 14px;
-    border-width: 1px;
-    border-color: Theme.border;
-    background: Theme.popup;
-    drop-shadow-blur: 24px;
-    drop-shadow-offset-y: 10px;
-    drop-shadow-color: #00000088;
-    TouchArea { }
+    accessible-role: groupbox;
+    accessible-label: "Notifications";
+    TouchArea { enabled: root.active; }
 
-    main := VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        HorizontalLayout {
-            height: 32px;
-            spacing: 8px;
-            Text {
-                horizontal-stretch: 1;
-                text: "Notifications";
-                font-size: Tokens.text-lg;
-                font-weight: Tokens.weight-semibold;
-                color: Theme.ink;
-                vertical-alignment: center;
-            }
-            if NoticeData.history.length > 0: Button {
-                size: Tokens.button-xs;
-                text: "Clear";
-                intent: ButtonIntent.gray-basic;
-                clicked => { NoticeData.clear(); }
-            }
-            IconButton {
-                size: Tokens.button-xs;
-                icon: @image-url("../assets/icons/close.svg");
-                tip: "Close notifications";
-                intent: ButtonIntent.gray-basic;
-                clicked => { NoticeData.open = false; }
-            }
-        }
+    SheetFocus {
+        active: root.active;
+        dismiss => { NoticeData.open = false; }
 
-        if NoticeData.cooldown != "" && NoticeData.active-id == 0: NoticeCard {
-            notice: { id: 0, heading: "AniList rate limit reached", tone: NoticeTone.warning };
-        }
-
-        if NoticeData.history.length == 0 && NoticeData.cooldown == "": Text {
-            text: "You’re all caught up. New alerts appear here.";
-            height: 58px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            color: Theme.muted-highlight;
-            font-size: Tokens.text-sm;
-        }
-
-        if NoticeData.history.length > 0: Flickable {
-            height: min(max(0px, root.available-height - 76px), list.preferred-height);
-            content-height: list.preferred-height;
-            list := VerticalLayout {
-                width: parent.width;
+        main := VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            HorizontalLayout {
+                height: 36px;
                 spacing: 8px;
-                for notice in NoticeData.history: NoticeCard {
-                    notice: notice;
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Notifications";
+                    font-size: Tokens.text-lg;
+                    font-weight: Tokens.weight-semibold;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                }
+                if NoticeData.history.length > 0: Button {
+                    interactive: root.active;
+                    keyboard: true;
+                    size: Tokens.button-md;
+                    text: "Clear";
+                    intent: ButtonIntent.gray-basic;
+                    clicked => { NoticeData.clear(); }
+                }
+                IconButton {
+                    interactive: root.active;
+                    keyboard: true;
+                    size: Tokens.button-md;
+                    icon: @image-url("../assets/icons/close.svg");
+                    tip: "Close notifications";
+                    intent: ButtonIntent.gray-basic;
+                    clicked => { NoticeData.open = false; }
+                }
+            }
+
+            if NoticeData.cooldown != "" && NoticeData.active-id == 0: NoticeCard {
+                notice: { id: 0, heading: "AniList rate limit reached", tone: NoticeTone.warning };
+            }
+
+            if NoticeData.history.length == 0 && NoticeData.cooldown == "": Text {
+                text: "You’re all caught up. New alerts appear here.";
+                height: 58px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Theme.muted-highlight;
+                font-size: Tokens.text-sm;
+            }
+
+            if NoticeData.history.length > 0: Flickable {
+                interactive: root.active;
+                height: min(max(0px, root.available-height - 80px), list.preferred-height);
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    width: parent.width;
+                    spacing: 8px;
+                    for notice in NoticeData.history: NoticeCard {
+                        active: root.active;
+                        notice: notice;
+                    }
                 }
             }
         }

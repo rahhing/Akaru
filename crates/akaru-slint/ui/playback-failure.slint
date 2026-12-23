@@ -15,16 +15,30 @@ export global PlaybackFailure {
 
 export component PlaybackFailureSheet inherits Modal {
     title: "Why won’t this play?";
+    property <string> alternative: PlaybackFailure.alternative;
+    property <bool> choose-source: PlaybackFailure.choose-source;
+    property <string> retained-alternative;
+    property <bool> retained-choice;
+    function remember() {
+        if root.active {
+            root.retained-alternative = root.alternative;
+            root.retained-choice = root.choose-source;
+        }
+    }
+    init => { root.remember(); }
+    changed active => { root.remember(); }
+    changed alternative => { root.remember(); }
+    changed choose-source => { root.remember(); }
     panel-width: 460px;
     dismiss-outside: true;
     close => { PlaybackFailure.dismiss(); }
     VerticalLayout {
         spacing: 6px;
         Text { text: PlaybackFailure.reason; color: Theme.ink; font-weight: Tokens.weight-semibold; wrap: word-wrap; }
-        Text { text: PlaybackFailure.advice; color: Theme.muted; font-size: Tokens.text-sm; wrap: word-wrap; }
+        Text { text: PlaybackFailure.advice; color: Theme.muted-highlight; font-size: Tokens.text-sm; wrap: word-wrap; }
     }
-    if PlaybackFailure.alternative != "": Text {
-        text: PlaybackFailure.alternative;
+    if root.retained-alternative != "": Text {
+        text: root.retained-alternative;
         color: Theme.foreground;
         font-size: Tokens.text-sm;
         wrap: word-wrap;
@@ -33,12 +47,14 @@ export component PlaybackFailureSheet inherits Modal {
         alignment: end;
         spacing: 8px;
         Button {
+            interactive: root.active;
             text: "Close";
             intent: ButtonIntent.gray-outline;
             clicked => { PlaybackFailure.dismiss(); }
         }
-        if PlaybackFailure.choose-source || PlaybackFailure.alternative != "": Button {
-            text: PlaybackFailure.choose-source ? "Choose source" : "Try that copy";
+        if root.retained-choice || root.retained-alternative != "": Button {
+            interactive: root.active;
+            text: root.retained-choice ? "Choose source" : "Try that copy";
             intent: ButtonIntent.white;
             clicked => { PlaybackFailure.retry(); }
         }

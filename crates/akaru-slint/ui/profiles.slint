@@ -1,10 +1,10 @@
 import { Theme } from "generated/theme.slint";
-import { Hues, Overlay, Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, Glass } from "components/buttons.slint";
+import { Hues, Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
 import { TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
-import { Modal } from "components/overlay.slint";
+import { Modal, Popout } from "components/overlay.slint";
 import { AkaruLogo } from "components/logo.slint";
 
 export struct ProfileCard {
@@ -94,30 +94,28 @@ export component Avatar inherits Rectangle {
     }
 }
 
-component FrostedPanel inherits Rectangle {
-    clip: true;
-    background: Glass.live ? Theme.paper.with-alpha(0.6) : Theme.paper;
-    backdrop-blur: Glass.blur;
-
-    @children
-}
-
 component MenuEntry inherits Rectangle {
     in property <string> text;
+    in property <bool> focused;
+    in property <bool> active: ProfilesData.menu-open;
     in property <image> icon;
     in property <bool> has-icon: true;
     callback clicked();
 
-    height: 40px;
-    border-radius: Tokens.radius;
-    background: touch.has-hover ? Theme.subtle-highlight : transparent;
+    height: 42px;
+    border-radius: 12px;
+    background: touch.has-hover || root.focused ? Theme.subtle-highlight : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.active;
+    accessible-action-default => { if root.active { root.clicked(); } }
 
-    animate background { duration: Tokens.fade-fast; }
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     HorizontalLayout {
-        padding-left: 10px;
+        padding-left: root.has-icon ? 10px : 5px;
         padding-right: 10px;
-        spacing: 12px;
+        spacing: root.has-icon ? 12px : 7px;
 
         if root.has-icon: Icon {
             source: root.icon;
@@ -131,14 +129,17 @@ component MenuEntry inherits Rectangle {
         Text {
             horizontal-stretch: 1;
             text: root.text;
-            color: Theme.foreground;
+            color: Theme.ink.with-alpha(touch.has-hover || root.focused ? 1 : 0.8);
             font-size: Tokens.text-sm;
+            font-weight: Tokens.weight-semibold;
             vertical-alignment: center;
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             overflow: elide;
         }
     }
 
     touch := TouchArea {
+        enabled: root.active;
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -152,110 +153,145 @@ export component ProfileMenu inherits Rectangle {
     in property <length> anchor-top;
     in property <bool> below;
 
-    TouchArea {
-        clicked => {
-            ProfilesData.menu-open = false;
+    in property <float> presence;
+    in property <bool> active;
+    property <int> selected: -1;
+    property <int> last: ProfilesData.profiles.length + 2;
+
+    function step(direction: int) {
+        let next = root.selected < 0 ? (direction < 0 ? root.last : 0) : mod(root.selected + direction + root.last + 1, root.last + 1);
+        root.selected = next > 0 && next < root.last - 1 && ProfilesData.profiles[next - 1].current ? next + direction : next;
+    }
+
+    function choose(index: int) {
+        if !root.active || index < 0 { return; }
+        ProfilesData.menu-open = false;
+        if index == 0 { ProfilesData.edit-profile(); }
+        else if index == root.last - 1 { ProfilesData.add-profile(); }
+        else if index == root.last { ProfilesData.manage(); }
+        else { ProfilesData.switch-to(ProfilesData.profiles[index - 1].key); }
+    }
+
+    init => { menu-keys.focus(); }
+    changed active => { if root.active { menu-keys.focus(); } }
+    menu-keys := FocusScope {
+        enabled: root.active;
+        key-pressed(event) => {
+            if event.text == Key.Escape || event.text == Key.Back { ProfilesData.menu-open = false; }
+            else if event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.Tab {
+                root.step(event.text == Key.UpArrow || event.modifiers.shift ? -1 : 1);
+            } else if (event.text == Key.Return || event.text == Key.Space) && !event.repeat {
+                root.choose(root.selected);
+            }
+            return accept;
         }
     }
 
-    FrostedPanel {
-        x: root.anchor-x;
-        y: root.below ? root.anchor-top : root.anchor-bottom - self.height;
-        width: 272px;
-        height: list.preferred-height;
-        border-radius: Tokens.radius-lg;
-        border-width: 1px;
-        border-color: Theme.border;
-        drop-shadow-blur: 24px;
-        drop-shadow-offset-y: 12px;
-        drop-shadow-color: Overlay.dark.with-alpha(0.4);
+    TouchArea {
+        enabled: root.active;
+        clicked => { ProfilesData.menu-open = false; }
+    }
 
-        TouchArea { }
+    Popout {
+        presence: root.presence;
+        x: clamp(root.anchor-x, 12px, root.width - self.width - 12px);
+        y: (root.below ? root.anchor-top : root.anchor-bottom - self.height) + self.rise;
+        width: 290px;
+        height: min(list.preferred-height, (root.below ? root.height - root.anchor-top : root.anchor-bottom) - 16px);
+        transform-origin: { x: self.width / 2, y: root.below ? 0px : self.height };
 
-        list := VerticalLayout {
-            padding: 8px;
-            spacing: 2px;
+        TouchArea { enabled: root.active; }
+        scroller := Flickable {
+            interactive: root.active;
+            content-width: self.width;
+            content-height: list.preferred-height;
 
-            HorizontalLayout {
+            list := VerticalLayout {
+                width: parent.width;
                 padding: 8px;
-                spacing: 12px;
+                spacing: 2px;
 
-                Avatar {
-                    profile: ProfilesData.current;
-                    size: 44px;
-                }
+                HorizontalLayout {
+                    padding: 8px;
+                    spacing: 12px;
 
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 2px;
-
-                    Text {
-                        text: ProfilesData.current.name;
-                        color: Theme.ink;
-                        font-size: Tokens.text-base;
-                        font-weight: Tokens.weight-semibold;
-                        overflow: elide;
+                    Avatar {
+                        profile: ProfilesData.current;
+                        size: 44px;
                     }
 
-                    Text {
-                        text: ProfilesData.current.locked ? "Locked with a PIN" : "Signed in";
-                        color: Theme.muted;
-                        font-size: Tokens.text-xs;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+
+                        Text {
+                            text: ProfilesData.current.name;
+                            color: Theme.ink;
+                            font-size: Tokens.text-base;
+                            font-weight: Tokens.weight-semibold;
+                            overflow: elide;
+                        }
+
+                        Text {
+                            text: ProfilesData.current.locked ? "Locked with a PIN" : "Signed in";
+                            color: Theme.muted-highlight;
+                            font-size: Tokens.text-xs;
+                        }
                     }
                 }
-            }
 
-            MenuEntry {
-                text: "Edit profile";
-                icon: @image-url("assets/icons/pencil.svg");
-                clicked => {
-                    ProfilesData.menu-open = false;
-                    ProfilesData.edit-profile();
+                MenuEntry {
+                    focused: root.selected == 0;
+                    changed focused => { if self.focused { scroller.content-y = 0px; } }
+                    text: "Edit profile";
+                    icon: @image-url("assets/icons/pencil.svg");
+                    clicked => { root.choose(0); }
                 }
-            }
-
-            Rectangle {
-                height: 9px;
 
                 Rectangle {
-                    y: 4px;
-                    height: 1px;
-                    background: Theme.border;
-                }
-            }
+                    height: 9px;
 
-            for profile in ProfilesData.profiles: MenuEntry {
-                visible: !profile.current;
-                height: profile.current ? 0 : 44px;
-                text: profile.name;
-                has-icon: false;
-                clicked => {
-                    ProfilesData.menu-open = false;
-                    ProfilesData.switch-to(profile.key);
+                    Rectangle {
+                        y: 4px;
+                        height: 1px;
+                        background: Theme.border;
+                    }
                 }
 
-                Avatar {
-                    profile: profile;
-                    size: 26px;
-                    y: (parent.height - self.height) / 2;
-                }
-            }
+                for profile[index] in ProfilesData.profiles: MenuEntry {
+                    focused: root.selected == index + 1;
+                    changed focused => {
+                        if self.focused {
+                            scroller.content-y = clamp(scroller.content-y, min(0px, scroller.height - self.y - self.height - 8px), max(scroller.height - scroller.content-height, 8px - self.y));
+                        }
+                    }
+                    visible: !profile.current;
+                    height: profile.current ? 0 : 44px;
+                    text: profile.name;
+                    has-icon: false;
+                    clicked => { root.choose(index + 1); }
 
-            MenuEntry {
-                text: "Add profile";
-                icon: @image-url("assets/icons/plus.svg");
-                clicked => {
-                    ProfilesData.menu-open = false;
-                    ProfilesData.add-profile();
+                    Avatar {
+                        profile: profile;
+                        size: 26px;
+                        y: (parent.height - self.height) / 2;
+                    }
                 }
-            }
 
-            MenuEntry {
-                text: "Switch profile";
-                icon: @image-url("assets/icons/switch.svg");
-                clicked => {
-                    ProfilesData.menu-open = false;
-                    ProfilesData.manage();
+                MenuEntry {
+                    focused: root.selected == root.last - 1;
+                    changed focused => { if self.focused { scroller.content-y = min(0px, scroller.height - scroller.content-height); } }
+                    text: "Add profile";
+                    icon: @image-url("assets/icons/plus.svg");
+                    clicked => { root.choose(root.last - 1); }
+                }
+
+                MenuEntry {
+                    focused: root.selected == root.last;
+                    changed focused => { if self.focused { scroller.content-y = min(0px, scroller.height - scroller.content-height); } }
+                    text: "Switch profile";
+                    icon: @image-url("assets/icons/switch.svg");
+                    clicked => { root.choose(root.last); }
                 }
             }
         }
@@ -264,6 +300,22 @@ export component ProfileMenu inherits Rectangle {
 
 export component ProfileEditor inherits Modal {
     title: "Edit profile";
+    property <bool> confirm: ProfilesData.confirm-delete;
+    property <bool> retained-confirm;
+    property <string> message: ProfilesData.notice;
+    property <string> retained-message;
+    init => {
+        root.retained-confirm = root.confirm;
+        root.retained-message = root.message;
+    }
+    changed confirm => { if root.active { root.retained-confirm = root.confirm; } }
+    changed message => { if root.active { root.retained-message = root.message; } }
+    changed active => {
+        if root.active {
+            root.retained-confirm = root.confirm;
+            root.retained-message = root.message;
+        }
+    }
     panel-width: 480px;
     close => {
         ProfilesData.close-editor();
@@ -284,9 +336,9 @@ export component ProfileEditor inherits Modal {
             Rectangle {
                 x: parent.width - self.width + 2px;
                 y: parent.height - self.height + 2px;
-                width: 32px;
-                height: 32px;
-                border-radius: 16px;
+                width: 36px;
+                height: 36px;
+                border-radius: 18px;
                 background: camera.has-hover ? Theme.gray-200 : Theme.ink;
                 border-width: 3px;
                 border-color: Theme.paper;
@@ -297,7 +349,11 @@ export component ProfileEditor inherits Modal {
                     tint: Theme.background;
                 }
 
+                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
                 camera := TouchArea {
+                    enabled: root.active && !ProfilesData.busy;
+                    accessible-role: button;
+                    accessible-label: "Choose picture";
                     mouse-cursor: pointer;
                     clicked => {
                         ProfilesData.choose-picture();
@@ -319,7 +375,7 @@ export component ProfileEditor inherits Modal {
 
             Text {
                 text: "PNG, JPEG or WebP. akaru crops it to a circle.";
-                color: Theme.muted;
+                color: Theme.muted-highlight;
                 font-size: Tokens.text-xs;
                 wrap: word-wrap;
             }
@@ -329,8 +385,10 @@ export component ProfileEditor inherits Modal {
                 alignment: start;
 
                 Button {
+                    interactive: root.active;
+                    keyboard: true;
                     text: "Choose picture";
-                    size: Tokens.button-sm;
+                    size: Tokens.button-md;
                     enabled: !ProfilesData.busy;
                     clicked => {
                         ProfilesData.choose-picture();
@@ -338,8 +396,10 @@ export component ProfileEditor inherits Modal {
                 }
 
                 if ProfilesData.current.has-avatar: Button {
+                    interactive: root.active;
+                    keyboard: true;
                     text: "Remove";
-                    size: Tokens.button-sm;
+                    size: Tokens.button-md;
                     intent: ButtonIntent.gray-outline;
                     enabled: !ProfilesData.busy;
                     clicked => {
@@ -351,6 +411,7 @@ export component ProfileEditor inherits Modal {
     }
 
     TextField {
+        interactive: root.active;
         label: "Name";
         placeholder: "Your name";
         text <=> ProfilesData.editor-name;
@@ -371,7 +432,7 @@ export component ProfileEditor inherits Modal {
 
         Text {
             text: ProfilesData.current.locked ? "akaru asks for this profile's PIN before opening it." : "Ask for a four-digit PIN before anyone opens this profile.";
-            color: Theme.muted;
+            color: Theme.muted-highlight;
             font-size: Tokens.text-xs;
             wrap: word-wrap;
         }
@@ -380,6 +441,7 @@ export component ProfileEditor inherits Modal {
             spacing: 8px;
 
             TextField {
+                interactive: root.active;
                 horizontal-stretch: 1;
                 placeholder: ProfilesData.current.locked ? "New PIN" : "Four digits";
                 password: true;
@@ -393,6 +455,8 @@ export component ProfileEditor inherits Modal {
                 alignment: end;
 
                 Button {
+                    interactive: root.active;
+                    keyboard: true;
                     text: ProfilesData.current.locked ? "Change" : "Set PIN";
                     size: Tokens.button-lg;
                     enabled: !ProfilesData.busy && ProfilesData.editor-pin != "";
@@ -406,6 +470,8 @@ export component ProfileEditor inherits Modal {
                 alignment: end;
 
                 Button {
+                    interactive: root.active;
+                    keyboard: true;
                     text: "Remove";
                     size: Tokens.button-lg;
                     intent: ButtonIntent.gray-outline;
@@ -418,8 +484,8 @@ export component ProfileEditor inherits Modal {
         }
     }
 
-    if ProfilesData.notice != "": Text {
-        text: ProfilesData.notice;
+    if root.retained-message != "": Text {
+        text: root.retained-message;
         color: Theme.brand-text;
         font-size: Tokens.text-sm;
         wrap: word-wrap;
@@ -430,10 +496,12 @@ export component ProfileEditor inherits Modal {
         background: Theme.border;
     }
 
-    if ProfilesData.can-delete && !ProfilesData.confirm-delete: HorizontalLayout {
+    if ProfilesData.can-delete && !root.retained-confirm: HorizontalLayout {
         alignment: space-between;
 
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: "Delete profile";
             has-icon: true;
             icon: @image-url("assets/icons/trash.svg");
@@ -445,6 +513,8 @@ export component ProfileEditor inherits Modal {
         }
 
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: "Done";
             intent: ButtonIntent.white;
             enabled: !ProfilesData.busy;
@@ -459,6 +529,8 @@ export component ProfileEditor inherits Modal {
         alignment: end;
 
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: "Done";
             intent: ButtonIntent.white;
             enabled: !ProfilesData.busy;
@@ -469,7 +541,7 @@ export component ProfileEditor inherits Modal {
         }
     }
 
-    if ProfilesData.confirm-delete: Rectangle {
+    if root.retained-confirm: Rectangle {
         height: confirm.preferred-height;
         border-radius: Tokens.radius-lg;
         background: Hues.red-900.with-alpha(0.6);
@@ -499,6 +571,8 @@ export component ProfileEditor inherits Modal {
                 alignment: end;
 
                 Button {
+                    interactive: root.active;
+                    keyboard: true;
                     text: "Keep it";
                     intent: ButtonIntent.gray-subtle;
                     clicked => {
@@ -507,6 +581,8 @@ export component ProfileEditor inherits Modal {
                 }
 
                 Button {
+                    interactive: root.active;
+                    keyboard: true;
                     text: ProfilesData.busy ? "Deleting…" : "Delete profile";
                     intent: ButtonIntent.danger;
                     enabled: !ProfilesData.busy;

@@ -416,6 +416,21 @@ impl Scene {
 
         data.set_nodes(ModelRc::from(self.rows.clone()));
 
+        let scene = self.clone();
+        let weak = ui.as_weak();
+
+        data.on_release_scene(move || {
+            if let Some(ui) = weak.upgrade() {
+                let data = ui.global::<WatchOrderData>();
+
+                if !data.get_open() {
+                    scene.clear();
+                    data.set_labels(ModelRc::default());
+                    data.set_loading(false);
+                }
+            }
+        });
+
         let weak = ui.as_weak();
         let scene = self.clone();
 
@@ -754,7 +769,6 @@ impl TitleController {
         if let Some(task) = self.order.task.take() {
             task.abort();
         }
-        self.order.scene.clear();
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<WatchOrderData>();
 
@@ -762,8 +776,6 @@ impl TitleController {
                 data.set_open(false);
                 ui.invoke_reclaim_keys();
             }
-            data.set_labels(ModelRc::default());
-            data.set_loading(false);
         }
     }
 
@@ -777,6 +789,7 @@ impl TitleController {
             return;
         }
         self.dismiss_order();
+        self.order.scene.clear();
         data.set_filter(0);
         data.set_has_extras(false);
         data.set_status(SharedString::new());

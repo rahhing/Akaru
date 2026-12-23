@@ -1314,12 +1314,17 @@ export component SettingsContent inherits Rectangle {
 
 export component SettingsLicense inherits Modal {
     title: SettingsData.license-title;
+    property <string> license: SettingsData.license;
+    property <string> retained;
+    init => { root.retained = root.license; }
+    changed license => { if root.license != "" { root.retained = root.license; } }
     close => { SettingsData.license = ""; }
 
     ScrollView {
         height: min(430px, root.height - 200px);
         content-width: self.width;
 
-        SettingsDescription { text: SettingsData.license; }
+        enabled: root.active;
+        SettingsDescription { text: root.retained; }
     }
 }

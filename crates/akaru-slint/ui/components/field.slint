@@ -1,11 +1,13 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { ShellLayout } from "../settings-data.slint";
+import { Popout, Presence } from "overlay.slint";
+import { Motion, SoftLight } from "motion.slint";
 import { FieldFocus } from "../state.slint";
 import { Icon } from "basics.slint";
 
 export component TextField inherits VerticalLayout {
     in property <string> label;
+    in property <bool> interactive: true;
     in property <string> placeholder;
     in property <bool> password;
     in property <bool> focused;
@@ -18,6 +20,8 @@ export component TextField inherits VerticalLayout {
     callback edited(string);
 
     spacing: 8px;
+
+    public function activate() { input.focus(); }
 
     changed focused => {
         if self.focused {
@@ -34,12 +38,12 @@ export component TextField inherits VerticalLayout {
 
     box := Rectangle {
         height: Tokens.button-lg;
-        border-radius: root.quiet ? 12px : 9px;
+        border-radius: 12px;
         background: Theme.ink.with-alpha(input.has-focus ? 0.06 : root.quiet ? 0.025 : 0.035);
         border-width: 1px;
         border-color: input.has-focus || root.focused ? Theme.brand-text.with-alpha(0.65) : Theme.ink.with-alpha(root.quiet ? 0.08 : 0.12);
 
-        animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+        animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
         HorizontalLayout {
             padding-left: 12px;
@@ -60,12 +64,15 @@ export component TextField inherits VerticalLayout {
                     width: parent.width;
                     height: parent.height;
                     text: root.placeholder;
+                    overflow: elide;
                     color: Theme.muted-highlight;
                     font-size: Tokens.text-sm;
                     vertical-alignment: center;
                 }
 
                 input := TextInput {
+                    enabled: root.interactive;
+                    accessible-label: root.label == "" ? root.placeholder : root.label;
                     width: parent.width;
                     height: parent.height;
                     text <=> root.text;
@@ -94,19 +101,60 @@ export component TextField inherits VerticalLayout {
     }
 }
 
-// A themed select shared by filter bars and dialogs. The popup lives
-// outside scrolling layouts, so long dropdowns aren't clipped by a rail.
+export global SelectMenu {
+    in-out property <bool> open;
+    in-out property <length> left;
+    in-out property <length> top;
+    in-out property <length> bottom;
+    in-out property <length> field-width;
+    in-out property <[string]> options;
+    in-out property <int> highlight;
+    in-out property <string> current;
+    in-out property <int> choice: -1;
+
+    public function choose(index: int) {
+        if self.open {
+            self.choice = index;
+            self.open = false;
+        }
+    }
+
+    public function key(text: string) {
+        if text == Key.Escape || text == Key.Back || text == Key.Tab {
+            self.choose(-1);
+        } else if text == Key.Return || text == Key.Space {
+            self.choose(self.highlight);
+        } else if text == Key.UpArrow || text == Key.DownArrow {
+            self.highlight = clamp(self.highlight + (text == Key.UpArrow ? -1 : 1), 0, self.options.length - 1);
+        } else if text == Key.Home {
+            self.highlight = 0;
+        } else if text == Key.End {
+            self.highlight = self.options.length - 1;
+        }
+    }
+}
+
 export component SelectField inherits Rectangle {
     in property <[string]> model;
     in property <int> current-index;
+    in property <string> current-value: root.model[root.current-index];
+    in property <bool> interactive: true;
     in property <bool> enabled: true;
     in property <bool> has-icon;
     in property <image> icon;
     in property <length> size: Tokens.button-lg;
     callback selected(int);
 
-    property <int> highlight;
-    property <bool> expanded;
+    property <bool> owns-menu;
+    property <bool> expanded: root.owns-menu && SelectMenu.open;
+    changed expanded => {
+        if root.owns-menu && !SelectMenu.open {
+            root.owns-menu = false;
+            if root.interactive && root.enabled && SelectMenu.choice >= 0 && SelectMenu.choice < root.model.length {
+                root.selected(SelectMenu.choice);
+            }
+        }
+    }
     property <bool> hot: hit.has-hover || expanded;
     height: root.size;
     min-width: 90px;
@@ -117,26 +165,29 @@ export component SelectField inherits Rectangle {
     border-color: keys.has-focus || expanded ? Theme.ring.with-alpha(0.65) : Theme.ink.with-alpha(hot ? 0.18 : 0.08);
     background: Theme.ink.with-alpha(hit.pressed ? 0.10 : hot ? 0.065 : 0.025);
     opacity: root.enabled ? 1 : 0.55;
-    animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; easing: ease-out; }
+    animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     accessible-role: combobox;
-    accessible-enabled: root.enabled;
+    accessible-enabled: root.enabled && root.interactive;
     accessible-expandable: true;
     accessible-expanded: root.expanded;
-    accessible-value: root.model[root.current-index];
+    accessible-value: root.current-value;
     accessible-action-expand => { root.open(); }
 
     public function open() {
-        if root.enabled && root.model.length > 0 {
-            root.highlight = clamp(root.current-index, 0, root.model.length - 1);
-            menu.show();
+        if root.enabled && root.interactive && root.model.length > 0 {
+            keys.focus();
+            root.owns-menu = true;
+            SelectMenu.left = root.absolute-position.x;
+            SelectMenu.top = root.absolute-position.y;
+            SelectMenu.bottom = root.absolute-position.y + root.height;
+            SelectMenu.field-width = root.width;
+            SelectMenu.options = root.model;
+            SelectMenu.current = root.current-value;
+            SelectMenu.highlight = clamp(root.current-index, 0, root.model.length - 1);
+            SelectMenu.choice = -1;
+            SelectMenu.open = true;
         }
-    }
-
-    function choose(index: int) {
-        menu.close();
-        keys.focus();
-        root.selected(index);
     }
 
     HorizontalLayout {
@@ -150,7 +201,7 @@ export component SelectField inherits Rectangle {
             tint: root.hot ? Theme.foreground : Theme.muted;
         }
         Text {
-            text: root.model[root.current-index];
+            text: root.current-value;
             horizontal-stretch: 1;
             color: root.hot ? Theme.ink : Theme.muted-highlight;
             font-size: Tokens.text-sm;
@@ -163,12 +214,12 @@ export component SelectField inherits Rectangle {
             cross-axis-self-alignment: center;
             tint: root.hot ? Theme.foreground : Theme.muted;
             transform-rotation: root.expanded ? 180deg : 0deg;
-            animate transform-rotation { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+            animate transform-rotation { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
     }
 
     keys := FocusScope {
-        enabled: root.enabled;
+        enabled: root.enabled && root.interactive;
         key-pressed(event) => {
             if event.text == Key.Return || event.text == Key.Space || event.text == Key.DownArrow {
                 root.open();
@@ -178,83 +229,75 @@ export component SelectField inherits Rectangle {
         }
     }
     hit := TouchArea {
-        enabled: root.enabled;
+        enabled: root.enabled && root.interactive;
         mouse-cursor: pointer;
-        clicked => { keys.focus(); root.open(); }
+        clicked => { root.open(); }
     }
+}
 
-    menu := PopupWindow {
-        x: 0px;
-        y: root.height + 5px;
-        width: max(root.width, 172px);
-        height: min(root.model.length, 7) * 35px + 12px;
-        close-policy: close-on-click-outside;
-        forward-focus: choices;
+export component SelectPopup inherits Rectangle {
+    state := Presence { open: SelectMenu.open; }
+    if SelectMenu.open: TouchArea { clicked => { SelectMenu.choose(-1); } }
 
-        choices := FocusScope {
-            focus-changed-event => { root.expanded = self.has-focus; }
-            key-pressed(event) => {
-                if event.text == Key.Escape || event.text == Key.Tab {
-                    menu.close();
-                    keys.focus();
-                    return EventResult.accept;
-                }
-                if event.text == Key.Return || event.text == Key.Space {
-                    root.choose(root.highlight);
-                    return EventResult.accept;
-                }
-                if event.text == Key.UpArrow || event.text == Key.DownArrow {
-                    root.highlight = clamp(root.highlight + (event.text == Key.UpArrow ? -1 : 1), 0, root.model.length - 1);
-                    return EventResult.accept;
-                }
-                return EventResult.reject;
+    if state.mounted: Popout {
+        presence: state.amount;
+        x: clamp(SelectMenu.left, 8px, root.width - self.width - 8px);
+        y: (SelectMenu.bottom + 14px + self.height <= root.height
+            ? SelectMenu.bottom + 6px : max(8px, SelectMenu.top - self.height - 6px)) + self.rise;
+        width: min(root.width - 16px, max(SelectMenu.field-width, 194px));
+        height: min(SelectMenu.options.length, 7) * 40px + 16px;
+
+        TouchArea { enabled: SelectMenu.open; }
+        Flickable {
+            x: 8px;
+            y: 8px;
+            width: parent.width - 16px;
+            height: parent.height - 16px;
+            interactive: SelectMenu.open;
+            content-width: self.width;
+            content-height: SelectMenu.options.length * 40px;
+            content-y: -clamp(SelectMenu.highlight * 40px - (self.height - 40px), 0px, max(0px, self.content-height - self.height));
+
+            SoftLight {
+                selection: SelectMenu.highlight;
+                target-width: parent.width;
+                target-height: 40px;
+                target-y: 40px * SelectMenu.highlight;
             }
-            Rectangle {
+
+            for option[index] in SelectMenu.options: Rectangle {
+                y: index * 40px;
+                height: 40px;
                 border-radius: 12px;
-                background: Theme.popup;
-                border-width: 1px;
-                border-color: Theme.border;
-                clip: true;
-                Flickable {
-                    x: 6px;
-                    y: 6px;
-                    width: parent.width - 12px;
-                    height: parent.height - 12px;
-                    content-width: self.width;
-                    content-height: root.model.length * 35px;
-                    content-y: -clamp(root.highlight * 35px - (self.height - 35px), 0px, max(0px, self.content-height - self.height));
-                    for option[index] in root.model: Rectangle {
-                        y: index * 35px;
-                        height: 35px;
-                        border-radius: 7px;
-                        background: option-hit.has-hover || index == root.highlight ? Theme.subtle-highlight : transparent;
-                        HorizontalLayout {
-                            padding-left: 9px;
-                            padding-right: 8px;
-                            spacing: 8px;
-                            Text {
-                                text: option;
-                                color: index == root.current-index ? Theme.ink : Theme.foreground;
-                                horizontal-stretch: 1;
-                                font-size: Tokens.text-sm;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            if index == root.current-index: Icon {
-                                source: @image-url("../assets/icons/check.svg");
-                                size: 14px;
-                                cross-axis-self-alignment: center;
-                                tint: Theme.brand-text;
-                            }
-                        }
-                        accessible-role: button;
-                        accessible-label: option;
-                        accessible-action-default => { root.choose(index); }
-                        option-hit := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.choose(index); }
-                        }
+                background: option-hit.has-hover ? Theme.subtle-highlight : transparent;
+                animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Text {
+                        text: option;
+                        color: option == SelectMenu.current || index == SelectMenu.highlight ? Theme.ink : Theme.ink.with-alpha(0.76);
+                        horizontal-stretch: 1;
+                        font-size: Tokens.text-sm;
+                        vertical-alignment: center;
+                        overflow: elide;
                     }
+                    if option == SelectMenu.current: Icon {
+                        source: @image-url("../assets/icons/check.svg");
+                        size: 15px;
+                        cross-axis-self-alignment: center;
+                        tint: Theme.ink;
+                    }
+                }
+                accessible-role: button;
+                accessible-label: option;
+                accessible-enabled: SelectMenu.open;
+                accessible-action-default => { SelectMenu.choose(index); }
+                option-hit := TouchArea {
+                    enabled: SelectMenu.open;
+                    mouse-cursor: pointer;
+                    clicked => { SelectMenu.choose(index); }
                 }
             }
         }

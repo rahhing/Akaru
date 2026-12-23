@@ -73,6 +73,6 @@ export component PlexDiscoverDetails inherits Modal {
         spacing: 12px;
         Text { text: PlexDiscoverData.selected.detail; color: Theme.muted-highlight; }
         if PlexDiscoverData.selected.summary != "": Text { text: PlexDiscoverData.selected.summary; color: Theme.foreground; wrap: word-wrap; }
-        Button { text: "Open in Plex"; intent: ButtonIntent.white; clicked => { PlexDiscoverData.open-in-plex(); } }
+        Button { interactive: root.active; keyboard: true; text: "Open in Plex"; intent: ButtonIntent.white; clicked => { PlexDiscoverData.open-in-plex(); } }
     }
 }

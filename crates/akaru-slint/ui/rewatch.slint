@@ -24,7 +24,7 @@ export component RewatchSheet inherits Modal {
             text: RewatchData.online
                 ? "This title is already marked completed on AniList. Skipping leaves your AniList entry unchanged."
                 : "This title is already marked completed in your local list. Skipping leaves that entry unchanged.";
-            color: Theme.muted;
+            color: Theme.muted-highlight;
             font-size: Tokens.text-sm;
             wrap: word-wrap;
         }
@@ -33,12 +33,14 @@ export component RewatchSheet inherits Modal {
         alignment: end;
         spacing: 8px;
         Button {
+            interactive: root.active;
             text: "Skip";
             intent: ButtonIntent.gray-outline;
             focused: !RewatchData.record-selected;
             clicked => { RewatchData.answer(RewatchData.ticket, false); }
         }
         Button {
+            interactive: root.active;
             text: "Record rewatch";
             intent: ButtonIntent.white;
             focused: RewatchData.record-selected;

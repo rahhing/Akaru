@@ -75,13 +75,11 @@ fn refresh(ctx: &Context) {
     let data = ui.global::<RewatchData>();
     let ticket = queue.front().map_or(0, |p| p.ticket);
     if data.get_ticket() != ticket {
-        data.set_record_selected(false);
-        data.set_online(
-            queue
-                .front()
-                .is_some_and(|p| p.scope == AniListScope::Account),
-        );
-        data.set_label(queue.front().map_or("", |p| p.label.as_str()).into());
+        if let Some(prompt) = queue.front() {
+            data.set_record_selected(false);
+            data.set_online(prompt.scope == AniListScope::Account);
+            data.set_label(prompt.label.as_str().into());
+        }
         data.set_ticket(ticket);
     }
 }

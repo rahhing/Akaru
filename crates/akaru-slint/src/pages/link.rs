@@ -89,6 +89,17 @@ impl LinkUi {
             }
         });
 
+        let window = ui.as_weak();
+
+        ui.global::<LinkData>().on_release_pair(move || {
+            if let Some(ui) = window.upgrade()
+                && !ui.global::<LinkData>().get_open()
+            {
+                clear_pair_fields(&ui);
+                ui.global::<LinkData>().set_status("".into());
+            }
+        });
+
         let weak = Rc::downgrade(&link);
 
         link.timer.start(TimerMode::Repeated, PARTY_TICK, move || {
@@ -171,6 +182,10 @@ impl LinkUi {
             return;
         }
 
+        if !data.get_open() {
+            clear_pair_fields(&ui);
+            data.set_status("".into());
+        }
         data.set_open(true);
 
         if let Some(link) = self.state.borrow().link.clone() {
@@ -188,7 +203,7 @@ impl LinkUi {
             return false;
         }
 
-        self.cancel_pair(&ui);
+        self.stop_pairing();
         data.set_open(false);
         self.reclaim(&ui);
 
@@ -545,7 +560,7 @@ impl LinkUi {
         }
     }
 
-    fn cancel_pair(&self, ui: &AppWindow) {
+    fn stop_pairing(&self) {
         let mut state = self.state.borrow_mut();
 
         if let Some(task) = state.joining.take() {
@@ -556,8 +571,10 @@ impl LinkUi {
         }
 
         state.pairing = None;
-        drop(state);
+    }
 
+    fn cancel_pair(&self, ui: &AppWindow) {
+        self.stop_pairing();
         clear_pair_fields(ui);
         ui.global::<LinkData>().set_status("".into());
     }

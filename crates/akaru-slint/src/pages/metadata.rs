@@ -123,6 +123,7 @@ impl MetadataUi {
             .choose_provider(index));
         on!(on_apply, |this, index| this.apply(index));
         on!(on_close_match, |this| this.close_match());
+        on!(on_release_results, |this| this.rows.set_vec(Vec::new()));
     }
 
     pub fn sync(&self) {
@@ -990,8 +991,6 @@ impl MetadataUi {
             let data = ui.global::<MetadataData>();
 
             data.set_editor_open(false);
-            data.set_busy(false);
-            data.set_status("".into());
             reclaim(&ui);
         }
 
@@ -1003,7 +1002,6 @@ impl MetadataUi {
             let data = ui.global::<MetadataData>();
 
             data.set_match_open(false);
-            data.set_searching(false);
             data.set_busy(false);
             reclaim(&ui);
         }
@@ -1014,8 +1012,6 @@ impl MetadataUi {
         state.results.clear();
         state.images.clear();
         state.picker = Picker::Match;
-        drop(state);
-        self.rows.set_vec(Vec::new());
     }
 }
 

@@ -2,7 +2,8 @@ import { ScrollView } from "std-widgets.slint";
 import { Icon } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
-import { Modal } from "components/overlay.slint";
+import { Segmented } from "components/tabs.slint";
+import { Modal, Popout, SheetFocus } from "components/overlay.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 
@@ -54,6 +55,7 @@ export global LinkData {
     in-out property <[LinkChatRow]> chat;
     in-out property <string> chat-input;
     callback action(string, int);
+    callback release-pair();
 }
 
 component Heading inherits Text {
@@ -70,7 +72,9 @@ component Detail inherits Text {
 }
 
 component LinkButton inherits Button {
-    size: Tokens.button-sm;
+    interactive: LinkData.open;
+    keyboard: true;
+    size: Tokens.button-md;
     intent: ButtonIntent.gray-outline;
 }
 
@@ -149,8 +153,10 @@ component PeerRow inherits Rectangle {
         }
 
         if !root.parties: IconButton {
+            interactive: LinkData.open;
+            keyboard: true;
             y: (parent.height - self.height) / 2;
-            size: Tokens.button-sm;
+            size: Tokens.button-md;
             icon: @image-url("assets/icons/key-round.svg");
             intent: root.device.approved ? ButtonIntent.primary-subtle : ButtonIntent.gray-subtle;
             tip: root.device.approved ? "Remove remote permission" : "Allow Companion Remote";
@@ -158,8 +164,10 @@ component PeerRow inherits Rectangle {
         }
 
         if !root.parties: IconButton {
+            interactive: LinkData.open;
+            keyboard: true;
             y: (parent.height - self.height) / 2;
-            size: Tokens.button-sm;
+            size: Tokens.button-md;
             icon: @image-url("assets/icons/trash.svg");
             tip: "Unpair device";
             clicked => { LinkData.action("revoke", root.device.index); }
@@ -211,6 +219,7 @@ component PairForm inherits VerticalLayout {
             }
 
             address-copy := TextInput {
+                enabled: false;
                 width: 1px;
                 height: 1px;
                 opacity: 0;
@@ -225,11 +234,13 @@ component PairForm inherits VerticalLayout {
 
         Heading { text: "Join an invite"; }
         TextField {
+            interactive: LinkData.open;
             label: "Invite address";
             placeholder: "Paste the invite address";
             text <=> LinkData.join-address;
         }
         TextField {
+            interactive: LinkData.open;
             label: "Pairing code";
             placeholder: "8 digits";
             text <=> LinkData.join-code;
@@ -286,12 +297,15 @@ export component LinkModal inherits Modal {
     close => { LinkData.action("close", 0); }
 
     if LinkData.panel == LinkPanel.overview: HorizontalLayout {
-        spacing: 8px;
-
-        for label[index] in ["Devices", "Shared libraries", "Watch parties"]: Button {
-            text: label;
-            intent: LinkData.tab == index ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-            clicked => { LinkData.action("tab", index); }
+        alignment: start;
+        Segmented {
+            interactive: root.active;
+            keyboard: true;
+            section-id: -2;
+            row-id: -2;
+            items: ["Devices", "Shared libraries", "Watch parties"];
+            current: LinkData.tab;
+            selected(index) => { LinkData.action("tab", index); }
         }
     }
 
@@ -329,6 +343,7 @@ export component LinkModal inherits Modal {
     if LinkData.panel != LinkPanel.overview: PairForm { }
 
     if LinkData.panel == LinkPanel.overview: ScrollView {
+        enabled: root.active;
         height: min(max(content.preferred-height, 64px), max(94px, min(330px, root.height - 284px)));
         content-width: self.width;
 
@@ -409,102 +424,113 @@ export component LinkModal inherits Modal {
     if LinkData.status != "": Detail { text: LinkData.status; }
 }
 
-export component LinkChat inherits Rectangle {
-    background: Theme.paper;
-    border-radius: Tokens.radius-xl;
-    border-color: Theme.border;
-    border-width: 1px;
-    clip: true;
+export component LinkChat inherits Popout {
+    in property <bool> active;
+    sheet: true;
+    accessible-role: groupbox;
+    accessible-label: "Watch Together";
+    TouchArea { enabled: root.active; }
 
-    TouchArea { }
+    SheetFocus {
+        active: root.active;
+        dismiss => { LinkData.action("chat-close", 0); }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
 
-    VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
+            HorizontalLayout {
+                spacing: 8px;
 
-        HorizontalLayout {
-            spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    alignment: center;
 
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 4px;
-                alignment: center;
+                    Heading { text: "Watch Together"; }
+                    Detail { text: LinkData.participant-label; }
+                }
 
-                Heading { text: "Watch Together"; }
-                Detail { text: LinkData.participant-label; }
+                LinkButton {
+                    interactive: root.active;
+                    text: "Party";
+                    clicked => { LinkData.action("party-open", 0); }
+                }
+
+                IconButton {
+                    interactive: root.active;
+                    keyboard: true;
+                    size: Tokens.button-md;
+                    icon: @image-url("assets/icons/close.svg");
+                    tip: "Hide chat";
+                    clicked => { LinkData.action("chat-close", 0); }
+                }
             }
 
-            LinkButton {
-                text: "Party";
-                clicked => { LinkData.action("party-open", 0); }
-            }
+            ScrollView {
+                enabled: root.active;
+                vertical-stretch: 1;
+                content-width: self.width;
 
-            IconButton {
-                size: Tokens.button-sm;
-                icon: @image-url("assets/icons/close.svg");
-                tip: "Hide chat";
-                clicked => { LinkData.action("chat-close", 0); }
-            }
-        }
+                VerticalLayout {
+                    alignment: end;
+                    min-height: parent.height;
+                    spacing: 7px;
 
-        ScrollView {
-            vertical-stretch: 1;
-            content-width: self.width;
+                    for message in LinkData.chat: Rectangle {
+                        height: message-body.preferred-height;
+                        border-radius: Tokens.radius;
+                        background: Theme.subtle;
 
-            VerticalLayout {
-                alignment: end;
-                min-height: parent.height;
-                spacing: 7px;
+                        message-body := VerticalLayout {
+                            padding: 9px;
+                            spacing: 3px;
 
-                for message in LinkData.chat: Rectangle {
-                    height: message-body.preferred-height;
-                    border-radius: Tokens.radius;
-                    background: Theme.subtle;
+                            Text {
+                                text: message.sender;
+                                color: Theme.brand-text;
+                                font-size: Tokens.text-xs;
+                                font-weight: Tokens.weight-semibold;
+                            }
 
-                    message-body := VerticalLayout {
-                        padding: 9px;
-                        spacing: 3px;
-
-                        Text {
-                            text: message.sender;
-                            color: Theme.brand-text;
-                            font-size: Tokens.text-xs;
-                            font-weight: Tokens.weight-semibold;
-                        }
-
-                        Text {
-                            text: message.message;
-                            color: Theme.ink;
-                            font-size: Tokens.text-sm;
-                            wrap: word-wrap;
+                            Text {
+                                text: message.message;
+                                color: Theme.ink;
+                                font-size: Tokens.text-sm;
+                                wrap: word-wrap;
+                            }
                         }
                     }
                 }
             }
-        }
 
-        HorizontalLayout {
-            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
 
-            TextField {
-                horizontal-stretch: 1;
-                placeholder: "Write a message";
-                text <=> LinkData.chat-input;
-                accepted => { LinkData.action("chat-send", 0); }
-            }
+                TextField {
+                    interactive: root.active;
+                    horizontal-stretch: 1;
+                    placeholder: "Write a message";
+                    text <=> LinkData.chat-input;
+                    accepted => { LinkData.action("chat-send", 0); }
+                }
 
-            Button {
-                text: "Send";
-                size: Tokens.button-lg;
-                intent: ButtonIntent.white;
-                enabled: LinkData.chat-input != "";
-                clicked => { LinkData.action("chat-send", 0); }
+                Button {
+                    interactive: root.active;
+                    keyboard: true;
+                    text: "Send";
+                    size: Tokens.button-lg;
+                    intent: ButtonIntent.white;
+                    enabled: LinkData.chat-input != "";
+                    clicked => { LinkData.action("chat-send", 0); }
+                }
             }
         }
     }
 }
 
 export component LinkChatTrigger inherits Button {
+    glass: true;
+    rounded: true;
     text: "Watch Together";
     intent: ButtonIntent.gray-subtle;
     clicked => { LinkData.action("chat-open", 0); }

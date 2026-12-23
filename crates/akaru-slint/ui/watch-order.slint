@@ -1,3 +1,5 @@
+import { Motion } from "components/motion.slint";
+import { Popout } from "components/overlay.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { Button, IconButton } from "components/buttons.slint";
@@ -47,6 +49,7 @@ export global WatchOrderData {
     in-out property <float> scale: 1;
     callback launch();
     callback dismiss();
+    callback release-scene();
     callback open-entry(int);
     callback play-entry(int);
     callback navigate(int);
@@ -57,6 +60,7 @@ export global WatchOrderData {
 }
 
 component PanSurface inherits TouchArea {
+    enabled: WatchOrderData.open;
     in property <int> node: -1;
     property <length> last-x;
     property <length> last-y;
@@ -119,7 +123,7 @@ component OrderNode inherits Rectangle {
     accessible-role: button;
     accessible-label: (root.node.next ? "Up next, " : root.node.current ? "Current, " : "") + root.node.title + ", " + root.node.detail + ", " + root.node.status;
     accessible-action-default => { WatchOrderData.open-entry(root.index); }
-    animate border-color { duration: Tokens.fade-fast; }
+    animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     Rectangle {
         border-radius: root.border-radius;
@@ -130,7 +134,7 @@ component OrderNode inherits Rectangle {
             height: parent.height;
             image-fit: cover;
             opacity: root.hot ? 0.55 : 0.42;
-            animate opacity { duration: Tokens.fade-fast; }
+            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         Rectangle {
             background: @linear-gradient(90deg, Theme.popup.with-alpha(0.94) 0%, Theme.popup.with-alpha(0.80) 45%, Theme.popup.with-alpha(root.node.banner.width > 0 ? 0.45 : 0.80) 100%);
@@ -138,7 +142,7 @@ component OrderNode inherits Rectangle {
         Rectangle {
             background: root.node.next ? root.accent.with-alpha(root.hot ? 0.12 : 0.07)
                 : Theme.ink.with-alpha(root.hot ? 0.07 : root.node.current ? 0.06 : 0.03);
-            animate background { duration: Tokens.fade-fast; }
+            animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
         }
         if root.node.fraction > 0: Rectangle {
             x: 0px;
@@ -228,7 +232,9 @@ component OrderNode inherits Rectangle {
 }
 
 export component WatchOrderPanel inherits Rectangle {
-    background: Overlay.dark.with-alpha(0.74);
+    in property <bool> active;
+    in property <float> presence;
+    background: Overlay.dark.with-alpha(root.presence * 0.6);
     property <bool> has-items: WatchOrderData.nodes.length > 0;
     property <length> pad: sheet.width < 720px ? 20px : 28px;
     property <bool> compact: sheet.width < 900px;
@@ -243,7 +249,9 @@ export component WatchOrderPanel inherits Rectangle {
         keys.focus();
     }
 
+    changed active => { if root.active { keys.focus(); } }
     keys := FocusScope {
+        enabled: root.active;
         key-pressed(event) => {
             if event.text == Key.Escape || event.text == Key.Back || event.text == Key.Backspace {
                 WatchOrderData.dismiss();
@@ -276,20 +284,20 @@ export component WatchOrderPanel inherits Rectangle {
         }
     }
 
-    TouchArea { clicked => { WatchOrderData.dismiss(); } }
+    TouchArea { enabled: root.active; clicked => { WatchOrderData.dismiss(); } }
 
-    sheet := Rectangle {
+    sheet := Popout {
+        sheet: true;
+        presence: root.presence;
         x: 24px;
-        y: 24px;
+        y: 24px + self.rise;
         width: max(0px, parent.width - 48px);
         height: max(0px, parent.height - 48px);
-        border-radius: Tokens.radius-xl;
-        border-width: 1px;
-        border-color: Theme.ink.with-alpha(0.14);
-        background: Theme.popup;
         clip: true;
+        accessible-role: groupbox;
+        accessible-label: "Watch order";
 
-        TouchArea { }
+        TouchArea { enabled: root.active; }
 
         Text {
             x: root.pad;
@@ -324,6 +332,7 @@ export component WatchOrderPanel inherits Rectangle {
         if root.has-items && WatchOrderData.has-extras: Segmented {
             x: parent.width - root.pad - 52px - 206px - self.width;
             y: 30px;
+            interactive: root.active;
             items: ["Everything", "Main story"];
             current: WatchOrderData.filter;
             section-id: -2;
@@ -337,6 +346,7 @@ export component WatchOrderPanel inherits Rectangle {
             width: 192px;
             height: 36px;
             Button {
+                interactive: root.active;
                 x: 0px;
                 width: 36px;
                 text: "−";
@@ -354,6 +364,7 @@ export component WatchOrderPanel inherits Rectangle {
                 vertical-alignment: center;
             }
             Button {
+                interactive: root.active;
                 x: 84px;
                 width: 36px;
                 text: "+";
@@ -361,6 +372,7 @@ export component WatchOrderPanel inherits Rectangle {
                 clicked => { WatchOrderData.zoom(1); }
             }
             Button {
+                interactive: root.active;
                 x: 130px;
                 width: 62px;
                 text: "Fit";
@@ -369,6 +381,7 @@ export component WatchOrderPanel inherits Rectangle {
         }
 
         IconButton {
+            interactive: root.active;
             x: parent.width - root.pad - self.width + 4px;
             y: 30px;
             size: Tokens.button-md;
@@ -388,7 +401,7 @@ export component WatchOrderPanel inherits Rectangle {
             border-width: 1px;
             clip: true;
             function report-size() {
-                if self.width > 0px && self.height > 0px {
+                if root.active && self.width > 0px && self.height > 0px {
                     WatchOrderData.resize(self.width / 1px, self.height / 1px);
                 }
             }
@@ -446,7 +459,7 @@ export component WatchOrderPanel inherits Rectangle {
                 caption := Text {
                     text: label.text;
                     color: Theme.foreground;
-                    font-size: 10px * root.factor;
+                    font-size: 12px * root.factor;
                     font-weight: Tokens.weight-semibold;
                     letter-spacing: 0.6px * root.factor;
                     vertical-alignment: center;
@@ -469,6 +482,7 @@ export component WatchOrderPanel inherits Rectangle {
                 alignment: center;
                 spacing: 12px;
                 Icon {
+                    cross-axis-self-alignment: center;
                     source: @image-url("assets/icons/lists.svg");
                     size: 32px;
                     tint: Theme.muted-highlight;

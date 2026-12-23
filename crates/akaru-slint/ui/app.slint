@@ -10,6 +10,8 @@ export { TtsData, TtsModelRow, TtsVoiceRow, TtsPanel }
 import { RewatchData, RewatchSheet } from "rewatch.slint";
 export { RewatchData }
 import { Motion } from "components/motion.slint";
+import { Popout, Presence } from "components/overlay.slint";
+import { SelectMenu, SelectPopup } from "components/field.slint";
 import { NavBar, NavMoreMenu, NavState } from "components/nav-bar.slint";
 export { Motion, NavState }
 import { ArtworkAccent } from "components/artwork-accent.slint";
@@ -293,6 +295,8 @@ export component AppWindow inherits Window {
     property <bool> framed: root.framed-page(root.shown-page);
     changed page => {
         root.show-page();
+        SelectMenu.choose(-1);
+        Tip.open = false;
         NavState.more-open = false;
         ArtworkAccent.sampled = transparent;
         HoverCard.open = false;
@@ -327,13 +331,25 @@ export component AppWindow inherits Window {
     }
 
     changed editing => {
-        if !self.editing {
+        if !self.editing && !keys.trapped {
             keys.focus();
         }
     }
 
     keys := FocusScope {
+        property <bool> trapped: profile-menu.open || editor.open || license.open || request.open
+            || plex.open || link.open || chat.open || title-menu.open || list-menu.open
+            || metadata.open || matching.open || order.open || notifications.open;
+
+        changed trapped => {
+            if !self.trapped && !SpotlightData.open { root.reclaim-keys(); }
+            Tip.open = false;
+        }
         capture-key-pressed(event) => {
+            if SelectMenu.open {
+                SelectMenu.key(event.text);
+                return accept;
+            }
             if RewatchData.ticket != 0 {
                 root.key(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta);
                 return EventResult.accept;
@@ -342,6 +358,7 @@ export component AppWindow inherits Window {
                 root.dismiss-list-menu();
                 return EventResult.accept;
             }
+            if keys.trapped && !SpotlightData.open { return reject; }
             if root.editing && (event.modifiers.control || event.modifiers.meta || event.modifiers.alt)
                 && root.spotlight-shortcut(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta) {
                 return EventResult.accept;
@@ -354,6 +371,9 @@ export component AppWindow inherits Window {
             return EventResult.reject;
         }
         key-pressed(event) => {
+            if keys.trapped && !SpotlightData.open {
+                return event.text == Key.Tab ? EventResult.reject : EventResult.accept;
+            }
             if root.key(event.text, event.repeat, event.modifiers.shift, event.modifiers.control, event.modifiers.alt, event.modifiers.meta) {
                 return EventResult.accept;
             }
@@ -539,17 +559,25 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.trailer-sheet: Rectangle {
-            background: Overlay.dark.with-alpha(0.65);
-            TouchArea { clicked => { VideoData.back(); } }
-            Rectangle {
+        trailer := Presence { open: root.trailer-sheet; }
+        if trailer.mounted: Rectangle {
+            background: Overlay.dark.with-alpha(0.58 * trailer.amount);
+            TouchArea { enabled: trailer.open; clicked => { VideoData.back(); } }
+            Popout {
+                presence: trailer.amount;
+                sheet: true;
                 width: root.trailer-width;
                 height: root.trailer-height + 56px;
                 x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                background: Theme.paper-lighter;
-                border-radius: Tokens.radius-lg;
-                TouchArea { }
+                y: (parent.height - self.height) / 2 + self.rise;
+                TouchArea { enabled: trailer.open; }
+                if !trailer.open: Image {
+                    y: 56px;
+                    height: root.trailer-height;
+                    width: parent.width;
+                    source: VideoData.still;
+                    image-fit: contain;
+                }
                 Text {
                     x: 18px;
                     width: parent.width - dismiss.width - 48px;
@@ -563,6 +591,7 @@ export component AppWindow inherits Window {
                     font-weight: Tokens.weight-semibold;
                 }
                 dismiss := Button {
+                    interactive: trailer.open;
                     x: parent.width - self.width - 12px;
                     y: (56px - self.height) / 2;
                     text: "Close";
@@ -576,7 +605,7 @@ export component AppWindow inherits Window {
             width: root.trailer-sheet ? root.trailer-width : parent.width;
             height: root.trailer-sheet ? root.trailer-height : parent.height;
             x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2 + (root.trailer-sheet ? 28px : 0px);
+            y: (parent.height - self.height) / 2 + (root.trailer-sheet ? 28px + (1 - trailer.amount) * Motion.rise : 0px);
             embedded: root.trailer-sheet;
             series-title: VideoData.series-title;
             episode-title: VideoData.episode-title;
@@ -938,36 +967,58 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.chrome && ProfilesData.menu-open: ProfileMenu {
+        profile-menu := Presence { open: root.chrome && ProfilesData.menu-open; }
+        if profile-menu.mounted: ProfileMenu {
+            active: profile-menu.open;
+            presence: profile-menu.amount;
             width: root.width;
             height: root.height;
-            anchor-x: root.horizontal ? NavState.bar-end - 272px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 284px - ShellLayout.right;
+            anchor-x: root.horizontal ? NavState.bar-end - 290px : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left - 4px : root.width - 302px - ShellLayout.right;
             anchor-bottom: root.height - 12px - ShellLayout.bottom;
             below: ShellLayout.edge == NavigationEdge.top;
             anchor-top: NavState.bar-bottom + 12px;
         }
 
-        if SettingsData.license != "": SettingsLicense {
+        license := Presence { open: SettingsData.license != ""; }
+        if license.mounted: SettingsLicense {
+            active: license.open;
+            presence: license.amount;
+            trapped: true;
             width: root.width;
             height: root.height;
         }
 
-        if SeerrData.sheet-open: SeerrSheet {
+        request := Presence { open: SeerrData.sheet-open; }
+        if request.mounted: SeerrSheet {
+            active: request.open;
+            presence: request.amount;
+            trapped: true;
             width: root.width;
             height: root.height;
         }
 
-        if ProfilesData.editor-open: ProfileEditor {
+        editor := Presence { open: ProfilesData.editor-open; }
+        if editor.mounted: ProfileEditor {
+            active: editor.open;
+            presence: editor.amount;
+            trapped: true;
             width: root.width;
             height: root.height;
         }
 
-        if root.page == PageKind.discover && PlexDiscoverData.details-open: PlexDiscoverDetails {
+        plex := Presence { open: root.page == PageKind.discover && PlexDiscoverData.details-open; }
+        if plex.mounted: PlexDiscoverDetails {
+            active: plex.open;
+            presence: plex.amount;
+            trapped: true;
             width: parent.width;
             height: parent.height;
         }
 
-        if HoverCard.open && !(root.page == PageKind.my-lists && (MyListsData.editing || MyListsData.menu-open)): HoverViewport {
+        hover := Presence { open: HoverCard.open && !(root.page == PageKind.my-lists && (MyListsData.editing || MyListsData.menu-open)); }
+        if hover.mounted: HoverViewport {
+            presence: hover.amount;
+            rise: (1 - hover.amount) * Motion.rise;
             x: ShellLayout.left;
             y: ShellLayout.top + ShellLayout.page-top;
             width: max(0px, root.width - self.x - ShellLayout.right);
@@ -1023,14 +1074,24 @@ export component AppWindow inherits Window {
             y: root.height - root.link-chat-bottom - self.height - 16px;
         }
 
-        if LinkData.chat-open && LinkData.party != "": LinkChat {
+        chat := Presence { open: LinkData.chat-open && !LinkData.open && LinkData.party != ""; }
+        if chat.mounted: LinkChat {
+            active: chat.open;
+            presence: chat.amount;
             x: ShellLayout.left + 16px;
-            y: root.height - root.link-chat-bottom - self.height - 16px;
+            y: root.height - root.link-chat-bottom - self.height - 16px + self.rise;
             width: min(400px, root.width - ShellLayout.left - ShellLayout.right - 32px);
             height: min(500px, root.height - ShellLayout.top - root.link-chat-bottom - 32px);
         }
 
-        if LinkData.open: LinkModal {
+        link := Presence {
+            open: LinkData.open;
+            closed => { LinkData.release-pair(); }
+        }
+        if link.mounted: LinkModal {
+            active: link.open;
+            presence: link.amount;
+            trapped: true;
             x: ShellLayout.left;
             y: ShellLayout.top;
             width: root.width - ShellLayout.left - ShellLayout.right;
@@ -1042,14 +1103,20 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        if TitleMenu.open: TitleMenuPopup {
+        title-menu := Presence { open: TitleMenu.open; }
+        if title-menu.mounted: TitleMenuPopup {
+            active: title-menu.open;
+            presence: title-menu.amount;
             width: root.width;
             height: root.height;
             dismiss => { TitleMenu.open = false; }
             picked(key) => { MetadataData.pick(key); }
         }
 
-        if root.page == PageKind.my-lists && MyListsData.menu-open: TitleMenuPopup {
+        list-menu := Presence { open: root.page == PageKind.my-lists && MyListsData.menu-open; }
+        if list-menu.mounted: TitleMenuPopup {
+            active: list-menu.open;
+            presence: list-menu.amount;
             width: root.width;
             height: root.height;
             anchor-x: MyListsData.editor-x;
@@ -1067,17 +1134,34 @@ export component AppWindow inherits Window {
             }
         }
 
-        if MetadataData.editor-open && !MetadataData.match-open: MetadataEditorSheet {
+        metadata := Presence { open: MetadataData.editor-open && !MetadataData.match-open; }
+        if metadata.mounted: MetadataEditorSheet {
+            active: metadata.open;
+            presence: metadata.amount;
+            trapped: true;
             width: root.width;
             height: root.height;
         }
 
-        if MetadataData.match-open: MatchSheet {
+        matching := Presence {
+            open: MetadataData.match-open;
+            closed => { MetadataData.release-results(); }
+        }
+        if matching.mounted: MatchSheet {
+            active: matching.open;
+            presence: matching.amount;
+            trapped: true;
             width: root.width;
             height: root.height;
         }
 
-        if WatchOrderData.open && root.page == PageKind.title: WatchOrderPanel {
+        order := Presence {
+            open: WatchOrderData.open && root.page == PageKind.title;
+            closed => { WatchOrderData.release-scene(); }
+        }
+        if order.mounted: WatchOrderPanel {
+            active: order.open;
+            presence: order.amount;
             width: root.width;
             height: root.height;
         }
@@ -1086,54 +1170,84 @@ export component AppWindow inherits Window {
             clicked => { NoticeData.open = false; }
         }
 
-        if NoticeData.open && root.chrome: NotificationPanel {
+        notifications := Presence { open: NoticeData.open && root.chrome; }
+        if notifications.mounted: NotificationPanel {
+            active: notifications.open;
+            presence: notifications.amount;
             width: min(390px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             available-height: min(450px, max(0px, root.height - ShellLayout.top - ShellLayout.bottom - 34px));
             x: root.horizontal ? max(16px, NavState.bar-end - self.width) : ShellLayout.edge == NavigationEdge.left ? ShellLayout.left + 16px : root.width - ShellLayout.right - self.width - 16px;
-            y: ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px;
+            y: (ShellLayout.floating-top ? NavState.bar-bottom + 12px : root.height - ShellLayout.bottom - self.height - 16px) + self.rise;
         }
 
-        if NoticeData.toasts.length > 0 && !NoticeData.open: NotificationStack {
+        NotificationStack {
             width: min(360px, max(0px, root.width - ShellLayout.left - ShellLayout.right - 32px));
             x: root.width - self.width - 16px - (root.chrome ? ShellLayout.right : 0px);
-            y: 16px + (root.chrome ? ShellLayout.top + 44px : 0px);
+            y: root.chrome ? ShellLayout.top + ShellLayout.page-top + 8px : 16px;
         }
 
-        if root.tip-shown: Rectangle {
+        property <bool> tip-ready;
+        property <bool> tip-open: root.tip-shown;
+        changed tip-open => {
+            if !self.tip-open { self.tip-ready = false; }
+            else if tip.mounted { self.tip-ready = true; }
+        }
+        Timer {
+            interval: 260ms;
+            running: root.tip-shown && !keys.tip-ready;
+            triggered => { keys.tip-ready = true; }
+        }
+        tip := Presence { open: root.tip-shown && keys.tip-ready; }
+        if tip.mounted: Popout {
+            presence: tip.amount;
             x: clamp(Tip.x + (Tip.side == 1 ? -self.width : Tip.side >= 2 ? -self.width / 2 : 0px), 4px, root.width - self.width - 4px);
-            y: clamp(Tip.y + (Tip.side == 2 ? 0px : Tip.side == 3 ? -self.height : -self.height / 2), 4px, root.height - self.height - 4px);
-            width: tip-text.preferred-width + 24px;
-            height: tip-text.preferred-height + 12px;
-            border-radius: Tokens.radius-lg;
-            background: Theme.gray-900;
-            border-width: 1px;
-            border-color: Theme.border;
+            y: clamp(Tip.y + (Tip.side == 2 ? 0px : Tip.side == 3 ? -self.height : -self.height / 2), 4px, root.height - self.height - 4px) + self.rise;
+            width: min(root.width - 8px, tip-text.preferred-width + 24px);
+            height: 36px;
+            border-radius: self.height / 2;
+            animate x, y { duration: Motion.quick; easing: Tokens.ease-calm; }
 
             tip-text := Text {
+                x: 12px;
+                width: parent.width - 24px;
                 text: Tip.text;
-                color: Theme.foreground;
-                font-size: Tokens.text-sm;
+                color: Theme.ink;
+                font-size: 13px;
+                font-weight: Tokens.weight-medium;
                 horizontal-alignment: center;
                 vertical-alignment: center;
+                overflow: elide;
             }
         }
+
         if TtsData.panel != TtsPanel.closed && (root.page == PageKind.book-reader || root.page == PageKind.settings): TtsSheet { }
-        if PlaybackFailure.visible: PlaybackFailureSheet { }
-        if RewatchData.ticket != 0: RewatchSheet { }
-        if root.route-loading: Rectangle {
+        failure := Presence { open: PlaybackFailure.visible; }
+        if failure.mounted: PlaybackFailureSheet {
+            active: failure.open;
+            presence: failure.amount;
+        }
+        rewatch := Presence { open: RewatchData.ticket != 0; }
+        if rewatch.mounted: RewatchSheet {
+            active: rewatch.open;
+            presence: rewatch.amount;
+        }
+        SelectPopup { }
+
+        loading := Presence { open: root.route-loading; }
+        if loading.mounted: Popout {
+            presence: loading.amount;
             x: parent.width - self.width - 24px - (root.chrome ? ShellLayout.right : 0px);
-            y: parent.height - self.height - 24px - (root.chrome ? ShellLayout.bottom : 0px);
+            y: parent.height - self.height - 24px - (root.chrome ? ShellLayout.bottom : 0px) + self.rise;
             width: route-status.preferred-width + 32px;
             height: 40px;
-            background: Theme.gray-900;
-            border-radius: Tokens.radius-md;
 
             route-status := Text {
                 x: 16px;
                 vertical-alignment: center;
                 height: parent.height;
                 text: "Loading";
-                color: Theme.foreground;
+                font-weight: Tokens.weight-medium;
+                color: Theme.ink;
             }
         }
     }

@@ -14,6 +14,7 @@ use crate::{AppWindow, NoticeData, NoticeRow, NoticeTone, navigation::Page, page
 pub const RAIL_NOTICES: i32 = 36;
 const HISTORY_LIMIT: usize = 30;
 const VISIBLE_TOASTS: usize = 3;
+const TOAST_SLOTS: usize = VISIBLE_TOASTS * 2;
 const TOAST_FOR: Duration = Duration::from_secs(5);
 const WARNING_FOR: Duration = Duration::from_secs(9);
 
@@ -23,6 +24,28 @@ struct Entry {
     title: Option<TitleKey>,
     expires: Option<Instant>,
     rate_started: Option<Instant>,
+}
+
+#[derive(Default)]
+struct ToastSlots([i32; TOAST_SLOTS]);
+
+impl ToastSlots {
+    fn place(&mut self, toasts: &mut [NoticeRow]) {
+        for index in 0..toasts.len() {
+            let id = toasts[index].id;
+            let slot = self.0.iter().position(|&old| old == id).unwrap_or_else(|| {
+                self.0
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, old)| !toasts.iter().any(|toast| toast.id == **old))
+                    .min_by_key(|(_, old)| **old)
+                    .map_or(0, |(slot, _)| slot)
+            });
+
+            self.0[slot] = id;
+            toasts[index].slot = slot as i32;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -41,6 +64,7 @@ impl History {
 
     fn expire(&mut self, now: Instant) -> bool {
         let mut changed = false;
+
         for entry in &mut self.entries {
             if entry.expires.is_some_and(|at| at <= now) {
                 entry.expires = None;
@@ -81,6 +105,7 @@ pub struct Notifications {
     context: RefCell<std::rc::Weak<Context>>,
     ui: slint::Weak<AppWindow>,
     history: RefCell<History>,
+    slots: RefCell<ToastSlots>,
     rate: Cell<Option<AniListRateLimit>>,
     last_rate: Cell<Option<Instant>>,
     timer: Timer,
@@ -93,6 +118,7 @@ impl Notifications {
             context: RefCell::default(),
             ui: ui.as_weak(),
             history: RefCell::default(),
+            slots: RefCell::default(),
             rate: Cell::new(None),
             last_rate: Cell::new(None),
             timer: Timer::default(),
@@ -103,14 +129,18 @@ impl Notifications {
     pub fn bind(ctx: &Rc<Context>, ui: &AppWindow, online: bool) {
         *ctx.notices.context.borrow_mut() = Rc::downgrade(ctx);
         Self::restore(ctx);
+
         let data = ui.global::<NoticeData>();
         let weak = Rc::downgrade(ctx);
+
         data.on_dismiss(move |id| {
             if let Some(ctx) = weak.upgrade() {
                 ctx.notices.dismiss(id);
             }
         });
+
         let weak = Rc::downgrade(ctx);
+
         data.on_open_title(move |id| {
             if let Some(ctx) = weak.upgrade() {
                 let title = ctx
@@ -128,14 +158,18 @@ impl Notifications {
                 }
             }
         });
+
         let weak = Rc::downgrade(ctx);
+
         data.on_clear(move || {
             if let Some(ctx) = weak.upgrade() {
                 ctx.notices.acknowledge(None);
                 ctx.notices.clear();
             }
         });
+
         let weak = Rc::downgrade(ctx);
+
         data.on_scope_changed(move || {
             if let Some(ctx) = weak.upgrade() {
                 ctx.notices.clear();
@@ -145,6 +179,7 @@ impl Notifications {
         });
 
         let weak = Rc::downgrade(ctx);
+
         data.on_tick(move || {
             if let Some(ctx) = weak.upgrade() {
                 ctx.notices.tick();
@@ -155,8 +190,7 @@ impl Notifications {
             let weak = Rc::downgrade(ctx);
             let observer = weak.clone();
             let cursor = Cell::new(0usize);
-            // At most one bounded probe per tick. No server work without an
-            // opted-in rule. Keep the timer independent of the toast timer.
+
             ctx.notices.availability_timer.start(
                 TimerMode::Repeated,
                 Duration::from_secs(180),
@@ -164,12 +198,15 @@ impl Notifications {
                     let Some(ctx) = observer.upgrade() else {
                         return;
                     };
+
                     if ctx.offline.get() {
                         return;
                     }
+
                     let app = ctx.app.clone();
                     let weak = Rc::downgrade(&ctx);
                     let index = cursor.get();
+
                     cursor.set(index.wrapping_add(1));
                     ctx.spawn(
                         async move {
@@ -203,11 +240,14 @@ impl Notifications {
                     );
                 },
             );
+
             let mut receiver = anilist_rate_limit_status();
+
             let _task = slint::spawn_local(async move {
                 loop {
                     let rate = *receiver.borrow_and_update();
                     let Some(ctx) = weak.upgrade() else { return };
+
                     ctx.notices.update_rate(rate);
                     drop(ctx);
                     if receiver.changed().await.is_err() {
@@ -227,6 +267,7 @@ impl Notifications {
             return;
         };
         let weak = Rc::downgrade(ctx);
+
         ctx.spawn(
             async move {
                 let notices = profile.pending_availability().unwrap_or_default();
@@ -234,6 +275,7 @@ impl Notifications {
             },
             move |(profile, notices)| {
                 let Some(ctx) = weak.upgrade() else { return };
+
                 if !ctx
                     .app
                     .tracking()
@@ -261,6 +303,7 @@ impl Notifications {
             return;
         };
         let mut ids = Vec::new();
+
         for entry in &mut self.history.borrow_mut().entries {
             if id.is_none_or(|id| entry.row.id == id)
                 && let Some((owner, n)) = entry.pending.take()
@@ -289,12 +332,14 @@ impl Notifications {
         if heading.trim().is_empty() || self.suppressed(heading) {
             return;
         }
+
         let notices = self;
         let open = notices
             .ui
             .upgrade()
             .is_some_and(|ui| ui.global::<NoticeData>().get_open());
         let mut history = notices.history.borrow_mut();
+
         if history.entries.iter().any(|e| {
             if let Some((_, n)) = &pending {
                 return e.pending.as_ref().is_some_and(|(_, id)| id == n);
@@ -340,6 +385,7 @@ impl Notifications {
     pub(crate) fn update_rate(&self, rate: Option<AniListRateLimit>) {
         let now = Instant::now();
         let rate = rate.filter(|r| r.until > now);
+
         self.rate.set(rate);
         if let Some(rate) = rate
             && self.last_rate.replace(Some(rate.started)) != Some(rate.started)
@@ -348,6 +394,7 @@ impl Notifications {
                 .ui
                 .upgrade()
                 .is_some_and(|ui| ui.global::<NoticeData>().get_open());
+
             self.history.borrow_mut().record_rate(rate, now, read);
         }
         self.publish();
@@ -358,7 +405,7 @@ impl Notifications {
         let data = ui.global::<NoticeData>();
         let history = self.history.borrow();
         let unread = history.entries.iter().filter(|e| e.row.unread).count();
-        let toasts = history
+        let mut toasts = history
             .entries
             .iter()
             .filter(|e| e.expires.is_some())
@@ -370,6 +417,8 @@ impl Notifications {
             .iter()
             .map(|e| e.row.clone())
             .collect::<Vec<_>>();
+
+        self.slots.borrow_mut().place(&mut toasts);
         data.set_unread(unread as i32);
         data.set_toasts(ModelRc::new(VecModel::from(toasts)));
         data.set_history(ModelRc::new(VecModel::from(rows)));
@@ -378,6 +427,7 @@ impl Notifications {
 
         if !self.timer.running() && self.has_work() {
             let weak = self.ui.clone();
+
             self.timer
                 .start(TimerMode::Repeated, Duration::from_millis(250), move || {
                     if let Some(ui) = weak.upgrade() {
@@ -402,6 +452,7 @@ impl Notifications {
         let now = Instant::now();
         let data = ui.global::<NoticeData>();
         let expires = self.rate.get().filter(|rate| rate.until > now);
+
         self.rate.set(expires);
         if let Some(rate) = expires {
             let duration = rate.until - now;
@@ -411,6 +462,7 @@ impl Notifications {
             } else {
                 format!("Cooldown ends in {}m {:02}s", seconds / 60, seconds % 60)
             };
+
             data.set_cooldown(countdown.into());
             data.set_active_id(
                 self.history
@@ -444,7 +496,6 @@ impl Notifications {
     }
 
     fn clear(&self) {
-        // Keep the live cooldown as a status in the panel, not as a resurrected toast.
         self.history.borrow_mut().entries.clear();
         self.publish();
     }
@@ -452,6 +503,7 @@ impl Notifications {
     pub fn toggle(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let data = ui.global::<NoticeData>();
+
         if data.get_open() {
             self.close();
             return;
@@ -471,7 +523,43 @@ impl Notifications {
         };
         let data = ui.global::<NoticeData>();
         let open = data.get_open();
+
         data.set_open(false);
         open
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NoticeRow, ToastSlots};
+
+    #[test]
+    fn surviving_toasts_keep_their_slot_when_a_neighbor_leaves_or_arrives() {
+        let mut slots = ToastSlots::default();
+        let notice = |id| NoticeRow {
+            id,
+            ..Default::default()
+        };
+        let mut initial = [notice(3), notice(2), notice(1)];
+
+        slots.place(&mut initial);
+
+        let mut next = [notice(4), notice(3), notice(1)];
+
+        slots.place(&mut next);
+
+        assert_eq!(next[1].slot, initial[0].slot);
+        assert_eq!(next[2].slot, initial[2].slot);
+        assert!(initial.iter().all(|row| row.slot != next[0].slot));
+
+        for id in 5..24 {
+            let mut rows = [notice(id), notice(id - 1), notice(1)];
+
+            slots.place(&mut rows);
+
+            assert_eq!(rows[2].slot, initial[2].slot);
+            assert_ne!(rows[0].slot, rows[1].slot);
+            assert_ne!(rows[0].slot, rows[2].slot);
+        }
     }
 }

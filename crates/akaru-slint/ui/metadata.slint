@@ -1,11 +1,12 @@
-import { ComboBox, ScrollView } from "std-widgets.slint";
-import { ShellLayout } from "settings-data.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Motion } from "components/motion.slint";
+import { Segmented } from "components/tabs.slint";
 import { Theme } from "generated/theme.slint";
-import { Overlay, Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, Glass } from "components/buttons.slint";
+import { Tokens } from "generated/tokens.slint";
+import { Button, ButtonIntent } from "components/buttons.slint";
 import { Icon } from "components/basics.slint";
-import { TextField } from "components/field.slint";
-import { Modal } from "components/overlay.slint";
+import { SelectField, TextField } from "components/field.slint";
+import { Modal, Popout } from "components/overlay.slint";
 import { FieldFocus, TitleMenu } from "state.slint";
 
 export struct TitleMenuItem {
@@ -75,18 +76,24 @@ export global MetadataData {
     callback choose-provider(int);
     callback apply(int);
     callback close-match();
+    callback release-results();
 }
 
 component MenuItem inherits Rectangle {
     in property <TitleMenuItem> item;
+    in property <bool> interactive;
     in property <bool> focused;
     callback clicked();
 
-    height: 36px;
-    border-radius: Tokens.radius;
+    height: 42px;
+    border-radius: 12px;
+    accessible-role: button;
+    accessible-label: root.item.label;
+    accessible-enabled: root.interactive;
+    accessible-action-default => { if root.interactive { root.clicked(); } }
     background: touch.has-hover || root.focused ? Theme.subtle-highlight : transparent;
 
-    animate background { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     HorizontalLayout {
         padding-left: 10px;
@@ -103,7 +110,9 @@ component MenuItem inherits Rectangle {
         Text {
             horizontal-stretch: 1;
             text: root.item.label;
-            color: touch.has-hover ? Theme.ink : Theme.foreground;
+            color: Theme.ink.with-alpha(touch.has-hover || root.focused ? 1 : 0.8);
+            font-weight: Tokens.weight-semibold;
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             font-size: Tokens.text-sm;
             vertical-alignment: center;
             overflow: elide;
@@ -111,6 +120,7 @@ component MenuItem inherits Rectangle {
     }
 
     touch := TouchArea {
+        enabled: root.interactive;
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -127,30 +137,38 @@ export component TitleMenuPopup inherits Rectangle {
     in property <[TitleMenuItem]> items: MetadataData.menu-items;
     callback dismiss();
     callback picked(int);
-    property <int> active: -1;
+    in property <bool> active;
+    in property <float> presence;
+    property <int> highlighted: -1;
     init => { menu-keys.focus(); }
+    changed active => { if root.active { root.highlighted = -1; menu-keys.focus(); } }
 
     menu-keys := FocusScope {
+        enabled: root.active;
         key-pressed(event) => {
-            if event.text == Key.Escape {
+            if event.text == Key.Escape || event.text == Key.Back {
                 root.dismiss();
                 return EventResult.accept;
             }
-            if event.text == Key.DownArrow || event.text == Key.UpArrow {
-                root.active = clamp(root.active + (event.text == Key.DownArrow ? 1 : -1), 0, root.items.length - 1);
+            if event.text == Key.DownArrow || event.text == Key.UpArrow || event.text == Key.Tab {
+                let direction = event.text == Key.UpArrow || event.modifiers.shift ? -1 : 1;
+                if root.items.length > 0 {
+                    root.highlighted = root.highlighted < 0 && direction < 0 ? root.items.length - 1 : mod(root.highlighted + direction + root.items.length, root.items.length);
+                }
                 return EventResult.accept;
             }
-            if (event.text == Key.Return || event.text == Key.Space) && root.active >= 0 {
-                let key = root.items[root.active].key;
+            if (event.text == Key.Return || event.text == Key.Space) && root.highlighted >= 0 && !event.repeat {
+                let key = root.items[root.highlighted].key;
                 root.dismiss();
                 root.picked(key);
                 return EventResult.accept;
             }
-            return EventResult.reject;
+            return EventResult.accept;
         }
     }
 
     TouchArea {
+        enabled: root.active;
         clicked => {
             root.dismiss();
         }
@@ -161,76 +179,74 @@ export component TitleMenuPopup inherits Rectangle {
         }
     }
 
-    panel := Rectangle {
+    panel := Popout {
+        presence: root.presence;
         x: clamp(root.anchor-x + 2px, 8px, root.width - self.width - 8px);
-        y: root.anchor-y + self.height + 8px > root.height ? max(8px, root.anchor-y - self.height) : root.anchor-y + 2px;
-        width: 268px;
-        height: list.preferred-height;
-        background: Glass.live ? Theme.popup.with-alpha(0.72) : Theme.popup;
-        backdrop-blur: Glass.blur;
-        border-radius: Tokens.radius-lg;
-        border-width: root.outlined ? 1px : 0px;
-        border-color: Theme.border;
-        drop-shadow-blur: 24px;
-        drop-shadow-offset-y: 12px;
-        drop-shadow-color: Overlay.dark.with-alpha(0.45);
-        clip: true;
-        opacity: 0;
+        y: (root.anchor-y + self.height + 8px > root.height ? max(8px, root.anchor-y - self.height) : root.anchor-y + 2px) + self.rise;
+        width: 290px;
+        height: min(root.height - 16px, list.preferred-height);
 
-        init => {
-            self.opacity = 1;
-        }
+        TouchArea { enabled: root.active; }
 
-        animate opacity { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; easing: ease-out; }
+        scroller := Flickable {
+            content-width: self.width;
+            content-height: list.preferred-height;
+            interactive: root.active && self.content-height > self.height;
 
-        TouchArea { }
+            list := VerticalLayout {
+                width: parent.width;
+                padding: 8px;
 
-        list := VerticalLayout {
-            padding: 6px;
-            spacing: 2px;
+                VerticalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 8px;
+                    padding-bottom: 6px;
+                    spacing: 2px;
 
-            VerticalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                padding-top: 8px;
-                padding-bottom: 6px;
-                spacing: 2px;
+                    Text {
+                        text: root.title;
+                        color: Theme.ink;
+                        font-size: Tokens.text-sm;
+                        font-weight: Tokens.weight-semibold;
+                        overflow: elide;
+                    }
 
-                Text {
-                    text: root.title;
-                    color: Theme.ink;
-                    font-size: Tokens.text-sm;
-                    font-weight: Tokens.weight-semibold;
-                    overflow: elide;
-                }
-
-                if root.detail != "": Text {
-                    text: root.detail;
-                    color: Theme.muted;
-                    font-size: Tokens.text-xs;
-                    overflow: elide;
-                }
-            }
-
-            for entry[index] in root.items: VerticalLayout {
-                spacing: 2px;
-
-                if entry.divider: Rectangle {
-                    height: 9px;
-
-                    Rectangle {
-                        y: 4px;
-                        height: 1px;
-                        background: Theme.border;
+                    if root.detail != "": Text {
+                        text: root.detail;
+                        color: Theme.muted-highlight;
+                        font-size: Tokens.text-xs;
+                        overflow: elide;
                     }
                 }
 
-                MenuItem {
-                    item: entry;
-                    focused: root.active == index;
-                    clicked => {
-                        root.dismiss();
-                        root.picked(entry.key);
+                for entry[index] in root.items: VerticalLayout {
+                    spacing: 2px;
+
+                    if entry.divider: Rectangle {
+                        height: 9px;
+
+                        Rectangle {
+                            y: 4px;
+                            height: 1px;
+                            background: Theme.border;
+                        }
+                    }
+
+                    MenuItem {
+                        item: entry;
+                        interactive: root.active;
+                        focused: root.highlighted == index;
+                        changed focused => {
+                            if self.focused {
+                                let top = parent.y + self.y;
+                                scroller.content-y = clamp(scroller.content-y, min(0px, scroller.height - top - self.height - 8px), max(scroller.height - scroller.content-height, 8px - top));
+                            }
+                        }
+                        clicked => {
+                            root.dismiss();
+                            root.picked(entry.key);
+                        }
                     }
                 }
             }
@@ -256,15 +272,17 @@ component Notes inherits Rectangle {
     box := Rectangle {
         y: label-text.preferred-height + 8px;
         height: 104px;
-        border-radius: Tokens.radius;
-        background: Theme.gray-900;
+        border-radius: 12px;
+        background: Theme.ink.with-alpha(input.has-focus ? 0.06 : 0.035);
         border-width: 1px;
-        border-color: input.has-focus ? Theme.brand-text : Theme.border;
+        border-color: input.has-focus ? Theme.brand-text.with-alpha(0.65) : Theme.ink.with-alpha(0.12);
         clip: true;
 
-        animate border-color { duration: Tokens.fade-fast; }
+        animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
         input := TextInput {
+            enabled: MetadataData.editor-open && !MetadataData.match-open;
+            accessible-label: root.label;
             x: 12px;
             y: 10px;
             width: parent.width - 24px;
@@ -339,8 +357,10 @@ component EditorArtwork inherits Rectangle {
                 overflow: elide;
             }
             Button {
+                interactive: MetadataData.editor-open && !MetadataData.match-open;
+                keyboard: true;
                 text: "Choose image";
-                size: Tokens.button-sm;
+                size: Tokens.button-md;
                 enabled: !MetadataData.busy;
                 intent: ButtonIntent.gray-outline;
                 clicked => { root.choose(); }
@@ -358,19 +378,19 @@ export component MetadataEditorSheet inherits Modal {
 
     Text {
         text: MetadataData.editor-note;
-        color: Theme.muted;
+        color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         wrap: word-wrap;
     }
 
     ScrollView {
+        enabled: root.active;
         height: min(form.preferred-height, max(130px, root.height - 215px));
         content-width: self.width;
 
         form := VerticalLayout {
             width: parent.width;
             spacing: 13px;
-            padding-right: 6px;
 
             HorizontalLayout {
                 alignment: space-between;
@@ -382,10 +402,12 @@ export component MetadataEditorSheet inherits Modal {
                     vertical-alignment: center;
                 }
                 Button {
+                    interactive: root.active;
+                    keyboard: true;
                     text: "Find metadata";
                     icon: @image-url("assets/icons/search.svg");
                     has-icon: true;
-                    size: Tokens.button-sm;
+                    size: Tokens.button-md;
                     enabled: !MetadataData.busy;
                     intent: ButtonIntent.gray-outline;
                     clicked => { MetadataData.find-details(); }
@@ -396,11 +418,15 @@ export component MetadataEditorSheet inherits Modal {
                 spacing: 12px;
 
                 TextField {
+                    interactive: root.active;
+                    width: (form.width - 12px) / 2;
                     label: "Title";
                     text <=> MetadataData.title;
                 }
 
                 TextField {
+                    interactive: root.active;
+                    width: (form.width - 12px) / 2;
                     label: "Sort title";
                     text <=> MetadataData.sort-title;
                 }
@@ -410,11 +436,15 @@ export component MetadataEditorSheet inherits Modal {
                 spacing: 12px;
 
                 TextField {
+                    interactive: root.active;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
                     label: "Original title";
                     text <=> MetadataData.original-title;
                 }
 
                 TextField {
+                    interactive: root.active;
                     width: 120px;
                     label: "Year";
                     placeholder: "YYYY";
@@ -422,6 +452,7 @@ export component MetadataEditorSheet inherits Modal {
                 }
 
                 TextField {
+                    interactive: root.active;
                     width: 150px;
                     label: "Content rating";
                     placeholder: "TV-14";
@@ -433,11 +464,15 @@ export component MetadataEditorSheet inherits Modal {
                 spacing: 12px;
 
                 TextField {
+                    interactive: root.active;
+                    width: (form.width - 12px) / 2;
                     label: "Studio";
                     text <=> MetadataData.studio;
                 }
 
                 TextField {
+                    interactive: root.active;
+                    width: (form.width - 12px) / 2;
                     label: "Genres";
                     placeholder: "Comma separated";
                     text <=> MetadataData.genres;
@@ -459,12 +494,12 @@ export component MetadataEditorSheet inherits Modal {
             if root.width >= 680px: HorizontalLayout {
                 spacing: 12px;
                 EditorArtwork {
-                    horizontal-stretch: 1;
+                    width: (form.width - 12px) / 2;
                     preview: MetadataData.poster-preview;
                     choose => { MetadataData.find-artwork(false); }
                 }
                 EditorArtwork {
-                    horizontal-stretch: 1;
+                    width: (form.width - 12px) / 2;
                     landscape: true;
                     preview: MetadataData.backdrop-preview;
                     choose => { MetadataData.find-artwork(true); }
@@ -496,6 +531,8 @@ export component MetadataEditorSheet inherits Modal {
         spacing: 8px;
 
         if MetadataData.editor-resettable: Button {
+            interactive: root.active;
+            keyboard: true;
             text: "Reset to original";
             intent: ButtonIntent.gray-outline;
             enabled: !MetadataData.busy;
@@ -509,6 +546,8 @@ export component MetadataEditorSheet inherits Modal {
         }
 
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: "Cancel";
             intent: ButtonIntent.gray-subtle;
             clicked => {
@@ -517,43 +556,14 @@ export component MetadataEditorSheet inherits Modal {
         }
 
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: MetadataData.busy ? "Saving…" : "Save";
             intent: ButtonIntent.white;
             enabled: !MetadataData.busy && MetadataData.title != "";
             clicked => {
                 MetadataData.save();
             }
-        }
-    }
-}
-
-component ProviderChip inherits Rectangle {
-    in property <string> text;
-    in property <bool> current;
-    callback clicked();
-
-    height: 30px;
-    width: label.preferred-width + 26px;
-    border-radius: self.height / 2;
-    background: root.current ? Theme.ink : touch.has-hover ? Theme.subtle-highlight : Theme.subtle;
-    border-width: 1px;
-    border-color: root.current ? transparent : Theme.border;
-
-    animate background { duration: Tokens.fade-fast; }
-
-    label := Text {
-        text: root.text;
-        color: root.current ? Theme.background : Theme.foreground;
-        font-size: Tokens.text-sm;
-        font-weight: root.current ? Tokens.weight-semibold : Tokens.weight-medium;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
         }
     }
 }
@@ -569,9 +579,9 @@ component ResultRow inherits Rectangle {
     border-width: 1px;
     border-color: root.result.current ? Theme.brand-text.with-alpha(0.45) : Theme.border;
 
-    animate background { duration: Tokens.fade-fast; }
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
-    touch := TouchArea { }
+    touch := TouchArea { enabled: MetadataData.match-open; }
 
     HorizontalLayout {
         padding: 10px;
@@ -625,8 +635,10 @@ component ResultRow inherits Rectangle {
             alignment: center;
 
             Button {
+                interactive: MetadataData.match-open;
+                keyboard: true;
                 text: root.result.current ? "Current" : "Use";
-                size: Tokens.button-sm;
+                size: Tokens.button-md;
                 intent: root.result.current ? ButtonIntent.gray-outline : ButtonIntent.white;
                 enabled: root.enabled && !root.result.current;
                 clicked => {
@@ -646,6 +658,17 @@ component ArtworkChoice inherits Rectangle {
     height: self.image-height + 56px;
     accessible-role: button;
     accessible-label: root.choice.title + ", " + root.choice.detail;
+    accessible-action-default => { if MetadataData.match-open { root.chosen(); } }
+    artwork-keys := FocusScope {
+        enabled: MetadataData.match-open;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                if !event.repeat { root.chosen(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
 
     Rectangle {
         width: parent.width;
@@ -653,8 +676,8 @@ component ArtworkChoice inherits Rectangle {
         clip: true;
         border-radius: 9px;
         background: Theme.subtle;
-        border-width: root.choice.current || thumb.has-hover ? 2px : 1px;
-        border-color: root.choice.current || thumb.has-hover ? Theme.brand-400 : Theme.border;
+        border-width: root.choice.current || thumb.has-hover || artwork-keys.has-focus ? 2px : 1px;
+        border-color: root.choice.current || thumb.has-hover || artwork-keys.has-focus ? Theme.brand-400 : Theme.border;
 
         if root.choice.poster.width > 0: Image {
             source: root.choice.poster;
@@ -704,6 +727,7 @@ component ArtworkChoice inherits Rectangle {
     }
 
     thumb := TouchArea {
+        enabled: MetadataData.match-open;
         mouse-cursor: pointer;
         clicked => { root.chosen(); }
     }
@@ -719,34 +743,36 @@ export component MatchSheet inherits Modal {
 
     Text {
         text: MetadataData.match-note;
-        color: Theme.muted;
+        color: Theme.muted-highlight;
         font-size: Tokens.text-sm;
         wrap: word-wrap;
     }
 
-    if root.width >= 760px: HorizontalLayout {
-        spacing: 6px;
+    if root.width >= 760px && MetadataData.providers.length <= 5: HorizontalLayout {
         alignment: start;
-
-        for name[index] in MetadataData.providers: ProviderChip {
-            text: name;
-            current: index == MetadataData.provider;
-            clicked => {
-                MetadataData.choose-provider(index);
-            }
+        Segmented {
+            interactive: root.active;
+            keyboard: true;
+            section-id: -2;
+            row-id: -2;
+            items: MetadataData.providers;
+            current: MetadataData.provider;
+            selected(index) => { MetadataData.choose-provider(index); }
         }
     }
 
-    if root.width < 760px: ComboBox {
+    if root.width < 760px || MetadataData.providers.length > 5: SelectField {
+        interactive: root.active;
         model: MetadataData.providers;
         current-index: MetadataData.provider;
-        selected => { MetadataData.choose-provider(self.current-index); }
+        selected(index) => { MetadataData.choose-provider(index); }
     }
 
     if MetadataData.title-search: HorizontalLayout {
         spacing: 8px;
 
         TextField {
+            interactive: root.active;
             text <=> MetadataData.query;
             placeholder: "Title";
             has-icon: true;
@@ -757,6 +783,7 @@ export component MatchSheet inherits Modal {
         }
 
         TextField {
+            interactive: root.active;
             width: 96px;
             text <=> MetadataData.query-year;
             placeholder: "Year";
@@ -766,6 +793,8 @@ export component MatchSheet inherits Modal {
         }
 
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: MetadataData.searching ? "Searching…" : "Search";
             intent: ButtonIntent.white;
             size: Tokens.button-lg;
@@ -784,11 +813,11 @@ export component MatchSheet inherits Modal {
     }
 
     if !MetadataData.artwork-mode: ScrollView {
+        enabled: root.active;
         height: min(420px, max(86px, root.height - 320px), max(108px, MetadataData.results.length * 116px));
 
         VerticalLayout {
             spacing: 8px;
-            padding-right: 6px;
 
             for found[index] in MetadataData.results: ResultRow {
                 result: found;
@@ -806,7 +835,6 @@ export component MatchSheet inherits Modal {
 
         artworks := VerticalLayout {
             width: gallery.width;
-            padding-right: 6px;
             spacing: 12px;
 
             for line in ceil(MetadataData.results.length / root.columns): HorizontalLayout {
@@ -826,11 +854,14 @@ export component MatchSheet inherits Modal {
     if MetadataData.artwork-mode: HorizontalLayout {
         spacing: 8px;
         TextField {
+            interactive: root.active;
             placeholder: "Or paste an image URL";
             text <=> MetadataData.image-url;
             accepted => { MetadataData.use-image-url(); }
         }
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: "Use URL";
             size: Tokens.button-lg;
             intent: ButtonIntent.gray-outline;

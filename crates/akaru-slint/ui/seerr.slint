@@ -1,9 +1,11 @@
-import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Motion } from "components/motion.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent } from "components/buttons.slint";
-import { TextField } from "components/field.slint";
+import { Button, ButtonIntent, ToggleSwitch } from "components/buttons.slint";
+import { SelectField, TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
+import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Icon } from "components/basics.slint";
 import { HoverCard, Ids } from "state.slint";
 import { Poster, Slide } from "data.slint";
@@ -123,7 +125,9 @@ component Pill inherits Rectangle {
     label := Text {
         text: root.text;
         color: Overlay.light;
-        font-size: 11px;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
         font-weight: Tokens.weight-semibold;
     }
 }
@@ -252,12 +256,13 @@ export component SeerrSettingsPanel inherits ScrollView {
                         font-weight: Tokens.weight-semibold;
                     }
 
-                    ComboBox {
+                    SelectField {
                         width: 240px;
                         model: SeerrData.methods;
-                        current-index <=> SeerrData.method;
-                        selected => {
-                            SeerrData.method-selected(self.current-index);
+                        current-index: SeerrData.method;
+                        selected(index) => {
+                            SeerrData.method = index;
+                            SeerrData.method-selected(index);
                         }
                     }
 
@@ -449,7 +454,24 @@ component SeasonRow inherits Rectangle {
 
     height: 40px;
     border-radius: 8px;
-    background: touch.has-hover && root.season.selectable ? Theme.subtle-highlight : transparent;
+    background: (touch.has-hover || keys.has-focus) && root.season.selectable ? Theme.subtle-highlight : transparent;
+    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    accessible-role: checkbox;
+    accessible-label: root.season.label;
+    accessible-checked: root.season.selected;
+    accessible-enabled: touch.enabled;
+    accessible-action-default => { if touch.enabled { root.toggle(); } }
+
+    keys := FocusScope {
+        enabled: touch.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                if !event.repeat { root.toggle(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
 
     HorizontalLayout {
         padding-left: 10px;
@@ -462,14 +484,18 @@ component SeasonRow inherits Rectangle {
             y: (parent.height - self.height) / 2;
             border-radius: 4px;
             border-width: 1px;
-            border-color: root.season.selected ? Theme.brand-text : Theme.border;
-            background: root.season.selected ? Theme.brand-700 : transparent;
+            border-color: root.season.selected ? ArtworkAccent.progress : Theme.ink.with-alpha(0.22);
+            background: root.season.selected ? ArtworkAccent.progress : transparent;
             opacity: root.season.selectable ? 1 : 0.4;
 
-            if root.season.selected: Icon {
+            animate border-color, background { duration: Motion.quick; easing: Tokens.ease-calm; }
+            Icon {
+                opacity: root.season.selected ? 1 : 0;
+                transform-scale: root.season.selected || !Motion.on ? 1 : 0.65;
+                animate opacity, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
                 source: @image-url("assets/icons/check.svg");
                 size: 12px;
-                tint: Overlay.light;
+                tint: Theme.background;
             }
         }
 
@@ -483,14 +509,14 @@ component SeasonRow inherits Rectangle {
 
         Text {
             text: root.season.detail;
-            color: Theme.muted;
+            color: Theme.muted-highlight;
             font-size: 12px;
             vertical-alignment: center;
         }
     }
 
     touch := TouchArea {
-        enabled: root.season.selectable;
+        enabled: SeerrData.sheet-open && root.season.selectable;
         mouse-cursor: root.season.selectable ? pointer : default;
         clicked => {
             root.toggle();
@@ -514,12 +540,12 @@ component Choice inherits VerticalLayout {
         font-weight: Tokens.weight-semibold;
     }
 
-    ComboBox {
+    SelectField {
+        interactive: SeerrData.sheet-open;
         model: root.options;
         current-value: root.value;
-        selected(value) => {
-            root.chosen(value);
-        }
+        accessible-label: root.label;
+        selected(index) => { root.chosen(root.options[index]); }
     }
 }
 
@@ -534,8 +560,8 @@ export component SeerrSheet inherits Modal {
         spacing: 16px;
 
         Cover {
-            width: 120px;
-            height: 180px;
+            width: root.height < 760px ? 80px : 120px;
+            height: root.height < 760px ? 120px : 180px;
             source: SeerrData.sheet-poster;
         }
 
@@ -562,7 +588,7 @@ export component SeerrSheet inherits Modal {
                 font-size: Tokens.text-sm;
                 wrap: word-wrap;
                 overflow: elide;
-                max-height: 110px;
+                max-height: root.height < 760px ? 60px : 110px;
             }
         }
     }
@@ -584,6 +610,8 @@ export component SeerrSheet inherits Modal {
         }
 
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: "Select all";
             intent: ButtonIntent.gray-subtle;
             clicked => {
@@ -593,7 +621,8 @@ export component SeerrSheet inherits Modal {
     }
 
     if SeerrData.sheet-pick-seasons: ScrollView {
-        height: min(240px, SeerrData.sheet-seasons.length * 42px);
+        enabled: root.active;
+        height: min(240px, max(84px, root.height - 560px), SeerrData.sheet-seasons.length * 42px);
         content-width: self.width;
 
         VerticalLayout {
@@ -619,12 +648,11 @@ export component SeerrSheet inherits Modal {
             horizontal-stretch: 1;
         }
 
-        Button {
-            text: SeerrData.sheet-4k ? "On" : "Off";
-            intent: SeerrData.sheet-4k ? ButtonIntent.primary-subtle : ButtonIntent.gray-outline;
-            clicked => {
-                SeerrData.set-4k(!SeerrData.sheet-4k);
-            }
+        ToggleSwitch {
+            label: "Request in 4K";
+            interactive: root.active;
+            checked: SeerrData.sheet-4k;
+            toggled => { SeerrData.set-4k(!SeerrData.sheet-4k); }
         }
     }
 
@@ -669,6 +697,8 @@ export component SeerrSheet inherits Modal {
         alignment: end;
 
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: "Close";
             intent: ButtonIntent.gray-outline;
             clicked => {
@@ -677,6 +707,8 @@ export component SeerrSheet inherits Modal {
         }
 
         Button {
+            interactive: root.active;
+            keyboard: true;
             text: SeerrData.sheet-working ? "Sending…" : SeerrData.sheet-submit-label;
             intent: ButtonIntent.white;
             enabled: SeerrData.sheet-requestable && !SeerrData.sheet-working && !SeerrData.sheet-loading;
