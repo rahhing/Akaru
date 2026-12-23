@@ -65,60 +65,38 @@ way Seanime shows Manga only when manga is enabled.
 Every destination is a `Route` variant ([part 1, section 1.4](1-architecture-and-ffi.md#14-state-commands-and-views)).
 Detail pages take parameters instead of nesting, as Seanime's routes do.
 
-### 6.2.1 Rail
+### 6.2.1 Navigation bar
 
-The rail is one column, with a top group and a bottom group pushed to opposite ends
-(`features/navigation/main-sidebar.tsx`).
+There is one bar. It floats at the top of the window by default and can sit at the left, right or
+bottom instead. Every position uses the same links, the same material and the same selection.
 
-**Top group**, in order:
+| Place | Items, in order |
+|---|---|
+| Bar | Akaru mark, Home, Libraries, Discover, Schedule, Manga, Novels, Music, My lists, More |
+| Tools | Search, Downloads, Notifications, Settings, profile picture |
+| More | Stats, Live TV when it is on, Extensions, Match inbox, Auto downloader when it is available, akaru Link when it is on, Refresh this page |
 
-| Item | Icon | Shown when | Badge |
-|---|---|---|---|
-| Akaru mark | `assets/akaru.svg` | always | — |
-| Home | `IoHomeOutline` | always | — |
-| Libraries (Akaru) | Lucide `library-big` | a media server is connected | — |
-| Live TV (Akaru) | Lucide `tv` | a connected server offers `LiveTv` | red dot while recording |
-| Music (Akaru) | Lucide `music` | always in Slint | — |
-| Schedule | `LuCalendar` | always | missing episodes, red |
-| Manga | `LuBookOpen` | manga is enabled (Akaru.1, decision D10) | — |
-| Novels | Book with a bookmark | always in Slint | — |
-| My lists | `RiListCheck3` | a tracker is linked | — |
-| Discover | `LuCompass` | always | — |
-| Search | `FiSearch` | always | — |
-| Torrent list | the torrent client's own icon | a torrent provider and client are set | active torrents, green |
-| Debrid | `HiOutlineServerStack` | debrid is enabled | — |
-| Match Inbox | `TbReportSearch` | a local library folder is set | items to review, red |
-| Auto Downloader | `LuRss` | a torrent provider or RSS feed and a library folder are set | queued and active items, red |
-| Plugin pages | the plugin's icon | a plugin registers one | — |
-| More | `BiChevronRight` | an item is unpinned or does not fit | — |
-| Refresh | `LuRefreshCw` | always | — |
-| Back and forward | `MdArrowBack` | desktop shells | — |
-| Plugin tray | `LuComponent` | a plugin has a tray | plugin count |
+A side bar with at least 800 px of height lists the items of More directly and has no More button.
+Shorter side bars keep it, so every link stays at least 36 px high.
 
-Notes on the top group:
+**Badges**
 
-- **Match Inbox** takes the Scan summaries slot.
-- **Refresh** re-syncs trackers and servers, where Seanime's refreshes AniList only.
-- **Overflow** follows Seanime: when the rail is too short, the last plugin item moves into More
-  first, then the last pinned item.
+| Item | Counts | Colour |
+|---|---|---|
+| Extensions | updates | red |
+| Auto downloader | items waiting | red |
+| More | the two above; connected Link devices when both are zero | red, amber for Link |
+| Downloads | queued and running downloads of the active profile | amber |
+| Notifications | unread notices | amber |
+| akaru Link | connected devices | amber |
 
-**Bottom group**, in order:
+A count above 99 reads "99+".
 
-| Item | Icon | Shown when | Badge |
-|---|---|---|---|
-| Update | — | an update is available | — |
-| Akaru Link | Connected devices icon | Link is enabled | Connected device count |
-| Extensions | `BiExtension` | always | updates and problems, red, pulsing |
-| Downloads | Lucide `download` (Seanime's Offline slot) | always | active downloads, blue |
-| Settings | `LuSettings` | always | — |
-| Profile | avatar, 32 px | always | — |
-
-**Notifications.** The red "2" in the reference screenshot is the Extensions badge. Seanime has
-no notification centre, and neither does Akaru. Notices arrive as:
+**Notifications.** The panel opens under the top bar, or beside a bar in another position. Notices also arrive as:
 
 - toasts;
 - system notifications ([part 1, section 1.9.1](1-architecture-and-ffi.md#191-apple-swiftui-with-appkit-and-uikit));
-- rail badges.
+- badges on the bar.
 
 **Profile menu.** Seanime's avatar menu signs in to or out of AniList. Akaru's menu:
 
@@ -126,16 +104,13 @@ no notification centre, and neither does Akaru. Notices arrive as:
 - lists the linked accounts;
 - ends with "Sign out".
 
-### 6.2.2 Top navigation
+### 6.2.2 Page changes
 
-The text menu over the banner lists the rail's browsing destinations from Home through Discover,
-in rail order. **Home · Libraries · Live TV · Music · Schedule · Manga · Novels · My lists · Stats · Discover**
-appear when their corresponding rail items are visible.
-
-Two matching rules come from `features/navigation/top-menu.tsx`:
-
-- Discover is also highlighted on Search.
-- Schedule, Manga, Novels and My lists are highlighted on any page under them.
+A page leaves in 90 ms and the next one fades in and rises 10 px over 420 ms. The old page stays
+drawn until it has left, so no empty page appears between them. Opening another title, library,
+album, manga or novel from a page of the same kind swaps the content at once and plays only the
+entrance. There is no transition to or from the player, between settings panels, or with reduced
+motion. Loading and navigation never wait for it.
 
 ### 6.2.3 Inside pages
 
@@ -234,25 +209,26 @@ width is under 600 dp. Window width only changes the layout inside a shell.
 
 ### 6.3.1 Desktop
 
-**Rail**
-- Fixed and full height, 80 px wide. Transparent by default; opaque `background` when "Disable
-  sidebar transparency" is on.
-- The content column starts 80 px in. Every banner extends 80 px left under the rail, so artwork
-  runs to the window edge.
-- Items are 48 × 40 px, centred, with tooltips to the right.
-- "Expand sidebar on hover" (off by default) widens the panel to 260 px over the content in
-  300 ms and shows labels.
+**Navigation bar**
+- **Material:** `paper` with a 28 px blur behind it. Transparency starts at 40 %; at 0 % the bar is
+  solid and has no blur.
+- **Top and bottom:** a 50 px capsule, centred, moved aside when it would meet the window buttons on
+  either side. Links are 38 px high.
+- **Left and right:** full height, 72 px wide, or 212 px with names.
+- **Names** are one choice:
 
-**Top bar**
-- 80 px tall, with 16 px side padding and 12 px gaps.
-- Drawn above the banner and **not sticky**: it scrolls away with the page.
-- Contents, left to right:
-  1. the top menu;
-  2. the playback-tracking buttons for external players;
-  3. a spacer;
-  4. the plugin tray (its top-bar placement);
-  5. page-specific buttons, such as manga downloads.
-- "Hide top navbar" removes the bar and leaves the rail as the only navigation.
+  | Choice | Top and bottom | Left and right |
+  |---|---|---|
+  | Icons only | icons with tooltips | icons with tooltips |
+  | On hover | names when there is room | names while the pointer is over the bar |
+  | Always | names when there is room | names always, and the page starts beside them |
+
+  As a window narrows, the top and bottom bars first tighten the space around the names and then
+  show icons.
+- **Page space:** `ShellLayout.page-top` is the space a page keeps free at its top: 84 px under the
+  top bar, 48 px when only window buttons are there, nothing when the system draws the frame.
+  Pages scroll behind a bottom bar and keep its height free after their last row; other pages end
+  above it.
 
 **Scrolling.** Each page has one vertical scroll, in the content column. Banners sit behind it,
 fixed, and read its offset for the dimming in [6.5.4](#654-banners).
@@ -260,30 +236,24 @@ fixed, and read its offset for the dimming in [6.5.4](#654-banners).
 **Window frame**
 - **macOS:**
   - A transparent title bar with full-size content.
-  - The traffic lights sit above the rail. The Akaru mark moves down 16 px to clear them, as in
-    Seanime Denshi.
+  - The top bar starts after the traffic lights. A left bar starts below them.
 - **Windows and Linux:**
-  - There is no system frame, and the top bar is the drag area.
-  - Window buttons sit at the bar's trailing end, following Seanime Denshi's title bar:
-    - 44 px slots with 32 px hit boxes, rounded 8 px;
-    - close turns red-500 on hover.
+  - There is no system frame. The bar and a strip along the top edge are the drag area.
+  - Window buttons sit at the strip's trailing end:
+    - 38 px slots with 32 px hit boxes, rounded 8 px;
+    - close turns red-500 on hover;
+    - with the bar at a side or the bottom they share one capsule of the bar's material, so pages
+      can scroll behind them.
   - On Windows, the maximize button reports itself to the system so that Snap Layouts work.
   - On Linux, the buttons follow the desktop's button layout when the settings portal provides
     it.
-  - With the top bar hidden, a 40 px strip at the top carries the drag area and the buttons.
 
 **Back and forward**
 - A round button in the rail; Forward appears beside it on hover (Seanime Denshi).
 - Mouse buttons 4 and 5.
 - The keys in [6.8.1](#681-keyboard).
 
-**Narrow windows.** Below 1024 px, as in Seanime:
-- the rail and the top menu hide;
-- the top bar shows a hamburger button;
-- the button opens the rail's content as a labelled drawer from the left (at most 448 px wide,
-  `paper`, 24 px padding).
-
-**Player.** The rail hides during full-window and full-screen playback.
+**Player.** The bar hides during full-window and full-screen playback.
 
 ### 6.3.2 Tablet
 
@@ -350,7 +320,7 @@ TV keeps the desktop layout and adapts it for viewing distance and the D-pad.
 - Moving focus into the rail expands it to 260 px with labels (Seanime's expanded panel: opaque
   `background`, rounded trailing corners, 300 ms).
 - Moving focus out collapses it.
-- The top menu is hidden, as with "Hide top navbar": a second row of destinations would cost a
+- There is no top bar: a second row of destinations would cost a
   focus stop on every page.
 - On tvOS the rail is a focus section (`.focusSection()`) of the system focus engine, so the
   remote's swipes and clicks move through it like any tvOS list.
@@ -637,23 +607,35 @@ The `hero` token's parts:
 Each component lists its Seanime source and the numbers to match. They live in each frontend's
 shared component library: the `akaru-slint` design-system module and `AkaruUI`.
 
-### 6.5.1 Rail and top menu
+### 6.5.1 Navigation bar
 
-**Rail item** (`components/ui/vertical-menu/vertical-menu.tsx`)
-- **Shape:** a 40 px row with 12 px padding and a 16 px radius; 14 px / 500 label; 20 px icon.
+**Link**
+- **Shape:** a capsule, 38 px high in the top and bottom bars and 36 or 40 px in the side bars; 14 px
+  semibold name; 18 to 20 px icon.
 - **States:**
 
   | State | Look |
   |---|---|
-  | Rest | `muted` text and icon |
-  | Hover | text and icon turn `foreground`, and the icon tilts (`icon-tilt`) |
-  | Current | `subtle` fill, `foreground` text |
-  | Keyboard focus | the same fill as current |
+  | Rest | 60 % `ink` |
+  | Hover | 92 % `ink` on a faint `ink` fill |
+  | Current | full `ink` over the soft light |
+  | Keyboard focus | 92 % `ink`, a stronger fill and a 1 px `ring` border |
 
-- **Badges:** at the item's top-right corner, 19.2 px tall, 12 px text.
+- **Soft light:** the selection is a dim haze with blurred edges and no hard shape. It dims, glides
+  to the new link over 560 ms and comes back up.
+- **Badges:** 18 px high with 11 px bold text, at the icon's top right corner; at the end of the row
+  in a side bar with names.
 
-**Collapsed-rail tooltip** (`components/ui/tooltip/tooltip.tsx`)
-- Appears to the right after 50 ms.
+**More menu**
+- 290 px wide, 20 px radius, 42 px rows, 62 % `paper` with a 28 px blur. It opens beside its button.
+- Arrows move through the bar in visual order. On More, the arrow that points to the page opens the
+  menu, and moving back past the row nearest the button closes it.
+- Escape and Back close the menu before anything else and return the focus to More. The profile
+  menu does the same with the profile picture.
+
+**Tooltip**
+- Shown when names are hidden: under the top bar, above the bottom bar, beside a side bar. Never
+  while a menu or the notification panel is open.
 - Gray-900 with a border, 12 px radius, 12 × 6 px padding, 14 px text.
 
 **Plugin tray**
@@ -661,11 +643,6 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
 - Its launcher opens a 300 px list where plugins are pinned and unpinned.
 - Each pinned plugin's 32 px round icon opens a popover: gray-950, 12 px radius, 480 px wide by
   default, at most 560 px tall.
-
-**Top menu item** (`components/ui/navigation-menu/navigation-menu.tsx`)
-- 18.4 px / 600 text, 8 px horizontal padding, no gap between items.
-- `muted` at rest, `foreground` on hover, white when current.
-- Only the colour changes: no underline, no pill.
 
 ### 6.5.2 Segmented controls and tabs
 
@@ -1696,7 +1673,7 @@ external clients. External client and debrid credentials use Streaming settings.
   the profile's added sources. [Marketplace formats and trust](3-extensions-and-marketplace.md#37-marketplace-client)
 
 **Plugins** appear in:
-- the tray ([6.5.1](#651-rail-and-top-menu));
+- the tray ([6.5.1](#651-navigation-bar));
 - plugin pages in the rail;
 - context-menu items;
 - plugin commands in Spotlight.
@@ -2368,9 +2345,9 @@ override and defaults to hidden on TV and visible elsewhere.
 
 | Setting | Default | Akaru |
 |---|---|---|
-| Expand sidebar on hover | off | |
-| Disable sidebar transparency | off | |
-| Hide top navbar | off | on for TV |
+| Navigation position | top | left, right and bottom are the other places |
+| Navigation transparency | 40 % | 0 % is solid and turns the blur off |
+| Navigation names | on hover | icons only, on hover or always |
 | Unpinned menu items | none | Akaru's items can be unpinned too |
 | Navigation preloading | Intent | the other options are Disabled, Faster intent and Viewport; it drives [6.8.5](#685-preloading-and-instant-play) |
 
