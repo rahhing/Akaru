@@ -5,7 +5,7 @@ use slint::{
     platform::{PointerEventButton, WindowEvent},
 };
 
-use super::{FRAME, Pump, review_window, strings};
+use super::{super::FRAME, Pump, review_window, strings};
 use crate::{
     AccountsData, AppWindow, BookReaderData, DiscoverControls, DownloadsData, ExtensionsData,
     HomeData, InboxPreview, LinkData, LiveTvData, MangaData, MangaReaderData, MetadataData, Motion,
