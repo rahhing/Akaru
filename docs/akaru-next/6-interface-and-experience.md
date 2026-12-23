@@ -641,6 +641,7 @@ shared component library: the `akaru-slint` design-system module and `AkaruUI`.
   to the new link over 560 ms and comes back up.
 - **Badges:** 18 px high with 11 px bold text, at the icon's top right corner; at the end of the row
   in a side bar with names.
+- **Pressing the current link** glides the page back to its top. The page is not loaded again.
 
 **More menu**
 - 290 px wide, 20 px radius, 42 px rows, 62 % `paper` with a 28 px blur. It opens beside its button.
@@ -1208,7 +1209,7 @@ Built from the parts above, for domains Seanime does not have:
 | Track row | episode row | 54 px tall: number, title, artists in `muted`, duration. The playing track has the soft light. |
 | Guide cell | Schedule day cell | Ink at 4.5 %, 10 px radius; the title at 15 px / 600 and the time at 13 px in `muted`. The programme on air is ink at 9.5 %. |
 | Channel tile | poster card | A 16:9 logo plate on `paper`, a number badge at the bottom left, and a "Now" line below. |
-| Download row | torrent list row | Title, part, a 4 px progress bar, speed and time left. A state tint, such as green-900 at 20 % while downloading. |
+| Download row | torrent list row | Title, part, status in words, a 4 px progress bar, speed and time left, in a flat box. Red only when it failed. |
 
 ## 6.6 Pages
 
@@ -1436,7 +1437,7 @@ The sorts and filters come from the server's `Browse` capability.
 
 **As built**
 
-Libraries shows its tiles as shared 16:9 cards with the name and "24 titles · Living room" below the
+Libraries shows its tiles as shared 16:9 cards (`WideCard`) with the name and "24 titles · Living room" below the
 picture. The number of columns follows the episode card width, and "Fix-it inbox" is at the right end
 of the heading.
 
@@ -1742,15 +1743,15 @@ Dedicated downloads and offline management page (`Route::Downloads`, `ui/downloa
 
 **Header**
 - Summary line (`N queued · M saved · X used`).
-- The offline mode switch (`OfflineSwitch`), toggling `App::set_offline_mode`.
+- The offline mode switch, the shared `ToggleSwitch` with its name beside it, toggling `App::set_offline_mode`.
 - `"Sync now"`, triggering push-before-pull progress replay and sync rule evaluation with toast feedback.
-- Expandable settings drawer for custom download folder, global concurrency, and per-host concurrency.
+- A settings sheet, the shared `Modal`, for custom download folder, global concurrency, and per-host concurrency.
 
-**Tabs.** A segmented control: Queue | Saved | Rules.
+**Tabs.** A segmented control: Queue | Saved | Rules | Trip mode | Connections.
 
 | Tab | Content |
 |---|---|
-| Queue | Download rows showing title, source/quality, live status badges (`Downloading`, `Waiting for <Server>`, `Queued`, `Paused`, `Failed`, `DiskFull`), progress bar, byte or file counters, speed, and pause/resume/cancel buttons, plus a calm empty card when idle. |
+| Queue | Download rows showing title, source/quality, its status in words (`Downloading`, `Waiting for <Server>`, `Queued`, `Paused`, `Failed`, `DiskFull`), progress bar, byte or file counters, speed, and pause/resume/cancel buttons, plus a calm empty card when idle. |
 | Saved | Grouped offline title cards with cover art, item count, disk usage, open-title navigation, and profile unlink/remove actions, plus an empty card when no offline items exist. |
 | Rules | One row per sync rule showing title, `"Keep N unwatched"` or `"All episodes"` semantics (including specials badge), active/paused status pill, and edit modal (`episode_count`, filter mode, `include_specials`, `enabled`, save/delete). |
 
