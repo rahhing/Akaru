@@ -755,7 +755,8 @@ export component StyleNavigation inherits NavigationFrame {
   have no plate. A component that paints its own picture up there, as `HomePicture` does, says so in
   `PageArt.home-pictured`. A page that scrolls under the buttons reports it with `PagePlace.moved`.
 - A look whose tools stand directly on the page puts `TopFall` behind them. It reaches deeper by itself
-  over the picture of Home, and ends before the words of every other page.
+  over the picture of Home, and ends before the words of every other page. A style whose words start
+  right under the navigation on Home as well sets `words-below`.
 - **Menus.** `bar-x`, `bar-y`, `bar-width` and `bar-height` say where the bar is; the profile menu,
   toasts and the More menu attach to it.
 - **Narrow windows.** `fit` is how many places are drawn. The others move into More, for the pointer
@@ -1389,7 +1390,10 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
   focused, while the page is hidden, and with reduced motion. Hovering a shelf card does not change
   the slide. Without any artwork the shelves start at the top.
 - **Tools.** One round button at the right end of the first shelf heading opens a small menu: Pick for
-  tonight, Smart shelves, Playlists, Queue and Change Home.
+  tonight, Smart shelves, Playlists, Queue and Change Home. Manga and Novels put their own buttons in
+  the same place. A style that opens with the first shelf itself, as Today and Big type do, puts
+  the tools at the top right instead, so that they never stand below what they change, and lists
+  them first in `order`.
 - **Shelves.** They are 34 to 36 px apart and are updated in place, so a refresh never rebuilds the cards
   that stay. A loading shelf keeps the room of its cards.
 - **Entrance.** The slides and then the shelves appear in order, once per visit.
