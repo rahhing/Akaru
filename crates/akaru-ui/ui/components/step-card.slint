@@ -108,11 +108,12 @@ export component StepArea inherits Rectangle {
     vertical-stretch: 1;
 
     property <length> bleed: 8px;
+    property <length> side-bleed: 27px;
 
     Flickable {
-        x: -root.bleed;
+        x: -root.side-bleed;
         y: -root.bleed;
-        width: root.width + 2 * root.bleed;
+        width: root.width + 2 * root.side-bleed;
         height: root.height + 2 * root.bleed;
         content-width: self.width;
         content-height: content.preferred-height;
@@ -123,7 +124,10 @@ export component StepArea inherits Rectangle {
             x: root.shift;
             width: parent.width;
             height: self.preferred-height;
-            padding: root.bleed;
+            padding-top: root.bleed;
+            padding-bottom: root.bleed;
+            padding-left: root.side-bleed;
+            padding-right: root.side-bleed;
             opacity: root.presence;
 
             @children

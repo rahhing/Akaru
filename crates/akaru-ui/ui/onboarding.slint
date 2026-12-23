@@ -83,8 +83,12 @@ export component OnboardingPage inherits Rectangle {
         step: OnboardingData.step;
         panel-width: 560px;
 
-        if OnboardingData.step > 0: StepDots {
-            current: OnboardingData.step;
+        if card.shown-step > 0: StepDots {
+            property <bool> arrived;
+            current: max(1, OnboardingData.step);
+            opacity: self.arrived ? 1 : 0;
+            init => { if self.opacity < 1 { self.arrived = true; } }
+            animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
         }
 
         StepArea {
@@ -458,7 +462,11 @@ export component OnboardingPage inherits Rectangle {
         }
 
         if card.shown-step > 0: HorizontalLayout {
+            property <bool> arrived;
             spacing: 8px;
+            opacity: self.arrived ? 1 : 0;
+            init => { if self.opacity < 1 { self.arrived = true; } }
+            animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
 
             if card.shown-step > OnboardingData.first-step: Button {
                 keyboard: true;
