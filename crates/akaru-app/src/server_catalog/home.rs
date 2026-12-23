@@ -25,7 +25,7 @@ impl MediaProfile {
                 "Continue watching",
                 continue_watching.clone(),
             ),
-            (RailKind::OnDeck, "Next Up", collection()),
+            (RailKind::OnDeck, "Next up", collection()),
             (RailKind::RecentlyAdded, "Recently added", collection()),
         ]
         .into_iter()
