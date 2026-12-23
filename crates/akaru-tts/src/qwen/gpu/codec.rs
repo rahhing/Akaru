@@ -2,7 +2,7 @@ use std::sync::mpsc;
 
 use wgpu::{BindGroup, BindGroupLayout, Buffer, BufferUsages, ErrorFilter, MapMode, PollType};
 
-use super::{Card, GpuError, Program, STEP_BYTES, STEP_STRIDE, Slot, Turns, WAIT, float_bytes};
+use super::{Card, GpuError, Program, STEP_BYTES, STEP_STRIDE, Slot, WAIT, float_bytes};
 use crate::qwen::{
     Error,
     checkpoint::Checkpoint,
@@ -13,7 +13,7 @@ pub(in crate::qwen) const PIECE: usize = 32;
 const LONGEST: usize = PIECE + CONTEXT;
 const HEADS: usize = 16;
 const ATTENTION: usize = 1024;
-const EFFORT_PER_TURN: u64 = 400_000_000;
+const EFFORT_PER_TURN: u64 = 180_000_000;
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -592,7 +592,6 @@ impl Codec {
             .write_buffer(&self.entry, 0, &float_bytes(latents));
         card.queue.write_buffer(&self.params, 0, &params);
 
-        let mut turns = Turns::new(card);
         let work = self
             .stages
             .iter()
@@ -616,7 +615,7 @@ impl Codec {
                 })
                 .count();
 
-            turns.compute(|pass| {
+            card.compute(|pass| {
                 for (index, (stage, [x, y])) in &work[start..start + count] {
                     pass.set_pipeline(&self.programs[stage.kind as usize].pipeline);
                     pass.set_bind_group(0, &stage.groups, &[]);
@@ -630,7 +629,7 @@ impl Codec {
         let samples = count * self.outline.samples_per_frame;
         let size = (samples * 16) as u64;
 
-        turns.submit(|encoder| {
+        card.submit(|encoder| {
             encoder.copy_buffer_to_buffer(
                 &self.exit,
                 ((length - samples) * 16) as u64,

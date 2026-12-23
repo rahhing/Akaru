@@ -11,6 +11,7 @@ use std::{
     time::Duration,
 };
 
+use parking_lot::Mutex;
 use wgpu::{
     Adapter, Backends, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
     BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingResource, BindingType, Buffer,
@@ -43,8 +44,9 @@ pub(super) const BATCH: usize = 8;
 const STEP_BYTES: usize = 48;
 const STEP_STRIDE: usize = 256;
 const WAIT: Duration = Duration::from_secs(5);
-const BOOKS_PER_TURN: usize = 4;
-const PROMPT_TURNS: usize = 4;
+const BOOKS_PER_TURN: usize = 2;
+const TALKER_TURNS: usize = 2;
+const PROMPT_TURNS: usize = 8;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GpuError {
@@ -116,6 +118,7 @@ struct Card {
     device: Device,
     queue: Queue,
     lost: Arc<AtomicBool>,
+    running: Mutex<Option<SubmissionIndex>>,
 }
 
 pub(super) struct Gpu {
@@ -174,45 +177,6 @@ fn float_bytes(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
-struct Turns<'a> {
-    card: &'a Card,
-    running: Option<SubmissionIndex>,
-}
-
-impl<'a> Turns<'a> {
-    fn new(card: &'a Card) -> Self {
-        Self {
-            card,
-            running: None,
-        }
-    }
-
-    fn compute(&mut self, work: impl FnOnce(&mut ComputePass<'_>)) -> Result<(), GpuError> {
-        self.submit(|encoder| {
-            work(&mut encoder.begin_compute_pass(&ComputePassDescriptor::default()));
-        })
-    }
-
-    fn submit(&mut self, work: impl FnOnce(&mut CommandEncoder)) -> Result<(), GpuError> {
-        let mut encoder = self
-            .card
-            .device
-            .create_command_encoder(&CommandEncoderDescriptor::default());
-
-        work(&mut encoder);
-
-        let next = self.card.queue.submit([encoder.finish()]);
-
-        if let Some(before) = self.running.replace(next) {
-            self.card.device.poll(PollType::Wait {
-                submission_index: Some(before),
-                timeout: Some(WAIT),
-            })?;
-        }
-        self.card.check()
-    }
-}
-
 fn capable(adapter: &Adapter, limits: &Limits) -> bool {
     let info = adapter.get_info();
 
@@ -260,9 +224,35 @@ impl Card {
                 device,
                 queue,
                 lost,
+                running: Mutex::new(None),
             },
             name,
         ))
+    }
+
+    fn compute(&self, work: impl FnOnce(&mut ComputePass<'_>)) -> Result<(), GpuError> {
+        self.submit(|encoder| {
+            work(&mut encoder.begin_compute_pass(&ComputePassDescriptor::default()));
+        })
+    }
+
+    fn submit(&self, work: impl FnOnce(&mut CommandEncoder)) -> Result<(), GpuError> {
+        let mut encoder = self
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor::default());
+
+        work(&mut encoder);
+
+        let turn = self.queue.submit([encoder.finish()]);
+        let before = self.running.lock().replace(turn);
+
+        if let Some(before) = before {
+            self.device.poll(PollType::Wait {
+                submission_index: Some(before),
+                timeout: Some(WAIT),
+            })?;
+        }
+        self.check()
     }
 
     fn check(&self) -> Result<(), GpuError> {
@@ -820,15 +810,11 @@ impl Gpu {
         pass.set_bind_group(1, &self.step_group, &[(step * STEP_STRIDE) as u32]);
     }
 
-    fn step(&self, pass: &mut ComputePass<'_>, index: usize, step: &Step) {
-        let stack = if step.book == 0 {
-            &self.talker
-        } else {
-            &self.predictor
-        };
+    fn predict(&self, pass: &mut ComputePass<'_>, index: usize, step: &Step) {
+        let choice = &self.books[step.book as usize];
 
         self.at(pass, index);
-        for stage in stack.passes.iter().chain(&self.books[step.book as usize]) {
+        for stage in self.predictor.passes.iter().chain(choice) {
             self.run(pass, stage, step.tokens);
         }
         if step.book as usize == GROUPS - 1 {
@@ -873,10 +859,9 @@ impl Gpu {
             }]);
 
             let passes = &self.talker.passes;
-            let mut turns = Turns::new(&self.card);
 
             for part in passes.chunks(passes.len().div_ceil(PROMPT_TURNS)) {
-                turns.compute(|pass| {
+                self.card.compute(|pass| {
                     self.at(pass, 0);
                     for stage in part {
                         self.run(pass, stage, PROMPT_PART as u32);
@@ -936,6 +921,29 @@ impl Gpu {
     }
 }
 
+#[cfg(test)]
+pub(super) fn visitor() -> Result<impl FnMut() -> Duration, GpuError> {
+    let (card, _) = Card::open(false)?;
+    let board = card.scratch(1 << 20);
+
+    Ok(move || {
+        let start = std::time::Instant::now();
+        let mut encoder = card
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor::default());
+
+        encoder.clear_buffer(&board, 0, None);
+        card.queue.submit([encoder.finish()]);
+        card.device
+            .poll(PollType::Wait {
+                submission_index: None,
+                timeout: Some(WAIT),
+            })
+            .unwrap();
+        start.elapsed()
+    })
+}
+
 pub(super) struct Session<'a> {
     gpu: &'a Gpu,
     position: usize,
@@ -983,20 +991,29 @@ impl Session<'_> {
         }
         gpu.write_steps(&steps);
 
-        let mut turns = Turns::new(&gpu.card);
-
         for (index, frame) in steps.chunks_exact(GROUPS).enumerate() {
+            let place = index * GROUPS;
             let (talk, books) = frame.split_at(1);
+            let passes = &gpu.talker.passes;
 
-            for (turn, steps) in std::iter::once(talk)
-                .chain(books.chunks(BOOKS_PER_TURN))
-                .enumerate()
-            {
-                let start = index * GROUPS + turn.saturating_sub(1) * BOOKS_PER_TURN;
-
-                turns.compute(|pass| {
-                    for (place, step) in steps.iter().enumerate() {
-                        gpu.step(pass, start + usize::from(turn > 0) + place, step);
+            for part in passes.chunks(passes.len().div_ceil(TALKER_TURNS)) {
+                gpu.card.compute(|pass| {
+                    gpu.at(pass, place);
+                    for stage in part {
+                        gpu.run(pass, stage, talk[0].tokens);
+                    }
+                })?;
+            }
+            gpu.card.compute(|pass| {
+                gpu.at(pass, place);
+                for stage in &gpu.books[0] {
+                    gpu.run(pass, stage, talk[0].tokens);
+                }
+            })?;
+            for (turn, steps) in books.chunks(BOOKS_PER_TURN).enumerate() {
+                gpu.card.compute(|pass| {
+                    for (offset, step) in steps.iter().enumerate() {
+                        gpu.predict(pass, place + 1 + turn * BOOKS_PER_TURN + offset, step);
                     }
                 })?;
             }
@@ -1004,7 +1021,7 @@ impl Session<'_> {
 
         let start = (first * GROUPS * 4) as u64;
 
-        turns.submit(|encoder| {
+        gpu.card.submit(|encoder| {
             encoder.copy_buffer_to_buffer(
                 &gpu.codes,
                 start,
