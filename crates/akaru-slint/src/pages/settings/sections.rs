@@ -156,9 +156,9 @@ pub(crate) fn heading(panel: SettingsPanel) -> (&'static str, &'static str) {
 
 pub(super) fn introduction(title: &str) -> &'static str {
     match title {
-        "Theme" => "See how each theme looks with your colours.",
+        "Theme" => "Choose the colours.",
         "Navigation" => "Choose where the bar goes and how it looks.",
-        "Style" => "Pick the look you like. Your shelves and settings stay the same.",
+        "Style" => "Changes how the whole app looks. Your shelves and settings stay the same.",
         "Cards and motion" => "Set card sizes, hide spoilers and choose how the app moves.",
         "Layout" => "Choose how Home looks.",
         "Home sections" => "Drag a handle or use the arrows to change the order.",

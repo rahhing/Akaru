@@ -91,6 +91,13 @@ impl<S> Setting<S> {
         )
     }
 
+    pub(super) const fn drawn_as(mut self, control: SettingControl) -> Self {
+        if let Control::Options { kind, .. } = &mut self.control {
+            *kind = control;
+        }
+        self
+    }
+
     pub(super) const fn detail(mut self, detail: &'static str) -> Self {
         self.detail = detail;
         self

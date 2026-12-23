@@ -10,6 +10,8 @@ import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Motion, SoftLight } from "components/motion.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { StyleGrid, StyleGridSize } from "components/style-picker.slint";
+import { PageHeading } from "pages-frame.slint";
+import { Styles } from "styles.slint";
 import { FieldFocus, FocusState, Ids } from "state.slint";
 import { SeerrSettingsPanel } from "seerr.slint";
 import { AccentOption, AppearancePreview, NavigationEdge, SettingCard, SettingControl, SettingsData, SettingsPanel, SettingRow, ShellLayout, ThemeOption } from "settings-data.slint";
@@ -113,25 +115,13 @@ component ActionTarget inherits Rectangle {
     }
 }
 
-component TextButton inherits ActionTarget {
-    in property <string> text;
-    label: root.text;
-    height: 36px;
-    width: max(72px, caption.preferred-width + 28px);
-    border-radius: 18px;
-    subtle: true;
-    caption := Text {
-        x: 8px;
-        width: parent.width - 16px;
-        height: parent.height;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        text: root.text;
-        color: Theme.ink.with-alpha(root.enabled ? 0.94 : 0.45);
-        font-size: 13px;
-        font-weight: Tokens.weight-semibold;
-        overflow: elide;
-    }
+component TextButton inherits Button {
+    in property <string> label: root.text;
+
+    size: 36px;
+    padding-x: 14px;
+    rounded: true;
+    accessible-label: root.label;
 }
 
 export component SettingsSidebar inherits Rectangle {
@@ -476,9 +466,9 @@ component Swatches inherits Rectangle {
         width: 84px;
         text: "Artwork";
         label: "Follow artwork colours";
-        current: !ArtworkAccent.fixed;
+        accessible-description: ArtworkAccent.fixed ? "" : "Selected";
         focused: root.focused-item == SettingsData.accents.length;
-        activated => { SettingsData.select-accent(""); }
+        clicked => { SettingsData.select-accent(""); }
     }
 }
 
@@ -568,13 +558,13 @@ component CustomColour inherits Rectangle {
             text: "Apply";
             label: root.accent ? "Apply accent" : "Apply background";
             focused: root.focused-item == 1;
-            activated => { root.apply(); }
+            clicked => { root.apply(); }
         }
         TextButton {
-            width: 110px;
+            width: 118px;
             text: root.expanded ? "Hide picker" : "Pick colour";
             focused: root.focused-item == 2;
-            activated => {
+            clicked => {
                 if root.accent { SettingsData.accent-picker-open = !SettingsData.accent-picker-open; }
                 else { SettingsData.background-picker-open = !SettingsData.background-picker-open; }
             }
@@ -806,10 +796,15 @@ component PreferenceRow inherits Rectangle {
     callback drag(int, int);
     property <SettingControl> kind: root.setting.kind;
     property <bool> positions: root.kind == SettingControl.position;
-    property <bool> styles: root.setting.id == "appearance.style";
-    property <int> style-columns: root.width >= 700px ? 3 : 2;
-    property <bool> gallery: root.kind == SettingControl.themes || root.positions || root.styles;
+    property <bool> gallery: root.kind == SettingControl.themes || root.positions;
+    property <bool> styles: root.kind == SettingControl.styles;
+    property <length> style-line: StyleGridSize.tile-height(root.width, Styles.columns) + StyleGridSize.gap;
     property <bool> more-themes: root.setting.id == "appearance.themes";
+    property <length> gallery-line: root.gallery-height + 12px;
+    out property <length> stop-top: root.styles ? floor(max(0, root.focused-item) / Styles.columns) * root.style-line
+        : root.more-themes ? floor(max(0, root.focused-item) / 5) * root.gallery-line : 0px;
+    out property <length> stop-height: root.styles ? root.style-line + 12px
+        : root.more-themes ? root.gallery-line + 12px : root.height;
     property <int> galleries: root.more-themes ? max(0, SettingsData.themes.length - 1) : 1;
     property <length> gallery-height: clamp(round(root.width / 7px) * 1px, 112px, 152px);
     property <length> preview-size: root.setting.selected == 0 ? 20px : root.setting.selected == 1 ? 26px : 32px;
@@ -820,7 +815,7 @@ component PreferenceRow inherits Rectangle {
     property <float> picker: root.picking ? 1 : 0;
     property <bool> result: root.kind == SettingControl.result;
     property <bool> more: root.kind == SettingControl.disclosure;
-    property <bool> dropdown: root.kind == SettingControl.choice && root.setting.options.length > 4 && !root.styles;
+    property <bool> dropdown: root.kind == SettingControl.choice && root.setting.options.length > 4;
     property <length> segment-width: root.setting.width > 0px ? root.setting.width
         : root.setting.id == "autodl.target" || root.setting.id == "streaming.active-debrid" ? 472px
         : root.setting.id == "link.library" || root.setting.id == "streaming.torrent-provider" || root.setting.id == "streaming.online-provider" ? min(480px, 162px * root.setting.options.length)
@@ -831,7 +826,7 @@ component PreferenceRow inherits Rectangle {
     property <length> desired-width: root.kind == SettingControl.toggle ? 52px
         : root.kind == SettingControl.accents ? 340px
         : root.kind == SettingControl.amount ? 278px
-        : root.custom ? 310px
+        : root.custom ? 322px
         : root.dropdown ? 258px
         : root.kind == SettingControl.choice ? root.segment-width
         : root.kind == SettingControl.button ? max(76px, measure.preferred-width + 32px)
@@ -844,8 +839,8 @@ component PreferenceRow inherits Rectangle {
         : max(root.control-height, root.label-height);
     property <length> regular-height: max(64px, root.line-height + 26px);
 
-    height: root.styles ? StyleGridSize.height(root.width, root.style-columns) + 24px
-        : root.gallery ? (root.gallery-height + 12px) * root.galleries + 12px
+    height: root.styles ? ceil(root.setting.options.length / Styles.columns) * root.style-line + 12px
+        : root.gallery ? root.gallery-line * root.galleries + 12px
         : root.kind == SettingControl.home-item ? 60px
         : root.more ? 50px
         : root.regular-height + root.picker * 248px;
@@ -853,18 +848,17 @@ component PreferenceRow inherits Rectangle {
     animate picker { duration: Motion.base; easing: Tokens.ease-calm; }
 
     if root.styles: StyleGrid {
-        x: 0px;
         y: 10px;
         width: parent.width;
         height: self.preferred-height;
-        columns: root.style-columns;
         focused: root.focused-item;
+        enabled: !SettingsData.working;
     }
 
-    if root.gallery && !root.styles: Rectangle {
+    if root.gallery: Rectangle {
         for index in root.galleries: PreviewGallery {
             x: 0px;
-            y: 10px + index * (root.gallery-height + 12px);
+            y: 10px + index * root.gallery-line;
             width: parent.width;
             height: root.gallery-height;
             positions: root.positions;
@@ -913,7 +907,7 @@ component PreferenceRow inherits Rectangle {
     }
 
     labels := Rectangle {
-        visible: !root.gallery && !root.more && root.kind != SettingControl.home-item;
+        visible: !root.styles && !root.gallery && !root.more && root.kind != SettingControl.home-item;
         x: 0px;
         y: root.stacked ? 13px : SettingsLayout.center(root.regular-height - root.label-height);
         width: max(1px, root.width - self.x - (root.stacked ? 0px : root.control-width + 20px));
@@ -955,7 +949,7 @@ component PreferenceRow inherits Rectangle {
     measure := Text {
         visible: false;
         text: SettingsData.recording == root.setting.id ? "Press a key…" : root.setting.action;
-        font-size: 13px;
+        font-size: Tokens.text-sm;
         font-weight: Tokens.weight-semibold;
     }
 
@@ -973,7 +967,7 @@ component PreferenceRow inherits Rectangle {
             focused: root.focused-item >= 0;
             activated => { SettingsData.change(root.setting.id, root.setting.checked ? "false" : "true"); }
         }
-        if root.kind == SettingControl.choice && !root.dropdown && !root.styles: Segments {
+        if root.kind == SettingControl.choice && !root.dropdown: Segments {
             setting: root.setting;
             focused-item: root.focused-item;
         }
@@ -988,7 +982,7 @@ component PreferenceRow inherits Rectangle {
             label: root.setting.label + ", " + measure.text;
             enabled: !SettingsData.working;
             focused: root.focused-item >= 0;
-            activated => { SettingsData.action(root.setting.id); }
+            clicked => { SettingsData.action(root.setting.id); }
         }
         if root.dropdown: SelectField {
             width: parent.width;
@@ -1080,7 +1074,7 @@ component CardRow inherits Rectangle {
 
     height: line.height;
     changed focused => {
-        if root.focused >= 0 { root.reveal(root.top, root.height, false); }
+        if root.focused >= 0 { root.reveal(root.top + line.stop-top, line.stop-height, false); }
     }
     changed revision => {
         if root.lit { root.reveal(root.top, root.height, true); }
@@ -1130,7 +1124,8 @@ component PreferenceCard inherits Rectangle {
     property <int> landing: -1;
     property <float> unfold: root.card.open ? 1 : 0;
     property <string> title: root.card.title;
-    property <image> icon: root.title == "Theme" ? @image-url("assets/icons/sparkles.svg")
+    property <image> icon: root.title == "Style" ? @image-url("assets/icons/sparkles.svg")
+        : root.title == "Theme" ? @image-url("assets/icons/palette.svg")
         : root.title == "Navigation" || root.title == "Home sections" ? @image-url("assets/icons/lists.svg")
         : root.title == "Cards and motion" || root.title == "Episode playback" ? @image-url("assets/icons/film.svg")
         : root.title == "Video output" || root.title == "Live TV" ? @image-url("assets/icons/live-tv.svg")
@@ -1320,12 +1315,12 @@ export component SettingsContent inherits Rectangle {
             alignment: start;
             opacity: root.presence;
 
-            Heading { text: SettingsData.heading; }
+            PageHeading { title: SettingsData.heading; }
 
             if SettingsData.searching: SettingsDescription { text: SettingsData.description; }
             if SettingsData.searching && SettingsData.rows.length == 0: HorizontalLayout {
                 alignment: start;
-                TextButton { text: "Clear search"; activated => { SettingsData.search-changed(""); } }
+                TextButton { text: "Clear search"; clicked => { SettingsData.search-changed(""); } }
             }
             if SettingsData.message != "" && !SettingsData.searching: SettingsDescription {
                 text: SettingsData.message;

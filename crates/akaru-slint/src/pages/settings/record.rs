@@ -84,7 +84,7 @@ pub(crate) struct Recorder<'a> {
 fn known_values(row: &SettingRow) -> Vec<String> {
     match row.kind {
         SettingControl::Toggle => vec!["true".into(), "false".into()],
-        SettingControl::Choice | SettingControl::Amount => {
+        SettingControl::Choice | SettingControl::Styles | SettingControl::Amount => {
             row.options.iter().map(Into::into).collect()
         }
         SettingControl::HomeItem => ["true", "false", "Hidden", "Position 1", "Position 3"]

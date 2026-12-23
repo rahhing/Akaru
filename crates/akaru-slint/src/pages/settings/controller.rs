@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, num::NonZeroUsize, rc::Rc};
 
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, Target};
 use slint::{ComponentHandle, Model};
@@ -6,7 +6,7 @@ use slint::{ComponentHandle, Model};
 use super::{SECTION_ORDER, SettingsHub, sections::shown};
 use crate::{
     AppWindow, FieldFocus, FocusState, Ids, NavigationEdge, SettingControl, SettingRow,
-    SettingsData, SettingsPanel,
+    SettingsData, SettingsPanel, Styles,
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     pages::{Controller, read_aloud},
@@ -28,6 +28,7 @@ fn row_index(focus: Focus) -> Option<usize> {
 const SEGMENT_LIMIT: usize = 4;
 const FINE_STEPS: usize = 40;
 const COARSE_STEP: usize = 5;
+const THEME_COLUMNS: usize = 5;
 
 fn opens_list(row: &SettingRow) -> bool {
     row.options.row_count() > SEGMENT_LIMIT
@@ -43,11 +44,19 @@ fn stepped(selected: usize, count: usize, forward: bool) -> usize {
     }
 }
 
+fn columns(ui: &AppWindow, row: &SettingRow) -> Option<NonZeroUsize> {
+    NonZeroUsize::new(match row.kind {
+        SettingControl::Styles => ui.global::<Styles>().get_columns() as usize,
+        SettingControl::Themes => THEME_COLUMNS,
+        _ => 0,
+    })
+}
+
 fn focus_count(data: &SettingsData<'_>, row: &SettingRow) -> usize {
     match row.kind {
         SettingControl::Information => 0,
         SettingControl::Choice if opens_list(row) => 1,
-        SettingControl::Choice => row.options.row_count(),
+        SettingControl::Choice | SettingControl::Styles => row.options.row_count(),
         SettingControl::Amount => 2,
         SettingControl::HomeItem | SettingControl::CustomColour => 3,
         SettingControl::Position => 5,
@@ -120,7 +129,9 @@ impl SettingsController {
                 0
             };
 
-            Row::new(row_id(index), Flow::Horizontal, focus::indexed(count))
+            let flow = columns(ui, row).map_or(Flow::Horizontal, |columns| Flow::Grid { columns });
+
+            Row::new(row_id(index), flow, focus::indexed(count))
         });
         let mut focus = self.focus.borrow_mut();
         if focus.set_rows(std::iter::once(links).chain(controls)) {
@@ -156,7 +167,7 @@ impl SettingsController {
                     .change(ui, &row.id, if row.checked { "false" } else { "true" });
             }
             SettingControl::Choice if opens_list(&row) => data.set_opening(row.id),
-            SettingControl::Choice | SettingControl::Amount => {
+            SettingControl::Choice | SettingControl::Styles | SettingControl::Amount => {
                 let index = if row.kind == SettingControl::Amount {
                     stepped(row.selected as usize, row.options.row_count(), item == 1)
                 } else {
@@ -321,7 +332,13 @@ impl Controller for SettingsController {
         let item = focus::item_index(current);
 
         if let Some(index) = row_index(current) {
-            if matches!(intent, Intent::Move(Direction::Left)) && item == 0
+            let leading = data
+                .get_rows()
+                .row_data(index)
+                .and_then(|row| columns(ui, &row))
+                .map_or(item, |columns| item % columns);
+
+            if matches!(intent, Intent::Move(Direction::Left)) && leading == 0
                 || matches!(intent, Intent::Back | Intent::Dismiss)
             {
                 self.move_to(ui, focus::row(0), data.get_section_index() as usize);

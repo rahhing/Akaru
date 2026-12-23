@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use akaru_app::settings::BingeSettings;
-use slint::{ComponentHandle, Model, SharedString};
+use slint::{ComponentHandle, Model, SharedString, platform::Key};
 use tokio::runtime::Runtime;
 
 use super::{
@@ -9,11 +9,13 @@ use super::{
     settings_shots::{dropdown_row, fixture},
 };
 use crate::{
-    AppWindow, FieldFocus, FocusState, SettingRow, SettingsData, SettingsPanel, focus,
+    AppWindow, FieldFocus, FocusState, SettingRow, SettingsData, SettingsPanel, Styles, focus,
+    keys::Pressed,
     pages::{
         Controller,
         settings::{SettingsController, present},
     },
+    styles::STYLES,
 };
 
 fn rows(data: &SettingsData<'_>) -> Vec<SettingRow> {
@@ -270,4 +272,67 @@ fn colour_fields_and_long_lists_open_without_a_pointer() {
     pump.step();
 
     assert_eq!(data.get_opening(), "");
+}
+
+fn style_stop(controller: &SettingsController) -> (i32, usize) {
+    let focus = controller.focus().borrow().focus().unwrap();
+
+    (focus.row.0 as i32, focus::item_index(focus))
+}
+
+fn steer(ui: &AppWindow, controller: &SettingsController, key: Key) {
+    let pressed = Pressed::plain(SharedString::from(key));
+
+    if controller.key(ui, &pressed).is_none() {
+        controller.focus().borrow_mut().handle(ui, &pressed);
+    }
+}
+
+#[test]
+fn styles_come_first_and_are_walked_and_chosen_as_a_grid() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let (hub, app) = fixture(&ui, &runtime, directory.path());
+    let data = ui.global::<SettingsData>();
+
+    hub.show(&ui, SettingsPanel::Appearance);
+    pump.step();
+
+    let first = rows(&data).remove(0);
+    let styles = ui.global::<Styles>();
+    let columns = styles.get_columns() as usize;
+
+    assert_eq!(first.id, "appearance.style");
+    assert_eq!(first.options.row_count(), STYLES.len());
+
+    let controller = SettingsController::open(&ui, &hub);
+
+    ui.global::<FocusState>().set_visible(true);
+    steer(&ui, &controller, Key::RightArrow);
+
+    assert_eq!(style_stop(&controller), (1, 0));
+
+    steer(&ui, &controller, Key::RightArrow);
+    steer(&ui, &controller, Key::DownArrow);
+
+    assert_eq!(style_stop(&controller), (1, columns + 1));
+
+    steer(&ui, &controller, Key::LeftArrow);
+
+    assert_eq!(style_stop(&controller), (1, columns));
+
+    press(&ui, &controller, "appearance.style", columns);
+    pump.run_for(Duration::from_millis(200));
+
+    assert_eq!(
+        app.settings().unwrap().appearance.style,
+        STYLES[columns].key
+    );
+    assert_eq!(styles.get_key(), STYLES[columns].key);
+
+    steer(&ui, &controller, Key::LeftArrow);
+
+    assert_eq!(style_stop(&controller).0, 0);
 }

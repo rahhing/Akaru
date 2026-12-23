@@ -49,7 +49,7 @@ const LOOK: &[Look] = &[
         },
     )
     .section("Style")
-    .detail("Changes Home and the way you move through the app.")
+    .drawn_as(SettingControl::Styles)
     .words("home navigation look layout design floating poster cinema mosaic stage magazine compact today"),
     Look::choice(
         "navigation.labels",
@@ -172,7 +172,15 @@ pub(super) fn stored_label(name: &str) -> &str {
 }
 
 pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
-    let mut look = vec![
+    let after_the_style = 1;
+    let mut look = rows(LOOK, settings);
+
+    look.splice(after_the_style..after_the_style, colour_and_position_rows());
+    look
+}
+
+fn colour_and_position_rows() -> [SettingRow; 6] {
+    [
         SettingRow {
             kind: SettingControl::Themes,
             words: "appearance dark mode light mode oled default palette preset midnight ember paper skin".into(),
@@ -231,11 +239,8 @@ pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
                 "navigation.position",
                 "Navigation",
                 "Bar position",
-                "Let the style of Home bring its own, or place the bar on any edge.",
+                "Let the style decide, or place the bar on any edge.",
             )
         },
-    ];
-
-    look.extend(rows(LOOK, settings));
-    look
+    ]
 }
