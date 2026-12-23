@@ -867,22 +867,13 @@ impl Spotlight {
                 .any(|word| word.starts_with(&wanted))
                 || choice.title.to_lowercase().starts_with(&wanted)
         };
-        let mut places = self
+        let places = self
             .places()
             .into_iter()
             .chain(settings())
             .filter(fits)
             .take(PLACES)
             .collect::<Vec<_>>();
-
-        if places.is_empty() {
-            places = self
-                .places()
-                .into_iter()
-                .filter(|choice| matches!(choice.kind, "schedule" | "downloads"))
-                .collect();
-        }
-
         let extensions = self
             .found
             .borrow()
@@ -900,8 +891,11 @@ impl Spotlight {
             })
             .take(EXTENSIONS)
             .collect::<Vec<_>>();
-        let mut groups = vec![Group::new("", first), Group::new("Go to", places)];
+        let mut groups = vec![Group::new("", first)];
 
+        if !places.is_empty() {
+            groups.push(Group::new("Go to", places));
+        }
         if !extensions.is_empty() {
             groups.push(Group::new("Extensions", extensions));
         }

@@ -1854,7 +1854,8 @@ agenda or among the pictures under Already aired this month. The arrows move by 
 week in the single-column layout below 920 px. Today returns to the current date.
 
 Each busy day shows the eight most popular releases in time order, plus any other followed
-shows. Show all expands the day in place. Previously aired releases put unwatched titles first.
+shows. Show all expands the day in place. A day that would hide fewer than four releases shows
+them all. Previously aired releases put unwatched titles first.
 The countdown updates once a minute while the page is open.
 
 A right-click on any release opens the same menu as a poster: open it, play it, save it to My

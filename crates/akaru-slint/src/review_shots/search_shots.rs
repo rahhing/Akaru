@@ -398,26 +398,16 @@ pub(super) fn show_found(shots: &Shots) {
     show_covers(&data, &TITLES[..5]);
     show_rows(
         &data,
-        &[
-            (
-                "",
-                false,
-                &[
-                    ("Resume Orbit of Ash", "", "play", "Enter"),
-                    ("Details", "", "details", "Shift Enter"),
-                    ("Search everywhere for “orb”", "", "search", "Ctrl Enter"),
-                    ("Advanced search", "", "advanced", "Ctrl E"),
-                ],
-            ),
-            (
-                "Go to",
-                false,
-                &[
-                    ("Schedule", "", "schedule", ""),
-                    ("Downloads", "", "downloads", ""),
-                ],
-            ),
-        ],
+        &[(
+            "",
+            false,
+            &[
+                ("Resume Orbit of Ash", "", "play", "Enter"),
+                ("Details", "", "details", "Shift Enter"),
+                ("Search everywhere for “orb”", "", "search", "Ctrl Enter"),
+                ("Advanced search", "", "advanced", "Ctrl E"),
+            ],
+        )],
     );
 }
 

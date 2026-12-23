@@ -30,6 +30,8 @@ use crate::{
 };
 
 const CELL_COUNT: usize = 42;
+const DAY_LIMIT: usize = 8;
+const WORTH_HIDING: usize = 4;
 const PARTS: [SchedulePart; 3] = [
     SchedulePart::AllAnime,
     SchedulePart::Following,
@@ -1087,18 +1089,23 @@ fn digits(clock: &str) -> ModelRc<SharedString> {
 }
 
 fn shortlist(ids: &mut Vec<usize>, releases: &[Release]) {
-    if ids.len() <= 8 {
+    let mut ranked = ids.clone();
+
+    ranked.sort_by_key(|&id| Reverse(releases[id].popularity));
+
+    let mut kept = ranked
+        .into_iter()
+        .enumerate()
+        .filter(|&(position, id)| position < DAY_LIMIT || releases[id].followed)
+        .map(|(_, id)| id)
+        .collect::<Vec<_>>();
+
+    if ids.len() - kept.len() < WORTH_HIDING {
         return;
     }
-    ids.sort_by_key(|&id| Reverse(releases[id].popularity));
 
-    let mut position = 0;
-
-    ids.retain(|&id| {
-        position += 1;
-        position <= 8 || releases[id].followed
-    });
-    ids.sort_by_key(|&id| releases[id].time);
+    kept.sort_by_key(|&id| releases[id].time);
+    *ids = kept;
 }
 
 fn priority(release: &Release, now: i64) -> (bool, i64, Reverse<u32>) {
@@ -1314,6 +1321,21 @@ mod presentation_tests {
         shortlist(&mut ids, &releases);
 
         assert_eq!(ids, [2, 15, 16, 17, 18, 19, 20, 21, 22]);
+    }
+
+    #[test]
+    fn a_day_shows_every_release_when_only_a_few_would_be_hidden() {
+        let releases = (0..12)
+            .map(|id| release(id, id as u32, false))
+            .collect::<Vec<_>>();
+        let mut few = (0..11).collect::<Vec<_>>();
+        let mut many = (0..12).collect::<Vec<_>>();
+
+        shortlist(&mut few, &releases);
+        shortlist(&mut many, &releases);
+
+        assert_eq!(few, (0..11).collect::<Vec<_>>());
+        assert_eq!(many, (4..12).collect::<Vec<_>>());
     }
 
     #[test]

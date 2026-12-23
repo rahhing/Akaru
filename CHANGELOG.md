@@ -38,6 +38,8 @@
   the card size in Settings, and showed the year and length of a manga or novel
   under its cover.
 - Framed very wide pictures on one whole figure instead of the gap between two.
+- Stopped Search from offering pages that do not match the words, and a busy day
+  in the Schedule from hiding fewer than four releases.
 - Made Read Aloud start sooner and speak on the graphics card, catch lines that
   were spoken wrongly and speak them again, and let readers correct how a name
   is pronounced.

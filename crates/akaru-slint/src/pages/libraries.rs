@@ -639,16 +639,7 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
         if data.sized_items > 0 {
             let mut point = HistoryPoint::new(name, data.known_bytes);
 
-            point.detail = format!(
-                "{} of {} titles have a known size{}",
-                data.sized_items,
-                data.items(),
-                if data.partial {
-                    " · Not fully read"
-                } else {
-                    ""
-                }
-            );
+            point.detail = size_note(data.sized_items, data.items(), data.partial);
             known.push(point);
         } else {
             coverage.push(metric(
@@ -781,6 +772,17 @@ pub(crate) fn storage_dashboard(rows: Vec<(String, Option<LibraryInventory>)>) -
         charts: ModelRc::from(charts.as_slice()),
         ..Default::default()
     }
+}
+
+fn size_note(sized: u64, items: u64, partial: bool) -> String {
+    let known = (sized < items).then(|| format!("{sized} of {items} files have a known size"));
+    let unread = partial.then(|| "Not fully read".to_owned());
+
+    known
+        .into_iter()
+        .chain(unread)
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 fn storage_plot(
@@ -927,5 +929,15 @@ mod tests {
         );
         assert_eq!(Shelf::find("all").map(|shelf| shelf.kind), Some(None));
         assert_eq!(Shelf::find("music"), None);
+    }
+
+    #[test]
+    fn a_library_only_notes_what_is_missing_from_its_size() {
+        assert_eq!(size_note(197, 197, false), "");
+        assert_eq!(
+            size_note(180, 197, true),
+            "180 of 197 files have a known size · Not fully read"
+        );
+        assert_eq!(size_note(197, 197, true), "Not fully read");
     }
 }
