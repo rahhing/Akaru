@@ -310,6 +310,11 @@ idle_pages! {
 }
 
 #[test]
+fn every_style_is_idle() {
+    stays_idle(&[], pages::styles);
+}
+
+#[test]
 fn menus_and_sheets_are_idle() {
     stays_idle(
         &[allow("spotlight", Moving::TextCaret, CARET_BLINKS)],

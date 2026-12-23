@@ -1,3 +1,85 @@
-import { StyleHome as FloatingHome } from "../floating/home.slint";
+import { Reveal } from "../../components/motion.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { HomeFeature, HomePicture } from "../../home/feature.slint";
+import { HomeFrame, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
+import { HomeData } from "../../pages.slint";
+import { ShellLayout } from "../../settings-data.slint";
 
-export component StyleHome inherits FloatingHome { }
+export component StyleHome inherits HomeFrame {
+    property <length> shelves-top: root.featured ? max(ShellLayout.page-top + 264px, round(root.height * 0.652 / 1px) * 1px)
+        : ShellLayout.page-top + 16px;
+    property <length> feature-top: ShellLayout.page-top + 8px;
+    property <length> feature-height: root.shelves-top - root.feature-top - round(clamp(root.height * 0.092, 28px, 200px) / 1px) * 1px;
+    property <float> covered: clamp(-page.content-y / (root.height * 0.55), 0, 1);
+
+    tools-top: tools.y + page.content-y;
+
+    changed top-focused => { if root.top-focused { page.glide-to(0px); } }
+    changed content-row => {
+        if root.content-row == HomeData.feature-row { page.glide-to(0px); }
+        else if root.content-row == HomeData.actions-row { page.reveal(column.y, tools.height); }
+    }
+
+    if root.featured: Rectangle {
+        x: -ShellLayout.left;
+        y: 0px;
+        width: root.width + ShellLayout.left + ShellLayout.right;
+        height: root.height;
+
+        HomePicture { source: HomeData.banner; }
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.background.with-alpha(0.86) 4%, Theme.background.with-alpha(0.46) 34%, Theme.background.with-alpha(0) 68%);
+        }
+        Rectangle {
+            background: @linear-gradient(0deg, Theme.background 8%, Theme.background.with-alpha(0.72) 34%, Theme.background.with-alpha(0) 64%);
+        }
+        Rectangle {
+            y: 0px;
+            height: 150px;
+            background: @linear-gradient(180deg, Theme.background.with-alpha(0.5) 0%, Theme.background.with-alpha(0) 100%);
+        }
+        Rectangle {
+            background: Theme.background.with-alpha(root.covered * 0.86);
+        }
+    }
+
+    page := HomeScroll {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+
+        if root.featured: Reveal {
+            x: 0px;
+            y: root.feature-top;
+            width: root.width;
+            height: root.feature-height;
+
+            HomeFeature {
+                inset: root.column-x;
+                title-size: round(clamp(min(root.width * 0.0355, root.height * 0.063), 38px, 120px) / 1px) * 1px;
+                title-weight: 800;
+                button-height: root.height >= 800px ? 50px : 44px;
+                story-lines: root.height >= 720px ? 2 : 1;
+                noted: true;
+                active: page.content-y > -root.feature-height * 0.7;
+            }
+        }
+
+        column := HomeShelves {
+            x: root.column-x;
+            y: root.shelves-top;
+            width: root.column-width;
+            page-width: root.width;
+            reveal(top, height) => { page.reveal(column.y + top, height); }
+            pan-page(delta) => { page.pan(delta); }
+        }
+
+        tools := HomeTools {
+            x: root.column-x + root.column-width - self.width;
+            y: column.y - 4px;
+        }
+    }
+}

@@ -1,8 +1,8 @@
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, VecModel, platform::WindowEvent};
 
 use super::super::{
-    Shots, lockers, music_art, pictured, profile, rail, reading_shots::reading_art, still, strings,
-    trackers, wide,
+    Shots, browse::feature, lockers, music_art, pictured, profile, rail,
+    reading_shots::reading_art, still, strings, trackers, wide,
 };
 use crate::{
     AccountsData, ActionItem, BackdropSpotlightData, DownloadQueueRow, DownloadsData, Episode,
@@ -11,8 +11,8 @@ use crate::{
     MangaImage, MangaReaderData, MangaShelf, MatchInboxData, MyListsData, NavState, NoticeData,
     NoticeRow, NovelSection, NovelsData, OnboardingData, PageKind, PlaybackFailure, Poster,
     ProfilesData, RewatchData, SavedDownloadCard, SettingsData, SignInData, SignInStep, Slide,
-    SpotlightData, StatsData, StatsDay, StatsMetric, Tip, TitleData, TitleHeader, TitleMenu,
-    TitlePersonRow,
+    SpotlightData, StatsData, StatsDay, StatsMetric, Styles, Tip, TitleData, TitleHeader,
+    TitleMenu, TitlePersonRow,
 };
 
 const PICTURES: usize = 6;
@@ -98,6 +98,24 @@ pub(super) fn home(shots: &Shots) {
     home.set_continue_watching(ModelRc::default());
     home.set_aired(ModelRc::default());
     shots.take("home-empty");
+}
+
+pub(super) fn styles(shots: &Shots) {
+    let home = shots.ui.global::<HomeData>();
+
+    show_home(shots);
+    feature(&shots.ui, &slides(1).iter().collect::<Vec<_>>(), 0);
+    for style in crate::styles::STYLES {
+        shots.ui.global::<Styles>().set_key(style.key.into());
+        shots.take(style.key);
+    }
+
+    home.set_actions_open(true);
+    shots.take("style-menu");
+    home.set_actions_open(false);
+
+    home.set_panel(shots.ui.global::<Styles>().get_panel());
+    shots.take("style-picker");
 }
 
 pub(super) fn libraries(shots: &Shots) {

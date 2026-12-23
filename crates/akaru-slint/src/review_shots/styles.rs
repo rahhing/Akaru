@@ -1,9 +1,151 @@
-use std::collections::BTreeSet;
+use std::{cell::Cell, collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
 
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize};
 
-use super::review_window;
-use crate::{MountedStyles, styles::STYLES};
+use super::{
+    Shots,
+    browse::{fill_home, show_features, slides},
+    motion::motion_shots,
+    review_window,
+};
+use crate::{
+    BackdropSpotlightData, FocusState, HomeData, Ids, Motion, MountedStyles, NavigationEdge,
+    PageKind, ShellLayout, Styles,
+    styles::{STYLES, Style},
+};
+
+const LONG: &str = "The Extraordinarily Long and Winding Chronicle of the Last Lighthouse Keeper at the End of the Northern Sea";
+
+fn asked_for() -> impl Iterator<Item = &'static Style> {
+    let only = std::env::var("AKARU_REVIEW_STYLE").unwrap_or_default();
+
+    STYLES
+        .iter()
+        .filter(move |style| only.is_empty() || only.split(',').any(|key| key == style.key))
+}
+
+fn rest(shots: &Shots) {
+    for _ in 0..8 {
+        shots.advance(Duration::from_millis(250));
+    }
+}
+
+fn focus(shots: &Shots, row: i32, index: i32) {
+    let state = shots.ui.global::<FocusState>();
+
+    state.set_section(shots.ui.global::<Ids>().get_home());
+    state.set_row(row);
+    state.set_index(index);
+    state.set_item(index);
+    state.set_visible(row >= 0);
+}
+
+fn pictures(width: u32, height: u32) {
+    let shots = motion_shots(&format!("styles-{width}"), PhysicalSize::new(width, height)).unwrap();
+    let ui = &shots.ui;
+    let home = ui.global::<HomeData>();
+    let layout = ui.global::<ShellLayout>();
+
+    crate::smart_backdrop::bind(ui);
+    crate::styles::offer(ui);
+    ui.set_page(PageKind::Home);
+    for style in asked_for() {
+        let take = |state: &str| {
+            rest(&shots);
+            shots.take(&format!("{}-{state}.png", style.key));
+        };
+
+        ui.global::<Styles>().set_key(style.key.into());
+        fill_home(ui);
+        take("top");
+
+        layout.set_edge(NavigationEdge::Left);
+        take("left-bar");
+        layout.set_edge(NavigationEdge::Top);
+
+        home.set_scroll(-(height as f32) * 0.62);
+        take("scrolled");
+        home.set_scroll(0.0);
+
+        focus(&shots, home.get_feature_row(), 0);
+        take("focus-feature");
+        focus(&shots, 5, 2);
+        take("focus-shelf");
+        focus(&shots, -1, -1);
+        home.set_scroll(0.0);
+
+        let mut long = slides();
+
+        long[0].title = LONG.into();
+        show_features(ui, long);
+        take("long-title");
+
+        home.set_backdrop_enabled(false);
+        take("no-backdrop");
+        home.set_backdrop_enabled(true);
+
+        home.set_no_sources(true);
+        home.set_rails(ModelRc::default());
+        ui.global::<BackdropSpotlightData>()
+            .set_item(Default::default());
+        take("empty");
+        home.set_no_sources(false);
+    }
+
+    fill_home(ui);
+    home.set_actions_open(true);
+    rest(&shots);
+    shots.take("menu.png");
+    home.set_actions_open(false);
+    home.set_panel(ui.global::<Styles>().get_panel());
+    rest(&shots);
+    shots.take("picker.png");
+}
+
+#[test]
+#[ignore = "renders every style into AKARU_REVIEW_SHOTS"]
+fn review_styles_wide() {
+    pictures(1920, 1080);
+}
+
+#[test]
+#[ignore = "renders every style into AKARU_REVIEW_SHOTS"]
+fn review_styles_regular() {
+    pictures(1440, 900);
+}
+
+#[test]
+#[ignore = "renders every style into AKARU_REVIEW_SHOTS"]
+fn review_styles_compact() {
+    pictures(1024, 640);
+}
+
+#[test]
+#[ignore = "renders every style into AKARU_REVIEW_SHOTS"]
+fn review_styles_huge() {
+    pictures(3840, 2160);
+}
+
+fn stage() -> Shots {
+    let size = PhysicalSize::new(1440, 900);
+    let (pump, ui, _context) = review_window(size.width, size.height);
+
+    ui.global::<Motion>().set_live(true);
+    ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
+    crate::styles::offer(&ui);
+    ui.set_page(PageKind::Home);
+    fill_home(&ui);
+
+    let shots = Shots {
+        pump,
+        ui,
+        output: PathBuf::new(),
+        size,
+    };
+
+    rest(&shots);
+    shots
+}
 
 #[test]
 fn every_listed_style_has_its_folder_and_every_folder_is_listed() {
@@ -26,4 +168,43 @@ fn every_listed_style_has_its_folder_and_every_folder_is_listed() {
             .iter()
             .all(|style| !style.line.is_empty() && !style.preview.is_empty())
     );
+}
+
+#[test]
+fn reduced_motion_changes_the_style_without_an_animation() {
+    let shots = stage();
+
+    shots.ui.global::<ShellLayout>().set_reduced_motion(true);
+    rest(&shots);
+    for style in STYLES {
+        shots.ui.global::<Styles>().set_key(style.key.into());
+        for _ in 0..4 {
+            shots.advance(Duration::from_millis(16));
+        }
+
+        assert!(
+            !shots.ui.window().has_active_animations(),
+            "{} still moves with reduced motion",
+            style.key
+        );
+    }
+}
+
+#[test]
+fn a_new_style_asks_for_its_own_focus_rows() {
+    let shots = stage();
+    let asked = Rc::new(Cell::new(0));
+    let asks = asked.clone();
+
+    shots
+        .ui
+        .global::<HomeData>()
+        .on_feature_changed(move || asks.set(asks.get() + 1));
+    for style in &STYLES[1..] {
+        asked.set(0);
+        shots.ui.global::<Styles>().set_key(style.key.into());
+        rest(&shots);
+
+        assert!(asked.get() > 0, "{} kept the old rows", style.key);
+    }
 }

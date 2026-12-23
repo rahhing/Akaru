@@ -1,3 +1,85 @@
-import { StyleHome as FloatingHome } from "../floating/home.slint";
+import { Reveal } from "../../components/motion.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { HomeFeature, HomePicture } from "../../home/feature.slint";
+import { HomeFrame, HomeScroll, HomeShelves, HomeTools } from "../../home/parts.slint";
+import { HomeData } from "../../pages.slint";
+import { ShellLayout } from "../../settings-data.slint";
 
-export component StyleHome inherits FloatingHome { }
+export component StyleHome inherits HomeFrame {
+    property <length> cover-height: round(clamp(root.height * 0.237, 152px, 400px) / 1px) * 1px;
+    property <length> feature-top: ShellLayout.page-top + round(clamp(root.height * 0.15 - 70px, 12px, 200px) / 1px) * 1px;
+    property <length> feature-height: root.cover-height + 48px;
+    property <length> shelves-top: root.featured ? root.feature-top + root.feature-height + round(clamp(root.height * 0.024, 6px, 40px) / 1px) * 1px
+        : ShellLayout.page-top + 16px;
+    property <length> art-height: root.shelves-top + round(clamp(root.height * 0.124, 90px, 240px) / 1px) * 1px;
+
+    tools-top: tools.y + page.content-y;
+
+    changed top-focused => { if root.top-focused { page.glide-to(0px); } }
+    changed content-row => {
+        if root.content-row == HomeData.feature-row { page.glide-to(0px); }
+        else if root.content-row == HomeData.actions-row { page.reveal(column.y, tools.height); }
+    }
+
+    page := HomeScroll {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+
+        if root.featured: Rectangle {
+            x: -ShellLayout.left;
+            y: 0px;
+            width: root.width + ShellLayout.left + ShellLayout.right;
+            height: root.art-height;
+
+            HomePicture {
+                source: HomeData.banner;
+                focus-y: 0.34;
+            }
+            Rectangle {
+                background: @linear-gradient(90deg, Theme.background 4%, Theme.background.with-alpha(0.78) 34%, Theme.background.with-alpha(0) 72%);
+            }
+            Rectangle {
+                background: @linear-gradient(0deg, Theme.background 0%, Theme.background.with-alpha(0) 48%);
+            }
+            Rectangle {
+                height: 160px;
+                y: 0px;
+                background: @linear-gradient(180deg, Theme.background.with-alpha(0.6) 0%, Theme.background.with-alpha(0) 100%);
+            }
+        }
+
+        if root.featured: Reveal {
+            x: 0px;
+            y: root.feature-top;
+            width: root.width;
+            height: root.feature-height;
+
+            HomeFeature {
+                inset: root.column-x;
+                cover-height: root.cover-height;
+                title-size: round(clamp(min(root.width * 0.021, root.height * 0.037), 28px, 64px) / 1px) * 1px;
+                story-lines: root.cover-height >= 200px ? 2 : root.cover-height >= 176px ? 1 : 0;
+                marks-below: true;
+                active: page.content-y > -root.feature-height;
+            }
+        }
+
+        column := HomeShelves {
+            x: root.column-x;
+            y: root.shelves-top;
+            width: root.column-width;
+            page-width: root.width;
+            reveal(top, height) => { page.reveal(column.y + top, height); }
+            pan-page(delta) => { page.pan(delta); }
+        }
+
+        tools := HomeTools {
+            x: root.column-x + root.column-width - self.width;
+            y: column.y - 4px;
+        }
+    }
+}

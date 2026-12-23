@@ -42,7 +42,7 @@ fn picture(name: &str, fallback: impl FnOnce() -> Image) -> Image {
     ))
 }
 
-fn slides() -> Vec<Slide> {
+pub(super) fn slides() -> Vec<Slide> {
     ["Glass Harbor", "Night Train", "The Last Gate"]
         .iter()
         .enumerate()
@@ -89,7 +89,7 @@ fn episodes() -> Vec<Episode> {
         .collect()
 }
 
-fn feature(ui: &AppWindow, slides: &[Slide], index: usize) {
+pub(super) fn feature(ui: &AppWindow, slides: &[Slide], index: usize) {
     let home = ui.global::<HomeData>();
     let spotlight = ui.global::<BackdropSpotlightData>();
     let near = |step: usize| slides[(index + step) % slides.len()].banner.clone();
@@ -105,7 +105,7 @@ fn feature(ui: &AppWindow, slides: &[Slide], index: usize) {
     spotlight.set_item(slides[index].clone());
 }
 
-fn show_features(ui: &AppWindow, slides: Vec<Slide>) {
+pub(super) fn show_features(ui: &AppWindow, slides: Vec<Slide>) {
     let slides = Rc::new(slides);
     let spotlight = ui.global::<BackdropSpotlightData>();
     let weak: Weak<AppWindow> = ui.as_weak();
@@ -127,7 +127,7 @@ fn show_features(ui: &AppWindow, slides: Vec<Slide>) {
     feature(ui, &slides, 0);
 }
 
-fn fill_home(ui: &AppWindow) {
+pub(super) fn fill_home(ui: &AppWindow) {
     let ids = ui.global::<Ids>();
     let home = ui.global::<HomeData>();
 
@@ -366,7 +366,7 @@ fn review_home_without_artwork() {
     shots.take("home-first-steps.png");
 }
 
-fn click(shots: &Shots, x: f32, y: f32) {
+pub(super) fn click(shots: &Shots, x: f32, y: f32) {
     let position = LogicalPosition::new(x, y);
     let button = PointerEventButton::Left;
 
