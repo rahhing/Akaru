@@ -18,8 +18,8 @@ use super::{
     session::{LocalPlaybackTarget, PlaybackSession},
 };
 use crate::{
-    MediaError, PlaybackIdentity, SeriesEpisode, ServerBackend, ServerError, TitleKey,
-    TitleShaderPreferences, TmdbKind,
+    MediaError, PlaybackIdentity, SeriesEpisode, ServerError, TitleKey, TitleShaderPreferences,
+    TmdbKind,
     catalog_graph::cached_roots,
     context::{capability, media_time, scope_keys},
     media::{Media, MediaProfile},
@@ -448,21 +448,10 @@ pub(super) fn headers(
     url: &url::Url,
     play_session: Option<&str>,
 ) -> Result<Vec<RequestHeader>, ServerError> {
-    let mut headers: Vec<_> = session
+    Ok(session
         .source
-        .stream_headers(url)?
+        .playback_headers(url, play_session)?
         .into_iter()
         .map(|(name, value)| RequestHeader { name, value })
-        .collect();
-
-    if session.source.profile().backend == ServerBackend::Plex
-        && let Some(id) = play_session
-    {
-        headers.push(RequestHeader {
-            name: "X-Plex-Session-Identifier".to_owned(),
-            value: id.to_owned(),
-        });
-    }
-
-    Ok(headers)
+        .collect())
 }

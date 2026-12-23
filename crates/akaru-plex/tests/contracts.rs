@@ -517,6 +517,15 @@ async fn download_resolve_returns_direct_parts_and_auth_headers_for_plex() {
             .any(|(name, value)| name == "X-Plex-Token" && value == "test-token")
     );
 
+    let session = ("X-Plex-Session-Identifier".to_owned(), "play".to_owned());
+    let plain = client.playback_headers(&parts[0].stream, None).unwrap();
+    let playing = client
+        .playback_headers(&parts[0].stream, Some("play"))
+        .unwrap();
+
+    assert_eq!(plain, headers);
+    assert_eq!(playing, [headers, vec![session]].concat());
+
     replay.finish();
 }
 

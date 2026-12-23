@@ -291,6 +291,11 @@ macro_rules! capabilities {
             fn stream_headers(&self, _url: &Url) -> ServerResult<Vec<(String, String)>> {
                 Err(ServerError::Unsupported { feature: "authenticated streams" })
             }
+            fn playback_headers(
+                &self, url: &Url, _play_session: Option<&str>,
+            ) -> ServerResult<Vec<(String, String)>> {
+                self.stream_headers(url)
+            }
             async fn fetch_artwork(
                 &self, _path: &str, _width: u32, _height: u32, _cover: bool,
             ) -> ServerResult<FetchResponse> {
