@@ -11,7 +11,7 @@ use super::{ImageSource, NovelsController, categories::Categories, model};
 use crate::{
     MangaChapterRow, NovelSection, NovelsData,
     artwork::Kind,
-    pages::books::reading_page,
+    pages::{books::reading_page, manga::chapter_action},
     presence::{ReadingContext, ReadingKind},
     text,
 };
@@ -524,6 +524,12 @@ impl NovelsController {
                 .unwrap_or(&novel.synopsis);
 
             data.set_group(group.unwrap_or(0) as i32);
+            data.set_category_labels(model(
+                roots
+                    .iter()
+                    .map(|&index| SharedString::from(novel.categories[index].title.as_str()))
+                    .collect(),
+            ));
             data.set_categories(model(entry.sections(self, group)));
             if let Some(index) = selected {
                 let root = entry.categories.root(index);
@@ -552,15 +558,31 @@ impl NovelsController {
             }
             self.fetch_metadata(novel.anilist_id, &novel.cover, &novel.banner);
             data.set_description(text::strip_markup(synopsis).into());
+
+            let mut read = 0;
+            let mut total = 0;
+
+            for (_, chapter) in entry.group() {
+                total += 1;
+                read += i32::from(chapter.complete == Some(true));
+            }
+
+            data.set_read_count(read);
+            data.set_available_count(total);
             data.set_read_label(
-                if entry.resume().is_none() {
-                    ""
-                } else if entry.group().any(|(_, chapter)| chapter.complete.is_some()) {
-                    "Continue reading"
-                } else {
-                    "Start reading"
-                }
-                .into(),
+                entry
+                    .resume()
+                    .map(|index| {
+                        let chapter = &entry.chapters[index];
+
+                        if read == total {
+                            "Read again".to_owned()
+                        } else {
+                            chapter_action(&chapter.number, read > 0 || chapter.complete.is_some())
+                        }
+                    })
+                    .unwrap_or_default()
+                    .into(),
             );
 
             let (cover, banner) = entry.images(self);

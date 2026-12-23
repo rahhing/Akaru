@@ -1,8 +1,131 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
-import { ShellLayout } from "../settings-data.slint";
+import { Motion, SoftLight } from "motion.slint";
 import { Icon } from "basics.slint";
 import { ButtonIntent, IconButton, ToggleSwitch } from "buttons.slint";
+
+export component ReaderSurface inherits Rectangle {
+    in property <float> presence: 1;
+    in property <bool> sheet;
+    in property <bool> active: true;
+    border-radius: root.sheet ? 24px : 20px;
+    background: Theme.paper.with-alpha(0.62);
+    backdrop-blur: root.presence * 28px;
+    border-width: 1px;
+    border-color: Theme.ink.with-alpha(0.12);
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 16px;
+    drop-shadow-color: #00000080;
+    opacity: root.presence;
+    transform-scale: Motion.panel-scale + (1 - Motion.panel-scale) * root.presence;
+
+    TouchArea { enabled: root.active; }
+    @children
+    if !root.active: TouchArea { }
+}
+
+export component ReaderSheet inherits Rectangle {
+    in property <string> title;
+    in property <length> panel-width: 560px;
+    in property <float> presence: 1;
+    in property <bool> active: true;
+    callback close();
+
+    background: #000000.with-alpha(0.5 * root.presence);
+    TouchArea { enabled: root.active; clicked => { root.close(); } }
+
+    panel := ReaderSurface {
+        x: root.width - self.width - 12px;
+        y: 12px + (1 - root.presence) * Motion.rise;
+        width: min(root.panel-width, root.width - 24px);
+        height: root.height - 24px;
+        presence: root.presence;
+        active: root.active;
+        sheet: true;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            alignment: start;
+
+            HorizontalLayout {
+                height: 36px;
+                Text {
+                    text: root.title;
+                    font-size: 22px;
+                    font-weight: Tokens.weight-semibold;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                IconButton {
+                    size: 36px;
+                    icon: @image-url("../assets/icons/close.svg");
+                    tip: "Close";
+                    clicked => { if root.active { root.close(); } }
+                }
+            }
+
+            @children
+        }
+    }
+}
+
+export component OptionRow inherits Rectangle {
+    in property <int> count: 2;
+    in property <int> current;
+    in property <length> item-height: 40px;
+    height: root.item-height;
+
+    SoftLight {
+        selection: root.current;
+        target-width: root.width / root.count;
+        target-height: root.item-height;
+        target-x: root.current * self.target-width;
+    }
+    HorizontalLayout { @children }
+}
+
+export component PageGesture inherits TouchArea {
+    in property <bool> wheel-enabled: true;
+    in property <bool> reversed;
+    callback turn(int);
+    property <float> target;
+    property <float> eased: root.target;
+    property <length> delta: root.mouse-x - root.pressed-x;
+    property <length> drag: root.pressed && Motion.on ? clamp(root.delta, -root.width * 0.18, root.width * 0.18) : 0px;
+    property <length> accumulated;
+    out property <length> shift: Motion.on ? root.drag + clamp(root.target - root.eased, -1, 1) * min(90px, root.width * 0.08) : 0px;
+    animate eased { duration: Motion.base; easing: Tokens.ease-calm; }
+    animate drag { duration: root.pressed ? 0ms : Motion.base; easing: Tokens.ease-calm; }
+
+    public function slide(direction: int) {
+        if Motion.on { self.target += direction; }
+    }
+
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+            if abs(root.delta) >= 40px && abs(root.delta) > abs(root.mouse-y - root.pressed-y) {
+                root.turn(root.delta < 0px ? 1 : -1);
+            } else if abs(root.delta) < 6px && abs(root.mouse-y - root.pressed-y) < 6px {
+                root.turn(root.mouse-x < root.width / 2 ? -1 : 1);
+            }
+        }
+    }
+
+    scroll-event(event) => {
+        if !root.wheel-enabled { return reject; }
+        let delta = abs(event.delta-x) > abs(event.delta-y) ? event.delta-x : event.delta-y * (root.reversed ? -1 : 1);
+        if delta * (root.accumulated / 1px) < 0px { root.accumulated = 0px; }
+        root.accumulated += delta;
+        if abs(root.accumulated) >= 30px {
+            root.turn(root.accumulated < 0px ? 1 : -1);
+            root.accumulated = 0px;
+        }
+        return accept;
+    }
+}
 
 export component FieldLabel inherits Text {
     color: Theme.foreground;
@@ -18,13 +141,14 @@ export component OptionTile inherits Rectangle {
     in property <bool> icon-after;
     callback clicked();
 
-    height: 36px;
+    height: 40px;
     horizontal-stretch: 1;
-    border-radius: Tokens.radius;
-    border-width: 1px;
-    border-color: root.selected ? Theme.gray-500 : transparent;
-    background: root.selected ? Theme.gray-900 : hit.has-hover && root.enabled ? Theme.gray-800 : transparent;
-    animate background, border-color { duration: ShellLayout.reduced-motion ? 0ms : Tokens.fade-fast; }
+    min-width: 0px;
+    preferred-width: 0px;
+    border-radius: 20px;
+    background: hit.has-hover && root.enabled && !root.selected ? Theme.ink.with-alpha(0.06) : transparent;
+    transform-scale: hit.pressed ? Motion.press-scale : 1;
+    animate background, transform-scale { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     accessible-role: radio-button;
     accessible-label: root.text;
@@ -32,21 +156,22 @@ export component OptionTile inherits Rectangle {
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 8px;
-        alignment: start;
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 7px;
+        alignment: center;
 
         if !root.icon-after: Icon {
             source: root.icon;
-            size: 17px;
+            size: 16px;
             tint: root.selected ? Theme.ink : Theme.muted-highlight;
             cross-axis-self-alignment: center;
         }
 
         Text {
             text: root.text;
-            color: root.selected ? Theme.ink : Theme.foreground;
+            color: root.selected ? Theme.ink : Theme.ink.with-alpha(0.62);
+            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
             font-size: Tokens.text-sm;
             vertical-alignment: center;
             overflow: elide;
@@ -54,7 +179,7 @@ export component OptionTile inherits Rectangle {
 
         if root.icon-after: Icon {
             source: root.icon;
-            size: 17px;
+            size: 16px;
             tint: root.selected ? Theme.ink : Theme.muted-highlight;
             cross-axis-self-alignment: center;
         }
@@ -68,10 +193,10 @@ export component OptionTile inherits Rectangle {
 }
 
 export component SettingsCard inherits Rectangle {
-    border-radius: Tokens.radius-lg;
+    border-radius: 22px;
     border-width: 1px;
     border-color: Theme.border;
-    background: Theme.gray-950.with-alpha(0.6);
+    background: Theme.paper.with-alpha(0.56);
 
     VerticalLayout {
         padding: 16px;
@@ -88,8 +213,10 @@ export component SwitchRow inherits HorizontalLayout {
 
     spacing: 10px;
     alignment: start;
+    height: 36px;
 
     ToggleSwitch {
+        cross-axis-self-alignment: center;
         label: root.text;
         checked: root.checked;
         enabled: root.enabled;
@@ -142,7 +269,7 @@ export component Stepper inherits Rectangle {
     callback raise();
 
     width: 180px;
-    height: Tokens.button-md;
+    height: 40px;
     border-radius: Tokens.radius;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.1);
@@ -158,7 +285,7 @@ export component Stepper inherits Rectangle {
         padding-right: 4px;
 
         IconButton {
-            size: Tokens.button-sm;
+            size: 36px;
             icon: @image-url("../assets/icons/minus.svg");
             tip: "Less";
             intent: ButtonIntent.gray-basic;
@@ -177,7 +304,7 @@ export component Stepper inherits Rectangle {
         }
 
         IconButton {
-            size: Tokens.button-sm;
+            size: 36px;
             icon: @image-url("../assets/icons/plus.svg");
             tip: "More";
             intent: ButtonIntent.gray-basic;

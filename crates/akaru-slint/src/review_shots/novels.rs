@@ -370,7 +370,10 @@ fn review_novels() {
     assert_eq!(data.get_categories().row_count(), 2);
     assert_eq!(data.get_parts().row_count(), 2);
     assert_eq!(data.get_total(), 24);
-    assert_eq!(data.get_read_label(), "Continue reading");
+    assert_eq!(data.get_read_label(), "Continue chapter 2");
+    assert_eq!(data.get_read_count(), 1);
+    assert_eq!(data.get_available_count(), 24);
+    assert_eq!(data.get_category_labels().row_count(), 2);
     assert_eq!(data.get_states().row_data(0).unwrap(), "Read");
     assert_eq!(data.get_states().row_data(1).unwrap(), "In progress");
     assert_eq!(data.get_pages(), 3);

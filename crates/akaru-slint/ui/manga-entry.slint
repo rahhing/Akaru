@@ -1,18 +1,19 @@
 import { DiscordData, IncognitoButton } from "components/incognito.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
-import { Hues, Overlay, Tokens } from "generated/tokens.slint";
+import { Hues, Tokens } from "generated/tokens.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { SpotlightCopy } from "components/hero.slint";
-import { BackdropLayout, MediaBackdrop } from "components/banner.slint";
+import { MediaBackdrop } from "components/banner.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
-import { AudienceScore, Icon, SectionHeader } from "components/basics.slint";
+import { Icon } from "components/basics.slint";
 import { SelectField, TextField } from "components/field.slint";
-import { Modal } from "components/overlay.slint";
+import { ReaderSurface } from "components/reader-chrome.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
 import { CharacterTile, TitleMetrics } from "title.slint";
-import { ChapterLine, ChapterPager, TickBox } from "components/chapters.slint";
+import { Motion } from "components/motion.slint";
+import { ChapterLine, ChapterPager, ReadingProgress, TickBox } from "components/chapters.slint";
 import { MangaData, ReadingRow } from "reading.slint";
 
 component AddonSelect inherits Rectangle {
@@ -24,7 +25,7 @@ component AddonSelect inherits Rectangle {
     callback selected(int);
 
     width: addon.preferred-width + 24px + 1px + root.field-width;
-    height: Tokens.button-sm;
+    height: Tokens.button-md;
     horizontal-stretch: 0;
     border-radius: 12px;
     border-width: 1px;
@@ -55,7 +56,7 @@ component AddonSelect inherits Rectangle {
         SelectField {
             width: root.field-width;
             horizontal-stretch: 0;
-            size: Tokens.button-sm;
+            size: Tokens.button-md;
             border-radius: 0px;
             border-width: 0px;
             opacity: 1;
@@ -76,58 +77,49 @@ component ChapterTable inherits Rectangle {
     property <length> language-width: 110px;
     property <length> number-width: 90px;
     property <int> focused-row: FocusState.row-in(Ids.manga);
+    callback reveal(length);
 
-    border-radius: Tokens.radius-2xl;
-    border-width: 1px;
-    border-color: Theme.border;
-    background: Theme.paper;
+
     height: body.preferred-height;
 
     body := VerticalLayout {
-        padding: 16px;
-        spacing: 16px;
+        spacing: 14px;
 
         HorizontalLayout {
             spacing: 16px;
-            alignment: start;
-
-            TickBox {
-                text: "Show unread";
-                checked: MangaData.show-unread;
-                toggled => { MangaData.unread(!MangaData.show-unread); }
-            }
-
-            TickBox {
-                text: "Show downloaded";
-                checked: MangaData.show-downloaded;
-                toggled => { MangaData.downloaded(!MangaData.show-downloaded); }
-            }
-        }
-
-        if MangaData.selected-count > 0: HorizontalLayout {
-            alignment: start;
-
-            Button {
-                text: "Download selected chapters (" + MangaData.selected-count + ")";
-                icon: @image-url("assets/icons/downloads.svg");
-                has-icon: true;
-                size: Tokens.button-sm;
-                intent: ButtonIntent.white;
-                clicked => { MangaData.download-selected(); }
-            }
-        }
-
-        HorizontalLayout {
-            alignment: start;
-
             TextField {
-                width: 390px;
+                width: min(390px, root.available * 0.31);
                 placeholder: "Search chapters";
                 icon: @image-url("assets/icons/search.svg");
                 has-icon: true;
                 quiet: true;
                 text: MangaData.chapter-query;
                 edited(text) => { MangaData.chapter-search(text); }
+            }
+
+            TickBox {
+                text: "Unread";
+                checked: MangaData.show-unread;
+                cross-axis-self-alignment: center;
+                toggled => { MangaData.unread(!MangaData.show-unread); }
+            }
+
+            TickBox {
+                text: "Downloaded";
+                checked: MangaData.show-downloaded;
+                cross-axis-self-alignment: center;
+                toggled => { MangaData.downloaded(!MangaData.show-downloaded); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+
+            if MangaData.selected-count > 0: Button {
+                text: "Download selected (" + MangaData.selected-count + ")";
+                icon: @image-url("assets/icons/downloads.svg");
+                has-icon: true;
+                size: Tokens.button-lg;
+                rounded: true;
+                intent: ButtonIntent.white;
+                clicked => { MangaData.download-selected(); }
             }
         }
 
@@ -141,10 +133,11 @@ component ChapterTable inherits Rectangle {
                 spacing: 16px;
 
                 Rectangle {
-                    width: 28px;
+                    width: 36px;
 
                     if MangaData.chapter-rows.length > 0: TickBox {
                         checked: MangaData.page-selected;
+                        label: "Select chapters on this page";
                         y: (parent.height - self.height) / 2;
                         toggled => { MangaData.select-page(!MangaData.page-selected); }
                     }
@@ -180,6 +173,7 @@ component ChapterTable inherits Rectangle {
                 if root.wide: Rectangle {
                     width: root.number-width;
                     accessible-role: button;
+                    accessible-action-default => { MangaData.sort(); }
                     accessible-label: MangaData.descending ? "Number, newest first" : "Number, oldest first";
 
                     HorizontalLayout {
@@ -226,6 +220,7 @@ component ChapterTable inherits Rectangle {
                 scanlator-width: root.scanlator-width;
                 language-width: root.language-width;
                 number-width: root.number-width;
+                reveal(top) => { root.reveal(top); }
                 read => { MangaData.read-chapter(row.index); }
                 download => { MangaData.download(row.index); }
                 toggle => { MangaData.toggle-chapter(row.index); }
@@ -252,39 +247,37 @@ component ChapterTable inherits Rectangle {
 
 component ChaptersColumn inherits VerticalLayout {
     in property <length> available;
-    spacing: 16px;
+    spacing: 14px;
     alignment: start;
+    callback reveal(length);
 
     HorizontalLayout {
         spacing: 8px;
-        alignment: start;
+
+        Text {
+            text: "Chapters";
+            color: Theme.ink;
+            font-size: 22px;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
 
         AddonSelect {
             label: "Source";
+            field-width: clamp(root.available * 0.19, 138px, 220px);
             model: MangaData.providers;
             current-index: MangaData.provider-index;
             enabled: MangaData.providers.length > 0 && !MangaData.refreshing;
             selected(index) => { MangaData.provider(index); }
         }
 
-        Button {
-            text: MangaData.refreshing ? "Refreshing" : "Refresh source";
-            icon: @image-url("assets/icons/refresh.svg");
-            has-icon: true;
-            size: Tokens.button-sm;
-            intent: ButtonIntent.gray-outline;
-            enabled: MangaData.has-source && !MangaData.refreshing;
-            clicked => { MangaData.refresh(); }
-        }
-
-        Button {
-            text: "Manual match";
-            icon: @image-url("assets/icons/search.svg");
-            has-icon: true;
-            size: Tokens.button-sm;
-            intent: ButtonIntent.gray-outline;
-            enabled: MangaData.providers.length > 0;
-            clicked => { MangaData.manual-match(); }
+        IconButton {
+            icon: @image-url("assets/icons/ellipsis.svg");
+            size: 36px;
+            tip: "Chapter sources and filters";
+            focused: FocusState.is(Ids.manga, 0, 4);
+            clicked => { MangaData.source-menu = true; }
         }
     }
 
@@ -316,53 +309,10 @@ component ChaptersColumn inherits VerticalLayout {
         }
     }
 
-    if MangaData.scanlators.length > 1 || MangaData.languages.length > 1: HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-
-        if MangaData.scanlators.length > 1: AddonSelect {
-            label: "Scanlator";
-            field-width: 180px;
-            model: MangaData.scanlators;
-            current-index: MangaData.scanlator-index;
-            selected(index) => { MangaData.filter(MangaData.language-index, index); }
-        }
-
-        if MangaData.languages.length > 1: AddonSelect {
-            label: "Language";
-            field-width: 180px;
-            model: MangaData.languages;
-            current-index: MangaData.language-index;
-            selected(index) => { MangaData.filter(index, MangaData.scanlator-index); }
-        }
+    if MangaData.has-source: ChapterTable {
+        available: root.available;
+        reveal(top) => { root.reveal(top); }
     }
-
-    if MangaData.has-source: HorizontalLayout {
-        spacing: 8px;
-        padding-top: 4px;
-
-        Text {
-            text: "Chapters";
-            color: Theme.ink;
-            font-size: Tokens.text-2xl;
-            font-weight: Tokens.weight-semibold;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
-
-        if MangaData.read-label != "": Button {
-            text: MangaData.read-label;
-            icon: @image-url("assets/icons/book-open.svg");
-            has-icon: true;
-            rounded: true;
-            size: Tokens.button-sm;
-            intent: ButtonIntent.white;
-            enabled: MangaData.can-read;
-            clicked => { MangaData.start(true); }
-        }
-    }
-
-    if MangaData.has-source: ChapterTable { available: root.available; }
 }
 
 component CharactersColumn inherits VerticalLayout {
@@ -372,7 +322,7 @@ component CharactersColumn inherits VerticalLayout {
     spacing: 12px;
     alignment: start;
 
-    SectionHeader { text: "Characters"; }
+    Text { text: "Characters"; font-size: 22px; font-weight: Tokens.weight-semibold; color: Theme.ink; }
 
     for row in ceil(MangaData.characters.length / root.columns): HorizontalLayout {
         spacing: 16px;
@@ -385,10 +335,72 @@ component CharactersColumn inherits VerticalLayout {
     }
 }
 
-component MatchDialog inherits Modal {
-    title: "Manual match";
-    panel-width: 620px;
-    dismiss-outside: true;
+component SourceMenu inherits ReaderSurface {
+    width: 332px;
+    height: options.preferred-height;
+    active: MangaData.source-menu;
+
+    options := VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        if MangaData.scanlators.length > 1: AddonSelect {
+            label: "Scanlator";
+            field-width: 206px;
+            model: MangaData.scanlators;
+            current-index: MangaData.scanlator-index;
+            selected(index) => { MangaData.filter(MangaData.language-index, index); }
+        }
+        if MangaData.languages.length > 1: AddonSelect {
+            label: "Language";
+            field-width: 206px;
+            model: MangaData.languages;
+            current-index: MangaData.language-index;
+            selected(index) => { MangaData.filter(index, MangaData.scanlator-index); }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            Button {
+                text: MangaData.refreshing ? "Refreshing" : "Refresh";
+                rounded: true;
+                icon: @image-url("assets/icons/refresh.svg");
+                has-icon: true;
+                enabled: MangaData.has-source && !MangaData.refreshing;
+                clicked => { MangaData.source-menu = false; MangaData.refresh(); }
+            }
+            Button {
+                text: "Manual match";
+                rounded: true;
+                icon: @image-url("assets/icons/search.svg");
+                has-icon: true;
+                enabled: MangaData.providers.length > 0;
+                clicked => { MangaData.source-menu = false; MangaData.manual-match(); }
+            }
+        }
+    }
+}
+
+component MatchDialog inherits VerticalLayout {
+    padding: 22px;
+    spacing: 16px;
+    HorizontalLayout {
+        Text {
+            text: "Manual match";
+            color: Theme.ink;
+            font-size: 22px;
+            font-weight: Tokens.weight-semibold;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        IconButton {
+            size: 36px;
+            icon: @image-url("assets/icons/close.svg");
+            tip: "Close";
+            clicked => { MangaData.close-match(); }
+        }
+    }
 
     Text {
         text: "Search the selected source and pick the title that matches this manga.";
@@ -444,25 +456,12 @@ export component MangaEntryPage inherits Rectangle {
 
     property <length> gutter: PageLayout.gutter(root.width);
     property <length> column-width: root.width - 2 * root.gutter;
-    property <length> cover-width: TitleMetrics.cover-width(root.width);
-    property <length> cover-height: root.cover-width / Tokens.poster-aspect;
-    property <bool> has-cast: MangaData.characters.length > 0;
-    property <bool> split: root.has-cast && root.width >= 1280px;
-    property <length> side-width: root.width >= 1536px ? 650px : 480px;
-    property <int> focused-row: FocusState.row-in(Ids.manga);
+    property <length> cover-width: clamp(root.width * 0.12, 144px, 216px);
+    property <length> heading-size: TitleMetrics.title-size(root.width);
+    property <bool> focused-header: FocusState.row-in(Ids.manga) == 0;
+    changed focused-header => { if self.focused-header { page.content-y = 0px; } }
 
     background: Theme.background;
-
-    changed focused-row => {
-        if self.focused-row == 0 {
-            page.content-y = 0px;
-        } else if self.focused-row > 0 {
-            let top = body.y + chapters.y + 260px + (self.focused-row - 1) * 48px;
-            if top < -page.content-y + 80px || top > -page.content-y + page.height - 140px {
-                page.content-y = -max(0px, top - page.height / 2);
-            }
-        }
-    }
 
     hero := MediaBackdrop {
         x: 0px;
@@ -485,280 +484,190 @@ export component MangaEntryPage inherits Rectangle {
         VerticalLayout {
             width: page.width;
             alignment: start;
-            padding-top: (root.width >= 1024px ? 22px : 14px) + min(32px, BackdropLayout.showcase-inset(hero.height));
-            padding-bottom: Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+            padding-top: clamp(root.height * 0.04, 20px, 44px);
+            padding-bottom: 36px + ShellLayout.bottom-overlay;
             padding-left: root.gutter;
             padding-right: root.gutter;
-            spacing: 24px;
+            spacing: 36px;
 
             HorizontalLayout {
-                spacing: root.width >= 1024px ? 24px : 16px;
+                spacing: root.width >= 1280px ? 32px : 24px;
 
-                VerticalLayout {
-                    spacing: 12px;
-                    alignment: start;
+                Rectangle {
+                    width: root.cover-width;
+                    height: root.cover-width * 1.455;
+                    border-radius: 12px;
+                    clip: true;
+                    background: Theme.gray-900;
 
-                    Rectangle {
-                        width: root.cover-width;
-                        height: root.cover-height;
-                        border-radius: Tokens.radius;
-                        clip: true;
-                        background: Theme.gray-900;
-                        drop-shadow-blur: 3px;
-                        drop-shadow-offset-y: 1px;
-                        drop-shadow-color: Overlay.dark.with-alpha(0.1);
-
-                        Image {
-                            width: parent.width;
-                            height: parent.height;
-                            source: MangaData.cover;
-                            image-fit: cover;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-
-                        Rectangle {
-                            width: Tokens.button-md;
-                            height: Tokens.button-md;
-
-                            IconButton {
-                                size: Tokens.button-md;
-                                icon: @image-url("assets/icons/ellipsis.svg");
-                                tip: "More";
-                                intent: ButtonIntent.gray-subtle;
-                                clicked => { more.show(); }
-                            }
-
-                            more := PopupWindow {
-                                x: 0px;
-                                y: Tokens.button-md + 6px;
-                                width: 210px;
-                                height: menu.preferred-height;
-                                close-policy: close-on-click-outside;
-
-                                Rectangle {
-                                    background: Theme.popup;
-                                    border-radius: Tokens.radius-lg;
-                                    border-width: 1px;
-                                    border-color: Theme.border;
-                                    drop-shadow-blur: 18px;
-                                    drop-shadow-color: Overlay.dark.with-alpha(0.3);
-                                }
-
-                                menu := VerticalLayout {
-                                    padding: 6px;
-
-                                    for item[index] in ["Open on AniList", "Manual match", "Refresh source"]: Rectangle {
-                                        height: 34px;
-                                        border-radius: Tokens.radius-md;
-                                        background: item-hit.has-hover ? Theme.gray-800 : transparent;
-                                        opacity: index == 2 && !MangaData.has-source ? 0.5 : 1;
-
-                                        Text {
-                                            x: 10px;
-                                            text: item;
-                                            color: Theme.foreground;
-                                            font-size: Tokens.text-sm;
-                                            vertical-alignment: center;
-                                        }
-
-                                        item-hit := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => {
-                                                more.close();
-                                                if index == 0 {
-                                                    MangaData.open-anilist();
-                                                } else if index == 1 {
-                                                    MangaData.manual-match();
-                                                } else if MangaData.has-source {
-                                                    MangaData.refresh();
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        IconButton {
-                            size: Tokens.button-md;
-                            icon: @image-url("assets/icons/libraries.svg");
-                            tip: "Books";
-                            intent: ButtonIntent.gray-subtle;
-                            clicked => { MangaData.books(); }
-                        }
-
-                        if DiscordData.enabled: IncognitoButton {
-                            clicked => { DiscordData.toggle(); }
-                            focused: FocusState.is(Ids.manga, 0, 0);
-                        }
+                    Icon { source: @image-url("assets/icons/book-open.svg"); size: 42px; tint: Theme.muted; }
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: MangaData.cover;
+                        image-fit: cover;
+                        opacity: self.source.width > 0 ? 1 : 0;
+                        animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
                     }
                 }
 
                 VerticalLayout {
                     horizontal-stretch: 1;
-                    alignment: start;
+                    alignment: center;
                     spacing: 10px;
 
                     Text {
                         text: MangaData.title;
-                        color: Theme.ink.with-alpha(0.95);
-                        font-size: TitleMetrics.title-size(root.width);
+                        color: Theme.ink;
+                        font-size: root.heading-size;
                         font-weight: Tokens.weight-bold;
-                        letter-spacing: Tokens.tracking-tight * TitleMetrics.title-size(root.width);
+                        letter-spacing: Tokens.tracking-tight * root.heading-size;
                         wrap: word-wrap;
                         overflow: elide;
-                        max-height: 2.4 * TitleMetrics.title-size(root.width);
-                    }
-
-                    if MangaData.alt-title != "": Text {
-                        text: MangaData.alt-title;
-                        color: Theme.muted;
-                        font-size: Tokens.text-lg;
-                        font-weight: Tokens.weight-semibold;
-                        overflow: elide;
+                        max-height: 2.45 * root.heading-size;
                     }
 
                     HorizontalLayout {
-                        spacing: 16px;
-                        alignment: start;
-                        height: Tokens.badge-lg;
+                        spacing: 14px;
 
-                        if MangaData.total-text != "": HorizontalLayout {
-                            Text {
-                                text: MangaData.progress-text;
-                                color: Theme.ink;
-                                font-size: Tokens.text-xl;
-                                font-weight: Tokens.weight-bold;
-                                vertical-alignment: center;
-                            }
-
-                            Text {
-                                text: "/" + MangaData.total-text;
-                                color: Theme.muted;
-                                font-size: Tokens.text-xl;
-                                font-weight: Tokens.weight-bold;
-                                vertical-alignment: center;
-                            }
+                        if MangaData.score > 0: Text {
+                            text: MangaData.score-text;
+                            color: Theme.ink;
+                            font-size: 15px;
+                            font-weight: Tokens.weight-semibold;
                         }
 
                         if MangaData.list-status != "": Text {
                             text: MangaData.list-status;
-                            color: Theme.ink;
-                            font-size: Tokens.text-sm;
-                            font-weight: Tokens.weight-semibold;
-                            vertical-alignment: center;
+                            color: Theme.foreground;
+                            font-size: 14px;
                         }
 
-                        if MangaData.release != "": HorizontalLayout {
-                            spacing: 6px;
+                        Text {
+                            text: MangaData.release != "" ? MangaData.release : MangaData.detail;
+                            color: Theme.foreground;
+                            font-size: 14px;
+                            overflow: elide;
+                        }
 
-                            Icon {
-                                source: @image-url("assets/icons/schedule.svg");
-                                size: 15px;
-                                tint: Theme.muted-highlight;
-                                cross-axis-self-alignment: center;
-                            }
-
-                            Text {
-                                text: MangaData.release;
-                                color: Theme.foreground;
-                                font-size: Tokens.text-base;
-                                vertical-alignment: center;
-                            }
+                        Text {
+                            text: MangaData.genre-line;
+                            color: Theme.ink.with-alpha(0.75);
+                            font-size: 14px;
+                            overflow: elide;
+                            horizontal-stretch: 1;
                         }
                     }
 
-                    if MangaData.score > 0 || MangaData.genres.length > 0: HorizontalLayout {
-                        height: 26px;
+                    if MangaData.alt-title != "" || MangaData.rank-line != "": HorizontalLayout {
                         spacing: 12px;
-                        alignment: start;
-
-                        if MangaData.score > 0: AudienceScore {
-                            score: MangaData.score;
-                            text: MangaData.score-text;
-                            cross-axis-self-alignment: center;
+                        Text {
+                            text: MangaData.alt-title;
+                            color: Theme.ink.with-alpha(0.62);
+                            font-size: 14px;
+                            overflow: elide;
                         }
-
-                        for genre in MangaData.genres: Text {
-                            text: genre;
-                            color: Theme.muted-highlight;
-                            font-size: Tokens.text-sm;
-                            font-weight: Tokens.weight-semibold;
-                            vertical-alignment: center;
-                        }
-                    }
-
-                    if MangaData.rankings.length > 0: HorizontalLayout {
-                        spacing: 12px;
-                        alignment: start;
-
-                        for ranking in MangaData.rankings: HorizontalLayout {
-                            spacing: 6px;
-
-                            Icon {
-                                source: @image-url("assets/icons/star.svg");
-                                size: 13px;
-                                tint: Hues.amber-300;
-                                cross-axis-self-alignment: center;
-                            }
-
-                            Text {
-                                text: ranking;
-                                color: Theme.muted-highlight;
-                                font-size: Tokens.text-sm;
-                                font-weight: Tokens.weight-medium;
-                            }
+                        Text {
+                            text: MangaData.rank-line;
+                            color: Theme.ink.with-alpha(0.62);
+                            font-size: 13px;
+                            overflow: elide;
+                            horizontal-stretch: 1;
                         }
                     }
 
                     if MangaData.description != "": SpotlightCopy {
-                        max-width: 930px;
+                        max-width: min(680px, root.column-width - root.cover-width - 32px);
                         text: MangaData.description;
-                        ink-color: Theme.foreground.with-alpha(0.83);
-                        max-text-height: 78px;
+                        font-size: 15px;
+                        ink-color: Theme.ink.with-alpha(0.86);
+                        max-text-height: 64px;
                     }
 
                     HorizontalLayout {
+                        padding-top: 8px;
+                        spacing: 10px;
                         alignment: start;
 
+                        if MangaData.read-label != "": Button {
+                            text: MangaData.read-label;
+                            icon: @image-url("assets/icons/book-open.svg");
+                            has-icon: true;
+                            size: 44px;
+                            rounded: true;
+                            intent: ButtonIntent.white;
+                            enabled: MangaData.can-read;
+                            focused: FocusState.is(Ids.manga, 0, 0);
+                            clicked => { MangaData.start(true); }
+                        }
+
+                        if DiscordData.enabled: IncognitoButton {
+                            size: 44px;
+                            clicked => { DiscordData.toggle(); }
+                            focused: FocusState.is(Ids.manga, 0, 1);
+                        }
                         IconButton {
-                            size: Tokens.button-sm;
+                            size: 44px;
                             icon: @image-url("assets/icons/anilist.svg");
                             tip: "Open on AniList";
-                            intent: ButtonIntent.gray-basic;
+                            focused: FocusState.is(Ids.manga, 0, 2);
                             clicked => { MangaData.open-anilist(); }
                         }
+                        IconButton {
+                            size: 44px;
+                            icon: @image-url("assets/icons/libraries.svg");
+                            tip: "Books";
+                            focused: FocusState.is(Ids.manga, 0, 3);
+                            clicked => { MangaData.books(); }
+                        }
+                    }
+
+                    if MangaData.available-count > 0 || MangaData.progress-text != "": ReadingProgress {
+                        read: MangaData.progress-text != "" ? MangaData.progress-text.to-float() : MangaData.read-count;
+                        total: MangaData.total-text.is-float() ? MangaData.total-text.to-float() : MangaData.available-count;
+                        caption: self.total > 0 ? self.read + " of " + self.total + " read" : self.read + " read";
                     }
                 }
             }
 
-            body := HorizontalLayout {
-                spacing: 32px;
-
-                chapters := ChaptersColumn {
-                    horizontal-stretch: 1;
-                    available: root.column-width - (root.split ? root.side-width + 32px : 0px);
-                }
-
-                if root.split: CharactersColumn {
-                    width: root.side-width;
-                    padding-top: 48px;
+            chapters := ChaptersColumn {
+                available: root.column-width;
+                reveal(top) => {
+                    let offset = top - page.absolute-position.y;
+                    if offset < 0px || offset + 56px > page.height - ShellLayout.bottom-overlay {
+                        page.content-y = clamp(page.content-y + page.height / 2 - offset, min(0px, page.height - page.content-height), 0px);
+                    }
                 }
             }
 
-            if root.has-cast && !root.split: CharactersColumn {
-                columns: root.width >= 900px ? 3 : root.width >= 600px ? 2 : 1;
+            if MangaData.characters.length > 0: CharactersColumn {
+                columns: clamp(floor(root.column-width / 260px), 1, 6);
             }
         }
     }
 
-    if MangaData.match-open: MatchDialog {
-        width: root.width;
-        height: root.height;
-        close => { MangaData.close-match(); }
+    property <float> menu-presence: MangaData.source-menu ? 1 : 0;
+    animate menu-presence { duration: MangaData.source-menu ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    if MangaData.source-menu: TouchArea { clicked => { MangaData.source-menu = false; } }
+    if root.menu-presence > 0: SourceMenu {
+        x: root.width - root.gutter - self.width;
+        y: clamp(chapters.absolute-position.y - root.absolute-position.y + 44px, ShellLayout.page-top, root.height - self.height - ShellLayout.bottom-overlay - 12px) + (1 - self.presence) * Motion.rise;
+        presence: root.menu-presence;
+    }
+
+    property <float> match-presence: MangaData.match-open ? 1 : 0;
+    animate match-presence { duration: MangaData.match-open ? Motion.base : Motion.exit; easing: Tokens.ease-calm; }
+    if root.match-presence > 0: Rectangle {
+        background: #000000.with-alpha(0.52 * root.match-presence);
+        TouchArea { enabled: MangaData.match-open; clicked => { MangaData.close-match(); } }
+        ReaderSurface {
+            width: min(620px, root.width - 32px);
+            height: dialog.preferred-height;
+            y: (root.height - self.height) / 2 + (1 - self.presence) * Motion.rise;
+            sheet: true;
+            active: MangaData.match-open;
+            presence: root.match-presence;
+            dialog := MatchDialog { }
+        }
     }
 }

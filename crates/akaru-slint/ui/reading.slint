@@ -37,6 +37,7 @@ export struct MangaChapterRow {
     scanlator: string,
     language: string,
     read: bool,
+    page: int,
     transfer: DownloadStatus,
     selectable: bool,
     selected: bool,
@@ -70,14 +71,16 @@ export global MangaData {
     in-out property <[MangaRow]> rows;
     in-out property <[MangaRow]> matches;
     in-out property <string> alt-title;
+    in-out property <int> read-count;
+    in-out property <int> available-count;
     in-out property <string> progress-text;
     in-out property <string> total-text;
     in-out property <string> list-status;
     in-out property <string> release;
     in-out property <int> score;
     in-out property <string> score-text;
-    in-out property <[string]> genres;
-    in-out property <[string]> rankings;
+    in-out property <string> genre-line;
+    in-out property <string> rank-line;
     in-out property <[TitlePersonRow]> characters;
     in-out property <[MangaChapterRow]> chapter-rows;
     in-out property <bool> show-unread;
@@ -91,6 +94,7 @@ export global MangaData {
     in-out property <string> read-label;
     in-out property <bool> chapters-loading;
     in-out property <bool> refreshing;
+    in-out property <bool> source-menu;
     in-out property <bool> match-open;
     in-out property <string> match-query;
     in-out property <string> match-status;
@@ -331,6 +335,7 @@ export component ReadingShelf inherits Reveal {
     Text {
         y: 0px;
         height: 28px;
+        width: root.width;
         text: root.shelf.title;
         color: Theme.ink;
         font-size: 22px;
@@ -430,7 +435,7 @@ export component MangaPage inherits Rectangle {
                 for shelf[index] in MangaData.shelves: ReadingShelf {
                     shelf: shelf;
                     row-id: index + 1;
-                    order: index + 1;
+                    order: min(index + 1, 2);
                     viewport: page.height;
                     reveal => {
                         page.content-y = clamp(16px - self.y - parent.y, min(0px, page.height - page.content-height), 0px);

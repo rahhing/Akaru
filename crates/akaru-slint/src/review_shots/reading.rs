@@ -1,10 +1,24 @@
 #[path = "novels.rs"]
 mod novels;
 
+use std::time::Duration;
+
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
 use super::Shots;
 use crate::PageKind;
+
+fn take(shots: &Shots, name: &str) {
+    if shots.ui.global::<crate::Motion>().get_live() {
+        shots.pump.step();
+        shots.advance(Duration::from_millis(220));
+        shots.advance(Duration::from_millis(900));
+        shots.advance(Duration::from_millis(900));
+        super::save(&shots.output.join(name), &shots.pump, shots.size).unwrap();
+    } else {
+        shots.take(name);
+    }
+}
 
 pub(super) fn reading_art(tone: u8) -> Image {
     let (width, height) = (400, 600);
@@ -97,10 +111,17 @@ pub(super) fn review_manga(shots: &Shots) {
             .map(|row| (row, String::new()))
             .collect::<Vec<_>>(),
     );
-    shots.take("50-manga-home.png");
+    take(shots, "50-manga-home.png");
 
     manga_entry(shots, title, cover);
-    shots.take("51-manga-title.png");
+    take(shots, "51-manga-title.png");
+    if shots.ui.global::<crate::Motion>().get_live() {
+        data.set_source_menu(true);
+        take(shots, "manga-sources.png");
+        data.set_source_menu(false);
+        data.set_scroll(-380.);
+        take(shots, "manga-chapters.png");
+    }
 
     manga_reader(shots, title);
 }
@@ -127,12 +148,8 @@ pub(super) fn manga_entry(shots: &Shots, title: &str, cover: Image) {
     data.set_release("Mar 2024".into());
     data.set_score(84);
     data.set_score_text("8.4".into());
-    data.set_genres(ModelRc::new(VecModel::from(vec![
-        "Adventure".into(),
-        "Fantasy".into(),
-        "Mystery".into(),
-    ])));
-    data.set_rankings(ModelRc::new(VecModel::from(vec!["#5 in 2024".into()])));
+    data.set_genre_line("Adventure, Fantasy, Mystery".into());
+    data.set_rank_line("#5 in 2024".into());
     data.set_characters(ModelRc::new(VecModel::from(
         ["Mara Vell", "Captain Ines", "The Lamplighter", "Oren"]
             .into_iter()
@@ -155,7 +172,9 @@ pub(super) fn manga_entry(shots: &Shots, title: &str, cover: Image) {
         "Harbor Press".into(),
     ])));
     data.set_has_source(true);
-    data.set_read_label("Continue reading".into());
+    data.set_read_label("Continue chapter 8".into());
+    data.set_read_count(7);
+    data.set_available_count(12);
     data.set_show_unread(true);
     data.set_descending(false);
     data.set_chapter_page(0);
@@ -230,16 +249,16 @@ fn manga_reader(shots: &Shots, title: &str) {
                 .collect::<Vec<_>>(),
         )));
         data.set_page_label(if mode == 2 { "1-2" } else { "1" }.into());
-        shots.take(file);
+        take(shots, file);
     }
 
     data.set_mode(2);
     data.set_progress_bar(true);
     data.set_page(1);
-    shots.take("54b-manga-progress-bar.png");
+    take(shots, "54b-manga-progress-bar.png");
 
     data.set_controls(true);
-    shots.take("54c-manga-reader-settings.png");
+    take(shots, "54c-manga-reader-settings.png");
     data.set_controls(false);
     data.set_progress_bar(false);
 }
@@ -314,12 +333,12 @@ pub(super) fn review_books(shots: &Shots) {
                 ..BookSettings::default()
             },
         );
-        shots.take(name);
+        take(shots, name);
     }
 
     set_book_appearance(&data, BookSettings::default());
     data.set_options(true);
-    shots.take("58-book-settings.png");
+    take(shots, "58-book-settings.png");
     data.set_options(false);
 }
 
@@ -545,6 +564,7 @@ fn reading_gallery(width: u32, height: u32) {
         PhysicalSize::new(width, height),
     )
     .unwrap();
+    let shots = &shots;
     let ui = &shots.ui;
     let books = ui.global::<BooksData>();
     let novel = ui.global::<NovelsData>();
@@ -598,9 +618,9 @@ fn reading_gallery(width: u32, height: u32) {
         )
         .collect::<Vec<_>>(),
     )));
-    shots.take("books.png");
+    take(shots, "books.png");
     books.set_add_catalog(true);
-    shots.take("catalog.png");
+    take(shots, "catalog.png");
 
     ui.set_page(PageKind::Novels);
     ui.set_rail_current(Page::Novels.rail_key());
@@ -616,7 +636,7 @@ fn reading_gallery(width: u32, height: u32) {
         title: "Continue reading".into(),
         entries: ModelRc::new(VecModel::from(cards)),
     }])));
-    shots.take("novels.png");
+    take(shots, "novels.png");
 
     novel.set_entry(true);
     novel.set_shelves(Default::default());
@@ -646,6 +666,13 @@ fn reading_gallery(width: u32, height: u32) {
     )));
     novel.set_matches(ModelRc::new(VecModel::from(vec![0, 1, 2, 3])));
     novel.set_total(10);
+    novel.set_available_count(10);
+    novel.set_read_count(7);
+    novel.set_category_labels(ModelRc::new(VecModel::from(
+        (1..=4)
+            .map(|index| slint::SharedString::from(format!("Volume {index}")))
+            .collect::<Vec<_>>(),
+    )));
     novel.set_states(ModelRc::new(VecModel::from(
         (1..=10)
             .map(|index| {
@@ -672,19 +699,19 @@ fn reading_gallery(width: u32, height: u32) {
             })
             .collect::<Vec<_>>(),
     )));
-    shots.take("novel-title.png");
+    take(shots, "novel-title.png");
     novel.set_part(2);
     if width == 1024 {
         shots.strip("parts", 15);
     }
     novel.set_picker_open(true);
-    shots.take("novel-picker.png");
+    take(shots, "novel-picker.png");
     novel.set_picker_open(false);
     novel.set_scroll(-380.);
-    shots.take("novel-chapters.png");
+    take(shots, "novel-chapters.png");
     ui.set_rail_current(Page::Manga.rail_key());
-    review_manga(&shots);
-    review_books(&shots);
+    review_manga(shots);
+    review_books(shots);
 
     let data = ui.global::<MangaData>();
 

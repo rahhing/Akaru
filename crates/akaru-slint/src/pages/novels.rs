@@ -244,6 +244,9 @@ impl NovelsController {
         data.set_genres("".into());
         data.set_description("".into());
         data.set_read_label("".into());
+        data.set_available_count(0);
+        data.set_read_count(0);
+        data.set_category_labels(Default::default());
         data.set_shelves(Default::default());
         data.set_picker_open(false);
         data.set_groups(Default::default());
@@ -811,6 +814,13 @@ impl NovelsController {
                     focus::indexed(data.get_groups().row_count()),
                 ));
             }
+            if data.get_categories().row_count() > 1 {
+                rows.push(Row::new(
+                    focus::row(5),
+                    Flow::Horizontal,
+                    focus::indexed(data.get_categories().row_count()),
+                ));
+            }
             if data.get_parts().row_count() > 1 {
                 rows.push(Row::new(
                     focus::row(3),
@@ -913,6 +923,11 @@ impl Controller for NovelsController {
             2 if data.get_entry() => self.choose_group(item),
             2 if item == 2 => data.invoke_extensions(),
             2 => self.browse(data.get_tab(), data.get_query().to_string()),
+            5 if data.get_entry() && !data.get_editions() => {
+                if let Some(category) = data.get_categories().row_data(item as usize) {
+                    self.choose(category.index);
+                }
+            }
             3 if data.get_entry() && !data.get_editions() => self.choose_part(item),
             4 if data.get_entry() && !data.get_editions() => {
                 if let Some(chapter) = data.get_chapters().row_data(item as usize) {

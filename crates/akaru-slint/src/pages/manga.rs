@@ -3,13 +3,14 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
     rc::Rc,
+    sync::Arc,
     time::Duration,
 };
 
 use akaru_app::{
     AniListEntry, AniListId, AniListStatus, LocalReadingItem, MangaChapter, MangaMatch,
-    MangaSearchResult, MangaSource, MangaTitle, PresenceMedia, ReadingError, ReadingProfile,
-    ReadingProvider, best_manga_match, reading_status, reading_title_key,
+    MangaPosition, MangaSearchResult, MangaSource, MangaTitle, PresenceMedia, ReadingError,
+    ReadingProfile, ReadingProvider, best_manga_match, reading_status, reading_title_key,
 };
 use akaru_focus::{Flow, Focus, Row};
 use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
@@ -46,6 +47,48 @@ type VisibleRows = Vec<(MangaRow, String)>;
 
 const CHAPTERS_PER_PAGE: usize = 10;
 
+#[derive(Default)]
+struct ChapterList {
+    chapters: Arc<[MangaChapter]>,
+    positions: Vec<Option<MangaPosition>>,
+    tracked: u32,
+}
+
+impl ChapterList {
+    fn read(&self, index: usize) -> bool {
+        self.chapters[index]
+            .tracking_number()
+            .is_some_and(|number| number <= self.tracked)
+            || self.positions[index]
+                .as_ref()
+                .is_some_and(|position| position.complete)
+    }
+
+    fn resume(&self) -> Option<usize> {
+        self.positions
+            .iter()
+            .enumerate()
+            .filter_map(|(index, position)| {
+                let position = position.as_ref()?;
+
+                (!self.read(index)).then_some((index, position.updated))
+            })
+            .max_by_key(|(_, updated)| *updated)
+            .map(|(index, _)| index)
+            .or_else(|| (0..self.chapters.len()).find(|&index| !self.read(index)))
+    }
+}
+
+pub(super) fn chapter_action(number: &str, started: bool) -> String {
+    if !started {
+        "Start reading".into()
+    } else if number.trim().is_empty() || number.chars().count() > 12 {
+        "Continue reading".into()
+    } else {
+        format!("Continue chapter {number}")
+    }
+}
+
 pub struct MangaController {
     ctx: Rc<Context>,
     profile: ReadingProfile,
@@ -58,6 +101,8 @@ pub struct MangaController {
     items: RefCell<Vec<Item>>,
     providers: RefCell<Vec<ReadingProvider>>,
     chapters: RefCell<Vec<MangaChapter>>,
+    chapter_revision: Cell<u64>,
+    list: RefCell<ChapterList>,
     matches: RefCell<Vec<MangaSearchResult>>,
     request: Cell<u64>,
     covers: RefCell<VisibleRows>,
@@ -106,6 +151,8 @@ impl MangaController {
             items: RefCell::default(),
             providers: RefCell::default(),
             chapters: RefCell::default(),
+            chapter_revision: Cell::default(),
+            list: RefCell::default(),
             matches: RefCell::default(),
             request: Cell::default(),
             covers: RefCell::default(),
@@ -158,14 +205,16 @@ impl MangaController {
         data.set_can_read(false);
         data.set_descending(true);
         data.set_alt_title("".into());
+        data.set_read_count(0);
+        data.set_available_count(0);
         data.set_progress_text("".into());
         data.set_total_text("".into());
         data.set_list_status("".into());
         data.set_release("".into());
         data.set_score(0);
         data.set_score_text("".into());
-        data.set_genres(ModelRc::default());
-        data.set_rankings(ModelRc::default());
+        data.set_genre_line("".into());
+        data.set_rank_line("".into());
         data.set_characters(ModelRc::default());
         data.set_chapter_rows(ModelRc::default());
         data.set_show_unread(false);
@@ -178,6 +227,7 @@ impl MangaController {
         data.set_page_selected(false);
         data.set_read_label("".into());
         data.set_refreshing(false);
+        data.set_source_menu(false);
         data.set_match_open(false);
         data.set_match_query("".into());
         data.set_match_status("".into());
@@ -454,7 +504,7 @@ impl MangaController {
                     *this.local.borrow_mut() = local;
 
                     if this.id.is_some() {
-                        this.render_chapters();
+                        this.rebuild_chapters();
                     } else {
                         this.render_home();
                     }
@@ -500,7 +550,7 @@ impl MangaController {
                     }
 
                     this.set_providers(providers.unwrap_or_default());
-                    this.render_chapters();
+                    this.rebuild_chapters();
                 },
             );
         } else {
@@ -600,8 +650,8 @@ impl MangaController {
                 .unwrap_or_default()
                 .into(),
         );
-        data.set_genres(string_model(&details.genres));
-        data.set_rankings(string_model(&details.rankings));
+        data.set_genre_line(details.genres.join(", ").into());
+        data.set_rank_line(details.rankings.join("  ·  ").into());
         if !details.characters.is_empty() || self.portraits.borrow().is_empty() {
             let portraits: Vec<String> = details
                 .characters
@@ -687,7 +737,7 @@ impl MangaController {
         self.chapters.borrow_mut().clear();
         self.current_match.borrow_mut().take();
         self.selected.borrow_mut().clear();
-        self.render_chapters();
+        self.rebuild_chapters();
         self.search(data.get_query().to_string(), true);
     }
 
@@ -814,7 +864,6 @@ impl MangaController {
         let weak = Rc::downgrade(self);
 
         if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<MangaData>().set_matches(ModelRc::default());
             ui.global::<MangaData>().set_refreshing(true);
             if let Some(id) = self.id {
                 self.ctx
@@ -845,7 +894,7 @@ impl MangaController {
                             ""
                         });
                         *this.chapters.borrow_mut() = chapters;
-                        this.render_chapters();
+                        this.rebuild_chapters();
                     }
                     Err(error) => this.status(&error.to_string()),
                 }
@@ -960,7 +1009,11 @@ impl MangaController {
         self.set_rows(rows);
     }
 
-    fn chapters(&self) -> Vec<MangaChapter> {
+    fn chapters(&self) -> Arc<[MangaChapter]> {
+        self.list.borrow().chapters.clone()
+    }
+
+    fn rebuild_chapters(&self) {
         let mut chapters = self.chapters.borrow().clone();
 
         if let Some(title) = self.title.borrow().as_ref() {
@@ -976,18 +1029,66 @@ impl MangaController {
             }
         }
 
-        chapters.sort_by(|left, right| {
-            let lhs = left.number.parse::<f64>();
-            let rhs = right.number.parse::<f64>();
+        let revision = self.chapter_revision.get().wrapping_add(1);
+        let tracked = self
+            .entries
+            .iter()
+            .find(|entry| Some(entry.key.id) == self.id)
+            .map_or(0, |entry| entry.progress);
+        let weak = self.me.clone();
+        let profile = self.profile.clone();
 
-            match (lhs, rhs) {
-                (Ok(lhs), Ok(rhs)) => lhs.total_cmp(&rhs),
-                _ => left.number.cmp(&right.number),
-            }
-            .then_with(|| left.title.cmp(&right.title))
-        });
+        self.chapter_revision.set(revision);
+        if chapters.is_empty() {
+            self.list.replace(ChapterList::default());
+            self.render_chapters();
+            return;
+        }
 
-        chapters
+        self.ctx.spawn(
+            async move {
+                chapters.sort_by(|left, right| {
+                    let lhs = left.number.parse::<f64>();
+                    let rhs = right.number.parse::<f64>();
+
+                    match (lhs, rhs) {
+                        (Ok(lhs), Ok(rhs)) => lhs.total_cmp(&rhs),
+                        _ => left.number.cmp(&right.number),
+                    }
+                    .then_with(|| left.title.cmp(&right.title))
+                });
+
+                let positions = chapters
+                    .iter()
+                    .map(|chapter| {
+                        if chapter
+                            .tracking_number()
+                            .is_some_and(|number| number <= tracked)
+                        {
+                            None
+                        } else {
+                            profile.manga_position(chapter).ok().flatten()
+                        }
+                    })
+                    .collect();
+
+                ChapterList {
+                    chapters: chapters.into(),
+                    positions,
+                    tracked,
+                }
+            },
+            move |list| {
+                if let Some(this) = weak
+                    .upgrade()
+                    .filter(|this| this.chapter_revision.get() == revision)
+                {
+                    this.list.replace(list);
+                    this.selected.borrow_mut().clear();
+                    this.render_chapters();
+                }
+            },
+        );
     }
 
     fn render_chapters(&self) {
@@ -1002,7 +1103,7 @@ impl MangaController {
         {
             let mut media = PresenceMedia::manga(id.get(), self.current_match.borrow().as_ref());
 
-            for chapter in &chapters {
+            for chapter in chapters.iter() {
                 if let MangaSource::Local(path) = &chapter.source {
                     media.add_local_book(path);
                 }
@@ -1015,23 +1116,8 @@ impl MangaController {
 
         let language = index_choice(&languages, data.get_language_index());
         let scanlator = index_choice(&scanlators, data.get_scanlator_index());
-        let progress = self
-            .entries
-            .iter()
-            .find(|entry| Some(entry.key.id) == self.id)
-            .map_or(0, |entry| entry.progress);
+        let list = self.list.borrow();
         let query = self.chapter_query.borrow().clone();
-        let read = |chapter: &MangaChapter| {
-            chapter
-                .tracking_number()
-                .is_some_and(|number| number <= progress)
-                || self
-                    .profile
-                    .manga_position(chapter)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|position| position.complete)
-        };
 
         let shown: Vec<_> = chapters
             .iter()
@@ -1041,7 +1127,7 @@ impl MangaController {
                     && scanlator.is_none_or(|value| &chapter.scanlator == value)
             })
             .collect();
-        let unread_count = shown.iter().filter(|(_, chapter)| !read(chapter)).count();
+        let unread_count = shown.iter().filter(|(index, _)| !list.read(*index)).count();
 
         if !self.unread_chosen.get() && !shown.is_empty() {
             self.show_unread.set(unread_count > 0);
@@ -1050,8 +1136,8 @@ impl MangaController {
 
         let mut rows: Vec<(usize, &MangaChapter)> = shown
             .into_iter()
-            .filter(|(_, chapter)| {
-                (!self.show_unread.get() || !read(chapter))
+            .filter(|(index, chapter)| {
+                (!self.show_unread.get() || !list.read(*index))
                     && (!self.show_downloaded.get()
                         || !live::selectable(self.chapter_download(chapter).phase))
                     && (query.is_empty()
@@ -1085,7 +1171,10 @@ impl MangaController {
                     number: chapter.number.as_str().into(),
                     scanlator: chapter.scanlator.as_str().into(),
                     language: language_name(&chapter.language).into(),
-                    read: read(chapter),
+                    read: list.read(*index),
+                    page: list.positions[*index]
+                        .as_ref()
+                        .map_or(0, |position| position.page.saturating_add(1) as i32),
                     selectable: live::selectable(transfer.phase),
                     transfer,
                     selected: selected.contains(index),
@@ -1093,7 +1182,10 @@ impl MangaController {
             })
             .collect();
         let selectable_on_page: Vec<_> = models.iter().filter(|row| row.selectable).collect();
-        let first_unread = chapters.iter().position(|chapter| !read(chapter));
+        let resume = list.resume();
+        let read_count = (0..chapters.len())
+            .filter(|&index| list.read(index))
+            .count();
 
         self.chapter_page.set(page);
         data.set_page_selected(
@@ -1106,13 +1198,18 @@ impl MangaController {
         data.set_show_unread(self.show_unread.get());
         data.set_show_downloaded(self.show_downloaded.get());
         data.set_read_label(
-            match (first_unread, progress) {
-                (None, _) => "",
-                (Some(_), 0) => "Start reading",
-                (Some(_), _) => "Continue reading",
-            }
-            .into(),
+            resume
+                .map(|index| {
+                    chapter_action(
+                        &chapters[index].number,
+                        read_count > 0 || list.tracked > 0 || list.positions[index].is_some(),
+                    )
+                })
+                .unwrap_or_default()
+                .into(),
         );
+        data.set_read_count(read_count as i32);
+        data.set_available_count(chapters.len() as i32);
         data.set_has_source(!chapters.is_empty() || self.current_match.borrow().is_some());
         data.set_languages(choice_model("All languages", &languages));
         data.set_scanlators(choice_model("All scanlators", &scanlators));
@@ -1124,10 +1221,13 @@ impl MangaController {
     }
 
     fn sync_chapter_focus(&self, ui: &AppWindow, count: usize) {
-        let privacy = ui
-            .global::<crate::DiscordData>()
-            .get_enabled()
-            .then(|| Row::new(focus::row(0), Flow::Horizontal, focus::indexed(1)));
+        let data = ui.global::<MangaData>();
+        let actions = (!data.get_read_label().is_empty())
+            .then_some(0)
+            .into_iter()
+            .chain(ui.global::<crate::DiscordData>().get_enabled().then_some(1))
+            .chain([2, 3, 4]);
+        let header = Row::new(focus::row(0), Flow::Horizontal, focus::keyed(actions));
         let focus_rows = (0..count).map(|row| {
             Row::new(
                 focus::row(row as i32 + 1),
@@ -1138,7 +1238,7 @@ impl MangaController {
 
         self.focus
             .borrow_mut()
-            .set_rows(privacy.into_iter().chain(focus_rows));
+            .set_rows([header].into_iter().chain(focus_rows));
         self.focus.borrow().sync(ui);
     }
 
@@ -1530,31 +1630,8 @@ impl MangaController {
 
     fn start(&self, resume: bool) {
         let chapters = self.chapters();
-        let tracked = self
-            .entries
-            .iter()
-            .find(|entry| Some(entry.key.id) == self.id)
-            .map_or(0, |entry| entry.progress);
-
         let index = if resume {
-            chapters
-                .iter()
-                .enumerate()
-                .filter_map(|(index, chapter)| {
-                    let position = self.profile.manga_position(chapter).ok().flatten()?;
-
-                    (!position.complete).then_some((index, position.updated))
-                })
-                .max_by_key(|(_, updated)| *updated)
-                .map(|(index, _)| index)
-                .or_else(|| {
-                    chapters.iter().position(|chapter| {
-                        chapter
-                            .tracking_number()
-                            .is_none_or(|number| number > tracked)
-                    })
-                })
-                .unwrap_or_default()
+            self.list.borrow().resume().unwrap_or_default()
         } else {
             0
         };
@@ -1562,7 +1639,7 @@ impl MangaController {
         self.open_chapter(chapters, index, resume);
     }
 
-    fn open_chapter(&self, chapters: Vec<MangaChapter>, index: usize, resume: bool) {
+    fn open_chapter(&self, chapters: Arc<[MangaChapter]>, index: usize, resume: bool) {
         let Some(chapter) = chapters.get(index) else {
             return;
         };
@@ -1578,7 +1655,7 @@ impl MangaController {
             title: name,
             cover: title.as_ref().map(|title| title.cover.clone()),
             target,
-            chapters: chapters.into(),
+            chapters,
             index,
             resume,
         }));
@@ -1686,7 +1763,23 @@ impl Controller for MangaController {
         &self.focus
     }
 
-    fn activate(&self, _ui: &AppWindow, focus: Focus) -> bool {
+    fn back(&self) -> bool {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return false;
+        };
+        let data = ui.global::<MangaData>();
+
+        if data.get_source_menu() {
+            data.set_source_menu(false);
+        } else if data.get_match_open() {
+            data.invoke_close_match();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
         if focus.section != self.focus.borrow().content() {
             return false;
         }
@@ -1694,7 +1787,13 @@ impl Controller for MangaController {
         let row = focus.row.0 as usize;
 
         if self.id.is_some() && row == 0 {
-            _ui.global::<crate::DiscordData>().invoke_toggle();
+            match focus::item_index(focus) {
+                0 => self.start(true),
+                1 => ui.global::<crate::DiscordData>().invoke_toggle(),
+                2 => self.open_anilist(),
+                3 => self.ctx.open(Page::Books),
+                _ => ui.global::<MangaData>().set_source_menu(true),
+            }
         } else if self.id.is_some() {
             let chapter = self.visible.borrow().get(row.wrapping_sub(1)).copied();
 
@@ -1976,15 +2075,6 @@ fn language_name(code: &str) -> String {
     name.to_owned()
 }
 
-fn string_model(values: &[String]) -> ModelRc<slint::SharedString> {
-    ModelRc::new(VecModel::from(
-        values
-            .iter()
-            .map(|value| value.as_str().into())
-            .collect::<Vec<slint::SharedString>>(),
-    ))
-}
-
 fn choices(chapters: &[MangaChapter], value: impl Fn(&MangaChapter) -> &str) -> Vec<String> {
     chapters
         .iter()
@@ -2053,4 +2143,57 @@ fn list_row(rows: &mut VisibleRows, items: &mut Vec<Item>, entry: &AniListEntry)
         cover,
     ));
     items.push(Item::Title(entry.key.id));
+}
+
+#[cfg(test)]
+mod tests {
+    use akaru_app::{MangaChapter, MangaPosition, MangaSource, Timestamp};
+
+    use super::{ChapterList, chapter_action};
+
+    #[test]
+    fn continue_uses_the_most_recent_unfinished_chapter_then_the_first_unread() {
+        let chapters = ["1", "2", "3", "4.5"].map(|number| MangaChapter {
+            number: number.into(),
+            title: String::new(),
+            scanlator: String::new(),
+            language: String::new(),
+            source: MangaSource::Saved(number.into()),
+        });
+        let saved = |when, complete| {
+            Some(MangaPosition {
+                updated: Timestamp::from_unix_millis(when),
+                page: 2,
+                complete,
+            })
+        };
+
+        let mut list = ChapterList {
+            chapters: chapters.into(),
+            positions: vec![None, None, saved(5, false), saved(20, false)],
+            tracked: 1,
+        };
+
+        assert!(list.read(0));
+        assert_eq!(list.resume(), Some(3));
+        assert_eq!(
+            chapter_action(&list.chapters[list.resume().unwrap()].number, true),
+            "Continue chapter 4.5"
+        );
+
+        list.positions[3] = saved(30, true);
+
+        assert!(list.read(3));
+        assert_eq!(list.resume(), Some(2));
+
+        list.positions[2] = saved(40, true);
+
+        assert_eq!(list.resume(), Some(1));
+
+        list.tracked = 2;
+
+        assert_eq!(list.resume(), None);
+        assert_eq!(chapter_action("", true), "Continue reading");
+        assert_eq!(chapter_action("1", false), "Start reading");
+    }
 }
