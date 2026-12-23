@@ -1,7 +1,12 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use akaru_app::BookSettings;
-use slint::{ComponentHandle, ModelRc, VecModel};
+use i_slint_core::accessibility::nearest_accessible_item;
+use slint::{
+    ComponentHandle, ModelRc, VecModel,
+    platform::{Key, WindowEvent},
+    private_unstable_api::re_exports::{AccessibleStringProperty, WindowInner},
+};
 
 use super::{
     Pump,
@@ -9,11 +14,12 @@ use super::{
     music_card, music_cards, profile, review_window,
 };
 use crate::{
-    AppWindow, BookParagraphData, BookReaderData, BooksData, LinkData, LinkDeviceRow, ListRow,
-    ListSection, MangaReaderData, Motion, MusicData, MyListsData, OnboardingData, PageKind,
-    ProfilesData, SeerrData, SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep,
-    StreamingData, TitleData,
+    AppWindow, BookParagraphData, BookReaderData, BooksData, DownloadsData, LinkData,
+    LinkDeviceRow, ListRow, ListSection, MangaReaderData, Motion, MusicData, MyListsData,
+    OnboardingData, PageKind, ProfilesData, SeerrData, SeerrRequestRow, SettingsData,
+    SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
     pages::{book_reader::set_book_appearance, link::show_devices},
+    roam::Roam,
 };
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -24,6 +30,34 @@ fn frames(pump: &Pump, count: usize) {
         pump.clock.set(pump.clock.get() + FRAME);
         pump.step();
     }
+}
+
+fn press(ui: &AppWindow, key: Key) {
+    ui.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+    ui.window()
+        .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+}
+
+fn focused_label(ui: &AppWindow) -> Option<String> {
+    let focused = WindowInner::from_pub(ui.window())
+        .focus_item
+        .borrow()
+        .upgrade()?;
+    let control = nearest_accessible_item(focused);
+
+    control
+        .accessible_string_property(AccessibleStringProperty::Label)
+        .map(Into::into)
+}
+
+fn tabs_to(pump: &Pump, ui: &AppWindow, label: &str) -> bool {
+    (0..SHEET_CONTROLS).any(|_| {
+        press(ui, Key::Tab);
+        frames(pump, 1);
+
+        focused_label(ui).as_deref() == Some(label)
+    })
 }
 
 fn play_music(pump: &Pump, ui: &AppWindow) {
@@ -362,4 +396,87 @@ fn a_device_check_keeps_the_question_about_unpairing() {
     click_labelled(&pump, &ui, "Unpair it");
 
     assert_eq!(revoked.get(), 1);
+}
+
+#[test]
+fn open_list_editor_holds_the_keyboard_until_escape() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<MyListsData>();
+    let saved = Rc::new(Cell::new(0));
+
+    data.on_save({
+        let saved = saved.clone();
+
+        move |_| saved.set(saved.get() + 1)
+    });
+    data.on_close_editor({
+        let ui = ui.as_weak();
+
+        move || ui.unwrap().global::<MyListsData>().set_editing(false)
+    });
+    Rc::new(Roam::default()).bind(&ui);
+    ui.set_page(PageKind::MyLists);
+    ui.invoke_reclaim_keys();
+    frames(&pump, 10);
+    data.set_editing(true);
+    frames(&pump, 10);
+
+    assert!(tabs_to(&pump, &ui, "Save changes"));
+
+    press(&ui, Key::Return);
+
+    assert_eq!(saved.get(), 1);
+
+    press(&ui, Key::Escape);
+    frames(&pump, 10);
+
+    assert!(!data.get_editing());
+}
+
+#[test]
+fn open_download_sheets_hold_the_keyboard_until_escape() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let data = ui.global::<DownloadsData>();
+
+    data.on_toggle_settings({
+        let ui = ui.as_weak();
+
+        move || {
+            ui.unwrap()
+                .global::<DownloadsData>()
+                .set_settings_open(false)
+        }
+    });
+    data.on_close_rule_editor({
+        let ui = ui.as_weak();
+
+        move || {
+            ui.unwrap()
+                .global::<DownloadsData>()
+                .set_editing_rule(false)
+        }
+    });
+    Rc::new(Roam::default()).bind(&ui);
+    ui.set_page(PageKind::Downloads);
+    ui.invoke_reclaim_keys();
+    frames(&pump, 10);
+    data.set_settings_open(true);
+    frames(&pump, 10);
+
+    assert!(tabs_to(&pump, &ui, "Save settings"));
+
+    press(&ui, Key::Escape);
+    frames(&pump, 10);
+
+    assert!(!data.get_settings_open());
+
+    data.set_editing_rule(true);
+    frames(&pump, 10);
+
+    assert!(tabs_to(&pump, &ui, "Save rule"));
+
+    press(&ui, Key::Escape);
+    frames(&pump, 10);
+
+    assert!(!data.get_editing_rule());
 }
