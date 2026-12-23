@@ -1508,6 +1508,7 @@ asks which style is shown.
 | `PageBody` | The page margins, the space under the bar and the distance between sections |
 | `PageHeading` | The head of the page and its buttons |
 | `ShelfHeading`, `CountHeading` | The heading of a shelf or group, with a count when it has one |
+| A section title with a short note, such as "Today" | `NotedHeading` |
 | `Surface`, `Row` | A card or group, and one line of a list |
 | `Tag`, `Thumb` | A short state in words, and a small cover or icon with a stand-in picture |
 | `PagePanel`, `Modal`, `SheetTitle` | A panel beside its button, a dialog, and the title of either |

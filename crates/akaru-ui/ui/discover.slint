@@ -1,3 +1,4 @@
+import { NotedHeading } from "components/noted-heading.slint";
 import { Row, Surface, Surfaces } from "components/surface.slint";
 import { Thumb } from "components/thumb.slint";
 import { CardPicture, RailPage, ShelfHeading } from "components/carousel.slint";
@@ -631,17 +632,7 @@ export component DiscoverPage inherits Rectangle {
                     changed near-view => { if self.near-view { DiscoverControls.need-schedule-art(index); } }
                     init => { if self.near-view { DiscoverControls.need-schedule-art(index); } }
 
-                    HorizontalLayout {
-                        spacing: 12px;
-                        alignment: start;
-                        ShelfHeading { text: day.heading; }
-                        if day.today: Text {
-                            text: "Today";
-                            color: Theme.brand-text;
-                            font-size: Tokens.text-sm;
-                            vertical-alignment: center;
-                        }
-                    }
+                    NotedHeading { text: day.heading; note: day.today ? "Today" : ""; }
 
                     for line in ceil(day.entries.length / root.schedule-columns): HorizontalLayout {
                         spacing: 12px;
