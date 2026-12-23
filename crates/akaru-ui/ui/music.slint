@@ -680,7 +680,7 @@ export component MusicPage inherits Rectangle {
             }
 
             if root.bare && Notices.visible(MusicData.notice): PageNotice {
-                height: PageLayout.free(page.height, 137px + PageLayout.heading-gap + root.bottom-inset);
+                height: PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + PageLayout.heading-gap + 57px + root.bottom-inset);
                 icon: @image-url("assets/icons/music.svg");
                 notice: MusicData.notice;
                 section-id: Ids.music;

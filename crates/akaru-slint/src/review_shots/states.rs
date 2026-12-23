@@ -409,11 +409,20 @@ fn a_failed_source_shows_the_shared_state_and_its_button_on_every_page() {
         ui.set_page(stage.page);
         rest(&pump);
 
-        assert_eq!(
-            labelled(&ui, AccessibleStringProperty::Label, &failed.title).len(),
-            1,
-            "{} shows the state once",
-            stage.name
+        let shown = labelled(&ui, AccessibleStringProperty::Label, &failed.title);
+
+        assert_eq!(shown.len(), 1, "{} shows the state once", stage.name);
+        assert!(
+            (shown[0].center().x - 512.0).abs() <= 1.0,
+            "{} is centred, not {:?}",
+            stage.name,
+            shown[0]
+        );
+        assert!(
+            (540.0..=640.0).contains(&shown[0].max_y()),
+            "{} fills the free room without scrolling, not {:?}",
+            stage.name,
+            shown[0]
         );
 
         press(&ui, "Try again");

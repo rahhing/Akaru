@@ -416,7 +416,7 @@ export component MangaPage inherits Rectangle {
             }
 
             if MangaData.shelves.length == 0 && Notices.visible(MangaData.notice): PageNotice {
-                height: PageLayout.free(page.height, PageLayout.heading-top + PageLayout.heading-height + 60px + ShellLayout.bottom-overlay);
+                height: PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + 60px + ShellLayout.bottom-overlay);
                 icon: @image-url("assets/icons/book-open.svg");
                 notice: MangaData.notice;
                 section-id: Ids.manga;

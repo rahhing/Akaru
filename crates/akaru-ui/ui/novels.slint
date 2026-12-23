@@ -593,7 +593,7 @@ export component NovelsPage inherits Rectangle {
             }
 
             if NovelsData.shelves.length == 0 && Notices.visible(NovelsData.notice): PageNotice {
-                height: NovelsData.entry ? 280px : PageLayout.free(page.height, PageLayout.heading-top + 82px + PageLayout.heading-gap + 24px + Tokens.section-gap-wide + ShellLayout.bottom-overlay);
+                height: NovelsData.entry ? 280px : PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + 82px + PageLayout.heading-gap + 24px + Tokens.section-gap-wide + ShellLayout.bottom-overlay);
                 icon: @image-url("assets/icons/novels.svg");
                 notice: NovelsData.notice;
                 section-id: Ids.novels;
