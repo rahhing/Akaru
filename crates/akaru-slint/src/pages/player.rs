@@ -2154,18 +2154,26 @@ impl PlayerController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
-        let row = if kind == TrackKind::Audio {
+        let data = ui.global::<VideoData>();
+
+        let column = Self::filled_column(&data, kind);
+        let row = if column == TrackKind::Audio {
             self.audio_row
         } else {
             self.subtitles_row
         };
 
-        self.track_column.set(kind);
+        self.track_column.set(column);
         self.rebuild(true);
-        self.focus_item(
-            row,
-            focus::key(self.chosen_track(&ui.global::<VideoData>(), kind)),
-        );
+        self.focus_item(row, focus::key(self.chosen_track(&data, column)));
+    }
+
+    fn filled_column(data: &VideoData<'_>, wanted: TrackKind) -> TrackKind {
+        if wanted == TrackKind::Audio && data.get_audio_tracks().row_count() == 0 {
+            TrackKind::Subtitle
+        } else {
+            wanted
+        }
     }
 
     fn focus_current_episode(&self) {
@@ -3065,7 +3073,7 @@ impl PlayerController {
         }
     }
 
-    fn change_track_column(&self, pressed: &Pressed) -> bool {
+    fn change_track_column(&self, ui: &AppWindow, pressed: &Pressed) -> bool {
         let tuning =
             self.focus.borrow().focus().is_some_and(|focus| {
                 focus.row == self.tuning_row || focus.row == self.controls_row
@@ -3080,7 +3088,7 @@ impl PlayerController {
             return false;
         }
 
-        if self.track_column.get() != column {
+        if self.track_column.get() != Self::filled_column(&ui.global::<VideoData>(), column) {
             self.focus_tracks(column);
         }
         true
@@ -3280,7 +3288,7 @@ impl Controller for PlayerController {
         self.disturb();
         self.show_controls();
 
-        if self.tracks_open() && self.change_track_column(pressed) {
+        if self.tracks_open() && self.change_track_column(ui, pressed) {
             return Some(true);
         }
 

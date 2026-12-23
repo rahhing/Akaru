@@ -36,6 +36,7 @@ use crate::{
 const WIDTH: u32 = 1440;
 const HEIGHT: u32 = 900;
 const BUTTON_LINE: f32 = 840.0;
+const FILM_WITH_SOUND: &[u8] = include_bytes!("../../../fixtures/player/two-languages.mkv");
 const LONG_ENOUGH_TO_HIDE: Duration = Duration::from_millis(1600);
 
 struct Stage {
@@ -49,16 +50,20 @@ struct Stage {
 
 impl Stage {
     fn open(style: PlayerStyle) -> Self {
+        Self::play(style, "Orbit of Ash.mp4", CLIP)
+    }
+
+    fn play(style: PlayerStyle, name: &str, film: &[u8]) -> Self {
         let (mut pump, ui) = software_window();
         let runtime = ui_runtime().unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let clip = dir.path().join("Orbit of Ash.mp4");
+        let clip = dir.path().join(name);
 
         pump.width = WIDTH as usize;
         pump.pixels
             .replace(vec![Rgb8Pixel::default(); (WIDTH * HEIGHT) as usize]);
         pump.window.set_size(PhysicalSize::new(WIDTH, HEIGHT));
-        std::fs::write(&clip, CLIP).unwrap();
+        std::fs::write(&clip, film).unwrap();
 
         let (app, prepared) = runtime.block_on(async {
             let app = App::start(
@@ -279,8 +284,24 @@ fn every_big_type_button_opens_its_own_menu() {
 }
 
 #[test]
-fn arrows_walk_between_sound_text_and_tuning() {
+fn a_film_without_sound_keeps_the_focus_on_the_subtitles() {
     let stage = Stage::open(PlayerStyle::Islands);
+    let subtitles = stage.ui.global::<crate::Ids>().get_player_subtitles_row();
+
+    stage.video().invoke_open_menu(VideoMenuKind::Audio);
+    stage.pump.step();
+
+    assert_eq!(stage.video().get_audio_tracks().row_count(), 0);
+    assert!(stage.row(subtitles));
+
+    stage.special(Key::LeftArrow);
+
+    assert!(stage.row(subtitles));
+}
+
+#[test]
+fn arrows_walk_between_sound_text_and_tuning() {
+    let stage = Stage::play(PlayerStyle::Islands, "Two languages.mkv", FILM_WITH_SOUND);
     let ids = stage.ui.global::<crate::Ids>();
 
     stage.video().invoke_open_menu(VideoMenuKind::Subtitles);
