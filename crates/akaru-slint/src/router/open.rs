@@ -126,7 +126,7 @@ impl Router {
             (Page::Libraries, _) => LibrariesController::open(&self.ctx, ui, None),
             (Page::Library { library, .. }, _) => {
                 let shelf = Shelf::find(library.as_str())
-                    .ok_or(crate::text::explain(&PageError::NoLibrary))?;
+                    .ok_or_else(|| crate::text::explain(&PageError::NoLibrary))?;
 
                 LibraryController::open(&self.ctx, ui, LibrarySource::Offline(shelf), None)
             }
@@ -135,7 +135,7 @@ impl Router {
                     .ctx
                     .app
                     .title(key)
-                    .ok_or(crate::text::explain(&PageError::NoTitle))?;
+                    .ok_or_else(|| crate::text::explain(&PageError::NoTitle))?;
 
                 TitleController::open(&self.ctx, ui, view, Vec::new(), None)
             }
@@ -184,7 +184,7 @@ impl Router {
             }
             (Page::Settings(tab), _) => {
                 let panel = crate::pages::settings::panel(*tab)
-                    .ok_or(crate::text::explain(&PageError::NoTitle))?;
+                    .ok_or_else(|| crate::text::explain(&PageError::NoTitle))?;
 
                 self.settings.show(ui, panel);
 
