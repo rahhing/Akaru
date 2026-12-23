@@ -32,7 +32,6 @@ use crate::{
     pages::{Context, Controller, Saved},
 };
 
-const ROW_HEIGHT: f64 = 60.0;
 const SLOT_WIDTH: f64 = 240.0;
 const SLOT_SECONDS: i64 = 1_800;
 const SHELF_START: i32 = 1_000_000;
@@ -116,7 +115,13 @@ impl LiveTvController {
             tab: Cell::new(tab),
             guide: RefCell::default(),
             dvr: RefCell::default(),
-            viewport: Cell::new(viewport(0.0, 0.0, 0.0, 0.0)),
+            viewport: Cell::new(viewport(
+                ui.global::<LiveTvData>().get_guide_row(),
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            )),
             viewport_paint_pending: Cell::default(),
             guide_cells: RefCell::default(),
             now_cards: RefCell::default(),
@@ -176,7 +181,16 @@ impl LiveTvController {
         callback!(on_jump_day, |this, day| this.jump_day(day));
         callback!(on_jump_now, |this| this.jump_now());
         callback!(on_viewport, |this, x, y, width, height| {
-            let next = viewport(x, y, width, height);
+            let Some(ui) = this.ui() else {
+                return;
+            };
+            let next = viewport(
+                ui.global::<LiveTvData>().get_guide_row(),
+                x,
+                y,
+                width,
+                height,
+            );
 
             if this.viewport.replace(next) != next && !this.viewport_paint_pending.replace(true) {
                 let weak = this.weak.clone();
@@ -1128,7 +1142,7 @@ fn week_range() -> GuideRange {
     GuideRange { start, end }
 }
 
-pub(crate) fn viewport(x: f32, y: f32, width: f32, height: f32) -> GuideViewport {
+pub(crate) fn viewport(row_height: f32, x: f32, y: f32, width: f32, height: f32) -> GuideViewport {
     let finite_nonnegative = |value: f32| {
         if value.is_finite() {
             f64::from(value.max(0.0))
@@ -1141,7 +1155,7 @@ pub(crate) fn viewport(x: f32, y: f32, width: f32, height: f32) -> GuideViewport
         y: finite_nonnegative(y),
         width: finite_nonnegative(width),
         height: finite_nonnegative(height),
-        row_height: ROW_HEIGHT,
+        row_height: f64::from(row_height.max(1.0)),
         half_hour_width: SLOT_WIDTH,
     }
 }
@@ -1158,7 +1172,6 @@ pub(crate) fn setup_guide(data: &LiveTvData<'_>, guide: &Guide) {
 
     data.set_days(model(days));
     data.set_guide_width(pixel_at(guide.range, guide.range.end));
-    data.set_guide_height((guide.channels.len() as f64 * ROW_HEIGHT) as f32);
 }
 
 pub(crate) fn paint_channels(
@@ -1260,7 +1273,7 @@ pub(crate) fn paint_window(
         .map(|index| {
             let mut row = channel_row(&guide.channels[index], index, logos);
 
-            row.offset = (index as f64 * ROW_HEIGHT - viewport.y) as f32;
+            row.offset = (index as f64 * viewport.row_height - viewport.y) as f32;
             row
         })
         .collect();
@@ -1282,7 +1295,7 @@ pub(crate) fn paint_window(
             title: title.into(),
             subtitle: subtitle.into(),
             left: cell.x as f32,
-            top: (cell.row as f64 * ROW_HEIGHT - viewport.y) as f32,
+            top: (cell.row as f64 * viewport.row_height - viewport.y) as f32,
             channel: cell.row as i32,
             span: cell.width as f32,
             active: value.airtime.contains(now),
@@ -1359,7 +1372,7 @@ fn sort_dvr(snapshot: &mut DvrSnapshot) {
 
 pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
     let mut previous = String::new();
-    let mut offset = 0.0;
+    let mut headings = 0;
 
     let recordings = snapshot
         .recordings
@@ -1381,16 +1394,12 @@ pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
 
             previous = group;
 
-            let top = offset;
+            let above = headings;
 
-            offset += if group_heading.is_empty() {
-                72.0
-            } else {
-                105.0
-            };
+            headings += i32::from(!group_heading.is_empty());
 
             TvDvrRow {
-                offset: top,
+                headings: above,
                 index: index as i32,
                 title: row.title.as_str().into(),
                 subtitle: row.start.map_or_else(SharedString::new, |start| {
@@ -1415,7 +1424,6 @@ pub(crate) fn paint_dvr(data: &LiveTvData<'_>, snapshot: &DvrSnapshot) {
         .iter()
         .enumerate()
         .map(|(index, entry)| TvDvrRow {
-            offset: index as f32 * 72.0,
             index: index as i32,
             title: entry.value.title.as_str().into(),
             state: (if entry.value.mode == RecordingMode::Series {

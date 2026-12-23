@@ -131,7 +131,13 @@ pub(super) fn review_live_tv(shots: &Shots) {
     live_tv::paint_window(
         &data,
         &guide,
-        live_tv::viewport(offset, 0.0, shots.size.width as f32 - 320.0, 640.0),
+        live_tv::viewport(
+            data.get_guide_row(),
+            offset,
+            0.0,
+            shots.size.width as f32 - 320.0,
+            640.0,
+        ),
         GUIDE_NOW,
         &logos,
     );

@@ -5,7 +5,7 @@ use akaru_app::{
 use akaru_focus::{Direction, Flow, Focus, Intent, Item, Rect, Row, Target};
 use slint::{ComponentHandle, Model};
 
-use super::{LiveTvController, ROW_HEIGHT, SHELF_START, SLOT_WIDTH, pixel_at, viewport};
+use super::{LiveTvController, SHELF_START, SLOT_WIDTH, pixel_at, viewport};
 use crate::{
     AppWindow, FieldFocus, FocusState, LiveTvData, TvDvrRow, TvGuideFocus,
     focus::{self, Step},
@@ -42,9 +42,9 @@ fn programme_key(guide: &Guide, programme: &TvProgramme) -> i32 {
     i32::try_from(offset).map_or(i32::MAX, |key| key.max(SECONDARY + 1))
 }
 
-pub(super) fn cells(guide: &Guide, channel: i32, x: f32, width: f32) -> Vec<Cell> {
-    let top = channel as f32 * ROW_HEIGHT as f32;
-    let band = viewport(x, top, width, ROW_HEIGHT as f32);
+pub(super) fn cells(guide: &Guide, row_height: f32, channel: i32, x: f32, width: f32) -> Vec<Cell> {
+    let top = channel as f32 * row_height;
+    let band = viewport(row_height, x, top, width, row_height);
 
     guide
         .window(band, guide.range.start)
@@ -58,17 +58,17 @@ pub(super) fn cells(guide: &Guide, channel: i32, x: f32, width: f32) -> Vec<Cell
             Cell {
                 key: programme_key(guide, &cell.programme.value),
                 entry: cell.programme.clone(),
-                rect: Rect::new(left, top, right - left, ROW_HEIGHT as f32),
+                rect: Rect::new(left, top, right - left, row_height),
             }
         })
         .collect()
 }
 
-pub(super) fn programme(guide: &Guide, channel: i32, key: i32) -> Option<Cell> {
+pub(super) fn programme(guide: &Guide, row_height: f32, channel: i32, key: i32) -> Option<Cell> {
     let seconds = i64::from(key) - i64::from(FIRST_PROGRAMME);
     let left = pixel_at(guide.range, guide.range.start + seconds).max(0.0);
 
-    cells(guide, channel, left, 1.0)
+    cells(guide, row_height, channel, left, 1.0)
         .into_iter()
         .find(|cell| cell.key == key)
 }
@@ -86,8 +86,8 @@ pub(super) fn nearest(cells: &[Cell], anchor: f32) -> Option<&Cell> {
 }
 
 fn revealed_top(view: GuideViewport, channel: i32) -> f32 {
-    let top = channel as f32 * ROW_HEIGHT as f32;
-    let bottom = top + ROW_HEIGHT as f32;
+    let top = channel as f32 * view.row_height as f32;
+    let bottom = top + view.row_height as f32;
 
     (view.y as f32).min(top).max(bottom - view.height as f32)
 }
@@ -98,7 +98,8 @@ pub(super) fn guide_rows(
     focused: Option<(i32, i32)>,
 ) -> Vec<Row> {
     let margin = (view.width as f32).max(SLOT_WIDTH as f32 * 4.0);
-    let target = focused.and_then(|(channel, key)| programme(guide, channel, key));
+    let target =
+        focused.and_then(|(channel, key)| programme(guide, view.row_height as f32, channel, key));
     let (x, width) = target.map_or((view.x as f32, view.width as f32), |cell| {
         (cell.rect.x, cell.rect.width)
     });
@@ -108,8 +109,8 @@ pub(super) fn guide_rows(
     let count = guide.channels.len() as i32;
     let (first, last) = focused.map_or_else(
         || {
-            let first = (view.y / ROW_HEIGHT).floor() as i32;
-            let last = ((view.y + view.height) / ROW_HEIGHT).ceil() as i32;
+            let first = (view.y / view.row_height).floor() as i32;
+            let last = ((view.y + view.height) / view.row_height).ceil() as i32;
 
             (first, last)
         },
@@ -118,7 +119,7 @@ pub(super) fn guide_rows(
 
     (first.max(0)..last.min(count))
         .map(|channel| {
-            let programmes = cells(guide, channel, left, right - left)
+            let programmes = cells(guide, view.row_height as f32, channel, left, right - left)
                 .into_iter()
                 .map(|cell| Item::at(focus::key(cell.key as usize), cell.rect));
 
@@ -256,7 +257,7 @@ impl LiveTvController {
         let cell = self.guide_position().and_then(|(channel, key)| {
             let guide = self.guide.borrow();
 
-            programme(guide.as_ref()?, channel, key)
+            programme(guide.as_ref()?, self.row_height(), channel, key)
         });
         let previous = data.get_guide_focus();
 
@@ -321,7 +322,7 @@ impl LiveTvController {
     fn enter_guide(&self, ui: &AppWindow) {
         let view = self.viewport.get();
         let data = ui.global::<LiveTvData>();
-        let channel = (view.y / ROW_HEIGHT).ceil() as i32;
+        let channel = (view.y / view.row_height).ceil() as i32;
         let now = data.get_now_left();
 
         let anchor = view.x as f32
@@ -344,7 +345,13 @@ impl LiveTvController {
         } else {
             let guide = self.guide.borrow();
             let Some(guide) = guide.as_ref() else { return };
-            let row = cells(guide, channel, view.x as f32, view.width as f32);
+            let row = cells(
+                guide,
+                view.row_height as f32,
+                channel,
+                view.x as f32,
+                view.width as f32,
+            );
 
             nearest(&row, anchor).map_or(PRIMARY, |cell| cell.key)
         };
@@ -357,6 +364,10 @@ impl LiveTvController {
         let view = self.viewport.get();
 
         self.glide(ui, view.x as f32, revealed_top(view, channel));
+    }
+
+    fn row_height(&self) -> f32 {
+        self.viewport.get().row_height as f32
     }
 
     fn step_programme(&self, ui: &AppWindow, channel: i32, key: i32, step: i32) -> bool {
@@ -505,7 +516,7 @@ impl LiveTvController {
                     .guide
                     .borrow()
                     .as_ref()
-                    .and_then(|guide| programme(guide, row, key));
+                    .and_then(|guide| programme(guide, self.row_height(), row, key));
 
                 if let Some(cell) = cell {
                     self.open_programme(cell.entry);
@@ -646,6 +657,7 @@ mod tests {
 
     const HOUR: i64 = 3_600;
     const HOUR_WIDTH: f32 = 480.0;
+    const ROW_HEIGHT: f32 = 60.0;
 
     fn guide() -> Guide {
         let server = ServerId::new("mock");
@@ -701,23 +713,26 @@ mod tests {
     #[test]
     fn cells_keep_their_full_span_and_a_key_that_survives_scrolling() {
         let guide = guide();
-        let shown = cells(&guide, 0, HOUR_WIDTH, HOUR_WIDTH * 2.0);
+        let shown = cells(&guide, ROW_HEIGHT, 0, HOUR_WIDTH, HOUR_WIDTH * 2.0);
         let first = &shown[0];
 
         assert_eq!(shown.len(), 2);
-        assert_eq!(first.rect, Rect::new(0.0, 0.0, HOUR_WIDTH * 2.0, 60.0));
+        assert_eq!(
+            first.rect,
+            Rect::new(0.0, 0.0, HOUR_WIDTH * 2.0, ROW_HEIGHT)
+        );
         assert_eq!(first.key, FIRST_PROGRAMME - HOUR as i32);
 
-        let found = programme(&guide, 0, first.key).unwrap();
+        let found = programme(&guide, ROW_HEIGHT, 0, first.key).unwrap();
 
         assert_eq!(found.entry.value.id, first.entry.value.id);
-        assert!(programme(&guide, 2, first.key).is_none());
+        assert!(programme(&guide, ROW_HEIGHT, 2, first.key).is_none());
     }
 
     #[test]
     fn vertical_steps_pick_the_programme_under_the_anchor() {
         let guide = guide();
-        let row = cells(&guide, 0, 0.0, HOUR_WIDTH * 12.0);
+        let row = cells(&guide, ROW_HEIGHT, 0, 0.0, HOUR_WIDTH * 12.0);
 
         let under = nearest(&row, HOUR_WIDTH * 2.5).unwrap();
         let gap = nearest(&row, HOUR_WIDTH * 8.0).unwrap();
@@ -730,10 +745,12 @@ mod tests {
     #[test]
     fn rows_surround_the_focused_programme_instead_of_the_viewport() {
         let guide = guide();
-        let view = viewport(HOUR_WIDTH * 15.0, 0.0, HOUR_WIDTH, 60.0);
+        let view = viewport(ROW_HEIGHT, HOUR_WIDTH * 15.0, 0.0, HOUR_WIDTH, ROW_HEIGHT);
         let key = programme_key(
             &guide,
-            &cells(&guide, 0, HOUR_WIDTH * 2.0, 10.0)[0].entry.value,
+            &cells(&guide, ROW_HEIGHT, 0, HOUR_WIDTH * 2.0, 10.0)[0]
+                .entry
+                .value,
         );
 
         let rows = guide_rows(&guide, view, Some((0, key)));
