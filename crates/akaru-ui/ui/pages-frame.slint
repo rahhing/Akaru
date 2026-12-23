@@ -13,6 +13,7 @@ import { Look } from "styles.slint";
 export component PageHeading inherits HorizontalLayout {
     in property <string> title;
     in property <string> subtitle;
+    property <bool> named: PageLayout.titled || root.title != PagePlace.name;
     property <bool> reached: root.absolute-position.y + root.height > ShellLayout.page-top;
 
     spacing: 12px;
@@ -21,15 +22,16 @@ export component PageHeading inherits HorizontalLayout {
 
     VerticalLayout {
         horizontal-stretch: 1;
-        spacing: 4px;
+        spacing: root.named ? 4px : 0px;
+        alignment: root.named ? stretch : center;
 
         Text {
             accessible-id: "page-heading";
-            height: PageLayout.heading-height;
+            height: root.named ? PageLayout.heading-height : 0px;
             text: root.title;
             color: Theme.ink;
-            visible: PageLayout.titled || root.title != PagePlace.name;
             font-size: PageLayout.heading-size;
+            visible: root.named;
             font-weight: Look.page-weight;
             letter-spacing: Look.page-tracking * PageLayout.heading-size;
             vertical-alignment: center;

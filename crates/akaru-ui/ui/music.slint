@@ -508,7 +508,7 @@ export component MusicPage inherits Rectangle {
             padding-bottom: (MusicData.visible ? 132px : 40px) + ShellLayout.bottom-overlay;
             spacing: 14px * Look.spacing;
 
-            if root.library: PageHeading { title: "Music"; }
+            if root.library && PageLayout.titled: PageHeading { title: "Music"; }
 
             if root.library: Segmented {
                 outlined: false;
