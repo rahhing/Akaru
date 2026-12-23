@@ -53,6 +53,8 @@ mod big_type;
 mod browse;
 #[path = "review_shots/carousel.rs"]
 mod carousel;
+#[path = "review_shots/clipped_corners.rs"]
+mod clipped_corners;
 #[path = "review_shots/download_rings.rs"]
 mod download_rings;
 #[path = "review_shots/episode_playback.rs"]
