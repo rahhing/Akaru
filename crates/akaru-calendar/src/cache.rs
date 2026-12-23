@@ -15,6 +15,8 @@ use crate::{CalendarEntry, CalendarError, TimeRange};
 
 pub const DEFAULT_FEED_TTL: Duration = Duration::from_secs(3 * 60 * 60);
 
+const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
+
 const FEED_TABLE: TableSpec<&str, CachedFeed> = TableSpec::new("calendar_feed_cache");
 const FEED_FAILURES: TableSpec<&str, FeedFailure> = TableSpec::new("calendar_feed_failures");
 const ENTRIES_TABLE: TableSpec<&str, CachedWindows> = TableSpec::new("calendar_entries_cache");
@@ -50,6 +52,12 @@ pub(crate) struct CachedEntries {
 pub(crate) struct CachedWindows(pub Vec<CachedEntries>);
 
 impl Record for CachedWindows {}
+
+fn within(window: Duration, from: Timestamp, now: Timestamp) -> bool {
+    let elapsed = now.unix_millis().saturating_sub(from.unix_millis());
+
+    u64::try_from(elapsed).is_ok_and(|elapsed| elapsed < window.as_millis() as u64)
+}
 
 #[derive(Clone)]
 pub struct FeedCache {
@@ -130,10 +138,11 @@ impl FeedCache {
     }
 
     pub fn is_fresh(&self, fetched_at: Timestamp, now: Timestamp) -> bool {
-        let elapsed_ms = now.unix_millis().saturating_sub(fetched_at.unix_millis());
+        within(self.ttl, fetched_at, now)
+    }
 
-        elapsed_ms >= 0
-            && u64::try_from(elapsed_ms).is_ok_and(|ms| ms < self.ttl.as_millis() as u64)
+    fn rests(&self, failed_at: Timestamp, now: Timestamp) -> bool {
+        within(self.ttl.min(RETRY_AFTER), failed_at, now)
     }
 
     pub(crate) async fn fetch_feed<T: DeserializeOwned>(
@@ -183,7 +192,7 @@ impl FeedCache {
         if cached
             .as_ref()
             .is_some_and(|feed| self.is_fresh(feed.fetched_at, now))
-            || last_failure.is_some_and(|failure| self.is_fresh(failure.0, now))
+            || last_failure.is_some_and(|failure| self.rests(failure.0, now))
         {
             return cached
                 .map(|feed| (feed, true))
@@ -264,5 +273,23 @@ impl FeedCache {
         self.write_feed(url, &feed)?;
 
         Ok(feed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_feed_rests_for_minutes_while_a_good_one_stays_for_hours() {
+        let start = Timestamp::from_unix_millis(1_000_000);
+        let after = |minutes: i64| Timestamp::from_unix_millis(1_000_000 + minutes * 60_000);
+
+        assert!(within(RETRY_AFTER, start, after(9)));
+        assert!(!within(RETRY_AFTER, start, after(10)));
+
+        assert!(within(DEFAULT_FEED_TTL, start, after(179)));
+        assert!(!within(DEFAULT_FEED_TTL, start, after(180)));
+        assert!(!within(DEFAULT_FEED_TTL, after(1), start));
     }
 }

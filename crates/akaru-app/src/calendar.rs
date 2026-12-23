@@ -149,9 +149,8 @@ impl App {
     pub async fn popular_schedule(
         &self,
         range: TimeRange,
-        force_refresh: bool,
     ) -> Result<PopularSchedule, CalendarError> {
-        self.popular_source()?.fetch(range, force_refresh).await
+        self.popular_source()?.fetch(range).await
     }
 
     fn popular_source(&self) -> Result<PopularSource, CalendarError> {
@@ -558,7 +557,7 @@ mod tests {
             }
 
             let cached = app.popular_schedule_cached(range).unwrap();
-            let fetched = app.popular_schedule(range, true).await.unwrap();
+            let fetched = app.popular_schedule(range).await.unwrap();
 
             assert_eq!(fetched, cached);
             assert!(cached.from_cache);

@@ -157,7 +157,7 @@ async fn filters_and_groups_each_season_by_utc_day_within_the_half_open_range() 
         {"id":"tt9","name":"Invalid date","released":"2096-08-40T00:00:00Z"}
     ]));
 
-    let result = fixture.source(true).fetch(august(), false).await.unwrap();
+    let result = fixture.source(true).fetch(august()).await.unwrap();
 
     assert_eq!(result.releases.len(), 4);
 
@@ -217,7 +217,7 @@ async fn limits_distinct_titles_after_filtering_and_combines_popularity_across_l
         ]),
     );
 
-    let result = fixture.source(true).fetch(august(), false).await.unwrap();
+    let result = fixture.source(true).fetch(august()).await.unwrap();
     let releases = result.releases;
     let ids: BTreeSet<_> = releases.iter().map(|item| item.imdb_id.as_str()).collect();
 
@@ -244,7 +244,7 @@ async fn shares_requests_and_retains_only_reduced_data_for_six_hours_and_offline
     assert_eq!(source.cached(august()).unwrap().updated, None);
     assert_eq!(fixture.hits(YEAR), 0);
 
-    let (a, b) = tokio::join!(source.fetch(august(), false), source.fetch(august(), true));
+    let (a, b) = tokio::join!(source.fetch(august()), source.fetch(august()));
     let first = a.unwrap();
     let second = b.unwrap();
 
@@ -263,12 +263,12 @@ async fn shares_requests_and_retains_only_reduced_data_for_six_hours_and_offline
 
     fixture.age(YEAR, 5);
 
-    assert!(source.fetch(august(), true).await.unwrap().from_cache);
+    assert!(source.fetch(august()).await.unwrap().from_cache);
     assert_eq!(fixture.hits(YEAR), 1);
 
     fixture.age(YEAR, 6);
 
-    let offline = fixture.source(false).fetch(august(), true).await.unwrap();
+    let offline = fixture.source(false).fetch(august()).await.unwrap();
 
     assert_eq!(offline, source.cached(august()).unwrap());
     assert_eq!(offline.releases, first.releases);
@@ -277,8 +277,8 @@ async fn shares_requests_and_retains_only_reduced_data_for_six_hours_and_offline
 
     fixture.server.lock().responses.insert(YEAR, "{".to_owned());
 
-    let failed = source.fetch(august(), false).await.unwrap();
-    let backed_off = fixture.source(true).fetch(august(), true).await.unwrap();
+    let failed = source.fetch(august()).await.unwrap();
+    let backed_off = fixture.source(true).fetch(august()).await.unwrap();
 
     assert_eq!(failed, offline);
     assert_eq!(backed_off, offline);
@@ -300,11 +300,11 @@ async fn broken_and_oversized_catalogs_back_off_without_overwriting_other_lists(
     }
 
     assert!(matches!(
-        source.fetch(august(), false).await,
+        source.fetch(august()).await,
         Err(CalendarError::FeedJson { .. })
     ));
     assert!(matches!(
-        source.fetch(august(), true).await,
+        source.fetch(august()).await,
         Err(CalendarError::FeedBackoff { .. })
     ));
     assert_eq!(fixture.hits(SERIES), 1);
@@ -319,7 +319,7 @@ async fn broken_and_oversized_catalogs_back_off_without_overwriting_other_lists(
     );
     fixture.set(TOP, json!([{"id":"tt2","name":"Small","released":START}]));
 
-    let result = fixture.source(true).fetch(august(), false).await.unwrap();
+    let result = fixture.source(true).fetch(august()).await.unwrap();
 
     assert!(!result.from_cache);
     assert_eq!(result.releases.len(), 1);
@@ -348,7 +348,7 @@ async fn december_preloads_the_next_year_and_past_ranges_skip_the_all_time_catal
     );
 
     let first = source
-        .fetch(TimeRange::new(december, january), false)
+        .fetch(TimeRange::new(december, january))
         .await
         .unwrap();
 
@@ -358,7 +358,7 @@ async fn december_preloads_the_next_year_and_past_ranges_skip_the_all_time_catal
 
     let both = source.cached(TimeRange::new(december, february)).unwrap();
     let second = source
-        .fetch(TimeRange::new(january, february), false)
+        .fetch(TimeRange::new(january, february))
         .await
         .unwrap();
 
@@ -375,7 +375,7 @@ async fn december_preloads_the_next_year_and_past_ranges_skip_the_all_time_catal
     );
     let fixture = Fixture::start().await;
 
-    fixture.source(true).fetch(past, false).await.unwrap();
+    fixture.source(true).fetch(past).await.unwrap();
 
     assert_eq!(fixture.hits(TOP), 0);
     assert_eq!(fixture.hits("/movie/year/genre=2001.json"), 1);

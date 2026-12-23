@@ -129,11 +129,7 @@ impl PopularSource {
         schedule(feeds, range, today)
     }
 
-    pub async fn fetch(
-        &self,
-        range: TimeRange,
-        _force: bool,
-    ) -> Result<PopularSchedule, CalendarError> {
+    pub async fn fetch(&self, range: TimeRange) -> Result<PopularSchedule, CalendarError> {
         if !self.online {
             return self.cached(range);
         }
