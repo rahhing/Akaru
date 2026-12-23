@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use akaru_app::ProfileSettings;
 use slint::{
     ComponentHandle, Image, LogicalPosition, Model, ModelRc, PhysicalSize, Rgba8Pixel,
     SharedPixelBuffer, VecModel,
@@ -24,7 +25,7 @@ use super::{
 use crate::{
     AppWindow, EpisodeForm, EpisodeRow, FocusState, Ids, Look, MangaData, Motion, NovelsData,
     PageKind, ReadingStory, SeasonPill, ShellLayout, ShownTitle, StreamingData, TitleData,
-    TitleForm, TitleForms, TitleHeader, WatchOrderData, text,
+    TitleForm, TitleForms, TitleHeader, WatchOrderData, appearance, styles, text,
 };
 
 pub(super) const FORMS: [TitleForm; 3] = [TitleForm::Refined, TitleForm::Cinema, TitleForm::Type];
@@ -260,6 +261,49 @@ fn text_stays_readable_on_a_white_backdrop_in_every_form() {
             "{form:?}: {brightest_unlettered}"
         );
         assert!(open_picture > 140, "{form:?}: {open_picture}");
+    }
+}
+
+#[test]
+fn no_navigation_darkens_the_name_of_a_title() {
+    let (pump, ui, _context) = review_window(2000, 1125);
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    show_series(&ui, still(120));
+    styles::offer(&ui);
+
+    for style in styles::STYLES {
+        let mut settings = ProfileSettings::default();
+
+        settings.appearance.style = style.key.into();
+        appearance::apply(&ui, &settings, &[]);
+        for _ in 0..4 {
+            pump.step();
+        }
+
+        let name = labelled(&ui, "Northern Wind");
+        let pixels = pump.pixels.borrow();
+
+        let left = name.origin.x.max(0.0) as usize;
+        let brightest = |line: usize| {
+            pixels[line * pump.width + left..][..name.size.width as usize]
+                .iter()
+                .map(|pixel| pixel.g)
+                .max()
+                .unwrap_or_default()
+        };
+        let lettered = (name.origin.y as usize..name.max_y() as usize)
+            .map(brightest)
+            .filter(|shade| *shade > 120)
+            .collect::<Vec<_>>();
+        let full = lettered.iter().filter(|shade| **shade >= 245).count();
+
+        assert!(
+            full * 10 >= lettered.len() * 9,
+            "{}: {full} of {} lines are white",
+            style.key,
+            lettered.len()
+        );
     }
 }
 

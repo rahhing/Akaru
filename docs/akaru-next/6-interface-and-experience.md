@@ -755,7 +755,7 @@ export component StyleNavigation inherits NavigationFrame {
   have no plate. A component that paints its own picture up there, as `HomePicture` does, says so in
   `PageArt.home-pictured`. A page that scrolls under the buttons reports it with `PagePlace.moved`.
 - A look whose tools stand directly on the page puts `TopFall` behind them. It reaches deeper by itself
-  while a picture is there.
+  over the picture of Home, and ends before the words of every other page.
 - **Menus.** `bar-x`, `bar-y`, `bar-width` and `bar-height` say where the bar is; the profile menu,
   toasts and the More menu attach to it.
 - **Narrow windows.** `fit` is how many places are drawn. The others move into More, for the pointer

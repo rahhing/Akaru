@@ -48,6 +48,8 @@
   whole description. Its button no longer stands alone when a description has
   several paragraphs.
 - Showed the whole line in the playback details instead of cutting it off.
+- Stopped the shade under the navigation of Poster and Big type from greying the
+  name and cover of a title.
 - Drew plain counts, such as the number of titles in a list, in grey. Only counts
   that ask for something stay red.
 - Fixed the empty episode list of an anime opened from Discover or the Schedule.
