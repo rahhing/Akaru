@@ -244,6 +244,33 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
     assert!(!ui.global::<ProfilesData>().get_menu_open());
     assert!(on_bar(ids.get_avatar()));
 
+    let profiles = ui.global::<ProfilesData>();
+    let type_key = |key: slint::platform::Key| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+        pump.step();
+    };
+
+    state.set_visible(false);
+    profiles.set_menu_open(true);
+    pump.step();
+    type_key(slint::platform::Key::Escape);
+
+    assert!(!profiles.get_menu_open());
+    assert!(on_bar(ids.get_avatar()));
+
+    profiles.set_menu_open(true);
+    pump.step();
+    type_key(slint::platform::Key::Return);
+
+    assert!(!profiles.get_menu_open());
+    assert!(profiles.get_editor_open());
+
+    profiles.set_editor_open(false);
+    pump.run_for(Duration::from_millis(400));
+
     assert_eq!(layout.get_navigation_look(), NavigationLook::Classic);
     assert_eq!(data.get_navigation_styles().row_count(), 2);
 
@@ -397,11 +424,13 @@ fn a_badge_never_crosses_the_label_while_the_side_bar_widens() {
 fn navigation_transparency_reveals_art_without_reframing_the_page() {
     let size = PhysicalSize::new(1024, 640);
     let (pump, ui, _context) = review_window(size.width, size.height);
+
     ui.set_page(PageKind::Library);
     ui.set_rail_current(0);
     ui.window().dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(500.0, 360.0),
     });
+
     let library = ui.global::<LibraryData>();
     let layout = ui.global::<ShellLayout>();
 
@@ -799,7 +828,9 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
         assert_eq!(layout.get_navigation_blur_radius(), 0.0);
         assert_eq!(layout.get_navigation_blend(), 0.0);
         assert_eq!(home.get_scroll(), scroll);
+
         let solid = px(300, 610);
+
         assert!(
             solid.r < 80,
             "{name}: a solid navigation surface obscures the thumbnails"

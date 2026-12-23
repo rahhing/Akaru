@@ -838,6 +838,7 @@ export component AppWindow inherits Window {
             anchor-bottom: root.height - 12px - ShellLayout.bottom;
             below: ShellLayout.edge == NavigationEdge.top;
             anchor-top: NavState.bar-bottom + 12px;
+            dismiss => { root.key(Key.Escape, false, false, false, false, false); }
         }
 
         if root.page == PageKind.settings: SettingsSheets {
