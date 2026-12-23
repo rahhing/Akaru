@@ -269,31 +269,35 @@ component Card inherits Rectangle {
                 }
             }
 
-            if root.card.update: Button {
-                text: "Update";
-                size: Tokens.button-md;
-                intent: ButtonIntent.white;
-                enabled: !ExtensionsData.busy;
-                clicked => { ExtensionsData.card-action(root.card.key); }
-            }
+            VerticalLayout {
+                alignment: center;
 
-            if !root.card.update && root.card.installed: Button {
-                text: "Settings";
-                size: Tokens.button-md;
-                intent: ButtonIntent.gray-subtle;
-                clicked => { ExtensionsData.open-detail(root.card.key, true); }
-            }
+                if root.card.update: Button {
+                    text: "Update";
+                    size: Tokens.button-md;
+                    intent: ButtonIntent.white;
+                    enabled: !ExtensionsData.busy;
+                    clicked => { ExtensionsData.card-action(root.card.key); }
+                }
 
-            if !root.card.installed: Button {
-                text: root.unavailable ? "Details" : "Install";
-                size: Tokens.button-md;
-                intent: root.unavailable ? ButtonIntent.gray-outline : ButtonIntent.white;
-                enabled: !ExtensionsData.busy;
-                clicked => {
-                    if root.unavailable {
-                        ExtensionsData.open-detail(root.card.key, false);
-                    } else {
-                        ExtensionsData.card-action(root.card.key);
+                if !root.card.update && root.card.installed: Button {
+                    text: "Settings";
+                    size: Tokens.button-md;
+                    intent: ButtonIntent.gray-subtle;
+                    clicked => { ExtensionsData.open-detail(root.card.key, true); }
+                }
+
+                if !root.card.installed: Button {
+                    text: root.unavailable ? "Details" : "Install";
+                    size: Tokens.button-md;
+                    intent: root.unavailable ? ButtonIntent.gray-outline : ButtonIntent.white;
+                    enabled: !ExtensionsData.busy;
+                    clicked => {
+                        if root.unavailable {
+                            ExtensionsData.open-detail(root.card.key, false);
+                        } else {
+                            ExtensionsData.card-action(root.card.key);
+                        }
                     }
                 }
             }
@@ -733,6 +737,7 @@ component ExtensionSheet inherits FrostedSheet {
 
         VerticalLayout {
             horizontal-stretch: 1;
+            alignment: center;
             spacing: 4px;
 
             Text {
@@ -758,21 +763,38 @@ component ExtensionSheet inherits FrostedSheet {
         spacing: 8px;
         alignment: start;
 
-        Pill { label: ExtensionsData.detail.trust; tone: ExtensionsData.detail.trust-tone; }
-        if ExtensionsData.detail.status != "": Pill { label: ExtensionsData.detail.status; tone: ExtensionsData.detail.status-tone; }
-        if ExtensionsData.detail.docs: Button {
-            text: "Docs";
-            size: Tokens.button-md;
-            intent: ButtonIntent.gray-outline;
-            enabled: root.active;
-            clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, false); }
+        VerticalLayout {
+            alignment: center;
+            Pill { label: ExtensionsData.detail.trust; tone: ExtensionsData.detail.trust-tone; }
         }
-        if ExtensionsData.detail.code: Button {
-            text: "Code";
-            size: Tokens.button-md;
-            intent: ButtonIntent.gray-outline;
-            enabled: root.active;
-            clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, true); }
+
+        if ExtensionsData.detail.status != "": VerticalLayout {
+            alignment: center;
+            Pill { label: ExtensionsData.detail.status; tone: ExtensionsData.detail.status-tone; }
+        }
+
+        if ExtensionsData.detail.docs: VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: "Docs";
+                size: Tokens.button-md;
+                intent: ButtonIntent.gray-outline;
+                enabled: root.active;
+                clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, false); }
+            }
+        }
+
+        if ExtensionsData.detail.code: VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: "Code";
+                size: Tokens.button-md;
+                intent: ButtonIntent.gray-outline;
+                enabled: root.active;
+                clicked => { ExtensionsData.open-link(ExtensionsData.detail.key, true); }
+            }
         }
     }
 

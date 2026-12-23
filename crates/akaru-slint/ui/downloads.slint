@@ -729,33 +729,37 @@ export component DownloadsPage inherits Rectangle {
                                 }
                             }
 
-                            HorizontalLayout {
+                            VerticalLayout {
                                 width: 78px;
-                                spacing: 6px;
-                                alignment: end;
+                                alignment: center;
 
-                                if row.running || row.waiting: IconButton {
-                                    size: Tokens.button-md;
-                                    icon: @image-url("assets/icons/pause.svg");
-                                    tip: "Pause";
-                                    enabled: !row.leaving;
-                                    clicked => { DownloadsData.pause-job(row.key); }
-                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: end;
 
-                                if row.paused || row.failed: IconButton {
-                                    size: Tokens.button-md;
-                                    icon: @image-url("assets/icons/play.svg");
-                                    tip: row.failed ? "Retry" : "Resume";
-                                    enabled: !row.leaving;
-                                    clicked => { DownloadsData.resume-job(row.key); }
-                                }
+                                    if row.running || row.waiting: IconButton {
+                                        size: Tokens.button-md;
+                                        icon: @image-url("assets/icons/pause.svg");
+                                        tip: "Pause";
+                                        enabled: !row.leaving;
+                                        clicked => { DownloadsData.pause-job(row.key); }
+                                    }
 
-                                IconButton {
-                                    size: Tokens.button-md;
-                                    icon: @image-url("assets/icons/trash.svg");
-                                    tip: "Cancel";
-                                    enabled: !row.leaving;
-                                    clicked => { DownloadsData.cancel-job(row.key); }
+                                    if row.paused || row.failed: IconButton {
+                                        size: Tokens.button-md;
+                                        icon: @image-url("assets/icons/play.svg");
+                                        tip: row.failed ? "Retry" : "Resume";
+                                        enabled: !row.leaving;
+                                        clicked => { DownloadsData.resume-job(row.key); }
+                                    }
+
+                                    IconButton {
+                                        size: Tokens.button-md;
+                                        icon: @image-url("assets/icons/trash.svg");
+                                        tip: "Cancel";
+                                        enabled: !row.leaving;
+                                        clicked => { DownloadsData.cancel-job(row.key); }
+                                    }
                                 }
                             }
                         }
@@ -906,22 +910,26 @@ export component DownloadsPage inherits Rectangle {
                             }
                         }
 
-                        HorizontalLayout {
-                            spacing: 8px;
+                        VerticalLayout {
                             alignment: center;
 
-                            Button {
-                                text: "Open";
-                                size: Tokens.button-md;
-                                intent: ButtonIntent.gray-subtle;
-                                clicked => { DownloadsData.open-saved(card.key); }
-                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
 
-                            IconButton {
-                                size: Tokens.button-md;
-                                icon: @image-url("assets/icons/trash.svg");
-                                tip: "Remove offline copy";
-                                clicked => { DownloadsData.remove-saved(card.key); }
+                                Button {
+                                    text: "Open";
+                                    size: Tokens.button-md;
+                                    intent: ButtonIntent.gray-subtle;
+                                    clicked => { DownloadsData.open-saved(card.key); }
+                                }
+
+                                IconButton {
+                                    size: Tokens.button-md;
+                                    icon: @image-url("assets/icons/trash.svg");
+                                    tip: "Remove offline copy";
+                                    clicked => { DownloadsData.remove-saved(card.key); }
+                                }
                             }
                         }
                     }
@@ -981,22 +989,26 @@ export component DownloadsPage inherits Rectangle {
                             }
                         }
 
-                        HorizontalLayout {
-                            spacing: 8px;
+                        VerticalLayout {
                             alignment: center;
 
-                            Button {
-                                text: "Edit";
-                                size: Tokens.button-md;
-                                intent: ButtonIntent.gray-subtle;
-                                clicked => { DownloadsData.edit-rule(rule.id); }
-                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
 
-                            IconButton {
-                                size: Tokens.button-md;
-                                icon: @image-url("assets/icons/trash.svg");
-                                tip: "Delete rule";
-                                clicked => { DownloadsData.delete-rule(rule.id); }
+                                Button {
+                                    text: "Edit";
+                                    size: Tokens.button-md;
+                                    intent: ButtonIntent.gray-subtle;
+                                    clicked => { DownloadsData.edit-rule(rule.id); }
+                                }
+
+                                IconButton {
+                                    size: Tokens.button-md;
+                                    icon: @image-url("assets/icons/trash.svg");
+                                    tip: "Delete rule";
+                                    clicked => { DownloadsData.delete-rule(rule.id); }
+                                }
                             }
                         }
                     }
