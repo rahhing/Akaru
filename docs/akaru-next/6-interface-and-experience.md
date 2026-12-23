@@ -1685,6 +1685,9 @@ default and is what the sections above and below describe.
 - **Page edge:** where a resting episode has no visible box, its picture or number starts on the page
   edge and the download icon ends on it; the box of the chosen or pointed-at episode reaches 12 px
   (14 px in `type`) past both edges. A visible box stands on the page edge itself.
+- **Scrolled:** in `refined` the seasons and the source button fade out before they reach the
+  navigation bar, because the tabs stay under it. In `type` a line below the tabs marks where the
+  rows end. In `cinema` choosing a section scrolls until it can be read.
 - **Titles that are too long** shrink to at most half size, wrap to two lines and then end in an
   ellipsis.
 - **Related titles** are searched for when their panel comes into view.

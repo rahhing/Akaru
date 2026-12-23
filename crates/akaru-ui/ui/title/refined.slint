@@ -200,6 +200,8 @@ export component RefinedForm inherits TitleForm {
         x: root.gutter - 2px - self.overhang;
         y: root.seasons-top;
         width: root.column-width + 2px + self.overhang - (source.visible ? source.width + 16px : 0px);
+        visible: self.opacity > 0;
+        opacity: root.clear-of-bar;
         items: TitleData.header.season-items;
         labels: TitleData.header.seasons;
         current <=> TitleData.season;
@@ -252,5 +254,7 @@ export component RefinedForm inherits TitleForm {
         x: root.gutter + root.column-width - self.width;
         y: ShownTitle.selectable ? root.seasons-top + (root.seasons-height - self.height) / 2
             : root.tabs-y + (root.tabs-height - self.height) / 2;
+        visible: ShownTitle.has-source && self.opacity > 0;
+        opacity: ShownTitle.selectable ? root.clear-of-bar : 1;
     }
 }

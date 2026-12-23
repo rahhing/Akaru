@@ -13,8 +13,12 @@ use slint::{
 };
 
 use super::{
-    Pump, Shots, find::all_labelled, motion::motion_shots, music_art, review_window,
-    source_browser::set_releases, still, strings,
+    Pump, Shots,
+    find::{all_labelled, all_starting_with, click_labelled, labelled},
+    motion::motion_shots,
+    music_art, review_window,
+    source_browser::set_releases,
+    still, strings,
 };
 use crate::{
     AppWindow, EpisodeForm, EpisodeRow, FocusState, Ids, Look, Motion, PageKind, SeasonPill,
@@ -645,4 +649,40 @@ fn review_title_page_regular() {
 #[ignore = "renders the title page into AKARU_REVIEW_SHOTS"]
 fn review_title_page_compact() {
     title_strips("title-1024", 1024, 640);
+}
+
+#[test]
+fn choosing_a_section_below_the_episodes_brings_it_into_view() {
+    let (pump, ui, _context) = review_window(1440, 900);
+
+    ui.global::<ShellLayout>().set_reduced_motion(true);
+    show_series(&ui, still(120));
+    choose_form(&ui, TitleForm::Cinema);
+    pump.run_for(Duration::from_millis(300));
+
+    let before = labelled(&ui, "Details").origin.y;
+
+    click_labelled(&pump, &ui, "Details");
+    pump.run_for(Duration::from_millis(300));
+
+    let after = labelled(&ui, "Details").origin.y;
+
+    assert!(after < before - 40.0, "{before} {after}");
+}
+
+#[test]
+fn seasons_leave_before_they_slide_under_the_bar() {
+    let (pump, ui, _context) = review_window(1440, 900);
+    let seasons = || all_starting_with(&ui, "Season 1, ").len();
+
+    show_series(&ui, still(120));
+    choose_form(&ui, TitleForm::Refined);
+    pump.run_for(Duration::from_millis(300));
+
+    assert_eq!(seasons(), 1);
+
+    ui.global::<TitleData>().set_scroll(-900.0);
+    pump.run_for(Duration::from_millis(300));
+
+    assert_eq!(seasons(), 0);
 }

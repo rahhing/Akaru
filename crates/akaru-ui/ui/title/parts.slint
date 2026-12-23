@@ -241,6 +241,7 @@ export component TitleTabs inherits Rectangle {
     in property <length> size: 16px;
     in property <int> weight: Tokens.weight-semibold;
     in property <length> gap: 26px;
+    callback chosen();
     in property <float> rest: TabStyle.word ? 0.46 : 0.6;
     in property <bool> bare;
     property <length> light-x;
@@ -271,6 +272,7 @@ export component TitleTabs inherits Rectangle {
             function choose() {
                 TitleData.tab = index;
                 TitleData.select-tab(index);
+                root.chosen();
             }
             function place() {
                 if self.active {
