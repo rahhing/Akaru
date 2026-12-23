@@ -1,17 +1,21 @@
+mod feed;
+
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeMap,
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
     rc::{Rc, Weak},
+    time::Duration,
 };
 
 use akaru_app::{
-    CalendarPreferences, CalendarSnapshot, ReleaseFilter, ReleaseKind, ResolvedCalendarEntry,
-    TimeRange, Timestamp, WeekStart, merge_and_filter,
+    CalendarPreferences, ReleaseFilter, SchedulePart, SearchScope, Timestamp, WeekStart,
 };
 use akaru_focus::{Direction, Flow, Focus, Intent, Row, Target};
-use jiff::{Timestamp as JiffTimestamp, ToSpan, ZonedDateTime, civil::Date, tz::TimeZone};
-use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use jiff::{ToSpan, ZonedDateTime, civil::Date, tz::TimeZone};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
+use self::feed::{Feed, Release};
 use crate::{
     AppWindow, CalendarCellEntry, CalendarDayCell, Ids, Notice, NoticeAct, NoticeKind,
     ScheduleData,
@@ -19,49 +23,35 @@ use crate::{
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
-    pages::{Context, Controller, Saved, notice},
+    pages::{Context, Controller, Saved, notice, search},
+    text,
 };
 
 const CELL_COUNT: usize = 42;
-const UPCOMING_HORIZON_DAYS: i64 = 30;
-const UPCOMING_LIMIT: usize = 24;
-const RECENT_LIMIT: usize = 3;
-const RECENT_ROW: i32 = 10;
-
-const HEADER_ROW: i32 = 1;
-const CALENDAR_ROW_BASE: i32 = 2;
-const UPCOMING_ROW: i32 = 8;
-const CONNECT_ROW: i32 = 9;
+const PARTS: [SchedulePart; 3] = [
+    SchedulePart::AllAnime,
+    SchedulePart::Following,
+    SchedulePart::Popular,
+];
 
 pub struct ScheduleController {
     ctx: Rc<Context>,
     weak: Weak<Self>,
     focus: RefCell<PageFocus>,
-    year: Cell<i16>,
-    month: Cell<i8>,
-    preferences: RefCell<CalendarPreferences>,
-    raw_entries: RefCell<Vec<ResolvedCalendarEntry>>,
-    rendered_entries: RefCell<Vec<ResolvedCalendarEntry>>,
-    selected_day: Cell<Option<usize>>,
+    anchor: Cell<Date>,
+    preferences: Cell<CalendarPreferences>,
+    feed: RefCell<Feed>,
+    expanded: RefCell<BTreeSet<usize>>,
+    pictures: RefCell<BTreeMap<String, Vec<(bool, usize)>>>,
     generation: Cell<u64>,
     pending: RefCell<Option<tokio::task::AbortHandle>>,
     preference_write: RefCell<Option<tokio::task::JoinHandle<()>>>,
-    snapshot_meta: RefCell<SnapshotMeta>,
-}
-
-#[derive(Clone, Default)]
-struct SnapshotMeta {
-    anilist_signed_in: bool,
-    tracked_count: usize,
-    last_updated: Option<Timestamp>,
-    delayed_indefinitely: usize,
+    timer: Timer,
+    loading: Cell<bool>,
 }
 
 impl ScheduleController {
     pub fn open(ctx: &Rc<Context>, ui: &AppWindow) -> Rc<Self> {
-        let now = ZonedDateTime::now();
-        let preferences = ctx.app.calendar_preferences().unwrap_or_default();
-
         let controller = Rc::new_cyclic(|weak| Self {
             ctx: ctx.clone(),
             weak: weak.clone(),
@@ -70,46 +60,45 @@ impl ScheduleController {
                 focus::section(ui.global::<Ids>().get_schedule()),
                 Exit::ToRail,
             )),
-            year: Cell::new(now.year()),
-            month: Cell::new(now.month()),
-            preferences: RefCell::new(preferences),
-            raw_entries: RefCell::new(Vec::new()),
-            rendered_entries: RefCell::new(Vec::new()),
-            selected_day: Cell::new(None),
+            anchor: Cell::new(ZonedDateTime::now().date()),
+            preferences: Cell::new(ctx.app.calendar_preferences().unwrap_or_default()),
+            feed: RefCell::default(),
+            expanded: RefCell::default(),
+            pictures: RefCell::default(),
             generation: Cell::new(0),
-            pending: RefCell::new(None),
-            preference_write: RefCell::new(None),
-            snapshot_meta: RefCell::new(SnapshotMeta::default()),
+            pending: RefCell::default(),
+            preference_write: RefCell::default(),
+            timer: Timer::default(),
+            loading: Cell::new(false),
         });
-
         let data = ui.global::<ScheduleData>();
 
         data.set_settings_open(false);
-        data.set_day_modal_open(false);
-        data.set_scroll(0.0);
         controller.sync_preferences_ui(ui);
         controller.connect(ui);
-        controller.load_month(false);
-
+        controller.load_month();
         controller
     }
 
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let data = ui.global::<ScheduleData>();
-
         let weak = Rc::downgrade(self);
 
-        data.on_prev_month(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.shift_month(-1);
-            }
-        });
+        data.on_step(move |delta| {
+            if let Some(controller) = weak.upgrade()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                let compact = ui.global::<ScheduleData>().get_compact();
+                let anchor = controller.anchor.get();
+                let offset = if compact {
+                    delta.weeks()
+                } else {
+                    delta.months()
+                };
 
-        let weak = Rc::downgrade(self);
-
-        data.on_next_month(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.shift_month(1);
+                if let Ok(date) = anchor.checked_add(offset) {
+                    controller.navigate(date, compact);
+                }
             }
         });
 
@@ -117,19 +106,17 @@ impl ScheduleController {
 
         data.on_go_today(move || {
             if let Some(controller) = weak.upgrade() {
-                let now = ZonedDateTime::now();
-
-                controller.year.set(now.year());
-                controller.month.set(now.month());
-                controller.load_month(false);
+                controller.navigate(ZonedDateTime::now().date(), true);
             }
         });
 
         let weak = Rc::downgrade(self);
 
-        data.on_refresh(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.load_month(true);
+        data.on_set_part(move |index| {
+            if let Some(controller) = weak.upgrade()
+                && let Some(part) = PARTS.get(index as usize)
+            {
+                controller.update_preferences(|prefs| prefs.part = *part);
             }
         });
 
@@ -203,17 +190,43 @@ impl ScheduleController {
 
         data.on_open_day(move |index| {
             if let Some(controller) = weak.upgrade()
-                && let Ok(index) = usize::try_from(index)
+                && let Some(date) = controller.dates().get(index as usize)
             {
-                controller.open_day_modal(index);
+                controller.navigate(*date, true);
             }
         });
 
         let weak = Rc::downgrade(self);
 
-        data.on_close_day_modal(move || {
+        data.on_expand(move |index| {
             if let Some(controller) = weak.upgrade() {
-                controller.close_day_modal();
+                controller.expanded.borrow_mut().insert(index as usize);
+                controller.render();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+
+        data.on_need_art(move |aired, index| {
+            if let Some(controller) = weak.upgrade()
+                && !controller.offline()
+                && let Some(ui) = controller.ctx.ui.upgrade()
+            {
+                let data = ui.global::<ScheduleData>();
+                let rows = if aired {
+                    data.get_aired()
+                } else {
+                    data.get_agenda()
+                };
+                if let Some(entry) = rows.row_data(index as usize)
+                    && entry.artwork.size().width == 0
+                {
+                    controller
+                        .ctx
+                        .cards
+                        .artwork
+                        .request(&entry.artwork_url, Kind::Still);
+                }
             }
         });
 
@@ -229,14 +242,6 @@ impl ScheduleController {
 
         let weak = Rc::downgrade(self);
 
-        data.on_open_accounts(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.ctx.open(Page::Accounts);
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-
         data.on_layout_changed(move || {
             if let Some(controller) = weak.upgrade() {
                 controller.sync_focus_rows();
@@ -244,49 +249,60 @@ impl ScheduleController {
         });
     }
 
-    fn shift_month(&self, delta: i32) {
-        let mut year = i32::from(self.year.get());
-        let mut month = i32::from(self.month.get()) + delta;
+    fn dates(&self) -> [Date; CELL_COUNT] {
+        let date = self.anchor.get();
+        grid_dates(date.year(), date.month(), self.preferences.get().week_start)
+    }
 
-        while month < 1 {
-            month += 12;
-            year -= 1;
-        }
-        while month > 12 {
-            month -= 12;
-            year += 1;
+    fn navigate(&self, date: Date, select: bool) {
+        let Some(ui) = self.ctx.ui.upgrade() else {
+            return;
+        };
+        let data = ui.global::<ScheduleData>();
+        let before = self.anchor.replace(date);
+        let same = (date.year(), date.month()) == (before.year(), before.month());
+
+        if !same {
+            self.load_month();
         }
 
-        self.year
-            .set(i16::try_from(year).unwrap_or(self.year.get()));
-        self.month
-            .set(i8::try_from(month).unwrap_or(self.month.get()));
-        self.close_day_modal();
-        self.load_month(false);
+        let index = self
+            .dates()
+            .iter()
+            .position(|day| *day == date)
+            .unwrap_or_default() as i32;
+
+        data.set_week(index / 7);
+        if select {
+            data.set_selected_day(index);
+            data.set_jump(data.get_jump().wrapping_add(1));
+            if date == ZonedDateTime::now().date() && !data.get_compact() {
+                data.set_scroll(0.0);
+            }
+        }
     }
 
     fn update_preferences(&self, update: impl FnOnce(&mut CalendarPreferences)) {
-        let before = *self.preferences.borrow();
+        let before = self.preferences.get();
         let mut prefs = before;
 
         update(&mut prefs);
         if prefs == before {
             return;
         }
-
-        *self.preferences.borrow_mut() = prefs;
-
+        self.preferences.set(prefs);
         if let Some(ui) = self.ctx.ui.upgrade() {
             self.sync_preferences_ui(&ui);
         }
-
-        if before.week_start != prefs.week_start {
-            self.close_day_modal();
-            self.load_month(false);
+        if before.week_start != prefs.week_start
+            || before.part != prefs.part
+            || (before.release_filter != prefs.release_filter
+                && prefs.part != SchedulePart::Popular)
+        {
+            self.load_month();
         } else {
             self.render();
         }
-
         if let Some(profile) = self.ctx.app.active_profile() {
             let app = self.ctx.app.clone();
             let previous = self.preference_write.borrow_mut().take();
@@ -303,9 +319,10 @@ impl ScheduleController {
     }
 
     fn sync_preferences_ui(&self, ui: &AppWindow) {
-        let prefs = *self.preferences.borrow();
+        let prefs = self.preferences.get();
         let data = ui.global::<ScheduleData>();
 
+        data.set_part(prefs.part as i32);
         data.set_release_filter(i32::try_from(prefs.release_filter.index()).unwrap_or(0));
         data.set_week_start(match prefs.week_start {
             WeekStart::Monday => 0,
@@ -315,363 +332,425 @@ impl ScheduleController {
         data.set_show_still_images(prefs.show_still_images);
     }
 
-    fn fetch_ranges(&self) -> Vec<TimeRange> {
-        let dates = grid_dates(
-            self.year.get(),
-            self.month.get(),
-            self.preferences.borrow().week_start,
-        );
-        let today = ZonedDateTime::now().date();
-        let upcoming_end = today
-            .checked_add(UPCOMING_HORIZON_DAYS.days())
-            .unwrap_or(today);
-        let grid = TimeRange::new(
-            date_midnight_timestamp(dates[0]),
-            date_midnight_timestamp(
-                dates[CELL_COUNT - 1]
-                    .tomorrow()
-                    .unwrap_or(dates[CELL_COUNT - 1]),
-            ),
-        );
-
-        let upcoming = TimeRange::new(
-            date_midnight_timestamp(today.checked_sub(7.days()).unwrap_or(today)),
-            date_midnight_timestamp(upcoming_end),
-        );
-
-        if grid.start <= upcoming.end && upcoming.start <= grid.end {
-            vec![TimeRange::new(
-                grid.start.min(upcoming.start),
-                grid.end.max(upcoming.end),
-            )]
-        } else {
-            vec![grid, upcoming]
-        }
+    fn offline(&self) -> bool {
+        self.ctx.offline.get() || self.ctx.app.is_offline_mode()
     }
 
-    fn load_month(&self, force: bool) {
+    fn load_month(&self) {
+        self.stop();
+        self.feed.replace(Feed::default());
+        self.expanded.borrow_mut().clear();
+        self.loading.set(true);
+        if let Some(ui) = self.ctx.ui.upgrade() {
+            let data = ui.global::<ScheduleData>();
+
+            data.set_scroll(0.0);
+            data.set_selected_day(-1);
+        }
+        self.render();
+        self.request(false);
+    }
+
+    fn stop(&self) {
+        self.generation.set(self.generation.get().wrapping_add(1));
+        self.timer.stop();
         if let Some(task) = self.pending.borrow_mut().take() {
             task.abort();
         }
+    }
 
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-
-        let generation = self.generation.get() + 1;
-        let ranges = self.fetch_ranges();
-        let app = self.ctx.app.clone();
-        let cache_ranges = ranges.clone();
+    fn request(&self, online: bool) {
+        let generation = self.generation.get();
+        let anchor = self.anchor.get();
+        let prefs = self.preferences.get();
         let weak = self.weak.clone();
-        let data = ui.global::<ScheduleData>();
-        let has_entries = !self.raw_entries.borrow().is_empty();
-
-        self.generation.set(generation);
-        data.set_loading(!has_entries);
-        data.set_refreshing(has_entries);
-        self.render();
+        let app = self.ctx.app.clone();
 
         let task = self.ctx.spawn(
-            async move { app.calendar_cached(&cache_ranges) },
-            move |result| {
-                let Some(controller) = weak
-                    .upgrade()
-                    .filter(|controller| controller.generation.get() == generation)
+            async move { feed::load(&app, prefs, anchor, online).await },
+            move |feed| {
+                let Some(controller) = weak.upgrade().filter(|c| c.generation.get() == generation)
                 else {
                     return;
                 };
-                let Some(ui) = controller.ctx.ui.upgrade() else {
-                    return;
-                };
-                let data = ui.global::<ScheduleData>();
-                let offline = controller.ctx.offline.get();
 
-                if let Ok(snapshot) = result {
-                    controller.apply_snapshot(snapshot);
-                }
-
-                let has_cache = controller.snapshot_meta.borrow().last_updated.is_some();
-                let has_titles = controller.snapshot_meta.borrow().tracked_count > 0;
-                let should_refresh = !offline && has_titles;
-
-                data.set_loading(should_refresh && !has_cache);
-                controller.notify(if should_refresh {
-                    Notice::default()
-                } else if offline && !has_cache {
-                    notice::offline()
-                } else if !has_titles && !data.get_anilist_signed_in() {
-                    notice::note(
-                        NoticeKind::Setup,
-                        "Your schedule is empty",
-                        "Connect AniList to see new episodes from your lists.",
-                        "Connect AniList",
-                        NoticeAct::Accounts,
-                    )
-                } else if !has_titles {
-                    notice::empty(
-                        "Your schedule is empty",
-                        "Episodes appear here when you follow a show that is airing.",
-                        "Discover anime",
-                        NoticeAct::Discover,
-                    )
-                } else {
-                    Notice::default()
-                });
-                data.set_refreshing(should_refresh && has_cache);
-                controller.sync_focus_rows();
-
-                if should_refresh {
-                    controller.refresh_month(ranges, generation, force);
-                }
-            },
-        );
-
-        *self.pending.borrow_mut() = Some(task);
-    }
-
-    fn notify(&self, notice: Notice) {
-        if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<ScheduleData>().set_notice(notice.clone());
-            notice::offer(&self.focus, &ui, &notice);
-        }
-    }
-
-    fn refresh_month(&self, ranges: Vec<TimeRange>, generation: u64, force: bool) {
-        let app = self.ctx.app.clone();
-        let weak = self.weak.clone();
-
-        let task = self.ctx.spawn(
-            async move { app.calendar(&ranges, force).await },
-            move |result| {
-                let Some(controller) = weak
-                    .upgrade()
-                    .filter(|controller| controller.generation.get() == generation)
-                else {
-                    return;
-                };
-                let Some(ui) = controller.ctx.ui.upgrade() else {
-                    return;
-                };
-                let data = ui.global::<ScheduleData>();
-
-                data.set_loading(false);
-                data.set_refreshing(false);
                 controller.pending.borrow_mut().take();
 
-                match result {
-                    Ok(snapshot) => controller.apply_snapshot(snapshot),
-                    Err(error) => {
-                        controller.notify(notice::partly(
-                            "New episodes couldn’t be loaded",
-                            "The schedule",
-                            &error,
-                        ));
+                let refresh = !online
+                    && !controller.offline()
+                    && (prefs.part != SchedulePart::Following || feed.tracked > 0);
+
+                controller.loading.set(refresh && feed.releases.is_empty());
+                controller.feed.replace(feed);
+                controller.render();
+                if let Some(ui) = controller.ctx.ui.upgrade() {
+                    let data = ui.global::<ScheduleData>();
+                    if data.get_selected_day() >= 0 {
+                        data.set_jump(data.get_jump().wrapping_add(1));
                     }
+                }
+                if refresh {
+                    controller.request(true);
                 }
             },
         );
 
-        *self.pending.borrow_mut() = Some(task);
-    }
-
-    fn apply_snapshot(&self, snapshot: CalendarSnapshot) {
-        *self.snapshot_meta.borrow_mut() = SnapshotMeta {
-            anilist_signed_in: snapshot.anilist_signed_in,
-            tracked_count: snapshot.tracked_count,
-            last_updated: snapshot.last_updated,
-            delayed_indefinitely: snapshot.delayed_indefinitely,
-        };
-        *self.raw_entries.borrow_mut() = snapshot.entries;
-        self.render();
+        self.pending.replace(Some(task));
     }
 
     fn render(&self) {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
-
-        let prefs = *self.preferences.borrow();
-        let year = self.year.get();
-        let month = self.month.get();
-
-        let dates = grid_dates(year, month, prefs.week_start);
-        let today = ZonedDateTime::now().date();
-        let raw = self.raw_entries.borrow();
-
-        let resolved = merge_and_filter(raw.iter(), |item| &item.entry, None, prefs.release_filter);
-
-        let tz = TimeZone::system();
-        let mut by_date: BTreeMap<Date, Vec<CalendarCellEntry>> = BTreeMap::new();
-        let mut upcoming = Vec::new();
-        let mut recent = Vec::new();
-        let now_ms = Timestamp::now().unix_millis();
-        let recent_start = today
-            .checked_sub(7.days())
+        let prefs = self.preferences.get();
+        let anchor = self.anchor.get();
+        let dates = self.dates();
+        let now = ZonedDateTime::now();
+        let today = now.date();
+        let millis = now.timestamp().as_millisecond();
+        let feed = self.feed.borrow();
+        let data = ui.global::<ScheduleData>();
+        let mut agenda = BTreeMap::<usize, Vec<usize>>::new();
+        let mut past = Vec::new();
+        let mut counts = [0; CELL_COUNT];
+        let mut month_count = 0;
+        let mut next = None;
+        let mut deadline = today
+            .tomorrow()
             .map(date_midnight_timestamp)
-            .map_or(now_ms, Timestamp::unix_millis);
-        let upcoming_end = today
-            .checked_add(UPCOMING_HORIZON_DAYS.days())
-            .map(date_midnight_timestamp)
-            .map_or(now_ms, Timestamp::unix_millis);
-        let mut month_entry_count = 0usize;
+            .map_or(i64::MAX, Timestamp::unix_millis);
 
-        for (index, item) in resolved.iter().enumerate() {
-            let local_dt = JiffTimestamp::from_millisecond(item.entry.air_time.unix_millis())
-                .map(|stamp| stamp.to_zoned_datetime(tz.clone()));
-            let Ok(zoned) = local_dt else {
+        for (id, release) in feed.releases.iter().enumerate() {
+            let Ok(day) = dates.binary_search(&release.date) else {
                 continue;
             };
-            let date = zoned.date();
-            let artwork_url = self.artwork_key(
-                item,
-                item.entry
-                    .artwork
-                    .poster
-                    .as_deref()
-                    .or(item.entry.artwork.backdrop.as_deref()),
-                Kind::Cover,
-            );
-            let artwork = self.image(&artwork_url, Kind::Cover);
 
-            let bg_url = self.artwork_key(
-                item,
-                item.entry
-                    .artwork
-                    .backdrop
-                    .as_deref()
-                    .or(item.entry.artwork.poster.as_deref()),
-                Kind::Banner,
-            );
-            let aired_at = item.entry.air_time.unix_millis();
-            let is_upcoming =
-                (now_ms..upcoming_end).contains(&aired_at) && upcoming.len() < UPCOMING_LIMIT;
-            let is_recent =
-                (recent_start..now_ms).contains(&aired_at) && !item.watched && !item.entry.delayed;
+            counts[day] += 1;
 
-            let cell_entry = CalendarCellEntry {
-                id: i32::try_from(index).unwrap_or(-1),
-                title: item.entry.title.as_str().into(),
-                episode_label: format!("Episode {}", item.entry.episode_number).into(),
-                time_label: format_entry_time(&zoned, today).into(),
-                tag: item.entry.release_kind.tag().into(),
-                release_kind: match item.entry.release_kind {
-                    ReleaseKind::Sub => 0,
-                    ReleaseKind::Dub => 1,
-                    ReleaseKind::Recording => 2,
-                },
-                delayed: item.entry.delayed,
-                premiere: item.entry.flags.premiere,
-                finale: item.entry.flags.finale,
-                watched: item.watched,
-                resolvable: item.resolvable,
-                artwork_url: artwork_url.clone().into(),
-                artwork,
-                feature_url: bg_url.clone().into(),
-                feature: if is_upcoming || is_recent {
-                    self.image(&bg_url, Kind::Banner)
-                } else {
-                    self.ctx.cards.artwork.cached(&bg_url)
-                },
+            let in_month = release.date.month() == anchor.month();
+
+            if in_month {
+                month_count += 1;
+            }
+
+            let aired = if release.day_only {
+                release.date < today
+            } else {
+                release.time <= millis
             };
-
-            if date.year() == year && date.month() == month {
-                month_entry_count += 1;
+            if aired {
+                if in_month {
+                    past.push(id);
+                }
+            } else if in_month
+                || (anchor.month() == today.month()
+                    && anchor.year() == today.year()
+                    && release.date > today)
+            {
+                agenda.entry(day).or_default().push(id);
+                if !release.day_only {
+                    deadline = deadline.min(release.time);
+                }
+                if next.is_none_or(|old: usize| {
+                    priority(release, millis) < priority(&feed.releases[old], millis)
+                }) {
+                    next = Some(id);
+                }
             }
-
-            if is_upcoming {
-                upcoming.push(cell_entry.clone());
-            }
-            if is_recent {
-                recent.push((aired_at, cell_entry.clone()));
-            }
-            by_date.entry(date).or_default().push(cell_entry);
         }
 
-        recent.sort_by_key(|(air_time, _)| std::cmp::Reverse(*air_time));
-
-        let recent = recent
-            .into_iter()
-            .take(RECENT_LIMIT)
-            .map(|(_, entry)| entry)
+        let week_count = dates
+            .iter()
+            .rposition(|d| d.month() == anchor.month())
+            .unwrap_or(34)
+            / 7
+            + 1;
+        let weekdays: [SharedString; 7] =
+            std::array::from_fn(|i| dates[i].strftime("%a").to_string().into());
+        let cells = dates
+            .iter()
+            .enumerate()
+            .map(|(index, date)| {
+                let days = date.since(today).map(|s| s.get_days()).unwrap_or_default();
+                CalendarDayCell {
+                    day_number: date.day().to_string().into(),
+                    date_label: format_day_heading(*date).into(),
+                    weekday: date
+                        .strftime(if date.month() == anchor.month() {
+                            "%A"
+                        } else {
+                            "%a, %b"
+                        })
+                        .to_string()
+                        .into(),
+                    relative: match days {
+                        0 => "Today".into(),
+                        1 => "Tomorrow".into(),
+                        n if n > 1 => format!("In {n} days").into(),
+                        _ => SharedString::default(),
+                    },
+                    in_month: date.month() == anchor.month(),
+                    is_today: *date == today,
+                    entry_count: counts[index],
+                }
+            })
             .collect::<Vec<_>>();
 
-        let mut day_cells = Vec::with_capacity(CELL_COUNT);
+        let mut rows = Vec::new();
+        let expanded = self.expanded.borrow();
 
-        for date in &dates {
-            let entries = by_date.remove(date).unwrap_or_default();
-            let entry_count = i32::try_from(entries.len()).unwrap_or(0);
-            let more_count = entry_count.saturating_sub(4);
-            let bg = if prefs.show_still_images {
-                entries
-                    .iter()
-                    .find(|entry| !entry.feature_url.is_empty())
-                    .map(|entry| self.image(&entry.feature_url, Kind::Banner))
-                    .unwrap_or_default()
+        for (day, mut ids) in agenda {
+            let total = ids.len();
+
+            if !expanded.contains(&day) {
+                shortlist(&mut ids, &feed.releases);
+            }
+
+            let more = total > ids.len();
+            let last = ids.len() - 1;
+
+            for (position, id) in ids.into_iter().enumerate() {
+                let mut row = self.row(&feed.releases[id], id, day, false);
+
+                row.time_digits = digits(&feed.releases[id].clock);
+                row.first = position == 0;
+                row.last = position == last && !more;
+                rows.push(row);
+            }
+            if more {
+                rows.push(CalendarCellEntry {
+                    day: day as i32,
+                    show_all: total as i32,
+                    ..Default::default()
+                });
+            }
+        }
+        past.sort_by_key(|&id| {
+            let release = &feed.releases[id];
+            (release.watched, Reverse(release.time))
+        });
+
+        let mut seen: BTreeSet<_> = rows.iter().map(|entry| entry.day).collect();
+
+        let aired = past
+            .into_iter()
+            .map(|id| {
+                let release = &feed.releases[id];
+                let day = dates.binary_search(&release.date).unwrap_or_default();
+
+                let mut row = self.row(release, id, day, false);
+
+                row.first = seen.insert(day as i32);
+                row.detail = format!(
+                    "{} · {}{}{}",
+                    release.episode,
+                    release.date.strftime("%a %-d"),
+                    if row.marks.is_empty() { "" } else { " · " },
+                    row.marks
+                )
+                .into();
+                row
+            })
+            .collect::<Vec<_>>();
+
+        let quiet = if self.loading.get() {
+            "Loading schedule…"
+        } else if month_count == 0 && rows.is_empty() {
+            if feed.partial
+                || self.offline()
+                || (prefs.part == SchedulePart::Following && feed.tracked == 0)
+            {
+                ""
             } else {
-                Image::default()
+                "No releases this month."
+            }
+        } else if anchor.year() == today.year()
+            && anchor.month() == today.month()
+            && !rows.iter().any(|entry| dates[entry.day as usize] == today)
+        {
+            if dates
+                .binary_search(&today)
+                .is_ok_and(|index| counts[index] > 0)
+            {
+                "Nothing else airs today."
+            } else if rows
+                .first()
+                .is_some_and(|entry| Some(dates[entry.day as usize]) != today.tomorrow().ok())
+            {
+                "Nothing airs today or tomorrow."
+            } else {
+                "Nothing airs today."
+            }
+        } else {
+            ""
+        };
+
+        data.set_quiet(quiet.into());
+        data.set_grid_start(grid_position(dates[0]));
+        data.set_month_label(format_month_label(anchor.year(), anchor.month()).into());
+        data.set_weekday_labels(ModelRc::new(VecModel::from(weekdays.to_vec())));
+        data.set_week_count(week_count as i32);
+        data.set_week((dates.binary_search(&anchor).unwrap_or_default() / 7) as i32);
+        data.set_days(ModelRc::new(VecModel::from(cells)));
+        data.set_status_line(if self.loading.get() {
+            SharedString::default()
+        } else {
+            summary(month_count, &feed, prefs.part).into()
+        });
+        {
+            let mut pictures = self.pictures.borrow_mut();
+
+            pictures.clear();
+            for (past, list) in [(false, &rows), (true, &aired)] {
+                for (index, row) in list.iter().enumerate() {
+                    if !row.artwork_url.is_empty() && row.artwork.size().width == 0 {
+                        pictures
+                            .entry(row.artwork_url.to_string())
+                            .or_default()
+                            .push((past, index));
+                    }
+                }
+            }
+        }
+        data.set_agenda(ModelRc::new(VecModel::from(rows)));
+        data.set_aired(ModelRc::new(VecModel::from(aired)));
+
+        let featured = next.map(|id| {
+            let release = &feed.releases[id];
+            let day = dates.binary_search(&release.date).unwrap_or_default();
+
+            let mut row = self.row(release, id, day, true);
+            let when = if release.date == today {
+                "Today".to_owned()
+            } else {
+                release.date.strftime("%A, %b %-d").to_string()
             };
 
-            day_cells.push(CalendarDayCell {
-                day_number: date.day().to_string().into(),
-                date_label: format_day_heading(*date).into(),
-                in_month: date.year() == year && date.month() == month,
-                is_today: *date == today,
-                entry_count,
-                more_count,
-                entries: ModelRc::new(VecModel::from(entries)),
-                bg,
-            });
+            row.detail = format!(
+                "{} · {when}{}{}",
+                release.episode,
+                if release.day_only { "" } else { ", " },
+                release.clock
+            )
+            .into();
+            row
+        });
+
+        data.set_next(featured.unwrap_or_default());
+        self.timer.stop();
+        if let Some(id) = next {
+            let release = &feed.releases[id];
+
+            data.set_countdown(countdown(release, millis).into());
+
+            let weak = self.weak.clone();
+            if release.day_only {
+                let delay = Duration::from_millis((deadline - millis).max(60_000) as u64);
+
+                self.timer.start(TimerMode::SingleShot, delay, move || {
+                    if let Some(controller) = weak.upgrade() {
+                        controller.render();
+                    }
+                });
+            } else {
+                self.timer
+                    .start(TimerMode::Repeated, Duration::from_secs(60), move || {
+                        let Some(controller) = weak.upgrade() else {
+                            return;
+                        };
+                        let now = ZonedDateTime::now();
+                        let time = now.timestamp().as_millisecond();
+                        if time >= deadline || today != now.date() {
+                            controller.render();
+                        } else if let Some(ui) = controller.ctx.ui.upgrade() {
+                            ui.global::<ScheduleData>().set_countdown(
+                                countdown(&controller.feed.borrow().releases[id], time).into(),
+                            );
+                        }
+                    });
+            }
         }
 
-        *self.rendered_entries.borrow_mut() = resolved.into_iter().cloned().collect();
+        let note = if self.loading.get() {
+            Notice::default()
+        } else if self.offline() {
+            notice::offline()
+        } else if feed.partial {
+            notice::failed("Some releases")
+        } else if prefs.part == SchedulePart::Following && feed.tracked == 0 {
+            if feed.signed_in {
+                notice::empty(
+                    "Follow a show to see its episodes here",
+                    "",
+                    "Discover anime",
+                    NoticeAct::Discover,
+                )
+            } else {
+                notice::note(
+                    NoticeKind::Setup,
+                    "Connect AniList to see shows you follow",
+                    "",
+                    "Connect AniList",
+                    NoticeAct::Accounts,
+                )
+            }
+        } else {
+            Notice::default()
+        };
 
-        let weekdays: [SharedString; 7] = match prefs.week_start {
-            WeekStart::Monday => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-            WeekStart::Sunday => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-        }
-        .map(Into::into);
-        let meta = self.snapshot_meta.borrow();
-        let data = ui.global::<ScheduleData>();
-
-        data.set_grid_start(grid_position(dates[0]));
-        data.set_month_label(format_month_label(year, month).into());
-        data.set_status_line(format_status_line(month_entry_count, &meta).into());
-        data.set_weekday_labels(ModelRc::new(VecModel::from(weekdays.to_vec())));
-        data.set_week_count(
-            day_cells
-                .iter()
-                .rposition(|day| day.in_month)
-                .map_or(6, |index| (index / 7 + 1) as i32),
-        );
-        data.set_days(ModelRc::new(VecModel::from(day_cells)));
-        data.set_upcoming(ModelRc::new(VecModel::from(upcoming)));
-        data.set_recent(ModelRc::new(VecModel::from(recent)));
-        data.set_anilist_signed_in(meta.anilist_signed_in);
-        data.set_tracked_count(i32::try_from(meta.tracked_count).unwrap_or(0));
-
-        if let Some(selected) = self.selected_day.get() {
-            self.populate_day_modal(&ui, selected);
-        }
-
+        data.set_notice(note.clone());
+        notice::offer(&self.focus, &ui, &note);
         self.sync_focus_rows();
     }
 
-    fn artwork_key(&self, item: &ResolvedCalendarEntry, url: Option<&str>, kind: Kind) -> String {
-        match (item.entry.title_key.as_ref(), url) {
-            (Some(key), Some(path))
-                if !path.starts_with("https://") && !path.starts_with("http://") =>
-            {
-                self.ctx.cards.artwork.key(key, Some(path), kind)
-            }
-            (_, url) => url.unwrap_or_default().to_owned(),
-        }
-    }
-
-    fn image(&self, url: &str, kind: Kind) -> Image {
-        if self.ctx.offline.get() {
-            self.ctx.cards.artwork.cached(url)
+    fn row(&self, release: &Release, id: usize, day: usize, feature: bool) -> CalendarCellEntry {
+        let prefs = self.preferences.get();
+        let url = if feature || prefs.show_still_images {
+            release
+                .art
+                .backdrop
+                .as_ref()
+                .or(release.art.poster.as_ref())
         } else {
-            self.ctx.cards.artwork.image(url, kind)
+            None
+        };
+        let kind = if feature { Kind::Banner } else { Kind::Still };
+        let key = match (url, release.key.as_ref()) {
+            (Some(url), Some(key))
+                if !url.starts_with("https://") && !url.starts_with("http://") =>
+            {
+                self.ctx.cards.artwork.key(key, Some(url), kind)
+            }
+            (Some(url), _) => url.clone(),
+            _ => String::new(),
+        };
+
+        let artwork = if feature && !self.offline() {
+            self.ctx.cards.artwork.image(&key, kind)
+        } else {
+            self.ctx.cards.artwork.cached(&key)
+        };
+        let watched = prefs.show_watched_marks && release.watched;
+        let mut marks = release.marks.clone();
+
+        if watched {
+            if !marks.is_empty() {
+                marks.push_str(" · ");
+            }
+            marks.push_str("Watched");
+        }
+        CalendarCellEntry {
+            id: id as i32,
+            day: day as i32,
+            title: release.title.as_str().into(),
+            episode_label: release.episode.as_str().into(),
+            time_label: release.clock.as_str().into(),
+            tag: release.tag.into(),
+            marks: marks.into(),
+            watched,
+            artwork_url: key.into(),
+            artwork,
+            ..Default::default()
         }
     }
 
@@ -679,81 +758,41 @@ impl ScheduleController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
-
         let data = ui.global::<ScheduleData>();
         let mut rows = Vec::new();
 
-        if !data.get_anilist_signed_in() && !data.get_loading() && !data.get_bare() {
-            rows.push(Row::new(
-                focus::row(CONNECT_ROW),
-                Flow::Horizontal,
-                focus::indexed(1),
-            ));
-        }
-        rows.push(Row::new(
-            focus::row(HEADER_ROW),
-            Flow::Horizontal,
-            focus::indexed(5),
-        ));
-
-        if data.get_bare() {
-            self.focus.borrow_mut().set_rows(rows);
-            self.focus.borrow().sync(&ui);
-            return;
-        }
-
-        if data.get_compact() {
-            let days = data.get_days();
-            let keys = days
-                .iter()
-                .enumerate()
-                .filter(|(_, day)| day.entry_count > 0 || day.is_today)
-                .filter_map(|(index, _)| i32::try_from(index).ok());
-
-            rows.push(Row::new(
-                focus::row(CALENDAR_ROW_BASE),
-                Flow::Vertical,
-                focus::keyed(keys),
-            ));
-        } else {
-            for row in 0..data.get_week_count().clamp(4, 6) {
-                rows.push(Row::new(
-                    focus::row(CALENDAR_ROW_BASE + row),
-                    Flow::Horizontal,
-                    focus::indexed(7),
-                ));
+        let mut add = |row, count, flow| {
+            if count > 0 {
+                rows.push(Row::new(focus::row(row), flow, focus::indexed(count)));
             }
+        };
+
+        add(1, 7, Flow::Horizontal);
+        if !data.get_next().title.is_empty() {
+            add(2, 1, Flow::Horizontal);
         }
 
-        let recent = data.get_recent();
+        let weeks = if data.get_compact() {
+            1
+        } else {
+            data.get_week_count()
+        };
 
-        if recent.row_count() > 0 {
-            rows.push(Row::new(
-                focus::row(RECENT_ROW),
+        for week in 0..weeks {
+            add(3 + week, 7, Flow::Horizontal);
+        }
+        add(9, data.get_agenda().row_count(), Flow::Vertical);
+
+        let columns = data.get_columns().max(1) as usize;
+        let count = data.get_aired().row_count();
+
+        for row in 0..count.div_ceil(columns) {
+            add(
+                10 + row as i32,
+                (count - row * columns).min(columns),
                 Flow::Horizontal,
-                focus::keyed(
-                    recent
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, entry)| entry.resolvable)
-                        .map(|(index, _)| index as i32),
-                ),
-            ));
+            );
         }
-
-        let upcoming = data.get_upcoming();
-        let keys = upcoming
-            .iter()
-            .enumerate()
-            .filter(|(_, entry)| entry.resolvable)
-            .filter_map(|(index, _)| i32::try_from(index).ok());
-
-        rows.push(Row::new(
-            focus::row(UPCOMING_ROW),
-            Flow::Horizontal,
-            focus::keyed(keys),
-        ));
-
         if self.focus.borrow_mut().set_rows(rows) {
             self.focus.borrow().sync(&ui);
         }
@@ -774,58 +813,15 @@ impl ScheduleController {
         ui.global::<ScheduleData>().set_settings_open(false);
     }
 
-    fn open_day_modal(&self, index: usize) {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return;
-        };
-
-        if index >= CELL_COUNT {
-            return;
-        }
-
-        self.selected_day.set(Some(index));
-        self.populate_day_modal(&ui, index);
-
-        let data = ui.global::<ScheduleData>();
-
-        data.set_overlay_focus(0);
-        data.set_day_modal_open(true);
-    }
-
-    fn populate_day_modal(&self, ui: &AppWindow, index: usize) {
-        let data = ui.global::<ScheduleData>();
-        let days = data.get_days();
-
-        if let Some(day) = slint::Model::row_data(&days, index) {
-            data.set_day_modal_title(day.date_label);
-            data.set_day_modal_entries(day.entries);
-        }
-    }
-
-    fn close_day_modal(&self) {
-        self.selected_day.set(None);
-
-        if let Some(ui) = self.ctx.ui.upgrade() {
-            ui.global::<ScheduleData>().set_day_modal_open(false);
-        }
-    }
-
     fn open_entry(&self, index: usize) {
-        let target = {
-            let entries = self.rendered_entries.borrow();
+        if let Some(release) = self.feed.borrow().releases.get(index) {
+            let page = release
+                .key
+                .clone()
+                .map(Page::Title)
+                .unwrap_or_else(|| search::query_page(&release.title, SearchScope::All));
 
-            entries
-                .get(index)
-                .map(|item| (item.resolvable, item.entry.title_key.clone()))
-        };
-
-        let Some((resolvable, title_key)) = target else {
-            return;
-        };
-
-        if resolvable && let Some(key) = title_key {
-            self.close_day_modal();
-            self.ctx.open(Page::Title(key));
+            self.ctx.open(page);
         }
     }
 }
@@ -836,14 +832,13 @@ impl Controller for ScheduleController {
     }
 
     fn title_preview(&self, id: akaru_app::AniListId) -> Option<akaru_app::Card> {
-        let entries = self.rendered_entries.borrow();
-        let release = entries.iter().find(|item| {
-            item.resolvable && item.entry.title_key == Some(akaru_app::TitleKey::AniList(id))
-        })?;
-        Some(release_card(
-            &release.entry,
-            akaru_app::TitleKey::AniList(id),
-        ))
+        let feed = self.feed.borrow();
+        let entry = feed
+            .releases
+            .iter()
+            .filter_map(|release| release.anime.as_ref())
+            .find(|entry| entry.anilist_id == Some(id))?;
+        Some(release_card(entry, akaru_app::TitleKey::AniList(id)))
     }
 
     fn activate(&self, ui: &AppWindow, focus: Focus) -> bool {
@@ -851,63 +846,66 @@ impl Controller for ScheduleController {
             return false;
         }
 
-        let item = focus::item_index(focus);
+        let item = focus::item_value(focus);
         let data = ui.global::<ScheduleData>();
+        let row = focus.row.0 as i32;
 
-        match focus.row.0 as i32 {
-            HEADER_ROW => match item {
-                0 => self.shift_month(-1),
-                1 => data.invoke_go_today(),
-                2 => self.shift_month(1),
-                3 => self.load_month(true),
-                4 => self.toggle_settings(ui),
+        match row {
+            1 => match item {
+                0..=2 => data.invoke_set_part(item),
+                3 => data.invoke_step(-1),
+                4 => data.invoke_go_today(),
+                5 => data.invoke_step(1),
+                6 => self.toggle_settings(ui),
                 _ => return false,
             },
-            CONNECT_ROW => self.ctx.open(Page::Accounts),
-            row @ CALENDAR_ROW_BASE..=7 if !data.get_loading() => {
-                let week = usize::try_from(row - CALENDAR_ROW_BASE).unwrap_or_default();
-
-                self.open_day_modal(week * 7 + item);
-            }
-            row @ (RECENT_ROW | UPCOMING_ROW) => {
-                let model = if row == RECENT_ROW {
-                    data.get_recent()
+            2 => data.invoke_open_entry(data.get_next().id),
+            3..=8 => data.invoke_open_day(
+                (if data.get_compact() {
+                    data.get_week()
                 } else {
-                    data.get_upcoming()
-                };
-                if let Some(entry) = model.row_data(item)
-                    && let Ok(id) = usize::try_from(entry.id)
-                {
-                    self.open_entry(id);
+                    row - 3
+                }) * 7
+                    + item,
+            ),
+            9 => {
+                if let Some(entry) = data.get_agenda().row_data(item as usize) {
+                    if entry.show_all > 0 {
+                        data.invoke_expand(entry.day);
+                    } else {
+                        data.invoke_open_entry(entry.id);
+                    }
+                }
+            }
+            10.. => {
+                let index = (row - 10) * data.get_columns() + item;
+                if let Some(entry) = data.get_aired().row_data(index as usize) {
+                    data.invoke_open_entry(entry.id);
                 }
             }
             _ => return false,
         }
+        true
+    }
 
+    fn retry(&self) -> bool {
+        self.load_month();
         true
     }
 
     fn key(&self, ui: &AppWindow, pressed: &Pressed) -> Option<bool> {
         let data = ui.global::<ScheduleData>();
-        let settings = data.get_settings_open();
-        let day = data.get_day_modal_open();
 
-        if !settings && !day {
+        if !data.get_settings_open() {
             return None;
         }
 
         let index = data.get_overlay_focus();
-        let entries = data.get_day_modal_entries();
-        let count = if settings {
-            9
-        } else {
-            i32::try_from(entries.row_count()).unwrap_or_default()
-        };
+        let count = 9;
 
         match pressed.routed().intent {
             Some(Intent::Dismiss | Intent::Back) => {
                 self.close_settings(ui);
-                self.close_day_modal();
             }
             Some(Intent::Move(direction)) => {
                 let step = match direction {
@@ -915,48 +913,27 @@ impl Controller for ScheduleController {
                     Direction::Down | Direction::Right => 1,
                 };
 
-                if count > 0 {
-                    data.set_overlay_focus((index + step).rem_euclid(count));
-                }
+                data.set_overlay_focus((index + step).rem_euclid(count));
             }
-            Some(Intent::Activate) if settings => match index {
+            Some(Intent::Activate) => match index {
                 0..=4 => data.invoke_set_release_filter(index),
                 5..=6 => data.invoke_set_week_start(index - 5),
                 7 => data.invoke_toggle_watched_marks(),
                 8 => data.invoke_toggle_still_images(),
                 _ => {}
             },
-            Some(Intent::Activate) => {
-                if let Ok(index) = usize::try_from(index)
-                    && let Some(entry) = entries.row_data(index)
-                    && let Ok(id) = usize::try_from(entry.id)
-                {
-                    self.open_entry(id);
-                }
-            }
             _ => {}
         }
-
         Some(true)
     }
 
     fn back(&self) -> bool {
-        let Some(ui) = self.ctx.ui.upgrade() else {
-            return false;
-        };
-
-        let data = ui.global::<ScheduleData>();
-
-        if data.get_settings_open() {
+        if let Some(ui) = self.ctx.ui.upgrade()
+            && ui.global::<ScheduleData>().get_settings_open()
+        {
             self.close_settings(&ui);
             return true;
         }
-
-        if data.get_day_modal_open() {
-            self.close_day_modal();
-            return true;
-        }
-
         false
     }
 
@@ -964,75 +941,25 @@ impl Controller for ScheduleController {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
-
         let data = ui.global::<ScheduleData>();
-        let days = data.get_days();
-        let mut updated_days = Vec::with_capacity(days.row_count());
-        let mut days_changed = false;
+        let mut next = data.get_next();
 
-        for mut day in days.iter() {
-            let mut needs_cover = data.get_show_still_images();
-            let mut entries_changed = false;
-            let mut entries = Vec::new();
-
-            for mut entry in day.entries.iter() {
-                if needs_cover && !entry.feature_url.is_empty() {
-                    needs_cover = false;
-                    if entry.feature_url == url {
-                        day.bg = image.clone();
-                        days_changed = true;
-                    }
+        if next.artwork_url == url {
+            next.artwork = image.clone();
+            data.set_next(next);
+        }
+        if let Some(positions) = self.pictures.borrow_mut().remove(url) {
+            for (past, index) in positions {
+                let rows = if past {
+                    data.get_aired()
+                } else {
+                    data.get_agenda()
+                };
+                if let Some(mut row) = rows.row_data(index) {
+                    row.artwork = image.clone();
+                    rows.set_row_data(index, row);
                 }
-                if entry.artwork_url == url {
-                    entry.artwork = image.clone();
-                    entries_changed = true;
-                }
-                if entry.feature_url == url {
-                    entry.feature = image.clone();
-                    entries_changed = true;
-                }
-                entries.push(entry);
             }
-
-            if entries_changed {
-                day.entries = ModelRc::new(VecModel::from(entries));
-                days_changed = true;
-            }
-
-            updated_days.push(day);
-        }
-
-        if days_changed {
-            data.set_days(ModelRc::new(VecModel::from(updated_days)));
-        }
-
-        let refresh = |model: ModelRc<CalendarCellEntry>| {
-            let mut rows = Vec::with_capacity(model.row_count());
-            let mut changed = false;
-
-            for mut entry in model.iter() {
-                if entry.artwork_url == url {
-                    entry.artwork = image.clone();
-                    changed = true;
-                }
-                if entry.feature_url == url {
-                    entry.feature = image.clone();
-                    changed = true;
-                }
-                rows.push(entry);
-            }
-            changed.then(|| ModelRc::new(VecModel::from(rows)))
-        };
-
-        if let Some(rows) = refresh(data.get_upcoming()) {
-            data.set_upcoming(rows);
-        }
-        if let Some(rows) = refresh(data.get_recent()) {
-            data.set_recent(rows);
-        }
-
-        if let Some(selected) = self.selected_day.get() {
-            self.populate_day_modal(&ui, selected);
         }
     }
 
@@ -1056,12 +983,76 @@ impl Controller for ScheduleController {
     }
 
     fn leave(&self) {
-        if let Some(task) = self.pending.borrow_mut().take() {
-            task.abort();
-        }
+        self.stop();
     }
 }
 
+fn digits(clock: &str) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(
+        clock
+            .chars()
+            .map(|c| c.to_string().into())
+            .collect::<Vec<_>>(),
+    ))
+}
+
+fn shortlist(ids: &mut Vec<usize>, releases: &[Release]) {
+    if ids.len() <= 8 {
+        return;
+    }
+    ids.sort_by_key(|&id| Reverse(releases[id].popularity));
+
+    let mut position = 0;
+
+    ids.retain(|&id| {
+        position += 1;
+        position <= 8 || releases[id].followed
+    });
+    ids.sort_by_key(|&id| releases[id].time);
+}
+
+fn priority(release: &Release, now: i64) -> (bool, i64, Reverse<u32>) {
+    (
+        !(release.followed && release.time - now <= 86_400_000),
+        release.time,
+        Reverse(release.popularity),
+    )
+}
+
+fn countdown(release: &Release, now: i64) -> String {
+    if release.day_only {
+        return "Next release".into();
+    }
+
+    let seconds = (release.time - now) / 1000;
+    let mut value = format!("Next · in {}", text::until(seconds));
+
+    if seconds >= 86400 && seconds % 86400 >= 3600 {
+        value.push_str(&format!(", {}", text::until(seconds % 86400)));
+    }
+    value
+}
+
+fn summary(count: usize, feed: &Feed, part: SchedulePart) -> String {
+    let mut parts = Vec::new();
+
+    if part == SchedulePart::Following {
+        parts.push(text::count(
+            feed.tracked,
+            "show you follow",
+            "shows you follow",
+        ));
+    }
+    parts.push(if part == SchedulePart::Popular {
+        text::count(count, "release this month", "releases this month")
+    } else {
+        text::count(count, "episode this month", "episodes this month")
+    });
+    if feed.delayed > 0 {
+        parts.push(format!("{} on hold", feed.delayed));
+    }
+    parts.join(" · ")
+}
 fn grid_position(date: Date) -> i32 {
     i32::from(date.year()) * 366 + i32::from(date.day_of_year())
 }
@@ -1183,33 +1174,30 @@ pub(super) fn format_entry_time(zoned: &ZonedDateTime, today: Date) -> String {
     }
 }
 
-fn format_status_line(month_entries: usize, meta: &SnapshotMeta) -> String {
-    let mut parts = Vec::new();
-
-    if meta.tracked_count > 0 {
-        parts.push(crate::text::count(
-            meta.tracked_count,
-            "title you follow",
-            "titles you follow",
-        ));
-    }
-
-    parts.push(crate::text::count(
-        month_entries,
-        "release this month",
-        "releases this month",
-    ));
-
-    if meta.delayed_indefinitely > 0 {
-        parts.push(format!("{} on hold", meta.delayed_indefinitely));
-    }
-
-    parts.join(" · ")
-}
-
 #[cfg(test)]
 mod presentation_tests {
+    use akaru_app::ArtworkSet;
+
     use super::*;
+
+    fn release(hour: i64, popularity: u32, followed: bool) -> Release {
+        Release {
+            title: String::new(),
+            key: None,
+            anime: None,
+            episode: String::new(),
+            tag: "Sub",
+            time: 3_600_000 * hour,
+            day_only: false,
+            date: Date::constant(2026, 12, 23),
+            clock: String::new(),
+            art: ArtworkSet::default(),
+            followed,
+            popularity,
+            watched: false,
+            marks: String::new(),
+        }
+    }
 
     #[test]
     fn calendar_grid_moves_chronologically_across_year_and_week_boundaries() {
@@ -1224,35 +1212,45 @@ mod presentation_tests {
     }
 
     #[test]
+    fn busy_days_keep_followed_titles_and_sort_the_best_eight_by_time() {
+        let releases = (0..23)
+            .map(|id| release(id, id as u32, id == 2))
+            .collect::<Vec<_>>();
+        let mut ids = (0..23).collect::<Vec<_>>();
+
+        shortlist(&mut ids, &releases);
+
+        assert_eq!(ids, [2, 15, 16, 17, 18, 19, 20, 21, 22]);
+    }
+
+    #[test]
+    fn next_card_prefers_followed_releases_within_a_day_then_breaks_ties_by_popularity() {
+        let first = release(1, 200, false);
+
+        assert!(priority(&release(24, 1, true), 0) < priority(&first, 0));
+        assert!(priority(&release(25, 1, true), 0) > priority(&first, 0));
+        assert!(priority(&release(1, 100, false), 0) > priority(&first, 0));
+        assert_eq!(
+            countdown(&release(55, 1, false), 0),
+            "Next · in 2 days, 7 hours"
+        );
+    }
+
+    #[test]
     fn schedule_summary_does_not_expose_cache_state() {
-        let saved = SnapshotMeta {
-            tracked_count: 201,
-            last_updated: Some(Timestamp::from_unix_millis(1000)),
-            delayed_indefinitely: 1,
+        let feed = Feed {
+            tracked: 201,
+            delayed: 1,
             ..Default::default()
         };
 
         assert_eq!(
-            format_status_line(4, &saved),
-            "201 titles you follow · 4 releases this month · 1 on hold",
+            summary(4, &feed, SchedulePart::Following),
+            "201 shows you follow · 4 episodes this month · 1 on hold"
         );
-
-        let single = SnapshotMeta {
-            tracked_count: 1,
-            delayed_indefinitely: 0,
-            ..saved.clone()
-        };
-
         assert_eq!(
-            format_status_line(1, &single),
-            "1 title you follow · 1 release this month",
+            summary(1, &Feed::default(), SchedulePart::Popular),
+            "1 release this month"
         );
-
-        let live = SnapshotMeta {
-            last_updated: None,
-            ..saved
-        };
-
-        assert_eq!(format_status_line(4, &live), format_status_line(4, &saved));
     }
 }

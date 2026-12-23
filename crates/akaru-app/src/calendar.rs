@@ -10,8 +10,8 @@ use akaru_calendar::{
     ReleaseFilter, RockinChaosDubSource, SourceOutcome, TimeRange, TrackedTitle, merge_and_filter,
 };
 use akaru_net::{AddressPolicy, ClientProfile, ScopedClient};
-use akaru_store::{Record, TableSpec};
-use akaru_types::{ArtworkSet, EpisodeRef, ProfileId, Timestamp, TitleKey, TitleKind};
+use akaru_store::{Record, RecordError, TableSpec};
+use akaru_types::{AniListId, ArtworkSet, EpisodeRef, ProfileId, Timestamp, TitleKey, TitleKind};
 use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 
@@ -24,12 +24,22 @@ pub enum WeekStart {
     Sunday,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SchedulePart {
+    #[default]
+    AllAnime,
+    Following,
+    Popular,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct CalendarPreferences {
     pub release_filter: ReleaseFilter,
     pub week_start: WeekStart,
     pub show_watched_marks: bool,
     pub show_still_images: bool,
+    #[serde(default)]
+    pub part: SchedulePart,
 }
 
 impl Default for CalendarPreferences {
@@ -39,11 +49,33 @@ impl Default for CalendarPreferences {
             week_start: WeekStart::Monday,
             show_watched_marks: true,
             show_still_images: true,
+            part: SchedulePart::default(),
         }
     }
 }
 
-impl Record for CalendarPreferences {}
+impl Record for CalendarPreferences {
+    const VERSION: u16 = 2;
+
+    fn upgrade(version: u16, payload: &[u8]) -> Result<Self, RecordError> {
+        if version != 1 {
+            return Err(RecordError::UnsupportedVersion {
+                found: version,
+                current: Self::VERSION,
+            });
+        }
+
+        let (release_filter, week_start, show_watched_marks, show_still_images) =
+            RecordError::decode(payload)?;
+        Ok(Self {
+            release_filter,
+            week_start,
+            show_watched_marks,
+            show_still_images,
+            part: SchedulePart::default(),
+        })
+    }
+}
 
 impl ProfilePreference for CalendarPreferences {
     const TABLE: TableSpec<&'static str, Self> = TableSpec::new("calendar_preferences");
@@ -137,6 +169,78 @@ impl App {
         preferences: CalendarPreferences,
     ) -> Result<(), ProfilePreferenceError> {
         self.set_preference(profile, preferences).await
+    }
+
+    pub fn schedule_library(&self) -> BTreeMap<String, (TitleKey, bool)> {
+        self.graph_cards(&LibraryQuery::default())
+            .into_iter()
+            .filter_map(|card| {
+                let id = self.catalog_links(&card.key).imdb?;
+                Some((id.as_str().to_owned(), (card.key, card.watched)))
+            })
+            .collect()
+    }
+
+    pub async fn public_calendar(
+        &self,
+        range: TimeRange,
+        entries: Vec<CalendarEntry>,
+        include_dubs: bool,
+        online: bool,
+    ) -> Result<(CalendarSnapshot, BTreeSet<AniListId>), CalendarError> {
+        let context = self.collect_tracked_calendar();
+        let followed = context
+            .titles
+            .iter()
+            .filter_map(|title| title.anilist_id)
+            .collect();
+        let mut outcomes = Vec::new();
+
+        if include_dubs && !entries.is_empty() {
+            let config = CalendarSourceConfig::default();
+            let cache = self.calendar_feed_cache(&config)?;
+
+            let source = RockinChaosDubSource::new(
+                cache,
+                config.dub_endpoints,
+                online && !self.synthetic_catalog,
+            );
+            let mut seen = BTreeSet::new();
+
+            let tracked = entries
+                .iter()
+                .filter_map(|entry| {
+                    let id = entry.anilist_id?;
+                    seen.insert(id).then(|| TrackedTitle {
+                        title_key: TitleKey::AniList(id),
+                        anilist_id: Some(id),
+                        mal_id: entry.mal_id,
+                        title: Some(entry.title.clone()),
+                        artwork: entry.artwork.clone(),
+                        episode_count: entry.total_episodes,
+                        is_movie: entry.is_movie,
+                    })
+                })
+                .collect();
+            let query = CalendarQuery {
+                tracked,
+                ranges: vec![range],
+                force_refresh: false,
+            };
+
+            if let Ok(dubs) = source.fetch(&query).await {
+                outcomes.push(dubs);
+            }
+        }
+
+        outcomes.push(SourceOutcome {
+            entries,
+            ..Default::default()
+        });
+        Ok((
+            self.build_calendar_snapshot(&context, outcomes, ReleaseFilter::Both, !online),
+            followed,
+        ))
     }
 
     pub fn popular_schedule_cached(
@@ -623,6 +727,19 @@ mod tests {
         app.shutdown().await;
     }
 
+    #[test]
+    fn calendar_preferences_upgrade_preserves_choices() {
+        use akaru_store::Record;
+
+        let prefs = CalendarPreferences::upgrade(1, &[2, 1, 0, 1]).unwrap();
+
+        assert_eq!(prefs.release_filter, ReleaseFilter::PreferDub);
+        assert_eq!(prefs.week_start, WeekStart::Sunday);
+        assert!(!prefs.show_watched_marks);
+        assert!(prefs.show_still_images);
+        assert_eq!(prefs.part, super::SchedulePart::AllAnime);
+    }
+
     #[tokio::test]
     async fn calendar_preferences_persist_per_profile() {
         let directory = tempfile::tempdir().unwrap();
@@ -641,6 +758,7 @@ mod tests {
             week_start: WeekStart::Sunday,
             show_watched_marks: false,
             show_still_images: false,
+            part: super::SchedulePart::Following,
         };
 
         app.set_calendar_preferences(first.id.clone(), prefs)

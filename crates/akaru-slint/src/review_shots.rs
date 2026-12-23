@@ -23,15 +23,15 @@ use slint::{
 
 use super::{Pump, save, setup};
 use crate::{
-    AccountsData, AppWindow, CalendarCellEntry, CalendarDayCell, DownloadQueueRow, DownloadsData,
-    Episode, EpisodeSourceRow, ExtensionCardData, ExtensionGroupData, ExtensionNote,
-    ExtensionPreferenceData, ExtensionRepositoryData, ExtensionsData, FocusState, HomeData,
-    HomeRail, HoverCard, Ids, LibraryData, ListFilter, ListRow, ListSection, MatchRow, MenuRow,
-    MetadataData, MusicCardData, MusicData, MusicMode, MyListsData, OnboardingData, Options,
-    PageKind, Poster, ProfileCard, ProfilesData, SavedDownloadCard, ScheduleData, SearchData,
-    SeekSegment, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, SettingRow, SettingsData,
-    SettingsPanel, ShellLayout, SignInData, SignInStep, StatsData, StatsMetric, SyncRuleRow, Theme,
-    TitleData, TitleHeader, TitleMenu, TrackerCard, TrackerMark, VideoData, VideoMenuKind,
+    AccountsData, AppWindow, DownloadQueueRow, DownloadsData, Episode, EpisodeSourceRow,
+    ExtensionCardData, ExtensionGroupData, ExtensionNote, ExtensionPreferenceData,
+    ExtensionRepositoryData, ExtensionsData, FocusState, HomeData, HomeRail, HoverCard, Ids,
+    LibraryData, ListFilter, ListRow, ListSection, MatchRow, MenuRow, MetadataData, MusicCardData,
+    MusicData, MusicMode, MyListsData, OnboardingData, Options, PageKind, Poster, ProfileCard,
+    ProfilesData, SavedDownloadCard, ScheduleData, SearchData, SeekSegment, SeerrData, SeerrRail,
+    SeerrRequestRow, SeerrSeason, SettingRow, SettingsData, SettingsPanel, ShellLayout, SignInData,
+    SignInStep, StatsData, StatsMetric, SyncRuleRow, Theme, TitleData, TitleHeader, TitleMenu,
+    TrackerCard, TrackerMark, VideoData, VideoMenuKind,
     navigation::Page,
     pages::{
         Context, Controller,
@@ -103,6 +103,8 @@ mod qa_start;
 mod read_aloud_shots;
 #[path = "review_shots/reading.rs"]
 mod reading_shots;
+#[path = "review_shots/schedule.rs"]
+mod schedule;
 #[path = "review_shots/search_shots.rs"]
 mod search_shots;
 #[path = "review_shots/season_pills.rs"]
@@ -357,8 +359,6 @@ fn library_shots(shots: &Shots) {
         "idle artwork is visible"
     );
 
-    // Exercise the backdrop transition without assuming a fixed poster hitbox.
-    // The scrolled-library integration test separately dispatches pointer events.
     let backdrop = shots.ui.global::<crate::PageBackdrop>();
     let second = snapshot[1].artwork.backdrop.as_deref().unwrap();
 
@@ -397,8 +397,6 @@ fn library_shots(shots: &Shots) {
     let mut focus = library.focus().borrow_mut();
 
     let section = focus.content();
-    // Continue Watching sits above the grid. Up from the tabs goes to the
-    // top menu, which also uses row zero but belongs to a different section.
     let grid = crate::focus::row(ids.get_library_grid_row());
 
     focus.focus_on(Target::row(section, grid)).unwrap();
@@ -516,8 +514,6 @@ fn review_navigation_transparency(shots: &Shots) {
 #[test]
 #[ignore = "renders interface screens for visual review into AKARU_REVIEW_SHOTS"]
 fn review_screens() {
-    // Library bindings enqueue updates through Slint's process-wide event proxy.
-    // Give this review its own process instead of sharing the proxy with other tests.
     const CHILD: &str = "AKARU_REVIEW_SCREENS_CHILD";
 
     if std::env::var_os(CHILD).is_none() {
@@ -1327,128 +1323,18 @@ fn review_seek_previews(shots: &Shots) {
 }
 
 fn review_schedule(shots: &Shots) {
-    let releases = [
-        (2, "Dorohedoro", 1, "Dec 2 17:00", false, false, 1, 142),
-        (4, "Frieren", 8, "Dec 4 18:00", false, false, 4, 179),
-        (5, "Spy × Family", 5, "Dec 5 17:30", true, false, 5, 80),
-        (8, "ONE PIECE", 1163, "Dec 8 18:00", true, false, 5, 195),
-        (
-            9,
-            "The Detective Is Already Dead",
-            8,
-            "Dec 9 14:30",
-            true,
-            false,
-            1,
-            115,
-        ),
-        (11, "Frieren", 9, "Today 18:00", false, false, 0, 170),
-        (11, "Frieren", 7, "Today 20:30", true, false, 0, 170),
-        (11, "Dorohedoro", 2, "Today 21:00", false, false, 0, 142),
-        (11, "Spy × Family", 6, "Today 22:30", true, true, 0, 80),
-        (11, "ONE PIECE", 1167, "Today 23:00", false, false, 0, 195),
-        (12, "Dr. Stone", 12, "Tomorrow 18:30", true, false, 2, 112),
-        (13, "ONE PIECE", 1168, "Dec 13 16:00", false, false, 0, 195),
-        (15, "ONE PIECE", 1164, "Dec 15 18:00", true, false, 0, 195),
-        (16, "Dorohedoro", 3, "Dec 16 17:00", false, false, 0, 142),
-        (18, "Frieren", 10, "Dec 18 18:00", false, false, 0, 170),
-        (18, "Frieren", 8, "Dec 18 20:30", true, false, 0, 170),
-        (19, "Spy × Family", 7, "Dec 19 17:30", true, false, 0, 80),
-        (20, "ONE PIECE", 1169, "Dec 20 16:00", false, false, 0, 195),
-        (22, "ONE PIECE", 1165, "Dec 22 18:00", true, false, 0, 195),
-        (29, "ONE PIECE", 1166, "Dec 29 18:00", true, false, 0, 195),
-    ];
-    let weekdays = [
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-        "Sunday",
-    ];
-    let mut upcoming = Vec::new();
-    let mut days = Vec::new();
+    schedule::fill(&shots.ui, 0);
+
     let data = shots.ui.global::<ScheduleData>();
 
-    for index in 0..42 {
-        let in_month = (1..=31).contains(&index);
-        let (month, day) = match index {
-            0 => ("Nov", 30),
-            1..=31 => ("Dec", index),
-            _ => ("Jan", index - 31),
-        };
-        let mut entries = Vec::new();
-        let mut bg = Image::default();
-
-        for (id, &(date, title, episode, time, dub, delayed, flags, hue)) in
-            releases.iter().enumerate()
-        {
-            if index != date {
-                continue;
-            }
-
-            let artwork = still(hue);
-            let entry = CalendarCellEntry {
-                id: i32::try_from(id).unwrap(),
-                title: title.into(),
-                episode_label: format!("Episode {episode}").into(),
-                time_label: time.into(),
-                tag: if dub { "DUB" } else { "SUB" }.into(),
-                release_kind: i32::from(dub),
-                delayed,
-                premiere: flags & 1 != 0,
-                finale: flags & 2 != 0,
-                watched: flags & 4 != 0,
-                resolvable: true,
-                artwork: artwork.clone(),
-                ..CalendarCellEntry::default()
-            };
-
-            if index >= 11 {
-                upcoming.push(entry.clone());
-            }
-            if entries.is_empty() {
-                bg = artwork;
-            }
-
-            entries.push(entry);
-        }
-
-        let entry_count = i32::try_from(entries.len()).unwrap();
-
-        days.push(CalendarDayCell {
-            day_number: day.to_string().into(),
-            date_label: format!("{}, {month} {day}", weekdays[index % 7]).into(),
-            in_month,
-            is_today: index == 11,
-            entry_count,
-            more_count: entry_count.saturating_sub(4),
-            entries: ModelRc::new(VecModel::from(entries)),
-            bg,
-        });
-    }
-
-    shots.ui.set_page(PageKind::Schedule);
-    shots.ui.set_rail_current(crate::navigation::RAIL_SCHEDULE);
-    data.set_month_label("December 2026".into());
-    data.set_status_line("20 releases this month".into());
-    data.set_anilist_signed_in(true);
-    data.set_upcoming(ModelRc::new(VecModel::from(upcoming)));
-    data.set_day_modal_title(days[11].date_label.clone());
-    data.set_day_modal_entries(days[11].entries.clone());
-    data.set_week_count(5);
-    data.set_days(ModelRc::new(VecModel::from(days)));
     shots.take("25-schedule.png");
-
     data.set_settings_open(true);
     shots.take("26-schedule-settings.png");
     data.set_settings_open(false);
-    data.set_day_modal_open(true);
-    shots.take("27-schedule-day.png");
-    data.set_day_modal_open(false);
-    data.set_scroll(-930.0);
-    shots.take("28-schedule-upcoming.png");
+    schedule::fill(&shots.ui, 1);
+    shots.take("27-schedule-following.png");
+    schedule::fill(&shots.ui, 2);
+    shots.take("28-schedule-popular.png");
 }
 
 fn review_downloads(shots: &Shots) {
@@ -3154,12 +3040,8 @@ fn review_native_redesign() {
 
     review_schedule(&shots);
 
-    let schedule = ui.global::<ScheduleData>();
-    let recent = schedule.get_upcoming().iter().take(3).collect::<Vec<_>>();
-
-    schedule.set_recent(ModelRc::from(recent.as_slice()));
-    schedule.set_scroll(0.0);
-    shots.take("schedule-recent.png");
+    schedule::fill(ui, 1);
+    shots.take("schedule-aired.png");
     review_metadata(&shots);
 
     let data = ui.global::<MetadataData>();
@@ -3767,8 +3649,7 @@ fn notification_history_coalesces_cooldowns_and_keeps_dismissed_notices() {
     ui.set_page(PageKind::Home);
 
     let profiles = ui.global::<ProfilesData>();
-    // Finish loading the actual offline profile before simulating a switch.
-    // Otherwise an asynchronous refresh can overwrite the fake profile.
+
     pump.settle(|| profiles.get_current().current);
 
     assert!(
@@ -4293,8 +4174,6 @@ fn shared_hover_preview_action_spans_the_art_width() {
     pump.step();
     pump.run_for(Duration::from_millis(330));
 
-    // Sample the button near both ends, well away from its icon and label.
-    // The old left-aligned pill only lit the sample on the left.
     let pixels = pump.pixels.borrow();
     let filled = (300..430)
         .filter(|&y| {
@@ -4809,7 +4688,7 @@ fn series_episode_cards_keep_long_summaries_out_of_other_rows() {
 }
 
 #[test]
-fn calendar_popup_clicks_open_the_selected_show() {
+fn schedule_agenda_clicks_open_the_selected_show() {
     use slint::platform::PointerEventButton;
 
     let (pump, ui, _context) = review_window(1440, 900);
@@ -4818,14 +4697,16 @@ fn calendar_popup_clicks_open_the_selected_show() {
 
     let calendar = ui.global::<crate::ScheduleData>();
 
-    calendar.set_day_modal_title("Friday, Dec 4".into());
-    calendar.set_day_modal_entries(ModelRc::new(VecModel::from(vec![
+    calendar.set_days(ModelRc::from(
+        [crate::CalendarDayCell::default()].as_slice(),
+    ));
+    calendar.set_agenda(ModelRc::new(VecModel::from(vec![
         crate::CalendarCellEntry {
             id: 21,
             title: "First series".into(),
             episode_label: "Episode 5".into(),
             time_label: "17:00".into(),
-            resolvable: true,
+            tag: "Sub".into(),
             ..Default::default()
         },
         crate::CalendarCellEntry {
@@ -4833,7 +4714,7 @@ fn calendar_popup_clicks_open_the_selected_show() {
             title: "Second series".into(),
             episode_label: "Episode 6".into(),
             time_label: "18:00".into(),
-            resolvable: true,
+            tag: "Sub".into(),
             ..Default::default()
         },
     ])));
@@ -4844,13 +4725,16 @@ fn calendar_popup_clicks_open_the_selected_show() {
         let opened = opened.clone();
         move |key| opened.borrow_mut().push(key)
     });
-    calendar.set_day_modal_open(true);
+
     pump.run_for(Duration::from_millis(330));
 
-    for title in ["First series", "Second series"] {
+    for title in [
+        "First series, Episode 5, 17:00 Sub",
+        "Second series, Episode 6, 18:00 Sub",
+    ] {
         const BLANK_SPACE_PAST_THE_TITLE: f32 = 900.0;
 
-        let row = find::labelled(&ui, title);
+        let row = find::starting_with(&ui, title);
         let position = LogicalPosition::new(BLANK_SPACE_PAST_THE_TITLE, row.center().y);
 
         for event in [
@@ -4971,7 +4855,6 @@ fn review_title_episode_art() {
     shots.ui.global::<ShellLayout>().set_reduced_motion(true);
     shots.pump.run_for(Duration::from_millis(450));
 
-    // Center of Season 2 in this fixed 1440 × 900 fixture.
     let position = LogicalPosition::new(265.0, 356.0);
     let selected = Rc::new(std::cell::Cell::new(-1));
 
@@ -4996,8 +4879,6 @@ fn review_title_episode_art() {
 
     shots.take("detail-multiple-seasons.png");
 
-    // A long season selector must reveal keyboard focus without selecting it.
-    // The last segment should then be clickable inside the viewport.
     let mut series = data.get_header();
 
     series.seasons = ModelRc::new(VecModel::from(
@@ -5017,8 +4898,7 @@ fn review_title_episode_art() {
     focus.set_index(27);
     focus.set_visible(true);
     shots.take("detail-long-season-focus.png");
-    // Check both horizontal edges, away from the label. A faint fill alone
-    // must not pass as keyboard focus on this dark fixture.
+
     let pixels = shots.pump.pixels.borrow();
 
     for band in [334..342, 370..379] {
@@ -5919,7 +5799,6 @@ fn libraries_spotlight_pairs_grid_posters_with_wide_tiles() {
     }
 
     assert!(spotlight.get_count() > 0);
-    // A pending poster must not be filled with the landscape and then ignored on arrival.
     assert_eq!(spotlight.get_item().cover.size().width, 0);
 
     let poster_width = |url: &str| {
@@ -6574,8 +6453,7 @@ fn review_library_backdrop_art(size: PhysicalSize) {
         painted,
         "the native renderer did not draw the Library backdrop"
     );
-    // Opt in only with the reported image; these are its
-    // foreground colors, not assumptions about arbitrary artwork.
+
     if std::env::var_os("AKARU_BACKDROP_QA_ASSERT_HEADROOM").is_some() {
         let (columns, rows, expected_start, min_pixels) = if size.width == 1024 {
             (490..650, 165, 58..125, 400)
@@ -7239,8 +7117,6 @@ fn a_hover_preview_stays_in_its_card_lane_and_leaves_the_row_below_visible() {
         "the overhang must stay within the gutter"
     );
 
-    // A horizontally scrolled shelf can start inside the shell viewport.
-    // The global popup may not paint or grab hits in the shelf gutter.
     hover.set_rail_left(315.0);
     hover.set_rail_width(155.0);
     pump.step();

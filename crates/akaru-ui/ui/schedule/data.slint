@@ -1,0 +1,71 @@
+import { Notice } from "../components/empty-state.slint";
+
+export struct CalendarCellEntry {
+    id: int,
+    title: string,
+    episode-label: string,
+    time-label: string,
+    time-digits: [string],
+    detail: string,
+    tag: string,
+    marks: string,
+    watched: bool,
+    artwork-url: string,
+    artwork: image,
+    day: int,
+    first: bool,
+    last: bool,
+    show-all: int,
+}
+
+export struct CalendarDayCell {
+    day-number: string,
+    date-label: string,
+    weekday: string,
+    relative: string,
+    in-month: bool,
+    is-today: bool,
+    entry-count: int,
+}
+
+export global ScheduleData {
+    in-out property <bool> compact;
+    in-out property <int> columns: 4;
+    in-out property <int> grid-start;
+    in-out property <int> part;
+    in-out property <string> month-label;
+    in-out property <string> status-line;
+    in-out property <string> quiet;
+    in-out property <string> countdown;
+    in-out property <[string]> weekday-labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    in-out property <[CalendarDayCell]> days;
+    in-out property <int> week-count: 5;
+    in-out property <int> week;
+    in-out property <int> selected-day: -1;
+    in-out property <int> jump;
+    in-out property <CalendarCellEntry> next;
+    in-out property <[CalendarCellEntry]> agenda;
+    in-out property <[CalendarCellEntry]> aired;
+    in-out property <Notice> notice;
+    in-out property <int> release-filter;
+    in-out property <int> week-start;
+    in-out property <bool> show-watched-marks: true;
+    in-out property <bool> show-still-images: true;
+    in-out property <bool> settings-open;
+    in-out property <int> overlay-focus: -1;
+    in-out property <length> scroll;
+    callback step(int);
+    callback go-today();
+    callback set-part(int);
+    callback set-release-filter(int);
+    callback set-week-start(int);
+    callback toggle-watched-marks();
+    callback toggle-still-images();
+    callback toggle-settings();
+    callback close-settings();
+    callback open-day(int);
+    callback expand(int);
+    callback open-entry(int);
+    callback need-art(bool, int);
+    callback layout-changed();
+}

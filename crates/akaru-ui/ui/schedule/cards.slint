@@ -1,0 +1,314 @@
+import { CalendarCellEntry, CalendarDayCell, ScheduleData } from "data.slint";
+import { RowLight, Surfaces } from "../components/surface.slint";
+import { CardPicture } from "../components/carousel.slint";
+import { Motion } from "../components/motion.slint";
+import { FocusRing, Icon } from "../components/basics.slint";
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { Look, HeadingForm, SurfaceForm } from "../styles.slint";
+
+component ReleaseArt inherits Rectangle {
+    in property <image> source;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <float> anchor: 0.69;
+    property <bool> panorama: root.source.width > root.source.height * 2.4;
+    clip: true;
+    border-radius: Look.card-corner;
+    background: Theme.subtle;
+    CardPicture {
+        source: root.source;
+        hovered: root.hovered;
+        pressed: root.pressed;
+        width: root.panorama ? max(root.width, root.height * root.source.width / max(1, root.source.height)) : root.width;
+        x: (root.width - self.width) * root.anchor;
+    }
+}
+
+component Details inherits HorizontalLayout {
+    in property <CalendarCellEntry> entry;
+    in property <bool> feature;
+    in property <bool> small;
+    spacing: 8px;
+    alignment: start;
+
+    Text {
+        text: root.feature ? root.entry.detail : root.entry.episode-label;
+        font-size: root.small ? 13px : root.feature ? 15px : 14px;
+        color: root.feature ? #ffffffdc : Theme.muted-highlight;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.entry.tag != "": Rectangle {
+        width: 40px;
+        height: 21px;
+        border-radius: min(6px, Look.card-corner);
+        background: root.feature ? #ffffff22 : Theme.ink.with-alpha(0.1);
+        Text {
+            text: root.entry.tag;
+            font-size: 12px;
+            font-weight: 600;
+            color: root.feature ? white : Theme.ink.with-alpha(0.84);
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    if !root.feature && !root.small && root.entry.marks != "": Text {
+        text: root.entry.marks;
+        font-size: 13px;
+        color: Theme.muted-highlight;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component NextCard inherits Rectangle {
+    in property <CalendarCellEntry> entry;
+    in property <string> countdown;
+    in property <bool> focused;
+    callback open();
+    property <bool> tight: root.width < 380px || root.height < 270px;
+    property <length> pad: root.tight ? 16px : 26px;
+
+    accessible-role: button;
+    accessible-label: root.entry.title + ", " + root.entry.detail + ", " + root.countdown;
+    accessible-description: root.entry.tag + (root.entry.marks == "" ? "" : " " + root.entry.marks);
+    accessible-action-default => { root.open(); }
+    border-radius: Look.panel-corner;
+    background: #171717;
+    clip: true;
+
+    ReleaseArt {
+        border-radius: root.border-radius;
+        source: root.entry.artwork;
+        hovered: hit.has-hover;
+        pressed: hit.pressed;
+    }
+
+    Rectangle {
+        background: @linear-gradient(0deg, #000000ed 0%, #00000099 28%, #00000000 68%);
+    }
+
+    VerticalLayout {
+        x: root.pad;
+        y: parent.height - self.height - root.pad;
+        width: parent.width - root.pad * 2;
+        height: self.preferred-height;
+        spacing: root.tight ? 4px : 7px;
+        Text {
+            text: root.countdown;
+            color: #ffffffda;
+            font-size: root.tight ? 14px : 15px;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Text {
+            text: root.entry.title;
+            color: white;
+            font-size: root.tight ? 24px : clamp(parent.width * 0.079 * Look.card-size, 27px, 44px);
+            font-weight: 800;
+            letter-spacing: -0.03 * self.font-size;
+            wrap: word-wrap;
+            max-lines: root.height < 170px ? 1 : 2;
+            overflow: elide;
+        }
+        Details { feature: true; entry: root.entry; small: root.tight; }
+    }
+
+    FocusRing { shown: root.focused; spread: 0px; radius: root.border-radius; }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+}
+
+export component DayButton inherits Rectangle {
+    in property <CalendarDayCell> day;
+    in property <bool> focused;
+    in property <bool> selected;
+    callback choose();
+    accessible-role: button;
+    accessible-label: root.day.date-label + ", " + root.day.entry-count + (root.day.entry-count == 1 ? " release" : " releases");
+    accessible-action-default => { root.choose(); }
+    property <bool> marked: root.day.entry-count > 0;
+
+    Rectangle {
+        width: min(36px, root.height - 4px);
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: root.day.is-today ? 1.5px : 0px;
+        border-color: Theme.ink.with-alpha(0.75);
+        background: Theme.ink.with-alpha(root.selected ? 0.18 : hit.has-hover ? 0.09 : 0);
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+        FocusRing { shown: root.focused; radius: parent.border-radius; }
+    }
+
+    Text {
+        y: root.marked ? -3px : 0px;
+        height: parent.height;
+        text: root.day.day-number;
+        font-size: 14px;
+        font-weight: root.marked || root.day.is-today || root.selected ? 700 : 500;
+        color: Theme.ink.with-alpha(!root.day.in-month ? 0.25 : self.font-weight == 700 ? 1 : 0.45);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.marked: Rectangle {
+        y: parent.height / 2 + 8px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.ink.with-alpha(root.day.in-month ? 1 : 0.5);
+    }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.choose(); } }
+}
+
+export component DateLabel inherits VerticalLayout {
+    in property <CalendarDayCell> day;
+    in property <bool> small;
+    in property <bool> selected;
+    spacing: root.small ? 1px : 3px;
+    alignment: start;
+
+    Text {
+        text: root.day.day-number;
+        color: Theme.ink;
+        font-weight: 800;
+        letter-spacing: -0.04 * self.font-size;
+        font-size: root.small ? 31px : Look.heading == HeadingForm.masthead ? 62px : clamp(Look.page-size * 1.53, 36px, 66px);
+    }
+    Text {
+        text: root.day.weekday;
+        color: Theme.ink.with-alpha(0.8);
+        font-weight: 600;
+        font-size: root.small ? 13px : 15px;
+        overflow: elide;
+    }
+    Text {
+        text: root.day.relative;
+        color: root.selected ? Theme.ink : Theme.ink.with-alpha(0.5);
+        font-size: root.small ? 12px : 14px;
+        overflow: elide;
+    }
+}
+
+export component ReleaseLine inherits Rectangle {
+    in property <CalendarCellEntry> entry;
+    in property <bool> focused;
+    in property <bool> selected;
+    callback open();
+    property <bool> small: root.width < 590px;
+    property <bool> tile: Look.surface == SurfaceForm.tile;
+    property <length> pad: root.tile ? 10px : 0px;
+    property <length> gap: root.small ? 12px : 20px;
+    border-radius: Look.row-corner;
+    background: root.tile ? Surfaces.fill : transparent;
+    accessible-role: button;
+    accessible-label: root.entry.title + ", " + root.entry.episode-label + (root.entry.time-label == "" ? "" : ", " + root.entry.time-label) + " " + root.entry.tag + " " + root.entry.marks;
+    accessible-action-default => { root.open(); }
+
+    RowLight { hovered: hit.has-hover; pressed: hit.pressed; focused: root.focused; selected: root.selected; }
+    if !root.entry.last && Surfaces.ruled: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Surfaces.rule;
+    }
+    HorizontalLayout {
+        padding-left: root.pad;
+        padding-right: root.pad;
+        spacing: root.gap;
+
+        if ScheduleData.show-still-images && root.width >= 300px: ReleaseArt {
+            width: min(root.width * 0.26, round((root.height * 0.75) * 1.76 / 1px) * 1px);
+            height: round(self.width / 1.76px) * 1px;
+            cross-axis-self-alignment: center;
+            source: root.entry.artwork;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: root.small ? 3px : 6px;
+            Text {
+                text: root.entry.title;
+                color: Theme.ink;
+                font-size: root.small ? 16px : clamp(Look.section-size - 3px, 16px, 22px);
+                font-weight: 650;
+                letter-spacing: -0.01 * self.font-size;
+                overflow: elide;
+            }
+            Details { entry: root.entry; small: root.small; }
+            if root.small && root.entry.marks != "": Text {
+                text: root.entry.marks;
+                font-size: 12px;
+                color: Theme.muted-highlight;
+                overflow: elide;
+            }
+        }
+        if root.entry.time-label != "": HorizontalLayout {
+            for value[digit] in root.entry.time-digits: Text {
+                width: digit == 2 ? 5px : root.small ? 10px : 12px;
+                text: value;
+                color: Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                font-weight: 600;
+                font-size: root.small ? 15px : 18px;
+            }
+        }
+        if root.width >= 375px: Icon {
+            source: @image-url("../assets/icons/chevron-right.svg");
+            size: 18px;
+            tint: Theme.ink.with-alpha(0.35);
+            cross-axis-self-alignment: center;
+        }
+    }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+}
+
+export component AiredCard inherits Rectangle {
+    in property <CalendarCellEntry> entry;
+    in property <bool> focused;
+    in property <bool> selected;
+    property <string> broadcast: root.entry.time-label + (root.entry.tag == "" ? "" : " · " + root.entry.tag);
+    callback open();
+    accessible-role: button;
+    accessible-label: root.entry.title + ", " + root.entry.detail;
+    accessible-description: root.broadcast;
+    accessible-action-default => { root.open(); }
+
+    if ScheduleData.show-still-images: Rectangle {
+        height: root.height - 50px;
+        y: 0px;
+        clip: true;
+        border-radius: Look.card-corner;
+        background: Theme.subtle;
+        ReleaseArt { source: root.entry.artwork; anchor: mod(root.entry.day, 2) == 0 ? 0.30 : 0.69; hovered: hit.has-hover; pressed: hit.pressed; }
+        if root.entry.watched: Rectangle { background: #00000065; }
+    }
+    VerticalLayout {
+        y: root.height - 47px;
+        height: 47px;
+        alignment: center;
+        spacing: 4px;
+        Text {
+            text: root.entry.title;
+            font-size: 15px;
+            font-weight: 600;
+            color: root.entry.watched ? Theme.muted-highlight : Theme.ink;
+            overflow: elide;
+        }
+        Text {
+            text: (root.focused || hit.has-hover) && root.broadcast != "" ? root.broadcast + " · " + root.entry.detail : root.entry.detail;
+            font-size: 13px;
+            color: root.entry.watched ? Theme.muted : Theme.muted-highlight;
+            overflow: elide;
+        }
+    }
+    FocusRing {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        shown: root.focused || root.selected;
+        spread: 0px;
+        radius: Look.card-corner;
+    }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+}

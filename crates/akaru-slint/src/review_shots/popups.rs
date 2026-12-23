@@ -90,9 +90,6 @@ const SURFACES: &[Surface] = surfaces! {
     "schedule settings", Schedule, |ui, open| {
         ui.global::<ScheduleData>().set_settings_open(open)
     };
-    "calendar day", Schedule, |ui, open| {
-        ui.global::<ScheduleData>().set_day_modal_open(open)
-    };
     "list filters", MyLists, |ui, open| ui.global::<MyListsData>().set_filters_open(open);
     "list editor", MyLists, |ui, open| ui.global::<MyListsData>().set_editing(open);
     "list menu", MyLists, |ui, open| ui.global::<MyListsData>().set_menu_open(open);

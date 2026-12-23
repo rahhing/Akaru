@@ -1789,24 +1789,27 @@ it through debrid.
 
 ### 6.6.6 Schedule
 
-The Schedule shows the release calendar followed by upcoming episodes. Profiles without an
-AniList account see releases from matched library titles and can connect AniList from the page.
+Schedule opens on All anime. Each profile remembers the selected tab, release filter, first
+day of the week, watched marks and episode pictures. Existing calendar preferences keep their
+choices and start on All anime.
 
-- **Grid:** a month of 7 × 6 day cells with 8 px gaps.
-- **Header:** month arrows, Today, refresh, and settings for the release filter, week start,
-  watched marks and still images.
-- **Day cells:** each is a `Surface`, with a rule under it in a style without boxes; the picture
-  of the release fills the cell. The
-  date, the releases and “+ N more” share one left edge, 12 px in. Today has a thin ink edge. A
-  flag marks finales and a check marks watched episodes, both in ink.
-- **Below 920 px of page width:** a list of the days with releases, plus today, 12 px apart, with
-  40 × 56 px posters and up to four releases a day.
-- **Day details:** clicking a day opens a modal listing its releases, local air times, and
-  premiere, finale, watched and delay marks. Selecting a release opens its title when Akaru
-  can resolve it.
+- **All anime** reuses Discover’s public AniList schedule and fetches missing weeks through the
+  same request gate. The cache lasts six hours. Adult titles are excluded. Followed titles carry
+  a mark. The next card prefers followed shows airing within 24 hours.
+- **Following** includes AniList shows on the current and planning lists and matched local
+  anime. A profile without either can connect AniList here.
+- **Popular** loads Cinemeta on demand. A movie shows its date without a made-up time. Several
+  episodes released together share one line. Choose a release to open its library title or search
+  for it by name.
 
-The title and release model supports additional calendar sources. “Missing from your library”,
-“Silenced episodes” and Live TV recordings are deferred, pending the data for those sections.
+The next release and a month of numbered days sit beside the scrolling agenda when the window
+has room. Dots mark days with releases. A ring marks today. Choose a day to reveal it in the
+agenda or among the pictures under Already aired this month. The arrows move by month, or by
+week in the single-column layout below 920 px. Today returns to the current date.
+
+Each busy day shows the eight most popular releases in time order, plus any other followed
+shows. Show all expands the day in place. Previously aired releases put unwatched titles first.
+The countdown updates once a minute while the page is open.
 
 ### 6.6.7 My lists
 

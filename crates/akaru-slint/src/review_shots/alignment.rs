@@ -13,11 +13,11 @@ use super::{
     title_page::show_series,
 };
 use crate::{
-    AutoDownloaderData, AutoField, AutoListRow, BackdropForm, CalendarCellEntry, CalendarDayCell,
-    Episode, EpisodeForm, EpisodeRow, ExtensionsData, FocusState, HomeRail, LibrariesData,
-    LibraryData, LibraryTile, ListRow, ListSection, Look, Motion, MyListsData, PageKind,
-    ScheduleData, ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm, TabForm,
-    TitleData, TitleForm, TitleMenu, WatchOrderData,
+    AutoDownloaderData, AutoField, AutoListRow, BackdropForm, CalendarCellEntry, Episode,
+    EpisodeForm, EpisodeRow, ExtensionsData, FocusState, HomeRail, LibrariesData, LibraryData,
+    LibraryTile, ListRow, ListSection, Look, Motion, MyListsData, PageKind, ScheduleData,
+    ShellLayout, StatsData, StatsMetric, StatsSource, SurfaceForm, TabForm, TitleData, TitleForm,
+    TitleMenu, WatchOrderData,
     styles::{self, STYLES},
 };
 
@@ -222,32 +222,23 @@ fn the_extension_tools_share_one_middle() {
 fn days_in_a_narrow_schedule_never_overlap() {
     let shots = sized(PhysicalSize::new(900, 900), true);
     let data = shots.ui.global::<ScheduleData>();
-    let day = |number: i32, releases: i32| CalendarDayCell {
-        date_label: format!("Dec {number}").into(),
-        in_month: true,
-        entry_count: releases,
-        entries: ModelRc::from(
-            (0..releases)
-                .map(|id| CalendarCellEntry {
-                    id,
-                    title: "A show".into(),
-                    ..Default::default()
-                })
-                .collect::<Vec<_>>()
-                .as_slice(),
-        ),
-        ..Default::default()
-    };
 
-    data.set_days(ModelRc::from([day(1, 1), day(2, 0), day(3, 3)].as_slice()));
-    shots.ui.set_page(PageKind::Schedule);
+    super::schedule::fill(&shots.ui, 0);
     rest(&shots);
 
-    let first = labelled(&shots.ui, "Dec 1, 1 release");
-    let third = labelled(&shots.ui, "Dec 3, 3 releases");
+    assert!(data.get_compact());
 
-    assert!(first.height() > 80.0, "{first:?}");
-    assert_eq!(third.origin.y - first.max_y(), 12.0);
+    let first = labelled(&shots.ui, "Monday, Dec 21, 1 release");
+    let third = labelled(&shots.ui, "Wednesday, Dec 23, 3 releases");
+
+    assert!(first.height() >= 36.0, "{first:?}");
+    assert!(first.max_x() < third.origin.x);
+    assert_eq!(first.origin.y, third.origin.y);
+
+    let a = starting_with(&shots.ui, "The Apothecary Diaries, Episode");
+    let b = starting_with(&shots.ui, "Bleach, Episode");
+
+    assert!(a.max_y() <= b.origin.y);
 }
 
 #[test]
@@ -447,15 +438,15 @@ fn a_release_with_a_picture_shows_where_the_keyboard_is() {
         title: "Glass Harbor".into(),
         episode_label: "Episode 3".into(),
         time_label: "20:30".into(),
-        resolvable: true,
-        feature: red_picture(),
+        detail: "Episode 3, 20:30".into(),
+        artwork: red_picture(),
         ..Default::default()
     };
 
     shots
         .ui
         .global::<ScheduleData>()
-        .set_recent(ModelRc::from([release].as_slice()));
+        .set_aired(ModelRc::from([release].as_slice()));
     shots.ui.set_page(PageKind::Schedule);
     rest(&shots);
 
@@ -472,30 +463,31 @@ fn a_release_with_a_picture_shows_where_the_keyboard_is() {
 }
 
 #[test]
-fn a_day_with_a_picture_has_round_corners_in_every_style() {
+fn schedule_feature_art_follows_the_style_corner() {
     let shots = window(true);
     let data = shots.ui.global::<ScheduleData>();
-    let day = CalendarDayCell {
-        date_label: "Dec 1".into(),
-        in_month: true,
-        bg: red_picture(),
-        ..Default::default()
-    };
 
-    data.set_show_still_images(true);
-    data.set_days(ModelRc::from([day].as_slice()));
+    data.set_next(CalendarCellEntry {
+        title: "Glass Harbor".into(),
+        detail: "Episode 1".into(),
+        artwork: red_picture(),
+        ..Default::default()
+    });
+    data.set_countdown("Next".into());
     shots.ui.set_page(PageKind::Schedule);
 
     for style in STYLES {
         styles::apply(&shots.ui, style);
         rest(&shots);
 
-        let tile = labelled(&shots.ui, "Dec 1, 0 releases");
+        let tile = labelled(&shots.ui, "Glass Harbor, Episode 1, Next");
         let corner = pixel(&shots, tile.origin.x, tile.origin.y).r;
         let edge = pixel(&shots, tile.center().x, tile.origin.y + 1.0).r;
 
         assert!(edge > 60, "{}: {edge}", style.name);
-        assert!(corner < edge / 2, "{}: {corner} {edge}", style.name);
+        if style.look.panel_corner > 3.0 {
+            assert!(corner < edge / 2, "{}: {corner} {edge}", style.name);
+        }
     }
 }
 

@@ -101,7 +101,7 @@ pub use akaru_types::{
 };
 pub use anilist::*;
 pub use binge::{BingeCountdown, NextAction, QueueItem, ResolvedNext, automatic_skip, skip_target};
-pub use calendar::{CalendarPreferences, CalendarSnapshot, ResolvedCalendarEntry, WeekStart};
+pub use calendar::{CalendarPreferences, CalendarSnapshot, ResolvedCalendarEntry, SchedulePart, WeekStart};
 pub use catalog::{
     Card, CatalogRail, CollectionStatus, CollectionView, EpisodeCard, HomeView, LibraryQuery,
     LibrarySort, Progress, RailKind, SeriesEpisode, SpotlightView, TitleView, Viewport,
