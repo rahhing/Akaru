@@ -107,7 +107,7 @@ export component IslandsControls inherits ControlsLayout {
         presence: root.presence;
         x: moves.x + moves.width + root.gap;
         y: root.base-line;
-        width: tools.x - root.gap - self.x;
+        width: VideoData.can-seek ? tools.x - root.gap - self.x : min(live.preferred-width + 48px, tools.x - root.gap - self.x);
         height: 64px;
 
         if VideoData.can-seek: HorizontalLayout {
@@ -115,7 +115,7 @@ export component IslandsControls inherits ControlsLayout {
             padding-right: 24px;
             spacing: 18px;
 
-            if VideoData.live: LiveMark { }
+            if VideoData.live: LiveMark { max-width: self.preferred-width; }
             if !VideoData.live: TimeText { text: VideoData.time-elapsed; }
 
             VerticalLayout {
@@ -131,7 +131,8 @@ export component IslandsControls inherits ControlsLayout {
             }
         }
 
-        if !VideoData.can-seek: LiveMark {
+        live := LiveMark {
+            visible: !VideoData.can-seek;
             x: 24px;
             width: parent.width - 48px;
             alignment: start;

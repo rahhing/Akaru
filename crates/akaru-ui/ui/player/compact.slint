@@ -41,6 +41,12 @@ export component CompactControls inherits Rectangle {
         }
     }
 
+    if VideoData.can-seek: Rectangle {
+        y: parent.height - self.height + root.lift;
+        height: 52px;
+        background: @linear-gradient(0deg, Overlay.dark.with-alpha(0.55) 0%, transparent 100%);
+    }
+
     Rectangle {
         width: 56px;
         height: 56px;

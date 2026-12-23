@@ -83,7 +83,7 @@ export component FloatingControls inherits ControlsLayout {
             height: 40px;
             spacing: 16px;
 
-            if VideoData.live: LiveMark { }
+            if VideoData.live: LiveMark { max-width: self.preferred-width; }
             if !VideoData.live: TimeText { text: VideoData.time-elapsed; }
 
             SeekLine { horizontal-stretch: 1; }
@@ -114,10 +114,11 @@ export component FloatingControls inherits ControlsLayout {
             height: 58px;
             spacing: 10px;
 
-            if VideoData.can-go-back: VerticalLayout {
+            if !root.embedded: VerticalLayout {
                 alignment: center;
+                width: 46px;
 
-                PreviousButton { }
+                if VideoData.can-go-back: PreviousButton { }
             }
 
             if VideoData.can-seek && !VideoData.tight: VerticalLayout {
