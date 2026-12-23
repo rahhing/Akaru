@@ -3,7 +3,10 @@ mod novels;
 
 use std::time::Duration;
 
-use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{
+    ComponentHandle, Image, LogicalPosition, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel,
+    platform::WindowEvent,
+};
 
 use super::Shots;
 use crate::PageKind;
@@ -826,8 +829,13 @@ fn reading_edge_cases(shots: &Shots) {
             ui.set_page(page);
             take(shots, &format!("{name}-{file}.png"));
         }
-        manga.set_scroll(-10_000.0);
         ui.set_page(PageKind::MangaTitle);
+        shots.pump.step();
+        ui.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(720.0, 400.0),
+            delta_x: 0.0,
+            delta_y: -10_000.0,
+        });
         take(shots, &format!("{name}-manga-title-end.png"));
         manga.set_scroll(0.0);
     }
