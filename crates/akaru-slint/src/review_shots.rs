@@ -1523,7 +1523,7 @@ fn review_downloads(shots: &Shots) {
     downloads.set_trip_cap(1);
     downloads.set_trip_ready(true);
     downloads.set_trip_summary(
-        "2 videos · about 2.4 GB of 5 GB · Video files only".into(),
+        "2 episodes · about 2.4 GB of 5 GB · Video files only".into(),
     );
     downloads.set_trip_items(ModelRc::new(VecModel::from(vec![
         "Planet Earth · S1 E3 · 1.1 GB".into(),
