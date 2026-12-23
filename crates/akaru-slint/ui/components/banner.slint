@@ -215,9 +215,9 @@ export component MediaBackdrop inherits Rectangle {
     property <bool> front-active: true;
     property <float> menu-strength: root.fixed-menu ? 1 : clamp(1 - root.scroll / ShellLayout.page-top, 0, 1);
     property <float> image-strength: root.scroll > 100px ? root.pointer-preview ? 0.55 : 0.05 : 1;
-    property <float> front-weight: root.front-active && root.suitable(root.front) ? root.image-strength : 0;
-    property <float> back-weight: !root.front-active && root.suitable(root.back) ? root.image-strength : 0;
-    animate front-weight, back-weight {
+    property <float> front-weight: root.front-active && root.suitable(root.front) ? 1 : 0;
+    property <float> back-weight: !root.front-active && root.suitable(root.back) ? 1 : 0;
+    animate image-strength, front-weight, back-weight {
         duration: Motion.enter;
         easing: Tokens.ease-calm;
     }
@@ -314,7 +314,7 @@ export component MediaBackdrop inherits Rectangle {
         y: -root.bleed-top;
         width: root.paint-width;
         height: root.height + root.bleed-top;
-        background: Theme.background.with-alpha(0.12);
+        background: Theme.background.with-alpha(1 - 0.88 * root.image-strength);
     }
 
     if root.bleed-top > 0: Rectangle {
