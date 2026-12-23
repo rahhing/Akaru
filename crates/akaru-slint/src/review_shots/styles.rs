@@ -171,6 +171,25 @@ fn every_listed_style_has_its_folder_and_every_folder_is_listed() {
 }
 
 #[test]
+fn a_style_draws_its_own_navigation_exactly_when_it_says_so() {
+    let (_pump, ui, _context) = review_window(1024, 640);
+
+    let drawn: BTreeSet<_> = ui
+        .global::<MountedStyles>()
+        .get_navigations()
+        .iter()
+        .map(|key| key.to_string())
+        .collect();
+    let declared: BTreeSet<_> = STYLES
+        .iter()
+        .filter(|style| style.navigation.is_some())
+        .map(|style| style.key.to_owned())
+        .collect();
+
+    assert_eq!(drawn, declared);
+}
+
+#[test]
 fn reduced_motion_changes_the_style_without_an_animation() {
     let shots = stage();
 

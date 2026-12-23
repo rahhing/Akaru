@@ -65,13 +65,14 @@ fn mount_styles(styles: &Path, generated: &Path) -> io::Result<()> {
     folders.retain(|folder| folder.join("home.slint").is_file());
     folders.sort();
 
-    let keys = folders
-        .iter()
-        .map(|folder| format!("{:?}", key(folder)))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let keys = listed(folders.iter());
+    let navigations = listed(
+        folders
+            .iter()
+            .filter(|folder| folder.join("navigation.slint").is_file()),
+    );
     let mut source = format!(
-        "export global MountedStyles {{\n    out property <[string]> keys: [{keys}];\n}}\n"
+        "export global MountedStyles {{\n    out property <[string]> keys: [{keys}];\n    out property <[string]> navigations: [{navigations}];\n}}\n"
     );
 
     for mount in &MOUNTS {
@@ -111,6 +112,13 @@ fn offered(folders: &[PathBuf]) -> io::Result<String> {
     }
 
     Ok(source)
+}
+
+fn listed<'a>(folders: impl Iterator<Item = &'a PathBuf>) -> String {
+    folders
+        .map(|folder| format!("{:?}", key(folder)))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn key(folder: &Path) -> String {

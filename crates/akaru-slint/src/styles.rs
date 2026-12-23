@@ -4,7 +4,10 @@ use akaru_app::HomeSection;
 use akaru_focus::{Direction, Focus, Row, RowId};
 use slint::{ComponentHandle, Image, ModelRc, VecModel};
 
-use crate::{AppWindow, StyleOption, StylePreviewBlock, StyleVoice, Styles, pages::Context};
+use crate::{
+    AppWindow, StyleOption, StylePreviewBlock, StyleVoice, Styles, navigation_look::Look,
+    pages::Context,
+};
 
 macro_rules! styles {
     ($($name:ident),+ $(,)?) => {
@@ -26,6 +29,7 @@ pub(crate) struct Style {
     pub follows: bool,
     pub title_form: &'static str,
     pub voice: Voice,
+    pub navigation: Option<Look>,
     pub order: fn(Stops) -> Vec<Row>,
     pub step: fn(&[Row], Focus, Direction) -> Move,
     pub prepare: fn(&AppWindow),
@@ -43,6 +47,7 @@ impl Style {
         follows: false,
         title_form: "refined",
         voice: Voice::PLAIN,
+        navigation: None,
         order: Stops::stacked,
         step: |_, _, _| Move::Usual,
         prepare: |_| {},

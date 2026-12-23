@@ -300,15 +300,17 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
     ui.global::<crate::ArtworkAccent>()
         .set_fixed(settings.appearance.accent.is_some());
 
+    let style = styles::of(&settings.appearance.style);
     let position = settings.appearance.navigation_position;
-    let look = match position {
-        NavigationPosition::Style => navigation_look::named(""),
-        _ => &navigation_look::BAR,
-    };
+
+    let navigation = style
+        .navigation
+        .as_ref()
+        .filter(|_| position == NavigationPosition::Style);
 
     layout.set_match_style(position == NavigationPosition::Style);
-    layout.set_look(look.key.into());
-    layout.set_edge(edge(position).unwrap_or(look.edge));
+    layout.set_look(navigation.map_or("", |_| style.key).into());
+    layout.set_edge(edge(position).unwrap_or(navigation.unwrap_or(&navigation_look::BAR).edge));
     layout.set_navigation_look(navigation_look(settings.appearance.navigation_style));
     layout.set_navigation_transparency(f32::from(settings.appearance.navigation_transparency));
     layout.set_navigation_labels(match interface.navigation.labels {
@@ -327,7 +329,6 @@ pub fn apply(ui: &AppWindow, settings: &ProfileSettings, extensions: &[Installed
             .collect::<Vec<_>>(),
     )));
 
-    let style = styles::of(&settings.appearance.style);
     let scale = |size| card_scale(size) * style.voice.card_size;
 
     layout.set_continue_card_scale(scale(settings.appearance.continue_watching_card_size));

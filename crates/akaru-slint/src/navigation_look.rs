@@ -1,9 +1,8 @@
 use slint::{ComponentHandle, Model, ModelRc};
 
-use crate::{AppWindow, Ids, NavItem, Navigation, NavigationEdge, ShellLayout};
+use crate::{AppWindow, Ids, NavItem, Navigation, NavigationEdge, ShellLayout, styles};
 
 pub struct Look {
-    pub key: &'static str,
     pub edge: NavigationEdge,
     pub stops: fn(&Links) -> Vec<i32>,
     pub menu: fn(&Links) -> Vec<i32>,
@@ -20,13 +19,10 @@ pub struct Links {
 }
 
 pub const BAR: Look = Look {
-    key: "",
     edge: NavigationEdge::Top,
     stops: bar_stops,
     menu: others,
 };
-
-const LOOKS: &[Look] = &[BAR];
 
 impl Links {
     pub fn read(ui: &AppWindow) -> Self {
@@ -87,21 +83,18 @@ fn bar_stops(links: &Links) -> Vec<i32> {
         .collect()
 }
 
-pub fn named(key: &str) -> &'static Look {
-    LOOKS
-        .iter()
-        .find(|look| look.key == key)
-        .unwrap_or(&LOOKS[0])
-}
-
 pub fn in_use(ui: &AppWindow) -> &'static Look {
-    named(&ui.global::<ShellLayout>().get_look())
+    let key = ui.global::<ShellLayout>().get_look();
+
+    if key.is_empty() {
+        return &BAR;
+    }
+
+    styles::of(&key).navigation.as_ref().unwrap_or(&BAR)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use super::*;
 
     fn links(tall_bar: Vec<i32>) -> Links {
@@ -120,13 +113,5 @@ mod tests {
         assert_eq!((BAR.stops)(&links(Vec::new())), vec![0, 1, 37, 7, 22, 38]);
         assert_eq!((BAR.stops)(&links(vec![0, 1, 7])), vec![0, 1, 7, 38]);
         assert_eq!((BAR.menu)(&links(Vec::new())), vec![35, 8]);
-    }
-
-    #[test]
-    fn an_unknown_look_falls_back_to_the_bar() {
-        let keys: HashSet<_> = LOOKS.iter().map(|look| look.key).collect();
-
-        assert_eq!(keys.len(), LOOKS.len());
-        assert_eq!(named("removed").key, BAR.key);
     }
 }

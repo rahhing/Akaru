@@ -666,6 +666,10 @@ A look draws the model and sends its commands. It holds no links, counts or page
 | `akaru-ui/ui/navigation/host.slint` | Mounts the bar or the look of the style, and the More menu |
 | `akaru-slint/src/navigation_look.rs` | `Look`: the edge and the order in which keys walk the links |
 
+The look of a style is the file `navigation.slint` in its folder, which exports `StyleNavigation`,
+and the field `navigation: Some(Look { edge, stops, menu })` in its Rust file. The build mounts the
+file; a style without one keeps the bar. A test compares the two lists.
+
 A look with words at the top left and tools at the right is complete with this:
 
 ```slint
