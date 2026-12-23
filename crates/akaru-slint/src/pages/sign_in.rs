@@ -311,9 +311,9 @@ impl SignInController {
                 };
                 let status = match result {
                     Ok(Ok(opened)) => opened.notice("sign-in link"),
-                    _ => {
-                        Some("Your browser didn't open. Use Copy link and open it yourself.".into())
-                    }
+                    _ => Some(
+                        "Your browser didn’t open. Choose Copy link and open it yourself.".into(),
+                    ),
                 };
 
                 if let Some(status) = status {
@@ -414,7 +414,7 @@ impl SignInController {
             SignInState::QuickConnectCode { id, code } => {
                 self.data(|data| {
                     data.set_code(code.into());
-                    data.set_status("Waiting for you to approve the code".into());
+                    data.set_status("Waiting for you to enter the code…".into());
                 });
                 self.watch(id);
             }
@@ -430,7 +430,7 @@ impl SignInController {
                         .stop("This Plex account has no servers. Try again with another account.");
                 };
 
-                self.data(|data| data.set_status("Connecting to your server".into()));
+                self.data(|data| data.set_status("Connecting to your server…".into()));
                 self.request(
                     move |app| async move { Ok(app.select_plex_server(id, server, false).await?) },
                     |controller, result| match result {
@@ -521,20 +521,20 @@ fn problem(error: &SignInError) -> &'static str {
         }
         SignInError::MissingUsername => return "Enter your username.",
         SignInError::Media(MediaError::Secret(_)) => {
-            return "Your sign-in could not be saved. Unlock your system's password store and try again.";
+            return "Your sign-in couldn’t be saved. Unlock your system’s password store and try again.";
         }
         SignInError::Media(MediaError::SignInExpired(_)) => {
             return "This sign-in has expired. Try again to start a new one.";
         }
         SignInError::Media(MediaError::Server(server)) => server,
-        SignInError::Media(_) => return "Signing in did not work. Try again.",
+        SignInError::Media(_) => return "Signing in didn’t work. Try again.",
     };
 
     match server {
         ServerError::Status { code: 401 } => {
-            "That username or password is not right. Check both and try again."
+            "That username or password isn’t right. Check both and try again."
         }
-        ServerError::Status { code: 403 } => "This account is not allowed to use that server.",
+        ServerError::Status { code: 403 } => "This account isn’t allowed to use that server.",
         ServerError::Status { code: 404 } | ServerError::InvalidPayload { .. } => {
             "No media server answered at that address. Check it and try again."
         }
@@ -545,18 +545,18 @@ fn problem(error: &SignInError) -> &'static str {
         | ServerError::Transport
         | ServerError::NoEndpoint
         | ServerError::MissingIdentity => {
-            "The server did not answer. Check the address and that the server is running."
+            "The server didn’t answer. Check the address and that the server is running."
         }
         ServerError::InvalidCertificate => {
-            "This server's security certificate is not trusted, so akaru did not connect."
+            "This server’s security certificate isn’t trusted, so Akaru didn’t connect."
         }
         ServerError::WrongDialect => {
             "That address belongs to another kind of server. Go back and choose its kind."
         }
         ServerError::Unsupported { .. } => {
-            "This server does not offer Quick Connect. Use your password instead."
+            "This server doesn’t offer Quick Connect. Use your password instead."
         }
-        _ => "Signing in did not work. Try again.",
+        _ => "Signing in didn’t work. Try again.",
     }
 }
 
@@ -631,7 +631,7 @@ mod tests {
         let silent = SignInError::Media(MediaError::Server(ServerError::Connect));
 
         assert!(problem(&refused).contains("username or password"));
-        assert!(problem(&silent).contains("did not answer"));
+        assert!(problem(&silent).contains("didn’t answer"));
         for error in [refused, silent, SignInError::MissingUsername] {
             assert!(problem(&error).ends_with('.'));
         }

@@ -339,7 +339,7 @@ export component ProfileEditor inherits Modal {
             }
 
             Text {
-                text: "PNG, JPEG or WebP. akaru crops it to a circle.";
+                text: "PNG, JPEG or WebP. Akaru crops it to a circle.";
                 color: Theme.muted-highlight;
                 font-size: Tokens.text-xs;
                 wrap: word-wrap;
@@ -396,7 +396,7 @@ export component ProfileEditor inherits Modal {
         }
 
         Text {
-            text: ProfilesData.current.locked ? "akaru asks for this profile's PIN before opening it." : "Ask for a four-digit PIN before anyone opens this profile.";
+            text: ProfilesData.current.locked ? "Akaru asks for this PIN before it opens the profile." : "Ask for a four-digit PIN before anyone opens this profile.";
             color: Theme.muted-highlight;
             font-size: Tokens.text-xs;
             wrap: word-wrap;
@@ -521,7 +521,7 @@ export component ProfileEditor inherits Modal {
             }
 
             Text {
-                text: "This signs the profile out of its media servers and trackers on this device and removes its picture, settings and watch history. Your accounts themselves are not touched.";
+                text: "This removes the profile’s picture, settings and watch history from this device and signs it out. Your accounts stay as they are.";
                 color: Theme.foreground;
                 font-size: Tokens.text-sm;
                 wrap: word-wrap;
@@ -534,7 +534,7 @@ export component ProfileEditor inherits Modal {
                 Button {
                     interactive: root.active;
                     keyboard: true;
-                    text: "Keep it";
+                    text: "Keep profile";
                     intent: ButtonIntent.gray-subtle;
                     clicked => {
                         ProfilesData.confirm-delete = false;
@@ -775,7 +775,7 @@ export component ProfilePickerPage inherits Rectangle {
             Rectangle { height: 28px; }
 
             heading := StepTitle {
-                text: "Who's watching?";
+                text: "Who’s watching?";
                 most: clamp(min(root.width * 0.08, root.height * 0.11), 30px, 88px);
                 horizontal-alignment: center;
             }
@@ -842,7 +842,7 @@ export component ProfilePickerPage inherits Rectangle {
                 alignment: center;
 
                 Button {
-                    text: "Back to akaru";
+                    text: "Back to Akaru";
                     size: Tokens.button-lg;
                     rounded: true;
                     intent: ButtonIntent.gray-subtle;

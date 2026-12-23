@@ -157,8 +157,8 @@ export component OnboardingPage inherits Rectangle {
                 }
 
                 StepHeading {
-                    title: "Welcome to akaru";
-                    detail: "Your anime, shows and movies in one place, from your media servers, your own folders and AniList. Let's get you ready to watch. It takes about a minute.";
+                    title: "Welcome to Akaru";
+                    detail: "Your anime, shows and movies in one place, from your media servers, your own folders and AniList. Setting up takes about a minute.";
                 }
 
                 VerticalLayout {
@@ -169,7 +169,7 @@ export component OnboardingPage inherits Rectangle {
                     }
 
                     Added {
-                        text: "AniList kept in sync as you watch";
+                        text: "AniList updated as you watch";
                     }
 
                     Added {
@@ -217,7 +217,7 @@ export component OnboardingPage inherits Rectangle {
 
                         TextField {
                             label: "Name";
-                            placeholder: "What should akaru call you?";
+                            placeholder: "What should Akaru call you?";
                             focused: card.shown-step == 1;
                             text <=> OnboardingData.name;
                             accepted => {
@@ -269,7 +269,7 @@ export component OnboardingPage inherits Rectangle {
 
                 StepHeading {
                     title: "Connect AniList";
-                    detail: "akaru updates your AniList as you watch and uses it to suggest what to watch next. You can connect it later from Settings.";
+                    detail: "Akaru updates your AniList as you watch and uses it to suggest what to watch next. You can also connect it later in Settings.";
                 }
 
                 if OnboardingData.anilist == 2: Pane {
@@ -310,7 +310,7 @@ export component OnboardingPage inherits Rectangle {
 
                     Waiting {
                         active: true;
-                        status: "Approve akaru on the AniList page in your browser. akaru connects as soon as you do.";
+                        status: "Allow Akaru on the AniList page in your browser. Akaru connects as soon as you do.";
                     }
 
                     HorizontalLayout {
@@ -333,7 +333,7 @@ export component OnboardingPage inherits Rectangle {
 
                     Button {
                         keyboard: true;
-                        text: "Log in with AniList";
+                        text: "Connect AniList";
                         size: Tokens.button-lg;
                         has-icon: true;
                         icon: @image-url("assets/icons/anilist.svg");
@@ -350,7 +350,7 @@ export component OnboardingPage inherits Rectangle {
 
                 StepHeading {
                     title: "Add your media";
-                    detail: "Connect a media server, point akaru at a folder, or skip this and start with AniList. You can add more any time.";
+                    detail: "Connect a media server, choose a folder, or skip this and start with AniList. You can add more at any time.";
                 }
 
                 ChoiceRow {
@@ -429,8 +429,8 @@ export component OnboardingPage inherits Rectangle {
                 StepHeading {
                     title: "Where to start";
                     detail: OnboardingData.servers.length > 0 || OnboardingData.folders.length > 0
-                        ? "Find your media in Libraries. Home keeps your next episodes and unfinished movies together."
-                        : "Explore titles in Discover. To add your own media later, open Settings and choose Media servers or Library.";
+                        ? "Your media is in Libraries. Home shows your next episodes and unfinished movies."
+                        : "Look around in Discover. To add your own media later, open Settings and choose Media servers or Library.";
                 }
 
                 HorizontalLayout {
@@ -469,12 +469,12 @@ export component OnboardingPage inherits Rectangle {
                             color: Theme.muted-highlight;
                             font-size: 14px;
                             text: OnboardingData.guide == 0
-                                ? "Use Search for a specific title or Discover to browse. Open a title and select an episode. Check Schedule for upcoming releases and My Lists for your AniList progress."
+                                ? "Use Search to find a title, or Discover to look around. Open a title and choose an episode. Schedule shows what airs next, and My lists shows your progress."
                                 : OnboardingData.guide == 1
-                                ? "Install a trusted online provider in Extensions. On an AniList anime, open Playback sources → Online. Choose a provider and stream. Set a default in Settings → Streaming."
+                                ? "Install an online provider you trust in Extensions. Then open an anime, choose Play from and then Online. You can set a default in Settings under Streaming."
                                 : OnboardingData.guide == 2
-                                ? "Install a torrent provider in Extensions. On an AniList anime, open Playback sources → Torrent and choose a release. Peers may see your IP address and receive data from you."
-                                : "Install a torrent provider in Extensions. In Settings → Streaming → Debrid, select Show settings and connect your account. On an AniList anime, open Playback sources → Debrid to stream through that service.";
+                                ? "Install a torrent provider in Extensions. Then open an anime, choose Play from and then Torrent. Other people in a torrent can see your IP address and receive data from you."
+                                : "Install a torrent provider in Extensions and connect your debrid account in Settings under Streaming. Then open an anime, choose Play from and then Debrid.";
                         }
 
                         HorizontalLayout {
@@ -505,7 +505,7 @@ export component OnboardingPage inherits Rectangle {
 
                 Text {
                     text: OnboardingData.guide == 0
-                        ? "The other tabs explain optional playback sources."
+                        ? "The other tabs show more ways to watch."
                         : "Only stream or share media you have permission to use.";
                     color: Theme.muted-highlight;
                     font-size: 13px;

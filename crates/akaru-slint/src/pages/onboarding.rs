@@ -5,7 +5,7 @@ use akaru_focus::Focus;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::task::AbortHandle;
 
-use super::{Context, Controller, title::capitalized};
+use super::{Context, Controller};
 use crate::{
     AppWindow, Ids, OnboardingData, SetupDestination,
     anilist_login::{self, LoginError},
@@ -352,8 +352,8 @@ impl OnboardingController {
                     Err(error) => controller.with_data(|data| {
                         data.set_notice(
                             format!(
-                                "{}. Type where the folder is instead.",
-                                capitalized(&error.to_string())
+                                "{} You can also type where the folder is.",
+                                crate::text::explain(&error)
                             )
                             .into(),
                         );
@@ -394,7 +394,7 @@ impl OnboardingController {
                     }
                     Err(_) => controller.with_data(|data| {
                         data.set_notice(
-                            "That folder could not be added. Check that it exists and that akaru may open it."
+                            "That folder couldn’t be added. Check that it exists and that Akaru may open it."
                                 .into(),
                         );
                     }),

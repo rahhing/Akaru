@@ -9,7 +9,7 @@ use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecM
 use crate::{
     AppWindow, OnboardingData, ProfileCard, ProfilesData,
     navigation::Page,
-    pages::{Context, title::capitalized},
+    pages::Context,
     picker::{self, PickerError},
 };
 
@@ -21,13 +21,13 @@ const AVATAR_HUES: u32 = 6;
 pub enum PictureError {
     #[error(transparent)]
     Picker(#[from] PickerError),
-    #[error("the picture could not be read")]
+    #[error("couldn’t open the picture. Choose another")]
     Read(#[source] std::io::Error),
-    #[error("the picture is not a PNG, JPEG or WebP image")]
+    #[error("this isn’t a PNG, JPEG or WebP picture. Choose another")]
     Decode(#[source] image::ImageError),
-    #[error("the picture could not be prepared")]
+    #[error("couldn’t use this picture. Choose another")]
     Encode(#[source] image::ImageError),
-    #[error("the prepared picture is larger than {MAX_AVATAR_BYTES} bytes")]
+    #[error("this picture is too large. Choose a smaller one")]
     TooLarge,
     #[error(transparent)]
     Profile(#[from] ProfileError),
@@ -559,7 +559,7 @@ impl Profiles {
                 match result {
                     Ok(Some(_)) => profiles.refresh(),
                     Ok(None) => {}
-                    Err(error) => profiles.fail(&format!("{}.", capitalized(&error.to_string()))),
+                    Err(error) => profiles.fail(&crate::text::explain(&error)),
                 }
             },
         ));
@@ -583,7 +583,7 @@ impl Profiles {
 
         self.change(
             move |app| async move { app.set_profile_pin(Some(pin)).await },
-            "PIN saved. akaru asks for it before opening this profile.",
+            "PIN saved. Akaru asks for it before opening this profile.",
         );
     }
 
@@ -622,7 +622,7 @@ fn deletion_problem(error: &DeleteProfileError) -> String {
     match error {
         DeleteProfileError::Profile(error) => problem(error),
         DeleteProfileError::Media(_) => {
-            "The servers of this profile could not be signed out. Try again.".to_owned()
+            "The servers of this profile couldn’t be signed out. Try again.".to_owned()
         }
     }
 }
@@ -637,17 +637,17 @@ pub fn problem(error: &ProfileError) -> String {
     match error {
         ProfileError::EmptyName => "Enter a name first.".to_owned(),
         ProfileError::PinFormat => "A PIN has four digits.".to_owned(),
-        ProfileError::IncorrectPin(_) => "That PIN is not right. Try again.".to_owned(),
+        ProfileError::IncorrectPin(_) => "That PIN isn’t right. Try again.".to_owned(),
         ProfileError::AvatarTooLarge { .. } => {
             "That picture is too large. Choose a smaller one.".to_owned()
         }
         ProfileError::LastProfile => {
-            "akaru needs at least one profile, so this one cannot be deleted.".to_owned()
+            "Akaru needs at least one profile, so this one can’t be deleted.".to_owned()
         }
         ProfileError::Secret(_) | ProfileError::MissingVerifier(_) => {
-            "Your system's password store did not answer. Unlock it and try again.".to_owned()
+            "Your system’s password store didn’t answer. Unlock it and try again.".to_owned()
         }
-        _ => "That did not work. Close akaru, open it again and retry.".to_owned(),
+        _ => "That didn’t work. Close Akaru, open it again and retry.".to_owned(),
     }
 }
 
