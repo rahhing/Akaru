@@ -452,11 +452,12 @@ impl MusicController {
             .zip(&artwork)
             .enumerate()
             .map(|(index, (item, key))| {
-                let position = (group == TRACKS).then_some(index);
-                let mut entry = card(item, position, images.cached(key));
+                let in_album = self.detail == Some(MusicKind::Album);
+                let number = (group == TRACKS).then(|| row_number(index, item.track, in_album));
+                let mut entry = card(item, number, images.cached(key));
 
                 if group == TRACKS
-                    && self.detail == Some(MusicKind::Album)
+                    && in_album
                     && show_disc
                     && let Some(disc) = item.disc
                 {
@@ -766,17 +767,18 @@ fn empty(tab: MusicTab) -> Notice {
     )
 }
 
-fn card(item: &MusicItem, index: Option<usize>, image: Image) -> MusicCardData {
+fn row_number(index: usize, track: Option<u32>, in_album: bool) -> usize {
+    track
+        .filter(|_| in_album)
+        .map_or(index + 1, |track| track as usize)
+}
+
+fn card(item: &MusicItem, number: Option<usize>, image: Image) -> MusicCardData {
     let subtitle = match (item.kind, item.artist.as_deref(), item.year) {
         (MusicKind::Album, Some(artist), Some(year)) => format!("{artist} · {year}"),
         (MusicKind::Album, None, Some(year)) => year.to_string(),
         (_, artist, _) => artist.unwrap_or_default().to_owned(),
     };
-    let position = index.map(|index| {
-        item.track
-            .map_or(index + 1, |track| track as usize)
-            .to_string()
-    });
     let duration = item.duration.map(Duration::from).map(format_time);
 
     MusicCardData {
@@ -784,7 +786,10 @@ fn card(item: &MusicItem, index: Option<usize>, image: Image) -> MusicCardData {
         subtitle: subtitle.into(),
         has_image: image.size().width > 0,
         image,
-        position: position.unwrap_or_default().into(),
+        position: number
+            .map(|number| number.to_string())
+            .unwrap_or_default()
+            .into(),
         duration: duration.unwrap_or_default().into(),
     }
 }
@@ -792,6 +797,14 @@ fn card(item: &MusicItem, index: Option<usize>, image: Image) -> MusicCardData {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_album_shows_its_own_track_numbers() {
+        assert_eq!(row_number(0, Some(7), true), 7);
+        assert_eq!(row_number(4, None, true), 5);
+        assert_eq!(row_number(0, Some(7), false), 1);
+        assert_eq!(row_number(1, Some(3), false), 2);
+    }
 
     #[test]
     fn now_playing_graph_reaches_transport_sliders_and_queue() {
