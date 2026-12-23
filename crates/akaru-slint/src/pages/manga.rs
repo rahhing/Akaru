@@ -17,7 +17,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::{
     AppWindow, DownloadPhase, DownloadStatus, HoverCard, Ids, MangaChapterRow, MangaData, MangaRow,
-    MangaShelf, MangaSpotlight, Poster, TitlePersonRow,
+    MangaSpotlight, Poster, TitlePersonRow,
     artwork::Kind,
     browser,
     focus::{self, Exit, PageFocus},
@@ -26,6 +26,7 @@ use crate::{
         Context, Controller,
         downloads::live::{self, LiveDownloads},
         manga_reader::ReaderRequest,
+        shelves::{Shelf, refreshed},
     },
 };
 
@@ -1890,11 +1891,10 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
     for (row, url) in rows {
         if row.heading {
             if !entries.is_empty() {
-                shelves.push(MangaShelf {
+                shelves.push(Shelf {
                     title: name,
-                    entries: ModelRc::from(entries.as_slice()),
+                    cards: std::mem::take(&mut entries),
                 });
-                entries.clear();
             }
             name = row.label.clone();
         } else {
@@ -1913,12 +1913,12 @@ pub(crate) fn publish_rows(data: &MangaData<'_>, rows: &VisibleRows) {
         }
     }
     if !entries.is_empty() {
-        shelves.push(MangaShelf {
+        shelves.push(Shelf {
             title: name,
-            entries: ModelRc::from(entries.as_slice()),
+            cards: entries,
         });
     }
-    data.set_shelves(ModelRc::from(shelves.as_slice()));
+    data.set_shelves(refreshed(data.get_shelves(), shelves));
 }
 
 pub(super) fn chapter_label(chapter: &MangaChapter) -> String {

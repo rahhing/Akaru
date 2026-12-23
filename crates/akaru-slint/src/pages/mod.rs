@@ -27,6 +27,7 @@ pub mod schedule;
 pub mod search;
 pub mod seerr;
 pub mod settings;
+mod shelves;
 pub mod sign_in;
 pub mod spotlight;
 pub mod stats;

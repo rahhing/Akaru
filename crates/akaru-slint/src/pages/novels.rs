@@ -17,12 +17,14 @@ use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
 use self::entry::{ChapterView, Entry};
 use crate::{
-    AppWindow, Ids, MangaShelf, NovelsData, Poster,
+    AppWindow, Ids, NovelsData, Poster,
     artwork::{self, Kind},
     focus::{self, Exit, PageFocus},
     keys::Pressed,
     navigation::Page,
-    pages::{Context, Controller, Saved, books::reading_page, downloads::live::LiveDownloads},
+    pages::{
+        Context, Controller, Saved, books::reading_page, downloads::live::LiveDownloads, shelves,
+    },
     presence::{ReadingContext, ReadingKind},
 };
 
@@ -560,12 +562,12 @@ impl NovelsController {
 
     fn render(&self, ui: &AppWindow) {
         let data = ui.global::<NovelsData>();
-        let shelves = self.shelves.borrow();
+        let sources = self.shelves.borrow();
         let mut id = 0;
         let mut featured = None;
         let mut rows = Vec::new();
 
-        for shelf in shelves.values().flatten() {
+        for shelf in sources.values().flatten() {
             let mut cards = Vec::new();
 
             for card in &shelf.cards {
@@ -583,9 +585,9 @@ impl NovelsController {
                 });
                 id += 1;
             }
-            rows.push(MangaShelf {
+            rows.push(shelves::Shelf {
                 title: shelf.title.as_str().into(),
-                entries: model(cards),
+                cards,
             });
         }
 
@@ -607,11 +609,11 @@ impl NovelsController {
                 .to_owned()
         };
 
-        data.set_shelves(model(rows));
+        data.set_shelves(shelves::refreshed(data.get_shelves(), rows));
         data.set_message(message.into());
         if !data.get_entry() {
             if let Some((id, card)) = featured.or_else(|| {
-                shelves
+                sources
                     .values()
                     .flatten()
                     .flat_map(|shelf| &shelf.cards)

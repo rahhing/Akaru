@@ -54,12 +54,11 @@ pub(super) fn reading_art(tone: u8) -> Image {
     Image::from_rgba8(buffer)
 }
 
-pub(super) fn review_manga(shots: &Shots) {
+pub(super) fn show_manga(shots: &Shots) -> Vec<(crate::MangaRow, String)> {
     use crate::{MangaData, MangaRow};
 
     let data = shots.ui.global::<MangaData>();
     let title = "The Star Cartographer";
-    let cover = reading_art(90);
     let section = |label: &str| MangaRow {
         label: label.into(),
         heading: true,
@@ -90,7 +89,7 @@ pub(super) fn review_manga(shots: &Shots) {
         description:
             "An apprentice mapmaker charts a route through islands that only appear after dark."
                 .into(),
-        cover: cover.clone(),
+        cover: reading_art(90),
         banner: Image::from_rgba8(banner),
         from_list: true,
     });
@@ -103,19 +102,25 @@ pub(super) fn review_manga(shots: &Shots) {
         item("Cloudline Dispatch", "On this device", 50),
         section("Trending manga"),
         item("The Brass Observatory", "AniList", 120),
-    ];
+    ]
+    .into_iter()
+    .map(|row| (row, String::new()))
+    .collect::<Vec<_>>();
 
     data.set_banner(reading_art(90));
-    crate::pages::manga::publish_rows(
-        &data,
-        &rows
-            .into_iter()
-            .map(|row| (row, String::new()))
-            .collect::<Vec<_>>(),
-    );
+    crate::pages::manga::publish_rows(&data, &rows);
+
+    rows
+}
+
+pub(super) fn review_manga(shots: &Shots) {
+    let data = shots.ui.global::<crate::MangaData>();
+    let title = "The Star Cartographer";
+
+    show_manga(shots);
     take(shots, "50-manga-home.png");
 
-    manga_entry(shots, title, cover);
+    manga_entry(shots, title, reading_art(90));
     take(shots, "51-manga-title.png");
     if shots.ui.global::<crate::Motion>().get_live() {
         data.set_source_menu(true);

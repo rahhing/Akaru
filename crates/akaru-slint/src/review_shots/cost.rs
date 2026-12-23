@@ -4,8 +4,14 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{super::super::FRAME, SIZE, pages, settle, step, window};
 use crate::{
-    DownloadsData, HomeData, LibraryData, Motion, NavState, PageKind, ProfilesData, ShellLayout,
-    Styles, screenshot::review_shots::Shots, styles::STYLES,
+    DownloadsData, HomeData, LibraryData, MangaData, Motion, NavState, PageKind, ProfilesData,
+    ShellLayout, Styles,
+    pages::manga::publish_rows,
+    screenshot::review_shots::{
+        Shots,
+        reading_shots::{reading_art, show_manga},
+    },
+    styles::STYLES,
 };
 
 const SCREEN: u64 = SIZE.width as u64 * SIZE.height as u64;
@@ -348,6 +354,18 @@ fn a_refresh_with_the_same_rows_moves_nothing() {
         settle(&shots.pump, FRAME).expect("the Library settles");
         measure(shots, "same Library rows", SAME_ROWS, |_| {
             written_again(&library.get_posters());
+        });
+
+        let manga = shots.ui.global::<MangaData>();
+        let mut titles = show_manga(shots);
+
+        settle(&shots.pump, FRAME).expect("Manga settles");
+        measure(shots, "same manga rows", SAME_ROWS, |_| {
+            publish_rows(&manga, &titles);
+        });
+        titles[1].0.cover = reading_art(200);
+        measure(shots, "one manga cover arrives", SAME_ROWS, |_| {
+            publish_rows(&manga, &titles);
         });
     });
 }
