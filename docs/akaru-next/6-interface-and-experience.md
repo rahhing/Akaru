@@ -1291,27 +1291,23 @@ and 22 px day headings.
 One page for any title (anime, show or movie), whatever its sources (`app/(main)/entry/`).
 
 **Order**
-1. Banner and info box.
-2. Links row.
-3. Details row.
-4. Actions, with the view tabs.
-5. The current view.
-6. Characters or cast.
-7. Extras.
-8. Relations and recommendations.
+1. Header over the backdrop: cover, title, one metadata line, synopsis, actions, watched bar.
+2. Season pills, with the source button at the right end of the row. Titles without season pills
+   carry the source button at the right end of the tab row.
+3. Tabs: Episodes, Related, Characters, Trailers, Details. Only tabs with content appear, and the
+   row stays below the navigation while the page scrolls.
+4. The chosen tab.
 
-**Info box**
-- **Layout:** 24 px padding (32 px from 640 px). From 1024 px the cover and text sit side by side
-  with a 32 px gap.
-- **Cover:** 3:4, at 150, 200 or 270 px.
-- **Title** and alternative titles.
-- **Status row:** the score badge, "progress/total" (20 px / 700), the list editor, the status,
-  the date and season, and the airing badge.
-- **Synopsis:** three lines, 14 px, `muted`. Clicking it opens a 640 px popover.
-- **Scrolling** (from 1024 px):
-  - past 400 px, the box fades, down to 10 %;
-  - past 200 px, it lifts, by up to 40 px;
-  - the cover scales up to 1.05.
+**Header**
+- **Cover:** 216 × 314 px, or 164 × 238 px below 1200 px wide or 760 px high. Pictures always fill
+  their frame.
+- **Title:** 42 px, or 34 px compact.
+- **Metadata line:** score, year and format, episode count or runtime, up to three genres.
+- **Synopsis:** three lines. "More" opens the rest in place.
+- **Readability:** a dark layer covers the backdrop up to the end of the text and then fades out
+  over 440 px, so the text also reads on a white picture.
+- **Actions:** the white play button names what it does (Resume S1 E4, Play, Watch again), then
+  Download, save to My Lists, incognito and More. More holds the remaining title actions.
 
 **Links and details rows**
 - External links: AniList, TMDB, IMDb, and the server's web page.
@@ -1322,44 +1318,26 @@ One page for any title (anime, show or movie), whatever its sources (`app/(main)
 - Genres, which link to Search.
 - Rankings, from 768 px.
 
-**Actions**, in order:
-1. **More** menu: open folder, Library Explorer, external IDs, metadata, bulk actions, Fix match.
-2. **Auto-downloader rule.** Open the rule editor with this AniList title selected.
-3. **Keep offline:** Seanime's offline save. It opens this title's sync rule.
-4. **New-episode notifications**, on or off.
-5. **Lock files.**
-6. **Download:** white when episodes are missing ("Download next 3 episodes").
-7. **Request** (Seerr): shown when no media server or playable source owns the title, the title
-   has a TMDB id and the profile has a Seerr account. It opens the request sheet.
-8. **Watch together.**
-9. Plugin buttons.
+**More menu**, as each action applies: auto-downloader rule, Download season, watch order,
+availability alert, metadata tools, Request and plugin actions.
 
-Below the actions: "Episode N in X days".
+**Opening season.** A title opens on the season that holds the episode to resume, otherwise on the
+season with the next unwatched episode, otherwise on the first season. Specials count only when they
+are being resumed. Returning to the page keeps the season it was left on.
 
-**View tabs**
+**Episodes**
+- One column, or two from 1200 px. Rows outside the window are not created.
+- Each row has a 178 × 100 px still, number, length, air date when known, title and two lines of
+  text. The episode to continue is lightly highlighted.
+- Changing season cross-fades the list and scrolls back to the tab row when it was further down.
 
-| Tab | Content |
-|---|---|
-| Library | Everything the user owns: local files, server copies and Link devices. |
-| Torrent streaming | Torrent sources. |
-| Debrid streaming | Debrid sources. |
-| Online streaming | Online sources. |
-| Plugin tabs | Added by plugins. |
-
-- **Default tab:** the first available of Library, Debrid, Torrent and Online. `?tab=` and the
-  default playback source setting override it.
-- Switching views cross-fades in 180 ms.
-
-**Library view**
-1. An up-next episode rail.
-2. The episode grid: 1 column; 2 from 1024 px, 3 from 1536 px and 4 from 2000 px. Above 28
-   episodes, it is paged 24 at a time.
-3. Missing episodes, specials and others.
-
-Each row carries its source badges.
+**Finding a source**
+- The source button opens a blurred menu with the copies in the library. **Play from…** in a row
+  opens the same choice for that episode.
+- With streaming available the choice is a sheet with Library, Online, Torrent and Debrid, using
+  the soft light for the selected tab. Quiet placeholders stand in for rows during a search.
+- Panels keep their content until they have left the screen.
 - **Play** uses the default policy ([part 2, section 2.6.1](2-core-subsystems.md#261-source-resolution)).
-- **Play from…** in the row menu opens the source drawer of
-  [6.5.17](#6517-components-akaru-adds).
 
 **Seasons and movies**
 - **Seasons:** a title with several server seasons shows a scrollable season row above the
@@ -1375,8 +1353,8 @@ Each row carries its source badges.
   descriptions for unseen seasons. “All” entries keep the show's header, as do specials
   without their own art. AniList titles without multi-season
   server groupings remain one season each and link to the others through relations, as in Seanime.
-- **Movies:** the episode grid becomes a list of versions, as source rows, and the info box has a
-  single Play button.
+- **Movies:** there are no season or episode parts. The page opens on Details, with the runtime,
+  file and available sources.
 
 **Other views**
 - **Torrent and debrid:**
