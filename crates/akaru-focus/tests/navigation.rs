@@ -147,6 +147,20 @@ fn each_row_restores_its_own_item_instead_of_the_current_column() {
 }
 
 #[test]
+fn a_row_can_be_told_where_to_enter_without_moving_there() {
+    let mut navigator = shell();
+
+    assert!(navigator.remember(Target::item(CONTENT, RowId(2), ItemKey(27))));
+    assert!(!navigator.remember(Target::item(CONTENT, RowId(9), ItemKey(27))));
+    assert!(!navigator.remember(Target::section(CONTENT)));
+    assert_eq!(navigator.focus(), Some(focus(1, 10)));
+
+    navigator.navigate(Direction::Down);
+
+    assert_eq!(navigator.focus(), Some(focus(2, 27)));
+}
+
+#[test]
 fn an_unvisited_row_is_entered_at_the_visually_nearest_item() {
     let mut navigator = Navigator::new();
 

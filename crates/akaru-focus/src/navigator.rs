@@ -101,6 +101,16 @@ impl Navigator {
         self.row_memory.get(&(section, row)).copied()
     }
 
+    pub fn remember(&mut self, target: Target) -> bool {
+        let (Some(row), Some(found)) = (target.row, self.resolve(target)) else {
+            return false;
+        };
+        let item = self.sections[found.section_index].rows[found.row_index].items[found.item_index];
+
+        self.row_memory.insert((target.section, row), item.key);
+        true
+    }
+
     pub fn set_section(&mut self, section: Section) -> bool {
         let previous = self.focus();
         let id = section.id;
