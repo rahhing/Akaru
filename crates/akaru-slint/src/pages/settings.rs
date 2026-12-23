@@ -292,6 +292,9 @@ impl SettingsHub {
         self.render(ui);
         data.set_highlight(self.reachable(ui, panel, &target));
         data.set_revision(data.get_revision().wrapping_add(1));
+        if let Some(controller) = self.controller.borrow().upgrade() {
+            controller.arrive(ui);
+        }
     }
 
     fn reachable(&self, ui: &AppWindow, panel: SettingsPanel, target: &str) -> SharedString {

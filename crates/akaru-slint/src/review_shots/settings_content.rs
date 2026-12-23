@@ -5,11 +5,14 @@ use slint::{ComponentHandle, Model, SharedString, platform::Key};
 use tokio::runtime::Runtime;
 
 use super::{
-    Pump, review_window,
+    Pump,
+    find::{all_labelled, labelled},
+    review_window,
     settings_shots::{dropdown_row, fixture},
 };
 use crate::{
-    AppWindow, FieldFocus, FocusState, SettingRow, SettingsData, SettingsPanel, Styles, focus,
+    AppWindow, FieldFocus, FocusState, SettingControl, SettingRow, SettingsData, SettingsPanel,
+    Styles, focus,
     keys::Pressed,
     pages::{
         Controller,
@@ -17,6 +20,8 @@ use crate::{
     },
     styles::STYLES,
 };
+
+const PAGE_TOP: f32 = 60.;
 
 fn rows(data: &SettingsData<'_>) -> Vec<SettingRow> {
     data.get_rows().iter().collect()
@@ -108,15 +113,40 @@ fn a_found_setting_that_waits_for_a_switch_leads_to_that_switch() {
     }
 }
 
-#[test]
-fn every_found_setting_opens_on_a_marked_row() {
-    let (pump, ui, _context) = review_window(1440, 900);
+fn landmark(ui: &AppWindow, row: &SettingRow) -> String {
+    let theme = |group: usize| {
+        let themes = ui.global::<SettingsData>().get_themes();
+        let group = themes.row_data(group).unwrap();
+
+        group.options.row_data(0).unwrap().name.into()
+    };
+
+    match row.kind {
+        SettingControl::Styles => {
+            let style = ui.global::<Styles>().get_options().row_data(0).unwrap();
+
+            format!("{}, {}", style.name, style.line)
+        }
+        SettingControl::Themes if row.id == "appearance.theme" => theme(0),
+        SettingControl::Themes => theme(1),
+        SettingControl::Position => "Match the style".to_owned(),
+        SettingControl::Accents => "Follow artwork colours".to_owned(),
+        SettingControl::HomeItem => format!("Show {}", row.label),
+        _ => row.label.to_string(),
+    }
+}
+
+fn every_found_setting_is_brought_into_view(width: u32, height: u32) {
+    let (pump, ui, _context) = review_window(width, height);
     let runtime = Runtime::new().unwrap();
     let directory = tempfile::tempdir().unwrap();
 
-    let (_hub, _app) = fixture(&ui, &runtime, directory.path());
+    let (hub, _app) = fixture(&ui, &runtime, directory.path());
     let data = ui.global::<SettingsData>();
+    let controller = SettingsController::open(&ui, &hub);
+    let sidebar = labelled(&ui, "Search settings").max_x();
     let mut names = Vec::new();
+    let mut lost = Vec::new();
 
     for panel in [
         SettingsPanel::Appearance,
@@ -136,16 +166,44 @@ fn every_found_setting_opens_on_a_marked_row() {
     for name in names {
         for id in found(&data, &pump, &name) {
             data.invoke_search_changed(name.clone());
+            pump.step();
             data.invoke_action(id.clone());
+            pump.run_for(Duration::from_millis(120));
 
-            let highlight = data.get_highlight();
+            let marked = data.get_highlight();
+            let rows = rows(&data);
 
-            assert!(
-                rows(&data).iter().any(|row| row.id == highlight),
-                "{id} opened on {highlight:?}"
-            );
+            let Some(index) = rows.iter().position(|row| row.id == marked) else {
+                lost.push(format!("{id} marks {marked:?}, which is not shown"));
+                continue;
+            };
+
+            let places = all_labelled(&ui, &landmark(&ui, &rows[index]));
+            let visible = places.iter().any(|place| {
+                place.min_x() > sidebar && place.min_y() > PAGE_TOP && place.max_y() < height as f32
+            });
+            let (row, _) = place_of_focus(&controller);
+
+            if !visible {
+                lost.push(format!("{id} is out of view at {places:?}"));
+            }
+            if rows[index].kind != SettingControl::Information && row != index as i32 + 1 {
+                lost.push(format!("{id} is row {}, the keys are on {row}", index + 1));
+            }
         }
     }
+
+    assert!(lost.is_empty(), "{}", lost.join("\n"));
+}
+
+#[test]
+fn every_found_setting_is_brought_into_view_in_a_wide_window() {
+    every_found_setting_is_brought_into_view(1440, 900);
+}
+
+#[test]
+fn every_found_setting_is_brought_into_view_in_a_small_window() {
+    every_found_setting_is_brought_into_view(1024, 640);
 }
 
 #[test]
@@ -274,7 +332,7 @@ fn colour_fields_and_long_lists_open_without_a_pointer() {
     assert_eq!(data.get_opening(), "");
 }
 
-fn style_stop(controller: &SettingsController) -> (i32, usize) {
+fn place_of_focus(controller: &SettingsController) -> (i32, usize) {
     let focus = controller.focus().borrow().focus().unwrap();
 
     (focus.row.0 as i32, focus::item_index(focus))
@@ -312,16 +370,16 @@ fn styles_come_first_and_are_walked_and_chosen_as_a_grid() {
     ui.global::<FocusState>().set_visible(true);
     steer(&ui, &controller, Key::RightArrow);
 
-    assert_eq!(style_stop(&controller), (1, 0));
+    assert_eq!(place_of_focus(&controller), (1, 0));
 
     steer(&ui, &controller, Key::RightArrow);
     steer(&ui, &controller, Key::DownArrow);
 
-    assert_eq!(style_stop(&controller), (1, columns + 1));
+    assert_eq!(place_of_focus(&controller), (1, columns + 1));
 
     steer(&ui, &controller, Key::LeftArrow);
 
-    assert_eq!(style_stop(&controller), (1, columns));
+    assert_eq!(place_of_focus(&controller), (1, columns));
 
     press(&ui, &controller, "appearance.style", columns);
     pump.run_for(Duration::from_millis(200));
@@ -334,5 +392,5 @@ fn styles_come_first_and_are_walked_and_chosen_as_a_grid() {
 
     steer(&ui, &controller, Key::LeftArrow);
 
-    assert_eq!(style_stop(&controller).0, 0);
+    assert_eq!(place_of_focus(&controller).0, 0);
 }

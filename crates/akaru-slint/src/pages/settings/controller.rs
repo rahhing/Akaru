@@ -168,6 +168,21 @@ impl SettingsController {
         focus.sync(ui);
     }
 
+    pub(super) fn arrive(&self, ui: &AppWindow) {
+        let data = ui.global::<SettingsData>();
+        let target = data.get_highlight();
+
+        let marked = data
+            .get_rows()
+            .iter()
+            .enumerate()
+            .find(|(_, row)| row.id == target && focus_count(&data, row) > 0);
+
+        if let Some((index, _)) = marked {
+            self.move_to(ui, row_id(index), 0);
+        }
+    }
+
     pub(super) fn follow_home(&self, ui: &AppWindow, from: usize, to: usize) {
         let current = self.focus.borrow().focus();
         if let Some(current) = current

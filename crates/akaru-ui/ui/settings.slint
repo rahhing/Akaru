@@ -458,6 +458,7 @@ component PreferenceRow inherits Rectangle {
     }
 
     if root.more: ActionTarget {
+        steady: true;
         x: -10px;
         y: 5px;
         height: root.height - 10px;
@@ -514,7 +515,10 @@ component PreferenceRow inherits Rectangle {
 
     if root.result: ActionTarget {
         x: -10px;
+        y: 3px;
         width: parent.width + 20px;
+        height: parent.height - 6px;
+        steady: true;
         label: root.setting.label + ", " + root.setting.detail;
         focused: root.focused-item >= 0;
         activated => { SettingsData.action(root.setting.id); }
@@ -662,7 +666,7 @@ component CardRow inherits Rectangle {
     property <SettingRow> setting: SettingsData.rows[root.ordinal];
     property <int> focused: FocusState.index-in(Ids.settings, root.ordinal + 1);
     property <bool> lit: SettingsData.highlight != "" && SettingsData.highlight == root.setting.id;
-    property <int> revision: SettingsData.revision;
+    in property <int> seek;
     property <length> top: (root.index - root.slot) * SettingsLayout.row;
     property <int> parting: root.dragged < 0 || root.index == root.dragged ? 0
         : root.index > root.dragged && root.index <= root.landing ? -1
@@ -672,10 +676,7 @@ component CardRow inherits Rectangle {
     changed focused => {
         if root.focused >= 0 { root.reveal(root.top + line.stop-top, line.stop-height, false); }
     }
-    changed revision => {
-        if root.lit { root.reveal(root.top, root.height, true); }
-    }
-    init => {
+    changed seek => {
         if root.lit { root.reveal(root.top, root.height, true); }
     }
 
@@ -714,6 +715,7 @@ component PreferenceCard inherits SettingsSurface {
     in property <SettingCard> card;
     in property <image> fallback;
     in property <bool> first;
+    in property <int> seek;
     callback reveal(length, length, bool);
     property <length> inset: SettingsLayout.inset(root.width);
     property <int> dragged: -1;
@@ -764,6 +766,7 @@ component PreferenceCard inherits SettingsSurface {
             slot: slot;
             origin: root.card.start + slot;
             inset: root.inset;
+            seek: root.seek;
             dragged: root.dragged;
             landing: root.landing;
             drag(from, to) => {
@@ -787,6 +790,7 @@ component PreferenceCard inherits SettingsSurface {
             slot: root.card.count + slot;
             origin: root.card.start + root.card.count + slot;
             inset: root.inset;
+            seek: root.seek;
             reveal(top, size, jump) => { root.reveal(body.height + self.y + top, size, jump); }
         }
     }
@@ -801,6 +805,8 @@ export component SettingsContent inherits Rectangle {
     property <bool> compact: root.height < 670px;
     property <length> desired-y;
     property <bool> scrolling;
+    property <bool> seeking;
+    property <int> seek;
     property <length> scroll-y: root.desired-y;
     property <length> scroll-offset <=> SettingsData.appearance-scroll;
 
@@ -811,6 +817,17 @@ export component SettingsContent inherits Rectangle {
         root.scrolling = false;
         root.scroll-offset = 0px;
         root.desired-y = 0px;
+        root.seek-marked();
+        light.restart();
+    }
+    init => { root.seek-marked(); }
+
+    function seek-marked() { root.seeking = SettingsData.highlight != ""; }
+
+    Timer {
+        interval: 16ms;
+        running: root.seeking && SettingsData.highlight != "";
+        triggered => { root.seek += 1; }
     }
 
     property <string> message: SettingsData.message;
@@ -824,8 +841,8 @@ export component SettingsContent inherits Rectangle {
         triggered => { root.notice = false; }
     }
 
-    Timer {
-        interval: 1500ms;
+    light := Timer {
+        interval: 2s;
         running: SettingsData.highlight != "";
         triggered => { SettingsData.highlight = ""; }
     }
@@ -862,6 +879,8 @@ export component SettingsContent inherits Rectangle {
         function reveal(top: length, size: length, jump: bool) {
             let start = top + self.content-y;
             let bottom = start + size;
+
+            if jump { root.seeking = false; }
 
             if jump || start < 12px || bottom > self.available - 12px {
                 let distance = jump ? 80px : start < 12px ? 16px : max(16px, self.available - size - 16px);
@@ -902,6 +921,7 @@ export component SettingsContent inherits Rectangle {
                 card: SettingsData.cards[index];
                 first: index == 0 && !SettingsData.searching && SettingsData.message == "";
                 fallback: SettingsSections.links[SettingsData.cards[index].place].icon;
+                seek: root.seek;
                 reveal(top, size, jump) => { parent.show-row(self.y + top, size, jump); }
             }
         }

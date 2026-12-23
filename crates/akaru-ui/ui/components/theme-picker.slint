@@ -20,6 +20,7 @@ export component ActionTarget inherits Rectangle {
     in property <bool> focused;
     in property <bool> enabled: true;
     in property <bool> subtle;
+    in property <bool> steady;
     out property <bool> hot: hit.has-hover || keys.has-focus || root.focused;
     callback activated();
 
@@ -33,7 +34,7 @@ export component ActionTarget inherits Rectangle {
     border-width: 1px;
     border-color: keys.has-focus || root.focused ? Theme.ink.with-alpha(0.55) : transparent;
     background: Theme.ink.with-alpha(!root.enabled ? 0 : hit.has-hover ? 0.095 : root.subtle ? 0.055 : 0);
-    transform-scale: hit.pressed && root.enabled ? Motion.press-scale : 1;
+    transform-scale: hit.pressed && root.enabled && !root.steady ? Motion.press-scale : 1;
     animate transform-scale, border-color, background { duration: Motion.quick; easing: Tokens.ease-calm; }
 
     @children
