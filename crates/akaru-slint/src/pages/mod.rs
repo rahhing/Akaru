@@ -16,6 +16,7 @@ pub mod match_inbox;
 pub mod metadata;
 pub mod music;
 pub mod my_lists;
+pub(crate) mod notice;
 pub mod novels;
 pub mod onboarding;
 pub mod player;
@@ -198,6 +199,7 @@ impl Context {
 
         crate::notifications::Notifications::bind(&ctx, ui, !offline);
         crate::rewatch::bind(&ctx, ui);
+        notice::bind(&ctx, ui);
         read_aloud::bind(&ctx, ui);
         downloads::live::bind(&ctx, ui);
         ctx

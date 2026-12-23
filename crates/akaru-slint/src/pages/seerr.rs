@@ -16,8 +16,11 @@ use akaru_app::{
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, PlexDiscoverData, Poster, SeerrData, SeerrRail, SeerrRequestRow, SeerrSeason, Slide,
-    artwork::Kind, pages::Context, shell::Shell,
+    AppWindow, Notice, NoticeAct, PlexDiscoverData, Poster, SeerrData, SeerrRail, SeerrRequestRow,
+    SeerrSeason, Slide,
+    artwork::Kind,
+    pages::{Context, notice},
+    shell::Shell,
 };
 
 const FEEDS: [(Feed, &str); 5] = [
@@ -246,6 +249,7 @@ impl SeerrUi {
         }
 
         let plex_index = tabs.len() as i32;
+
         ui.global::<PlexDiscoverData>().set_tab_index(plex_index);
         tabs.push("Plex Discover".into());
         ui.set_tabs(ModelRc::new(VecModel::from(tabs)));
@@ -466,8 +470,10 @@ impl SeerrUi {
         if self.rails_loading.replace(true) {
             return;
         }
+
         let profile = self.state.borrow().profile.clone();
-        self.data(|data| data.set_rails_status("Loading Movies & TV…".into()));
+
+        self.data(|data| data.set_rails_notice(notice::loading()));
 
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
@@ -501,14 +507,15 @@ impl SeerrUi {
     }
 
     fn show_rails(&self, results: [Result<Vec<MediaSummary>, SeerrAppError>; 5]) {
-        let mut failure = None;
+        let mut failed = false;
         let mut rails = Vec::new();
 
         for result in results {
             match result {
                 Ok(items) => rails.push(items),
                 Err(error) => {
-                    failure.get_or_insert_with(|| sentence(&error.to_string()));
+                    notice::report("Movies & TV", &error);
+                    failed = true;
                     rails.push(Vec::new());
                 }
             }
@@ -520,10 +527,12 @@ impl SeerrUi {
         let mut featured = Vec::new();
         let mut featured_art = Vec::new();
         let mut featured_ids = BTreeSet::new();
+
         for ((_, title), items) in FEEDS.iter().zip(rails) {
             if items.is_empty() {
                 continue;
             }
+
             let row = models.len() as i32;
             let cards = items
                 .iter()
@@ -532,6 +541,7 @@ impl SeerrUi {
                 .map(|(index, item)| {
                     let id = row * RAIL_STRIDE + index as i32;
                     let card = self.card(id, item);
+
                     if featured.len() < 5
                         && !card.banner_url.is_empty()
                         && (row == 0 || index < 3)
@@ -539,6 +549,7 @@ impl SeerrUi {
                     {
                         let cover = card.cover_url.to_string();
                         let backdrop = card.banner_url.to_string();
+
                         featured.push(Slide {
                             id,
                             title: card.title.clone(),
@@ -555,6 +566,7 @@ impl SeerrUi {
                 })
                 .collect::<Vec<_>>();
             let model = Rc::new(VecModel::from(cards));
+
             shown.push(SeerrRail {
                 title: (*title).into(),
                 cards: ModelRc::from(model.clone()),
@@ -562,13 +574,27 @@ impl SeerrUi {
             models.push(model);
             kept.push(items);
         }
-        let status = match (&failure, shown.is_empty()) {
-            (Some(failure), true) => failure.clone(),
-            (None, true) => "Seerr returned nothing to discover.".to_owned(),
-            _ => String::new(),
+
+        let notice = match (failed, shown.is_empty()) {
+            (true, true) => notice::failed("Movies & TV"),
+            (true, false) => {
+                let mut notice = notice::failed("Movies & TV");
+
+                notice.title = "Some rows could not be loaded".into();
+                notice
+            }
+            (false, true) => notice::empty(
+                "Seerr has nothing to show right now",
+                "Popular films and shows appear here when Seerr lists them.",
+                "Try again",
+                NoticeAct::Retry,
+            ),
+            (false, false) => Notice::default(),
         };
+
         {
             let mut state = self.state.borrow_mut();
+
             state.rail_models = models;
             state.rails = kept;
             state.featured_art = featured_art;
@@ -577,7 +603,7 @@ impl SeerrUi {
         self.data(|data| {
             data.set_featured_index(0);
             data.set_rails(ModelRc::new(VecModel::from(shown)));
-            data.set_rails_status(status.into());
+            data.set_rails_notice(notice);
         });
         self.refresh_discover_focus();
     }
@@ -675,7 +701,10 @@ impl SeerrUi {
     }
 
     fn load_requests(self: &Rc<Self>) {
-        self.data(|data| data.set_requests_loading(true));
+        self.data(|data| {
+            data.set_requests_loading(true);
+            data.set_requests_failed(false);
+        });
 
         let app = self.ctx.app.clone();
         let weak = Rc::downgrade(self);
@@ -712,7 +741,10 @@ impl SeerrUi {
 
                 match result {
                     Ok(listed) => this.show_requests(listed),
-                    Err(error) => this.fail(&error),
+                    Err(error) => {
+                        notice::report("Seerr requests", &error);
+                        this.data(|data| data.set_requests_failed(true));
+                    }
                 }
             },
         );

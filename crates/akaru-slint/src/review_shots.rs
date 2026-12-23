@@ -4095,7 +4095,10 @@ fn refresh_rail_keeps_navigation_history_and_refreshes_the_selected_discover_fee
 
     assert_eq!(router.current(), Page::Discover);
     assert_eq!(ui.get_trending().row_count(), count);
-    assert!(ui.get_status().contains("offline"));
+    assert_eq!(
+        ui.global::<crate::DiscoverControls>().get_notice().kind,
+        crate::NoticeKind::Offline
+    );
     assert_eq!(ui.global::<NoticeData>().get_history().row_count(), 0);
 
     let plex = ui.global::<PlexDiscoverData>();
@@ -4103,7 +4106,7 @@ fn refresh_rail_keeps_navigation_history_and_refreshes_the_selected_discover_fee
     ui.set_tab(plex.get_tab_index());
     ui.invoke_navigate(RAIL_REFRESH);
 
-    assert!(plex.get_status().contains("Connect to Plex"));
+    assert_eq!(plex.get_notice().kind, crate::NoticeKind::Offline);
     assert_eq!(router.current(), Page::Discover);
 
     assert!(router.back());

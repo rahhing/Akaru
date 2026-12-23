@@ -809,7 +809,7 @@ impl Router {
                     self.seerr.load_rails();
                 } else if self.ctx.offline.get() {
                     self.discover
-                        .set_status("You’re offline. Discover can’t check for updates.");
+                        .set_notice(crate::pages::notice::offline("Discover"));
                 } else {
                     self.discover.load_discover(
                         &self.ctx.runtime,

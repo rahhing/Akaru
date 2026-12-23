@@ -1,4 +1,7 @@
 export global PageLayout {
+    out property <length> heading-top: 20px;
+    out property <length> heading-height: 40px;
+
     public pure function gutter(width: length) -> length {
         return clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px);
     }

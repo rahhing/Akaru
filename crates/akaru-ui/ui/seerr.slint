@@ -7,10 +7,12 @@ import { SelectField, TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
 import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Icon } from "components/basics.slint";
-import { HoverCard, Ids } from "state.slint";
+import { FocusState, HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Poster, Slide } from "data.slint";
 import { ProviderPosterShelf } from "components/poster.slint";
+import { Notice, NoticeKind, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
+import { WaitingShelf } from "components/waiting.slint";
 
 export struct SeerrRail {
     title: string,
@@ -46,10 +48,11 @@ export global SeerrData {
     in-out property <string> abilities-line;
     in-out property <[SeerrRequestRow]> requests;
     in-out property <bool> requests-loading;
+    in-out property <bool> requests-failed;
     in-out property <[SeerrRail]> rails;
     in-out property <[Slide]> featured;
     in-out property <int> featured-index;
-    in-out property <string> rails-status;
+    in-out property <Notice> rails-notice;
     in-out property <int> discover-tab: -1;
     in-out property <bool> sheet-open;
     in-out property <bool> sheet-loading;
@@ -154,13 +157,26 @@ export component SeerrRails inherits VerticalLayout {
     in property <length> viewport-height;
     callback reveal(length, length);
     callback pan-page(length);
+    in property <length> free-height;
+    property <bool> bare: SeerrData.rails.length == 0;
 
     spacing: Tokens.section-gap;
     alignment: start;
 
-    if root.shown && SeerrData.rails-status != "": Note {
-        text: SeerrData.rails-status;
-        horizontal-alignment: center;
+    for slot in root.shown && root.bare && SeerrData.rails-notice.kind == NoticeKind.loading ? 3 : 0: WaitingShelf { heading: true; }
+
+    if root.shown && root.bare && Notices.visible(SeerrData.rails-notice): PageNotice {
+        height: root.free-height;
+        icon: @image-url("assets/icons/film.svg");
+        notice: SeerrData.rails-notice;
+        section-id: Ids.content;
+    }
+
+    if root.shown && !root.bare && Notices.visible(SeerrData.rails-notice): RowNotice {
+        text: SeerrData.rails-notice.title;
+        action: SeerrData.rails-notice.action;
+        focused: FocusState.is(Ids.content, Notices.row, 0);
+        pressed => { Notices.act(SeerrData.rails-notice.act); }
     }
 
     for rail[rail-index] in root.shown ? SeerrData.rails : []: ProviderPosterShelf {
@@ -382,8 +398,11 @@ export component SeerrSettingsPanel inherits ScrollView {
             }
         }
 
-        if SeerrData.connected && SeerrData.requests.length == 0 && !SeerrData.requests-loading: Note {
-            text: "Nothing requested yet. Find films and shows under Discover → Movies & TV.";
+        if SeerrData.connected && SeerrData.requests.length == 0 && !SeerrData.requests-loading: RowNotice {
+            text: SeerrData.requests-failed ? "Your requests could not be loaded" : "Nothing requested yet. Find films and shows in Discover under Movies & TV.";
+            action: SeerrData.requests-failed ? "Try again" : "";
+            warning: SeerrData.requests-failed;
+            pressed => { SeerrData.refresh-requests(); }
         }
 
         for request[index] in SeerrData.connected ? SeerrData.requests : []: Panel {

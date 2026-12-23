@@ -1,0 +1,169 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { FocusState } from "../state.slint";
+import { Icon } from "basics.slint";
+import { Button, ButtonIntent } from "buttons.slint";
+import { Reveal } from "motion.slint";
+
+export enum NoticeKind { none, loading, empty, no-match, failed, offline, setup }
+export enum NoticeAct { none, retry, downloads, servers, accounts, extensions, libraries, discover, settings }
+
+export struct Notice {
+    kind: NoticeKind,
+    title: string,
+    help: string,
+    action: string,
+    act: NoticeAct,
+}
+
+export global Notices {
+    out property <int> row: 2000000000;
+    callback act(NoticeAct);
+
+    public pure function visible(notice: Notice) -> bool {
+        return notice.kind != NoticeKind.none && notice.kind != NoticeKind.loading;
+    }
+}
+
+export component EmptyState inherits Reveal {
+    in property <NoticeKind> kind: NoticeKind.empty;
+    in property <image> icon: @image-url("../assets/icons/lists.svg");
+    in property <string> title;
+    in property <string> help;
+    in property <string> action;
+    in property <bool> action-enabled: true;
+    in property <bool> focused;
+    callback pressed();
+
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    accessible-description: root.help;
+    min-height: block.preferred-height;
+    vertical-stretch: 1;
+
+    block := VerticalLayout {
+        width: min(parent.width, 460px);
+        x: round((parent.width - self.width) / 2 / 1px) * 1px;
+        height: parent.height;
+        padding-top: 24px;
+        padding-bottom: 24px;
+        alignment: center;
+
+        Rectangle {
+            height: 64px;
+
+            Rectangle {
+                width: 64px;
+                border-radius: 32px;
+                background: Theme.ink.with-alpha(0.06);
+
+                Icon {
+                    size: 28px;
+                    tint: Theme.ink.with-alpha(0.72);
+                    source: root.kind == NoticeKind.failed ? @image-url("../assets/icons/notice-warning.svg")
+                        : root.kind == NoticeKind.offline ? @image-url("../assets/icons/signal-tower.svg")
+                        : root.kind == NoticeKind.no-match ? @image-url("../assets/icons/search.svg")
+                        : root.icon;
+                }
+            }
+        }
+
+        Rectangle { height: 16px; }
+
+        Text {
+            text: root.title;
+            color: Theme.ink;
+            font-size: 20px;
+            font-weight: Tokens.weight-semibold;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.help != "": Rectangle { height: 6px; }
+
+        if root.help != "": Text {
+            text: root.help;
+            color: Theme.muted-highlight;
+            font-size: Tokens.text-sm;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.action != "": Rectangle { height: 18px; }
+
+        if root.action != "": HorizontalLayout {
+            alignment: center;
+
+            Button {
+                text: root.action;
+                size: Tokens.button-lg;
+                rounded: true;
+                intent: ButtonIntent.gray-subtle;
+                enabled: root.action-enabled;
+                focused: root.focused;
+                clicked => { root.pressed(); }
+            }
+        }
+    }
+}
+
+export component PageNotice inherits EmptyState {
+    in property <Notice> notice;
+    in property <int> section-id: -1;
+
+    kind: root.notice.kind;
+    title: root.notice.title;
+    help: root.notice.help;
+    action: root.notice.action;
+    focused: root.section-id >= 0 && FocusState.is(root.section-id, Notices.row, 0);
+    pressed => { Notices.act(root.notice.act); }
+}
+
+export component RowNotice inherits Reveal {
+    in property <string> text;
+    in property <string> action: "Try again";
+    in property <bool> warning: true;
+    in property <bool> focused;
+    callback pressed();
+
+    accessible-role: groupbox;
+    accessible-label: root.text;
+    height: 52px;
+
+    Rectangle {
+        border-radius: 14px;
+        background: Theme.ink.with-alpha(0.04);
+
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 8px;
+            spacing: 12px;
+
+            if root.warning: Icon {
+                source: @image-url("../assets/icons/notice-warning.svg");
+                size: 18px;
+                tint: Theme.muted-highlight;
+                cross-axis-self-alignment: center;
+            }
+
+            Text {
+                text: root.text;
+                color: Theme.ink.with-alpha(0.78);
+                font-size: Tokens.text-sm;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+
+            if root.action != "": Button {
+                text: root.action;
+                size: Tokens.button-md;
+                rounded: true;
+                intent: ButtonIntent.gray-subtle;
+                focused: root.focused;
+                cross-axis-self-alignment: center;
+                clicked => { root.pressed(); }
+            }
+        }
+    }
+}

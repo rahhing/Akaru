@@ -4,7 +4,10 @@ use akaru_focus::{
 };
 use slint::{ComponentHandle, Model};
 
-use crate::{AppWindow, FocusState, Ids, NavigationEdge, ShellLayout, keys::Pressed};
+use crate::{
+    AppWindow, FocusState, Ids, NavigationEdge, Notice, Notices, ShellLayout, keys::Pressed,
+    pages::notice,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Chrome {
@@ -33,6 +36,7 @@ pub struct PageFocus {
     content: SectionId,
     chrome: Option<Chrome>,
     exit: Exit,
+    notice: Notice,
 }
 
 pub fn section(id: i32) -> SectionId {
@@ -140,6 +144,7 @@ impl PageFocus {
             content,
             chrome: Some(chrome),
             exit,
+            notice: Notice::default(),
         }
     }
 
@@ -149,6 +154,7 @@ impl PageFocus {
             content,
             chrome: None,
             exit: Exit::ToHistory,
+            notice: Notice::default(),
         }
     }
 
@@ -166,9 +172,19 @@ impl PageFocus {
             .map_or(&[], |section| &section.rows)
     }
 
+    pub fn set_notice(&mut self, notice: Notice) {
+        self.notice = notice;
+
+        let rows = self.rows().to_vec();
+
+        self.set_rows(rows);
+    }
+
     pub fn set_rows(&mut self, rows: impl IntoIterator<Item = Row>) -> bool {
         let mut section = rows
             .into_iter()
+            .filter(|existing| existing.id != row(notice::ROW))
+            .chain(notice::row(&self.notice))
             .fold(Section::new(self.content), Section::with_row);
 
         section = match self.chrome {
@@ -225,6 +241,15 @@ impl PageFocus {
                 let outcome = self.navigator.navigate(direction);
 
                 self.settle(ui, outcome)
+            }
+            Some(Intent::Activate)
+                if self
+                    .navigator
+                    .focus()
+                    .is_some_and(|focus| focus.row == row(notice::ROW)) =>
+            {
+                ui.global::<Notices>().invoke_act(self.notice.act);
+                Step::Handled
             }
             Some(Intent::Activate) => self
                 .navigator

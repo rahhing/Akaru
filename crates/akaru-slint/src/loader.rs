@@ -5,7 +5,7 @@ use futures_util::{StreamExt, stream};
 
 use crate::{
     artwork::{self, Artwork, ArtworkCache, Job},
-    catalog::{self, Catalog},
+    catalog::{self, Catalog, CatalogError},
 };
 
 const PARALLEL_DOWNLOADS: usize = 8;
@@ -19,7 +19,16 @@ pub enum Source {
 pub enum Update {
     Catalog(Catalog),
     Artwork(Artwork),
-    Status(String),
+    Failed(LoadError),
+    Outdated,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LoadError {
+    #[error("the connection to AniList could not be prepared")]
+    Client(#[from] akaru_net::FetchError),
+    #[error(transparent)]
+    Catalog(#[from] CatalogError),
 }
 
 pub async fn run(source: Source, refresh: bool, deliver: impl Fn(Update)) {
@@ -31,9 +40,7 @@ pub async fn run(source: Source, refresh: bool, deliver: impl Fn(Update)) {
     let client = match ScopedClient::new(ClientProfile::default()) {
         Ok(client) => client,
         Err(error) => {
-            deliver(Update::Status(format!(
-                "AniList Discover isn’t available right now: {error}"
-            )));
+            deliver(Update::Failed(error.into()));
             return;
         }
     };
@@ -41,17 +48,12 @@ pub async fn run(source: Source, refresh: bool, deliver: impl Fn(Update)) {
 
     if !refresh && let Some(saved) = catalog::saved_stale(&cache) {
         deliver(Update::Catalog(saved));
-        deliver(Update::Status(
-            "Showing saved Discover while checking AniList…".into(),
-        ));
     }
 
     let (catalog, stale) = match catalog::load(&client, &cache, refresh).await {
         Ok(catalog) => catalog,
         Err(error) => {
-            deliver(Update::Status(format!(
-                "AniList Discover isn’t available right now: {error}"
-            )));
+            deliver(Update::Failed(error.into()));
             return;
         }
     };
@@ -75,13 +77,10 @@ pub async fn run(source: Source, refresh: bool, deliver: impl Fn(Update)) {
         .await;
 
     if stale {
-        deliver(Update::Status(
-            "Showing saved Discover. AniList couldn’t check for updates.".into(),
-        ));
-    } else if failures > 0 {
-        deliver(Update::Status(format!(
-            "{failures} images could not be loaded"
-        )));
+        deliver(Update::Outdated);
+    }
+    if failures > 0 {
+        tracing::warn!(failures, "Discover pictures could not be loaded");
     }
 }
 
@@ -100,6 +99,7 @@ pub async fn shelf_art(jobs: Vec<Job>, deliver: impl Fn(Job, Option<Artwork>)) {
         return;
     };
     let artwork = ArtworkCache::new(client, cache_directory().join("artwork"));
+
     stream::iter(jobs)
         .map(|job| {
             let artwork = &artwork;

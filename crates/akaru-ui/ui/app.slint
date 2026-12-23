@@ -1,6 +1,8 @@
 import { DownloadActions } from "components/download-button.slint";
 import { DownloadPhase, DownloadStatus } from "data.slint";
 export { DownloadActions, DownloadPhase, DownloadStatus }
+import { Notice, NoticeAct, NoticeKind, Notices } from "components/empty-state.slint";
+export { Notice, NoticeAct, NoticeKind, Notices }
 import { DiscordData } from "components/incognito.slint";
 export { DiscordData }
 import { PlaybackFailure, PlaybackFailureSheet } from "playback-failure.slint";
@@ -245,7 +247,6 @@ export component AppWindow inherits Window {
     in property <bool> is-maximized;
     in-out property <bool> window-buttons <=> ShellLayout.window-buttons;
     in property <bool> native-frame;
-    in property <string> status;
     in-out property <bool> route-loading;
     in-out property <int> rail-current: 0;
     in-out property <int> slide-index;
@@ -741,7 +742,6 @@ export component AppWindow inherits Window {
             genres: root.genres;
             trending: root.trending;
             aired: root.aired;
-            status: root.status;
             slide-index <=> root.slide-index;
             tab <=> root.tab;
             reclaim => { root.reclaim-keys(); }

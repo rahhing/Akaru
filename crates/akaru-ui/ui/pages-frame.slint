@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Motion } from "components/motion.slint";
+import { PageLayout } from "components/page-layout.slint";
 
 export component PageHeading inherits HorizontalLayout {
     in property <string> title;
@@ -14,7 +15,8 @@ export component PageHeading inherits HorizontalLayout {
         spacing: 4px;
 
         Text {
-            height: 40px;
+            accessible-id: "page-heading";
+            height: PageLayout.heading-height;
             text: root.title;
             color: Theme.ink;
             font-size: 30px;

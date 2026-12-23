@@ -10,8 +10,9 @@ use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
 use crate::{
-    AppWindow, HoverCard, PlexDiscoverCard, PlexDiscoverData, PlexDiscoverRail, Poster, Slide,
-    browser, pages::Context,
+    AppWindow, HoverCard, Notice, NoticeAct, NoticeKind, PlexDiscoverCard, PlexDiscoverData,
+    PlexDiscoverRail, Poster, Slide, browser,
+    pages::{Context, notice},
 };
 
 #[derive(Clone, Copy)]
@@ -72,14 +73,19 @@ impl PlexDiscoverUi {
             art_job: RefCell::default(),
         });
         let data = ui.global::<PlexDiscoverData>();
+
         data.set_featured(ModelRc::from(this.featured.clone()));
+
         let weak = Rc::downgrade(&this);
+
         data.on_refresh(move || {
             if let Some(this) = weak.upgrade() {
                 this.load(true);
             }
         });
+
         let weak = Rc::downgrade(&this);
+
         data.on_request_art(move |row, col| {
             if let Some(this) = weak.upgrade()
                 && let (Ok(row), Ok(col)) = (usize::try_from(row), usize::try_from(col))
@@ -87,13 +93,17 @@ impl PlexDiscoverUi {
                 this.request_art(row, col);
             }
         });
+
         let weak = Rc::downgrade(&this);
+
         data.on_preview(move |id| {
             if let Some(this) = weak.upgrade() {
                 this.request_preview(id);
             }
         });
+
         let weak = Rc::downgrade(&this);
+
         data.on_select(move |id| {
             let Some(this) = weak.upgrade() else { return };
             let Some(ui) = this.ctx.ui.upgrade() else {
@@ -106,10 +116,13 @@ impl PlexDiscoverUi {
                 return;
             };
             let data = ui.global::<PlexDiscoverData>();
+
             data.set_selected(card);
             data.set_details_open(true);
         });
+
         let weak = Rc::downgrade(&this);
+
         data.on_open_in_plex(move || {
             let Some(this) = weak.upgrade() else { return };
             let Some(ui) = this.ctx.ui.upgrade() else {
@@ -119,6 +132,7 @@ impl PlexDiscoverUi {
             let Ok(index) = usize::try_from(data.get_selected().id) else {
                 return;
             };
+
             if let Some(link) = this.links.borrow().get(index) {
                 if let Err(error) = browser::open(link) {
                     this.ctx.toast(&error.to_string());
@@ -142,12 +156,13 @@ impl PlexDiscoverUi {
             self.details.borrow_mut().clear();
             if let Some(ui) = self.ctx.ui.upgrade() {
                 let data = ui.global::<PlexDiscoverData>();
+
                 self.featured.set_vec(Vec::new());
                 data.set_featured_index(0);
                 data.set_loading(false);
                 data.set_details_open(false);
                 data.set_rails(ModelRc::default());
-                data.set_status("".into());
+                data.set_notice(Notice::default());
             }
         }
     }
@@ -167,59 +182,120 @@ impl PlexDiscoverUi {
             return;
         };
         let data = ui.global::<PlexDiscoverData>();
+
         if data.get_loading() {
             return;
         }
+
         let offline = self.ctx.offline.get();
+
         if refresh && offline {
-            data.set_status("Connect to Plex to refresh Discover.".into());
+            self.notify(&data, notice::offline("Plex Discover"));
             return;
         }
+
         let epoch = self.generation.get().wrapping_add(1);
+
         data.set_loading(true);
-        data.set_status("Loading Plex Discover…".into());
+        self.notify(&data, notice::loading());
+
         let weak = Rc::downgrade(self);
         let app = self.ctx.app.clone();
-        self.ctx.spawn(async move { tokio::time::timeout(Duration::from_secs(30), app.load_plex_discover(refresh, offline)).await }, move |result| {
-            let Some(this) = weak.upgrade().filter(|this| this.generation.get().wrapping_add(1) == epoch) else { return };
-            let Some(ui) = this.ctx.ui.upgrade() else { return };
-            let data = ui.global::<PlexDiscoverData>();
-            data.set_loading(false);
-            this.next_check.set(Some(Instant::now() + Duration::from_secs(60)));
-            match result {
-                Ok(Ok(Some((hubs, stale)))) => {
-                    if !stale {
-                        this.next_check.set(Some(Instant::now() + Duration::from_secs(30 * 60)));
+
+        self.ctx.spawn(
+            async move {
+                tokio::time::timeout(
+                    Duration::from_secs(30),
+                    app.load_plex_discover(refresh, offline),
+                )
+                .await
+            },
+            move |result| {
+                let Some(this) = weak
+                    .upgrade()
+                    .filter(|this| this.generation.get().wrapping_add(1) == epoch)
+                else {
+                    return;
+                };
+                let Some(ui) = this.ctx.ui.upgrade() else {
+                    return;
+                };
+                let data = ui.global::<PlexDiscoverData>();
+
+                data.set_loading(false);
+                this.next_check
+                    .set(Some(Instant::now() + Duration::from_secs(60)));
+                match result {
+                    Ok(Ok(Some((hubs, stale)))) => {
+                        if !stale {
+                            this.next_check
+                                .set(Some(Instant::now() + Duration::from_secs(30 * 60)));
+                        }
+                        this.generation.set(epoch);
+                        this.clear_art();
+
+                        let artwork = this.show(&data, hubs);
+
+                        this.load_art(epoch, artwork);
                     }
-                    this.generation.set(epoch);
-                    this.clear_art();
-                    let artwork = this.show(&data, hubs);
-                    this.load_art(epoch, artwork);
+                    Ok(Ok(None)) if offline => this.notify(&data, notice::offline("Plex Discover")),
+                    Ok(Ok(None)) => this.notify(
+                        &data,
+                        notice::note(
+                            NoticeKind::Setup,
+                            "Plex is not connected",
+                            "Sign in to Plex to see what is popular there.",
+                            "Open media servers",
+                            NoticeAct::Servers,
+                        ),
+                    ),
+                    Ok(Err(MediaError::Server(ServerError::Status { code: 401 | 403 }))) => this
+                        .notify(
+                            &data,
+                            notice::note(
+                                NoticeKind::Setup,
+                                "Plex needs you to sign in again",
+                                "Your Plex account did not accept the saved sign-in.",
+                                "Open media servers",
+                                NoticeAct::Servers,
+                            ),
+                        ),
+                    Ok(Err(error)) => this.notify(&data, notice::failure("Plex Discover", &error)),
+                    Err(error) => this.notify(&data, notice::failure("Plex Discover", &error)),
                 }
-                Ok(Ok(None)) if offline => data.set_status("No saved Plex Discover feed. Connect to Plex to load it.".into()),
-                Ok(Ok(None)) => data.set_status("Sign into Plex under Settings → Media servers to browse Discover.".into()),
-                Ok(Err(MediaError::Server(ServerError::Status { code: 401 | 403 }))) => data.set_status("Plex didn't authorize Discover for this account. Sign in again under Settings → Media servers.".into()),
-                Ok(Err(error)) => data.set_status(format!("Could not load Plex Discover: {error}. Use Refresh to try again.").into()),
-                Err(_) => data.set_status("Plex Discover timed out. Use Refresh to try again.".into()),
-            }
-        });
+            },
+        );
+    }
+
+    fn notify(&self, data: &PlexDiscoverData<'_>, notice: Notice) {
+        data.set_notice(notice);
+        if let Some(shell) = self.ui_focus.upgrade() {
+            shell.refresh_discover();
+        }
     }
 
     fn show(&self, data: &PlexDiscoverData<'_>, hubs: Vec<PlexDiscoverHub>) -> Vec<ArtJob> {
         let mut artwork = Vec::new();
         let mut models = self.rows.borrow_mut();
         let mut links = self.links.borrow_mut();
+
         models.clear();
         links.clear();
+
         let mut details = self.details.borrow_mut();
+
         details.clear();
+
         let mut previews = self.preview_jobs.borrow_mut();
+
         previews.clear();
+
         let mut rails = Vec::new();
         let mut slides = Vec::new();
         let mut featured_names = std::collections::BTreeSet::new();
         let mut featured_jobs = Vec::new();
         let mut covers = Vec::new();
+
         for (row, hub) in hubs.into_iter().enumerate() {
             let cards = hub
                 .titles
@@ -227,6 +303,7 @@ impl PlexDiscoverUi {
                 .enumerate()
                 .map(|(col, item)| {
                     let id = links.len() as i32;
+
                     links.push(item.link.to_string());
                     if !item.posters.is_empty() || !item.backdrops.is_empty() {
                         covers.push((
@@ -245,6 +322,7 @@ impl PlexDiscoverUi {
                         && featured_names.insert(item.title.clone())
                     {
                         let slide = slides.len();
+
                         slides.push(Slide {
                             id,
                             title: item.title.as_str().into(),
@@ -291,6 +369,7 @@ impl PlexDiscoverUi {
                 })
                 .collect::<Vec<_>>();
             let model = Rc::new(VecModel::from(cards));
+
             rails.push(PlexDiscoverRail {
                 name: hub.name.into(),
                 entries: ModelRc::from(model.clone()),
@@ -309,11 +388,19 @@ impl PlexDiscoverUi {
         if let Some(focus) = self.ui_focus.upgrade() {
             focus.refresh_discover();
         }
-        data.set_status(if rails.is_empty() {
-            "Plex returned no Discover items.".into()
-        } else {
-            "".into()
-        });
+        self.notify(
+            data,
+            if rails.is_empty() {
+                notice::empty(
+                    "Plex has nothing to show right now",
+                    "New films and shows appear here when Plex lists them.",
+                    "Try again",
+                    NoticeAct::Retry,
+                )
+            } else {
+                Notice::default()
+            },
+        );
         artwork
     }
 
@@ -344,8 +431,10 @@ impl PlexDiscoverUi {
     fn load_art(self: &Rc<Self>, epoch: u64, pending: Vec<ArtJob>) {
         let (send_jobs, recv_jobs) = tokio::sync::mpsc::unbounded_channel::<ArtJob>();
         let (send_results, recv_results) = tokio::sync::mpsc::unbounded_channel::<ArtResult>();
+
         self.art_dispatch.replace(Some(send_jobs));
         self.art_results.replace(Some(recv_results));
+
         let app = self.ctx.app.clone();
         let offline = self.ctx.offline.get();
         let job = self.ctx.runtime.spawn(async move {
@@ -361,6 +450,7 @@ impl PlexDiscoverUi {
                     } else {
                         (360, 540)
                     };
+
                     let size = ImageSize {
                         width,
                         height,
@@ -368,6 +458,7 @@ impl PlexDiscoverUi {
                         blurred: false,
                     };
                     let mut image = None;
+
                     for path in candidates {
                         if let Ok(Ok(Some(cached))) = tokio::time::timeout(
                             Duration::from_secs(8),
@@ -383,11 +474,13 @@ impl PlexDiscoverUi {
                             break;
                         }
                     }
+
                     let _ = send.send((target, image));
                 }
             })
             .await;
         });
+
         self.art_job.replace(Some(job));
         for item in pending {
             match item.0 {
@@ -397,7 +490,9 @@ impl PlexDiscoverUi {
                 _ => self.send_art(item),
             }
         }
+
         let wanted = std::mem::take(&mut *self.art_wanted.borrow_mut());
+
         for (row, col) in wanted {
             self.request_art(row, col);
         }
@@ -419,6 +514,7 @@ impl PlexDiscoverUi {
         if self.art_dispatch.borrow().is_none() {
             return;
         }
+
         let job = self.preview_jobs.borrow_mut().remove(&id);
         if let Some(job) = job {
             self.send_art(job);
@@ -432,6 +528,7 @@ impl PlexDiscoverUi {
         let Some(mut item) = model.row_data(col) else {
             return;
         };
+
         if banner {
             item.has_banner = image.is_some();
             item.banner = image.unwrap_or_default();
@@ -453,23 +550,30 @@ impl PlexDiscoverUi {
         if self.art_inflight.get() == 0 || self.art_poll.running() {
             return;
         }
+
         let weak = Rc::downgrade(self);
+
         self.art_poll.start(
             slint::TimerMode::Repeated,
             Duration::from_millis(32),
             move || {
                 let Some(this) = weak.upgrade() else { return };
+
                 if this.generation.get() != epoch {
                     this.art_poll.stop();
                     return;
                 }
+
                 let mut results = this.art_results.borrow_mut();
+
                 let Some(results) = results.as_mut() else {
                     return;
                 };
+
                 while let Ok((target, pixels)) = results.try_recv() {
                     this.art_inflight
                         .set(this.art_inflight.get().saturating_sub(1));
+
                     let image = pixels.map(Image::from_rgba8);
                     match target {
                         ArtTarget::Hero { index, banner } => {

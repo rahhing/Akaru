@@ -219,7 +219,8 @@ pub fn capture(path: &Path, options: &Options) -> Result<(), CaptureError> {
             match update {
                 Update::Catalog(catalog) => session.shell.install_catalog(catalog),
                 Update::Artwork(artwork) => session.shell.install_artwork(artwork),
-                Update::Status(status) => session.shell.set_status(&status),
+                Update::Failed(error) => session.shell.discover_failed(&error),
+                Update::Outdated => session.shell.discover_outdated(),
             }
         }
     }

@@ -14,12 +14,13 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
     AppWindow, DiscoverControls, DiscoverScheduleDay, DiscoverScheduleEntry, Episode, FocusState,
-    HoverCard, Ids, Poster, SeerrData, Slide,
+    HoverCard, Ids, Notice, Poster, SeerrData, Slide,
     artwork::{Artwork, Job, Kind},
     catalog::{Aired, Catalog, Shelf, ShelfKind, Title, now_seconds},
     focus::Chrome,
     keys::Pressed,
     loader::{self, Source, Update},
+    pages::notice,
     text,
 };
 
@@ -31,6 +32,20 @@ const ART_RETRY: Duration = Duration::from_secs(60);
 const MAX_SEQUEL_SOURCES: usize = 24;
 const SEQUEL_CACHE_AGE: Duration = Duration::from_secs(4 * 60 * 60);
 const GENRE_LIMIT: usize = 14;
+
+fn tab_notice(ui: &AppWindow) -> Notice {
+    let plex = ui.global::<crate::PlexDiscoverData>();
+    let seerr = ui.global::<SeerrData>();
+    let tab = ui.get_tab();
+
+    if tab >= 0 && tab == plex.get_tab_index() {
+        plex.get_notice()
+    } else if tab >= 0 && tab == seerr.get_discover_tab() {
+        seerr.get_rails_notice()
+    } else {
+        ui.global::<DiscoverControls>().get_notice()
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Graph {
@@ -155,7 +170,8 @@ impl Shell {
         ui.set_genres(ModelRc::from(shell.genres.clone()));
         ui.set_trending(ModelRc::from(shell.trending.clone()));
         ui.set_aired(ModelRc::from(shell.aired.clone()));
-        ui.set_status("Loading".into());
+        ui.global::<DiscoverControls>()
+            .set_notice(notice::loading());
         ui.global::<DiscoverControls>()
             .set_manga_slides(ModelRc::from(shell.manga_slides.clone()));
 
@@ -395,8 +411,8 @@ impl Shell {
             return;
         }
 
-        if refresh {
-            self.set_status("Refreshing Discover…");
+        if self.discover_empty() {
+            self.set_notice(notice::loading());
         }
 
         let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
@@ -417,7 +433,8 @@ impl Shell {
                 match update {
                     Update::Catalog(catalog) => shell.install_catalog(catalog),
                     Update::Artwork(artwork) => shell.install_artwork(artwork),
-                    Update::Status(status) => shell.set_status(&status),
+                    Update::Failed(error) => shell.discover_failed(&error),
+                    Update::Outdated => shell.discover_outdated(),
                 }
             }
 
@@ -473,10 +490,36 @@ impl Shell {
         }
     }
 
-    pub fn set_status(&self, status: &str) {
+    pub fn set_notice(&self, notice: Notice) {
         if let Some(ui) = self.ui.upgrade() {
-            ui.set_status(status.into());
+            ui.global::<DiscoverControls>().set_notice(notice);
+            self.refresh_content();
         }
+    }
+
+    pub fn discover_failed(&self, error: &loader::LoadError) {
+        let mut notice = notice::failure("Discover", error);
+
+        if !self.discover_empty() {
+            notice.title = "New titles could not be loaded. These were saved earlier.".into();
+        }
+        self.set_notice(notice);
+    }
+
+    pub fn discover_outdated(&self) {
+        let mut notice = notice::failed("Discover");
+
+        notice.title = "New titles could not be loaded. These were saved earlier.".into();
+        self.set_notice(notice);
+    }
+
+    fn discover_empty(&self) -> bool {
+        let catalog = self.catalog.borrow();
+
+        catalog.trending.is_empty()
+            && catalog.aired.is_empty()
+            && catalog.scheduled.is_empty()
+            && catalog.shelves.iter().all(|shelf| shelf.titles.is_empty())
     }
 
     pub(crate) fn public_airings(&self, now: i64) -> (bool, bool, Vec<Aired>) {
@@ -638,7 +681,17 @@ impl Shell {
             };
 
             ui.set_slide_index(ui.get_slide_index().clamp(0, last_slide));
-            ui.set_status(SharedString::new());
+            ui.global::<DiscoverControls>()
+                .set_notice(if self.discover_empty() {
+                    notice::empty(
+                        "Nothing to discover right now",
+                        "AniList did not send any titles. Try again in a moment.",
+                        "Try again",
+                        crate::NoticeAct::Retry,
+                    )
+                } else {
+                    Notice::default()
+                });
         }
 
         self.install_schedule();
@@ -1044,6 +1097,11 @@ impl Shell {
         };
         let graph = self.graph;
         let key = i32::try_from(focus.item.0).unwrap_or_default();
+
+        if focus.section == graph.content && focus.row == RowId(notice::ROW as u64) {
+            ui.global::<crate::Notices>().invoke_act(tab_notice(ui).act);
+            return true;
+        }
 
         if focus.section == graph.content
             && focus.row.0 >= 80
@@ -1452,6 +1510,8 @@ impl Shell {
 
     fn install_content(&self, ui: &AppWindow, section: Section, preferred_row: RowId) {
         let graph = self.graph;
+        let section = section.with_rows(notice::row(&tab_notice(ui)));
+
         let section = Chrome::read(ui).content(section).on_back(graph.rail);
 
         let mut navigator = self.navigator.borrow_mut();
