@@ -7,13 +7,14 @@ import { EpisodeRail, EpisodeRailSection } from "../components/episode.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { PageLayout } from "../components/page-layout.slint";
 import { PosterMetrics, PosterRail } from "../components/poster.slint";
+import { Surface, Surfaces } from "../components/surface.slint";
 import { HomeRail } from "../data.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { BackdropSpotlightData, HomeData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
 import { Look } from "../styles.slint";
-import { FocusState, HoverCard, Ids, PageBackdrop, PagePlace, Tip } from "../state.slint";
+import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "../state.slint";
 
 export component RevealedRow inherits Rectangle {
     in property <bool> current;
@@ -42,17 +43,15 @@ export component WaitingShelf inherits Rectangle {
     }
 }
 
-export component FirstSteps inherits Rectangle {
+export component FirstSteps inherits Surface {
     callback add-source(int);
 
+    panel: true;
+    label: "Add something to watch";
     height: content.preferred-height;
-    border-radius: Look.panel-corner;
-    background: Theme.ink.with-alpha(0.05);
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.08);
 
     content := VerticalLayout {
-        padding: 32px;
+        padding: Surfaces.boxed ? 32px : 0px;
         spacing: 10px;
 
         Text {
@@ -267,9 +266,7 @@ export component HomeScroll inherits RailPage {
     content-y <=> HomeData.scroll;
     content-width: root.width;
 
-    init => { PagePlace.moved(self.content-y); }
     changed content-y => {
-        PagePlace.moved(self.content-y);
         HoverCard.open = false;
         HomeData.actions-open = false;
         PageBackdrop.leave();

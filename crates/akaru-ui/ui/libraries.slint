@@ -9,7 +9,7 @@ import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { HomeRail, LibraryTile, Poster } from "data.slint";
 import { StatsSection, StatsSource } from "stats.slint";
-import { FocusState, HoverCard, Ids, PageBackdrop, PagePlace, Tip } from "state.slint";
+import { FocusState, HoverCard, Ids, PageBackdrop, Tip } from "state.slint";
 import { PageTitle } from "components/basics.slint";
 import { MediaBackdrop } from "components/banner.slint";
 import { EpisodeMetrics, EpisodeRailSection } from "components/episode.slint";
@@ -54,8 +54,7 @@ export component LibrariesPage inherits Rectangle {
         width: root.width;
         height: root.height;
         content-y <=> root.scroll;
-        init => { PagePlace.moved(self.content-y); }
-        changed content-y => { PagePlace.moved(self.content-y); PageBackdrop.leave(); Tip.open = false; }
+        changed content-y => { PageBackdrop.leave(); Tip.open = false; }
         content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
         spotlight := BackdropSpotlight {
@@ -219,9 +218,7 @@ export component LibraryPage inherits Rectangle {
         content-y <=> root.scroll;
         content-height: listing.y + listing.height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
 
-        init => { PagePlace.moved(self.content-y); }
         changed content-y => {
-            PagePlace.moved(self.content-y);
             HoverCard.open = false;
             PageBackdrop.leave();
             Tip.open = false;

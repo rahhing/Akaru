@@ -18,7 +18,12 @@ global RailPointer {
 
 export component RailPage inherits Flickable {
     mouse-drag-pan-enabled: RailPointer.hovered == 0;
-    init => { RailPointer.hovered = 0; }
+    init => {
+        RailPointer.hovered = 0;
+        PagePlace.moved(self.content-y);
+    }
+    changed content-y => { PagePlace.moved(self.content-y); }
+
     property <int> returns: PagePlace.returns;
     changed returns => { root.glide-to(0px); }
 
