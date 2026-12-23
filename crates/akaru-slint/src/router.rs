@@ -380,20 +380,22 @@ impl Router {
                             return;
                         }
 
-                        if first {
-                            router.finish_navigation(
-                                history,
-                                saved,
-                                Page::Home,
-                                Content::Immediate,
-                            );
-
-                            if let Some(ui) = router.ctx.ui.upgrade() {
-                                ui.global::<HomeData>()
-                                    .set_status(crate::text::explain(&error).into());
-                            }
+                        let reason = crate::text::explain(&error);
+                        let opened = if first {
+                            Some(Page::Home)
                         } else {
-                            router.ctx.toast(&crate::text::explain(&error));
+                            router.opens_without_its_server(requested_page)
+                        };
+
+                        if let Some(page) = opened.clone() {
+                            router.finish_navigation(history, saved, page, Content::Immediate);
+                        }
+
+                        match (opened, router.ctx.ui.upgrade()) {
+                            (Some(Page::Home), Some(ui)) => {
+                                ui.global::<HomeData>().set_status(reason.into());
+                            }
+                            _ => router.ctx.toast(&reason),
                         }
                     }
                 }
@@ -401,6 +403,10 @@ impl Router {
         );
 
         *self.pending.borrow_mut() = Some(Pending { task, step });
+    }
+
+    fn opens_without_its_server(&self, page: Page) -> Option<Page> {
+        (matches!(page, Page::Home | Page::Libraries) && !self.shows(&page)).then_some(page)
     }
 
     fn finish_navigation(

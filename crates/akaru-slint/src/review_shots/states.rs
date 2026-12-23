@@ -905,5 +905,20 @@ fn trying_again_reaches_the_failed_server_and_brings_the_page_back() {
         &|| shown.get_posters().row_count() == 1,
     );
 
+    for page in [Page::Home, Page::Libraries] {
+        server.healthy.store(true, Ordering::SeqCst);
+        session.router.open(Page::Schedule);
+        until(&pump, "the schedule", || {
+            session.router.current() == Page::Schedule && !session.router.loading()
+        });
+        server.healthy.store(false, Ordering::SeqCst);
+        session.router.open(page.clone());
+        until(&pump, "an answer from the failed server", || {
+            !session.router.loading()
+        });
+
+        assert_eq!(session.router.current(), page);
+    }
+
     session.router.leave();
 }
