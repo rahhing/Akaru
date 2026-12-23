@@ -64,12 +64,18 @@ struct Visit {
     seen: Option<Seen>,
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Outside {
+    area: String,
+    label: String,
+}
+
 struct Seen {
     picture: RgbImage,
     moves_when_reduced: bool,
     settled: bool,
     redraws: usize,
-    outside: BTreeSet<String>,
+    outside: BTreeSet<Outside>,
 }
 
 struct Walk {
@@ -463,7 +469,7 @@ pub(crate) fn labels(shots: &Shots) -> Vec<(String, LogicalRect)> {
     areas
 }
 
-fn outside_the_window(shots: &Shots) -> BTreeSet<String> {
+fn outside_the_window(shots: &Shots) -> BTreeSet<Outside> {
     let (width, height) = (shots.size.width as f32, shots.size.height as f32);
 
     labels(shots)
@@ -475,7 +481,10 @@ fn outside_the_window(shots: &Shots) -> BTreeSet<String> {
                     || area.max_x() > width + EDGE_TOLERANCE
                     || area.max_y() > height + EDGE_TOLERANCE)
         })
-        .map(|(label, area)| format!("{label} at {area:?}"))
+        .map(|(label, area)| Outside {
+            area: format!("{area:?}"),
+            label,
+        })
         .collect()
 }
 
@@ -519,7 +528,7 @@ fn shelves_beyond_the_edge(walk: &Walk) -> BTreeSet<&str> {
         .iter()
         .filter(|(page, _)| walk.style == PEEKING_HOME && page.name == "home")
         .filter_map(|(_, seen)| seen.as_ref())
-        .flat_map(|seen| seen.outside.iter().map(String::as_str))
+        .flat_map(|seen| seen.outside.iter().map(|outside| outside.area.as_str()))
         .collect()
 }
 
@@ -553,10 +562,13 @@ fn faults(walk: &Walk) -> Vec<String> {
             found.extend(
                 seen.outside
                     .iter()
-                    .filter(|label| {
-                        !page.allows.contains(&Allowed::Cut) && !peeking.contains(label.as_str())
+                    .filter(|outside| {
+                        !page.allows.contains(&Allowed::Cut)
+                            && !peeking.contains(outside.area.as_str())
                     })
-                    .map(|label| format!("{}: outside the window: {label}", place(page))),
+                    .map(|Outside { area, label }| {
+                        format!("{}: outside the window: {label} at {area}", place(page))
+                    }),
             );
 
             found
