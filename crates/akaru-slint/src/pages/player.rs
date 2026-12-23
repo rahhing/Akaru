@@ -3077,7 +3077,7 @@ impl PlayerController {
             _ => return false,
         };
 
-        if tuning {
+        if tuning || !ui.global::<FocusState>().get_visible() {
             return false;
         }
 

@@ -314,6 +314,8 @@ fn a_film_without_sound_keeps_the_focus_on_the_subtitles() {
     assert_eq!(stage.video().get_audio_tracks().row_count(), 0);
     assert!(stage.row(subtitles));
 
+    stage.show_focus();
+
     stage.special(Key::LeftArrow);
 
     assert!(stage.row(subtitles));
@@ -327,6 +329,11 @@ fn arrows_walk_between_sound_text_and_tuning() {
     stage.video().invoke_open_menu(VideoMenuKind::Subtitles);
     stage.pump.step();
 
+    assert!(stage.row(ids.get_player_subtitles_row()));
+
+    stage.special(Key::LeftArrow);
+
+    assert!(stage.ui.global::<FocusState>().get_visible());
     assert!(stage.row(ids.get_player_subtitles_row()));
 
     stage.special(Key::LeftArrow);
