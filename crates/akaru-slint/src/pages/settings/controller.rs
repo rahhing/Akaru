@@ -178,19 +178,25 @@ impl SettingsController {
             .enumerate()
             .find(|(_, row)| row.id == target && focus_count(&data, row) > 0);
 
-        if let Some((index, _)) = marked {
-            self.move_to(ui, row_id(index), 0);
+        if let Some((index, row)) = marked {
+            self.move_to(ui, row_id(index), saved_choice(&row).unwrap_or(0));
         }
     }
 
     pub(super) fn follow_home(&self, ui: &AppWindow, from: usize, to: usize) {
         let current = self.focus.borrow().focus();
+        let first = ui
+            .global::<SettingsData>()
+            .get_rows()
+            .iter()
+            .position(|row| row.kind == SettingControl::HomeItem);
+
         if let Some(current) = current
-            && let Some(index) = row_index(current)
-            && index == from + 1
+            && let Some(first) = first
+            && row_index(current) == Some(first + from)
             && current.section == self.focus.borrow().content()
         {
-            self.move_to(ui, row_id(to + 1), focus::item_index(current));
+            self.move_to(ui, row_id(first + to), focus::item_index(current));
         }
     }
 
