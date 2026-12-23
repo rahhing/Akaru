@@ -2,14 +2,14 @@ const DAY: i32 = 24 * 60;
 const DOT: f32 = 4.0;
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Line {
-    pub(super) stops: Vec<f32>,
-    pub(super) width: f32,
+pub(crate) struct Line {
+    pub(crate) stops: Vec<f32>,
+    pub(crate) width: f32,
     anchors: Vec<(i32, f32)>,
 }
 
 impl Line {
-    pub(super) fn new(minutes: &[i32], width: f32, pitch: f32, gap: f32) -> Self {
+    pub(crate) fn new(minutes: &[i32], width: f32, pitch: f32, gap: f32) -> Self {
         let card = pitch - gap;
         let needed = minutes.len() as f32 * pitch - gap;
         let width = width.max(needed);
@@ -48,7 +48,7 @@ impl Line {
         }
     }
 
-    pub(super) fn at(&self, minute: i32) -> f32 {
+    pub(crate) fn at(&self, minute: i32) -> f32 {
         let after = self.anchors.partition_point(|(at, _)| *at <= minute);
         let Some(&(from, start)) = after
             .checked_sub(1)

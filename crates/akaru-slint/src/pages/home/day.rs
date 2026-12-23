@@ -1,4 +1,4 @@
-mod line;
+pub(crate) mod line;
 
 use std::{
     cell::{Cell, RefCell},

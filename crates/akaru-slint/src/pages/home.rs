@@ -1,5 +1,5 @@
 mod airing;
-mod day;
+pub(crate) mod day;
 mod smart;
 
 use std::{

@@ -13,6 +13,7 @@ use super::{
 use crate::{
     DayPlan, DayStop, Episode, FocusState, HomeData, HomeRail, Ids, Motion, NavigationEdge,
     NavigationLabels, PageKind, Poster, ShelfLanes, ShellLayout, Styles, WeekDay,
+    pages::home::day::line::Line,
 };
 
 const SIZES: [(u32, u32); 3] = [(1024, 640), (1440, 900), (1920, 1080)];
@@ -52,13 +53,13 @@ const EPISODES: [(&str, i32, i32, &str, f32, &str); 9] = [
     ("Paper Chronicle", 1, 2, "Recapture of the Fort", 0.0, ""),
     ("Steel Run", 1, 11, "The Day It Stood Still", 0.0, ""),
 ];
-const DAY: [(&str, f32, bool, usize); 6] = [
-    ("01:30", 0.06, true, 9),
-    ("09:00", 0.37, true, 2),
-    ("14:30", 0.51, true, 3),
-    ("16:00", 0.63, false, 0),
-    ("17:30", 0.76, false, 4),
-    ("23:00", 0.88, false, 1),
+const DAY: [(&str, i32, bool, usize); 6] = [
+    ("01:30", 90, true, 9),
+    ("09:00", 540, true, 2),
+    ("14:30", 870, true, 3),
+    ("16:00", 960, false, 0),
+    ("17:30", 1050, false, 4),
+    ("23:00", 1380, false, 1),
 ];
 const WEEK: [(&str, &str, &[usize]); 7] = [
     ("Tomorrow", "24", &[5, 8, 10]),
@@ -69,6 +70,7 @@ const WEEK: [(&str, &str, &[usize]); 7] = [
     ("Tuesday", "29", &[3, 9]),
     ("Wednesday", "30", &[1, 2, 0]),
 ];
+const NOW: i32 = 912;
 const COMPACT: &str = "compact";
 const TODAY: &str = "today";
 const CONTINUE_ROW: i32 = 1;
@@ -164,17 +166,27 @@ fn set_shelves(shots: &Shots, resumable: usize, posters_each: usize) {
 fn set_day(shots: &Shots, episodes: usize) {
     let today = shots.ui.global::<DayPlan>();
     let picked = &DAY[..episodes];
-    let room = today.get_room().max(today.get_pitch() * episodes as f32);
+    let minutes = picked
+        .iter()
+        .map(|(_, minute, _, _)| *minute)
+        .collect::<Vec<_>>();
 
-    today.set_line_width(room);
-    today.set_now(if episodes == 0 { -1.0 } else { room * 0.59 });
+    let line = Line::new(
+        &minutes,
+        today.get_room(),
+        today.get_pitch(),
+        today.get_gap(),
+    );
+
+    today.set_line_width(line.width);
+    today.set_now(if episodes == 0 { -1.0 } else { line.at(NOW) });
     today.set_posters(rows(picked.iter().enumerate().map(
         |(order, (_, _, _, index))| poster(*index, &format!("Episode {}", order * 4 + 3)),
     )));
-    today.set_stops(rows(picked.iter().enumerate().map(
-        |(order, (time, at, past, _))| DayStop {
+    today.set_stops(rows(picked.iter().zip(&line.stops).map(
+        |((time, _, past, _), x)| DayStop {
             time: (*time).into(),
-            x: (room * at).max(today.get_pitch() * order as f32).round(),
+            x: *x,
             past: *past,
         },
     )));
