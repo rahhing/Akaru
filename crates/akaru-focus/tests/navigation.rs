@@ -375,3 +375,107 @@ fn reported_rects_drive_the_geometric_fallback() {
         Outcome::Moved(focus(2, 25))
     );
 }
+
+fn lanes(id: u64, count: u64) -> Row {
+    Row::new(
+        RowId(id),
+        Flow::Lanes {
+            lanes: NonZeroUsize::new(2).unwrap(),
+        },
+        keys(0..count),
+    )
+}
+
+fn walk(navigator: &mut Navigator, steps: &[(Direction, u64, u64)]) {
+    for (step, (direction, row, item)) in steps.iter().enumerate() {
+        assert_eq!(
+            navigator.navigate(*direction),
+            Outcome::Moved(focus(*row, *item)),
+            "step {step}, {direction:?}"
+        );
+    }
+}
+
+#[test]
+fn a_shelf_in_two_lines_moves_as_it_looks() {
+    use Direction::{Down, Left, Right, Up};
+
+    let mut navigator = Navigator::new();
+
+    navigator.set_section(content([rail_row(1, 0..9), lanes(2, 5), rail_row(3, 0..9)]));
+    navigator.focus_on(Target::item(CONTENT, RowId(1), ItemKey(1)));
+
+    walk(
+        &mut navigator,
+        &[
+            (Down, 2, 2),
+            (Down, 2, 3),
+            (Right, 2, 4),
+            (Left, 2, 2),
+            (Left, 2, 0),
+            (Down, 2, 1),
+            (Down, 3, 0),
+            (Up, 2, 1),
+            (Up, 2, 0),
+            (Up, 1, 1),
+        ],
+    );
+}
+
+#[test]
+fn a_shelf_in_two_lines_is_entered_from_below_on_its_lower_line() {
+    let mut navigator = Navigator::new();
+
+    navigator.set_section(content([lanes(2, 6), rail_row(3, 0..9)]));
+    navigator.focus_on(Target::item(CONTENT, RowId(3), ItemKey(1)));
+
+    walk(&mut navigator, &[(Direction::Up, 2, 3)]);
+}
+
+#[test]
+fn rows_beside_each_other_share_one_place_from_above_and_below() {
+    use Direction::{Down, Left, Right, Up};
+
+    let mut navigator = Navigator::new();
+
+    navigator.set_section(content([
+        rail_row(1, 0..2),
+        rail_row(2, 0..3),
+        rail_row(3, 0..4).beside_previous(),
+        rail_row(4, 0..7),
+    ]));
+    navigator.focus_on(Target::item(CONTENT, RowId(4), ItemKey(0)));
+
+    walk(
+        &mut navigator,
+        &[
+            (Up, 2, 0),
+            (Right, 2, 1),
+            (Right, 2, 2),
+            (Right, 3, 0),
+            (Down, 4, 0),
+            (Up, 3, 0),
+            (Left, 2, 2),
+            (Up, 1, 1),
+            (Down, 2, 2),
+        ],
+    );
+}
+
+#[test]
+fn an_empty_row_leaves_its_neighbour_reachable() {
+    let mut navigator = Navigator::new();
+
+    navigator.set_section(content([
+        rail_row(1, 0..2),
+        rail_row(2, 0..0),
+        rail_row(3, 0..4).beside_previous(),
+        rail_row(4, 0..7),
+    ]));
+    navigator.focus_on(Target::item(CONTENT, RowId(1), ItemKey(0)));
+
+    walk(
+        &mut navigator,
+        &[(Direction::Down, 3, 0), (Direction::Down, 4, 0)],
+    );
+}

@@ -1,4 +1,4 @@
-use std::num::NonZeroUsize;
+use std::{iter::StepBy, num::NonZeroUsize, ops::Range};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SectionId(pub u32);
@@ -42,7 +42,7 @@ pub enum Flow {
     Horizontal,
     Vertical,
     Grid { columns: NonZeroUsize },
-    Columns { rows: NonZeroUsize },
+    Lanes { lanes: NonZeroUsize },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,6 +50,7 @@ pub struct Row {
     pub id: RowId,
     pub flow: Flow,
     pub items: Vec<Item>,
+    pub beside: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,15 +76,6 @@ impl Direction {
         match self {
             Self::Up | Self::Down => Axis::Vertical,
             Self::Left | Self::Right => Axis::Horizontal,
-        }
-    }
-
-    const fn transposed(self) -> Self {
-        match self {
-            Self::Up => Self::Left,
-            Self::Down => Self::Right,
-            Self::Left => Self::Up,
-            Self::Right => Self::Down,
         }
     }
 
@@ -138,37 +130,45 @@ impl Row {
             id,
             flow,
             items: items.into_iter().collect(),
+            beside: false,
         }
+    }
+
+    #[must_use]
+    pub const fn beside_previous(mut self) -> Self {
+        self.beside = true;
+        self
     }
 
     pub fn position(&self, key: ItemKey) -> Option<usize> {
         self.items.iter().position(|item| item.key == key)
     }
 
-    fn line_length(&self) -> usize {
+    pub(crate) fn columns(&self) -> usize {
         match self.flow {
             Flow::Horizontal => self.items.len().max(1),
             Flow::Vertical => 1,
             Flow::Grid { columns } => columns.get(),
-            Flow::Columns { rows } => rows.get(),
+            Flow::Lanes { lanes } => self.items.len().div_ceil(lanes.get()).max(1),
         }
     }
 
     pub(crate) fn column_of(&self, index: usize) -> usize {
         match self.flow {
-            Flow::Columns { rows } => index / rows.get(),
-            _ => index % self.line_length(),
+            Flow::Lanes { lanes } => index / lanes.get(),
+            _ => index % self.columns(),
         }
     }
 
     pub(crate) fn step(&self, index: usize, direction: Direction) -> Option<usize> {
-        let direction = match self.flow {
-            Flow::Columns { .. } => direction.transposed(),
-            _ => direction,
-        };
-        let columns = self.line_length();
-        let column = index % columns;
         let last = self.items.len().checked_sub(1)?;
+
+        if let Flow::Lanes { lanes } = self.flow {
+            return step_in_lanes(index, last, lanes.get(), direction);
+        }
+
+        let columns = self.columns();
+        let column = index % columns;
 
         match (self.flow, direction) {
             (Flow::Horizontal, Direction::Up | Direction::Down)
@@ -184,9 +184,19 @@ impl Row {
         }
     }
 
-    pub(crate) fn entry_line(&self, direction: Direction) -> std::ops::Range<usize> {
-        let columns = self.line_length();
+    pub(crate) fn entry_line(&self, direction: Direction) -> StepBy<Range<usize>> {
         let length = self.items.len();
+
+        if let Flow::Lanes { lanes } = self.flow {
+            let lane = match direction {
+                Direction::Up => lanes.get().min(length).saturating_sub(1),
+                _ => 0,
+            };
+
+            return (lane..length).step_by(lanes.get());
+        }
+
+        let columns = self.columns();
 
         match (self.flow, direction) {
             (Flow::Vertical, Direction::Up) => length.saturating_sub(1)..length,
@@ -197,13 +207,23 @@ impl Row {
                 last_line..length
             }
             (Flow::Grid { .. }, Direction::Down) => 0..length.min(columns),
-            (Flow::Columns { .. }, Direction::Up) => {
-                let bottom = length.min(columns);
-
-                bottom.saturating_sub(1)..bottom
-            }
-            (Flow::Columns { .. }, Direction::Down) => 0..length.min(1),
             _ => 0..length,
+        }
+        .step_by(1)
+    }
+}
+
+fn step_in_lanes(index: usize, last: usize, lanes: usize, direction: Direction) -> Option<usize> {
+    let lane = index % lanes;
+
+    match direction {
+        Direction::Up => (lane > 0).then(|| index - 1),
+        Direction::Down => (lane + 1 < lanes && index < last).then_some(index + 1),
+        Direction::Left => index.checked_sub(lanes),
+        Direction::Right => {
+            let next_column = (index / lanes + 1) * lanes;
+
+            (next_column <= last).then(|| (index + lanes).min(last))
         }
     }
 }
@@ -254,6 +274,19 @@ impl Section {
         self.rows.iter().find(|row| row.id == id)
     }
 
+    pub(crate) fn band(&self, index: usize) -> Range<usize> {
+        let start = (0..=index)
+            .rev()
+            .find(|&row| !self.rows[row].beside)
+            .unwrap_or_default();
+        let length = self.rows[start + 1..]
+            .iter()
+            .take_while(|row| row.beside)
+            .count();
+
+        start..start + 1 + length
+    }
+
     pub(crate) fn row_position(&self, id: RowId) -> Option<usize> {
         self.rows.iter().position(|row| row.id == id)
     }
@@ -291,17 +324,17 @@ mod tests {
     fn grid_entry_lines_face_the_direction_of_travel() {
         let row = grid(7, 3);
 
-        assert_eq!(row.entry_line(Direction::Down), 0..3);
-        assert_eq!(row.entry_line(Direction::Up), 6..7);
-        assert_eq!(grid(6, 3).entry_line(Direction::Up), 3..6);
+        assert!(row.entry_line(Direction::Down).eq(0..3));
+        assert!(row.entry_line(Direction::Up).eq(6..7));
+        assert!(grid(6, 3).entry_line(Direction::Up).eq(3..6));
     }
 
     #[test]
     fn column_lists_read_downwards_and_turn_sideways() {
         let row = Row::new(
             RowId(1),
-            Flow::Columns {
-                rows: NonZeroUsize::new(3).unwrap(),
+            Flow::Lanes {
+                lanes: NonZeroUsize::new(3).unwrap(),
             },
             (0..7).map(|key| Item::new(ItemKey(key))),
         );
@@ -316,8 +349,8 @@ mod tests {
         assert_eq!(row.step(1, Direction::Left), None);
         assert_eq!(row.step(6, Direction::Down), None);
 
-        assert_eq!(row.entry_line(Direction::Down), 0..1);
-        assert_eq!(row.entry_line(Direction::Up), 2..3);
+        assert!(row.entry_line(Direction::Down).eq([0, 3, 6]));
+        assert!(row.entry_line(Direction::Up).eq([2, 5]));
         assert_eq!(row.column_of(4), 1);
     }
 
