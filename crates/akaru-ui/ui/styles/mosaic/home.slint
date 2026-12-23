@@ -18,6 +18,7 @@ import { FirstSteps, HomeFrame, HomeScroll, HomeTools } from "../../home/parts.s
 global MosaicLook {
     out property <length> radius: 22px;
     out property <length> padding: 24px;
+    out property <length> card-gap: 20px;
 
     public pure function count(episode: Episode) -> string {
         return episode.episode <= 0 ? ""
@@ -590,7 +591,7 @@ component CoversTile inherits PlainTile {
     callback pan-page(length);
 
     property <length> inner: root.width - 2 * MosaicLook.padding;
-    property <length> card-width: (root.inner + 20px) / max(1, root.cards) - 20px;
+    property <length> card-width: (root.inner + MosaicLook.card-gap) / max(1, root.cards) - MosaicLook.card-gap;
 
     TileHeading {
         x: MosaicLook.padding;
@@ -605,6 +606,7 @@ component CoversTile inherits PlainTile {
         x: MosaicLook.padding;
         y: MosaicLook.padding + 40px;
         width: root.inner;
+        gap: MosaicLook.card-gap;
         card-width: root.card-width;
         posters: root.rail.posters;
         section-id: Ids.home;
@@ -621,7 +623,7 @@ component CoversTile inherits PlainTile {
         height: PosterMetrics.body-height(root.card-width);
 
         for slot in root.cards: Rectangle {
-            x: slot * (root.card-width + 20px);
+            x: slot * (root.card-width + MosaicLook.card-gap);
             width: root.card-width;
             border-radius: Tokens.radius-lg;
             background: Theme.ink.with-alpha(0.05);

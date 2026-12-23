@@ -286,6 +286,24 @@ fn every_tile_opens_in_a_wide_window() {
 }
 
 #[test]
+fn covers_reach_the_right_edge_of_their_mosaic_tile() {
+    let board = Board::new(1440, 900);
+    let layout = board.layout();
+    let tiles: Vec<_> = slint::Model::iter(&layout.shelves)
+        .skip(3)
+        .filter(|tile| tile.cards > 1)
+        .collect();
+
+    assert!(!tiles.is_empty());
+
+    for tile in tiles {
+        let opened = board.open(&tile, 1.0 - 28.0 / tile.width, 76.0 / tile.height);
+
+        assert_eq!(opened, [format!("title {}", tile.cards)]);
+    }
+}
+
+#[test]
 fn the_mosaic_keeps_up_with_what_home_holds() {
     let board = Board::new(1440, 900);
     let music = board.shots.ui.global::<MusicData>();
