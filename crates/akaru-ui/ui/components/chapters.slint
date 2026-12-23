@@ -246,20 +246,19 @@ component PagerButton inherits Rectangle {
     callback clicked();
 
     in property <string> description: "Page " + root.text;
-    width: max(36px, label.preferred-width + 16px);
+    width: 44px;
     height: 36px;
     accessible-role: button;
     accessible-label: root.description;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    border-radius: Tokens.radius-md;
-    background: hit.has-hover && root.enabled && !root.current ? Theme.gray-900 : transparent;
+    border-radius: self.height / 2;
+    background: hit.has-hover && root.enabled && !root.current ? Theme.ink.with-alpha(0.06) : transparent;
     transform-scale: hit.pressed ? Motion.press-scale : 1;
     animate transform-scale, background { duration: Motion.quick; easing: Tokens.ease-calm; }
-    if root.current: SoftLight { target-width: parent.width; target-height: parent.height; }
     opacity: root.enabled ? 1 : 0.4;
 
-    label := Text {
+    Text {
         text: root.text;
         color: root.current ? Theme.ink : Theme.muted-highlight;
         font-size: Tokens.text-sm;
@@ -285,6 +284,8 @@ export component ChapterPager inherits HorizontalLayout {
     in property <int> total;
     callback change(int);
     property <int> first-page: clamp(root.page - 2, 0, max(0, root.pages - 5));
+    property <int> shown-pages: min(5, root.pages);
+    property <length> pitch: 48px;
 
     spacing: 4px;
     alignment: center;
@@ -296,10 +297,22 @@ export component ChapterPager inherits HorizontalLayout {
         clicked => { root.change(root.page - 1); }
     }
 
-    for offset in min(5, root.pages): PagerButton {
-        text: root.first-page + offset + 1;
-        current: root.first-page + offset == root.page;
-        clicked => { root.change(root.first-page + offset); }
+    Rectangle {
+        width: root.shown-pages * root.pitch - 4px;
+
+        SoftLight {
+            selection: root.page;
+            target-x: (root.page - root.first-page) * root.pitch;
+            target-width: 44px;
+            target-height: 36px;
+        }
+
+        for offset in root.shown-pages: PagerButton {
+            x: offset * root.pitch;
+            text: root.first-page + offset + 1;
+            current: root.first-page + offset == root.page;
+            clicked => { root.change(root.first-page + offset); }
+        }
     }
 
     PagerButton {
