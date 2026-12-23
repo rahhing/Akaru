@@ -23,9 +23,10 @@ component AddonSelect inherits Rectangle {
     in property <int> current-index;
     in property <bool> enabled: true;
     in property <length> field-width: 220px;
+    in property <length> label-width: addon.preferred-width + 24px;
     callback selected(int);
 
-    width: addon.preferred-width + 24px + 1px + root.field-width;
+    width: root.label-width + 1px + root.field-width;
     height: Tokens.button-md;
     horizontal-stretch: 0;
     border-radius: 12px;
@@ -39,7 +40,7 @@ component AddonSelect inherits Rectangle {
         spacing: 0px;
 
         Rectangle {
-            width: addon.preferred-width + 24px;
+            width: root.label-width;
             background: Theme.ink.with-alpha(0.05);
 
             addon := Text {
@@ -348,14 +349,16 @@ component SourceMenu inherits ReaderSurface {
 
         if MangaData.scanlators.length > 1: AddonSelect {
             label: "Scanlator";
-            field-width: 206px;
+            label-width: 98px;
+            field-width: 205px;
             model: MangaData.scanlators;
             current-index: MangaData.scanlator-index;
             selected(index) => { MangaData.filter(MangaData.language-index, index); }
         }
         if MangaData.languages.length > 1: AddonSelect {
             label: "Language";
-            field-width: 206px;
+            label-width: 98px;
+            field-width: 205px;
             model: MangaData.languages;
             current-index: MangaData.language-index;
             selected(index) => { MangaData.filter(index, MangaData.scanlator-index); }
