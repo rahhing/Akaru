@@ -2631,7 +2631,7 @@ the side it was opened from. A page or chapter that cannot load says so and offe
 motion makes all of them instant, and nothing redraws while a page is still.
 
 
-**Novels** sits beside Manga in the top menu and rail. **Light novels** groups AniList novels
+**Novels** sits beside Manga in the navigation. **Light novels** groups AniList novels
 by reading status and includes trending novels, local EPUBs and installed light novel providers.
 Opening an AniList card shows title details and searches local and provider editions.
 **Web novels** shows featured titles from web novel providers. Both tabs offer search, including
@@ -2760,7 +2760,7 @@ models makes way while either section is open, so its fields are visible at once
 
 **Screen readers** (a departure; Seanime does neither):
 - After navigation, focus moves to the page's first heading.
-- Skip links jump past the rail and the top menu.
+- Skip links jump past the navigation.
 
 ### 6.8.4 Transitions and scroll
 
@@ -3039,11 +3039,11 @@ opens all of them and closes them one by one.
 
 ### 6.13.2 Focus
 
-Every page builds its graph through `focus::PageFocus`: the rail and top-menu sections are shared
+Every page builds its graph through `focus::PageFocus`: the sections of the navigation are shared
 chrome, and the page adds content rows (rails, a grid with its column count, tabs, chips, action
 rows). The first arrow key reveals focus without moving it, as in
-[6.8.3](#683-focus). Arrows then move through the graph, with per-row memory. Left from the first
-item reaches the rail, and Up from the first row reaches the top menu. A text field (library
+[6.8.3](#683-focus). Arrows then move through the graph, with per-row memory. Moving past the edge
+of the page where the navigation stands reaches it. A text field (library
 search, sign-in fields) claims the keyboard while it has focus; arrows leave it only at its row
 boundary. The player builds a bare graph over its controls row and its open menu, with no chrome.
 
