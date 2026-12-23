@@ -484,6 +484,7 @@ pub(super) fn manga_reader(shots: &Shots) {
         width_ratio: 2.0 / 3.0,
         strip_offset: f32::from(page) * 1.5,
         strip_height: 1.5,
+        ..Default::default()
     });
 
     shots.ui.set_page(PageKind::MangaReader);

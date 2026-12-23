@@ -29,6 +29,7 @@ export struct MangaImage {
     strip-offset: float,
     strip-height: float,
     loaded: bool,
+    failed: bool,
 }
 
 export struct MangaChapterRow {
@@ -142,6 +143,8 @@ export global MangaReaderData {
     in-out property <string> title;
     in-out property <string> chapter;
     in-out property <string> chapter-number;
+    in-out property <int> chapter-index;
+    in-out property <string> problem;
     in-out property <string> page-label;
     in-out property <string> provider;
     in-out property <string> status;

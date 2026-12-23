@@ -2295,7 +2295,10 @@ the pointer reaches the bottom edge. Settings and pickers open as blurred sheets
 use the soft light. In paged mode a drag moves the page with the pointer; a drag of 40 px, a
 click on either half or a wheel step turns it, and the new page slides in. Key scrolling glides.
 Dragging the scrubber previews a page and only the release moves to it. The stored position
-changes once, at the turn: every slide, glide and zoom only shifts what is drawn. Reduced
+changes once, at the turn: every slide, glide and zoom only shifts what is drawn. A page turn in
+the book reader keeps the tallest line of text on both pages, so no line is ever cut in half. When
+the bottom bar comes or goes, a manga page eases to its new size, and a new chapter slides in from
+the side it was opened from. A page or chapter that cannot load says so and offers Try again. Reduced
 motion makes all of them instant, and nothing redraws while a page is still.
 
 
