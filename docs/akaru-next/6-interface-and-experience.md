@@ -595,7 +595,7 @@ Each slot uses the icon Seanime uses there.
 | `title-reveal` | words fade in with a 200 ms stagger, 2 s each | hero and Continue Watching titles | `components/shared/text-generate-effect.tsx` |
 | `icon-tilt` | scale 1.05, rotate −2° | rail icons on hover | `components/ui/vertical-menu/vertical-menu.tsx` |
 
-On the desktop, every pop-out except quick search follows `Presence`: it fades, rises 10 px and grows from 0.96 over
+On the desktop, every pop-out except Spotlight follows `Presence`: it fades, rises 10 px and grows from 0.96 over
 420 ms, and leaves in 150 ms. It keeps its last content while leaving, ignores clicks, and turns
 back from where it is when it opens again. Toasts slide in from the side, and the remaining ones
 glide into the free space. Tooltips wait 260 ms. Reduced motion shows and hides all of them at
@@ -1176,20 +1176,35 @@ full stop. Three toasts show at once, the rest stay in the panel.
 
 ### 6.5.15 Spotlight
 
-Spotlight is a keyboard-first overlay in the desktop shell. Open it with Ctrl+J, or ⌘J on macOS.
-Q opens it outside text fields and the player. S starts it with `/search ` outside those contexts.
-These shortcuts can be rebound in Settings → Keyboard shortcuts.
+Spotlight is the quick launcher. Open it with Ctrl+J (⌘J on macOS), with Q or S outside text fields
+and the player, or with the search button in the navigation. The keys can be changed in Settings →
+Keyboard shortcuts. S on the Search page goes to that page's own field instead.
 
-- An empty input shows navigation and Settings shortcuts. On Home, it also shows up to three
-  Continue Watching items when available.
-- Plain text searches across the same sources as the Search page. Choose **Open in Search** to
-  carry the query and source filter to that page.
-- Type `/` to list commands. `/search` searches all sources. `/anime`, `/manga` and `/library`
-  search AniList anime, AniList manga and local files respectively.
-- `/logs` opens recent diagnostics, `/reload` refreshes the current page and `/spoilers` toggles
-  the active profile's spoiler protection. `/magnet <link>` offers to send the link to the
-  configured qBittorrent or Transmission client. A magnet pasted into Spotlight offers the same action.
-- Up and Down select a row, Enter opens it, and Escape dismisses the overlay.
+- **Form.** The floating bar widens into the search field, its links fade out, and a second panel
+  drops out below it. Closing runs the same movement back, and either can be interrupted halfway
+  (`Tokens.motion-spotlight`, 260 ms). With the navigation at the left, right or bottom, hidden, or
+  drawn by a style of its own, the field fades in at the top centre.
+- **Covers.** Titles stand as a row of covers, as many as fit, at most six. The selected cover is
+  slightly larger and carries the soft light. With no text the row holds Continue watching.
+- **Rows.** Below the covers stands a two-column list: the action of the selected title, Details,
+  Search everywhere, Advanced search, then places. With no text it lists every place, the recent
+  searches and the settings sections. Commands and logs use rows only.
+- **Results.** The library answers at once. Other sources are asked 250 ms after the last key. The
+  covers of the last answer stay until a new one is there, and late answers are added behind what is
+  shown, unless a source finds the exact title and nothing was selected yet. While an answer is
+  still missing, Enter searches for the text instead of opening an old cover, and the key shown in
+  the list moves with it.
+- **Reach.** The chips All, My library, Anime, Manga and Music limit the search. Tab moves through
+  them. Narrow windows show the chosen one only.
+- **Commands.** `/` lists them: `/search`, `/anime`, `/manga` and `/library` search with that reach,
+  `/advanced` opens the advanced search, `/logs` shows recent logs, `/reload` reloads the page,
+  `/spoilers` turns spoiler protection on or off, and `/magnet <link>` sends a link to the torrent
+  client. A pasted magnet link offers the same.
+- **Keys.** Arrows move as things stand on screen, Enter does the shown action, Shift+Enter opens
+  Details, Ctrl+Enter (⌘Enter) opens the Search page. Escape clears the text first and closes next.
+
+`pages/spotlight.rs` holds the behaviour, `pages/spotlight/command.rs` the commands,
+`ui/search/spotlight.slint` the drawing.
 
 ### 6.5.16 Settings rows
 
@@ -1728,28 +1743,62 @@ one accent and its shades.
 
 ### 6.6.8 Search
 
-Search opens from the navigation bar with the title field focused. One query searches the
-local library, connected Plex, Jellyfin and Emby servers, AniList anime and manga, and the names
-of installed extensions. The source picker can narrow the query to one of these categories or
-an individual media server. AniList search uses the active profile's adult content setting.
-With an empty title it starts on the media servers when one is connected, and otherwise on AniList
-anime.
+Search is one page with three shapes and one search behind them (`SearchMode`):
 
-Media servers are asked for films and shows only. Plex always mixes episodes into show results, so
-Akaru asks it for more until the page is full, the server has no more, or 768 results were read.
+- **Idle**, with nothing typed and nothing filtered: a question, the field, the reach chips, saved
+  searches, recent searches and genre tiles. The tiles show pictures the app already has, from the
+  library and from Discover. They never cause a download. A genre without a picture is a flat tile.
+- **Stage**, for a title typed under Everything: the best match as a wide card with its real action,
+  up to four more titles from the person's own library beside it, then one row for each kind.
+- **Grid**, for one kind or any filter: the usual cards, more of them on scroll.
 
-Results are grouped by source. Within a group, exact and prefix matches come first, followed by
-matches on individual words and the provider's remaining results. Each group shows up to 48
-results. A failure is shown alongside any results returned by the other sources. Offline mode uses
-local titles and installed extensions.
+The field glides from the middle to its place under the bar (`Tokens.motion-field`, 300 ms).
 
-When the profile has a Seerr account, films and shows from the Seerr server form a **Request with
-Seerr** group, which the source picker can also select on its own; Enter on one opens the request
-sheet rather than a page. Spotlight shows the same group.
+Search and Spotlight follow the [style](#6611-styles) through the shared parts and through
+`SearchLook` in `ui/search/parts.slint`, which derives the size of the question and of the best match
+from `Look`. The advanced search keeps its big type in every style.
 
-Typing waits 500 ms before starting a new search. Up and Down move through results, Enter opens
-the selected title or extension, and Escape returns through navigation history. The search query
-and filter are restored on Back. AniList manga results open a catalog page with metadata.
+**Best match.** `StageHit::order` decides: the exact title, then the person's own library, then how
+well the title fits, then popularity. `search/stage_tests.rs` holds the examples.
+
+**Nothing jumps.** Each source is a `SearchSlot` with its own answer. `Stage::compose` shows groups
+in a fixed order and holds a group back until every source above it has answered. Titles that are
+shown keep their place. In the grid, later answers and later pages are added at the end. A new query
+drops the answers of the old one. The old results stay, dimmed, until the first new answer.
+
+**Asking.** Changes are collected for 250 ms. AniList gets one request at a time. Answers are reused
+for five minutes. An offline app asks only its library and the installed extensions. Sources that
+fail are named in one small line.
+
+**Recent and saved searches** are stored for each profile (`SearchMemory`, table
+`search_memory_v1`): ten recent, twenty saved. A search is remembered when it is submitted or a
+result is opened, not while it is typed, and not while the profile hides its activity. Neither is
+written to a log.
+
+**Advanced search** is the same page with `SearchData.advanced`. It fills the window: big type for
+the query, a sentence that says what is searched, all filters in a column (a sheet under 1100 px)
+and the grid. Every word that can change jumps to its filter, and its cross removes the condition.
+Open it with the Advanced button, Ctrl+E (⌘E), Spotlight or `/advanced`. Escape goes back and keeps
+everything.
+
+#### How to add a search filter
+
+A filter is one entry in `FILTERS` (`crates/akaru-app/src/search/filters.rs`). Page, sheet, chips,
+sentence, keys and requests all read that table.
+
+1. Add the value to `SearchConditions` in `search/conditions.rs`. Its default means "any". Saved
+   searches store this struct, so raise `SearchMemory::VERSION` and migrate.
+2. Add an id to `FilterId` and an entry to `FILTERS`: heading, the kinds it fits (`areas`), when it
+   is shown, and its control, either options or a span with two ends.
+3. Fill in how it is answered. `ask` puts it into the AniList request (`Remote::Asks`) or states
+   that it is only checked on the found titles (`Remote::Checks`). `accepts` checks a title the app
+   already has. Without `accepts`, sources other than AniList are left out while the filter is on,
+   and the page says so.
+4. Fill in `say`, the words for the sentence, and `drop`, which removes one of them. Put the id into
+   `SAID` where it reads best.
+
+`every_condition_can_be_said_and_taken_away_again` fails when a filter has no words or cannot be
+removed.
 
 ### 6.6.9 Live TV
 
@@ -2355,7 +2404,8 @@ else is Seanime's.
 | Keys | Action |
 |---|---|
 | ⌘J on macOS, Ctrl+J elsewhere; Q | Spotlight |
-| S | Spotlight, starting with "/search " |
+| S | Spotlight; on the Search page, its search field |
+| ⌘E on macOS, Ctrl+E elsewhere | Advanced search |
 | Paste a magnet link outside a text field | Magnet flow |
 | U, Space | With an external player past 70 %: sync progress, play next |
 | Alt+← / Alt+→; on macOS also ⌘[ / ⌘] and ⌘← / ⌘→; mouse back and forward | History back, forward |
