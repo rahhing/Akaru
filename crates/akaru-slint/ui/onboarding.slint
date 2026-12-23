@@ -313,12 +313,16 @@ component Heading inherits VerticalLayout {
 
 export component OnboardingPage inherits Rectangle {
     property <int> target-step: OnboardingData.step;
-    property <int> held-step: OnboardingData.step;
+    property <int> held-step;
     property <int> shown-step: Motion.on ? root.held-step : OnboardingData.step;
     property <bool> step-settled: true;
     property <float> step-presence: root.step-settled ? 1 : 0;
     property <int> step-dir: 1;
     property <bool> skippable: (root.shown-step == 2 && OnboardingData.anilist != 2) || (root.shown-step == 3 && OnboardingData.servers.length == 0 && OnboardingData.folders.length == 0);
+
+    init => {
+        root.held-step = root.target-step;
+    }
 
     changed target-step => {
         if !Motion.on || root.held-step == root.target-step {
@@ -365,9 +369,8 @@ export component OnboardingPage inherits Rectangle {
     }
 
     card := Rectangle {
-        width: min(560px, parent.width - 48px);
+        width: min(560px, parent.width - 48px) + (root.target-step - root.target-step) * 1px;
         height: min(body.preferred-height, parent.height - 48px);
-        min-width: root.target-step * 0px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: 24px;

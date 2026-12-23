@@ -156,11 +156,15 @@ export component SignInPage inherits Rectangle {
     callback field-claimed(int);
     callback submit();
 
-    property <SignInStep> held-step: root.step;
+    property <SignInStep> held-step;
     property <SignInStep> shown-step: Motion.on ? root.held-step : root.step;
     property <bool> step-settled: true;
     property <float> step-presence: root.step-settled ? 1 : 0;
     property <int> step-dir: 1;
+
+    init => {
+        root.held-step = root.step;
+    }
 
     pure function step-order(step: SignInStep) -> int {
         if step == SignInStep.choose { return 0; }
@@ -209,9 +213,8 @@ export component SignInPage inherits Rectangle {
     card := Rectangle {
         x: (parent.width - self.width) / 2;
         y: max(24px, (parent.height - self.height) / 2);
-        width: min(520px, parent.width - 48px);
+        width: min(520px, parent.width - 48px) + (root.step-order(root.step) - root.step-order(root.step)) * 1px;
         height: min(body.preferred-height, parent.height - 48px);
-        min-width: root.step-order(root.step) * 0px;
         border-radius: 24px;
         background: Theme.paper.with-alpha(0.62);
         backdrop-blur: 28px;
