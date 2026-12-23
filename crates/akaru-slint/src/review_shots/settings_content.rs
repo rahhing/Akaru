@@ -164,7 +164,13 @@ fn every_found_setting_is_brought_into_view(width: u32, height: u32) {
         SettingsPanel::About,
     ] {
         data.invoke_select(panel);
-        names.push(data.get_heading());
+        pump.run_for(Duration::from_millis(40));
+
+        let name = data.get_heading();
+
+        assert!(!names.contains(&name), "{name} is read twice");
+
+        names.push(name);
     }
 
     for name in names {
