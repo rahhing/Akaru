@@ -445,7 +445,7 @@ impl Router {
         if *history.current() != page {
             history.replace(page.clone());
         }
-        if self.show(&page, saved, content) {
+        if self.show(&page, history.place(), saved, content) {
             self.link.route_changed(&self.current(), &page);
             *self.history.borrow_mut() = history;
         }
@@ -527,7 +527,7 @@ impl Router {
         self.host.borrow().clone()
     }
 
-    fn show(&self, page: &Page, saved: Option<Checkpoint>, content: Content) -> bool {
+    fn show(&self, page: &Page, place: Place, saved: Option<Checkpoint>, content: Content) -> bool {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return false;
         };
@@ -604,9 +604,7 @@ impl Router {
         self.extensions_badge.show(&self.ctx, &ui, page);
         self.downloads_badge.show(&self.ctx, &ui);
 
-        if let Some(place) = page.place() {
-            ui.set_rail_current(place.key());
-        }
+        ui.set_rail_current(place.key());
 
         self.on_discover.set(controller.is_none());
         self.discover.set_active(controller.is_none());

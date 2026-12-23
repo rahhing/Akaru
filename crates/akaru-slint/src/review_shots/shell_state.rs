@@ -18,8 +18,9 @@ use crate::{
     PageKind, Poster, SelectMenu, SettingsData, SettingsPanel, ShellLayout, Slide, TitleMenu,
     appearance,
     keys::named,
-    navigation::Page,
+    navigation::{Page, Place},
     pages::settings::{appearance_rows, present},
+    styles::{self, STYLES},
 };
 
 const WIDTH: u32 = 1280;
@@ -571,4 +572,58 @@ fn an_open_home_panel_keeps_keys_away_from_the_page_behind_it() {
     press("escape");
 
     assert_eq!(home.get_panel(), 0);
+}
+
+#[test]
+fn a_title_reached_by_going_back_lights_the_link_it_was_opened_from_in_every_style() {
+    let options = Options::parse(["--offline".to_owned()].into_iter()).unwrap();
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+
+    let session = crate::start_session(&ui, &options, crate::router::Video::Headless).unwrap();
+    let title = Page::Title(crate::synthetic_key("1"));
+    let settings = Page::Settings(akaru_app::SettingsTab::Appearance);
+
+    let step = |arrow| {
+        ui.invoke_key(
+            named(arrow).unwrap().into(),
+            false,
+            false,
+            false,
+            !cfg!(target_os = "macos"),
+            cfg!(target_os = "macos"),
+        );
+        pump.run_for(Duration::from_millis(80));
+    };
+    let lit = || ui.get_rail_current();
+
+    for style in STYLES {
+        styles::apply(&ui, style);
+
+        for (from, link) in [
+            (Page::Home, Place::Home),
+            (Page::Libraries, Place::Libraries),
+        ] {
+            session.router.reset(from);
+            session.router.open(title.clone());
+            pump.run_for(Duration::from_millis(80));
+
+            assert_eq!(session.router.current(), title, "{}", style.name);
+            assert_eq!(lit(), link.key(), "{}: opened", style.name);
+
+            session.router.open(settings.clone());
+            pump.run_for(Duration::from_millis(80));
+
+            assert_eq!(lit(), Place::Settings.key(), "{}: settings", style.name);
+
+            step("left");
+
+            assert_eq!(session.router.current(), title, "{}", style.name);
+            assert_eq!(lit(), link.key(), "{}: back", style.name);
+
+            step("right");
+
+            assert_eq!(session.router.current(), settings, "{}", style.name);
+            assert_eq!(lit(), Place::Settings.key(), "{}: forward", style.name);
+        }
+    }
 }
