@@ -2,21 +2,10 @@ import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { MenuRow, SeekSegment } from "data.slint";
 import { FocusState, Ids } from "state.slint";
+import { VideoFrostRect, VideoMenuKind } from "player/kinds.slint";
 import { Icon } from "components/basics.slint";
 import { Motion } from "components/motion.slint";
 import { Presence } from "components/overlay.slint";
-
-export enum VideoMenuKind { none, subtitles, audio, settings, shaders, picture, chapters }
-
-export struct VideoFrostRect {
-    x: physical-length,
-    y: physical-length,
-    width: physical-length,
-    height: physical-length,
-    radius: physical-length,
-    scale: physical-length,
-    strength: float,
-}
 
 component ControlButton inherits Rectangle {
     in property <string> label;

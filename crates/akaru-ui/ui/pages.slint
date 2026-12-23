@@ -1,7 +1,7 @@
 import { WatchOrderData } from "watch-order.slint";
 import { StatsSource } from "stats.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
-import { VideoFrostRect, VideoMenuKind } from "player.slint";
+import { VideoFrostRect, VideoMenuKind } from "player/kinds.slint";
 import { SignInStep } from "sign-in.slint";
 
 export global BackdropSpotlightData {
@@ -248,6 +248,11 @@ export global VideoData {
     in-out property <string> next-number;
     in-out property <bool> pointer-on-controls;
     in-out property <bool> tight;
+    in-out property <bool> can-go-back;
+    in-out property <int> jump-count;
+    in-out property <int> jump-amount;
+    in-out property <int> current-episode: -1;
+    in-out property <bool> video-moves: true;
     callback pick-audio(int);
     callback pick-subtitle(int);
     callback change-subtitle-size(int);
