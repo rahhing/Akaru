@@ -17,6 +17,7 @@ global Dock {
     out property <length> radius: 16px;
     out property <color> resting: Theme.paper-lighter.mix(Theme.ink, 0.92);
     out property <color> lit: Theme.paper-lighter.mix(Theme.ink, 0.86);
+    out property <color> shade: #00000052;
     out property <color> raised: Theme.paper-lighter.mix(Theme.ink, 0.78);
 }
 
@@ -43,7 +44,7 @@ component DockTile inherits VerticalLayout {
             : self.hovered || self.focused || (self.item.key == Ids.more && NavState.more-open) ? Dock.lit : Dock.resting;
         drop-shadow-blur: 14px;
         drop-shadow-offset-y: 5px;
-        drop-shadow-color: #00000070;
+        drop-shadow-color: Dock.shade;
         chosen(key) => { root.chosen(key); }
 
         animate width, height { duration: Motion.base; easing: Tokens.ease-calm; }
@@ -97,8 +98,10 @@ component ProfileTile inherits VerticalLayout {
         width: Dock.tile;
         height: Dock.tile;
         border-radius: Dock.radius;
-        clip: true;
         background: Dock.resting;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: Dock.shade;
         transform-scale: touch.pressed ? Motion.press-scale : 1;
         accessible-role: button;
         accessible-label: ProfilesData.current.name == "" ? "Profile" : ProfilesData.current.name;
@@ -113,11 +116,16 @@ component ProfileTile inherits VerticalLayout {
             font-weight: Tokens.weight-semibold;
         }
 
-        if ProfilesData.current.has-avatar: Image {
-            width: parent.width;
-            height: parent.height;
-            source: ProfilesData.current.avatar;
-            image-fit: cover;
+        if ProfilesData.current.has-avatar: Rectangle {
+            border-radius: Dock.radius;
+            clip: true;
+
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: ProfilesData.current.avatar;
+                image-fit: cover;
+            }
         }
 
         Rectangle {
