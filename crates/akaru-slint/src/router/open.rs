@@ -36,7 +36,7 @@ use crate::{
         settings::SettingsController,
         sign_in::SignInController,
         stats::StatsController,
-        title::{TitleController, capitalized},
+        title::TitleController,
     },
     playback::{self, PlayError, Prepared},
 };
@@ -49,13 +49,13 @@ pub(super) enum PageError {
     Catalog(#[from] CatalogError),
     #[error(transparent)]
     Play(#[from] PlayError),
-    #[error("there are no connected media servers")]
+    #[error("no media server is connected. Add one in Settings")]
     NoServer,
     #[error(transparent)]
     Profile(#[from] akaru_app::ProfileError),
-    #[error("this library does not exist")]
+    #[error("this library is no longer available")]
     NoLibrary,
-    #[error("this title is not in the catalog")]
+    #[error("this title is no longer available")]
     NoTitle,
     #[error(transparent)]
     SearchTitle(#[from] SearchTitleError),
@@ -102,13 +102,13 @@ impl Router {
                     #[cfg(test)]
                     Video::Headless => Surface::Headless,
                     Video::Live if prepared.trailer.is_some() => Surface::Live(
-                        PlayerHost::start(ui).map_err(|error| capitalized(&error.to_string()))?,
+                        PlayerHost::start(ui).map_err(|error| crate::text::explain(&error))?,
                     ),
                     Video::Live => Surface::Live(self.player_host(ui)?),
                 };
 
                 PlayerController::open(&self.ctx, ui, prepared, surface)
-                    .map_err(|error| capitalized(&error.to_string()))?
+                    .map_err(|error| crate::text::explain(&error))?
             }
             (Page::Discover, _) => return Ok(None),
             (Page::Home, _) => {
@@ -125,8 +125,8 @@ impl Router {
             }
             (Page::Libraries, _) => LibrariesController::open(&self.ctx, ui, None),
             (Page::Library { library, .. }, _) => {
-                let shelf =
-                    Shelf::find(library.as_str()).ok_or(PageError::NoLibrary.to_string())?;
+                let shelf = Shelf::find(library.as_str())
+                    .ok_or(crate::text::explain(&PageError::NoLibrary))?;
 
                 LibraryController::open(&self.ctx, ui, LibrarySource::Offline(shelf), None)
             }
@@ -135,7 +135,7 @@ impl Router {
                     .ctx
                     .app
                     .title(key)
-                    .ok_or(PageError::NoTitle.to_string())?;
+                    .ok_or(crate::text::explain(&PageError::NoTitle))?;
 
                 TitleController::open(&self.ctx, ui, view, Vec::new(), None)
             }
@@ -145,28 +145,24 @@ impl Router {
             (Page::Onboarding, _) => {
                 OnboardingController::open(&self.ctx, ui, self.profiles.clone())
             }
-            (Page::Accounts, _) => {
-                AccountsController::open(&self.ctx, ui).map_err(|error| error.to_string())?
-            }
-            (Page::Manga, _) => {
-                MangaController::open(&self.ctx, ui, None).map_err(|error| error.to_string())?
-            }
+            (Page::Accounts, _) => AccountsController::open(&self.ctx, ui)
+                .map_err(|error| crate::text::explain(&error))?,
+            (Page::Manga, _) => MangaController::open(&self.ctx, ui, None)
+                .map_err(|error| crate::text::explain(&error))?,
             (Page::MangaTitle(id), _) => MangaController::open(&self.ctx, ui, Some(*id))
-                .map_err(|error| error.to_string())?,
+                .map_err(|error| crate::text::explain(&error))?,
             (Page::MangaReader(request), _) => MangaReader::open(&self.ctx, ui, request.clone())
-                .map_err(|error| error.to_string())?,
+                .map_err(|error| crate::text::explain(&error))?,
             (Page::Novels, _) => NovelsController::open(&self.ctx, ui, Default::default())
-                .map_err(|error| error.to_string())?,
+                .map_err(|error| crate::text::explain(&error))?,
             (Page::Novel(request), _) => NovelsController::open(&self.ctx, ui, *request.clone())
-                .map_err(|error| error.to_string())?,
-            (Page::Books, _) => {
-                BooksController::open(&self.ctx, ui).map_err(|error| error.to_string())?
-            }
+                .map_err(|error| crate::text::explain(&error))?,
+            (Page::Books, _) => BooksController::open(&self.ctx, ui)
+                .map_err(|error| crate::text::explain(&error))?,
             (Page::BookReader(request), _) => BookReader::open(&self.ctx, ui, (**request).clone())
-                .map_err(|error| error.to_string())?,
-            (Page::MyLists(tab), _) => {
-                MyListsController::open(&self.ctx, ui, *tab).map_err(|error| error.to_string())?
-            }
+                .map_err(|error| crate::text::explain(&error))?,
+            (Page::MyLists(tab), _) => MyListsController::open(&self.ctx, ui, *tab)
+                .map_err(|error| crate::text::explain(&error))?,
             (Page::Stats, _) => StatsController::open(&self.ctx, ui),
             (Page::Schedule, _) => ScheduleController::open(&self.ctx, ui),
             (Page::LiveTv(tab), _) => LiveTvController::open(&self.ctx, ui, *tab),
@@ -181,14 +177,14 @@ impl Router {
                 Some((key.clone(), title.clone(), cover.clone())),
             ),
             (Page::Extensions(tab), _) => ExtensionsController::open(&self.ctx, ui, *tab)
-                .map_err(|error| error.to_string())?,
+                .map_err(|error| crate::text::explain(&error))?,
             (Page::Music, _) => MusicController::open(&self.ctx, ui, &self.music, None),
             (Page::MusicDetail { key, kind }, _) => {
                 MusicController::open(&self.ctx, ui, &self.music, Some((key.clone(), *kind)))
             }
             (Page::Settings(tab), _) => {
-                let panel =
-                    crate::pages::settings::panel(*tab).ok_or(PageError::NoTitle.to_string())?;
+                let panel = crate::pages::settings::panel(*tab)
+                    .ok_or(crate::text::explain(&PageError::NoTitle))?;
 
                 self.settings.show(ui, panel);
 
@@ -198,7 +194,7 @@ impl Router {
 
                 match panel {
                     SettingsPanel::Accounts => AccountsController::open(&self.ctx, ui)
-                        .map_err(|error| error.to_string())?,
+                        .map_err(|error| crate::text::explain(&error))?,
                     SettingsPanel::Servers => SignInController::open(&self.ctx, ui),
                     _ => SettingsController::open(ui, &self.settings),
                 }
@@ -212,12 +208,12 @@ impl Router {
             ) => SearchController::open(&self.ctx, ui, conditions, *advanced),
             (Page::InstalledExtension(id), _) => {
                 ExtensionsController::open_installed(&self.ctx, ui, id)
-                    .map_err(|error| error.to_string())?
+                    .map_err(|error| crate::text::explain(&error))?
             }
             (
                 Page::Player(_) | Page::ServerTitle(_) | Page::FirstLibrary(_),
                 Content::Immediate,
-            ) => return Err(PageError::NoTitle.to_string()),
+            ) => return Err(crate::text::explain(&PageError::NoTitle)),
         };
 
         Ok(Some(controller))
@@ -228,7 +224,7 @@ impl Router {
             return Ok(host);
         }
 
-        let host = PlayerHost::start(ui).map_err(|error| capitalized(&error.to_string()))?;
+        let host = PlayerHost::start(ui).map_err(|error| crate::text::explain(&error))?;
 
         *self.host.borrow_mut() = Some(host.clone());
         Ok(host)

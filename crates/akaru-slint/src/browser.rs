@@ -4,11 +4,11 @@ use url::Url;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BrowserError {
-    #[error("the browser link must be an HTTP or HTTPS address without embedded credentials")]
+    #[error("that link can’t be opened in a browser")]
     InvalidLink,
-    #[error("could not launch the system browser")]
+    #[error("your browser didn’t open")]
     Open(#[source] std::io::Error),
-    #[error("the system browser rejected the sign-in link")]
+    #[error("your browser couldn’t open the link")]
     Exit(ExitStatus),
 }
 
@@ -23,7 +23,7 @@ impl Opened {
         match self {
             Self::Browser => None,
             Self::Copied => Some(format!(
-                "Your browser didn't open, so the {what} was copied to your clipboard. Paste it into your browser to continue."
+                "Your browser didn’t open, so Akaru copied the {what}. Paste it into your browser to continue."
             )),
         }
     }

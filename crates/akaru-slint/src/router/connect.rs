@@ -227,7 +227,7 @@ impl Router {
 
         let Some(offer) = offer else {
             self.ctx
-                .toast("Reopen the title to refresh the available copies.");
+                .toast("Open the title again to see what you can play.");
             return;
         };
         let page = Page::Player(PlayRequest::AnotherEdition(offer));

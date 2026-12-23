@@ -68,7 +68,7 @@ pub enum Destination {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is not part of this build yet")]
+#[error("{0:?} isn’t part of this build yet")]
 pub struct NotBuilt(pub Destination);
 
 struct Facts {

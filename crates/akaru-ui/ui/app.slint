@@ -130,13 +130,13 @@ export component AppWindow inherits Window {
     ] : [
         Navigation.home, Navigation.libraries, Navigation.live-channels, Navigation.music, Navigation.schedule, Navigation.manga,
         Navigation.novels, Navigation.lists, Navigation.stats, Navigation.discover, Navigation.search,
-        { key: 8, label: "Refresh", icon: Navigation.refresh.icon }
+        { key: 8, label: "Refresh this page", icon: Navigation.refresh.icon }
     ];
     out property <[NavItem]> rail-bottom: root.compact-nav ? Navigation.tools : [
         Navigation.extensions, Navigation.downloads,
-        { key: 23, label: "Match Inbox", icon: Navigation.match-inbox.icon },
+        { key: 23, label: "Match inbox", icon: Navigation.match-inbox.icon },
         Navigation.notifications, Navigation.settings,
-        { key: 31, label: "Auto Downloader", icon: Navigation.auto-downloader.icon, badge: Navigation.auto-downloader.badge, hidden: Navigation.auto-downloader.hidden },
+        { key: 31, label: "Auto downloader", icon: Navigation.auto-downloader.icon, badge: Navigation.auto-downloader.badge, hidden: Navigation.auto-downloader.hidden },
         Navigation.link-devices
     ];
     out property <[NavItem]> bar-more: Navigation.others;
@@ -185,7 +185,7 @@ export component AppWindow inherits Window {
             : page == PageKind.manga ? "Manga" : page == PageKind.novels ? "Novels" : page == PageKind.books ? "Books"
             : page == PageKind.music ? "Music" : page == PageKind.live-tv ? "Live TV" : page == PageKind.search ? "Search"
             : page == PageKind.downloads ? "Downloads" : page == PageKind.extensions ? "Extensions"
-            : page == PageKind.auto-downloader ? "Auto Downloader" : page == PageKind.match-inbox ? "Match inbox"
+            : page == PageKind.auto-downloader ? "Auto downloader" : page == PageKind.match-inbox ? "Match inbox"
             : page == PageKind.accounts ? "Profiles & accounts" : root.settings-page(page) ? "Settings" : "";
     }
 
@@ -552,7 +552,7 @@ export component AppWindow inherits Window {
                     height: 56px;
                     y: 0px;
                     vertical-alignment: center;
-                    text: "Trailer  ·  " + TitleData.header.title;
+                    text: "Trailer · " + TitleData.header.title;
                     overflow: elide;
                     color: Theme.foreground;
                     font-size: Tokens.text-base;
@@ -1139,7 +1139,7 @@ export component AppWindow inherits Window {
                 x: 16px;
                 vertical-alignment: center;
                 height: parent.height;
-                text: "Loading";
+                text: "Loading…";
                 font-weight: Tokens.weight-medium;
                 color: Theme.ink;
             }

@@ -49,7 +49,7 @@ export global Navigation {
     out property <NavItem> settings: { key: 22, label: "Settings", icon: @image-url("../assets/icons/settings.svg") };
     out property <NavItem> match-inbox: { key: 23, label: "Match inbox", icon: @image-url("../assets/icons/circle-check.svg") };
     out property <NavItem> auto-downloader: { key: 31, label: "Auto downloader", icon: @image-url("../assets/icons/rss.svg"), badge: self.badge(AutoDownloaderData.pending), hidden: !AutoDownloaderData.available };
-    out property <NavItem> link-devices: { key: 34, label: "akaru Link", icon: @image-url("../assets/icons/users.svg"), badge: self.badge(LinkData.connected), quiet: true, hidden: !LinkData.enabled };
+    out property <NavItem> link-devices: { key: 34, label: "Akaru Link", icon: @image-url("../assets/icons/users.svg"), badge: self.badge(LinkData.connected), quiet: true, hidden: !LinkData.enabled };
     out property <NavItem> stats: { key: 35, label: "Stats", icon: @image-url("../assets/icons/stats.svg") };
     out property <NavItem> notifications: { key: 36, label: "Notifications", icon: @image-url("../assets/icons/bell.svg"), badge: self.badge(NoticeData.unread), quiet: true };
     out property <NavItem> more: { key: Ids.more, label: "More", icon: @image-url("../assets/icons/ellipsis.svg"), badge: self.badge(self.more-count), quiet: self.update-count == 0 };

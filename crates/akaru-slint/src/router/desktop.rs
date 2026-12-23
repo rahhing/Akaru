@@ -48,14 +48,14 @@ impl Router {
                     }
                     Ok(None) => router
                         .ctx
-                        .toast("That link is for a profile that is not on this device."),
+                        .toast("That link is for a profile that isn’t on this device."),
                     Err(akaru_app::ProfileError::PinRequired(_)) => {
                         router.open(Page::Profiles);
                         router
                             .ctx
                             .toast("Open that profile first, then use the link again.");
                     }
-                    Err(error) => router.ctx.toast(&error.to_string()),
+                    Err(error) => router.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -65,7 +65,7 @@ impl Router {
         match Page::from_route(route) {
             Ok(page) if switched => self.reset(page),
             Ok(page) => self.open(page),
-            Err(error) => self.ctx.toast(&error.to_string()),
+            Err(error) => self.ctx.toast(&crate::text::explain(&error)),
         }
     }
 }
