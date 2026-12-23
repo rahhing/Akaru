@@ -1,6 +1,8 @@
 use std::{cell::RefCell, collections::VecDeque};
 
-use akaru_app::{AniListEntry, AniListStatus, HomeSection, ProfileId, TodayRow, reading_status};
+use akaru_app::{
+    AniListEntry, AniListStatus, HomeSection, MangaTitle, ProfileId, TodayRow, reading_status,
+};
 use akaru_focus::{Direction, Flow, Focus, Intent, Row};
 use slint::{ComponentHandle, Model, ModelRc};
 
@@ -10,6 +12,7 @@ use crate::{
     focus::{self, PageFocus},
     keys::Pressed,
     styles::{self, DayRows, Shelf, ShelfState, Stops},
+    text,
 };
 
 pub(super) struct Recent<K, V>(VecDeque<(ProfileId, K, V)>);
@@ -78,6 +81,27 @@ pub(super) fn action(number: &str, started: bool) -> String {
     } else {
         format!("Continue · Chapter {number}")
     }
+}
+
+pub(super) fn cover_note(title: &MangaTitle) -> String {
+    let year = (title.year > 0).then(|| title.year.to_string());
+    let volumes = title
+        .volumes
+        .map(|volumes| text::count(volumes as usize, "volume", "volumes"));
+    let chapters = title
+        .total
+        .map(|chapters| text::count(chapters as usize, "chapter", "chapters"));
+
+    let length = if title.novel {
+        volumes.or(chapters)
+    } else {
+        chapters.or(volumes)
+    };
+
+    year.into_iter()
+        .chain(length)
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 pub(super) fn controls(feature: &Feature) -> Option<Row> {
@@ -205,9 +229,9 @@ pub(super) fn card(ui: &AppWindow, shelves: ModelRc<MangaShelf>, focus: Focus) -
 
 #[cfg(test)]
 mod tests {
-    use akaru_app::ProfileId;
+    use akaru_app::{AniListId, MangaDetails, MangaTitle, ProfileId};
 
-    use super::{Recent, action};
+    use super::{Recent, action, cover_note};
 
     #[test]
     fn recent_lists_are_bounded_and_do_not_cross_profiles() {
@@ -228,6 +252,34 @@ mod tests {
 
         assert_eq!(cache.entries(&one).count(), 0);
         assert_eq!(cache.entries(&two).next(), Some((&39, &3)));
+    }
+
+    #[test]
+    fn a_cover_tells_the_year_and_the_length_that_fits_its_kind() {
+        let title = |year, total, volumes, novel| MangaTitle {
+            id: AniListId::new(1),
+            title: String::new(),
+            aliases: Vec::new(),
+            description: String::new(),
+            cover: String::new(),
+            banner: String::new(),
+            year,
+            total,
+            volumes,
+            novel,
+            details: MangaDetails::default(),
+        };
+
+        assert_eq!(
+            cover_note(&title(2023, Some(1), None, false)),
+            "2023 · 1 chapter"
+        );
+        assert_eq!(
+            cover_note(&title(2012, Some(400), Some(40), true)),
+            "2012 · 40 volumes"
+        );
+        assert_eq!(cover_note(&title(2023, None, None, false)), "2023");
+        assert_eq!(cover_note(&title(0, None, None, false)), "");
     }
 
     #[test]

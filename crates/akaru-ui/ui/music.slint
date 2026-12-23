@@ -1,4 +1,5 @@
 import { CardLift, CardPicture, RailPage, RailState, RailTouch, RailViewport, ShelfHeading } from "components/carousel.slint";
+import { GridMetrics } from "components/grid.slint";
 import { PageLayout } from "components/page-layout.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { ScrollView } from "components/scroll.slint";
@@ -81,16 +82,10 @@ export global MusicData {
 
 global MusicLook {
     out property <length> track: max(36px, round(Look.row-height * 0.9 / 1px) * 1px);
-    out property <length> gap: round(Look.grid-gap * 0.8 / 1px) * 1px;
     out property <length> caption: Look.caption == CaptionForm.tight ? 25px : 47px;
-    out property <length> row-gap: 15px;
-
-    public pure function columns(width: length) -> int {
-        return PageLayout.columns(width, 146px * Look.card-size, self.gap, round(12 / Look.card-size));
-    }
 
     public pure function card(width: length) -> length {
-        return (width + self.gap) / self.columns(width) - self.gap;
+        return GridMetrics.card-width(width, GridMetrics.columns(width));
     }
 }
 
@@ -236,7 +231,7 @@ component RecentShelf inherits Rectangle {
     callback reveal();
     changed selected => { if self.selected >= 0 { root.reveal(); } }
     property <length> card-width: MusicLook.card(self.width);
-    property <length> pitch: root.card-width + MusicLook.gap;
+    property <length> pitch: root.card-width + GridMetrics.gap;
 
     min-height: root.card-width + MusicLook.caption;
 
@@ -245,7 +240,7 @@ component RecentShelf inherits Rectangle {
         shelf := RailViewport {
             width: root.width;
             height: root.height;
-            content-width: max(self.width, root.entries.length * root.pitch - MusicLook.gap);
+            content-width: max(self.width, root.entries.length * root.pitch - GridMetrics.gap);
             focused-index: root.selected;
             card-width: root.card-width;
             pitch: root.pitch;
@@ -273,14 +268,14 @@ component MusicGrid inherits Rectangle {
     in property <length> viewport-height;
     callback reveal(length, length);
 
-    property <int> columns: MusicLook.columns(self.width);
+    property <int> columns: GridMetrics.columns(self.width);
     property <length> card-width: MusicLook.card(self.width);
-    property <length> pitch: root.card-width + MusicLook.caption + MusicLook.row-gap;
+    property <length> pitch: root.card-width + MusicLook.caption + GridMetrics.gap;
     property <int> first: max(0, floor(root.viewport-top / root.pitch) - 1) * root.columns;
     property <int> slots: (ceil(root.viewport-height / root.pitch) + 2) * root.columns;
     property <int> selected: FocusState.index-in(Ids.music, 4);
 
-    min-height: max(0px, ceil(root.entries.length / root.columns) * root.pitch - MusicLook.row-gap);
+    min-height: max(0px, ceil(root.entries.length / root.columns) * root.pitch - GridMetrics.gap);
 
     init => { MusicData.columns(self.columns); }
     changed columns => { MusicData.columns(self.columns); }
@@ -293,7 +288,7 @@ component MusicGrid inherits Rectangle {
     for slot[index] in root.slots: SquareCard {
         property <int> item: root.first + mod(mod(index - root.first, root.slots) + root.slots, root.slots);
 
-        x: mod(self.item, root.columns) * (root.card-width + MusicLook.gap);
+        x: mod(self.item, root.columns) * (root.card-width + GridMetrics.gap);
         y: floor(self.item / root.columns) * root.pitch;
         width: root.card-width;
         entry: root.entries[self.item];
@@ -480,117 +475,122 @@ export component MusicPage inherits Rectangle {
             padding-bottom: (MusicData.visible ? 132px : 40px) + ShellLayout.bottom-overlay;
             spacing: 14px * Look.spacing;
 
-            if root.library: VerticalLayout {
-                spacing: PageLayout.heading-gap;
+            head := VerticalLayout {
+                spacing: column.spacing;
+                alignment: start;
 
-                if PageLayout.titled: PageHeading { title: "Music"; }
+                if root.library: VerticalLayout {
+                    spacing: PageLayout.heading-gap;
 
-                HorizontalLayout {
-                    alignment: start;
-
-                    Segmented {
-                        items: ["Artists", "Albums", "Playlists", "Songs"];
-                        section-id: Ids.music;
-                        row-id: 1;
-                        current: MusicData.tab;
-                        selected(index) => { MusicData.tab-selected(index); }
-                    }
-                }
-            }
-
-            if !root.library: Button {
-                text: "Back";
-                icon: @image-url("assets/icons/arrow-left.svg");
-                has-icon: true;
-                rounded: true;
-                size: 36px;
-                intent: ButtonIntent.gray-outline;
-                focused: FocusState.is(Ids.music, 1, 0);
-                clicked => { MusicData.action(MusicAction.back, -1); }
-            }
-
-            if !root.library && (MusicData.header.title != "" || root.waiting): HorizontalLayout {
-                min-height: root.header-art;
-                spacing: 24px;
-
-                AlbumArt {
-                    width: root.header-art;
-                    height: root.header-art;
-                    entry: MusicData.header;
-                }
-
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 12px;
-                    alignment: end;
-
-                    Text {
-                        text: MusicData.header.title;
-                        color: Theme.ink;
-                        font-size: clamp(Look.page-size, 28px, 56px);
-                        font-weight: Look.page-weight;
-                        letter-spacing: Look.page-tracking * self.font-size;
-                        overflow: elide;
-                    }
-
-                    if MusicData.header.subtitle != "": Text {
-                        text: MusicData.header.subtitle;
-                        color: Theme.muted-highlight;
-                        font-size: Tokens.text-lg;
-                        overflow: elide;
-                    }
+                    if PageLayout.titled: PageHeading { title: "Music"; }
 
                     HorizontalLayout {
                         alignment: start;
-                        spacing: 9px;
 
-                        if !root.artist: Button {
-                            text: "Play";
-                            icon: @image-url("assets/icons/play.svg");
-                            has-icon: true;
-                            enabled: MusicData.tracks.length > 0;
-                            intent: ButtonIntent.white;
-                            rounded: true;
-                            size: 40px;
-                            focused: FocusState.is(Ids.music, 1, 1);
-                            clicked => { MusicData.action(MusicAction.play, -1); }
+                        Segmented {
+                            items: ["Artists", "Albums", "Playlists", "Songs"];
+                            section-id: Ids.music;
+                            row-id: 1;
+                            current: MusicData.tab;
+                            selected(index) => { MusicData.tab-selected(index); }
+                        }
+                    }
+                }
+
+                if !root.library: Button {
+                    text: "Back";
+                    icon: @image-url("assets/icons/arrow-left.svg");
+                    has-icon: true;
+                    rounded: true;
+                    size: 36px;
+                    intent: ButtonIntent.gray-outline;
+                    focused: FocusState.is(Ids.music, 1, 0);
+                    clicked => { MusicData.action(MusicAction.back, -1); }
+                }
+
+                if !root.library && (MusicData.header.title != "" || root.waiting): HorizontalLayout {
+                    min-height: root.header-art;
+                    spacing: 24px;
+
+                    AlbumArt {
+                        width: root.header-art;
+                        height: root.header-art;
+                        entry: MusicData.header;
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 12px;
+                        alignment: end;
+
+                        Text {
+                            text: MusicData.header.title;
+                            color: Theme.ink;
+                            font-size: clamp(Look.page-size, 28px, 56px);
+                            font-weight: Look.page-weight;
+                            letter-spacing: Look.page-tracking * self.font-size;
+                            overflow: elide;
                         }
 
-                        Button {
-                            text: "Instant mix";
-                            enabled: MusicData.header.title != "";
-                            intent: root.artist ? ButtonIntent.white : ButtonIntent.gray-subtle;
-                            rounded: true;
-                            size: 40px;
-                            focused: FocusState.is(Ids.music, 1, 2);
-                            clicked => { MusicData.action(MusicAction.mix, -1); }
+                        if MusicData.header.subtitle != "": Text {
+                            text: MusicData.header.subtitle;
+                            color: Theme.muted-highlight;
+                            font-size: Tokens.text-lg;
+                            overflow: elide;
                         }
 
-                        Button {
-                            text: "Shuffle";
-                            size: 40px;
-                            rounded: true;
-                            enabled: root.artist ? MusicData.header.title != "" : MusicData.tracks.length > 0;
-                            focused: FocusState.is(Ids.music, 1, 3);
-                            clicked => { MusicData.action(MusicAction.shuffle, -1); }
-                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 9px;
 
-                        if !root.artist: IconButton {
-                            icon: @image-url("assets/icons/skip-forward.svg");
-                            tip: "Play next";
-                            size: 40px;
-                            enabled: MusicData.tracks.length > 0;
-                            focused: FocusState.is(Ids.music, 1, 4);
-                            clicked => { MusicData.action(MusicAction.play-next, -1); }
-                        }
+                            if !root.artist: Button {
+                                text: "Play";
+                                icon: @image-url("assets/icons/play.svg");
+                                has-icon: true;
+                                enabled: MusicData.tracks.length > 0;
+                                intent: ButtonIntent.white;
+                                rounded: true;
+                                size: 40px;
+                                focused: FocusState.is(Ids.music, 1, 1);
+                                clicked => { MusicData.action(MusicAction.play, -1); }
+                            }
 
-                        if !root.artist: IconButton {
-                            icon: @image-url("assets/icons/plus.svg");
-                            tip: "Add to queue";
-                            size: 40px;
-                            enabled: MusicData.tracks.length > 0;
-                            focused: FocusState.is(Ids.music, 1, 5);
-                            clicked => { MusicData.action(MusicAction.add, -1); }
+                            Button {
+                                text: "Instant mix";
+                                enabled: MusicData.header.title != "";
+                                intent: root.artist ? ButtonIntent.white : ButtonIntent.gray-subtle;
+                                rounded: true;
+                                size: 40px;
+                                focused: FocusState.is(Ids.music, 1, 2);
+                                clicked => { MusicData.action(MusicAction.mix, -1); }
+                            }
+
+                            Button {
+                                text: "Shuffle";
+                                size: 40px;
+                                rounded: true;
+                                enabled: root.artist ? MusicData.header.title != "" : MusicData.tracks.length > 0;
+                                focused: FocusState.is(Ids.music, 1, 3);
+                                clicked => { MusicData.action(MusicAction.shuffle, -1); }
+                            }
+
+                            if !root.artist: IconButton {
+                                icon: @image-url("assets/icons/skip-forward.svg");
+                                tip: "Play next";
+                                size: 40px;
+                                enabled: MusicData.tracks.length > 0;
+                                focused: FocusState.is(Ids.music, 1, 4);
+                                clicked => { MusicData.action(MusicAction.play-next, -1); }
+                            }
+
+                            if !root.artist: IconButton {
+                                icon: @image-url("assets/icons/plus.svg");
+                                tip: "Add to queue";
+                                size: 40px;
+                                enabled: MusicData.tracks.length > 0;
+                                focused: FocusState.is(Ids.music, 1, 5);
+                                clicked => { MusicData.action(MusicAction.add, -1); }
+                            }
                         }
                     }
                 }
@@ -640,15 +640,15 @@ export component MusicPage inherits Rectangle {
             }
 
             if root.waiting && MusicData.cards.length == 0 && MusicData.tracks.length == 0: WaitingGrid {
-                columns: PageLayout.columns(self.width, 146px, 16px, 12);
+                columns: GridMetrics.columns(self.width);
                 rows: 2;
+                gap: GridMetrics.gap;
                 aspect: 1;
-                caption: 47px;
-                row-gap: 15px;
+                caption: MusicLook.caption;
             }
 
             if root.bare && Notices.visible(MusicData.notice): PageNotice {
-                height: PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + PageLayout.heading-height + PageLayout.heading-gap + 57px + root.bottom-inset);
+                height: PageLayout.free(page.height, ShellLayout.page-top + PageLayout.heading-top + head.preferred-height + 2 * column.spacing + 7px * Look.spacing + root.bottom-inset);
                 icon: @image-url("assets/icons/music.svg");
                 notice: MusicData.notice;
                 section-id: Ids.music;

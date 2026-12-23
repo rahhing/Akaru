@@ -34,6 +34,9 @@
   a few pixels, and put the message in its middle in every style.
 - Hid the keyboard outline again as soon as the mouse is used, and show the
   button that clears the filters of My lists only while something is filtered.
+- Gave Music the covers and columns of every other page, so its size follows
+  the card size in Settings, and showed the year and length of a manga or novel
+  under its cover.
 - Made Read Aloud start sooner and speak on the graphics card, catch lines that
   were spoken wrongly and speak them again, and let readers correct how a name
   is pronounced.

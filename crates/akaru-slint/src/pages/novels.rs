@@ -707,13 +707,9 @@ impl NovelsController {
                         .into_iter()
                         .filter(|title| title.novel)
                         .map(|item| {
-                            let mut card = Card::anilist(
-                                item.id,
-                                item.title,
-                                "AniList".into(),
-                                item.cover,
-                                item.banner,
-                            );
+                            let note = reading::cover_note(&item);
+                            let mut card =
+                                Card::anilist(item.id, item.title, note, item.cover, item.banner);
 
                             card.description = crate::text::strip_markup(&item.description);
                             card

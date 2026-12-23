@@ -1170,7 +1170,7 @@ impl MangaController {
                 let row = MangaRow {
                     index: items.len() as i32,
                     label: title.title.as_str().into(),
-                    detail: "AniList".into(),
+                    detail: reading::cover_note(title).into(),
                     banner_url: title.banner.as_str().into(),
                     ..MangaRow::default()
                 };
@@ -1686,6 +1686,9 @@ impl MangaController {
         if let Some(title) = title {
             let mut context = Vec::new();
 
+            if detail == reading::cover_note(title) {
+                detail.clear();
+            }
             if title.year > 0 {
                 context.push(title.year.to_string());
             }
