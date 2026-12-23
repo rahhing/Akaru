@@ -1585,6 +1585,11 @@ asks which style is shown.
 Content in a `Surface` or `Row` is indented by `Surfaces.inset`, which is zero in a style without
 boxes, so that text there starts level with its heading.
 
+A style with ruled sections draws a `SectionRule` above each heading. Where the section is as wide as
+the page, the line runs on to both edges of the page (`PageLayout.reach`), like the lines of the top
+bar, so that it never stops in the open. Inside a narrower column, and between the rows of a list, a
+line is as wide as what it divides.
+
 The bar, menus and settings of the manga and book readers follow the style. The paper, the text and the
 page do not: they keep the settings of the reader. The TV guide takes its row height from
 `LiveTvData.guide-row`, which follows `row-height`; Rust reads it from there to place the programmes.
