@@ -758,6 +758,8 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
+        TouchArea { enabled: !root.page-settled; }
+
         }
 
         TopBar {

@@ -7,12 +7,12 @@ use slint::{
 
 use super::{
     Pump,
-    find::{labelled, middle},
+    find::{all_labelled, click, labelled, middle},
     review_window,
 };
 use crate::{
-    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData, NavState,
-    NavigationEdge, NavigationLabels, NoticeData, PageKind, Poster, ShellLayout, Slide,
+    AppWindow, BackdropSpotlightData, FocusState, HomeData, HomeRail, Ids, LibraryData, Motion,
+    NavState, NavigationEdge, NavigationLabels, NoticeData, PageKind, Poster, ShellLayout, Slide,
 };
 
 const WIDTH: u32 = 1280;
@@ -168,4 +168,44 @@ fn a_side_bar_closes_after_a_count_changes_under_the_pointer() {
     rest(&pump);
 
     assert_eq!(labelled(&ui, "Downloads").width(), closed.width());
+}
+
+#[test]
+fn a_page_on_its_way_out_does_not_open_its_cards() {
+    let (pump, ui, _context) = review_window(WIDTH, HEIGHT);
+    let home = ui.global::<HomeData>();
+    let opened = Rc::new(Cell::new(0));
+
+    home.on_open_title({
+        let opened = opened.clone();
+
+        move |_| opened.set(opened.get() + 1)
+    });
+    home.set_managed_layout(true);
+    home.set_rails(ModelRc::new(VecModel::from(vec![HomeRail {
+        posters: ModelRc::new(VecModel::from(vec![Poster {
+            id: 7,
+            title: "Glass Harbor".into(),
+            ..Default::default()
+        }])),
+        ..shelf(2, "Movies")
+    }])));
+    ui.global::<Motion>().set_live(true);
+    ui.set_page(PageKind::Home);
+    rest(&pump);
+
+    let card = middle(labelled(&ui, "Glass Harbor"));
+
+    click(&pump, &ui, card);
+
+    assert_eq!(opened.get(), 1);
+
+    ui.set_page(PageKind::Schedule);
+    pump.step();
+
+    assert!(!all_labelled(&ui, "Glass Harbor").is_empty());
+
+    click(&pump, &ui, card);
+
+    assert_eq!(opened.get(), 1);
 }
