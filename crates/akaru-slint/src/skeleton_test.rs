@@ -1501,7 +1501,7 @@ fn jellyfin_sign_in_browse_artwork_and_playback_report() {
 
     assert!(
         video.get_menu_rows().iter().any(|row| {
-            row.key == 4 && row.label == "Force OpenGL after restart" && row.selected
+            row.key == 4 && row.label == "Use OpenGL after restart" && row.selected
         })
     );
 

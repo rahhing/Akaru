@@ -1694,7 +1694,7 @@ impl PlayerController {
             ("Auto-skip recap", preferences.auto_skip_recap),
             ("Auto-skip credits", preferences.auto_skip_credits),
             ("Auto-play next", preferences.auto_play_next),
-            ("Force OpenGL after restart", preferences.force_opengl),
+            ("Use OpenGL after restart", preferences.force_opengl),
         ];
 
         let mut rows = values

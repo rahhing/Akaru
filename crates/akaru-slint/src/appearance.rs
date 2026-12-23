@@ -28,7 +28,7 @@ pub const NAVIGATION_STYLES: [(NavigationStyle, &str, &str); 2] = [
     ),
     (
         NavigationStyle::Floating,
-        "Floating Dock",
+        "Floating",
         "A borderless sidebar, or a slim dock along the top or bottom.",
     ),
 ];

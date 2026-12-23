@@ -53,7 +53,7 @@ const LOOK: &[Look] = &[
     .words("home navigation look layout design floating poster cinema mosaic stage magazine compact today"),
     Look::choice(
         "navigation.labels",
-        "Names",
+        "Names in the bar",
         |settings| label_name(settings.interface.navigation.label_choice()).to_owned(),
         |_| LABEL_CHOICES.map(|(_, name)| name.to_owned()).to_vec(),
         |settings, value| {
@@ -63,11 +63,11 @@ const LOOK: &[Look] = &[
             true
         },
     )
-    .detail("Automatic shows names when there is room, or when you point at a side bar.")
+    .detail("Automatic shows names when there is room, or when you point at a side bar. Always keeps a side bar open.")
     .words("labels text expand keep expanded sidebar side menu names icons only on hover room"),
     Look::amount(
         "appearance.navigation-transparency",
-        "Transparency",
+        "Bar transparency",
         |settings| settings.appearance.navigation_transparency.to_string(),
         |_| (0..=100).map(|amount| amount.to_string()).collect(),
         |settings, value| {
@@ -90,6 +90,7 @@ const LOOK: &[Look] = &[
             )
         },
     )
+    .detail("Changes a bar on the left or right.")
     .width(248.0)
     .words("sidebar dock floating look shape"),
     Look::choice(

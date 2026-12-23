@@ -2182,7 +2182,7 @@ pub(crate) fn auto_download_rows(settings: &akaru_app::autodl::Settings) -> Vec<
             "autodl.enabled",
             "Auto Downloader",
             "Check for new episodes",
-            "Check more often after a tracked show airs.",
+            "Looks more often after a show you follow airs.",
             settings.enabled,
         ),
         choice(
@@ -2298,7 +2298,7 @@ fn live_tv_rows(enabled: bool) -> Vec<SettingRow> {
         "live-tv.enabled",
         "Live TV",
         "Show Live TV",
-        "Add Live TV to the bar for this profile.",
+        "Adds Live TV to the menu for this profile.",
         enabled,
     )];
 
@@ -2308,14 +2308,14 @@ fn live_tv_rows(enabled: bool) -> Vec<SettingRow> {
                 "live-tv.servers",
                 "",
                 "Media servers",
-                "Add a server with Live TV configured.",
+                "Connect a server that has Live TV set up.",
                 "Manage servers",
             ),
             button(
                 "live-tv.guide",
                 "",
                 "Programme guide",
-                "Browse channels, recordings, and rules.",
+                "Browse channels, recordings and rules.",
                 "Open Live TV",
             ),
         ]);
@@ -2405,7 +2405,7 @@ pub(crate) fn streaming_rows(
                 "streaming.client",
                 "",
                 "Download app",
-                "",
+                "Used when you download a torrent to keep.",
                 client_label(settings.torrent_client).to_owned(),
                 [
                     TorrentClient::BuiltIn,
@@ -2512,7 +2512,7 @@ pub(crate) fn app_rows(presence: PresencePreferences) -> Vec<SettingRow> {
             "discord",
             "Discord",
             "Share what I watch",
-            "Show the title, episode and time in all running Discord apps.",
+            "Friends see the title, episode and time.",
             presence.discord,
         ),
     ];
@@ -2529,7 +2529,7 @@ pub(crate) fn app_rows(presence: PresencePreferences) -> Vec<SettingRow> {
             "discord.reading",
             "",
             "Share what I read",
-            "Show the title, progress, narration and an AniList link when available.",
+            "Friends see the title and your progress.",
             presence.reading,
         ));
     }
@@ -2608,7 +2608,7 @@ fn parse_free_space(label: &str) -> Option<u64> {
 
 pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
     let folder = settings.custom_root.as_ref().map_or_else(
-        || "akaru's downloads folder".to_owned(),
+        || "Akaru's own downloads folder".to_owned(),
         |root| root.display().to_string(),
     );
     let mut rows = vec![button(
@@ -2633,7 +2633,7 @@ pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
         "downloads.concurrency",
         "",
         "Simultaneous downloads",
-        "Limit how many downloads run at once.",
+        "",
         settings.global_concurrency.to_string(),
         CONCURRENCY_CHOICES
             .iter()
@@ -2643,8 +2643,8 @@ pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
     rows.push(choice(
         "downloads.per-server",
         "",
-        "Per media server",
-        "Keeps a single server from being overloaded.",
+        "Downloads per media server",
+        "Plex always uses one at a time.",
         settings.server_concurrency.to_string(),
         SERVER_CONCURRENCY_CHOICES
             .iter()
@@ -2663,7 +2663,7 @@ pub(crate) fn download_rows(settings: &EngineSettings) -> Vec<SettingRow> {
         "downloads.free",
         "",
         "Keep free space",
-        "Downloads pause before the disk drops below this.",
+        "Downloads pause when less than this is left.",
         free_space_label(settings.min_free_bytes),
         reserves.into_iter().map(free_space_label).collect(),
     ));
@@ -2706,14 +2706,14 @@ pub(crate) fn transfer_rows() -> Vec<SettingRow> {
             "transfer.export",
             "Backup",
             "Export settings",
-            "Saves this profile's settings, theme and shortcuts to a file.",
+            "Saves look, playback, streaming and shortcut settings. Home, reading, sharing and downloads are not included.",
             "Export…",
         ),
         button(
             "transfer.import",
             "",
             "Import settings",
-            "Replaces this profile's settings with the ones in a file.",
+            "Replaces those settings on this profile with the ones in a file.",
             "Import…",
         ),
     ]
@@ -2763,9 +2763,9 @@ pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) ->
     let mut rows = vec![
         toggle(
             "link.enabled",
-            "akaru Link",
-            "Enable akaru Link",
-            "Show akaru Link in the navigation bar.",
+            "Akaru Link",
+            "Use Akaru Link",
+            "Adds Akaru Link to the menu.",
             preferences.enabled,
         ),
     ];
@@ -2791,8 +2791,8 @@ pub(crate) fn link_rows(preferences: &LinkPreferences, roots: &[LibraryRoot]) ->
                 "link.open",
                 "",
                 "Paired devices",
-                "Review devices and their remote permissions.",
-                "Open akaru Link",
+                "See your devices and what they may do.",
+                "Open Akaru Link",
             ),
         ]);
     }

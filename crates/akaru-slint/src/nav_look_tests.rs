@@ -284,7 +284,7 @@ fn appearance_navigation_choice_updates_live_and_saves_the_profile() {
     assert_eq!(row().value, "Classic");
     assert_eq!(row().options.row_count(), 2);
 
-    data.invoke_change("appearance.navigation-style".into(), "Floating Dock".into());
+    data.invoke_change("appearance.navigation-style".into(), "Floating".into());
 
     assert_eq!(layout.get_navigation_look(), NavigationLook::Floating);
 

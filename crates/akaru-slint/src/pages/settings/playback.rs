@@ -78,21 +78,21 @@ const EPISODES: &[Episode] = &[
 const VIDEO: &[Video] = &[
     Video::switch(
         "player.opengl",
-        "Force OpenGL output",
+        "Use OpenGL for video",
         |settings| settings.player.force_opengl.unwrap_or_default(),
         |settings, on| settings.player.force_opengl = Some(on),
     )
     .section("Video output")
-    .detail("Try this if the next video stays black or stutters.")
+    .detail("Try this if videos stay black or stutter. Restart Akaru to use it.")
     .belongs_to("more:video")
     .words("graphics renderer hardware acceleration gpu black screen stutter flicker problem"),
     Video::switch(
         "player.details",
-        "Show video output details",
+        "Show technical video details",
         |settings| settings.player.show_video_details,
         |settings, on| settings.player.show_video_details = on,
     )
-    .detail("Show how video is drawn in the player settings.")
+    .detail("Adds them above the settings menu in the player.")
     .words("renderer diagnostics advanced output codec technical"),
 ];
 

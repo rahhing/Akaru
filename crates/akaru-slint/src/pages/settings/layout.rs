@@ -58,7 +58,7 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
         "home.libraries",
         "Pin libraries",
         "Libraries on Home",
-        "Change the order in Home sections above.",
+        "Turn a library on to add it, then move it under Home sections.",
     ));
 
     let choices = home_choices(state);
@@ -68,7 +68,7 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
             "home.no-libraries",
             "",
             "No libraries available",
-            "Connect a media server or add a local media folder.",
+            "Connect a media server or add a folder first.",
         ));
     }
     if state.home_loading {
@@ -87,14 +87,14 @@ pub(super) fn home_rows(state: &State) -> Vec<SettingRow> {
         "home.refresh",
         "",
         "Find libraries again",
-        "",
+        "Check your servers for new libraries.",
         "Refresh",
     ));
     rows.push(button(
         "home.reset",
         "Reset",
         "Restore default Home",
-        "Remove pinned rows and restore the original order.",
+        "Removes pinned libraries and restores the original order.",
         "Reset layout",
     ));
     rows.push(button(

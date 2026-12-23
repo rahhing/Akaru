@@ -14,16 +14,14 @@ const MANGA_MODES: [(&str, MangaMode); 3] = [
 ];
 
 const FITS: [(&str, MangaFit); 4] = [
-    ("Contain", MangaFit::Contain),
-    ("Fit larger edge", MangaFit::Larger),
-    ("Cover", MangaFit::Cover),
-    ("True size", MangaFit::TrueSize),
+    ("Whole page", MangaFit::Contain),
+    ("Full width", MangaFit::Larger),
+    ("Fill screen", MangaFit::Cover),
+    ("Actual size", MangaFit::TrueSize),
 ];
 
-const BOOK_MODES: [(&str, BookMode); 2] = [
-    ("Paginated", BookMode::Paginated),
-    ("Scroll", BookMode::Scroll),
-];
+const BOOK_MODES: [(&str, BookMode); 2] =
+    [("Pages", BookMode::Paginated), ("Scroll", BookMode::Scroll)];
 
 const THEMES: [(&str, BookTheme); 3] = [
     ("Dark", BookTheme::Dark),
@@ -65,6 +63,7 @@ const MANGA: &[Manga] = &[
         |manga| manga.rtl,
         |manga, on| manga.rtl = on,
     )
+    .detail("For single and double pages.")
     .words("rtl direction"),
     Manga::switch(
         "manga.stretch",
@@ -72,6 +71,7 @@ const MANGA: &[Manga] = &[
         |manga| manga.stretch,
         |manga, on| manga.stretch = on,
     )
+    .detail("For a long strip.")
     .belongs_to("more:manga"),
     Manga::switch(
         "manga.gap",
@@ -84,7 +84,8 @@ const MANGA: &[Manga] = &[
         "Shadow between pages",
         |manga| manga.gap_shadow,
         |manga, on| manga.gap_shadow = on,
-    ),
+    )
+    .detail("Shown when page gaps are on."),
     Manga::switch(
         "manga.progress",
         "Show the page progress bar",
@@ -97,6 +98,7 @@ const MANGA: &[Manga] = &[
         |manga| manga.offset,
         |manga, on| manga.offset = on,
     )
+    .detail("For double pages.")
     .words("cover double page offset"),
     Manga::amount(
         "manga.zoom",
