@@ -30,7 +30,7 @@ use crate::{
         Context, Controller, autodl::bind_auto_downloads, downloads::badge::DownloadsBadge,
         extensions::ExtensionsBadge, link::LinkUi, metadata::MetadataUi, music::MusicPlayback,
         player::PlayerHost, plex_discover::PlexDiscoverUi, seerr::SeerrUi, settings::SettingsHub,
-        spotlight::Spotlight, title::capitalized,
+        spotlight::Spotlight,
     },
     profiles::Profiles,
     roam::Roam,
