@@ -2411,7 +2411,7 @@ belongs to the chosen style. A change applies to the next film that opens.
 
 Every look has the same buttons: back, play, 10 s back and forward, previous and next, volume,
 subtitles and audio, episodes, settings, picture in picture and full screen. Previous shows only
-when there is something to go back to. Below 900 px the jumps and picture in picture leave the row,
+when there is something to go back to, and Big type has it only for live TV. Below 900 px the jumps and picture in picture leave the row,
 and picture in picture moves into the settings menu. Live TV without a buffer has no seek line and
 no jumps.
 
