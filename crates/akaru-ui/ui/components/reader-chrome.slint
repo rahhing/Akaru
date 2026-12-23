@@ -1,7 +1,7 @@
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { Motion, SoftLight } from "motion.slint";
-import { Popout } from "overlay.slint";
+import { Drawer, Popout } from "overlay.slint";
 import { Icon } from "basics.slint";
 import { ButtonIntent, IconButton, ToggleSwitch } from "buttons.slint";
 
@@ -13,52 +13,9 @@ export component ReaderSurface inherits Popout {
     if !root.active: TouchArea { }
 }
 
-export component ReaderSheet inherits Rectangle {
-    in property <string> title;
-    in property <length> panel-width: 560px;
-    in property <float> presence: 1;
-    in property <bool> active: true;
-    callback close();
-
-    background: #000000.with-alpha(0.5 * root.presence);
-    TouchArea { enabled: root.active; clicked => { root.close(); } }
-
-    panel := ReaderSurface {
-        x: root.width - self.width - 12px;
-        y: 12px + (1 - root.presence) * Motion.rise;
-        width: min(root.panel-width, root.width - 24px);
-        height: root.height - 24px;
-        presence: root.presence;
-        active: root.active;
-        sheet: true;
-
-        VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
-            alignment: start;
-
-            HorizontalLayout {
-                height: 36px;
-                Text {
-                    text: root.title;
-                    font-size: 22px;
-                    font-weight: Tokens.weight-semibold;
-                    color: Theme.ink;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
-                }
-                IconButton {
-                    size: 36px;
-                    icon: @image-url("../assets/icons/close.svg");
-                    tip: "Close";
-                    clicked => { if root.active { root.close(); } }
-                }
-            }
-
-            @children
-        }
-    }
+export component ReaderSheet inherits Drawer {
+    panel-width: 560px;
+    @children
 }
 
 export component OptionRow inherits Rectangle {
