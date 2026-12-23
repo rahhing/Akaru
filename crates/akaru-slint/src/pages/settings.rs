@@ -2741,7 +2741,11 @@ pub(crate) fn about_rows() -> Vec<SettingRow> {
                 ""
             },
             title,
-            "",
+            if binding.action.works() {
+                ""
+            } else {
+                "This key does nothing yet."
+            },
             "View",
         ));
     }

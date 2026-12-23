@@ -16,6 +16,17 @@ pub enum Action {
     Player(PlayerAction),
 }
 
+impl Action {
+    pub fn works(self) -> bool {
+        !matches!(
+            self,
+            Self::Player(
+                PlayerAction::Screenshot | PlayerAction::CharacterStrip | PlayerAction::Statistics
+            )
+        )
+    }
+}
+
 pub struct Binding {
     pub id: String,
     pub label: String,
