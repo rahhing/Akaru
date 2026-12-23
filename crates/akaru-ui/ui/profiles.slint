@@ -6,8 +6,9 @@ import { TextField } from "components/field.slint";
 import { Motion, Reveal } from "components/motion.slint";
 import { Modal, Popout, Presence } from "components/overlay.slint";
 import { AkaruLogo } from "components/logo.slint";
+import { MenuRow } from "components/menu-row.slint";
 import { Pane } from "components/pane.slint";
-import { StepMessage } from "components/step-card.slint";
+import { StepMessage, StepTitle } from "components/step-card.slint";
 import { ShellLayout } from "settings-data.slint";
 import { FocusState, Ids } from "state.slint";
 
@@ -116,7 +117,7 @@ export component AvatarPicker inherits Rectangle {
         y: parent.height - self.height + 2px;
         width: 36px;
         height: 36px;
-        border-radius: 18px;
+        border-radius: self.height / 2;
         background: touch.has-hover ? Theme.gray-200 : Theme.ink;
         border-width: 3px;
         border-color: Theme.paper;
@@ -134,59 +135,6 @@ export component AvatarPicker inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
-    }
-}
-
-component MenuEntry inherits Rectangle {
-    in property <string> text;
-    in property <bool> focused;
-    in property <bool> active: ProfilesData.menu-open;
-    in property <image> icon;
-    in property <bool> has-icon: true;
-    callback clicked();
-
-    height: 42px;
-    border-radius: 12px;
-    background: touch.has-hover || root.focused ? Theme.subtle-highlight : transparent;
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-enabled: root.active;
-    accessible-action-default => { if root.active { root.clicked(); } }
-
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    HorizontalLayout {
-        padding-left: root.has-icon ? 10px : 5px;
-        padding-right: 10px;
-        spacing: root.has-icon ? 12px : 7px;
-
-        if root.has-icon: Icon {
-            source: root.icon;
-            size: 16px;
-            tint: Theme.muted-highlight;
-            y: (parent.height - self.height) / 2;
-        }
-
-        @children
-
-        Text {
-            horizontal-stretch: 1;
-            text: root.text;
-            color: Theme.ink.with-alpha(touch.has-hover || root.focused ? 1 : 0.8);
-            font-size: Tokens.text-sm;
-            font-weight: Tokens.weight-semibold;
-            vertical-alignment: center;
-            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
-            overflow: elide;
-        }
-    }
-
-    touch := TouchArea {
-        enabled: root.active;
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
     }
 }
 
@@ -289,7 +237,7 @@ export component ProfileMenu inherits Rectangle {
                     }
                 }
 
-                MenuEntry {
+                MenuRow {
                     focused: root.selected == 0;
                     changed focused => { if self.focused { scroller.content-y = 0px; } }
                     text: "Edit profile";
@@ -307,7 +255,7 @@ export component ProfileMenu inherits Rectangle {
                     }
                 }
 
-                for profile[index] in ProfilesData.profiles: MenuEntry {
+                for profile[index] in ProfilesData.profiles: MenuRow {
                     focused: root.selected == index + 1;
                     changed focused => {
                         if self.focused {
@@ -327,7 +275,7 @@ export component ProfileMenu inherits Rectangle {
                     }
                 }
 
-                MenuEntry {
+                MenuRow {
                     focused: root.selected == root.last - 1;
                     changed focused => { if self.focused { scroller.content-y = min(0px, scroller.height - scroller.content-height); } }
                     text: "Add profile";
@@ -335,7 +283,7 @@ export component ProfileMenu inherits Rectangle {
                     clicked => { root.choose(root.last - 1); }
                 }
 
-                MenuEntry {
+                MenuRow {
                     focused: root.selected == root.last;
                     changed focused => { if self.focused { scroller.content-y = min(0px, scroller.height - scroller.content-height); } }
                     text: "Switch profile";
@@ -561,6 +509,8 @@ export component ProfileEditor inherits Modal {
 
         confirm := VerticalLayout {
             padding: 16px;
+            padding-left: parent.inset;
+            padding-right: parent.inset;
             spacing: 12px;
 
             Text {
@@ -658,7 +608,7 @@ component PickerTile inherits VerticalLayout {
             y: parent.height - self.height;
             width: 36px;
             height: 36px;
-            border-radius: 18px;
+            border-radius: self.height / 2;
             background: Theme.gray-900;
             border-width: 3px;
             border-color: Theme.background;
@@ -824,12 +774,9 @@ export component ProfilePickerPage inherits Rectangle {
 
             Rectangle { height: 28px; }
 
-            Text {
+            heading := StepTitle {
                 text: "Who's watching?";
-                color: Theme.ink;
-                font-size: Tokens.text-3xl;
-                font-weight: Tokens.weight-bold;
-                letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
+                most: clamp(min(root.width * 0.08, root.height * 0.11), 30px, 88px);
                 horizontal-alignment: center;
             }
 
@@ -840,7 +787,7 @@ export component ProfilePickerPage inherits Rectangle {
 
                 shelf := Flickable {
                     width: root.grid-width + 24px;
-                    height: min(root.grid-height + 24px, root.height - root.top-edge - 24px - 56px - 28px - 38px - 24px - (ProfilesData.can-leave ? 60px : 0px));
+                    height: min(root.grid-height + 24px, root.height - root.top-edge - 24px - 56px - 28px - heading.preferred-height - 24px - (ProfilesData.can-leave ? 60px : 0px));
                     content-width: self.width;
                     content-height: root.grid-height + 24px;
                     interactive: self.content-height > self.height;

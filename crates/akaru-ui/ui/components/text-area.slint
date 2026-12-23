@@ -1,0 +1,59 @@
+import { Theme } from "../generated/theme.slint";
+import { Tokens } from "../generated/tokens.slint";
+import { FieldFocus } from "../state.slint";
+import { Controls } from "controls.slint";
+import { Motion } from "motion.slint";
+
+export component TextArea inherits VerticalLayout {
+    in property <string> label;
+    in property <bool> interactive: true;
+    in property <length> area-height: 104px;
+    in-out property <string> text;
+
+    property <length> inset: Controls.plain ? 0px : 12px;
+
+    spacing: 8px;
+
+    Text {
+        text: root.label;
+        color: Theme.foreground;
+        font-size: Tokens.text-sm;
+        font-weight: Tokens.weight-semibold;
+    }
+
+    Rectangle {
+        height: root.area-height;
+        border-radius: Controls.corner(40px, false);
+        background: Controls.plain ? transparent : Theme.ink.with-alpha(input.has-focus ? 0.06 : 0.035);
+        border-width: Controls.plain ? 0px : 1px;
+        border-color: input.has-focus ? Theme.brand-text.with-alpha(0.65) : Theme.ink.with-alpha(0.12);
+        clip: true;
+
+        animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+        if Controls.plain: Rectangle {
+            y: parent.height - self.height;
+            height: input.has-focus ? 2px : 1px;
+            background: input.has-focus ? Theme.brand-text.with-alpha(0.8) : Theme.ink.with-alpha(0.26);
+        }
+
+        input := TextInput {
+            enabled: root.interactive;
+            accessible-label: root.label;
+            x: root.inset;
+            y: 10px;
+            width: parent.width - 2 * root.inset;
+            height: parent.height - 20px;
+            text <=> root.text;
+            color: Theme.ink;
+            font-size: Tokens.text-sm;
+            wrap: word-wrap;
+            single-line: false;
+            selection-background-color: Theme.brand-700;
+            selection-foreground-color: Theme.ink;
+            changed has-focus => {
+                if self.has-focus { FieldFocus.editing = true; }
+            }
+        }
+    }
+}

@@ -10,6 +10,7 @@ import { Checkbox, Icon } from "components/basics.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
 import { Pane, PressPane } from "components/pane.slint";
+import { Surfaces } from "components/surface.slint";
 import { Modal, Presence } from "components/overlay.slint";
 import { Segmented } from "components/tabs.slint";
 
@@ -32,8 +33,8 @@ component InboxGuess inherits PressPane {
     height: 60px;
 
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
+        padding-left: root.inset;
+        padding-right: root.inset;
         spacing: 12px;
 
         VerticalLayout {
@@ -197,7 +198,7 @@ export component MatchInboxPage inherits Rectangle {
         y: ShellLayout.page-top;
         width: root.width - 2 * self.x;
         height: root.height - self.y;
-        padding-top: 20px;
+        padding-top: PageLayout.heading-top;
         spacing: 0px;
 
         PageHeading {
@@ -289,8 +290,8 @@ export component MatchInboxPage inherits Rectangle {
 
             bulk-row := HorizontalLayout {
                 padding: 10px;
-                padding-left: 14px;
-                padding-right: 12px;
+                padding-left: Surfaces.inset;
+                padding-right: Surfaces.inset;
                 spacing: 8px;
 
                 Text {
@@ -445,6 +446,8 @@ export component MatchInboxPage inherits Rectangle {
 
                     scan-layout := VerticalLayout {
                         padding: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 8px;
 
                         Text {
@@ -513,6 +516,8 @@ export component MatchInboxPage inherits Rectangle {
 
                     group-layout := VerticalLayout {
                         padding: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 14px;
 
                         VerticalLayout {
@@ -578,6 +583,8 @@ component PreviewSheet inherits Modal {
                 width: parent.width;
                 height: self.preferred-height;
                 padding: 14px;
+                padding-left: Surfaces.inset;
+                padding-right: Surfaces.inset;
                 spacing: 14px;
 
                 for change in root.held: VerticalLayout {

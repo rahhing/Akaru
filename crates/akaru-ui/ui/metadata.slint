@@ -4,12 +4,15 @@ import { Segmented } from "components/tabs.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
+import { Controls } from "components/controls.slint";
 import { Icon } from "components/basics.slint";
+import { MenuRow } from "components/menu-row.slint";
+import { TextArea } from "components/text-area.slint";
 import { SelectField, TextField } from "components/field.slint";
 import { Modal, Popout, Presence } from "components/overlay.slint";
 import { Pane } from "components/pane.slint";
 import { SheetScroll } from "components/sheet-scroll.slint";
-import { FieldFocus, TitleMenu } from "state.slint";
+import { TitleMenu } from "state.slint";
 
 export struct TitleMenuItem {
     key: int,
@@ -81,55 +84,6 @@ export global MetadataData {
     callback release-results();
 }
 
-component MenuItem inherits Rectangle {
-    in property <TitleMenuItem> item;
-    in property <bool> interactive;
-    in property <bool> focused;
-    callback clicked();
-
-    height: 42px;
-    border-radius: Look.row-corner;
-    accessible-role: button;
-    accessible-label: root.item.label;
-    accessible-enabled: root.interactive;
-    accessible-action-default => { if root.interactive { root.clicked(); } }
-    background: touch.has-hover || root.focused ? Theme.subtle-highlight : transparent;
-
-    animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 12px;
-
-        Icon {
-            source: root.item.icon == 1 ? @image-url("assets/icons/pencil.svg") : root.item.icon == 2 ? @image-url("assets/icons/search.svg") : root.item.icon == 3 ? @image-url("assets/icons/refresh.svg") : root.item.icon == 4 ? @image-url("assets/icons/trash.svg") : root.item.icon == 5 ? @image-url("assets/icons/circle-check.svg") : @image-url("assets/icons/chevron-right.svg");
-            size: 16px;
-            tint: touch.has-hover ? Theme.ink : Theme.muted-highlight;
-            y: (parent.height - self.height) / 2;
-        }
-
-        Text {
-            horizontal-stretch: 1;
-            text: root.item.label;
-            color: Theme.ink.with-alpha(touch.has-hover || root.focused ? 1 : 0.8);
-            font-weight: Tokens.weight-semibold;
-            animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
-            font-size: Tokens.text-sm;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-    }
-
-    touch := TouchArea {
-        enabled: root.interactive;
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
 export component TitleMenuPopup inherits Rectangle {
     in property <length> anchor-x: TitleMenu.x;
     in property <bool> outlined: true;
@@ -146,6 +100,15 @@ export component TitleMenuPopup inherits Rectangle {
     changed active => { if root.active { root.highlighted = -1; menu-keys.focus(); } }
 
     arrival := Presence { open: root.active; }
+
+    pure function sign(icon: int) -> image {
+        if icon == 1 { return @image-url("assets/icons/pencil.svg"); }
+        if icon == 2 { return @image-url("assets/icons/search.svg"); }
+        if icon == 3 { return @image-url("assets/icons/refresh.svg"); }
+        if icon == 4 { return @image-url("assets/icons/trash.svg"); }
+        if icon == 5 { return @image-url("assets/icons/circle-check.svg"); }
+        return @image-url("assets/icons/chevron-right.svg");
+    }
 
     menu-keys := FocusScope {
         enabled: root.active;
@@ -237,9 +200,10 @@ export component TitleMenuPopup inherits Rectangle {
                         }
                     }
 
-                    MenuItem {
-                        item: entry;
-                        interactive: root.active;
+                    MenuRow {
+                        text: entry.label;
+                        icon: root.sign(entry.icon);
+                        active: root.active;
                         focused: root.highlighted == index;
                         changed focused => {
                             if self.focused {
@@ -258,55 +222,6 @@ export component TitleMenuPopup inherits Rectangle {
     }
 }
 
-component Notes inherits Rectangle {
-    in property <string> label;
-    in-out property <string> text;
-
-    min-height: label-text.preferred-height + 8px + 104px;
-
-    label-text := Text {
-        x: 0;
-        y: 0;
-        text: root.label;
-        color: Theme.foreground;
-        font-size: Tokens.text-sm;
-        font-weight: Tokens.weight-semibold;
-    }
-
-    box := Rectangle {
-        y: label-text.preferred-height + 8px;
-        height: 104px;
-        border-radius: 12px;
-        background: Theme.ink.with-alpha(input.has-focus ? 0.06 : 0.035);
-        border-width: 1px;
-        border-color: input.has-focus ? Theme.brand-text.with-alpha(0.65) : Theme.ink.with-alpha(0.12);
-        clip: true;
-
-        animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
-
-        input := TextInput {
-            enabled: MetadataData.editor-open && !MetadataData.match-open;
-            accessible-label: root.label;
-            x: 12px;
-            y: 10px;
-            width: parent.width - 24px;
-            height: parent.height - 20px;
-            text <=> root.text;
-            color: Theme.ink;
-            font-size: Tokens.text-sm;
-            wrap: word-wrap;
-            single-line: false;
-            selection-background-color: Theme.brand-700;
-            selection-foreground-color: Theme.ink;
-            changed has-focus => {
-                if self.has-focus {
-                    FieldFocus.editing = true;
-                }
-            }
-        }
-    }
-}
-
 component EditorArtwork inherits Pane {
     in property <image> preview;
     in property <bool> landscape;
@@ -316,12 +231,14 @@ component EditorArtwork inherits Pane {
 
     HorizontalLayout {
         padding: 10px;
+        padding-left: root.snug;
+        padding-right: root.snug;
         spacing: 13px;
 
         Rectangle {
             width: root.landscape ? 114px : 78px;
             clip: true;
-            border-radius: 6px;
+            border-radius: Look.card-corner / 2;
             background: Theme.gray-900;
 
             if root.preview.width > 0: Image {
@@ -475,7 +392,8 @@ export component MetadataEditorSheet inherits Modal {
             }
         }
 
-        Notes {
+        TextArea {
+            interactive: root.active;
             label: "Summary";
             text <=> MetadataData.summary;
         }
@@ -573,11 +491,13 @@ component ResultRow inherits Pane {
 
     HorizontalLayout {
         padding: 10px;
+        padding-left: root.snug;
+        padding-right: root.snug;
         spacing: 14px;
 
         Rectangle {
             width: 58px;
-            border-radius: Tokens.radius;
+            border-radius: Look.card-corner / 2;
             clip: true;
             background: Theme.gray-800;
 
@@ -663,10 +583,10 @@ component ArtworkChoice inherits Rectangle {
         width: parent.width;
         height: root.image-height;
         clip: true;
-        border-radius: 9px;
+        border-radius: Look.card-corner * 0.75;
         background: Theme.subtle;
         border-width: root.choice.current || thumb.has-hover || artwork-keys.has-focus ? 2px : 1px;
-        border-color: root.choice.current || thumb.has-hover || artwork-keys.has-focus ? Theme.brand-400 : Theme.border;
+        border-color: root.choice.current || thumb.has-hover || artwork-keys.has-focus ? Theme.ink : Theme.border;
 
         if root.choice.poster.width > 0: Image {
             source: root.choice.poster;
@@ -682,7 +602,7 @@ component ArtworkChoice inherits Rectangle {
             y: 8px;
             width: 72px;
             height: 24px;
-            border-radius: 12px;
+            border-radius: Controls.corner(self.height, true);
             background: #111111e8;
             Text {
                 text: "Selected";

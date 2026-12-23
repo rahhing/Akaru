@@ -6,6 +6,18 @@ import { AkaruLogo } from "logo.slint";
 import { Motion } from "motion.slint";
 import { Popout } from "overlay.slint";
 import { MarkBox, PressPane } from "pane.slint";
+import { Surfaces } from "surface.slint";
+import { Look } from "../styles.slint";
+
+export component StepTitle inherits Text {
+    in property <length> most: 44px;
+
+    color: Theme.ink;
+    font-size: clamp(Look.page-size, 24px, root.most);
+    font-weight: Look.page-weight;
+    letter-spacing: min(Tokens.tracking-tight, Look.page-tracking) * self.font-size;
+    wrap: word-wrap;
+}
 
 export component StepCard inherits Rectangle {
     in property <int> step;
@@ -79,6 +91,10 @@ export component StepCard inherits Rectangle {
     panel := Popout {
         sheet: true;
         presence: root.arrival;
+        background: Surfaces.boxed ? Theme.paper.with-alpha(0.62) : transparent;
+        backdrop-blur: Surfaces.boxed ? self.presence * 28px : 0px;
+        border-width: Surfaces.boxed ? 1px : 0px;
+        drop-shadow-color: Surfaces.boxed ? #000000a6 : transparent;
         x: (parent.width - self.width) / 2;
         y: root.embedded ? self.rise
             : max(root.top-edge, min((root.height - self.height) / 2, root.height - self.height - 24px)) + self.rise;
@@ -142,14 +158,7 @@ export component StepHeading inherits VerticalLayout {
 
     spacing: 10px;
 
-    Text {
-        text: root.title;
-        color: Theme.ink;
-        font-size: Tokens.text-3xl;
-        font-weight: Tokens.weight-bold;
-        letter-spacing: Tokens.tracking-tight * Tokens.text-3xl;
-        wrap: word-wrap;
-    }
+    StepTitle { text: root.title; }
 
     if root.detail != "": Text {
         text: root.detail;
@@ -190,8 +199,8 @@ export component ChoiceRow inherits PressPane {
     height: 76px;
 
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
+        padding-left: root.inset;
+        padding-right: root.inset;
         spacing: 16px;
 
         MarkBox {

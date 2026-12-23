@@ -3,7 +3,9 @@ import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
 import { TextField } from "components/field.slint";
 import { Segmented } from "components/tabs.slint";
 import { Modal, Popout, SheetFocus } from "components/overlay.slint";
+import { CodeText } from "components/code-box.slint";
 import { MarkBox, Pane } from "components/pane.slint";
+import { Surfaces } from "components/surface.slint";
 import { SheetScroll } from "components/sheet-scroll.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
@@ -86,8 +88,8 @@ component PeerRow inherits Pane {
     height: 66px;
 
     content := HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: root.snug;
+        padding-right: root.snug;
         spacing: 9px;
 
         MarkBox {
@@ -183,11 +185,10 @@ component PairForm inherits VerticalLayout {
             horizontal-stretch: 1;
 
             Detail { text: "Scan the QR code on your phone, or share the invite and enter this code on the other device."; }
-            Text {
+            CodeText {
                 text: LinkData.invite-code;
-                color: Theme.ink;
+                letter-spacing: 2px;
                 font-size: 32px;
-                font-weight: Tokens.weight-semibold;
             }
 
             HorizontalLayout {
@@ -351,8 +352,8 @@ export component LinkModal inherits Modal {
                 height: 54px;
 
                 HorizontalLayout {
-                    padding-left: 12px;
-                    padding-right: 12px;
+                    padding-left: Surfaces.inset;
+                    padding-right: Surfaces.inset;
                     spacing: 9px;
 
                     VerticalLayout {
@@ -464,6 +465,8 @@ export component LinkChat inherits Popout {
 
                         message-body := VerticalLayout {
                             padding: 9px;
+                            padding-left: Surfaces.inset * 0.7;
+                            padding-right: Surfaces.inset * 0.7;
                             spacing: 3px;
 
                             Text {

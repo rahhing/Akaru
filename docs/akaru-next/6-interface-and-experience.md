@@ -2103,6 +2103,14 @@ folder it shares, and whether approved devices can use Companion Remote.
 - **PIN entry.** Choosing a locked profile opens `PinSheet`, which takes the keyboard and opens the
   profile at the fourth digit.
 
+**The style on these pages.** The first start, sign-in, the picker, Link, the match inbox and the
+metadata sheets hold no corner, box or heading size of their own. `Pane` and `PressPane` are the
+box and the pressable box: an edge in glass styles, a plain tile, a line, or nothing, as `Look`
+says, and `Pane.inset` is the room beside the content, which is 0 without a box. `StepCard` drops
+its panel in styles without boxes, `StepTitle` follows the page heading within 24 to 44 px, and
+`MenuRow`, `TextArea` and `CodeBox` do the same for menus, long text and pairing codes. Avatars
+stay round in every style.
+
 **Profile menu.** The rail's bottom avatar opens a frosted menu anchored to it. It holds:
 - the current profile;
 - Edit profile;

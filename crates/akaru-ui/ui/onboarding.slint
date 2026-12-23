@@ -6,6 +6,7 @@ import { TextField } from "components/field.slint";
 import { Motion } from "components/motion.slint";
 import { AkaruLogo } from "components/logo.slint";
 import { Pane } from "components/pane.slint";
+import { Surfaces } from "components/surface.slint";
 import { StyleGrid } from "components/style-picker.slint";
 import { ChoiceRow, StepArea, StepCard, StepHeading, StepMessage } from "components/step-card.slint";
 import { Segmented } from "components/tabs.slint";
@@ -48,7 +49,7 @@ component StepDots inherits HorizontalLayout {
     for index in [1, 2, 3, 4, 5]: Rectangle {
         width: index == root.current ? 28px : 8px;
         height: 8px;
-        border-radius: 4px;
+        border-radius: self.height / 2;
         background: index <= root.current ? Theme.ink : Theme.ink.with-alpha(0.2);
 
         animate width, background { duration: Motion.base; easing: Tokens.ease-calm; }
@@ -275,8 +276,8 @@ export component OnboardingPage inherits Rectangle {
                     height: 64px;
 
                     HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 12px;
 
                         Icon {
@@ -448,6 +449,8 @@ export component OnboardingPage inherits Rectangle {
 
                     VerticalLayout {
                         padding: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 10px;
 
                         Text {

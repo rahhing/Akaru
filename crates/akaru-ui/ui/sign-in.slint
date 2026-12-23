@@ -3,44 +3,11 @@ import { Tokens } from "generated/tokens.slint";
 import { FocusState, Ids } from "state.slint";
 import { Waiting } from "components/basics.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { CodeBox } from "components/code-box.slint";
 import { TextField } from "components/field.slint";
-import { ChoiceRow, StepArea, StepCard, StepMessage } from "components/step-card.slint";
+import { ChoiceRow, StepArea, StepCard, StepMessage, StepTitle } from "components/step-card.slint";
 
 export enum SignInStep { choose, plex, server, quick-connect, connected }
-
-component Code inherits Rectangle {
-    in property <string> code;
-
-    property <bool> long: root.code.character-count > 8;
-
-    height: 92px;
-    border-radius: 12px;
-    background: Theme.gray-900;
-    border-width: 1px;
-    border-color: Theme.ink.with-alpha(0.12);
-    clip: true;
-
-    if root.code == "": Text {
-        text: "Getting a code…";
-        color: Theme.muted-highlight;
-        font-size: Tokens.text-sm;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    if root.code != "": Text {
-        x: 16px;
-        width: parent.width - 32px;
-        text: root.code;
-        color: Theme.ink;
-        font-size: root.long ? 24px : 44px;
-        font-weight: Tokens.weight-bold;
-        letter-spacing: root.long ? 2px : 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-}
 
 export component SignInPage inherits Rectangle {
     in property <bool> embedded;
@@ -85,19 +52,15 @@ export component SignInPage inherits Rectangle {
         HorizontalLayout {
             spacing: 12px;
 
-            Text {
+            StepTitle {
+                most: root.embedded ? 28px : 44px;
                 horizontal-stretch: 1;
                 text: root.shows(SignInStep.choose) ? "Connect a server"
                     : root.shows(SignInStep.plex) ? "Sign in with Plex"
                     : root.shows(SignInStep.quick-connect) ? "Quick Connect"
                     : root.shows(SignInStep.connected) ? "Connected"
                     : "Sign in to " + root.backend;
-                color: Theme.ink;
-                font-size: root.embedded ? Tokens.text-2xl : Tokens.text-3xl;
-                font-weight: Tokens.weight-bold;
-                letter-spacing: Tokens.tracking-tight * self.font-size;
                 vertical-alignment: center;
-                wrap: word-wrap;
                 opacity: card.presence;
             }
 
@@ -165,7 +128,7 @@ export component SignInPage inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                if root.code != "": Code {
+                if root.code != "": CodeBox {
                     code: root.code;
                 }
 
@@ -283,7 +246,7 @@ export component SignInPage inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                if root.error == "": Code {
+                if root.error == "": CodeBox {
                     code: root.code;
                 }
 

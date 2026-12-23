@@ -2,16 +2,31 @@ import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 import { FocusRing } from "basics.slint";
 import { Motion } from "motion.slint";
+import { RowLight, RowRule, Surfaces } from "surface.slint";
+import { Look, SurfaceForm } from "../styles.slint";
 
 export component Pane inherits Rectangle {
     in property <bool> marked;
+    out property <length> inset: Surfaces.inset;
+    out property <length> snug: Surfaces.boxed ? 10px : 0px;
+    out property <bool> edged: Look.surface == SurfaceForm.glass;
 
-    border-radius: 12px;
-    background: Theme.ink.with-alpha(0.04);
-    border-width: 1px;
+    border-radius: Surfaces.boxed ? Look.row-corner : 0px;
+    background: root.edged ? Theme.ink.with-alpha(0.04) : Surfaces.fill;
+    border-width: root.edged || (Surfaces.boxed && root.marked) ? 1px : 0px;
     border-color: Theme.ink.with-alpha(root.marked ? 0.28 : 0.08);
 
     animate border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
+
+    if !Surfaces.boxed && !root.marked: RowRule { }
+
+    if !Surfaces.boxed && root.marked: Rectangle {
+        y: parent.height - self.height;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.7);
+    }
+
+    @children
 }
 
 export component PressPane inherits Pane {
@@ -26,7 +41,7 @@ export component PressPane inherits Pane {
     property <bool> tabbed;
     property <bool> ringed: root.focused || root.tabbed;
 
-    background: Theme.ink.with-alpha(root.lit ? 0.09 : 0.04);
+    background: root.edged ? Theme.ink.with-alpha(root.lit ? 0.09 : 0.04) : Surfaces.fill;
     border-color: Theme.ink.with-alpha(root.lit || root.marked ? 0.18 : 0.08);
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     accessible-role: button;
@@ -50,14 +65,21 @@ export component PressPane inherits Pane {
         }
     }
 
+    if !root.edged: RowLight {
+        hovered: touch.has-hover;
+        pressed: touch.pressed;
+    }
+
     @children
 
     FocusRing {
-        x: -self.spread;
+        property <length> overhang: Surfaces.boxed ? 0px : 6px;
+
+        x: -self.spread - self.overhang;
         y: -self.spread;
-        width: parent.width + 2 * self.spread;
+        width: parent.width + 2 * (self.spread + self.overhang);
         height: parent.height + 2 * self.spread;
-        radius: root.border-radius;
+        radius: Look.row-corner;
         shown: root.ringed;
     }
 
@@ -75,7 +97,7 @@ export component MarkBox inherits Rectangle {
 
     width: root.size;
     height: root.size;
-    border-radius: 10px;
+    border-radius: min(root.size / 2, Look.row-corner * 0.84);
     background: root.brand ? Theme.gray-900 : Theme.ink.with-alpha(0.08);
 
     Image {
