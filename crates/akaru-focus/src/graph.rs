@@ -155,7 +155,7 @@ impl Row {
 
     pub(crate) fn column_of(&self, index: usize) -> usize {
         match self.flow {
-            Flow::Lanes { lanes } => index / lanes.get(),
+            Flow::Lanes { lanes } => index / lanes,
             _ => index % self.columns(),
         }
     }
