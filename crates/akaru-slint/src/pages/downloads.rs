@@ -892,9 +892,9 @@ fn sync_queue_model(
                     index,
                     value: leaving,
                 });
+                has_leaving = true;
             }
 
-            has_leaving = true;
             index += 1;
         } else {
             rows.remove(index);
@@ -1123,5 +1123,12 @@ mod tests {
         assert!(!model.row_data(0).unwrap().leaving);
         assert!(model.row_data(1).unwrap().leaving);
         assert_eq!(model.row_data(1).unwrap().progress, 1.0);
+
+        let later = vec![sample_row("a", 0.55)];
+
+        let has_leaving = sync_queue_model(&model, &later, &completed, true);
+
+        assert!(!has_leaving);
+        assert!(model.row_data(1).unwrap().leaving);
     }
 }
