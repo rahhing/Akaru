@@ -76,7 +76,7 @@ style. Every position uses the same links, the same material and the same select
 |---|---|
 | Bar | Akaru mark, Home, Libraries, Discover, Schedule, Manga, Novels, Music, My lists, More |
 | Tools | Search, Downloads, Notifications, Settings, profile picture |
-| More | Stats, Live TV when it is on, Extensions, Match inbox, Auto downloader when it is available, akaru Link when it is on, Refresh this page |
+| More | Stats, Live TV when it is on, Extensions, Match inbox, Auto downloader when it is available, Akaru Link when it is on, Refresh this page |
 
 A side bar with at least 800 px of height lists the items of More directly and has no More button.
 Shorter side bars keep it, so every link stays at least 36 px high.
@@ -90,7 +90,7 @@ Shorter side bars keep it, so every link stays at least 36 px high.
 | More | the two above; connected Link devices when both are zero | red, amber for Link |
 | Downloads | queued and running downloads of the active profile | amber |
 | Notifications | unread notices | amber |
-| akaru Link | connected devices | amber |
+| Akaru Link | connected devices | amber |
 
 A count above 99 reads "99+".
 
@@ -130,14 +130,14 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 |---|---|
 | Discover | Anime, Schedule, Manga; plus Movies & TV when the profile has a Seerr account |
 | Title page | Library, Torrent streaming, Debrid streaming, Online streaming, plugin tabs; a season row when the title has server seasons |
-| Novels | Light Novels, Web Novels |
+| Novels | Light novels, Web novels |
 | My lists | Anime, Manga, Stats; plus Movies & TV when Trakt or Simkl is linked |
 | A server library | Library, Collections, Playlists, Folders |
 | Live TV | Guide, Channels, Recordings, Rules |
 | Downloads | Queue, Saved, Rules |
-| Match Inbox | To review, Scan summaries, Ignored, Hidden |
+| Match inbox | To review, Scans, Ignored, Hidden |
 | Extensions | Installed, Marketplace |
-| Auto Downloader | Rules, Profiles, Queue, Settings |
+| Auto downloader | Rules, Scoring, Queue, Settings |
 | Settings | a left-hand tab list ([6.6.15](#6615-settings)) |
 
 **Overlays, not routes**, as in Seanime:
@@ -172,8 +172,8 @@ Sub-navigation uses Seanime's in-page tabs and overlays, never extra rail items.
 | `Person { key }` | — | Person |
 | `Torrents` | `/torrent-list`, `/torrent-client` | Torrent list |
 | `Debrid` | `/debrid` | Debrid |
-| `MatchInbox { tab }` | `/scan-summaries` | Match Inbox |
-| `AutoDownloader { tab }` | `/auto-downloader` | Auto Downloader |
+| `MatchInbox { tab }` | `/scan-summaries` | Match inbox |
+| `AutoDownloader { tab }` | `/auto-downloader` | Auto downloader |
 | `Downloads { tab }` | `/sync` | Downloads |
 | `Extensions { tab }` | `/extensions?tab=` | Extensions |
 | `PluginPage { plugin, page }` | `/webview?id=` | A plugin page, drawn natively |
@@ -304,7 +304,7 @@ top-left hamburger is out of thumb reach and hides where you are (decision D15).
 - poster grids have two columns;
 - below 768 px, rails show one episode card at a time and have no dots;
 - there are no hover popups;
-- the Discover hero is hidden, and Home's Continue Watching hero becomes the plain Continue
+- the Discover hero is hidden, and Home's Continue watching hero becomes the plain Continue
   Watching rail;
 - the title page banner is 320 px tall under a 70 % dim, with a centred 150 px cover and a
   centred title;
@@ -592,7 +592,7 @@ Each slot uses the icon Seanime uses there.
 | `drawer` | 500 ms | drawers, the reader and the player sliding in | `components/ui/drawer/drawer.tsx` |
 | `banner` | 500 ms fade, after a 600 ms wait | home banner image changes | `features/anime-library/_components/library-header.tsx` |
 | `hero` | see the breakdown below | Discover hero | `discover-page-header.tsx` |
-| `title-reveal` | words fade in with a 200 ms stagger, 2 s each | hero and Continue Watching titles | `components/shared/text-generate-effect.tsx` |
+| `title-reveal` | words fade in with a 200 ms stagger, 2 s each | hero and Continue watching titles | `components/shared/text-generate-effect.tsx` |
 | `icon-tilt` | scale 1.05, rotate −2° | rail icons on hover | `components/ui/vertical-menu/vertical-menu.tsx` |
 
 On the desktop, every pop-out except Spotlight follows `Presence`: it fades, rises 10 px and grows from 0.96 over
@@ -617,6 +617,21 @@ The `hero` token's parts:
 - springs and slides become 150 ms fades;
 - heroes and banners stop rotating and zooming;
 - trailers do not autoplay.
+
+### 6.4.8 Wording
+
+Every text reads as if one person wrote it.
+
+- Plain everyday words in sentence case, as short as they can be. Labels carry no final stop and
+  nothing carries an exclamation mark.
+- One name for one thing: movie, show, season, episode, library, server, source, provider, profile
+  (a person), scoring (the Auto downloader's points), torrent app, My lists, Match inbox, Akaru Link.
+- A button says what it does. An error says what happened and what to do next. Codes and internal
+  names go to the log: `text::explain` turns an error into a sentence and logs its technical form.
+- Episodes are "S2 E3", or "Episode 3" without a season. Lengths are "24m" and "1h 48m", dates
+  "Dec 2, 2026", times "18:00". `text::length`, `text::count` and `text::size` write lengths, counted
+  words and sizes; sizes are decimal (KB, MB, GB).
+- Parts of a line are separated by " · ", an unfinished action ends in "…", and apostrophes are curly.
 
 ## 6.5 Components
 
@@ -863,7 +878,7 @@ Below 1024 px the title page banner also has a 70 % dim over the whole image.
 
 **Small windows.** Below 1024 px the hero is hidden.
 
-**Continue Watching hero.** When it is Home's first item:
+**Continue watching hero.** When it is Home's first item:
 - The same metadata block, plus an overlay episode card on the right: 300, 400 or 500 px wide from
   1024, 1280 and 1536 px.
 - It rotates every 8 s, with dots.
@@ -1026,7 +1041,7 @@ Built on Seanime's carousel (`components/ui/carousel/carousel.tsx`).
   | from 2000 px | a quarter | a fifth |
 
 **Autoplay**
-- Advances every 5 s, or 8 s for Continue Watching.
+- Advances every 5 s, or 8 s for Continue watching.
 - Pauses on hover, including hovering the dots.
 - "Disable carousel auto-scroll" turns it off.
 
@@ -1261,14 +1276,14 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 | Seanime's | <ul><li>Continue Watching</li><li>Continue Watching hero</li><li>Anime Library, as a grid or a rail, by status</li><li>My Lists</li><li>Local Anime Library</li><li>Upcoming Library Episodes</li><li>Aired Recently</li><li>Missed Sequels</li><li>Schedule calendar</li><li>Library stats</li><li>Discover hero</li><li>Anime and manga rails with filters</li><li>Continue Reading</li><li>Manga Library</li><li>Centred title</li></ul> |
 | Akaru's | <ul><li>**Server hub:** any server hub, such as Next up, Recently added in a library, recommendations or collections.</li><li>**On now:** Live TV channels as channel tiles.</li><li>**Recently played:** music, as square cards.</li><li>**Downloaded:** titles available offline.</li></ul> |
 
-**Continue Watching** merges every source into one card per title:
+**Continue watching** merges every source into one card per title:
 - local files;
 - server progress;
 - Link devices;
 - tracker progress for streamed titles.
 
 **Default layout**
-1. Continue Watching.
+1. Continue watching.
 2. Anime Library, as a grid of watching, paused, planning, completed and dropped titles, when
    AniList or a local library is linked.
 3. Next up and Recently added for each server library, when servers are connected.
@@ -1277,16 +1292,16 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 
 | First item | Header |
 |---|---|
-| Continue Watching | the dynamic banner |
+| Continue watching | the dynamic banner |
 | Discover hero | the Discover hero |
-| Continue Watching hero | the Continue Watching hero |
+| Continue watching hero | the Continue watching hero |
 
 **Toolbar.** Right-aligned, with 16 px padding and 4 px gaps:
 - view switch;
 - Library Explorer;
 - playlists;
 - Refresh or Scan;
-- "Review matches (N)", which is Seanime's bouncing "Resolve unmatched" and opens Match Inbox;
+- "Review matches (N)", which is Seanime's bouncing "Resolve unmatched" and opens Match inbox;
 - Home settings;
 - more.
 
@@ -1306,7 +1321,7 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
 **Empty Home**
 - "Your home screen is empty".
 - The next step: connect a server, link AniList, or add a library folder.
-- "Trending Right Now" below.
+- "Trending now" below.
 
 **As built: layout.** Home has no page heading.
 - **Slides.** A card with a 26 px radius fills the content width, and the neighbouring slides show at
@@ -1317,16 +1332,16 @@ server hub identity. The synthetic home facade exposes the layout alongside its 
   focused, while the page is hidden, and with reduced motion. Hovering a shelf card does not change
   the slide. Without any artwork the shelves start at the top.
 - **Tools.** One round button at the right end of the first shelf heading opens a small menu: Pick for
-  tonight, Smart shelves, Playlists, Queue and Customize Home.
+  tonight, Smart shelves, Playlists, Queue and Change Home.
 - **Shelves.** They are 34 to 36 px apart and are updated in place, so a refresh never rebuilds the cards
   that stay. A loading shelf keeps the room of its cards.
 - **Entrance.** The slides and then the shelves appear in order, once per visit.
 - **No sources.** One card offers connecting a media server, adding a folder or connecting AniList.
 
-**As built: content.** Today starts with Continue Watching, Next Up, Recently Added, and Airing Next.
-Customize stores the order and visibility of those rows per profile. Continue Watching uses
+**As built: content.** Today starts with Continue watching, Next up, Recently added, and Airing next.
+Customize stores the order and visibility of those rows per profile. Continue watching uses
 the connected servers' resume items, newest activity first. Next Up uses the servers' next
-episodes and excludes titles already in Continue Watching. Airing Next shows the nearest
+episodes and excludes titles already in Continue watching. Airing next shows the nearest
 upcoming episode per series, in local time. It prefers tracked Schedule releases and uses
 Discover's public AniList schedule when there are no eligible matches, except in Dub Only
 mode. Selecting a poster opens the title. Offline Home can show saved upcoming releases;
@@ -1543,12 +1558,12 @@ gives the arrow keys the same number. "Fix-it inbox" is at the right end of the 
 at the top of the page in a style that shows no artwork.
 
 Server libraries and device shelves show the shared banner above the page. The backdrop rotates
-through artwork from the grid's current window and Continue Watching. Hovering or focusing a card
+through artwork from the grid's current window and Continue watching. Hovering or focusing a card
 cross-fades to its artwork, and rotation resumes when the card is left. The banner zooms and dims as
 the page scrolls.
 
 Below the heading, the sort choices are at the left and the search field is at the right of the same
-line. On a narrow page the field moves below. Continue Watching follows when the selected library or
+line. On a narrow page the field moves below. Continue watching follows when the selected library or
 device shelf has in-progress media. It uses Home's episode cards and resumes from the saved position.
 Server libraries scope the rail to their own items. Device shelves use the catalog's title kinds, so
 an episode from an anime series appears under Anime and All titles. The poster grid fills the width
@@ -1569,10 +1584,10 @@ page.
 
 | Tab | Content |
 |---|---|
-| Anime | <ul><li>Trending Right Now: genre chips over a poster rail.</li><li>Aired Recently: episode cards.</li><li>Top of the Season</li><li>Best of Last Season</li><li>You Might Have Missed</li><li>Coming Soon</li><li>Trending Movies</li></ul> |
+| Anime | <ul><li>Trending now: genre chips over a poster rail.</li><li>Recently aired: episode cards.</li><li>Best this season</li><li>Best last season</li><li>You may have missed</li><li>Coming soon</li><li>Trending movies</li></ul> |
 | Schedule | <ul><li>14 days, each with a date heading ("Today" in `muted` for the current day).</li><li>Under each day, 1 to 4 columns of cards on `background` with 8 px padding.</li><li>Each card has an 80 px square image, the title, and "Ep N airing at 7:30 PM".</li></ul> |
-| Manga (3.1) | Trending Manga, Trending Manhwa, Trending Manhua |
-| Movies & TV (Akaru) | <ul><li>Shown when the profile has a Seerr account.</li><li>Rails: Trending, Popular films, Popular shows, Upcoming films, Upcoming shows.</li><li>Cards carry "Available", "Requested", "Pending approval" or "N/M seasons" badges.</li><li>Arrow keys move through the rails; Enter opens the request sheet.</li></ul> |
+| Manga (3.1) | Trending manga, Trending manhwa, Trending manhua |
+| Movies & TV (Akaru) | <ul><li>Shown when the profile has a Seerr account.</li><li>Rails: Trending, Popular movies, Popular shows, Upcoming movies, Upcoming shows.</li><li>Cards carry "Available", "Requested", "Waiting for approval" or "N/M seasons" badges.</li><li>Arrow keys move through the rails; Enter opens the request sheet.</li></ul> |
 
 **As built.** The banner, the tabs with the source menu at the right, and then the shelves share one
 left edge. Genre chips sit between the first heading and its cards. Schedule has a 30 px page heading
@@ -1835,7 +1850,7 @@ removed.
 
 ### 6.6.9 Live TV
 
-Seanime has no counterpart. The page is built from the Schedule and Auto Downloader parts.
+Seanime has no counterpart. The page is built from the Schedule and Auto downloader parts.
 
 **Layout**
 - The dynamic banner, fed by what is on now.
@@ -1857,7 +1872,7 @@ Seanime has no counterpart. The page is built from the Schedule and Auto Downloa
 |---|---|
 | Channels | A grid of channel tiles, favourites first. |
 | Recordings | Episode-card grids by show, with a badge for each recording's state. |
-| Rules | Recording rules, using Auto Downloader's rule rows and rule editor (fieldsets with uppercase legends). |
+| Rules | Recording rules, using Auto downloader's rule rows and rule editor (fieldsets with uppercase legends). |
 
 **Playback.** Playing a channel opens the player with the live seek bar ([6.7](#67-player-chrome)).
 
@@ -1944,7 +1959,7 @@ The title page also offers Download and Download season. Play from… prioritize
 and plays the local file directly, recording progress offline. Readers and extensions send
 chapters and books to the same Queue and Saved tabs.
 
-### 6.6.12 Match Inbox
+### 6.6.12 Match inbox
 
 Seanime's unmatched-files drawer and its scan summaries, combined into one page ([6.9](#69-akarus-own-concepts-inside-the-seanime-frame)).
 
@@ -1957,7 +1972,7 @@ Seanime's unmatched-files drawer and its scan summaries, combined into one page 
   - 112 px covers; the selected card has a `brand` border;
   - the reason for each guess, such as "title 0.94, year 2024, 12 of 12 episodes";
 - "Match selection";
-- an AniList or TMDB ID field;
+- an AniList or TMDB number field;
 - "Ignore selection".
 
 Keys:
@@ -1981,9 +1996,9 @@ Keys:
   - unmatched files in orange-300;
   - a 320 px info panel.
 
-**As built.** Match Inbox groups files by folder in To review, Ignored, and Hidden and shows
+**As built.** Match inbox groups files by folder in To review, Ignored, and Hidden and shows
 the facade's scan history in Scan summaries. The review page supports choosing a scored
-suggestion, fixing a match by AniList or TMDB ID, ignoring or hiding a selection, and locking
+suggestion, fixing a match by AniList or TMDB number, ignoring or hiding a selection, and locking
 a corrected match. Ignored files can be reopened and hidden files can be restored. Library
 folders exposes root management and scanning for the active profile. Scan-progress and
 watcher updates refresh the page.
@@ -2016,7 +2031,7 @@ Paused. **Test this rule** shows matching releases and scores from the current i
 **Queue** shows staged, active, finished and failed transfers. A failed transfer can be retried,
 and each row opens its title. **Check now** polls enabled rules on demand.
 
-**Settings → Auto Downloader** controls automatic polling and target selection. The page's
+**Settings → Auto downloader** controls automatic polling and target selection. The page's
 **Settings** tab also manages RSS feeds, the library folder, and the optional path mapping for
 external clients. External client and debrid credentials use Streaming settings.
 
@@ -2174,7 +2189,7 @@ failure into a plain sentence. The token form is a `Modal`, `TokenSheet`.
 14. Manga
 15. Downloads and offline (Akaru)
 16. Live TV (Akaru)
-17. Akaru Link and Watch Together
+17. Akaru Link and Watch together
 18. Remote control (Akaru): Companion Remote v2
 19. Discord
 20. Logs and cache
@@ -2198,7 +2213,7 @@ a QR code for phones to scan. **Join an invite** accepts an invite address and c
 Both devices then confirm the other device's name and key fingerprint.
 
 **Shared libraries** lists the files in the local share or a selected peer's share. The
-local share also offers **Host together**. **Watch parties** shows incoming invitations
+local share also offers **Watch together**. **Watch parties** shows incoming invitations
 and lets the host invite paired devices. The watch party chat floats at the bottom left,
 16 px inside the navigation insets, up to 400 × 500 px. On the player it sits above
 the seek bar. Its Party button opens the invitation controls from playback.
@@ -2389,7 +2404,7 @@ cancellable ten-second countdown that pauses with playback or buffering.
 
 ### 6.7.3 Special playback
 
-- **Watch Together:** the chat panel of [6.6.16](#6616-akaru-link-profiles-and-first-run), plus a
+- **Watch together:** the chat panel of [6.6.16](#6616-akaru-link-profiles-and-first-run), plus a
   participants strip at the top right while a party runs.
 - **Live TV:**
   - the seek bar spans the current programme, with a marker at the live edge;
@@ -2505,12 +2520,12 @@ else is Seanime's.
 Manga home shows Continue reading, local manga, AniList lists grouped by status and trending
 manga. Manga title pages follow Seanime's entry page: the banner header with cover, AniList
 progress and list status, release month, score, genres, rankings and synopsis, a ⋮ menu (Open on
-AniList, Manual match, Refresh source), and a Characters column beside the chapters on windows
+AniList, Fix match, Refresh source), and a Characters column beside the chapters on windows
 1280 px and wider (below them on narrower windows). Above the chapters sit the Source picker,
-Refresh source and Manual match, which opens a dialog to search the source and pick the right
-title; Scanlator and Language filters appear when a source offers more than one. The chapter card
-has Show unread (on when unread chapters exist, oldest first) and Show downloaded, a chapter search,
-a table of ten chapters a page with Name, Scanlator, Language and Number columns, a download
+Refresh source and Fix match, which opens a dialog to search the source and pick the right
+title; Group and Language filters appear when a source offers more than one. The chapter card
+has Unread only (on when unread chapters exist, oldest first) and Show downloaded, a chapter search,
+a table of ten chapters a page with Name, Group, Language and Number columns, a download
 button with live progress per provider chapter, and checkboxes for Download selected
 chapters. Continue reading (Start reading with no progress) sits beside the Chapters heading.
 
@@ -2520,7 +2535,7 @@ pages. Pages fill the window above Seanime's bottom bar: close, title, previous 
 around the chapter number, a page badge (3-4 / 30 on a spread) that opens a page picker, the
 current layout as icons (select it for the mode, fit, zoom, stretch and direction), and the
 settings button. Settings opens Seanime's drawer: Reading Mode, Offset (double page), Page Fit,
-Zoom, Page Stretch, Reset defaults, Page Gap, Page Gap Shadow, Reading Direction, Progress Bar
+Zoom, Page Stretch, Restore defaults, Page Gap, Page Gap Shadow, Reading Direction, Progress Bar
 and the keyboard shortcuts. The progress bar is a row of page segments above the bottom bar on
 windows 1024 px and wider. The reader saves the current page and settings to the active profile
 and advances chapter progress on the last page or when you press U. Escape closes the open
@@ -2538,10 +2553,10 @@ the side it was opened from. A page or chapter that cannot load says so and offe
 motion makes all of them instant, and nothing redraws while a page is still.
 
 
-**Novels** sits beside Manga in the top menu and rail. **Light Novels** groups AniList novels
+**Novels** sits beside Manga in the top menu and rail. **Light novels** groups AniList novels
 by reading status and includes trending novels, local EPUBs and installed light novel providers.
 Opening an AniList card shows title details and searches local and provider editions.
-**Web Novels** shows featured titles from web novel providers. Both tabs offer search, including
+**Web novels** shows featured titles from web novel providers. Both tabs offer search, including
 for providers without featured titles. The Extensions button opens the installed providers page.
 
 A provider title shows the cover, backdrop, author, publication status, genres and synopsis.
@@ -2564,7 +2579,7 @@ Readers can search by title or number, show unread chapters, page through ten ro
 download a chapter or open it in the book reader. Each chapter has its own saved position.
 
 **Book reader.** Open **Books** from Manga to browse library folders, Jellyfin and Emby Books
-libraries and OPDS catalogs. Find EPUBs and CBZ comics in the library,
+libraries and Book catalogs. Find EPUBs and CBZ comics in the library,
 or add an OPDS catalog by URL with optional Basic credentials. The app opens CBZ comics in
 the manga reader. Downloaded books and chapters appear in Downloads → Saved.
 
@@ -2579,7 +2594,7 @@ defaults, read aloud and the keyboard shortcuts. In paged mode a click on the le
 of the page turns it. The position is saved at a block within the current spine item. In a
 provider chapter the arrows and `[` `]` open the previous or next chapter in place, and the
 last page continues into the next chapter. Left/Right and Page Up/Page Down turn pages, Space
-advances, the brackets change sections in an EPUB, and Escape closes the reader. **Link AniList** on a
+advances, the brackets change sections in an EPUB, and Escape closes the reader. **Match on AniList** on a
 book in Books associates a volume or chapter number with an AniList light novel.
 Finishing it queues progress that only advances the associated number.
 
@@ -2716,7 +2731,7 @@ The UX concepts from the original blueprint keep their substance and take Seanim
    markers, Jellyfin media segments and AniSkip, shown with Seanime's skip buttons.
 5. **Spotlight.** Search across title sources or jump to a library, settings section or application
    action from one overlay ([6.5.15](#6515-spotlight)).
-6. **Match Inbox.** Seanime's unmatched-files and scan-summary pages are the model; Akaru adds
+6. **Match inbox.** Seanime's unmatched-files and scan-summary pages are the model; Akaru adds
    the reason for each guess and one-key accept or fix.
 7. **Hover previews.** Continue-watching cards show preview frames on hover on every desktop.
 8. **Calm by default.** Banner trailers, autoplay and ambient artwork follow Seanime's settings
@@ -2993,7 +3008,7 @@ The title page follows [6.6.4](#664-title-page):
 
 Actions run through `App::perform` and update the page in place. Season selection binds the
 corresponding episode view, and each episode retains its server item key. Play resolves that
-item or the movie through the media facade. Continue Watching uses the same path and resumes
+item or the movie through the media facade. Continue watching uses the same path and resumes
 from the server bookmark. Offline titles open the clip supplied with `--clip` or `--play`.
 
 
