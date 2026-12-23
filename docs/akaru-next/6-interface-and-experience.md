@@ -2731,7 +2731,8 @@ the voice and whether it runs on the graphics card or the processor.
 
 **Pronunciation** sits beside **Advanced** and also starts collapsed. The reader writes a word or name
 as it is printed and how to say it, for this novel or for every novel. Each profile has its own
-list, and an entry can be removed from the same place.
+list, and an entry can be removed from the same place. In a window lower than 800 px the list of
+models makes way while either section is open, so its fields are visible at once.
 
 **Rebinding**
 - Every binding can be changed in Settings → App → Keyboard shortcuts.

@@ -1,4 +1,4 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use akaru_app::{
     App, Book, BookPosition, BookSettings, BookTheme, ProfileSettings, TtsModelView, TtsSettings,
@@ -269,6 +269,58 @@ fn choose_a_model_expand_advanced_and_apply_a_highlight_colour() {
 
     assert!(!data.get_picker());
     assert_eq!(chosen.borrow().len(), 7);
+}
+
+#[test]
+fn a_name_can_be_corrected_at_once_in_a_small_window() {
+    let (pump, ui, _context) = review_window(1024, 640);
+    let data = ui.global::<TtsData>();
+    let corrected = Rc::new(RefCell::new(Vec::new()));
+    let output = corrected.clone();
+
+    let click = |x, y| {
+        let position = LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            ui.window().dispatch_event(event);
+        }
+        pump.step();
+    };
+    let write = |text: &str| {
+        for letter in text.chars() {
+            let text = letter.to_string();
+
+            ui.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: text.into() });
+        }
+        pump.step();
+    };
+
+    data.on_correct(move |written, spoken, novel| {
+        output
+            .borrow_mut()
+            .push((written.to_string(), spoken.to_string(), novel));
+    });
+    fixture(&ui);
+    settings(&ui);
+    data.set_pronouncing(true);
+    pump.pass(Duration::from_millis(900));
+
+    click(300., 446.);
+    write("Vale");
+    click(620., 446.);
+    write("Vahl");
+    write("\n");
+
+    assert_eq!(
+        *corrected.borrow(),
+        [("Vale".to_owned(), "Vahl".to_owned(), false)]
+    );
 }
 
 fn choose_sentence(width: u32, height: u32, scroll: bool) {

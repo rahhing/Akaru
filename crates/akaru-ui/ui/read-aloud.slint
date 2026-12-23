@@ -348,14 +348,15 @@ component Pronunciation inherits VerticalLayout {
 
 component Manage inherits VerticalLayout {
     in property <bool> compact;
+    property <bool> unfolded: root.compact && (TtsData.advanced || TtsData.pronouncing);
     spacing: 10px;
     alignment: start;
     HorizontalLayout {
         height: 36px;
-        Title { text: root.compact && TtsData.advanced ? "Listening settings" : "Models"; horizontal-stretch: 1; }
+        Title { text: root.unfolded ? "Listening settings" : "Models"; horizontal-stretch: 1; }
         Button { rounded: true; text: "Compare models"; size: Tokens.button-md; clicked => { TtsData.command("models", TtsData.selected); } }
     }
-    for model[index] in (root.compact && TtsData.advanced ? [] : TtsData.models): line := Row {
+    for model[index] in (root.unfolded ? [] : TtsData.models): line := Row {
         height: max(48px, Look.row-height - 4px);
         separate: true;
         HorizontalLayout {
@@ -502,19 +503,27 @@ component ListeningSheet inherits Rectangle {
                         clicked => { TtsData.dismiss(); }
                     }
                 }
-                ScrollView {
+                Rectangle {
+                    property <length> bar-lane: 14px;
                     vertical-stretch: 1;
-                    property <TtsPanel> current: root.current;
-                    changed current => { self.content-y = 0px; }
-                    content-width: self.width;
-                    content-height: body.preferred-height;
-                    body := VerticalLayout {
-                        width: parent.width;
-                        height: self.preferred-height;
-                        alignment: start;
-                        if root.models: Models { }
-                        if root.voices: Voices { }
-                        if root.manage: Manage { compact: root.height < 800px; }
+
+                    ScrollView {
+                        property <TtsPanel> current: root.current;
+                        changed current => { self.content-y = 0px; }
+                        x: 0px;
+                        width: parent.width + parent.bar-lane;
+                        height: parent.height;
+                        content-width: self.width;
+                        content-height: body.preferred-height;
+                        body := VerticalLayout {
+                            x: 0px;
+                            width: panel.width - 44px;
+                            height: self.preferred-height;
+                            alignment: start;
+                            if root.models: Models { }
+                            if root.voices: Voices { }
+                            if root.manage: Manage { compact: root.height < 800px; }
+                        }
                     }
                 }
                 Rectangle { height: 1px; background: Surfaces.rule; }
