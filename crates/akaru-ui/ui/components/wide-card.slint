@@ -1,6 +1,7 @@
 import { CardPicture } from "carousel.slint";
 import { FocusRing, Icon } from "basics.slint";
 import { EpisodeMetrics } from "episode.slint";
+import { Look } from "../styles.slint";
 import { Theme } from "../generated/theme.slint";
 import { Tokens } from "../generated/tokens.slint";
 
@@ -11,7 +12,6 @@ export component WideCard inherits Rectangle {
     in property <string> detail;
     in property <string> description: root.detail;
     in property <bool> focused;
-    property <length> corner: Tokens.radius-lg;
     callback open();
     callback hovering(bool);
 
@@ -24,7 +24,7 @@ export component WideCard inherits Rectangle {
     art := Rectangle {
         y: 0px;
         height: parent.width * 9 / 16;
-        border-radius: root.corner;
+        border-radius: Look.card-corner;
         clip: true;
         background: Theme.subtle-highlight;
 
@@ -44,7 +44,7 @@ export component WideCard inherits Rectangle {
     FocusRing {
         y: 0px;
         height: art.height;
-        radius: root.corner;
+        radius: Look.card-corner;
         spread: 0px;
         shown: root.focused;
     }

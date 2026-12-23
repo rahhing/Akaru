@@ -9,6 +9,10 @@ import { ShelfHeading } from "components/carousel.slint";
 import { Motion } from "components/motion.slint";
 import { Modal, Presence } from "components/overlay.slint";
 import { Segmented } from "components/tabs.slint";
+import { Controls } from "components/controls.slint";
+import { EmptyState } from "components/empty-state.slint";
+import { Row, Surfaces } from "components/surface.slint";
+import { Look } from "styles.slint";
 import { Ids } from "state.slint";
 
 export struct DownloadQueueRow {
@@ -96,20 +100,16 @@ export global DownloadsData {
     callback browse-libraries();
 }
 
-component Group inherits Rectangle {
-    background: Theme.paper;
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: Theme.border;
-}
-
-component OfflineSwitch inherits Group {
+component OfflineSwitch inherits Rectangle {
     in property <bool> active;
     callback toggled();
 
     height: Tokens.button-lg;
     width: line.preferred-width;
-    border-radius: self.height / 2;
+    border-radius: Controls.corner(self.height, true);
+    border-width: Controls.plain ? 0px : 1px;
+    border-color: Theme.border;
+    background: Controls.plain ? transparent : Theme.paper;
 
     TouchArea {
         mouse-cursor: pointer;
@@ -281,67 +281,20 @@ component SettingsSheet inherits Modal {
     }
 }
 
-component EmptyCard inherits Group {
-    in property <string> heading;
-    in property <string> body;
-    in property <string> action-label;
-    callback action();
-
-    height: 212px;
-
-    VerticalLayout {
-        alignment: center;
-        spacing: 10px;
-        padding: 24px;
-
-        HorizontalLayout {
-            alignment: center;
-
-            Icon {
-                source: @image-url("assets/icons/downloads.svg");
-                size: 36px;
-                tint: Theme.muted;
-            }
-        }
-
-        Text {
-            text: root.heading;
-            color: Theme.ink;
-            font-size: 18px;
-            font-weight: Tokens.weight-semibold;
-            horizontal-alignment: center;
-        }
-
-        Text {
-            text: root.body;
-            color: Theme.muted;
-            font-size: Tokens.text-sm;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-
-        if root.action-label != "": HorizontalLayout {
-            alignment: center;
-            padding-top: 6px;
-
-            Button {
-                text: root.action-label;
-                size: Tokens.button-md;
-                intent: ButtonIntent.primary-subtle;
-                clicked => { root.action(); }
-            }
-        }
-    }
+component Nothing inherits EmptyState {
+    height: 280px;
+    icon: @image-url("assets/icons/downloads.svg");
 }
 
-component StatusLine inherits Group {
+component StatusLine inherits Row {
     in property <string> label;
 
-    height: 48px;
+    height: max(Look.row-height - 12px, 38px);
+    separate: true;
 
     Text {
-        x: 16px;
-        width: parent.width - 32px;
+        x: root.inset;
+        width: parent.width - 2 * root.inset;
         text: root.label;
         color: Theme.ink;
         font-size: Tokens.text-sm;
@@ -353,6 +306,7 @@ component StatusLine inherits Group {
 export component DownloadsPage inherits Rectangle {
     settings-sheet := Presence { open: DownloadsData.settings-open; }
     rule-sheet := Presence { open: DownloadsData.editing-rule; }
+    property <length> row-gap: Surfaces.boxed ? 10px : 0px;
 
     background: Theme.background;
 
@@ -490,9 +444,12 @@ export component DownloadsPage inherits Rectangle {
                 }
 
                 if DownloadsData.trip-items.length > 0: VerticalLayout {
-                    spacing: 10px;
+                    spacing: root.row-gap;
 
-                    for episode in DownloadsData.trip-items: StatusLine { label: episode; }
+                    for episode[index] in DownloadsData.trip-items: StatusLine {
+                        label: episode;
+                        last: index == DownloadsData.trip-items.length - 1;
+                    }
                 }
 
                 Text {
@@ -544,36 +501,43 @@ export component DownloadsPage inherits Rectangle {
                 }
 
                 if DownloadsData.connection-lines.length > 0: VerticalLayout {
-                    spacing: 10px;
+                    spacing: root.row-gap;
 
-                    for line in DownloadsData.connection-lines: StatusLine { label: line; }
+                    for line[index] in DownloadsData.connection-lines: StatusLine {
+                        label: line;
+                        last: index == DownloadsData.connection-lines.length - 1;
+                    }
                 }
             }
 
             if DownloadsData.tab == 0: VerticalLayout {
-                spacing: 10px;
+                spacing: root.row-gap;
 
-                if DownloadsData.queue.length == 0: EmptyCard {
-                    heading: "Your queue is clear";
-                    body: "Download movies, episodes, seasons or chapters from any title page to watch or read offline.";
-                    action-label: "Browse libraries";
-                    action => { DownloadsData.browse-libraries(); }
+                if DownloadsData.queue.length == 0: Nothing {
+                    title: "Your queue is clear";
+                    help: "Download movies, episodes, seasons or chapters from any title page to watch or read offline.";
+                    action: "Browse libraries";
+                    pressed => { DownloadsData.browse-libraries(); }
                 }
 
-                for row in DownloadsData.queue: Group {
-                    height: 80px;
-                    border-color: row.failed ? Hues.red-400.with-alpha(0.32) : Theme.border;
+                for row in DownloadsData.queue: Row {
+                    property <bool> tight: Look.row-height < 50px;
+
+                    height: max(Look.row-height + 20px, 62px);
+                    separate: true;
+                    last: true;
+                    border-color: row.failed ? Hues.red-400.with-alpha(0.32) : Surfaces.edge;
                     opacity: row.leaving ? 0 : 1;
 
                     animate opacity { duration: Motion.base; easing: Tokens.ease-calm; }
                     animate background, border-color { duration: Motion.quick; easing: Tokens.ease-calm; }
 
                     VerticalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-top: 12px;
-                        padding-bottom: 11px;
-                        spacing: 10px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
+                        padding-top: parent.tight ? 7px : 12px;
+                        padding-bottom: parent.tight ? 7px : 11px;
+                        spacing: parent.tight ? 5px : 10px;
 
                         HorizontalLayout {
                             spacing: 16px;
@@ -686,14 +650,16 @@ export component DownloadsPage inherits Rectangle {
             }
 
             if DownloadsData.tab == 1: VerticalLayout {
-                spacing: 10px;
+                spacing: root.row-gap;
 
-                Group {
-                    height: 68px;
+                Row {
+                    height: max(Look.row-height + 8px, 52px);
+                    separate: true;
+                    last: DownloadsData.saved.length == 0;
 
                     HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 16px;
 
                         VerticalLayout {
@@ -730,26 +696,28 @@ export component DownloadsPage inherits Rectangle {
                     }
                 }
 
-                if DownloadsData.saved.length == 0: EmptyCard {
-                    heading: "Nothing saved offline yet";
-                    body: "Completed downloads appear here for offline playback and reading across all your devices.";
-                    action-label: "Set up trip mode";
-                    action => { DownloadsData.tab-selected(3); }
+                if DownloadsData.saved.length == 0: Nothing {
+                    title: "Nothing saved offline yet";
+                    help: "Completed downloads appear here for offline playback and reading across all your devices.";
+                    action: "Set up trip mode";
+                    pressed => { DownloadsData.tab-selected(3); }
                 }
 
-                for card in DownloadsData.saved: Group {
+                for card[index] in DownloadsData.saved: Row {
                     height: 92px;
+                    separate: true;
+                    last: index == DownloadsData.saved.length - 1;
 
                     HorizontalLayout {
                         padding: 12px;
-                        padding-left: 14px;
-                        padding-right: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 16px;
 
                         Rectangle {
                             width: 48px;
                             height: 68px;
-                            border-radius: 8px;
+                            border-radius: min(Look.card-corner, 8px);
                             clip: true;
                             background: Theme.subtle-highlight;
 
@@ -830,21 +798,23 @@ export component DownloadsPage inherits Rectangle {
             }
 
             if DownloadsData.tab == 2: VerticalLayout {
-                spacing: 10px;
+                spacing: root.row-gap;
 
-                if DownloadsData.rules.length == 0: EmptyCard {
-                    heading: "No sync rules";
-                    body: "Create a rule on any show to keep upcoming unwatched episodes saved automatically.";
-                    action-label: "Browse libraries";
-                    action => { DownloadsData.browse-libraries(); }
+                if DownloadsData.rules.length == 0: Nothing {
+                    title: "No sync rules";
+                    help: "Create a rule on any show to keep upcoming unwatched episodes saved automatically.";
+                    action: "Browse libraries";
+                    pressed => { DownloadsData.browse-libraries(); }
                 }
 
-                for rule in DownloadsData.rules: Group {
-                    height: 74px;
+                for rule[index] in DownloadsData.rules: Row {
+                    height: max(Look.row-height + 14px, 52px);
+                    separate: true;
+                    last: index == DownloadsData.rules.length - 1;
 
                     HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
+                        padding-left: Surfaces.inset;
+                        padding-right: Surfaces.inset;
                         spacing: 16px;
 
                         VerticalLayout {

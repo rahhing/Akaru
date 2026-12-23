@@ -8,6 +8,8 @@ import { ShelfHeading } from "components/carousel.slint";
 import { TextField } from "components/field.slint";
 import { Checkbox, Waiting } from "components/basics.slint";
 import { Modal } from "components/overlay.slint";
+import { Row, Surface, Surfaces } from "components/surface.slint";
+import { Look } from "styles.slint";
 
 export enum TrackerMark { myanimelist, trakt, simkl, mdblist }
 
@@ -39,20 +41,13 @@ export global AccountsData {
     callback push-local();
 }
 
-component Group inherits Rectangle {
-    background: Theme.paper;
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: Theme.border;
-}
-
 component Brand inherits Rectangle {
     in property <image> mark;
     in property <length> size: 36px;
 
     width: root.size;
     height: root.size;
-    border-radius: 10px;
+    border-radius: min(Look.card-corner, 10px);
     background: Theme.subtle;
 
     Image {
@@ -106,9 +101,11 @@ export component AccountsPage inherits Rectangle {
 
             Rectangle { height: 24px; vertical-stretch: 0; }
 
-            Group {
+            Surface {
+                label: "AniList";
+
                 VerticalLayout {
-                    padding: 20px;
+                    padding: Surfaces.boxed ? 20px : 0px;
                     spacing: 16px;
                     alignment: start;
 
@@ -278,14 +275,16 @@ export component AccountsPage inherits Rectangle {
                 ShelfHeading { text: "Trackers"; }
 
                 VerticalLayout {
-                    spacing: 10px;
+                    spacing: Surfaces.boxed ? 10px : 0px;
 
-                    for tracker in AccountsData.trackers: Group {
-                        height: 60px;
+                    for tracker[index] in AccountsData.trackers: Row {
+                        height: max(Look.row-height, 48px);
+                        separate: true;
+                        last: index == AccountsData.trackers.length - 1;
 
                         HorizontalLayout {
-                            padding-left: 14px;
-                            padding-right: 18px;
+                            padding-left: Surfaces.inset;
+                            padding-right: Surfaces.inset;
                             spacing: 14px;
 
                             VerticalLayout {
