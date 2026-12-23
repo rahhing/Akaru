@@ -220,6 +220,7 @@ fn manga_reader(shots: &Shots, title: &str) {
             width_ratio: 2.0 / 3.0,
             strip_offset: f32::from(page) * 1.5,
             strip_height: 1.5,
+            ..Default::default()
         })
         .collect();
 
@@ -773,6 +774,104 @@ fn reading_gallery(width: u32, height: u32) {
     assert_eq!(data.get_chapter_rows().row_count(), 5);
 
     super::read_aloud_shots::reading_motion(shots);
+    reading_edge_cases(shots);
+}
+
+fn reading_edge_cases(shots: &Shots) {
+    use crate::{
+        BookReaderData, BooksData, MangaData, MangaImage, MangaReaderData, NavigationEdge,
+        NovelsData, ShellLayout,
+    };
+
+    let ui = &shots.ui;
+    let long = "The Unabridged Chronicle of the Lighthouse Keepers Who Charted Every Island Between \
+                the Northern Reef and the Last Harbor Before the Sea Turned to Glass";
+    let manga = ui.global::<MangaData>();
+    let novels = ui.global::<NovelsData>();
+    let reader = ui.global::<MangaReaderData>();
+
+    manga.set_scroll(0.0);
+    novels.set_scroll(0.0);
+    manga.set_title(long.into());
+    manga.set_genre_line("Adventure, Fantasy, Mystery, Drama, Slice of Life, Historical".into());
+    novels.set_title(long.into());
+
+    ui.set_page(PageKind::MangaTitle);
+    take(shots, "long-manga-title.png");
+    ui.set_page(PageKind::Novels);
+    take(shots, "long-novel-title.png");
+    ui.global::<BooksData>().set_add_catalog(false);
+
+    let layout = ui.global::<ShellLayout>();
+
+    for (edge, name) in [
+        (NavigationEdge::Left, "left"),
+        (NavigationEdge::Bottom, "bottom"),
+    ] {
+        layout.set_edge(edge);
+        for (page, file) in [
+            (PageKind::Manga, "manga"),
+            (PageKind::MangaTitle, "manga-title"),
+            (PageKind::Novels, "novel-title"),
+            (PageKind::Books, "books"),
+        ] {
+            ui.set_page(page);
+            take(shots, &format!("{name}-{file}.png"));
+        }
+        manga.set_scroll(-10_000.0);
+        ui.set_page(PageKind::MangaTitle);
+        take(shots, &format!("{name}-manga-title-end.png"));
+        manga.set_scroll(0.0);
+    }
+    layout.set_edge(NavigationEdge::Top);
+
+    let failed = MangaImage {
+        failed: true,
+        width_ratio: 0.69,
+        strip_height: 1.45,
+        ..Default::default()
+    };
+    let good = MangaImage {
+        artwork: reading_art(40),
+        loaded: true,
+        width_ratio: 2.0 / 3.0,
+        ..Default::default()
+    };
+
+    ui.set_page(PageKind::MangaReader);
+    reader.set_chrome(true);
+    reader.set_menu(0);
+    reader.set_controls(false);
+    reader.set_title(long.into());
+    reader.set_fit(0);
+    reader.set_zoom(1.0);
+    reader.set_mode(1);
+    reader.set_spread(ModelRc::new(VecModel::from(vec![failed.clone()])));
+    take(shots, "failed-page.png");
+    reader.set_mode(2);
+    reader.set_spread(ModelRc::new(VecModel::from(vec![good, failed.clone()])));
+    take(shots, "failed-spread.png");
+    reader.set_mode(0);
+    reader.set_pages(ModelRc::new(VecModel::from(vec![failed])));
+    reader.set_strip_length(1.45);
+    take(shots, "failed-strip.png");
+    reader.set_pages(ModelRc::default());
+    reader.set_page_count(0);
+    reader.set_problem("The chapter could not be opened. Check your connection.".into());
+    take(shots, "failed-chapter.png");
+    reader.set_problem("".into());
+    reader.set_page_count(5);
+    reader.set_menu(2);
+    take(shots, "layout-summary.png");
+    reader.set_menu(0);
+
+    let book = ui.global::<BookReaderData>();
+
+    ui.set_page(PageKind::BookReader);
+    ui.global::<crate::TtsData>().set_controls(false);
+    book.set_title(long.into());
+    book.set_place(long.into());
+    take(shots, "long-book.png");
 }
 
 #[test]
@@ -1049,4 +1148,341 @@ fn following_the_voice_and_scrolling_glide_without_moving_the_saved_position_twi
 
     assert_eq!(calls.borrow().len(), 2);
     assert!(!ui.window().has_active_animations());
+}
+
+struct Ink {
+    height: usize,
+    width: usize,
+}
+
+fn lines_of_ink(
+    pixels: &[slint::Rgb8Pixel],
+    width: usize,
+    rows: std::ops::Range<usize>,
+) -> Vec<Ink> {
+    let mut lines: Vec<Ink> = Vec::new();
+    let mut open = false;
+
+    for row in rows {
+        let pixels = &pixels[row * width..(row + 1) * width];
+        let lit = |pixel: &slint::Rgb8Pixel| pixel.r > 120;
+
+        let first = pixels.iter().position(lit);
+        let last = pixels.iter().rposition(lit);
+
+        let Some((first, last)) = first.zip(last) else {
+            open = false;
+            continue;
+        };
+
+        if !open {
+            lines.push(Ink {
+                height: 0,
+                width: 0,
+            });
+        }
+
+        let line = lines.last_mut().unwrap();
+
+        line.height += 1;
+        line.width = line.width.max(last + 1 - first);
+        open = true;
+    }
+
+    lines
+}
+
+#[test]
+fn a_page_turn_shows_every_line_whole_at_any_text_size() {
+    use crate::{BookParagraphData, BookReaderData};
+
+    const HEIGHT: usize = 700;
+
+    let (pump, ui, _context) = super::review_window(1440, HEIGHT as u32);
+    let data = ui.global::<BookReaderData>();
+
+    crate::pages::book_reader::set_book_appearance(&data, Default::default());
+    data.set_scroll(false);
+    data.set_chrome(false);
+    data.set_measure(1200.0);
+    data.set_blocks(ModelRc::new(VecModel::from(
+        (1..=24)
+            .map(|length| BookParagraphData {
+                kind: 1,
+                text: "H".repeat(length).into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_page(PageKind::BookReader);
+
+    let mut serial = 0;
+
+    for (size, spacing) in [(18.0, 1.6), (30.0, 1.4), (37.0, 1.8), (44.0, 2.0)] {
+        data.set_font_size(size);
+        data.set_line_height(spacing);
+        data.set_block(0);
+        data.set_jump_serial(data.get_jump_serial() + 1);
+        for _ in 0..4 {
+            pump.step();
+        }
+
+        let mut seen = lines_of_ink(&pump.pixels.borrow(), pump.width, 0..HEIGHT);
+
+        let whole = seen[0].height;
+        let letter = seen[0].width as f32;
+        let advance = seen[1].width as f32 - letter;
+
+        serial += 1;
+        data.set_direction(1);
+        data.set_turn_serial(serial);
+        for _ in 0..4 {
+            pump.step();
+        }
+
+        seen.extend(lines_of_ink(&pump.pixels.borrow(), pump.width, 0..HEIGHT));
+
+        let mut lengths: Vec<_> = seen
+            .iter()
+            .filter(|line| line.height + 1 >= whole)
+            .map(|line| ((line.width as f32 - letter) / advance).round() as usize)
+            .collect();
+
+        lengths.sort_unstable();
+        lengths.dedup();
+
+        assert!(lengths.len() > 3, "{size} px shows {lengths:?}");
+        assert!(
+            lengths.windows(2).all(|pair| pair[1] - pair[0] <= 1),
+            "{size} px loses a line between {lengths:?}"
+        );
+    }
+}
+
+#[test]
+fn hiding_the_manga_bar_eases_the_page_to_its_new_size() {
+    use crate::{MangaImage, MangaReaderData, Motion};
+
+    const WIDTH: usize = 1440;
+    const HEIGHT: usize = 900;
+
+    let (pump, ui, _context) = super::review_window(WIDTH as u32, HEIGHT as u32);
+    let data = ui.global::<MangaReaderData>();
+    let white = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&[255; 40 * 60 * 4], 40, 60);
+
+    data.set_chrome(true);
+    data.set_mode(1);
+    data.set_zoom(1.0);
+    data.set_page_count(3);
+    data.set_spread(ModelRc::new(VecModel::from(vec![MangaImage {
+        artwork: Image::from_rgba8(white),
+        loaded: true,
+        width_ratio: 2.0 / 3.0,
+        ..Default::default()
+    }])));
+    ui.set_page(PageKind::MangaReader);
+    ui.global::<Motion>().set_live(true);
+
+    let height = || {
+        let pixels = pump.pixels.borrow();
+
+        (0..HEIGHT)
+            .filter(|row| pixels[row * WIDTH + WIDTH / 2].r > 200)
+            .count()
+    };
+    let settle = || {
+        for _ in 0..60 {
+            pump.step();
+        }
+    };
+
+    settle();
+
+    let small = height();
+
+    data.set_chrome(false);
+    pump.step();
+
+    let started = height();
+
+    settle();
+
+    let large = height();
+
+    assert!(small.abs_diff(HEIGHT - 48) <= 1, "{small}");
+    assert!(started < small + 16, "jumped from {small} to {started}");
+    assert!(large.abs_diff(HEIGHT) <= 1, "{large}");
+    assert!(!ui.window().has_active_animations());
+}
+
+#[test]
+fn a_new_chapter_slides_forward_even_from_its_second_page() {
+    use crate::{MangaImage, MangaReaderData, Motion};
+
+    const WIDTH: usize = 1440;
+    const ROW: usize = 400;
+
+    let (pump, ui, _context) = super::review_window(WIDTH as u32, 900);
+    let data = ui.global::<MangaReaderData>();
+    let white = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&[255; 40 * 60 * 4], 40, 60);
+
+    data.set_chrome(false);
+    data.set_mode(1);
+    data.set_zoom(1.0);
+    data.set_chapter_index(4);
+    data.set_page_count(9);
+    data.set_page(1);
+    data.set_spread(ModelRc::new(VecModel::from(vec![MangaImage {
+        artwork: Image::from_rgba8(white),
+        loaded: true,
+        width_ratio: 2.0 / 3.0,
+        ..Default::default()
+    }])));
+    ui.set_page(PageKind::MangaReader);
+    ui.global::<Motion>().set_live(true);
+
+    let left = || {
+        let pixels = pump.pixels.borrow();
+
+        (0..WIDTH)
+            .position(|column| pixels[ROW * WIDTH + column].r > 200)
+            .unwrap()
+    };
+    let settle = || {
+        for _ in 0..60 {
+            pump.step();
+        }
+    };
+
+    settle();
+
+    let rest = left();
+
+    data.set_chapter_index(5);
+    data.set_page(0);
+    data.set_page_count(0);
+    pump.step();
+    data.set_page_count(7);
+    pump.step();
+    pump.step();
+
+    assert!(left() > rest, "the next chapter comes in from the right");
+
+    settle();
+
+    assert_eq!(left(), rest);
+
+    data.set_chapter_index(4);
+    data.set_page_count(0);
+    pump.step();
+    data.set_page(8);
+    data.set_page_count(9);
+    pump.step();
+    pump.step();
+
+    assert!(left() < rest, "the previous chapter comes in from the left");
+}
+
+#[test]
+fn a_page_that_fails_to_load_offers_to_try_again() {
+    use std::{cell::RefCell, rc::Rc};
+
+    use slint::{
+        LogicalPosition,
+        platform::{PointerEventButton, WindowEvent},
+    };
+
+    use crate::{MangaImage, MangaReaderData};
+
+    let (pump, ui, _context) = super::review_window(1440, 900);
+    let data = ui.global::<MangaReaderData>();
+    let commands = Rc::new(RefCell::new(Vec::new()));
+    let turns = Rc::new(RefCell::new(0));
+    let log = commands.clone();
+    let turned = turns.clone();
+
+    data.on_command(move |command| log.borrow_mut().push(command));
+    data.on_turn(move |_| *turned.borrow_mut() += 1);
+    data.set_chrome(false);
+    data.set_zoom(1.0);
+    data.set_page_count(1);
+    ui.set_page(PageKind::MangaReader);
+
+    let press = |x: f32, y: f32| {
+        let position = LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            ui.window().dispatch_event(event);
+        }
+        pump.step();
+    };
+    let failed = MangaImage {
+        failed: true,
+        width_ratio: 0.69,
+        ..Default::default()
+    };
+
+    data.set_mode(1);
+    data.set_spread(ModelRc::new(VecModel::from(vec![failed])));
+    pump.step();
+    pump.step();
+    press(720.0, 465.0);
+
+    assert_eq!(&*commands.borrow(), &["retry"]);
+
+    data.set_page_count(0);
+    data.set_spread(ModelRc::default());
+    data.set_problem("The chapter could not be opened.".into());
+    pump.step();
+    pump.step();
+    press(720.0, 465.0);
+
+    assert_eq!(&*commands.borrow(), &["retry", "retry"]);
+    assert_eq!(*turns.borrow(), 0);
+}
+
+#[test]
+fn a_reading_shelf_keeps_its_heading_clear_of_the_covers() {
+    use crate::{MangaShelf, NovelsData, Poster};
+
+    const WIDTH: usize = 1440;
+
+    let (pump, ui, _context) = super::review_window(WIDTH as u32, 900);
+    let novels = ui.global::<NovelsData>();
+    let white = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&[255; 40 * 60 * 4], 40, 60);
+
+    novels.set_shelves(ModelRc::new(VecModel::from(vec![MangaShelf {
+        title: "Continue reading".into(),
+        entries: ModelRc::new(VecModel::from(vec![Poster {
+            id: 1,
+            title: "The Midnight Atlas".into(),
+            cover: Image::from_rgba8(white),
+            ..Default::default()
+        }])),
+    }])));
+    ui.set_page(PageKind::Novels);
+    for _ in 0..8 {
+        pump.step();
+    }
+
+    let pixels = pump.pixels.borrow();
+    let column: Vec<_> = pixels
+        .chunks(WIDTH)
+        .flat_map(|row| row[..300].iter().copied())
+        .collect();
+    let lines = lines_of_ink(&column, 300, 100..900);
+    let cover = lines.iter().position(|line| line.height > 150).unwrap();
+
+    let heading = &lines[cover - 1];
+
+    assert!(
+        (12..30).contains(&heading.height),
+        "the heading is {} px tall",
+        heading.height
+    );
 }
