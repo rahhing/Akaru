@@ -705,7 +705,7 @@ async fn respond(State(server): State<Server>, request: Request) -> Response {
         "/catalog" if server.healthy.load(Ordering::SeqCst) => {
             return (
                 [(header::CONTENT_TYPE, "application/atom+xml")],
-                "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Shelf</title><entry><title>Fiction</title><id>fiction</id><link rel=\"subsection\" type=\"application/atom+xml;profile=opds-catalog\" href=\"/fiction\"/></entry></feed>",
+                "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Shelf</title><entry><title>Fiction</title><id>fiction</id><link rel=\"subsection\" type=\"application/atom+xml;profile=opds-catalog\" href=\"/fiction\"/></entry><entry><title>Low Tide</title><id>tide</id><link rel=\"http://opds-spec.org/acquisition/open-access\" type=\"application/epub+zip\" href=\"/low-tide.epub\"/></entry></feed>",
             )
                 .into_response();
         }
@@ -894,6 +894,30 @@ fn trying_again_reaches_the_failed_server_and_brings_the_page_back() {
         &|| books.get_notice(),
         &|| books.get_rows().iter().any(|row| row.title == "Fiction"),
     );
+
+    let book = || books.get_rows().iter().find(|row| row.title == "Low Tide");
+
+    books.invoke_action("open".into(), book().unwrap().index);
+    until(&pump, "the book", || {
+        matches!(session.router.current(), Page::BookReader(_)) && !session.router.loading()
+    });
+    session.router.back();
+    until(&pump, "the shelf the book came from", || {
+        session.router.current() == Page::Books && book().is_some()
+    });
+
+    assert!(books.get_source_page());
+
+    session.router.open(Page::Schedule);
+    until(&pump, "the schedule", || {
+        session.router.current() == Page::Schedule && !session.router.loading()
+    });
+    session.router.open(Page::Books);
+    until(&pump, "the first page of Books", || {
+        session.router.current() == Page::Books && !session.router.loading()
+    });
+
+    assert!(!books.get_source_page());
 
     let live = ui.global::<LiveTvData>();
 

@@ -33,6 +33,8 @@ enum Item {
     CatalogLink(Uuid, Url),
 }
 
+pub(super) type CatalogPage = (Uuid, Option<Url>);
+
 pub struct BooksController {
     me: Weak<Self>,
     ctx: Rc<Context>,
@@ -45,7 +47,8 @@ pub struct BooksController {
     linking: RefCell<Option<BookItem>>,
     matches: RefCell<Vec<MangaTitle>>,
     request: Cell<u64>,
-    failed_page: RefCell<Option<(Uuid, Option<Url>)>>,
+    catalog_page: RefCell<Option<CatalogPage>>,
+    failed_page: RefCell<Option<CatalogPage>>,
     failed_home: RefCell<Option<Notice>>,
 }
 
@@ -95,6 +98,7 @@ impl BooksController {
             linking: RefCell::default(),
             matches: RefCell::default(),
             request: Cell::default(),
+            catalog_page: RefCell::default(),
             failed_page: RefCell::default(),
             failed_home: RefCell::default(),
         });
@@ -102,7 +106,10 @@ impl BooksController {
         data.set_add_catalog(false);
         data.set_link_book(false);
         controller.connect(&data);
-        controller.home();
+        match ctx.left_catalog.take() {
+            Some((id, page)) => controller.catalog(id, page),
+            None => controller.home(),
+        }
         controller.load_libraries();
 
         Ok(controller)
@@ -225,7 +232,12 @@ impl BooksController {
                 }
                 Err(error) => self.status(&crate::text::explain(&error)),
             },
-            ("open", Item::Book(book)) => self.ctx.open(book_page(book.clone())),
+            ("open", Item::Book(book)) => {
+                self.ctx
+                    .left_catalog
+                    .replace(self.catalog_page.borrow().clone());
+                self.ctx.open(book_page(book.clone()));
+            }
             ("open", Item::Catalog(catalog)) => {
                 let id = catalog.id;
 
@@ -256,7 +268,8 @@ impl BooksController {
         };
         let data = ui.global::<BooksData>();
 
-        self.failed_page.borrow_mut().take();
+        self.catalog_page.take();
+        self.failed_page.take();
         data.set_heading("Books".into());
         data.set_source_page(false);
         data.set_link_book(false);
@@ -378,6 +391,7 @@ impl BooksController {
         let request = self.next_request();
         let retry = page.clone();
 
+        self.catalog_page.replace(Some((id, page.clone())));
         ui.global::<BooksData>().set_source_page(true);
         self.failed_page.borrow_mut().take();
         self.status("");
