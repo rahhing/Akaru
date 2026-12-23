@@ -12,12 +12,12 @@ use super::super::{
 use crate::{
     AccountsData, ActionItem, BackdropSpotlightData, DownloadQueueRow, DownloadsData, Episode,
     EpisodeRow, HomeData, HoverCard, InboxFileRow, InboxGroupRow, InboxRootRow, InboxSuggestion,
-    LibrariesData, LibraryData, LibraryTile, ListFilter, ListRow, ListSection, MangaChapterRow,
-    MangaImage, MangaReaderData, MangaShelf, MatchInboxData, MyListsData, NavState, NoticeData,
-    NoticeRow, NovelSection, NovelsData, OnboardingData, PageKind, PlaybackFailure, Poster,
-    ProfilesData, RewatchData, SavedDownloadCard, SettingsData, SignInData, SignInStep, Slide,
-    SpotlightData, StatsData, StatsMetric, Styles, Tip, TitleData, TitleHeader, TitleMenu,
-    TitlePersonRow,
+    LibrariesData, LibraryData, LibraryTile, ListFilter, ListRow, ListSection, Look,
+    MangaChapterRow, MangaImage, MangaReaderData, MangaShelf, MatchInboxData, MyListsData,
+    NavState, NoticeData, NoticeRow, NovelSection, NovelsData, OnboardingData, PageKind,
+    PlaybackFailure, Poster, ProfilesData, RewatchData, SavedDownloadCard, SettingsData,
+    SignInData, SignInStep, Slide, SpotlightData, StatsData, StatsMetric, Styles, Tip, TitleData,
+    TitleHeader, TitleMenu, TitlePersonRow,
 };
 
 const PICTURES: usize = 6;
@@ -249,17 +249,21 @@ pub(super) fn show_title(shots: &Shots) {
 
 pub(super) fn title(shots: &Shots) {
     let title = shots.ui.global::<TitleData>();
+    let styled = shots.ui.global::<Look>().get_title_form();
+    let show = |name: &str| {
+        shots.take(name);
+        title.set_scroll(-700.0);
+        shots.take(&format!("{name}-scrolled"));
+        title.set_scroll(0.0);
+    };
 
     show_title(shots);
+    show("title");
     for form in FORMS {
         choose_form(&shots.ui, form);
-        shots.take(&format!("title-{form:?}"));
-
-        title.set_scroll(-700.0);
-        shots.take(&format!("title-{form:?}-scrolled"));
-        title.set_scroll(0.0);
+        show(&format!("title-{form:?}"));
     }
-    choose_form(&shots.ui, FORMS[0]);
+    choose_form(&shots.ui, styled);
 
     title.set_source_drawer(true);
     shots.take("title-sources");
