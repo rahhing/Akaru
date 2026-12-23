@@ -871,6 +871,16 @@ Below 1024 px the title page banner also has a 70 % dim over the whole image.
 - Libraries, library pages, Discover and Live TV use the full-width backdrop, fed by their own items.
 - Album and artist pages use the title page banner.
 
+**Framing (`backdrop_geometry.rs`, `backdrop_analysis.rs`)**
+- Each picture is measured once, when it is decoded: 24 weights say how much detail each tile of a
+  6 × 4 grid holds. Resizing only uses these weights and never touches the picture again.
+- The crop centres what holds the middle 84 % of the detail at 60 % of the width, clear of the text.
+- When the window shows less of a wide picture than its detail covers, the crop goes to the part with
+  the most detail, so it shows one figure whole and not the gap between two. The change is gradual
+  while the window is resized.
+- A tall subject keeps its head: the crop then stays at the upper edge, or the picture shrinks a
+  little and blends into its blurred copy at the sides.
+
 ### 6.5.5 Hero
 
 **Discover hero.** Shows one trending title at a time.
