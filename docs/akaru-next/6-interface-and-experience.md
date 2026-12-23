@@ -1623,6 +1623,8 @@ default and is what the sections above and below describe.
 - **Tabs, seasons and corners** follow `Look` in every form. The haze and the tile keep a plate
   around each season; the line and the word drop the plate, and the word also drops the rule under
   the tabs. The marker is `TabLight`, the same one the other pages use.
+- **Episode tiles:** in `refined`, a style with the `tile` surface puts every episode in its own
+  tile, spaced by `Look.grid-gap`.
 - **Titles that are too long** shrink to at most half size, wrap to two lines and then end in an
   ellipsis.
 - **Related titles** are searched for when their panel comes into view.

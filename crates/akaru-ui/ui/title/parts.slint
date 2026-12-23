@@ -8,7 +8,7 @@ import { FocusRing, Icon } from "../components/basics.slint";
 import { Controls } from "../components/controls.slint";
 import { Motion } from "../components/motion.slint";
 import { TabLight } from "../components/tabs.slint";
-import { Look, TabForm } from "../styles.slint";
+import { Look, SurfaceForm, TabForm } from "../styles.slint";
 import { TitleForms, ShownTitle } from "model.slint";
 
 export global TitleMetrics {
@@ -24,8 +24,10 @@ export global TitleMetrics {
         return width >= 1200px ? 2 : 1;
     }
 
-    out property <length> pitch: 132px;
-    out property <length> gap: 20px;
+    out property <bool> tiled: Look.surface == SurfaceForm.tile;
+    out property <length> row: 124px;
+    out property <length> gap: self.tiled ? Look.grid-gap : 20px;
+    out property <length> pitch: self.row + (self.tiled ? self.gap : 8px);
 }
 
 export global TabStyle {

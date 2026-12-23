@@ -3,6 +3,7 @@ import { Tokens } from "../generated/tokens.slint";
 import { EpisodeRow } from "../data.slint";
 import { TitleData } from "../pages.slint";
 import { ShellLayout } from "../settings-data.slint";
+import { Surfaces } from "../components/surface.slint";
 import { Reveal } from "../components/motion.slint";
 import { Look } from "../styles.slint";
 import { EpisodeBase, EpisodeStill } from "episodes.slint";
@@ -73,9 +74,11 @@ component RefinedHeader inherits Rectangle {
 }
 
 component EpisodeTile inherits EpisodeBase {
-    height: 124px;
-    border-radius: Look.row-corner;
-    background: Theme.ink.with-alpha(root.hot ? 0.10 : root.current ? 0.072 : 0);
+    height: TitleMetrics.row;
+    border-radius: TitleMetrics.tiled ? Look.card-corner : Look.row-corner;
+    background: root.hot ? Theme.ink.with-alpha(TitleMetrics.tiled ? 0.14 : 0.10)
+        : root.current ? Theme.ink.with-alpha(TitleMetrics.tiled ? 0.11 : 0.072)
+        : TitleMetrics.tiled ? Surfaces.fill : transparent;
     controls-x: self.width - 44px;
     reveal-right: words.x + words.width;
     reveal-y: words.y;
@@ -85,7 +88,7 @@ component EpisodeTile inherits EpisodeBase {
         y: 12px;
         width: 178px;
         height: 100px;
-        border-radius: min(10px, Look.card-corner);
+        border-radius: min(TitleMetrics.tiled ? 8px : 10px, Look.card-corner);
         item: root.item;
         hidden: root.hide-art;
         hot: root.hot;
@@ -158,7 +161,7 @@ component EpisodeGrid inherits Rectangle {
         x: mod(self.index, root.columns) * (root.card-width + TitleMetrics.gap);
         y: floor(self.index / root.columns) * TitleMetrics.pitch - root.offset;
         width: root.card-width;
-        height: 124px;
+        height: TitleMetrics.row;
         if holder.index < root.rows.length: EpisodeTile {
             width: parent.width;
             item: root.rows[holder.index];
@@ -178,7 +181,7 @@ export component RefinedForm inherits TitleForm {
     tabs-height: 48px;
     body-top: root.tabs-top + root.tabs-height + 16px;
     episodes-height: ceil(TitleData.episodes.length / root.columns) * TitleMetrics.pitch;
-    episode-span: 124px;
+    episode-span: TitleMetrics.row;
     episode-top(index) => { root.body-top + floor(index / root.columns) * TitleMetrics.pitch }
 
     header := RefinedHeader {
