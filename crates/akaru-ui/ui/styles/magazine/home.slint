@@ -1,3 +1,962 @@
-import { StyleHome as FloatingHome } from "../floating/home.slint";
+import { FocusRing, Icon } from "../../components/basics.slint";
+import { Button } from "../../components/buttons.slint";
+import { CardPicture, RailState, RailTouch, RailViewport } from "../../components/carousel.slint";
+import { EpisodeCard, EpisodeMetrics, EpisodeRail } from "../../components/episode.slint";
+import { FeatureAction, SlideFacts, SpotlightCopy, SpotlightMotion } from "../../components/hero.slint";
+import { Motion, Reveal } from "../../components/motion.slint";
+import { PageLayout } from "../../components/page-layout.slint";
+import { PosterCard, PosterMetrics, PosterRail } from "../../components/poster.slint";
+import { Episode, HomeRail, Poster, Slide } from "../../data.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { BackdropSpotlightData, HomeData } from "../../pages.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { Styles } from "../../styles.slint";
+import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
+import { FirstSteps, HomeFrame, HomeScroll, HomeTools } from "../../home/parts.slint";
 
-export component StyleHome inherits FloatingHome { }
+global Spread {
+    out property <int> plain: 0;
+    out property <int> lead: 1;
+    out property <int> pair: 2;
+    out property <int> list: 3;
+    out property <int> strip: 4;
+}
+
+global Sheet {
+    out property <int> list-rows: 3;
+    out property <length> list-gap: 48px;
+
+    public pure function list-columns(width: length) -> int {
+        return clamp(floor((width + self.list-gap) / (430px * ShellLayout.media-card-scale + self.list-gap)), 1, 4);
+    }
+
+    public pure function list-column(width: length) -> length {
+        return floor((width - (self.list-columns(width) - 1) * self.list-gap) / self.list-columns(width) / 1px) * 1px;
+    }
+
+    out property <length> heading: 74px;
+    out property <length> column-gap: 28px;
+
+    public pure function opening-height(width: length, viewport: length) -> length {
+        return round(clamp(min(width * 0.3624, (viewport - ShellLayout.page-top) * 0.66), 300px, 960px) / 1px) * 1px;
+    }
+
+    public pure function headline(text: string, base: length) -> length {
+        let letters = text.character-count;
+        let share = letters <= 16 ? 1 : letters <= 28 ? 0.8 : letters <= 48 ? 0.62 : 0.48;
+
+        return round(max(28px, base * share) / 1px) * 1px;
+    }
+
+    public pure function section-gap(width: length) -> length {
+        return round(clamp(width * 0.03, 34px, 60px) / 1px) * 1px;
+    }
+
+    public pure function pair-picture(width: length, viewport: length) -> length {
+        return round(clamp(min(width * 0.2435, viewport * 0.46) * ShellLayout.continue-card-scale, 180px, 720px) / 1px) * 1px;
+    }
+
+    public pure function pair-title(width: length) -> length {
+        return round(clamp(width * 0.0148, 18px, 28px) / 1px) * 1px;
+    }
+
+    public pure function pair-caption(width: length) -> length {
+        return round(self.pair-title(width) * 1.33 / 1px) * 1px + 40px;
+    }
+
+    public pure function entry-height(width: length) -> length {
+        return round(clamp(width * 0.0702, 88px, 124px) * ShellLayout.media-card-scale / 1px) * 1px;
+    }
+
+    public pure function lead-cover(width: length, viewport: length) -> length {
+        return round(clamp(min(width * 0.226, viewport * 0.4) * ShellLayout.media-card-scale, 200px, 460px) / 1px) * 1px;
+    }
+
+    public pure function lead-still(width: length, viewport: length) -> length {
+        return round(clamp(min(width * 0.5, viewport * 0.86), 360px, 1200px) / 1px) * 1px;
+    }
+
+    public pure function strip-episode-width(width: length) -> length {
+        return min(width, EpisodeMetrics.width-for-rail(width) * ShellLayout.continue-card-scale);
+    }
+
+    public pure function body(spread: int, episodes: bool, count: int, width: length, viewport: length) -> length {
+        if spread == Spread.pair {
+            return self.pair-picture(width, viewport) + self.pair-caption(width);
+        }
+        if spread == Spread.list {
+            return min(count, Sheet.list-rows) * self.entry-height(width);
+        }
+        if spread == Spread.lead {
+            return episodes ? round(self.lead-still(width, viewport) * 9 / 16 / 1px) * 1px
+                : round(PosterMetrics.body-height(self.lead-cover(width, viewport)) / 1px) * 1px;
+        }
+        if spread == Spread.strip {
+            return episodes ? EpisodeMetrics.card-height(self.strip-episode-width(width))
+                : PosterMetrics.card-height(PosterMetrics.scaled-width(190px));
+        }
+        return 36px;
+    }
+}
+
+component PageNumber inherits Rectangle {
+    in property <int> number;
+    in property <bool> current;
+    callback clicked();
+
+    width: max(26px, digits.preferred-width + 14px);
+    height: 36px;
+    accessible-role: button;
+    accessible-label: "Show title " + root.number;
+    accessible-action-default => { root.clicked(); }
+
+    digits := Text {
+        text: root.number;
+        color: Theme.ink.with-alpha(root.current ? 1 : touch.has-hover ? 0.72 : 0.38);
+        font-size: 15px;
+        font-weight: Tokens.weight-semibold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+
+        animate color { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component OpeningPicture inherits Rectangle {
+    in property <image> source;
+    in property <image> cover;
+
+    CardPicture {
+        width: parent.width;
+        height: parent.height;
+        source: root.source.width > 0 ? root.source : root.cover;
+        focus-y: 0.3;
+    }
+}
+
+component Opening inherits Rectangle {
+    in property <bool> active;
+
+    property <Slide> item: BackdropSpotlightData.item;
+    property <image> banner: HomeData.banner;
+    property <int> count: BackdropSpotlightData.count;
+    property <int> index: BackdropSpotlightData.index;
+    property <bool> multiple: root.count > 1;
+    property <image> last-banner;
+    property <image> last-cover;
+    property <image> old-banner;
+    property <image> old-cover;
+    property <int> last-id;
+    property <float> turns;
+    property <float> turned: root.turns;
+    property <float> leaving: clamp(root.turns - root.turned, 0, 1);
+    property <bool> paused: !root.active || !Motion.on || !root.multiple || surface.has-hover || FocusState.visible
+        || HoverCard.open || HomeData.actions-open || HomeData.panel != 0;
+    property <length> picture-x: round(root.width * 0.319 / 1px) * 1px;
+    property <length> font: Sheet.headline(root.item.title, min(root.width * 0.07, root.height * 0.2));
+    property <string> facts: SlideFacts.line(root.item);
+    property <length> story-font: root.height >= 520px ? 18px : 15px;
+    property <length> story-line: root.story-font * 1.5;
+
+    animate turned { duration: Motion.enter; easing: Tokens.ease-calm; }
+
+    init => { root.keep(); }
+    changed item => {
+        if root.last-id != root.item.id && root.last-id != 0 {
+            root.old-banner = root.last-banner;
+            root.old-cover = root.last-cover;
+            root.turns += 1;
+        }
+        root.keep();
+    }
+    changed banner => { root.keep(); }
+
+    function keep() {
+        root.last-id = root.item.id;
+        root.last-banner = root.banner;
+        root.last-cover = root.item.cover;
+    }
+
+    function turn(direction: int) {
+        if root.multiple {
+            BackdropSpotlightData.choose(mod(max(0, root.index) + direction + root.count, root.count));
+        }
+    }
+
+    Timer {
+        interval: 9000ms;
+        running: !root.paused;
+        triggered => { BackdropSpotlightData.advance(); }
+    }
+
+    wheel := Timer {
+        interval: 270ms;
+        running: false;
+        triggered => { self.running = false; }
+    }
+
+    surface := TouchArea {
+        mouse-cursor: self.pressed && root.multiple ? grabbing : pointer;
+        clicked => {
+            let across = self.mouse-x - self.pressed-x;
+            let down = self.mouse-y - self.pressed-y;
+
+            if abs(across) >= 45px && abs(across) > abs(down) { root.turn(across < 0px ? 1 : -1); }
+            else if max(abs(across), abs(down)) <= 5px { HomeData.open-title(root.item.id); }
+        }
+        scroll-event(event) => {
+            let horizontal = abs(event.delta-x) > abs(event.delta-y);
+
+            if !root.multiple || (!horizontal && !event.modifiers.shift) { return EventResult.reject; }
+            if !wheel.running {
+                root.turn((horizontal ? event.delta-x : event.delta-y) < 0px ? 1 : -1);
+                wheel.running = true;
+            }
+            return EventResult.accept;
+        }
+
+        Rectangle {
+            x: root.picture-x;
+            width: parent.width - self.x;
+            height: parent.height;
+            border-radius: 22px;
+            clip: true;
+            background: Theme.ink.with-alpha(0.05);
+
+            OpeningPicture {
+                source: root.banner;
+                cover: root.item.cover;
+            }
+
+            if root.leaving > 0: OpeningPicture {
+                opacity: root.leaving;
+                source: root.old-banner;
+                cover: root.old-cover;
+            }
+
+            Rectangle {
+                background: @linear-gradient(90deg, #0000008c 0%, #0000004d 22%, transparent 44%);
+            }
+        }
+    }
+
+    SpotlightMotion {
+        identity: root.item.title + "|" + root.item.id;
+
+        title := SpotlightCopy {
+            x: -0.03 * root.font;
+            y: round(root.height * 0.045 / 1px) * 1px;
+            width: min(root.width, round(root.width * 0.57 / 1px) * 1px);
+            text: root.item.title;
+            ink-color: Theme.ink;
+            font-size: root.font;
+            font-weight: 800;
+            letter-spacing: -0.045 * root.font;
+            line-height-factor: 0.84;
+            max-text-height: min(root.font * 3.1, root.height * 0.52);
+        }
+
+        VerticalLayout {
+            x: 0px;
+            y: title.y + title.height + round(root.height * 0.04 / 1px) * 1px;
+            width: root.picture-x - 40px;
+            height: root.height - self.y - 44px;
+            spacing: 10px;
+            alignment: start;
+
+            if root.facts != "": Text {
+                text: root.facts;
+                color: Theme.ink.with-alpha(0.62);
+                font-size: 15px;
+                overflow: elide;
+            }
+
+            if root.item.synopsis != "": SpotlightCopy {
+                text: root.item.synopsis;
+                ink-color: Theme.ink.with-alpha(0.86);
+                font-size: root.story-font;
+                line-height-factor: 1.22;
+                max-text-height: clamp(floor((parent.height - 100px) / root.story-line), 0, 6) * root.story-line;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                padding-top: 10px;
+
+                FeatureAction {
+                    label: HomeData.play-label;
+                    primary: true;
+                    focused: FocusState.is(Ids.home, HomeData.feature-row, 0);
+                    clicked => { HomeData.play(); }
+                }
+
+                FeatureAction {
+                    label: "Details";
+                    focused: FocusState.is(Ids.home, HomeData.feature-row, 1);
+                    clicked => { HomeData.open-title(root.item.id); }
+                }
+            }
+        }
+    }
+
+    if root.multiple: HorizontalLayout {
+        x: -8px;
+        y: root.height - 36px;
+        width: self.preferred-width;
+        height: 36px;
+
+        for slot in root.count: PageNumber {
+            number: slot + 1;
+            current: slot == root.index;
+            clicked => { BackdropSpotlightData.choose(slot); }
+        }
+    }
+}
+
+component SectionTitle inherits Rectangle {
+    in property <HomeRail> rail;
+    in property <length> inset;
+    property <bool> expandable: root.rail.kind == 3;
+
+    height: 54px;
+
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.14);
+    }
+
+    title := Text {
+        x: 0px;
+        y: 20px;
+        width: min(self.preferred-width, root.width - root.inset - 30px);
+        height: 34px;
+        text: root.rail.title;
+        color: Theme.ink;
+        font-size: 28px;
+        font-weight: Tokens.weight-bold;
+        letter-spacing: -0.7px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    if root.expandable: Rectangle {
+        x: 0px;
+        y: 18px;
+        width: title.width + 30px;
+        height: 38px;
+        accessible-role: button;
+        accessible-label: "Open " + root.rail.title;
+        accessible-action-default => { HomeData.open-library(root.rail.row); }
+
+        Icon {
+            x: title.width + (touch.has-hover ? 11px : 9px);
+            size: 20px;
+            source: @image-url("../../assets/icons/chevron-right.svg");
+            tint: Theme.ink.with-alpha(touch.has-hover ? 0.95 : 0.48);
+
+            animate x, tint { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { HomeData.open-library(root.rail.row); }
+        }
+    }
+}
+
+component PairSpread inherits Rectangle {
+    in property <HomeRail> rail;
+    in property <length> picture-height;
+    callback pan-page(length);
+
+    property <int> count: root.rail.episodes.length;
+    property <length> leaf: root.width + Sheet.column-gap;
+    property <length> broad: round((root.width - Sheet.column-gap) * 0.5823 / 1px) * 1px;
+    property <length> slim: root.width - Sheet.column-gap - root.broad;
+    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+
+    pure function turned(index: int) -> bool {
+        return mod(floor(index / 2), 2) == 1;
+    }
+
+    pure function second(index: int) -> bool {
+        return mod(index, 2) == 1;
+    }
+
+    pure function alone(index: int) -> bool {
+        return !root.second(index) && index == root.count - 1;
+    }
+
+    pure function card-width(index: int) -> length {
+        return root.alone(index) ? root.width : root.turned(index) == root.second(index) ? root.broad : root.slim;
+    }
+
+    pure function card-x(index: int) -> length {
+        return floor(index / 2) * root.leaf
+            + (root.second(index) ? root.width - root.card-width(index) : 0px);
+    }
+
+    changed focused-index => {
+        if root.focused-index >= 0 { strip.glide-to(-floor(root.focused-index / 2) * root.leaf); }
+    }
+
+    strip := RailViewport {
+        arrows: true;
+        arrow-center: root.picture-height / 2;
+        width: root.width;
+        height: root.height;
+        content-width: ceil(root.count / 2) * root.leaf - Sheet.column-gap;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        pitch: root.leaf;
+        card-width: root.width;
+        pan-page(delta) => { root.pan-page(delta); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+
+        for episode[index] in root.rail.episodes: EpisodeCard {
+            x: root.card-x(index);
+            width: root.card-width(index);
+            picture-height: root.picture-height;
+            caption-height: root.height - root.picture-height;
+            title-size: Sheet.pair-title(root.width);
+            detail-size: 15px;
+            episode: episode;
+            rail: strip.interaction;
+            input(event, x, y) => { strip.input(event, x, y); }
+            focused: index == root.focused-index;
+            open(id) => { HomeData.open-episode(id); }
+        }
+    }
+}
+
+component ListEntry inherits Rectangle {
+    in property <Poster> poster;
+    in property <int> number;
+    in property <bool> focused;
+    in property <bool> ruled;
+    in property <RailState> rail;
+    callback input(PointerEvent, length, length);
+
+    property <length> cover-height: root.height - 28px;
+    property <length> cover-width: round(root.cover-height / 1.45 / 1px) * 1px;
+    property <length> digits: round(root.height * 0.47 / 1px) * 1px;
+    property <length> number-width: root.digits * 1.3;
+    property <string> facts: root.poster.format-line != "" ? root.poster.format-line : root.poster.season;
+
+    accessible-role: button;
+    accessible-label: root.number + ", " + root.poster.title;
+    accessible-description: root.poster.status-label;
+    accessible-action-default => { HomeData.open-title(root.poster.id); }
+
+    if root.ruled: Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.ink.with-alpha(0.08);
+    }
+
+    Rectangle {
+        x: -10px;
+        y: 5px;
+        width: parent.width + 20px;
+        height: parent.height - 9px;
+        border-radius: 14px;
+        background: Theme.ink.with-alpha(touch.hovered || cover.hovered ? 0.06 : 0);
+
+        animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
+    }
+
+    touch := RailTouch {
+        rail: root.rail;
+        activate => { HomeData.open-title(root.poster.id); }
+        input(event, x, y) => {
+            root.input(event, x, y);
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                if TitleMenu.quick-enabled { TitleMenu.quick(0, root.poster.id, root.poster.title, x, y); }
+                else { TitleMenu.request(root.poster.id, root.poster.title, x, y); }
+            }
+        }
+    }
+
+    Text {
+        x: 0px;
+        width: root.number-width;
+        text: root.number;
+        color: Theme.ink.with-alpha(0.3);
+        font-size: root.number > 99 ? root.digits * 0.6 : root.number > 9 ? root.digits * 0.8 : root.digits;
+        font-weight: Tokens.weight-bold;
+        letter-spacing: -0.05 * root.digits;
+        vertical-alignment: center;
+    }
+
+    cover := PosterCard {
+        x: root.number-width;
+        width: root.cover-width;
+        poster: root.poster;
+        captioned: false;
+        badged: false;
+        radius: 8px;
+        preview-width: 210px;
+        preview-height: 305px;
+        rail: root.rail;
+        input(event, x, y) => { root.input(event, x, y); }
+        open(id) => { HomeData.open-title(id); }
+    }
+
+    if !cover.concealed: VerticalLayout {
+        x: cover.x + cover.width + 20px;
+        width: max(0px, root.width - self.x);
+        alignment: center;
+        spacing: 5px;
+
+        Text {
+            text: root.poster.title;
+            color: Theme.ink.with-alpha(0.95);
+            font-size: root.height >= 110px ? 19px : 16px;
+            font-weight: Tokens.weight-semibold;
+            letter-spacing: -0.2px;
+            overflow: elide;
+        }
+
+        if root.facts != "": Text {
+            text: root.facts;
+            color: Theme.ink.with-alpha(0.54);
+            font-size: 14px;
+            overflow: elide;
+        }
+
+        if root.poster.status-label != "": Text {
+            text: root.poster.status-label;
+            color: Theme.ink.with-alpha(0.76);
+            font-size: 13px;
+            font-weight: Tokens.weight-medium;
+            overflow: elide;
+        }
+    }
+
+    FocusRing {
+        x: -10px;
+        y: 5px;
+        width: parent.width + 20px;
+        height: parent.height - 9px;
+        radius: 14px;
+        spread: 0px;
+        shown: root.focused;
+    }
+}
+
+component ListSpread inherits Rectangle {
+    in property <HomeRail> rail;
+    callback pan-page(length);
+
+    property <length> gap: Sheet.list-gap;
+    property <int> count: root.rail.posters.length;
+    property <int> columns: ceil(root.count / Sheet.list-rows);
+    property <length> column-width: Sheet.list-column(root.width);
+    property <length> entry-height: Sheet.entry-height(root.width);
+    property <int> focused-index: FocusState.index-in(Ids.home, root.rail.row);
+
+    strip := RailViewport {
+        x: -12px;
+        width: root.width + 24px;
+        height: root.height;
+        arrows: true;
+        arrow-center: root.height / 2;
+        content-width: root.columns * (root.column-width + root.gap) - root.gap + 24px;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        pitch: root.column-width + root.gap;
+        card-width: root.column-width + 24px;
+        focused-index: root.focused-index < 0 ? -1 : floor(root.focused-index / Sheet.list-rows);
+        pan-page(delta) => { root.pan-page(delta); }
+        scrolled(row, offset) => {
+            HoverCard.open = false;
+            HomeData.scrolled(row, offset);
+        }
+
+        for poster[index] in root.rail.posters: ListEntry {
+            x: 12px + floor(index / Sheet.list-rows) * (root.column-width + root.gap);
+            y: mod(index, Sheet.list-rows) * root.entry-height;
+            width: root.column-width;
+            height: root.entry-height;
+            poster: poster;
+            number: index + 1;
+            ruled: mod(index, Sheet.list-rows) != 0;
+            focused: index == root.focused-index;
+            rail: strip.interaction;
+            input(event, x, y) => { strip.input(event, x, y); }
+        }
+    }
+}
+
+component LeadStory inherits VerticalLayout {
+    in property <string> title;
+    in property <string> facts;
+    in property <string> action;
+    in property <length> font;
+    in property <length> room;
+    callback open();
+
+    spacing: 12px;
+    alignment: start;
+
+    SpotlightCopy {
+        text: root.title;
+        ink-color: Theme.ink;
+        font-size: root.font;
+        font-weight: 800;
+        letter-spacing: -0.045 * root.font;
+        line-height-factor: 0.88;
+        max-text-height: min(root.font * 2.2, max(root.font * 1.25, root.room - 32px));
+    }
+
+    if root.facts != "": Text {
+        text: root.facts;
+        color: Theme.ink.with-alpha(0.6);
+        font-size: 16px;
+        overflow: elide;
+    }
+
+    if root.action != "" && root.room >= root.font * 1.25 + 108px: HorizontalLayout {
+        alignment: start;
+        padding-top: 8px;
+
+        FeatureAction {
+            label: root.action;
+            clicked => { root.open(); }
+        }
+    }
+}
+
+component PosterLead inherits Rectangle {
+    in property <HomeRail> rail;
+    callback pan-page(length);
+
+    property <Poster> lead: root.rail.posters[0];
+    property <length> cover-width: round(root.height / 1.45 / 1px) * 1px;
+    property <length> side-x: root.cover-width + round(root.width * 0.0227 / 1px) * 1px;
+    property <bool> followed: root.rail.posters.length > 1;
+    property <length> card-width: round(clamp(root.height * 0.328, 112px, 190px) / 1px) * 1px;
+    property <length> strip-height: root.followed ? PosterMetrics.card-height(root.card-width) : 0px;
+
+    cover := PosterCard {
+        x: 0px;
+        y: 0px;
+        width: root.cover-width;
+        poster: root.lead;
+        captioned: false;
+        radius: 14px;
+        focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+        open(id) => { HomeData.open-title(id); }
+    }
+
+    if !cover.concealed: LeadStory {
+        x: root.side-x;
+        y: root.followed ? -0.1 * self.font : (root.height - self.preferred-height) / 2;
+        width: min(root.width - root.side-x, 1180px);
+        height: self.preferred-height;
+        room: root.height - root.strip-height - 20px;
+        font: Sheet.headline(root.lead.title, min(root.width * 0.043, root.height * 0.14));
+        title: root.lead.title;
+        facts: root.lead.format-line != "" ? root.lead.format-line : root.lead.season;
+        action: "Details";
+        open => { HomeData.open-title(root.lead.id); }
+    }
+
+    if root.followed: PosterRail {
+        x: root.side-x;
+        y: root.height - root.strip-height;
+        width: root.width - root.side-x;
+        card-width: root.card-width;
+        skipped: 1;
+        posters: root.rail.posters;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        pan-page(delta) => { root.pan-page(delta); }
+        open(id) => { HomeData.open-title(id); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+    }
+}
+
+component EpisodeLead inherits Rectangle {
+    in property <HomeRail> rail;
+    callback pan-page(length);
+
+    property <Episode> lead: root.rail.episodes[0];
+    property <length> still-width: round(root.height * 16 / 9 / 1px) * 1px;
+    property <length> side-x: root.still-width + round(root.width * 0.0227 / 1px) * 1px;
+    property <length> side-width: root.width - root.side-x;
+    property <bool> followed: root.rail.episodes.length > 1;
+    property <int> per-view: max(1, round(root.side-width / 290px));
+    property <length> strip-height: root.followed
+        ? EpisodeMetrics.card-height((root.side-width - (root.per-view - 1) * EpisodeMetrics.gap) / root.per-view) : 0px;
+
+    still := EpisodeCard {
+        x: 0px;
+        y: 0px;
+        width: root.still-width;
+        picture-height: root.height;
+        caption-height: 0px;
+        episode: root.lead;
+        focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+        open(id) => { HomeData.open-episode(id); }
+    }
+
+    if !still.concealed: LeadStory {
+        x: root.side-x;
+        y: root.followed ? -0.1 * self.font : (root.height - self.preferred-height) / 2;
+        width: root.side-width;
+        height: self.preferred-height;
+        room: root.height - root.strip-height - 20px;
+        font: Sheet.headline(still.heading, min(root.width * 0.034, root.height * 0.14));
+        title: still.heading;
+        facts: still.caption;
+        action: root.lead.progress > 0 ? "Resume" : "Play";
+        open => { HomeData.open-episode(root.lead.id); }
+    }
+
+    if root.followed: EpisodeRail {
+        x: root.side-x;
+        y: root.height - root.strip-height;
+        width: root.side-width;
+        height: root.strip-height;
+        per-view: root.per-view;
+        viewport-width: root.side-width;
+        skipped: 1;
+        episodes: root.rail.episodes;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        pan-page(delta) => { root.pan-page(delta); }
+        open(id) => { HomeData.open-episode(id); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+    }
+}
+
+component Skeleton inherits Rectangle {
+    in property <int> spread;
+    in property <length> viewport;
+
+    property <length> lead-width: Sheet.lead-cover(root.width, root.viewport);
+    property <length> card-width: PosterMetrics.scaled-width(190px);
+
+    clip: true;
+
+    if root.spread == Spread.list: Rectangle {
+        for slot in Sheet.list-columns(root.width) * 3: Rectangle {
+            property <length> column: Sheet.list-column(root.width);
+
+            x: floor(slot / 3) * (self.column + Sheet.list-gap);
+            y: mod(slot, 3) * parent.height / 3 + 14px;
+            width: self.column;
+            height: parent.height / 3 - 28px;
+            border-radius: 8px;
+            background: Theme.ink.with-alpha(0.05);
+        }
+    }
+
+    if root.spread == Spread.lead: Rectangle {
+        x: 0px;
+        width: root.lead-width;
+        border-radius: 14px;
+        background: Theme.ink.with-alpha(0.05);
+    }
+
+    if root.spread == Spread.strip: Rectangle {
+        for slot in ceil(root.width / (root.card-width + 20px)): Rectangle {
+            x: slot * (root.card-width + 20px);
+            y: 0px;
+            width: root.card-width;
+            height: PosterMetrics.body-height(root.card-width);
+            border-radius: Tokens.radius-lg;
+            background: Theme.ink.with-alpha(0.05);
+        }
+    }
+}
+
+component Section inherits Rectangle {
+    in property <HomeRail> rail;
+    in property <int> spread;
+    in property <length> heading-inset;
+    in property <length> viewport;
+    callback pan-page(length);
+
+    property <bool> episodes: root.rail.kind == 1;
+    property <length> body-height: root.height - Sheet.heading;
+    property <bool> waiting: !root.episodes && root.rail.loading && root.rail.posters.length == 0;
+
+    SectionTitle {
+        y: 0px;
+        rail: root.rail;
+        inset: root.heading-inset;
+    }
+
+    if root.waiting: Skeleton {
+        y: Sheet.heading;
+        height: root.body-height;
+        spread: root.spread;
+        viewport: root.viewport;
+    }
+
+    if root.spread == Spread.pair: PairSpread {
+        y: Sheet.heading;
+        height: root.body-height;
+        rail: root.rail;
+        picture-height: Sheet.pair-picture(root.width, root.viewport);
+        pan-page(delta) => { root.pan-page(delta); }
+    }
+
+    if root.spread == Spread.list && !root.waiting: ListSpread {
+        y: Sheet.heading;
+        height: root.body-height;
+        rail: root.rail;
+        pan-page(delta) => { root.pan-page(delta); }
+    }
+
+    if root.spread == Spread.lead && root.episodes: EpisodeLead {
+        y: Sheet.heading;
+        height: root.body-height;
+        rail: root.rail;
+        pan-page(delta) => { root.pan-page(delta); }
+    }
+
+    if root.spread == Spread.lead && !root.episodes && !root.waiting: PosterLead {
+        y: Sheet.heading;
+        height: root.body-height;
+        rail: root.rail;
+        pan-page(delta) => { root.pan-page(delta); }
+    }
+
+    if root.spread == Spread.strip && root.episodes: EpisodeRail {
+        y: Sheet.heading;
+        episodes: root.rail.episodes;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        viewport-width: root.width;
+        scale: ShellLayout.continue-card-scale;
+        pan-page(delta) => { root.pan-page(delta); }
+        open(id) => { HomeData.open-episode(id); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+    }
+
+    if root.spread == Spread.strip && !root.episodes && !root.waiting: PosterRail {
+        y: Sheet.heading;
+        posters: root.rail.posters;
+        section-id: Ids.home;
+        row-id: root.rail.row;
+        pan-page(delta) => { root.pan-page(delta); }
+        open(id) => { HomeData.open-title(id); }
+        scrolled(row, offset) => { HomeData.scrolled(row, offset); }
+    }
+
+    if root.spread == Spread.plain: HorizontalLayout {
+        y: Sheet.heading;
+        height: 36px;
+        alignment: start;
+        spacing: 12px;
+
+        Text {
+            text: root.rail.empty;
+            color: Theme.ink.with-alpha(0.6);
+            font-size: 15px;
+            vertical-alignment: center;
+        }
+
+        if root.rail.kind == 2: Button {
+            text: "Try again";
+            rounded: true;
+            focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
+            clicked => { HomeData.retry-airing(); }
+        }
+    }
+}
+
+export component StyleHome inherits HomeFrame {
+    property <length> opening-top: ShellLayout.page-top + 8px;
+    property <length> opening-height: Sheet.opening-height(root.column-width, root.height);
+    property <[int]> spreads: Styles.arrange("magazine", HomeData.rails);
+
+    tools-top: tools.y + page.content-y;
+
+    changed top-focused => { if root.top-focused { page.glide-to(0px); } }
+    changed content-row => {
+        if root.content-row == HomeData.feature-row { page.glide-to(0px); }
+        else if root.content-row == HomeData.actions-row { page.reveal(column.y, tools.height); }
+    }
+
+    page := HomeScroll {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-height: column.y + column.preferred-height + Tokens.section-gap-wide + ShellLayout.bottom-overlay;
+
+        if root.featured: Reveal {
+            x: root.column-x;
+            y: root.opening-top;
+            width: root.column-width;
+            height: root.opening-height;
+
+            Opening {
+                active: page.content-y > -(root.opening-height * 0.7);
+            }
+        }
+
+        column := VerticalLayout {
+            x: root.column-x;
+            y: root.featured ? root.opening-top + root.opening-height + Sheet.section-gap(root.width) : root.opening-top + 8px;
+            width: root.column-width;
+            spacing: Sheet.section-gap(root.width);
+            alignment: start;
+
+            if HomeData.no-sources: FirstSteps {
+                add-source(kind) => { HomeData.add-source(kind); }
+            }
+
+            for rail[index] in HomeData.rails: Rectangle {
+                property <int> spread: root.spreads[index];
+                property <length> top: column.y + self.y + page.content-y;
+                property <bool> near: self.top < root.height + 320px && self.top + self.height > -320px;
+                property <bool> current: root.content-row == rail.row;
+
+                height: Sheet.heading + Sheet.body(self.spread, rail.kind == 1,
+                    rail.loading && rail.posters.length == 0 ? Sheet.list-rows : rail.posters.length,
+                    root.column-width, root.height);
+
+                changed current => {
+                    if self.current { page.reveal(column.y + self.y, self.height); }
+                }
+
+                Reveal {
+                    order: index + 1;
+
+                    if near: Section {
+                        rail: rail;
+                        spread: spread;
+                        heading-inset: index == 0 && !HomeData.no-sources ? 48px : 0px;
+                        viewport: root.height;
+                        pan-page(delta) => { page.pan(delta); }
+                    }
+                }
+            }
+
+            if HomeData.status != "": Text {
+                text: HomeData.status;
+                color: Theme.muted;
+                font-size: Tokens.text-sm;
+                horizontal-alignment: center;
+            }
+        }
+
+        tools := HomeTools {
+            x: root.column-x + root.column-width - self.width;
+            y: column.y + 19px;
+        }
+    }
+}

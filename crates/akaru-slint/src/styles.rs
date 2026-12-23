@@ -2,10 +2,10 @@ use std::{num::NonZeroUsize, rc::Rc};
 
 use akaru_app::HomeSection;
 use akaru_focus::{Direction, Focus, Row, RowId};
-use slint::{ComponentHandle, Image, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelExt, ModelRc, VecModel};
 
 use crate::{
-    AppWindow, StyleOption, StylePreviewBlock, StyleVoice, Styles, navigation_look::Look,
+    AppWindow, HomeRail, StyleOption, StylePreviewBlock, StyleVoice, Styles, navigation_look::Look,
     pages::Context,
 };
 
@@ -32,6 +32,7 @@ pub(crate) struct Style {
     pub navigation: Option<Look>,
     pub shows_day: bool,
     pub order: fn(Stops) -> Vec<Row>,
+    pub arrange: fn(&[HomeRail]) -> Vec<i32>,
     pub step: fn(&[Row], Focus, Direction) -> Move,
     pub prepare: fn(&AppWindow),
     pub connect: fn(&Rc<Context>, &AppWindow),
@@ -51,6 +52,7 @@ impl Style {
         navigation: None,
         shows_day: false,
         order: Stops::stacked,
+        arrange: |_| Vec::new(),
         step: |_, _, _| Move::Usual,
         prepare: |_| {},
         connect: |_, _| {},
@@ -102,6 +104,14 @@ pub(crate) struct DayRows {
 pub(crate) struct Shelf {
     pub section: Option<HomeSection>,
     pub row: Row,
+    pub state: ShelfState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShelfState {
+    Ready,
+    Loading,
+    Retry,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,8 +193,18 @@ pub(crate) fn offer(ui: &AppWindow) {
         })
         .collect::<Vec<_>>();
 
-    ui.global::<Styles>()
-        .set_options(ModelRc::new(VecModel::from(options)));
+    let styles = ui.global::<Styles>();
+
+    styles.set_options(ModelRc::new(VecModel::from(options)));
+    styles.on_arrange(|key, rails| {
+        rails.model_tracker().track_row_count_changes();
+
+        let shown_rails: Vec<_> = (0..rails.row_count())
+            .filter_map(|index| rails.row_data_tracked(index))
+            .collect();
+
+        ModelRc::new(VecModel::from((of(&key).arrange)(&shown_rails)))
+    });
 }
 
 #[cfg(test)]

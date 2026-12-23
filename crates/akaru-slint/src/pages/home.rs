@@ -27,7 +27,7 @@ use crate::{
     keys::Pressed,
     navigation::Page,
     picker::{self, PickerError},
-    styles::{self, Move, Shelf, Stops},
+    styles::{self, Move, Shelf, ShelfState, Stops},
 };
 
 struct Rail {
@@ -49,6 +49,14 @@ impl Rail {
     fn settle(&self, empty: &str) {
         self.empty.replace(empty.to_owned());
         self.loading.set(false);
+    }
+
+    fn state(&self) -> ShelfState {
+        if self.loading.get() {
+            ShelfState::Loading
+        } else {
+            ShelfState::Ready
+        }
     }
 
     fn len(&self) -> usize {
@@ -1194,9 +1202,19 @@ impl HomeController {
                 _ => self.rail_for(&item.section).map(focus_row),
             };
 
+            let state = match item.section {
+                HomeSection::Today(TodayRow::AiringNext) if self.airing.retry.get() => {
+                    ShelfState::Retry
+                }
+                _ => self
+                    .rail_for(&item.section)
+                    .map_or(ShelfState::Ready, Rail::state),
+            };
+
             shelves.extend(row.map(|row| Shelf {
                 section: Some(item.section.clone()),
                 row,
+                state,
             }));
         }
 
@@ -1211,6 +1229,7 @@ impl HomeController {
             self.smart.rails.borrow().iter().map(|rail| Shelf {
                 section: None,
                 row: focus_row(rail),
+                state: rail.state(),
             }),
         );
 

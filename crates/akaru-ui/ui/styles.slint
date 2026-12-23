@@ -1,4 +1,5 @@
 import { Tokens } from "generated/tokens.slint";
+import { HomeRail } from "data.slint";
 
 export struct StylePreviewBlock {
     x: float,
@@ -23,6 +24,7 @@ export global Styles {
     in-out property <[StyleOption]> options;
     in-out property <int> focused: -1;
     callback choose(string);
+    pure callback arrange(string, [HomeRail]) -> [int];
 }
 
 export global StyleVoice {
