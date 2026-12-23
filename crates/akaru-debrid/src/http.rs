@@ -4,7 +4,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use akaru_net::{FetchError, FetchRequest, FetchResponse, RedirectMode, ScopedClient};
+use akaru_net::{FetchError, FetchRequest, FetchResponse, RedirectMode, RetryAfter, ScopedClient};
 use akaru_secrets::{SecretId, SecretStore};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -355,15 +355,9 @@ fn service_error(
 }
 
 fn retry_after(response: &FetchResponse) -> Option<Duration> {
-    let value = response.header("retry-after")?.trim();
+    let retry_after = RetryAfter::parse(response.header("retry-after")?)?;
 
-    if let Ok(seconds) = value.parse::<u64>() {
-        return Some(Duration::from_secs(seconds));
-    }
-
-    let date = httpdate::parse_http_date(value).ok()?;
-
-    Some(date.duration_since(SystemTime::now()).unwrap_or_default())
+    Some(retry_after.delay_from(SystemTime::now()))
 }
 
 pub(crate) fn map_fetch_error(provider: ProviderKind, error: FetchError) -> DebridError {

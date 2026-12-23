@@ -8,7 +8,6 @@ version.workspace = true
 [dependencies]
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = { version = "0.4.4", default-features = false }
-httpdate = { version = "1.0.3", default-features = false }
 indexmap = { version = "2.14.2", default-features = false, features = ["std"] }
 parking_lot = { version = "0.13.0", default-features = false }
 akaru-net.workspace = true
@@ -23,6 +22,7 @@ tokio = { version = "1.54.1", default-features = false, features = ["rt", "sync"
 url = { version = "2.5.9", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+httpdate = { version = "1.0.3", default-features = false }
 tempfile = { version = "3.27.0", default-features = false }
 tokio = {
     version = "1.54.1",

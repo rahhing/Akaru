@@ -6,7 +6,9 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use akaru_net::{FetchRequest, FetchResponse, RedirectMode, ScopedClient, akaru_user_agent};
+use akaru_net::{
+    FetchRequest, FetchResponse, RedirectMode, RetryAfter, ScopedClient, akaru_user_agent,
+};
 use akaru_secrets::{SecretId, SecretStore, SecretValue};
 use akaru_types::{ProfileId, Timestamp};
 use futures_util::{FutureExt, future::Shared};
@@ -633,19 +635,10 @@ pub(crate) fn limit_checked(response: FetchResponse) -> Result<FetchResponse, Tr
         return Ok(response);
     }
 
-    let retry_after = response.header("retry-after").and_then(|value| {
-        let value = value.trim();
-
-        value
-            .parse::<u64>()
-            .ok()
-            .map(Duration::from_secs)
-            .or_else(|| {
-                httpdate::parse_http_date(value)
-                    .ok()
-                    .map(|date| date.duration_since(SystemTime::now()).unwrap_or_default())
-            })
-    });
+    let retry_after = response
+        .header("retry-after")
+        .and_then(RetryAfter::parse)
+        .map(|retry_after| retry_after.delay_from(SystemTime::now()));
 
     Err(TrackerError::RateLimited { retry_after })
 }

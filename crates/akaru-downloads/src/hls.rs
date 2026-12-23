@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use akaru_net::{FetchRequest, ScopedClient};
+use akaru_net::{FetchRequest, RetryAfter, ScopedClient};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -362,9 +362,10 @@ async fn fetch_bytes(
 }
 
 pub(crate) fn parse_retry_after_ms(header: Option<&str>) -> Option<u64> {
-    let secs = header?.trim().parse::<u64>().ok()?;
-
-    Some(secs.saturating_mul(1000))
+    match RetryAfter::parse(header?)? {
+        RetryAfter::Delay(delay) => Some(u64::try_from(delay.as_millis()).unwrap_or(u64::MAX)),
+        RetryAfter::At(_) => None,
+    }
 }
 
 fn map_hls_error(error: HlsError) -> DownloadErrorClass {

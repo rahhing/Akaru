@@ -6,7 +6,7 @@ use std::{
 };
 
 use akaru_net::{
-    ClientProfile, FetchError, FetchRequest, FetchResponse, RedirectMode, ScopedClient,
+    ClientProfile, FetchError, FetchRequest, FetchResponse, RedirectMode, RetryAfter, ScopedClient,
 };
 use akaru_secrets::SecretValue;
 use cynic::{GraphQlErrorPathSegment, Operation, QueryBuilder};
@@ -665,25 +665,28 @@ fn retry_delay(response: &FetchResponse) -> Duration {
         .header("Date")
         .and_then(|value| httpdate::parse_http_date(value).ok())
         .unwrap_or_else(SystemTime::now);
-    let absolute_delay = |date: SystemTime| date.duration_since(server_date).unwrap_or_default();
-
-    if let Some(value) = response.header("Retry-After").map(str::trim) {
-        if let Ok(seconds) = value.parse::<u64>() {
-            return Duration::from_secs(seconds.max(1));
-        }
-
-        if let Ok(date) = httpdate::parse_http_date(value) {
-            return absolute_delay(date).max(Duration::from_secs(1));
-        }
-    }
 
     response
-        .header("X-RateLimit-Reset")
-        .and_then(|value| value.trim().parse::<u64>().ok())
-        .and_then(|seconds| UNIX_EPOCH.checked_add(Duration::from_secs(seconds)))
-        .map_or(FALLBACK_COOLDOWN, |date| {
-            absolute_delay(date).max(Duration::from_secs(1))
+        .header("Retry-After")
+        .and_then(RetryAfter::parse)
+        .or_else(|| rate_limit_reset(response))
+        .map_or(FALLBACK_COOLDOWN, |retry_after| {
+            retry_after
+                .delay_from(server_date)
+                .max(Duration::from_secs(1))
         })
+}
+
+fn rate_limit_reset(response: &FetchResponse) -> Option<RetryAfter> {
+    let seconds = response
+        .header("X-RateLimit-Reset")?
+        .trim()
+        .parse::<u64>()
+        .ok()?;
+
+    UNIX_EPOCH
+        .checked_add(Duration::from_secs(seconds))
+        .map(RetryAfter::At)
 }
 
 #[cfg(test)]
