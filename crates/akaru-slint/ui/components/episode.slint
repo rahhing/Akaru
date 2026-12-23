@@ -203,7 +203,7 @@ export component EpisodeCard inherits Rectangle {
     if root.concealed: ConcealedCard { }
     touch := RailTouch {
         y: 0px;
-        height: root.title-episode ? image.height : parent.height;
+        height: parent.height;
         rail: root.rail;
         activate => {
             root.open(root.title-episode ? root.episode.key : root.episode.id);
@@ -280,14 +280,19 @@ export component EpisodeRailSection inherits VerticalLayout {
     in property <HomeRail> rail;
     in property <int> section-id;
     in property <length> viewport-width;
+    in property <length> heading-inset;
     callback open(int);
     callback scrolled(int, length);
     callback pan-page(length);
 
     spacing: 14px;
 
-    ShelfHeading {
-        text: root.rail.title;
+    HorizontalLayout {
+        padding-right: root.heading-inset;
+
+        ShelfHeading {
+            text: root.rail.title;
+        }
     }
 
     if root.rail.episodes.length > 0: EpisodeRail {

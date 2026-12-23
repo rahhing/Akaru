@@ -76,7 +76,7 @@ export component RailTouch inherits TouchArea {
         && (!self.rail.attached || (self.pointer-x >= self.absolute-position.x && self.pointer-x < self.absolute-position.x + self.width));
     callback input(PointerEvent, length, length);
     callback activate();
-    mouse-cursor: root.rail.dragging ? grabbing : root.rail.scrollable ? grab : pointer;
+    mouse-cursor: root.rail.dragging ? grabbing : pointer;
     pointer-event(event) => {
         self.pointer-x = self.absolute-position.x + self.mouse-x;
         if event.kind != PointerEventKind.move || self.pressed {
