@@ -1,6 +1,10 @@
 use akaru_focus::{Flow, Row};
 
 use super::{Block, Stops, Style};
+use crate::{
+    NavigationEdge,
+    navigation_look::{self, Links, Look},
+};
 
 pub(super) const STYLE: Style = Style {
     key: "compact",
@@ -50,9 +54,26 @@ pub(super) const STYLE: Style = Style {
         Block(75.7, 74.0, 8.6, 21.0, 0.26),
         Block(85.8, 74.0, 8.6, 21.0, 0.26),
     ],
+    navigation: Some(Look {
+        edge: NavigationEdge::Left,
+        stops: side_stops,
+        menu: navigation_look::others,
+    }),
     order,
     ..Style::PLAIN
 };
+
+fn side_stops(links: &Links) -> Vec<i32> {
+    let (search, tools) = links.tools.split_at(links.tools.len().min(1));
+
+    let rest = if links.tall_bar.is_empty() {
+        std::slice::from_ref(&links.more)
+    } else {
+        &links.others
+    };
+
+    [search, &links.places, rest, tools, &[links.profile]].concat()
+}
 
 fn order(stops: Stops) -> Vec<Row> {
     let lanes = stops.lanes;
@@ -92,6 +113,7 @@ mod tests {
             tools: Some(shelf(9, 1).row),
             shelves: vec![shelf(1, 12), shelf(2, 20)],
             lead: 0,
+            lead_first: 0,
             lanes: Some((RowId(1), two)),
             day: None,
         });
@@ -102,5 +124,23 @@ mod tests {
         );
         assert_eq!(rows[1].flow, Flow::Lanes { lanes: two });
         assert_eq!(rows[2].flow, Flow::Horizontal);
+    }
+
+    #[test]
+    fn the_side_bar_walks_from_search_to_the_profile() {
+        let mut links = Links {
+            places: vec![0, 1],
+            others: vec![35, 8],
+            tools: vec![7, 21, 22],
+            tall_bar: Vec::new(),
+            more: 37,
+            profile: 38,
+        };
+
+        assert_eq!(side_stops(&links), [7, 0, 1, 37, 21, 22, 38]);
+
+        links.tall_bar = vec![0];
+
+        assert_eq!(side_stops(&links), [7, 0, 1, 35, 8, 21, 22, 38]);
     }
 }

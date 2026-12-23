@@ -1,0 +1,123 @@
+import { Motion } from "../../components/motion.slint";
+import { PageLayout } from "../../components/page-layout.slint";
+import { AkaruLogo } from "../../components/logo.slint";
+import { WallClock, WallClockHand } from "../../components/wall-clock.slint";
+import { Theme } from "../../generated/theme.slint";
+import { Tokens } from "../../generated/tokens.slint";
+import { ShellLayout } from "../../settings-data.slint";
+import { NavigationFrame } from "../../navigation/frame.slint";
+import { NavigationProfile, NavigationTools, NavigationWords, WindowHandle } from "../../navigation/parts.slint";
+
+export component StyleNavigation inherits NavigationFrame {
+    property <bool> doubled: root.width < 600px;
+    property <length> line: 56px;
+    property <length> height-of-bar: root.doubled ? 2 * root.line - 12px : root.line;
+    property <length> gutter: PageLayout.gutter(root.width);
+    property <length> leading: max(root.gutter, ShellLayout.titlebar-leading + 12px);
+    property <length> trailing: ShellLayout.window-buttons ? 134px : root.gutter;
+    property <bool> dated: root.width >= 1240px;
+
+    room: { left: 0px, right: 0px, top: root.height-of-bar + 16px, bottom: 0px, buttons-middle: root.line / 2 };
+    bar-height: root.height-of-bar;
+    fit: tabs.fit;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height-of-bar;
+        background: Theme.background.with-alpha(0.88);
+
+        WindowHandle {
+            width: parent.width;
+            height: parent.height;
+            drag => { root.drag(); }
+            toggle-maximize => { root.toggle-maximize(); }
+        }
+
+        Rectangle {
+            x: 0px;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: Theme.ink.with-alpha(0.1);
+        }
+
+        WallClockHand {
+            width: 0px;
+            height: 0px;
+        }
+
+        AkaruLogo {
+            x: root.leading;
+            y: (root.line - self.height) / 2;
+            width: 28px;
+        }
+
+        tabs := NavigationWords {
+            x: root.leading + 40px;
+            y: (root.line - self.height) / 2;
+            room: (root.doubled ? root.width - root.trailing : end.x) - self.x - 24px;
+            chosen(key) => { root.open(key); }
+        }
+
+        Rectangle {
+            x: tabs.x + tabs.light-x + 12px;
+            y: root.line - self.height;
+            width: max(0px, tabs.light-width - 24px);
+            height: 2px;
+            background: Theme.ink;
+            opacity: tabs.lit ? 1 : 0;
+
+            animate x, width { duration: Motion.glide; easing: Tokens.ease-glide; }
+            animate opacity { duration: Motion.quick; easing: Tokens.ease-calm; }
+        }
+
+        end := HorizontalLayout {
+            x: root.doubled ? root.leading - 10px : parent.width - root.trailing - self.width;
+            y: root.height-of-bar - root.line;
+            width: self.preferred-width;
+            height: root.line;
+            spacing: 6px;
+
+            VerticalLayout {
+                alignment: center;
+                NavigationTools {
+                    chosen(key) => { root.open(key); }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                NavigationProfile { size: 28px; }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                padding-left: 6px;
+                padding-right: 10px;
+
+                Rectangle {
+                    width: 1px;
+                    height: 18px;
+                    background: Theme.ink.with-alpha(0.14);
+                }
+            }
+
+            if root.dated: Text {
+                text: WallClock.date;
+                color: Theme.ink.with-alpha(0.62);
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: WallClock.time;
+                color: Theme.ink;
+                font-size: 14px;
+                font-weight: Tokens.weight-semibold;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

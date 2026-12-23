@@ -2,6 +2,10 @@ use akaru_app::{HomeSection, TodayRow};
 use akaru_focus::Row;
 
 use super::{Block, DayRows, Stops, Style};
+use crate::{
+    NavigationEdge,
+    navigation_look::{self, Look},
+};
 
 pub(super) const STYLE: Style = Style {
     key: "today",
@@ -31,6 +35,11 @@ pub(super) const STYLE: Style = Style {
         Block(82.0, 80.0, 13.0, 20.0, 0.26),
     ],
     title_form: "cinema",
+    navigation: Some(Look {
+        edge: NavigationEdge::Top,
+        stops: navigation_look::in_line,
+        menu: navigation_look::others,
+    }),
     shows_day: true,
     order,
     ..Style::PLAIN
@@ -100,6 +109,7 @@ mod tests {
                 shelf(None, row(100, 4)),
             ],
             lead: 0,
+            lead_first: 0,
             lanes: None,
             day,
         }
