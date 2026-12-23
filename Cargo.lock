@@ -788,6 +788,7 @@ dependencies = [
  "akaru-present",
  "akaru-theme",
  "akaru-tts",
+ "akaru-ui",
  "arboard",
  "ashpd",
  "axum",
@@ -812,7 +813,6 @@ dependencies = [
  "serde",
  "serde_json",
  "slint",
- "slint-build",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -916,6 +916,14 @@ dependencies = [
  "postcard",
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "akaru-ui"
+version = "3.0.0-dev.1"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

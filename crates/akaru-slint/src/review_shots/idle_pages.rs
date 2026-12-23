@@ -391,6 +391,8 @@ pub(super) fn stats(shots: &Shots) {
         name: format!("Metric {index}").into(),
         count: "172".into(),
         detail: "Episodes completed".into(),
+        magnitude: 172.0,
+        unit: "".into(),
     })));
     data.set_days(rows((0..7).map(|index| StatsDay {
         label: "Mon".into(),
