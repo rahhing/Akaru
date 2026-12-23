@@ -197,6 +197,7 @@ export global VideoData {
     in-out property <bool> paused;
     in-out property <bool> muted;
     in-out property <float> volume: 100;
+    in-out property <float> volume-limit: 100;
     in-out property <float> progress;
     in-out property <float> buffered;
     in-out property <string> time-text;
@@ -233,6 +234,7 @@ export global VideoData {
     in-out property <string> time-elapsed;
     in-out property <string> time-total;
     in-out property <string> time-left;
+    in-out property <string> remaining;
     in-out property <[TrackRow]> audio-tracks;
     in-out property <[TrackRow]> subtitle-tracks;
     in-out property <string> subtitle-size;
@@ -259,6 +261,7 @@ export global VideoData {
     callback change-subtitle-delay(int);
     callback change-audio-delay(int);
     callback jump(int);
+    callback nudge-volume(float);
     callback toggle-episodes();
     callback choose-season(int);
     callback play-episode(string);
