@@ -998,6 +998,7 @@ export component SchedulePage inherits Rectangle {
 
         TouchArea {
             clicked => { ScheduleData.close-settings(); }
+            scroll-event => { accept }
         }
 
         SettingsPopover {

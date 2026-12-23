@@ -3,7 +3,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use akaru_app::BookSettings;
 use i_slint_core::accessibility::nearest_accessible_item;
 use slint::{
-    ComponentHandle, ModelRc, VecModel,
+    ComponentHandle, LogicalPosition, ModelRc, VecModel,
     platform::{Key, WindowEvent},
     private_unstable_api::re_exports::{AccessibleStringProperty, WindowInner},
 };
@@ -479,4 +479,47 @@ fn open_download_sheets_hold_the_keyboard_until_escape() {
     frames(&pump, 10);
 
     assert!(!data.get_editing_rule());
+}
+
+#[test]
+fn lists_stay_still_behind_their_open_panels() {
+    let (pump, ui, _context) = review_window(1040, 760);
+    let data = ui.global::<MyListsData>();
+    let beside = LogicalPosition::new(200.0, 700.0);
+
+    let section = ListSection {
+        name: "Watching".into(),
+        entries: ModelRc::new(VecModel::from(vec![ListRow::default(); 60])),
+        ..Default::default()
+    };
+    let wheel = || {
+        ui.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: beside,
+            delta_x: 0.0,
+            delta_y: -120.0,
+        });
+        frames(&pump, 10);
+    };
+
+    ui.set_page(PageKind::MyLists);
+    data.set_sections(ModelRc::new(VecModel::from(vec![section])));
+    frames(&pump, 10);
+    wheel();
+
+    let scrolled = data.get_scroll();
+
+    assert!(scrolled < 0.0);
+
+    data.set_filters_open(true);
+    frames(&pump, 10);
+    wheel();
+
+    assert_eq!(data.get_scroll(), scrolled);
+
+    data.set_filters_open(false);
+    data.set_editing(true);
+    frames(&pump, 10);
+    wheel();
+
+    assert_eq!(data.get_scroll(), scrolled);
 }

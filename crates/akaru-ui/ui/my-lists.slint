@@ -569,6 +569,7 @@ export component MyListsPage inherits Rectangle {
         height: parent.height - self.y - ShellLayout.bottom-overlay;
         TouchArea {
             clicked => { MyListsData.filters-open = false; }
+            scroll-event => { accept }
         }
 
         FilterMenu {
@@ -588,6 +589,7 @@ export component MyListsPage inherits Rectangle {
 
         TouchArea {
             clicked => { MyListsData.close-editor(); }
+            scroll-event => { accept }
         }
 
         ListEditor {
