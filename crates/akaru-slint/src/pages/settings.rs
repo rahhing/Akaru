@@ -277,10 +277,8 @@ impl SettingsHub {
             SettingsPanel::Home => self.refresh_home_libraries(),
             SettingsPanel::Library | SettingsPanel::Sharing => self.refresh_roots(),
             SettingsPanel::Reading => self.refresh_reading(),
-            SettingsPanel::Streaming => {
-                if self.state.borrow().streaming_sections[2] {
-                    self.refresh_debrid_accounts();
-                }
+            SettingsPanel::Streaming if self.state.borrow().streaming_sections[2] => {
+                self.refresh_debrid_accounts();
             }
             _ => {}
         }
