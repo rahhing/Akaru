@@ -234,6 +234,7 @@ impl Navigator {
             } else {
                 entered.items.len() - 1
             };
+
             let item_index = self
                 .remembered(section.id, entered.id)
                 .and_then(|key| entered.position(key))
@@ -242,7 +243,28 @@ impl Navigator {
             return self.user_move(section_index, row_index, item_index);
         }
 
-        match section.boundary(direction) {
+        self.cross(section.boundary(direction), direction, origin)
+    }
+
+    pub fn leave(&mut self, direction: Direction) -> Outcome {
+        let Some(cursor) = self.cursor else {
+            return Outcome::Unhandled;
+        };
+        let Some(section) = self.section(cursor.focus.section) else {
+            return Outcome::Unhandled;
+        };
+
+        let row = &section.rows[cursor.row_index];
+        let origin = Origin {
+            rect: row.items[cursor.item_index].rect,
+            column: row.column_of(cursor.item_index),
+        };
+
+        self.cross(section.boundary(direction), direction, origin)
+    }
+
+    fn cross(&mut self, boundary: Boundary, direction: Direction, origin: Origin) -> Outcome {
+        match boundary {
             Boundary::Propagate => Outcome::Unhandled,
             Boundary::Hold => Outcome::Held,
             Boundary::Section(target) => self.enter_section(target, direction, Some(origin)),
@@ -312,6 +334,7 @@ impl Navigator {
             (0..band.start).rev().find(filled)
         }?;
         let mut entered = section.band(nearest);
+
         let visited = self
             .band_memory
             .get(&(section.id, section.rows[entered.start].id))

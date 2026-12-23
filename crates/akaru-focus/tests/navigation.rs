@@ -479,3 +479,17 @@ fn an_empty_row_leaves_its_neighbour_reachable() {
         &[(Direction::Down, 3, 0), (Direction::Down, 4, 0)],
     );
 }
+
+#[test]
+fn leaving_crosses_the_boundary_past_the_rows_in_between() {
+    let mut navigator = shell();
+
+    navigator.focus_on(Target::row(CONTENT, RowId(1)));
+
+    assert_eq!(navigator.leave(Direction::Down), Outcome::Unhandled);
+    assert_eq!(navigator.focus().map(|focus| focus.row), Some(RowId(1)));
+    assert!(matches!(
+        navigator.leave(Direction::Left),
+        Outcome::Moved(Focus { section: RAIL, .. })
+    ));
+}
