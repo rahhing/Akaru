@@ -84,8 +84,17 @@ pub(crate) struct Recorder<'a> {
 fn known_values(row: &SettingRow) -> Vec<String> {
     match row.kind {
         SettingControl::Toggle => vec!["true".into(), "false".into()],
-        SettingControl::Choice | SettingControl::Styles | SettingControl::Amount => {
+        SettingControl::Choice | SettingControl::Styles => {
             row.options.iter().map(Into::into).collect()
+        }
+        SettingControl::Amount => {
+            let last = row.options.row_count().saturating_sub(1);
+
+            BTreeSet::from([0, last / 2, last])
+                .into_iter()
+                .filter_map(|index| row.options.row_data(index))
+                .map(Into::into)
+                .collect()
         }
         SettingControl::HomeItem => ["true", "false", "Hidden", "Position 1", "Position 3"]
             .map(str::to_owned)
