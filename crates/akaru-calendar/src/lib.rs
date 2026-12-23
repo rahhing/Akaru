@@ -34,7 +34,7 @@ pub enum CalendarError {
     DubScheduleJson(#[source] serde_json::Error),
     #[error("invalid released dub episode JSON")]
     DubEpisodesJson(#[source] serde_json::Error),
-    #[error("dub feed request queue is closed")]
+    #[error("calendar feed request queue is closed")]
     FeedQueue(#[source] tokio::sync::AcquireError),
     #[error("calendar feed {url} is waiting to retry")]
     FeedBackoff { url: String },
