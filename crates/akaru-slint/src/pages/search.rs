@@ -226,6 +226,14 @@ pub(crate) fn query_page(query: &str, scope: SearchScope) -> Page {
     .page()
 }
 
+fn starting_scope(scope: &SearchScope, query: &str, has_server: bool) -> SearchScope {
+    match scope {
+        SearchScope::All if query.trim().is_empty() && has_server => SearchScope::Servers,
+        SearchScope::All if query.trim().is_empty() => SearchScope::Anime,
+        _ => scope.clone(),
+    }
+}
+
 fn scopes(ctx: &Context, initial: &SearchScope) -> Vec<(SharedString, SearchScope)> {
     let mut scopes = [
         ("AniList · Anime", SearchScope::Anime),
@@ -384,18 +392,16 @@ impl SearchController {
         scope: &SearchScope,
     ) -> Rc<Self> {
         let scopes = scopes(ctx, scope);
-        let scope = if *scope == SearchScope::All
-            && filters.query.trim().is_empty()
-            && !ctx.app.is_offline_mode()
-        {
-            &SearchScope::Anime
+        let has_server = ctx.app.servers().is_ok_and(|servers| !servers.is_empty());
+        let scope = if ctx.app.is_offline_mode() {
+            scope.clone()
         } else {
-            scope
+            starting_scope(scope, &filters.query, has_server)
         };
 
         let source = scopes
             .iter()
-            .position(|(_, option)| option == scope)
+            .position(|(_, option)| *option == scope)
             .unwrap_or_default();
         let mut focus = PageFocus::with_chrome(
             ui,
@@ -764,7 +770,14 @@ impl SearchController {
             return;
         }
         if ani.is_none() && !has_text {
-            data.set_status("Enter a title to search this source.".into());
+            data.set_status(
+                if query.scope == SearchScope::Servers {
+                    "Enter a title to search your libraries."
+                } else {
+                    "Enter a title to search this source."
+                }
+                .into(),
+            );
             return;
         }
         data.set_busy(true);
@@ -1327,6 +1340,32 @@ impl Controller for SearchController {
         self.cancel();
         if let Some(task) = self.facet_task.borrow_mut().take() {
             task.abort();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_search_starts_on_media_servers_when_one_is_connected() {
+        let chosen = [SearchScope::Library, SearchScope::Manga];
+
+        assert_eq!(
+            starting_scope(&SearchScope::All, " ", true),
+            SearchScope::Servers
+        );
+        assert_eq!(
+            starting_scope(&SearchScope::All, "", false),
+            SearchScope::Anime
+        );
+        assert_eq!(
+            starting_scope(&SearchScope::All, "orbit", true),
+            SearchScope::All
+        );
+        for scope in chosen {
+            assert_eq!(starting_scope(&scope, "", true), scope);
         }
     }
 }
