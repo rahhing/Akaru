@@ -11,7 +11,7 @@ import { Theme } from "../../generated/theme.slint";
 import { Tokens } from "../../generated/tokens.slint";
 import { BackdropSpotlightData, HomeData } from "../../pages.slint";
 import { ShellLayout } from "../../settings-data.slint";
-import { Styles } from "../../styles.slint";
+import { Look, Styles } from "../../styles.slint";
 import { FocusState, HoverCard, Ids, TitleMenu } from "../../state.slint";
 import { FirstSteps, HomeFrame, HomeScroll, HomeTools } from "../../home/parts.slint";
 
@@ -225,7 +225,7 @@ component Opening inherits Rectangle {
             x: root.picture-x;
             width: parent.width - self.x;
             height: parent.height;
-            border-radius: 22px;
+            border-radius: Look.card-corner;
             clip: true;
             background: Theme.ink.with-alpha(0.05);
 
@@ -467,7 +467,7 @@ component ListEntry inherits Rectangle {
         y: 5px;
         width: parent.width + 20px;
         height: parent.height - 9px;
-        border-radius: 14px;
+        border-radius: Look.card-corner;
         background: Theme.ink.with-alpha(touch.hovered || cover.hovered ? 0.06 : 0);
 
         animate background { duration: Motion.quick; easing: Tokens.ease-calm; }
@@ -502,7 +502,7 @@ component ListEntry inherits Rectangle {
         poster: root.poster;
         captioned: false;
         badged: false;
-        radius: 8px;
+        radius: Look.card-corner;
         preview-width: 210px;
         preview-height: 305px;
         rail: root.rail;
@@ -546,7 +546,7 @@ component ListEntry inherits Rectangle {
         y: 5px;
         width: parent.width + 20px;
         height: parent.height - 9px;
-        radius: 14px;
+        radius: Look.card-corner;
         spread: 0px;
         shown: root.focused;
     }
@@ -652,7 +652,7 @@ component PosterLead inherits Rectangle {
         width: root.cover-width;
         poster: root.lead;
         captioned: false;
-        radius: 14px;
+        radius: Look.card-corner;
         focused: FocusState.index-in(Ids.home, root.rail.row) == 0;
         open(id) => { HomeData.open-title(id); }
     }
@@ -756,7 +756,7 @@ component Skeleton inherits Rectangle {
             y: mod(slot, 3) * parent.height / 3 + 14px;
             width: self.column;
             height: parent.height / 3 - 28px;
-            border-radius: 8px;
+            border-radius: Look.card-corner;
             background: Theme.ink.with-alpha(0.05);
         }
     }
@@ -764,7 +764,7 @@ component Skeleton inherits Rectangle {
     if root.spread == Spread.lead: Rectangle {
         x: 0px;
         width: root.lead-width;
-        border-radius: 14px;
+        border-radius: Look.card-corner;
         background: Theme.ink.with-alpha(0.05);
     }
 
@@ -774,7 +774,7 @@ component Skeleton inherits Rectangle {
             y: 0px;
             width: root.card-width;
             height: PosterMetrics.body-height(root.card-width);
-            border-radius: Tokens.radius-lg;
+            border-radius: Look.card-corner;
             background: Theme.ink.with-alpha(0.05);
         }
     }

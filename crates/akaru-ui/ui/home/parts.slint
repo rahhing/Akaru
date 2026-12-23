@@ -109,7 +109,7 @@ export component HomeTools inherits Rectangle {
     visible: !HomeData.no-sources;
     width: 36px;
     height: 36px;
-    border-radius: 18px;
+    border-radius: min(18px, Look.control-corner);
     background: Theme.ink.with-alpha(touch.has-hover || HomeData.actions-open ? 0.17 : 0.08);
     transform-scale: touch.pressed ? Motion.press-scale : 1;
     accessible-role: button;
@@ -131,7 +131,7 @@ export component HomeTools inherits Rectangle {
         y: -3px;
         width: parent.width + 6px;
         height: parent.height + 6px;
-        radius: 18px;
+        radius: min(18px, Look.control-corner);
         shown: root.focused;
     }
 
