@@ -18,6 +18,7 @@ unicode-segmentation = { version = "1.14.0", default-features = false }
 url = { version = "2.5.9", default-features = false }
 uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+notify = { version = "9.0.1", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
 akaru-app.workspace = true
@@ -77,6 +78,7 @@ windows = {
 }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+notify = { version = "9.0.1", default-features = false, features = ["macos_fsevent"] }
 block2 = { version = "0.6.2", default-features = false, features = ["std"] }
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
 objc2-app-kit = {
