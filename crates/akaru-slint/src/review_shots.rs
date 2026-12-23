@@ -65,10 +65,12 @@ mod media;
 mod motion;
 #[path = "review_shots/overlay_order.rs"]
 mod overlay_order;
-#[path = "review_shots/pages_b.rs"]
-mod pages_b;
 #[path = "review_shots/pages_a.rs"]
 mod pages_a;
+#[path = "review_shots/pages_b.rs"]
+mod pages_b;
+#[path = "review_shots/player.rs"]
+mod player;
 #[path = "review_shots/player_continuation.rs"]
 mod player_continuation;
 #[path = "review_shots/privacy.rs"]
@@ -1073,8 +1075,6 @@ fn review_extensions(shots: &Shots) {
 
 fn review_player(shots: &Shots) {
     let video = shots.ui.global::<VideoData>();
-    let regions = Rc::new(RefCell::new(Vec::new()));
-    let reported = Rc::clone(&regions);
     let still = std::env::var_os("AKARU_REVIEW_VIDEO")
         .map(|path| Image::load_from_path(&PathBuf::from(path)).unwrap())
         .unwrap_or_else(|| still(130));
@@ -1091,15 +1091,6 @@ fn review_player(shots: &Shots) {
         detail: detail.into(),
         heading,
         ..Default::default()
-    });
-
-    video.on_frost_changed(move |rects| {
-        let visible = rects
-            .iter()
-            .filter(|rect| rect.width > 0.0 && rect.height > 0.0)
-            .collect();
-
-        reported.replace(visible);
     });
 
     shots.ui.set_page(PageKind::Player);
@@ -1134,20 +1125,12 @@ fn review_player(shots: &Shots) {
     video.set_series_title("Orbit of Ash".into());
     video.set_diagnostics("OpenGL underlay · 1440 × 900 · 60 fps".into());
 
-    {
-        let regions = regions.borrow();
+    let menu = player::region(&shots.ui, player::ROWS);
+    let diagnostics = player::region(&shots.ui, player::DETAILS);
 
-        assert_eq!(regions.len(), 2);
-
-        let menu = &regions[1];
-        let diagnostics = &regions[0];
-
-        assert_eq!((menu.width, menu.height), (320.0, 256.0));
-        assert_eq!(diagnostics.x, menu.x);
-        assert_eq!(diagnostics.y + diagnostics.height + 6.0, menu.y);
-
-        println!("Player popup rectangles: {regions:?}");
-    }
+    assert_eq!(diagnostics.x, menu.x);
+    assert_eq!(diagnostics.y + diagnostics.height + 6.0, menu.y);
+    assert!(menu.x + menu.width <= shots.size.width as f32);
 
     if let Some(path) = std::env::var_os("AKARU_REVIEW_FROSTED_VIDEO") {
         video.set_still(Image::load_from_path(&PathBuf::from(path)).unwrap());
@@ -1163,7 +1146,7 @@ fn review_player(shots: &Shots) {
         shots.advance(Duration::from_millis(180));
     }
 
-    assert!(regions.borrow().is_empty());
+    assert!(!player::shown(&player::region(&shots.ui, player::ROWS)));
 }
 
 fn review_rail_expansion(shots: &Shots) {
@@ -1198,12 +1181,39 @@ fn review_rail_expansion(shots: &Shots) {
 }
 
 fn hover_seek_bar(shots: &Shots, fraction: f32) {
-    let width = shots.size.width as f32;
-    let height = shots.size.height as f32;
+    let video = shots.ui.global::<VideoData>();
+    let pill = player::region(&shots.ui, player::LINE_PILL);
+    let hovered = Rc::new(std::cell::Cell::new(None));
+    let told = hovered.clone();
+    let middle = pill.x + pill.width / 2.0;
+    let (mut before, mut after) = (pill.x, pill.x + pill.width);
 
-    shots.ui.window().dispatch_event(WindowEvent::PointerMoved {
-        position: LogicalPosition::new(24.0 + (width - 48.0) * fraction, height - 68.0),
-    });
+    video.on_hover_at(move |share| told.set(Some(share)));
+
+    for _ in 0..14 {
+        let x = (before + after) / 2.0;
+
+        hovered.set(None);
+        shots.ui.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, pill.y + pill.height / 2.0),
+        });
+        slint::platform::update_timers_and_animations();
+
+        let short = hovered
+            .get()
+            .map_or(x < middle, |share: f32| share < fraction);
+
+        if short {
+            before = x;
+        } else {
+            after = x;
+        }
+    }
+
+    assert!(
+        hovered.get().is_some(),
+        "the seek line was not under the pointer"
+    );
 }
 
 fn review_seek_previews(shots: &Shots) {
@@ -3236,10 +3246,13 @@ fn seed_lists(ui: &AppWindow) {
 #[ignore = "renders Native My Lists, Stats, Schedule, and Metadata picker for visual review"]
 fn review_native_redesign() {
     let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+
     std::fs::create_dir_all(&output).unwrap();
+
     let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1920x1080".to_owned());
     let options = Options::parse(["--size".to_owned(), dimensions].into_iter()).unwrap();
     let (pump, ui, _context) = review_window(options.width, options.height);
+
     let shots = Shots {
         pump,
         ui,
@@ -3247,8 +3260,10 @@ fn review_native_redesign() {
         size: PhysicalSize::new(options.width, options.height),
     };
     let ui = &shots.ui;
+
     seed_lists(ui);
     shots.take("my-lists.png");
+
     assert!(ui.global::<MyListsData>().get_columns() >= 1);
 
     let data = ui.global::<StatsData>();
@@ -3408,6 +3423,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
 
     ui.set_trending(ModelRc::from(trending.as_slice()));
     shots.pump.step();
+
     let gutter = options.width as usize - 5;
     let starting_brightness = pixel(gutter, 210).r;
     let mut saw_scroll = false;
@@ -3439,10 +3455,14 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
 
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 1);
+
     click(249.0, 112.0);
+
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 2);
+
     click(83.0, 112.0);
+
     assert_eq!(ui.get_tab(), 0);
 
     click(1348.0, 410.0);
@@ -3452,8 +3472,10 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
         ui.get_tab(),
         ui.global::<crate::PlexDiscoverData>().get_tab_index()
     );
+
     click(1355.0, 112.0);
     click(1290.0, 159.0);
+
     assert_eq!(ui.get_tab(), 0);
 
     session.router.open(Page::library("all"));
@@ -3525,6 +3547,7 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     let tile_x = hover.get_x().round() as usize;
     let tile_y = hover.get_y().round() as usize;
     let tile_right = (hover.get_x() + hover.get_width()).round() as usize;
+
     for corner_x in [tile_x, tile_right - 12] {
         for py in tile_y..tile_y + 12 {
             for px in corner_x..corner_x + 12 {
@@ -3754,10 +3777,13 @@ fn stats_sections() -> [crate::StatsSource; 4] {
 #[ignore = "renders the provider statistics dashboards for desktop review"]
 fn review_provider_dashboard() {
     let output = PathBuf::from(std::env::var_os("AKARU_REVIEW_SHOTS").expect("output directory"));
+
     std::fs::create_dir_all(&output).unwrap();
+
     let dimensions = std::env::var("AKARU_REVIEW_SIZE").unwrap_or_else(|_| "1600x1080".into());
     let options = Options::parse(["--size".to_owned(), dimensions].into_iter()).unwrap();
     let (pump, ui, _context) = review_window(options.width, options.height);
+
     let shots = Shots {
         pump,
         ui,
@@ -3765,8 +3791,10 @@ fn review_provider_dashboard() {
         size: PhysicalSize::new(options.width, options.height),
     };
     let ui = &shots.ui;
+
     ui.set_page(PageKind::Stats);
     ui.set_rail_current(crate::navigation::RAIL_STATS);
+
     let data = ui.global::<StatsData>();
     let views = stats_sections();
 
@@ -5202,6 +5230,7 @@ fn manga_spotlight_card_keeps_text_readable_and_ends_without_a_seam() {
         "the image should remain visible to the right"
     );
     assert!(px(210, 190) < 120, "text area should get a dark scrim");
+
     for y in [120, 250, 400] {
         assert!(px(1270, y) < 12, "the card must stay inside the gutter");
     }
@@ -5215,7 +5244,9 @@ fn manga_spotlight_card_keeps_text_readable_and_ends_without_a_seam() {
         let selected = selected.clone();
         move |key| selected.set(key)
     });
+
     let button = slint::platform::PointerEventButton::Left;
+
     for y in (150..390).step_by(20) {
         let position = LogicalPosition::new(75.0, y as f32);
 
@@ -6425,6 +6456,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     ui.set_page(PageKind::Library);
     ui.global::<ShellLayout>().set_reduced_motion(false);
     ui.global::<crate::Motion>().set_live(true);
+
     let library = ui.global::<LibraryData>();
     let solid = |r, g, b| {
         let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(720, 420);
@@ -6493,6 +6525,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     assert!(sample().g >= 120 && sample().r < 36 && sample().b < 36);
 
     library.set_banner(red);
+
     let mixed = (0..52).any(|_| {
         pump.step();
 
@@ -6500,7 +6533,9 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
 
         middle.r > 60 && middle.g > 60
     });
+
     assert!(mixed, "the interrupted crossfade never mixed both pictures");
+
     library.set_banner(solid(18, 32, 235));
     for _ in 0..2 {
         pump.step();
@@ -7042,6 +7077,7 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
     let layout = ui.global::<ShellLayout>();
     let page = 1440. - layout.get_left() - layout.get_right();
     let gutter = (page - ui.get_browsing_content_width()) / 2.;
+
     let right = (1440. - layout.get_right() - gutter).round();
     let curve = right as usize - 5..right as usize;
     let edge_pixels = || {
@@ -7072,6 +7108,7 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
         }
 
         let position = LogicalPosition::new(right - 30., 112.);
+
         ui.window().dispatch_event(WindowEvent::PointerPressed {
             position,
             button: PointerEventButton::Left,

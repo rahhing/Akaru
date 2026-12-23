@@ -1,11 +1,11 @@
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 use akaru_app::{
     LiveTvTab,
     live_tv::{Guide, GuideRange, live_timestamp},
 };
 use slint::{
-    ComponentHandle, Model, ModelRc, PhysicalSize, VecModel,
+    ComponentHandle, ModelRc, PhysicalSize, VecModel,
     platform::{Key, WindowEvent},
 };
 
@@ -13,7 +13,9 @@ use super::{
     Pump, Shots, StoryboardStore, hover_seek_bar,
     live_tv_shots::{live_channels, live_programmes},
     motion::motion_shots,
-    music_card, music_cards, review_live_tv, review_music, review_window, still,
+    music_card, music_cards,
+    player::{DETAILS, ROWS, TRACKS, region, shown},
+    review_live_tv, review_music, review_window, still,
 };
 use crate::{
     AppWindow, FocusState, LiveTvData, MenuRow, Motion, MusicData, PageKind, ShellLayout,
@@ -263,20 +265,14 @@ fn guide_keyboard_focus_stays_in_view_and_returns_after_a_sheet() {
 fn frost_tracks_the_menu_only_while_moving() {
     let (pump, ui, _context) = review_window(1024, 640);
     let video = ui.global::<VideoData>();
-    let history = Rc::new(RefCell::new(Vec::new()));
-    let reported = history.clone();
-
-    video.on_frost_changed(move |regions| {
-        reported
-            .borrow_mut()
-            .push(regions.iter().filter(|r| r.width > 0.0).collect::<Vec<_>>());
-    });
-
+    let reports = Rc::new(Cell::new(0));
+    let counted = reports.clone();
     let advance = |ms| {
         pump.clock.set(pump.clock.get() + Duration::from_millis(ms));
         pump.step();
     };
 
+    video.on_frost_changed(move |_| counted.set(counted.get() + 1));
     ui.global::<Motion>().set_live(true);
     ui.set_page(PageKind::Player);
     video.set_diagnostics("Software video".into());
@@ -286,54 +282,54 @@ fn frost_tracks_the_menu_only_while_moving() {
     advance(1);
     advance(45);
 
-    let opening = history.borrow().last().unwrap().clone();
-
-    assert_eq!(opening.len(), 2);
-    assert!((307.0..320.0).contains(&opening[1].width));
+    let opening = region(&ui, ROWS);
 
     advance(500);
     advance(20);
 
-    let open = history.borrow().last().unwrap().clone();
+    let open = region(&ui, ROWS);
+    let details = region(&ui, DETAILS);
 
-    assert_eq!(open[1].width, 320.0);
-    assert_eq!(open[0].x, open[1].x);
-    assert_eq!(open[0].y + open[0].height + 6.0, open[1].y);
+    assert!(shown(&opening) && shown(&open));
+    assert!(opening.strength < open.strength);
+    assert_eq!(open.strength, 1.0);
+    assert_eq!(details.x, open.x);
+    assert_eq!(details.y + details.height + 6.0, open.y);
 
-    let count = history.borrow().len();
+    let count = reports.get();
 
     video.set_progress(0.7);
     video.set_time_text("00:07".into());
     advance(200);
 
-    assert_eq!(history.borrow().len(), count);
+    assert_eq!(reports.get(), count);
 
     video.set_menu(VideoMenuKind::None);
     advance(1);
     advance(40);
 
-    let closing = history.borrow().last().unwrap().clone();
+    let closing = region(&ui, ROWS);
 
-    assert_eq!(closing.len(), 2);
-    assert!(closing[1].width < open[1].width);
+    assert!(shown(&closing));
+    assert!(closing.strength < open.strength);
 
-    advance(200);
+    advance(400);
+    advance(20);
 
-    assert!(history.borrow().last().unwrap().is_empty());
+    assert!(!shown(&region(&ui, ROWS)));
+    assert!(!shown(&region(&ui, DETAILS)));
 
     ui.global::<ShellLayout>().set_reduced_motion(true);
     video.set_menu(VideoMenuKind::Audio);
     advance(1);
 
-    let audio = history.borrow().last().unwrap().clone();
-
-    assert_eq!(audio.len(), 1);
-    assert_eq!(audio[0].width, 320.0);
+    assert_eq!(region(&ui, TRACKS).strength, 1.0);
+    assert!(!shown(&region(&ui, ROWS)));
 
     video.set_menu(VideoMenuKind::None);
     advance(1);
 
-    assert!(history.borrow().last().unwrap().is_empty());
+    assert!(!shown(&region(&ui, TRACKS)));
 }
 
 fn player(shots: &Shots, strips: bool) {
