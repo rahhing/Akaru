@@ -13,10 +13,13 @@ use super::{
 };
 use crate::{
     AppWindow, BackdropSpotlightData, Episode, FocusState, HomeData, HomeRail, Ids, Motion,
-    NavigationEdge, PageKind, ShellLayout, Slide, styles,
+    NavState, Navigation, NavigationEdge, PageKind, ShellLayout, Slide, styles,
 };
 
 const REGULAR: PhysicalSize = PhysicalSize::new(1440, 900);
+
+const LIBRARIES: i32 = 1;
+const DOWNLOADS: i32 = 21;
 
 const WORDS: [(&str, i32, i32, &str, f32); 9] = [
     ("Glass Harbor", 1, 4, "Golden Light", 0.52),
@@ -86,8 +89,8 @@ fn fill(ui: &AppWindow, episodes: Vec<Episode>) -> Rc<RefCell<Vec<i32>>> {
     let home = ui.global::<HomeData>();
     let followed = Rc::new(RefCell::new(Vec::new()));
 
-    ui.global::<crate::Styles>()
-        .set_key(styles::of("big-type").key.into());
+    styles::apply(ui, styles::of("big-type"));
+    ui.global::<ShellLayout>().set_look("big-type".into());
     ui.set_page(PageKind::Home);
     home.set_managed_layout(true);
     home.set_lead_continue(true);
@@ -241,6 +244,13 @@ fn pictures(size: PhysicalSize) {
     home.set_lead_first(0);
     point(&shots, 200.0, size.height as f32 * 0.42);
     shots.take("hover.png");
+    ui.global::<NavState>().set_more_open(true);
+    shots.strip("menu-open", 8);
+    shots.take("menu.png");
+    ui.global::<NavState>().set_more_focus(DOWNLOADS);
+    shots.take("menu-tools.png");
+    ui.global::<NavState>().set_more_open(false);
+    shots.strip("menu-close", 5);
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Left);
     shots.take("left.png");
     ui.global::<ShellLayout>().set_edge(NavigationEdge::Top);
@@ -403,4 +413,65 @@ fn a_long_title_ends_before_the_edge_of_the_page() {
 
     assert!((60..960).any(edge), "the title is drawn");
     assert!(!(990..1024).any(edge), "the title runs into the margin");
+}
+
+fn open_menu(shots: &Shots) {
+    click(shots, 80.0, 43.0);
+    rest(shots);
+
+    assert!(shots.ui.global::<NavState>().get_more_open());
+}
+
+#[test]
+fn the_word_at_the_top_opens_the_menu_and_a_place_leaves_it() {
+    let (shots, _) = stage(REGULAR, words(3));
+    let nav = shots.ui.global::<NavState>();
+    let chosen = Rc::new(RefCell::new(Vec::new()));
+    let log = chosen.clone();
+
+    shots.ui.on_navigate(move |key| log.borrow_mut().push(key));
+    open_menu(&shots);
+
+    assert_eq!(nav.get_more_focus(), 0);
+
+    let library_line = (110..500).step_by(6).find(|&y| {
+        point(&shots, 90.0, y as f32);
+        nav.get_more_focus() == LIBRARIES
+    });
+
+    click(
+        &shots,
+        90.0,
+        library_line.expect("Libraries is drawn") as f32,
+    );
+
+    assert_eq!(*chosen.borrow(), [LIBRARIES]);
+    assert!(!nav.get_more_open());
+}
+
+#[test]
+fn an_open_menu_rests_and_a_click_beside_it_closes_it() {
+    let (shots, _) = stage(REGULAR, words(3));
+
+    open_menu(&shots);
+
+    assert!(!shots.ui.window().has_active_animations());
+    assert_eq!(frames_while_waiting(&shots), 0);
+
+    click(&shots, 720.0, 300.0);
+    rest(&shots);
+
+    assert!(!shots.ui.global::<NavState>().get_more_open());
+}
+
+#[test]
+fn a_very_narrow_window_keeps_its_tools_in_the_menu() {
+    let folded = |size| {
+        let (shots, _) = stage(size, words(3));
+
+        shots.ui.global::<Navigation>().get_tools_in_menu()
+    };
+
+    assert!(folded(PhysicalSize::new(384, 216)));
+    assert!(!folded(REGULAR));
 }
