@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use akaru_app::{App, BookSettings, MyListsTab};
+use akaru_app::{App, BookSettings, LiveTvTab, MyListsTab};
 use akaru_focus::Target;
 use i_slint_core::accessibility::nearest_accessible_item;
 use slint::{
@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{
     AppWindow, BookParagraphData, BookReaderData, BooksData, DownloadsData, LinkData,
-    LinkDeviceRow, ListRow, ListSection, MangaData, MangaReaderData, Motion, MusicData,
+    LinkDeviceRow, ListRow, ListSection, LiveTvData, MangaData, MangaReaderData, Motion, MusicData,
     MyListsData, NoticeAct, NoticeKind, OnboardingData, PageKind, ProfilesData, SeerrData,
     SeerrRequestRow, SettingsData, SettingsPanel, SignInData, SignInStep, StreamingData, TitleData,
     artwork_store::ArtworkStore,
@@ -34,7 +34,8 @@ use crate::{
     navigation::Page,
     pages::{
         Command, Context, Controller, book_reader::set_book_appearance, books::BooksController,
-        link::show_devices, manga::MangaController, my_lists::MyListsController, notice,
+        link::show_devices, live_tv::LiveTvController, manga::MangaController,
+        my_lists::MyListsController, notice,
     },
     roam::Roam,
 };
@@ -668,4 +669,26 @@ fn a_manga_notice_outlives_the_search_of_the_library_folders() {
     controller.trending_is(notice::failed("Manga"));
 
     assert_eq!(data.get_notice(), notice::failed("Manga"));
+}
+
+#[test]
+fn a_live_tv_failure_stays_when_the_tab_changes() {
+    let (pump, ui, _context) = review_window(1040, 760);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let context = offline_context(&ui, &runtime, directory.path());
+    let data = ui.global::<LiveTvData>();
+
+    context.app.set_offline_mode(true).unwrap();
+
+    let _controller = LiveTvController::open(&context, &ui, LiveTvTab::Guide);
+
+    pump.run_for(Duration::from_millis(400));
+
+    assert_eq!(data.get_notice(), notice::offline());
+
+    data.invoke_select_tab(1);
+
+    assert_eq!(data.get_notice(), notice::offline());
 }

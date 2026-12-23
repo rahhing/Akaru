@@ -59,6 +59,8 @@ pub struct LiveTvController {
     dialog_generation: Cell<u64>,
     load_guide: RefCell<Option<AbortHandle>>,
     load_dvr: RefCell<Option<AbortHandle>>,
+    guide_failure: RefCell<Option<Notice>>,
+    dvr_failure: RefCell<Option<Notice>>,
     timer: Timer,
 }
 
@@ -96,6 +98,14 @@ impl Dialog {
             Self::Programme { edits, .. } | Self::Rule { edits, .. } => Some(edits),
             _ => None,
         }
+    }
+}
+
+fn load_failure(error: &LiveTvError) -> Notice {
+    if matches!(error, LiveTvError::Offline) {
+        notice::offline()
+    } else {
+        notice::failure("Live TV", error)
     }
 }
 
@@ -196,6 +206,8 @@ impl LiveTvController {
             dialog_generation: Cell::default(),
             load_guide: RefCell::default(),
             load_dvr: RefCell::default(),
+            guide_failure: RefCell::default(),
+            dvr_failure: RefCell::default(),
             timer: Timer::default(),
         });
         let data = ui.global::<LiveTvData>();
@@ -407,11 +419,15 @@ impl LiveTvController {
                         this.schedule_clock();
                         this.paint_status();
                     }
-                    Err(error) => this.load_error(&error),
+                    Err(error) => {
+                        this.guide_failure.replace(Some(load_failure(&error)));
+                        this.paint_status();
+                    }
                 }
             });
 
         self.load_guide.replace(Some(task));
+        self.guide_failure.take();
         self.paint_status();
     }
 
@@ -463,25 +479,16 @@ impl LiveTvController {
                         this.update_focus();
                         this.paint_status();
                     }
-                    Err(error) => this.load_error(&error),
+                    Err(error) => {
+                        this.dvr_failure.replace(Some(load_failure(&error)));
+                        this.paint_status();
+                    }
                 }
             });
 
         self.load_dvr.replace(Some(task));
+        self.dvr_failure.take();
         self.paint_status();
-    }
-
-    fn load_error(&self, error: &LiveTvError) {
-        if let Some(ui) = self.ui() {
-            let data = ui.global::<LiveTvData>();
-
-            data.set_loading(false);
-            data.set_notice(if matches!(error, LiveTvError::Offline) {
-                notice::offline()
-            } else {
-                notice::failure("Live TV", error)
-            });
-        }
     }
 
     fn paint_status(&self) {
@@ -492,17 +499,19 @@ impl LiveTvController {
         let tab = self.tab.get();
         let (loading, message) = if matches!(tab, LiveTvTab::Guide | LiveTvTab::Channels) {
             let loading = self.load_guide.borrow().is_some();
-            let message = match guide.as_ref() {
-                None => notice::loading(),
-                Some(guide) => guide_notice(guide),
+            let message = match (self.guide_failure.borrow().clone(), guide.as_ref()) {
+                (Some(failure), _) => failure,
+                (None, None) => notice::loading(),
+                (None, Some(guide)) => guide_notice(guide),
             };
 
             (loading, message)
         } else {
             let loading = self.load_dvr.borrow().is_some();
-            let message = match dvr.as_ref() {
-                None => notice::loading(),
-                Some(dvr) => dvr_notice(dvr, tab),
+            let message = match (self.dvr_failure.borrow().clone(), dvr.as_ref()) {
+                (Some(failure), _) => failure,
+                (None, None) => notice::loading(),
+                (None, Some(dvr)) => dvr_notice(dvr, tab),
             };
 
             (loading, message)
