@@ -3375,7 +3375,6 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
 
     ui.set_trending(ModelRc::from(trending.as_slice()));
     shots.pump.step();
-
     let gutter = options.width as usize - 5;
     let starting_brightness = pixel(gutter, 210).r;
     let mut saw_scroll = false;
@@ -3407,14 +3406,10 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
 
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 1);
-
-    click(249.0, 96.0);
-
+    click(249.0, 112.0);
     assert_eq!(session.router.current(), Page::Discover);
     assert_eq!(ui.get_tab(), 2);
-
-    click(83.0, 96.0);
-
+    click(83.0, 112.0);
     assert_eq!(ui.get_tab(), 0);
 
     click(1348.0, 410.0);
@@ -3424,10 +3419,8 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
         ui.get_tab(),
         ui.global::<crate::PlexDiscoverData>().get_tab_index()
     );
-
-    click(1355.0, 96.0);
-    click(1290.0, 143.0);
-
+    click(1355.0, 112.0);
+    click(1290.0, 159.0);
     assert_eq!(ui.get_tab(), 0);
 
     session.router.open(Page::library("all"));
@@ -3499,8 +3492,6 @@ fn discovery_clicks_and_scrolled_library_hover_use_visible_surfaces() {
     let tile_x = hover.get_x().round() as usize;
     let tile_y = hover.get_y().round() as usize;
     let tile_right = (hover.get_x() + hover.get_width()).round() as usize;
-    // The bright red poster has no place in the old poster's corner
-    // pixels around the blue preview, even outside its rounded shape.
     for corner_x in [tile_x, tile_right - 12] {
         for py in tile_y..tile_y + 12 {
             for px in corner_x..corner_x + 12 {
@@ -5272,7 +5263,7 @@ fn manga_uses_a_dark_readable_scrim_and_fades_without_a_bottom_seam() {
     assert_eq!(
         selected.get(),
         1,
-        "the cover replaces the old Details button"
+        "a spotlight without a cover still opens from its text"
     );
 
     data.set_scroll(-130.0);
@@ -5723,7 +5714,11 @@ fn library_continue_watching_matches_home_card_sizing_and_click() {
             .step_by(8)
             .find(|&y| click(200., y as f32) == 1)
             .unwrap_or_else(|| panic!("{page:?}: first episode must be clickable"));
-        for (x, expected) in [(200., 1), (480., 2), (760., 3)] {
+        for (x, expected) in [
+            (200., 1),
+            (200. + ui.get_browse_episode_pitch(), 2),
+            (200. + 2. * ui.get_browse_episode_pitch(), 3),
+        ] {
             assert_eq!(click(x, (y + 12) as f32), expected, "{page:?} click at {x}");
         }
     }
@@ -6457,7 +6452,7 @@ fn shared_backdrop_crossfade_does_not_flash_dark_or_keep_a_stale_source() {
     crate::smart_backdrop::bind(&ui);
     ui.set_page(PageKind::Library);
     ui.global::<ShellLayout>().set_reduced_motion(false);
-
+    ui.global::<crate::Motion>().set_live(true);
     let library = ui.global::<LibraryData>();
     let solid = |r, g, b| {
         let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(720, 420);
@@ -7072,10 +7067,15 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
     ui.global::<SeerrData>().set_discover_tab(3);
 
     let controls = ui.global::<crate::DiscoverControls>();
+    let layout = ui.global::<ShellLayout>();
+    let page = 1440. - layout.get_left() - layout.get_right();
+    let gutter = (page - ui.get_browsing_content_width()) / 2.;
+    let right = (1440. - layout.get_right() - gutter).round();
+    let curve = right as usize - 5..right as usize;
     let edge_pixels = || {
         let pixels = pump.pixels.borrow();
-        (90..104)
-            .flat_map(|y| (1388..1393).map(move |x| (x, y)))
+        (106..118)
+            .flat_map(|y| curve.clone().map(move |x| (x, y)))
             .map(|(x, y)| pixels[y * 1440 + x].r)
             .collect::<Vec<_>>()
     };
@@ -7099,8 +7099,7 @@ fn discover_provider_trigger_has_the_same_outline_without_a_hero() {
             baseline = Some(edge);
         }
 
-        let position = LogicalPosition::new(1360., 96.);
-
+        let position = LogicalPosition::new(right - 30., 112.);
         ui.window().dispatch_event(WindowEvent::PointerPressed {
             position,
             button: PointerEventButton::Left,

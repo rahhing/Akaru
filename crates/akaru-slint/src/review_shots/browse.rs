@@ -193,7 +193,14 @@ fn fill_discover(ui: &AppWindow) {
     ui.set_aired(ModelRc::new(VecModel::from(episodes())));
 }
 
-fn browse_shots(size: PhysicalSize) {
+fn settled(shots: &Shots, name: &str) {
+    for _ in 0..6 {
+        shots.advance(Duration::from_millis(350));
+    }
+    shots.take(name);
+}
+
+fn home_shots(size: PhysicalSize) {
     let shots = motion_shots(&format!("browse-{}", size.width), size).unwrap();
     let ui = &shots.ui;
     let home = ui.global::<HomeData>();
@@ -202,20 +209,20 @@ fn browse_shots(size: PhysicalSize) {
     ui.set_page(PageKind::Home);
     fill_home(ui);
     shots.strip("home-enter", 14);
-    shots.take("home.png");
+    settled(&shots, "home.png");
 
     ui.global::<BackdropSpotlightData>().invoke_choose(1);
     shots.strip("home-slide", 14);
-    shots.take("home-second.png");
+    settled(&shots, "home-second.png");
 
     home.set_actions_open(true);
     shots.strip("tools-open", 8);
-    shots.take("home-tools.png");
+    settled(&shots, "home-tools.png");
     home.set_actions_open(false);
     shots.strip("tools-close", 5);
 
     home.set_scroll(-(size.height as f32) * 0.62);
-    shots.take("home-scrolled.png");
+    settled(&shots, "home-scrolled.png");
     home.set_scroll(0.);
 
     home.set_panel(2);
@@ -227,46 +234,102 @@ fn browse_shots(size: PhysicalSize) {
         4
     ])));
     shots.strip("panel-open", 8);
-    shots.take("home-panel.png");
+    settled(&shots, "home-panel.png");
     home.set_panel(0);
     shots.strip("panel-close", 5);
+}
 
+fn list_shots(size: PhysicalSize) {
+    let shots = motion_shots(&format!("browse-{}", size.width), size).unwrap();
+    let ui = &shots.ui;
+
+    crate::smart_backdrop::bind(ui);
+    show_features(ui, slides());
+    feature(ui, &slides(), 1);
     fill_libraries(ui);
     ui.global::<LibrariesData>()
         .set_banner(slides()[1].banner.clone());
     ui.global::<LibraryData>()
         .set_banner(slides()[1].banner.clone());
     ui.set_page(PageKind::Libraries);
-    shots.take("libraries.png");
+    settled(&shots, "libraries.png");
     ui.set_page(PageKind::Library);
     shots.strip("library-enter", 10);
-    shots.take("library.png");
+    settled(&shots, "library.png");
     ui.global::<LibraryData>().set_scroll(-420.);
-    shots.take("library-scrolled.png");
+    settled(&shots, "library-scrolled.png");
 
     fill_discover(ui);
     ui.set_page(PageKind::Discover);
-    shots.take("discover.png");
+    settled(&shots, "discover.png");
     ui.set_tab(1);
-    shots.take("discover-schedule.png");
+    settled(&shots, "discover-schedule.png");
 }
 
 #[test]
 #[ignore = "renders the browsing pages into AKARU_REVIEW_SHOTS"]
-fn review_browse_pages_wide() {
-    browse_shots(PhysicalSize::new(1920, 1080));
+fn review_browse_home_wide() {
+    home_shots(PhysicalSize::new(1920, 1080));
 }
 
 #[test]
 #[ignore = "renders the browsing pages into AKARU_REVIEW_SHOTS"]
-fn review_browse_pages_regular() {
-    browse_shots(PhysicalSize::new(1440, 900));
+fn review_browse_home_regular() {
+    home_shots(PhysicalSize::new(1440, 900));
 }
 
 #[test]
 #[ignore = "renders the browsing pages into AKARU_REVIEW_SHOTS"]
-fn review_browse_pages_compact() {
-    browse_shots(PhysicalSize::new(1024, 640));
+fn review_browse_home_compact() {
+    home_shots(PhysicalSize::new(1024, 640));
+}
+
+#[test]
+#[ignore = "renders the browsing pages into AKARU_REVIEW_SHOTS"]
+fn review_browse_list_wide() {
+    list_shots(PhysicalSize::new(1920, 1080));
+}
+
+#[test]
+#[ignore = "renders the browsing pages into AKARU_REVIEW_SHOTS"]
+fn review_browse_list_regular() {
+    list_shots(PhysicalSize::new(1440, 900));
+}
+
+#[test]
+#[ignore = "renders the browsing pages into AKARU_REVIEW_SHOTS"]
+fn review_browse_list_compact() {
+    list_shots(PhysicalSize::new(1024, 640));
+}
+
+#[test]
+#[ignore = "renders Home beside every navigation edge into AKARU_REVIEW_SHOTS"]
+fn review_browse_edges() {
+    let shots = motion_shots("browse-edges", PhysicalSize::new(1440, 900)).unwrap();
+    let ui = &shots.ui;
+
+    crate::smart_backdrop::bind(ui);
+    ui.set_page(PageKind::Home);
+    fill_home(ui);
+    for (edge, name) in [
+        (NavigationEdge::Left, "home-left.png"),
+        (NavigationEdge::Right, "home-right.png"),
+        (NavigationEdge::Bottom, "home-bottom.png"),
+    ] {
+        ui.global::<ShellLayout>().set_edge(edge);
+        settled(&shots, name);
+    }
+}
+
+#[test]
+#[ignore = "renders Home in a very wide window into AKARU_REVIEW_SHOTS"]
+fn review_browse_home_large() {
+    let shots = motion_shots("browse-2560", PhysicalSize::new(2560, 1440)).unwrap();
+
+    crate::smart_backdrop::bind(&shots.ui);
+    shots.ui.set_page(PageKind::Home);
+    fill_home(&shots.ui);
+    settled(&shots, "home.png");
 }
 
 #[test]

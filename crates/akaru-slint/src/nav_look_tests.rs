@@ -683,7 +683,7 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
     let remaining_red = |bottom: usize| {
         (586..bottom)
             .filter(|&y| {
-                let px = px(360, y);
+                let px = px(300, y);
                 px.r > 135 && px.r > px.g.saturating_add(100)
             })
             .count()
@@ -731,9 +731,7 @@ fn scrolling_episode_content_really_paints_behind_the_bottom_navigation() {
         assert_eq!(layout.get_navigation_blur_radius(), 0.0);
         assert_eq!(layout.get_navigation_blend(), 0.0);
         assert_eq!(home.get_scroll(), scroll);
-
-        let solid = px(360, 628);
-
+        let solid = px(300, 610);
         assert!(
             solid.r < 80,
             "{name}: a solid navigation surface obscures the thumbnails"
@@ -1013,11 +1011,10 @@ fn discover_scroll_coalesces_focus_work_and_uses_the_final_offset() {
         .row_data(0)
         .unwrap()
         .row_id;
-
     let before = shell.focus_graph_builds.get();
 
     for frame in 1..=120 {
-        ui.invoke_scrolled(row, -532.0 * frame as f32 / 120.0);
+        ui.invoke_scrolled(row, -420.0 * frame as f32 / 120.0);
     }
 
     assert_eq!(shell.focus_graph_builds.get(), before);
@@ -1028,7 +1025,7 @@ fn discover_scroll_coalesces_focus_work_and_uses_the_final_offset() {
     assert_eq!(shell.focus_graph_builds.get(), before + 1);
     assert_eq!((focus.get_row(), focus.get_item()), (row, 202));
 
-    ui.invoke_scrolled(row, -532.0);
+    ui.invoke_scrolled(row, -420.0);
     ui.invoke_scrolled(row, f32::NAN);
 
     assert!(press("right"));
