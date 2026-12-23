@@ -235,6 +235,10 @@ export component RailViewport inherits Rectangle {
         root.move-to(target, 0ms);
     }
 
+    public function glide-to(target: length) {
+        root.move-to(target, Motion.base);
+    }
+
     function turn(direction: int) {
         root.dismiss();
         let count = max(1, floor((root.width + root.pitch - root.card-width + 0.1px) / root.pitch));

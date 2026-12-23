@@ -39,6 +39,8 @@ export component SpotlightCopy inherits Rectangle {
     in property <brush> ink-color: Theme.foreground;
     in property <length> font-size: Tokens.text-sm;
     in property <int> font-weight: Tokens.weight-regular;
+    in property <length> letter-spacing;
+    in property <float> line-height-factor: 1;
     in property <length> max-text-height: 85px;
     height: min(root.max-text-height, copy.preferred-height);
     horizontal-stretch: 1;
@@ -52,6 +54,8 @@ export component SpotlightCopy inherits Rectangle {
         color: root.ink-color;
         font-size: root.font-size;
         font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+        line-height-factor: root.line-height-factor;
         wrap: word-wrap;
         overflow: elide;
         vertical-alignment: top;
@@ -109,7 +113,7 @@ export component SpotlightMotion inherits Rectangle {
     ]
 }
 
-global SlideFacts {
+export global SlideFacts {
     public pure function line(item: Slide) -> string {
         let first = item.genres.length > 0 ? item.genres[0] : "";
         let second = item.genres.length > 1 ? ", " + item.genres[1] : "";
@@ -119,7 +123,7 @@ global SlideFacts {
     }
 }
 
-component FeatureAction inherits Rectangle {
+export component FeatureAction inherits Rectangle {
     in property <bool> primary;
     in property <bool> focused;
     in property <string> label;

@@ -73,6 +73,11 @@ export component PosterCard inherits Rectangle {
     in property <Poster> poster;
     in property <bool> focused;
     in property <bool> popups: true;
+    in property <bool> captioned: true;
+    in property <bool> badged: true;
+    in property <length> radius: Tokens.radius-lg;
+    in property <length> preview-width: self.width;
+    in property <length> preview-height: self.height;
     in property <bool> show-date-icon: true;
     in property <int> owner;
     in property <bool> list-badges;
@@ -83,7 +88,7 @@ export component PosterCard inherits Rectangle {
     callback menu(int, string, length, length);
     in property <RailState> rail;
     callback input(PointerEvent, length, length);
-    property <bool> hovered: touch.hovered;
+    out property <bool> hovered: touch.hovered;
     in property <length> rail-left;
     in property <length> rail-width;
     in property <bool> preview-editable;
@@ -91,10 +96,10 @@ export component PosterCard inherits Rectangle {
     callback pointer-preview(int);
 
     width: PosterMetrics.scaled-width(190px);
-    height: PosterMetrics.card-height(self.width);
+    height: PosterMetrics.body-height(self.width) + (root.captioned ? PosterMetrics.caption-height : 0px);
 
     property <length> poster-height: PosterMetrics.body-height(root.width);
-    property <bool> concealed: TitleMenu.hidden(root.owner, root.poster.id, root.poster.title, TitleMenu.revision);
+    out property <bool> concealed: TitleMenu.hidden(root.owner, root.poster.id, root.poster.title, TitleMenu.revision);
     if root.concealed: ConcealedCard { }
     if !root.concealed: Rectangle {
         width: root.width;
@@ -103,7 +108,7 @@ export component PosterCard inherits Rectangle {
             y: 0;
             width: parent.width;
             height: root.poster-height;
-            border-radius: Tokens.radius-lg;
+            border-radius: root.radius;
             clip: true;
             background: Theme.subtle-highlight;
 
@@ -151,13 +156,13 @@ export component PosterCard inherits Rectangle {
                 text: root.poster.score-text;
             }
 
-            if root.poster.status-label != "": StatusPill {
+            if root.badged && root.poster.status-label != "": StatusPill {
                 x: 8px;
                 y: 8px;
                 text: root.poster.status-label;
             }
 
-            if root.poster.releasing: AiringBadge {
+            if root.badged && root.poster.releasing: AiringBadge {
                 x: parent.width - self.width - 8px;
                 y: 8px;
             }
@@ -166,12 +171,12 @@ export component PosterCard inherits Rectangle {
         FocusRing {
             y: 0px;
             height: root.poster-height;
-            radius: Tokens.radius-lg;
+            radius: root.radius;
             spread: 0px;
             shown: root.focused;
         }
 
-        VerticalLayout {
+        if root.captioned: VerticalLayout {
             y: root.poster-height;
             height: PosterMetrics.caption-height;
             padding-top: 9px;
@@ -227,7 +232,8 @@ export component PosterCard inherits Rectangle {
     changed hovered => {
         if !root.hovered { HoverCard.pointer-left(root.owner, root.poster.id); }
         if root.hovered && root.popups && !root.concealed {
-            HoverCard.show-for(root.poster, root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.owner);
+            HoverCard.show-for(root.poster, root.absolute-position.x - (root.preview-width - root.width) / 2,
+                root.absolute-position.y - (root.preview-height - root.height) / 2, root.preview-width, root.preview-height, root.owner);
             HoverCard.pointer-entered(root.owner, root.poster.id);
             if HoverCard.open && HoverCard.owner == root.owner && HoverCard.poster.id == root.poster.id {
                 HoverCard.rail-can-drag = root.rail.scrollable;
@@ -258,6 +264,7 @@ export component PosterRail inherits Rectangle {
     in property <length> card-width: PosterMetrics.scaled-width(190px);
     in property <int> owner;
     in property <bool> auto-advance;
+    in property <int> skipped;
     in property <bool> focus-by-id;
     in property <bool> lazy-art;
     in property <length> viewport-top;
@@ -269,10 +276,11 @@ export component PosterRail inherits Rectangle {
     callback pan-page(length);
 
     property <length> pitch: root.card-width + 20px;
-    property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
-    property <length> strip-width: max(0px, root.posters.length * root.pitch - 20px);
+    property <int> shown-count: max(0, root.posters.length - root.skipped);
+    property <int> focused-index: FocusState.index-in(root.section-id, root.row-id) - root.skipped;
+    property <length> strip-width: max(0px, root.shown-count * root.pitch - 20px);
     property <int> visible-count: max(1, floor((root.width + 20px) / root.pitch));
-    property <int> positions: max(1, root.posters.length - root.visible-count + 1);
+    property <int> positions: max(1, root.shown-count - root.visible-count + 1);
     property <int> position: clamp(round(-strip.content-x / root.pitch), 0, root.positions - 1);
     property <bool> hovered: strip.hovered || strip.interaction.moving || HoverCard.open;
 
@@ -308,7 +316,8 @@ export component PosterRail inherits Rectangle {
         }
 
         for poster[index] in root.posters: PosterCard {
-            x: index * root.pitch;
+            x: (index - root.skipped) * root.pitch;
+            visible: index >= root.skipped;
             width: root.card-width;
             property <length> y-in-view: self.absolute-position.y - root.viewport-top;
             property <length> x-in-rail: self.x + strip.content-x;
@@ -325,7 +334,7 @@ export component PosterRail inherits Rectangle {
             rail-width: strip.width;
             show-date-icon: root.show-date-icon;
             owner: root.owner;
-            focused: root.focus-by-id ? FocusState.is(root.section-id, poster.id + 1, 0) : index == root.focused-index;
+            focused: root.focus-by-id ? FocusState.is(root.section-id, poster.id + 1, 0) : index == root.focused-index + root.skipped;
             pointer-preview(id) => { root.pointer-preview(id); }
             changed focused => {
                 if self.focused && root.focus-by-id { strip.reveal(index); }

@@ -47,6 +47,10 @@ export component EpisodeCard inherits Rectangle {
     in property <bool> focused;
     in property <bool> title-episode;
     in property <bool> dim-watched;
+    in property <length> picture-height: self.width * 9 / 16;
+    in property <length> caption-height: EpisodeMetrics.caption-height;
+    in property <length> title-size: 15px;
+    in property <length> detail-size: 13px;
     in property <RailState> rail;
     callback input(PointerEvent, length, length);
     property <bool> hovered: touch.hovered;
@@ -56,7 +60,7 @@ export component EpisodeCard inherits Rectangle {
     property <bool> hide-name: root.masked && SettingsData.hide-spoiler-titles;
     property <string> safe-series: root.hide-name && root.episode.anonymous-series ? "Unwatched episode" : root.episode.series;
     property <string> shown-title: root.hide-name ? "" : root.episode.title;
-    property <string> heading: root.title-episode && root.shown-title != "" ? root.shown-title : root.safe-series;
+    out property <string> heading: root.title-episode && root.shown-title != "" ? root.shown-title : root.safe-series;
     property <string> identity: root.episode.episode > 0 ? (root.episode.season > 0 ? "Season " + root.episode.season + ", " : "") + "Episode " + root.episode.episode : "";
     callback open(int);
 
@@ -65,12 +69,12 @@ export component EpisodeCard inherits Rectangle {
         + (root.hide-name || root.hide-art ? ", spoilers hidden" : "")
         + (root.dim-watched ? ", watched" : "");
     accessible-action-default => { root.open(root.title-episode ? root.episode.key : root.episode.id); }
-    height: EpisodeMetrics.card-height(self.width);
+    height: root.picture-height + root.caption-height;
 
     image := Rectangle {
         y: 0;
         width: parent.width;
-        height: parent.width * 9 / 16;
+        height: root.picture-height;
         border-radius: Tokens.radius-lg;
         clip: true;
         background: Theme.subtle-highlight;
@@ -164,24 +168,25 @@ export component EpisodeCard inherits Rectangle {
     property <string> number: root.episode.episode <= 0 ? ""
         : root.episode.season > 0 ? "S\{root.episode.season} E\{root.episode.episode}" : "Episode \{root.episode.episode}";
     property <string> detail: root.title-episode || root.shown-title == root.heading ? "" : root.shown-title;
-    property <string> caption: root.number + (root.number != "" && root.detail != "" ? " · " : "") + root.detail;
+    out property <string> caption: root.number + (root.number != "" && root.detail != "" ? " · " : "") + root.detail;
 
-    VerticalLayout {
+    if root.caption-height > 0px: VerticalLayout {
         y: image.height;
-        height: EpisodeMetrics.caption-height;
-        padding-top: 9px;
+        height: root.caption-height;
+        padding-top: root.title-size * 0.6;
         spacing: 2px;
 
         HorizontalLayout {
-            height: 20px;
+            height: round(root.title-size * 1.33 / 1px) * 1px;
             spacing: 8px;
             Text {
                 horizontal-stretch: 1;
                 min-width: 0px;
                 text: root.heading;
                 color: Theme.ink.with-alpha(0.94);
-                font-size: 15px;
-                font-weight: Tokens.weight-semibold;
+                font-size: root.title-size;
+                font-weight: root.title-size > 20px ? Tokens.weight-bold : Tokens.weight-semibold;
+                letter-spacing: root.title-size > 20px ? -0.025 * root.title-size : 0px;
                 overflow: elide;
                 vertical-alignment: center;
             }
@@ -189,17 +194,17 @@ export component EpisodeCard inherits Rectangle {
         }
 
         Text {
-            height: 17px;
+            height: round(root.detail-size * 1.33 / 1px) * 1px;
             text: root.caption + (root.caption != "" && root.episode.length != "" ? " · " : "") + root.episode.length;
             color: Theme.ink.with-alpha(0.56);
-            font-size: 13px;
+            font-size: root.detail-size;
             overflow: elide;
             vertical-alignment: center;
         }
     }
 
     property <string> menu-title: root.hide-name ? root.safe-series + " " + root.identity : root.title-episode ? root.episode.title : root.episode.series;
-    property <bool> concealed: TitleMenu.hidden(root.title-episode ? 6 : 0, root.title-episode ? root.episode.key : root.episode.id, root.menu-title, TitleMenu.revision);
+    out property <bool> concealed: TitleMenu.hidden(root.title-episode ? 6 : 0, root.title-episode ? root.episode.key : root.episode.id, root.menu-title, TitleMenu.revision);
     if root.concealed: ConcealedCard { }
     touch := RailTouch {
         y: 0px;
@@ -234,6 +239,7 @@ export component EpisodeRail inherits Rectangle {
     in property <length> viewport-width;
     in property <int> per-view: EpisodeMetrics.per-view(root.viewport-width);
     in property <float> scale: 1;
+    in property <int> skipped;
     callback open(int);
     callback scrolled(int, length);
     callback pan-page(length);
@@ -241,8 +247,8 @@ export component EpisodeRail inherits Rectangle {
     property <length> default-card-width: (root.width - (root.per-view - 1) * EpisodeMetrics.gap) / root.per-view;
     property <length> card-width: min(root.width, root.default-card-width * root.scale);
     property <length> pitch: root.card-width + EpisodeMetrics.gap;
-    property <length> strip-width: max(0px, root.episodes.length * root.pitch - EpisodeMetrics.gap);
-    property <int> focused-index: FocusState.index-in(root.section-id, root.row-id);
+    property <length> strip-width: max(0px, (root.episodes.length - root.skipped) * root.pitch - EpisodeMetrics.gap);
+    property <int> focused-index: FocusState.index-in(root.section-id, root.row-id) - root.skipped;
 
     height: EpisodeMetrics.card-height(root.card-width);
 
@@ -261,14 +267,15 @@ export component EpisodeRail inherits Rectangle {
         scrolled(row, offset) => { root.scrolled(row, offset); }
 
         for episode[index] in root.episodes: EpisodeCard {
-            x: index * root.pitch;
+            x: (index - root.skipped) * root.pitch;
+            visible: index >= root.skipped;
             width: root.card-width;
             episode: episode;
             rail: strip.interaction;
             input(event, x, y) => { strip.input(event, x, y); }
             title-episode: root.title-episodes;
             dim-watched: root.dim-watched;
-            focused: index == root.focused-index;
+            focused: index == root.focused-index + root.skipped;
             open(id) => {
                 root.open(id);
             }
