@@ -123,19 +123,35 @@ fn prepare(ui: &AppWindow) {
 
 fn connect(ctx: &Rc<Context>, ui: &AppWindow) {
     let data = ui.global::<MosaicData>();
-    let context = ctx.clone();
 
-    data.on_opened(move || load(&context));
+    data.on_opened({
+        let context = Rc::downgrade(ctx);
 
-    let context = ctx.clone();
+        move || {
+            if let Some(context) = context.upgrade() {
+                load(&context);
+            }
+        }
+    });
+    data.on_open_week({
+        let context = Rc::downgrade(ctx);
 
-    data.on_open_week(move || context.open(Page::Stats));
+        move || {
+            if let Some(context) = context.upgrade() {
+                context.open(Page::Stats);
+            }
+        }
+    });
+    data.on_open_reading({
+        let context = Rc::downgrade(ctx);
 
-    let context = ctx.clone();
+        move || {
+            let context = context.upgrade();
+            let reading = OPENED.with_borrow(|opened| opened.reading);
 
-    data.on_open_reading(move || {
-        if let Some(id) = OPENED.with_borrow(|opened| opened.reading) {
-            context.open(Page::MangaTitle(id));
+            if let (Some(context), Some(id)) = (context, reading) {
+                context.open(Page::MangaTitle(id));
+            }
         }
     });
 }
