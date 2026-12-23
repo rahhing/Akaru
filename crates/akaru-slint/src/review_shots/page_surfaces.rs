@@ -33,8 +33,8 @@ use crate::{
     keys::Pressed,
     navigation::Page,
     pages::{
-        Command, Context, Controller, book_reader::set_book_appearance, link::show_devices,
-        my_lists::MyListsController, notice,
+        Command, Context, Controller, book_reader::set_book_appearance, books::BooksController,
+        link::show_devices, my_lists::MyListsController, notice,
     },
     roam::Roam,
 };
@@ -619,4 +619,31 @@ fn an_empty_manga_list_leads_to_manga() {
     enter_on_the_notice(&pump, &ui, &*controller);
 
     assert_eq!(*commands.borrow(), [Command::Open(Page::Manga)]);
+}
+
+#[test]
+fn a_failed_book_source_is_named_on_its_own_page_until_a_retry() {
+    let (_pump, ui, _context) = review_window(1040, 760);
+    let runtime = Runtime::new().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+
+    let context = offline_context(&ui, &runtime, directory.path());
+    let data = ui.global::<BooksData>();
+    let failed = notice::failed("Books from your servers");
+
+    let controller = BooksController::open(&context, &ui).unwrap();
+
+    data.set_source_page(true);
+    data.set_notice(notice::loading());
+    controller.home_failed(failed.clone());
+
+    assert_eq!(data.get_notice(), notice::loading());
+
+    data.invoke_action("home".into(), 0);
+
+    assert_eq!(data.get_notice(), failed);
+
+    data.invoke_action("home".into(), 0);
+
+    assert_eq!(data.get_notice(), failed);
 }

@@ -46,6 +46,7 @@ pub struct BooksController {
     matches: RefCell<Vec<MangaTitle>>,
     request: Cell<u64>,
     failed_page: RefCell<Option<(Uuid, Option<Url>)>>,
+    failed_home: RefCell<Option<Notice>>,
 }
 
 impl BooksController {
@@ -95,6 +96,7 @@ impl BooksController {
             matches: RefCell::default(),
             request: Cell::default(),
             failed_page: RefCell::default(),
+            failed_home: RefCell::default(),
         });
 
         data.set_add_catalog(false);
@@ -158,7 +160,7 @@ impl BooksController {
                         *this.local.borrow_mut() = books;
                         this.update_home();
                     }
-                    Err(error) => this.notify(notice::failure("Your books", &error)),
+                    Err(error) => this.home_failed(notice::failure("Your books", &error)),
                 }
             });
 
@@ -176,7 +178,7 @@ impl BooksController {
                             this.update_home();
                         }
                         Err(error) => {
-                            this.notify(notice::failure("Books from your servers", &error))
+                            this.home_failed(notice::failure("Books from your servers", &error));
                         }
                     }
                 });
@@ -301,7 +303,9 @@ impl BooksController {
         }
 
         self.status("");
-        self.notify(if rows.is_empty() {
+        self.notify(if let Some(failed) = self.failed_home.borrow().clone() {
+            failed
+        } else if rows.is_empty() {
             notice::empty(
                 "No books here yet",
                 "Add a library folder, connect a server with books or add a catalog.",
@@ -312,6 +316,11 @@ impl BooksController {
             Notice::default()
         });
         self.set_rows(rows);
+    }
+
+    pub(crate) fn home_failed(&self, notice: Notice) {
+        *self.failed_home.borrow_mut() = Some(notice);
+        self.update_home();
     }
 
     fn add_catalog(
