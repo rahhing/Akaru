@@ -1,0 +1,39 @@
+export enum MosaicForm { absent, episode, covers, agenda, note, extra }
+
+export struct MosaicPlace {
+    form: MosaicForm,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    cards: int,
+}
+
+export struct MosaicBoard {
+    height: length,
+    shelves: [MosaicPlace],
+    feature: MosaicPlace,
+    week: MosaicPlace,
+    music: MosaicPlace,
+    reading: MosaicPlace,
+}
+
+export struct MosaicReading {
+    title: string,
+    detail: string,
+    cover: image,
+    progress: float,
+}
+
+export global MosaicData {
+    out property <int> week-row: 60001;
+    out property <int> music-row: 60002;
+    out property <int> reading-row: 60003;
+    in-out property <int> week-total;
+    in-out property <[float]> week-days;
+    in-out property <MosaicReading> reading;
+    pure callback arrange(length, length, float) -> MosaicBoard;
+    callback opened();
+    callback open-week();
+    callback open-reading();
+}
