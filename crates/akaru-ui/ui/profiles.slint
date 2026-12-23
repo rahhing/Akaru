@@ -1,6 +1,6 @@
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
-import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
+import { Button, ButtonIntent, IconButton, PressArea } from "components/buttons.slint";
 import { FocusRing, Icon } from "components/basics.slint";
 import { TextField } from "components/field.slint";
 import { Motion, Reveal } from "components/motion.slint";
@@ -131,9 +131,10 @@ export component AvatarPicker inherits Rectangle {
         }
     }
 
-    touch := TouchArea {
+    touch := PressArea {
         enabled: root.enabled;
-        mouse-cursor: pointer;
+        radius: root.size / 2;
+        spread: 3px;
         clicked => { root.clicked(); }
     }
 }
