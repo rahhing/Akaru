@@ -9,6 +9,8 @@ export component NavigationFrame inherits Rectangle {
     in property <length> bar-height;
     in property <int> fit: 99;
     in property <bool> own-menu;
+    in property <int> aside-from: -1;
+    in property <bool> tools-in-menu;
     in property <float> menu-presence;
     callback open(int);
     callback drag();
@@ -18,6 +20,8 @@ export component NavigationFrame inherits Rectangle {
         ShellLayout.room = root.room;
         Navigation.fit = root.fit;
         Navigation.own-menu = root.own-menu;
+        Navigation.aside-from = root.aside-from;
+        Navigation.tools-in-menu = root.tools-in-menu;
         NavState.bar-start = root.bar-x;
         NavState.bar-end = root.bar-x + root.bar-width;
         NavState.bar-top = root.bar-y;
@@ -28,6 +32,8 @@ export component NavigationFrame inherits Rectangle {
     changed room => { root.give-room(); }
     changed fit => { root.give-room(); }
     changed own-menu => { root.give-room(); }
+    changed aside-from => { root.give-room(); }
+    changed tools-in-menu => { root.give-room(); }
     changed bar-x => { root.give-room(); }
     changed bar-y => { root.give-room(); }
     changed bar-width => { root.give-room(); }

@@ -24,6 +24,8 @@ export global Navigation {
     in-out property <bool> live-tv;
     in-out property <int> fit: 99;
     in-out property <bool> own-menu;
+    in-out property <int> aside-from: -1;
+    in-out property <bool> tools-in-menu;
 
     out property <int> current: NoticeData.open ? 36 : LinkData.open ? 34 : self.page;
     out property <NavItem> current-link: self.link(self.current);
@@ -57,7 +59,7 @@ export global Navigation {
     out property <[NavItem]> others: [self.stats, self.live-channels, self.extensions, self.match-inbox, self.auto-downloader, self.link-devices, self.refresh];
 
     out property <bool> in-others: self.place-of(self.current) >= self.fit || self.current == 35 || self.current == 2 || self.current == 20 || self.current == 23 || self.current == 31 || self.current == 34;
-    out property <int> visible-links: (self.live-tv ? 2 : 0) + (AutoDownloaderData.available ? 4 : 0) + (LinkData.enabled ? 8 : 0) + 16 * min(self.fit, self.places.length);
+    out property <int> visible-links: (self.live-tv ? 2 : 0) + (AutoDownloaderData.available ? 4 : 0) + (LinkData.enabled ? 8 : 0) + 16 * min(self.fit, self.places.length) + (self.tools-in-menu ? 1024 : 0);
 
     pure function badge(count: int) -> string {
         return count > 99 ? "99+" : count > 0 ? "" + count : "";

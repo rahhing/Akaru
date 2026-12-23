@@ -242,7 +242,15 @@ fn more_key(ui: &AppWindow, intent: Option<Intent>) -> Option<i32> {
                 nav.set_more_open(false);
             }
         }
-        Some(Intent::Move(_)) if covers_the_window => {}
+        Some(Intent::Move(direction)) if covers_the_window => {
+            let aside_from = ui.global::<Navigation>().get_aside_from();
+            let next = index
+                .and_then(|index| navigation_look::beside(&keys, index, aside_from, direction));
+
+            if let Some(next) = next {
+                nav.set_more_focus(keys[next]);
+            }
+        }
         Some(Intent::Move(_) | Intent::Back | Intent::Dismiss | Intent::Menu) => {
             nav.set_more_open(false)
         }

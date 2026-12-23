@@ -2,7 +2,10 @@ use akaru_app::{HomeSection, TodayRow};
 use akaru_focus::{Flow, Item, Row};
 
 use super::{Block, Stops, Style};
-use crate::focus;
+use crate::{
+    NavigationEdge, focus,
+    navigation_look::{self, Look},
+};
 
 pub(super) const STYLE: Style = Style {
     key: "big-type",
@@ -15,6 +18,11 @@ pub(super) const STYLE: Style = Style {
         Block(6.0, 75.0, 40.0, 14.0, 0.26),
     ],
     title_form: "type",
+    navigation: Some(Look {
+        edge: NavigationEdge::Top,
+        stops: navigation_look::in_line,
+        menu: navigation_look::everything_else,
+    }),
     follows: true,
     order: words_first,
     ..Style::PLAIN

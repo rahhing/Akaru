@@ -19,6 +19,8 @@ component BarNavigation {
     init => {
         Navigation.fit = 99;
         Navigation.own-menu = false;
+        Navigation.aside-from = -1;
+        Navigation.tools-in-menu = false;
     }
 
     property <bool> horizontal: ShellLayout.edge == NavigationEdge.top || ShellLayout.edge == NavigationEdge.bottom;
