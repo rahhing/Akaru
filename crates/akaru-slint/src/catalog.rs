@@ -8,6 +8,8 @@ use akaru_app::{AniListRequestError, anilist_discover_document};
 use akaru_net::ScopedClient;
 use serde::Deserialize;
 
+pub(crate) mod schedule;
+
 const CACHE_FILE: &str = "anilist-discover-v4.json";
 const LEGACY_CACHE_FILES: [&str; 3] = [
     "anilist-discover-v3.json",
@@ -70,7 +72,7 @@ const QUERY: &str = r#"query Discover($since: Int, $until: Int, $season: MediaSe
   }
 }
 fragment scheduledMedia on Media {
-  id type countryOfOrigin format isAdult
+  id type countryOfOrigin format isAdult popularity
   title { userPreferred romaji english native }
   coverImage { extraLarge large }
   bannerImage genres meanScore episodes duration status season seasonYear
@@ -118,7 +120,6 @@ pub struct Catalog {
     pub trending: Vec<Title>,
     pub aired: Vec<Aired>,
     pub scheduled: Vec<Aired>,
-    // A missing schedule page is not a successful empty schedule.
     pub schedule_available: bool,
     pub shelves: Vec<Shelf>,
 }
@@ -171,6 +172,7 @@ pub struct Title {
     pub alt_title: String,
     pub genres: Vec<String>,
     pub score: Option<u8>,
+    pub popularity: u32,
     pub releasing: bool,
     pub next_episode: Option<NextEpisode>,
     pub episodes: Option<u32>,
@@ -258,6 +260,7 @@ struct Media {
     #[serde(default)]
     genres: Vec<String>,
     mean_score: Option<u8>,
+    popularity: Option<u32>,
     episodes: Option<u32>,
     duration: Option<u32>,
     status: Option<String>,
@@ -328,6 +331,7 @@ where
     let today = jiff::ZonedDateTime::now().date();
     let ((season, year), (past_season, past_year)) =
         season_pair(i32::from(today.year()), i32::from(today.month()));
+
     let body = serde_json::to_vec(&serde_json::json!({
         "query": QUERY,
         "variables": {
@@ -347,7 +351,6 @@ where
                 return Ok((catalog.stale(), true));
             }
             if !refresh && matches!(error, AniListRequestError::RateLimited { .. }) {
-                // The shared gate waits for the server's deadline. Retry the initial load once.
                 fetch(body).await?
             } else {
                 return Err(error.into());
@@ -356,17 +359,21 @@ where
     };
     let catalog = parse(&body)?;
 
-    // Atomically replace saved data. A full or unwritable cache must not
-    // hide results we already fetched successfully.
+    save(cache, &path, &body);
+
+    Ok((catalog, false))
+}
+
+fn save(cache: &Path, path: &Path, body: &[u8]) {
     let _ = (|| -> std::io::Result<()> {
         std::fs::create_dir_all(cache)?;
+
         let mut file = tempfile::NamedTempFile::new_in(cache)?;
-        file.write_all(&body)?;
+
+        file.write_all(body)?;
         file.persist(path)?;
         Ok(())
     })();
-
-    Ok((catalog, false))
 }
 
 pub(crate) fn saved_schedule(directory: &Path) -> Option<Catalog> {
@@ -403,6 +410,7 @@ pub async fn missed_sequels(
         "query": SEQUEL_QUERY,
         "variables": { "ids": sources },
     }))?;
+
     let payload = anilist_discover_document(&client, body).await?;
     parse_sequels(&payload, &sources, already_listed)
 }
@@ -447,6 +455,7 @@ fn parse_sequels(
         #[serde(flatten)]
         media: Media,
     }
+
     let mut found = serde_json::from_slice::<Response>(body)?
         .data
         .page
@@ -456,6 +465,7 @@ fn parse_sequels(
         .map(|title| (title.id, title))
         .collect::<std::collections::HashMap<_, _>>();
     let mut suggestions = Vec::new();
+
     for id in sources {
         let Some(relations) = found.remove(id).and_then(|title| title.relations) else {
             continue;
@@ -525,30 +535,11 @@ pub fn parse(body: &[u8]) -> Result<Catalog, CatalogError> {
         .collect();
 
     let schedule_available = data.airing1.is_some() && envelope.errors.is_empty();
-    let mut schedule_seen = std::collections::HashSet::new();
-    let mut scheduled = [data.airing1, data.airing2, data.airing3, data.airing4]
-        .into_iter()
-        .flatten()
-        .flat_map(|page| page.airing_schedules)
-        .flatten()
-        .filter_map(|row| {
-            let item = row.media?;
-            if item.is_adult
-                || item.kind.as_deref() != Some("ANIME")
-                || item.country_of_origin.as_deref() != Some("JP")
-                || item.format.as_deref() == Some("TV_SHORT")
-                || !schedule_seen.insert((item.id, row.episode, row.airing_at))
-            {
-                return None;
-            }
-            Some(Aired {
-                title: Title::from(item),
-                episode: row.episode,
-                aired_at: row.airing_at,
-            })
-        })
-        .collect::<Vec<_>>();
-    scheduled.sort_by_key(|row| row.aired_at);
+    let scheduled = schedule::airings(
+        [data.airing1, data.airing2, data.airing3, data.airing4]
+            .into_iter()
+            .flatten(),
+    );
 
     let shelves = [
         (ShelfKind::CurrentSeason, data.current_season),
@@ -573,6 +564,7 @@ pub fn parse(body: &[u8]) -> Result<Catalog, CatalogError> {
                     .and_then(|date| date.year)
                     .filter(|&year| year > 0);
                 let mut title = Title::from(media);
+
                 if kind.manga() {
                     title.season = None;
                     title.year = publication_year;
@@ -619,6 +611,7 @@ pub fn synthetic() -> Catalog {
                     GENRES[genre % GENRES.len()].to_owned(),
                     GENRES[(genre + 3) % GENRES.len()].to_owned(),
                 ],
+                popularity: u32::from(index),
                 score: Some(55 + index * 2),
                 releasing,
                 next_episode: releasing.then(|| NextEpisode {
@@ -710,8 +703,6 @@ pub fn synthetic() -> Catalog {
 
 impl Catalog {
     fn stale(mut self) -> Self {
-        // Old future times remain useful; a stale, exhausted window is
-        // not evidence that no further episodes are scheduled.
         self.schedule_available = false;
         self
     }
@@ -741,6 +732,7 @@ impl Catalog {
                 .filter(|s| !s.kind.manga() && s.kind != ShelfKind::MissedSequels)
                 .flat_map(|s| &s.titles),
         );
+
         events.extend(titles.filter_map(|title| {
             let next = title.next_episode?;
             (next.airing_at > now && title.format.as_deref() != Some("TV_SHORT")).then(|| Aired {
@@ -812,6 +804,7 @@ impl From<Media> for Title {
             alt_title,
             genres: media.genres,
             score: media.mean_score,
+            popularity: media.popularity.unwrap_or_default(),
             releasing: media.status.as_deref() == Some("RELEASING"),
             next_episode: media.next_airing_episode.map(|next| NextEpisode {
                 episode: next.episode,
@@ -845,6 +838,7 @@ mod tests {
         };
         let early = row(10, 4, 1000, "JP", "TV", false);
         let late = row(10, 5, 2000, "JP", "TV", false);
+
         let result = serde_json::json!({"data":{
             "trending":{"media":[]},"aired":{"airingSchedules":[]},
             "airing1":{"airingSchedules":[late.clone(), row(20,1,1000,"CN","TV",false), null]},
@@ -857,6 +851,7 @@ mod tests {
             .iter()
             .map(|event| (event.title.id, event.episode, event.aired_at))
             .collect::<Vec<_>>();
+
         assert_eq!(episodes, vec![(10, 4, 1000), (10, 5, 2000)]);
     }
 
@@ -881,6 +876,7 @@ mod tests {
             "manga":page(50), "manhwa":page(60), "manhua":page(70),
         }});
         let result = parse(response.to_string().as_bytes()).unwrap();
+
         assert_eq!(result.shelves.len(), 7);
         assert!(result.shelves.iter().all(|shelf| shelf.titles.len() == 1));
         assert_eq!(result.shelves[0].kind, ShelfKind::CurrentSeason);
@@ -912,6 +908,7 @@ mod tests {
             "manhua": page(70, None),
         }});
         let result = parse(response.to_string().as_bytes()).unwrap();
+
         assert_eq!(result.trending[0].season.as_deref(), Some("FALL"));
         assert_eq!(result.trending[0].year, Some(2026));
         assert_eq!(
@@ -958,6 +955,7 @@ mod tests {
             [3].into_iter().collect(),
         )
         .unwrap();
+
         assert_eq!(
             result.iter().map(|title| title.id).collect::<Vec<_>>(),
             vec![4]
@@ -977,6 +975,7 @@ mod tests {
             }))
             .unwrap()
         };
+
         std::fs::write(cache.join(CACHE_FILE), document(1)).unwrap();
 
         let startup = load_with(cache, false, |_| async {
@@ -984,11 +983,13 @@ mod tests {
         })
         .await
         .unwrap();
+
         assert_eq!(startup.0.trending[0].id, 1);
 
         let refreshed = load_with(cache, true, |_| async { Ok(document(2)) })
             .await
             .unwrap();
+
         assert_eq!(refreshed.0.trending[0].id, 2);
 
         let error = load_with(cache, true, |_| async {
@@ -996,6 +997,7 @@ mod tests {
         })
         .await
         .unwrap_err();
+
         assert!(matches!(
             error,
             CatalogError::Request(AniListRequestError::Http { status: 503 })
@@ -1012,6 +1014,7 @@ mod tests {
         let cache = directory.path();
         let path = cache.join(CACHE_FILE);
         let document = br#"{"data":{"trending":{"media":[{"id":42,"title":{"userPreferred":"Saved"}}]},"aired":{"airingSchedules":[]}}}"#;
+
         std::fs::write(&path, document).unwrap();
         std::fs::File::options()
             .write(true)
@@ -1019,7 +1022,9 @@ mod tests {
             .unwrap()
             .set_modified(SystemTime::now() - CACHE_LIFETIME - Duration::from_secs(60))
             .unwrap();
+
         assert_eq!(saved_stale(cache).unwrap().trending[0].id, 42);
+
         let (result, stale) = load_with(cache, false, |_| async {
             Err(AniListRequestError::RateLimited {
                 until: tokio::time::Instant::now(),
@@ -1027,6 +1032,7 @@ mod tests {
         })
         .await
         .unwrap();
+
         assert_eq!(result.trending[0].id, 42);
         assert!(stale);
         assert_eq!(std::fs::read(path).unwrap(), document);
