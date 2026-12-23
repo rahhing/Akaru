@@ -55,8 +55,8 @@ pub(super) fn episode_key(cards: &crate::cards::Cards, episode: &EpisodeCard) ->
 pub(super) fn place_label(location: CopyLocation) -> &'static str {
     match location {
         CopyLocation::Local => "This device",
-        CopyLocation::Lan => "Local network",
-        CopyLocation::Remote => "Remote",
+        CopyLocation::Lan => "Your network",
+        CopyLocation::Remote => "Over the internet",
     }
 }
 

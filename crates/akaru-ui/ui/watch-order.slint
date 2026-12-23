@@ -488,14 +488,14 @@ export component WatchOrderPanel inherits Rectangle {
                     tint: Theme.muted-highlight;
                 }
                 Text {
-                    text: WatchOrderData.loading ? "Putting the story in order…" : "No watch order available";
+                    text: WatchOrderData.loading ? "Putting the story in order…" : "No watch order";
                     horizontal-alignment: center;
                     font-size: Tokens.text-lg;
                     font-weight: Tokens.weight-semibold;
                     color: Theme.ink;
                 }
                 Text {
-                    text: WatchOrderData.loading ? "Checking AniList for seasons, films and specials" : WatchOrderData.status;
+                    text: WatchOrderData.loading ? "Checking AniList for seasons, movies and specials" : WatchOrderData.status;
                     horizontal-alignment: center;
                     font-size: Tokens.text-sm;
                     color: Theme.foreground;
@@ -521,7 +521,7 @@ export component WatchOrderPanel inherits Rectangle {
             y: parent.height - 50px;
             height: 50px;
             width: parent.width * 0.55 - root.pad;
-            text: root.has-items ? "Click to open   ·   Drag to move   ·   Arrows to step   ·   P to play   ·   Esc to close" : "Esc to close";
+            text: root.has-items ? "Click to open · Drag to move · Arrows to step · P to play · Esc to close" : "Esc to close";
             color: Theme.muted-highlight;
             font-size: Tokens.text-xs;
             horizontal-alignment: right;

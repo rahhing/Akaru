@@ -87,7 +87,7 @@ component SourceCopies inherits ScrollView {
         }
         if TitleData.source-rows.length == 0: Text {
             text: StreamingData.available && !StreamingData.local-only
-                ? "No library copies. Choose another source above." : "No copies are available.";
+                ? "Not in your library. Choose another source above." : "There is nothing to play for this episode.";
             height: 56px;
             vertical-alignment: center;
             color: Theme.foreground;
@@ -205,7 +205,7 @@ export component TitlePage inherits Rectangle {
             overflow: elide;
         }
         if root.info-masked: Button {
-            text: "Reveal episode details";
+            text: "Show episode details";
             clicked => { TitleData.revealed-episode = TitleData.episode-info.key; }
         }
         Flickable {
@@ -214,7 +214,7 @@ export component TitlePage inherits Rectangle {
             summary := Text {
                 y: 0px;
                 width: parent.width;
-                text: root.info-masked && SettingsData.hide-spoiler-descriptions ? "Synopsis hidden. Press R to reveal." : TitleData.episode-info.summary;
+                text: root.info-masked && SettingsData.hide-spoiler-descriptions ? "Summary hidden. Press R to show it." : TitleData.episode-info.summary;
                 color: Theme.foreground;
                 font-size: 15px;
                 line-height-factor: 1.24;
@@ -230,7 +230,7 @@ export component TitlePage inherits Rectangle {
         panel-width: 470px;
         close => { TitleData.alert-open = false; }
         Text {
-            text: "Notify me once when a matching movie or episode is found on a connected server. Checks run while Akaru is open.";
+            text: "Akaru tells you once when a match appears on one of your servers. It checks while it is open.";
             color: Theme.foreground; font-size: Tokens.text-sm; wrap: word-wrap;
         }
         SelectField {

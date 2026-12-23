@@ -180,8 +180,7 @@ impl Router {
                 .as_ref()
                 .is_some_and(|controller| controller.stream_sources(&target.episode, target.source))
         {
-            self.ctx
-                .toast("That episode is no longer available on this title.");
+            self.ctx.toast("That episode is no longer available.");
         }
     }
 
@@ -414,10 +413,10 @@ impl Router {
 
                             if let Some(ui) = router.ctx.ui.upgrade() {
                                 ui.global::<HomeData>()
-                                    .set_status(capitalized(&error.to_string()).into());
+                                    .set_status(crate::text::explain(&error).into());
                             }
                         } else {
-                            router.ctx.toast(&capitalized(&error.to_string()));
+                            router.ctx.toast(&crate::text::explain(&error));
                         }
                     }
                 }
@@ -490,7 +489,7 @@ impl Router {
             Some(Opens::Reload) => self.reload(),
             Some(Opens::Notices) => self.ctx.notices.toggle(),
             Some(Opens::Link) => self.link.open(),
-            None => self.ctx.toast("This navigation item is unavailable"),
+            None => self.ctx.toast("this page isn’t available"),
         }
     }
 
@@ -512,7 +511,7 @@ impl Router {
             Some(key) => self.open(Page::title(key)),
             None => self
                 .ctx
-                .toast("This title is no longer available. Try refreshing the page."),
+                .toast("This title is no longer available. Refresh the page."),
         }
     }
 
@@ -528,7 +527,7 @@ impl Router {
 
         if video && !self.music.video(true) {
             self.music.video(matches!(self.current(), Page::Player(_)));
-            self.ctx.toast("Could not pause music playback");
+            self.ctx.toast("Couldn’t pause the music.");
             return false;
         }
 

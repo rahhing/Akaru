@@ -143,9 +143,9 @@ impl MetadataUi {
             this.persist(
                 cards,
                 if saved {
-                    "Saved in My Lists."
+                    "Saved to My lists"
                 } else {
-                    "Removed from saved titles."
+                    "Removed from My lists"
                 },
             );
         });
@@ -214,7 +214,7 @@ impl MetadataUi {
 
         if state.writing || !state.writable {
             drop(state);
-            self.ctx.toast("Please try again in a moment.");
+            self.ctx.toast("That didn’t work. Try again in a moment.");
             return;
         }
         state.writing = true;
@@ -236,14 +236,14 @@ impl MetadataUi {
                 }
                 this.quick.borrow_mut().writing = false;
                 if result.is_err() {
-                    this.ctx.toast("Could not save your card changes.");
+                    this.ctx.toast("Couldn’t save the change. Try again.");
                     return;
                 }
 
                 let Ok(cards) = this.ctx.app.card_preferences() else {
                     this.quick.borrow_mut().writable = false;
                     this.ctx
-                        .toast("Changes saved. Reopen akaru to refresh your list.");
+                        .toast("Saved. Your list updates the next time you open Akaru.");
                     return;
                 };
 
@@ -283,7 +283,7 @@ impl MetadataUi {
             });
 
             if playable {
-                rows.push(item(PLAY, "Play / resume", 0, false));
+                rows.push(item(PLAY, "Play", 0, false));
             }
             if playable || matches!(key, TitleKey::AniList(_)) {
                 rows.push(item(SOURCES, "Play from…", 0, false));
@@ -298,9 +298,9 @@ impl MetadataUi {
                 rows.push(item(
                     SAVE,
                     if saved {
-                        "Remove from saved"
+                        "Remove from My lists"
                     } else {
-                        "Save to My Lists"
+                        "Save to My lists"
                     },
                     5,
                     true,
@@ -308,9 +308,9 @@ impl MetadataUi {
                 rows.push(item(
                     HIDE,
                     if state.cards.hidden.contains(&key) {
-                        "Reveal card"
+                        "Show this title"
                     } else {
-                        "Hide card"
+                        "Hide this title"
                     },
                     4,
                     false,
@@ -322,7 +322,7 @@ impl MetadataUi {
             rows.push(item(
                 HIDE,
                 if hidden {
-                    "Reveal card"
+                    "Show this title"
                 } else {
                     "Hide for this session"
                 },
@@ -344,7 +344,7 @@ impl MetadataUi {
                 if owner == 1 {
                     "List options…"
                 } else {
-                    "Metadata & watch status…"
+                    "Details and watch status…"
                 },
                 1,
                 true,
@@ -430,9 +430,9 @@ impl MetadataUi {
                     self.persist(
                         cards,
                         if saved {
-                            "Saved in My Lists."
+                            "Saved to My lists"
                         } else {
-                            "Removed from saved titles."
+                            "Removed from My lists"
                         },
                     );
                 }
@@ -449,9 +449,9 @@ impl MetadataUi {
                     self.persist(
                         cards,
                         if revealed {
-                            "Card revealed."
+                            "Title shown"
                         } else {
-                            "Card hidden. Right-click it to reveal."
+                            "Title hidden. Right-click it to show it again."
                         },
                     );
                     return true;

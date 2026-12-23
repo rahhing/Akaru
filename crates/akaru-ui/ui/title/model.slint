@@ -17,7 +17,7 @@ export global ShownTitle {
     out property <EpisodeRow> movie: TitleData.film && TitleData.episodes.length > 0 ? TitleData.episodes[0] : {};
     out property <string> synopsis: TitleData.header.season-synopsis == "" ? TitleData.header.synopsis
         : TitleData.header.season-unseen && SettingsData.hide-spoiler-descriptions
-        ? "Season synopsis hidden to avoid spoilers." : TitleData.header.season-synopsis;
+        ? "Season summary hidden to avoid spoilers." : TitleData.header.season-synopsis;
     out property <bool> has-source: TitleData.header.kind != "Manga" && (TitleData.header.playable || StreamingData.available);
     out property <bool> selectable: TitleData.series && TitleData.header.seasons.length > 1;
     out property <string> source-label: TitleData.source-name != "" ? TitleData.source-name

@@ -94,7 +94,7 @@ fn primary_label(
     }
     match (movie, season, episode) {
         (false, Some(season), EpisodeRef::Main { number }) => format!("Resume S{season} E{number}"),
-        (false, None, EpisodeRef::Main { number }) => format!("Resume E{number}"),
+        (false, None, EpisodeRef::Main { number }) => format!("Resume episode {number}"),
         _ => "Resume".into(),
     }
 }
@@ -203,8 +203,6 @@ impl TitleController {
         let card = view.card.clone();
 
         let mut header = ctx.cards.header(&card, &view.overview);
-
-        header.format_line = header.format_line.replace(" - ", " · ").into();
 
         if ui.global::<crate::DiscordData>().get_enabled() {
             let media = match (&key, card.kind) {
@@ -1010,7 +1008,9 @@ impl TitleController {
                                 controller.ctx.toast(&notice);
                             }
                         }
-                        _ => controller.ctx.toast("Couldn't open the trailer"),
+                        _ => controller
+                            .ctx
+                            .toast("Couldn’t open the trailer. Try again."),
                     }
                 }
             },
@@ -1094,7 +1094,7 @@ impl TitleController {
                     reason: item
                         .availability
                         .err()
-                        .map(|reason| capitalized(&reason.to_string()))
+                        .map(|reason| crate::text::sentence(&reason.to_string()))
                         .unwrap_or_default()
                         .into(),
                 })
@@ -1106,7 +1106,7 @@ impl TitleController {
                 0,
                 ActionItem {
                     key: AUTO_DOWNLOADER_KEY,
-                    label: "Auto-downloader rule".into(),
+                    label: "Auto downloader rule".into(),
                     enabled: true,
                     reason: "".into(),
                 },
@@ -1161,7 +1161,7 @@ impl TitleController {
         };
 
         if let Err(reason) = item.availability {
-            self.ctx.toast(&capitalized(&reason.to_string()));
+            self.ctx.toast(&crate::text::explain(&reason));
             return;
         }
 
@@ -1185,13 +1185,13 @@ impl TitleController {
                         controller.watched(watched)
                     }
                     Ok(ActionOutcome::DownloadQueued { .. }) => {
-                        controller.ctx.toast("Download queued");
+                        controller.ctx.toast("Added to Downloads");
                     }
                     Ok(ActionOutcome::Navigate { route }) => match Page::from_route(route) {
                         Ok(page) => controller.ctx.open(page),
-                        Err(reason) => controller.ctx.toast(&capitalized(&reason.to_string())),
+                        Err(reason) => controller.ctx.toast(&crate::text::explain(&reason)),
                     },
-                    Err(error) => controller.ctx.toast(&capitalized(&error.to_string())),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             });
     }
@@ -1402,11 +1402,11 @@ impl TitleController {
 
                 match result {
                     Ok(_) => {
-                        controller.ctx.toast("Download queued");
+                        controller.ctx.toast("Added to Downloads");
                     }
                     Err(error) => {
                         controller.set_episode_pending(chosen, DownloadPhase::Rejected);
-                        controller.ctx.toast(&capitalized(&error.to_string()));
+                        controller.ctx.toast(&crate::text::explain(&error));
                     }
                 }
             },
@@ -1439,7 +1439,7 @@ impl TitleController {
                             if outcomes.len() == 1 { "" } else { "s" }
                         ));
                     }
-                    Err(error) => controller.ctx.toast(&capitalized(&error.to_string())),
+                    Err(error) => controller.ctx.toast(&crate::text::explain(&error)),
                 }
             },
         );
@@ -1504,7 +1504,8 @@ impl TitleController {
 
     fn play(&self, chosen: Option<i32>) {
         let Some(episode) = self.selected_episode(chosen) else {
-            self.ctx.toast("No source is available for this title");
+            self.ctx
+                .toast("There is nothing to play for this title yet.");
             return;
         };
 
@@ -1552,7 +1553,7 @@ impl TitleController {
         let Some(episode) = self.selected_episode(chosen).filter(|episode| {
             !episode.availability.is_empty() || matches!(episode.title_key, TitleKey::AniList(_))
         }) else {
-            self.ctx.toast("No episode is available for this title.");
+            self.ctx.toast("This title has no episodes to play yet.");
             return;
         };
 
@@ -2410,15 +2411,6 @@ impl Controller for TitleController {
     }
 }
 
-pub fn capitalized(text: &str) -> String {
-    let mut characters = text.chars();
-
-    match characters.next() {
-        Some(first) => first.to_uppercase().chain(characters).collect(),
-        None => String::new(),
-    }
-}
-
 struct SeasonWatch {
     number: Option<u32>,
     resumes: bool,
@@ -2795,14 +2787,14 @@ mod tests {
         let mut row = EpisodeRow {
             number: 1,
             label: "Episode 1".into(),
-            length: "24 min".into(),
+            length: "24m".into(),
             ..Default::default()
         };
 
         assert!(set_date(&mut row, &dates));
         assert_eq!(
             (row.length.as_str(), row.date.as_str()),
-            ("24 min", "Dec 2, 2026")
+            ("24m", "Dec 2, 2026")
         );
 
         row.label = "Special".into();
@@ -2926,15 +2918,6 @@ mod tests {
         );
         assert_eq!(action_key(&MediaAction::Delete { key: key.clone() }), None);
         assert_eq!(action_key(&MediaAction::OpenTitle { key }), None);
-    }
-
-    #[test]
-    fn reasons_read_as_sentences() {
-        assert_eq!(
-            capitalized("the title has no source"),
-            "The title has no source"
-        );
-        assert_eq!(capitalized(""), "");
     }
 
     #[test]

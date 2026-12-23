@@ -621,11 +621,11 @@ impl Scene {
         data.set_filter(0);
         data.set_status(
             if order.library_only {
-                "Library seasons  ·  No AniList match for this show yet  ·  Use Fix match to pick one"
+                "Seasons in your library · No AniList match yet. Choose Fix match to pick one"
             } else if order.partial {
-                "From AniList  ·  Some related titles could not be loaded"
+                "From AniList · Some related titles couldn’t be loaded"
             } else {
-                "From AniList relations  ·  Sequels left to right, side stories branch off"
+                "From AniList · Sequels run left to right, side stories branch off"
             }
             .into(),
         );
@@ -836,9 +836,9 @@ impl TitleController {
                 } else {
                     data.set_status(
                         if page.ctx.offline.get() {
-                            "Watch order is unavailable offline."
+                            "You’re offline. Go online to see the watch order."
                         } else {
-                            "No related seasons, films or specials were found."
+                            "No related seasons, movies or specials found."
                         }
                         .into(),
                     );
