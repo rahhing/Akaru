@@ -1621,12 +1621,17 @@ with a count. Manga says Reading and Rereading. The status of a title has no col
 - Edits status, score, progress, dates and rewatches.
 - Saves to AniList or to whichever tracker owns the list.
 
-**As built in Slint.** My Lists has Anime, Manga and Stats tabs. Anime and Manga group entries
-by status and custom list, with title search and sorting by score, title or progress. Stats
-shows counts by anime status. The source switch opens the profile's local list or cached
-AniList list when an account scope is available. The editor saves status, score, progress,
-dates and repeat count to the selected scope and supports removing entries. Account changes
-appear immediately and sync through the queue.
+**As built in Slint.** One toolbar holds the Anime and Manga tabs, the list, title search, sorting,
+Filters and reset. The other filters open in a blurred pop-out, and a badge counts the active ones.
+Entries are grouped by status and custom list in a windowed poster grid. When entries are added or
+removed, the visible cards glide to their new places. The source switch opens the profile's local
+list or cached AniList list when an account scope is available. The editor is a blurred pop-out that
+saves status, score, progress, dates and repeat count to the selected scope and supports removing
+entries. Account changes appear immediately and sync through the queue.
+
+**Stats** is its own page: an overview, the watch history, then one section for each source. Numbers
+count up and charts grow once, when the data first arrives, and never again on refresh. Charts use
+one accent and its shades.
 
 ### 6.6.8 Search
 
@@ -1634,6 +1639,11 @@ Search opens from the navigation bar with the title field focused. One query sea
 local library, connected Plex, Jellyfin and Emby servers, AniList anime and manga, and the names
 of installed extensions. The source picker can narrow the query to one of these categories or
 an individual media server. AniList search uses the active profile's adult content setting.
+With an empty title it starts on the media servers when one is connected, and otherwise on AniList
+anime.
+
+Media servers are asked for films and shows only. Plex always mixes episodes into show results, so
+Akaru asks it for more until the page is full, the server has no more, or 768 results were read.
 
 Results are grouped by source. Within a group, exact and prefix matches come first, followed by
 matches on individual words and the provider's remaining results. Each group shows up to 48
