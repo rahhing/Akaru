@@ -46,6 +46,7 @@ export component PageTitle inherits HorizontalLayout {
     changed reached => { PageHead.place(root.reached); }
 
     if PageLayout.titled || root.text != PagePlace.name: Text {
+        accessible-id: "page-heading";
         text: root.text;
         color: Theme.ink;
         font-size: PageLayout.heading-size;

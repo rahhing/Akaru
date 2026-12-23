@@ -270,8 +270,7 @@ impl Router {
                 } else if tab >= 0 && tab == seerr.get_discover_tab() {
                     self.seerr.load_rails();
                 } else if self.ctx.offline.get() {
-                    self.discover
-                        .set_notice(crate::pages::notice::offline("Discover"));
+                    self.discover.set_notice(crate::pages::notice::offline());
                 } else {
                     self.discover.load_discover(
                         &self.ctx.runtime,
@@ -280,6 +279,15 @@ impl Router {
                     );
                 }
             }
+            return;
+        }
+
+        if self
+            .active
+            .borrow()
+            .as_ref()
+            .is_some_and(|controller| controller.retry())
+        {
             return;
         }
 

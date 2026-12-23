@@ -1,12 +1,12 @@
 import { Poster, Slide } from "data.slint";
 import { ShelfHeading } from "components/carousel.slint";
-import { Notice, NoticeKind, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice } from "components/empty-state.slint";
 import { WaitingShelf } from "components/waiting.slint";
 import { Theme } from "generated/theme.slint";
 import { Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent } from "components/buttons.slint";
 import { Modal } from "components/overlay.slint";
-import { FocusState, HoverCard, Ids } from "state.slint";
+import { HoverCard, Ids } from "state.slint";
 import { ProviderPosterShelf } from "components/poster.slint";
 import { TitleSummary } from "components/title-summary.slint";
 
@@ -59,11 +59,9 @@ export component PlexDiscoverPane inherits VerticalLayout {
         notice: PlexDiscoverData.notice;
         section-id: Ids.content;
     }
-    if root.shown && !root.bare && Notices.visible(PlexDiscoverData.notice): RowNotice {
-        text: PlexDiscoverData.notice.title;
-        action: PlexDiscoverData.notice.action;
-        focused: FocusState.is(Ids.content, Notices.row, 0);
-        pressed => { Notices.act(PlexDiscoverData.notice.act); }
+    if root.shown && !root.bare && Notices.visible(PlexDiscoverData.notice): NoticeLine {
+        notice: PlexDiscoverData.notice;
+        section-id: Ids.content;
     }
     for rail[row] in root.shown ? PlexDiscoverData.rails : []: ProviderPosterShelf {
         pan-page(delta) => { root.pan-page(delta); }

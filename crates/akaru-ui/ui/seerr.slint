@@ -9,12 +9,12 @@ import { SelectField, TextField } from "components/field.slint";
 import { Modal } from "components/overlay.slint";
 import { ArtworkAccent } from "components/artwork-accent.slint";
 import { Icon } from "components/basics.slint";
-import { FocusState, HoverCard, Ids } from "state.slint";
+import { HoverCard, Ids } from "state.slint";
 import { ShellLayout } from "settings-data.slint";
 import { Poster, Slide } from "data.slint";
 import { ProviderPosterShelf } from "components/poster.slint";
 import { TitleSummary } from "components/title-summary.slint";
-import { Notice, NoticeKind, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
+import { Notice, NoticeKind, NoticeLine, Notices, PageNotice, RowNotice } from "components/empty-state.slint";
 import { WaitingShelf } from "components/waiting.slint";
 import { GroupHead, PlaceHeading, SettingsLayout, SettingsSurface } from "settings-parts.slint";
 import { Look } from "styles.slint";
@@ -154,11 +154,9 @@ export component SeerrRails inherits VerticalLayout {
         section-id: Ids.content;
     }
 
-    if root.shown && !root.bare && Notices.visible(SeerrData.rails-notice): RowNotice {
-        text: SeerrData.rails-notice.title;
-        action: SeerrData.rails-notice.action;
-        focused: FocusState.is(Ids.content, Notices.row, 0);
-        pressed => { Notices.act(SeerrData.rails-notice.act); }
+    if root.shown && !root.bare && Notices.visible(SeerrData.rails-notice): NoticeLine {
+        notice: SeerrData.rails-notice;
+        section-id: Ids.content;
     }
 
     for rail[rail-index] in root.shown ? SeerrData.rails : []: ProviderPosterShelf {

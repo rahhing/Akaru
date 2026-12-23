@@ -120,6 +120,10 @@ pub trait Controller {
         false
     }
 
+    fn retry(&self) -> bool {
+        false
+    }
+
     fn leave(&self) {}
 
     fn current_page(&self, _ui: &AppWindow) -> Option<Page> {

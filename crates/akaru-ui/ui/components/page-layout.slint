@@ -21,6 +21,11 @@ export global PageLayout {
     out property <length> heading-height: max(40px, round(self.heading-size * 1.14 / 1px) * 1px);
     out property <length> tools-drop: round((self.heading-height - 40px) / 2px) * 1px;
     out property <bool> titled: Look.heading != HeadingForm.masthead || ShellLayout.look == "";
+    out property <length> heading-gap: 20px;
+
+    public pure function free(viewport: length, used: length) -> length {
+        return max(240px, viewport - used);
+    }
 
     public pure function gutter(width: length) -> length {
         return max(16px, round(clamp(round(width * 0.04 / 1px) * 1px, 36px, 104px) * Look.page-margin / 1px) * 1px);

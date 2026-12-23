@@ -193,7 +193,7 @@ impl PlexDiscoverUi {
         let offline = self.ctx.offline.get();
 
         if refresh && offline {
-            self.notify(&data, notice::offline("Plex Discover"));
+            self.notify(&data, notice::offline());
             return;
         }
 
@@ -241,7 +241,7 @@ impl PlexDiscoverUi {
 
                         this.load_art(epoch, artwork);
                     }
-                    Ok(Ok(None)) if offline => this.notify(&data, notice::offline("Plex Discover")),
+                    Ok(Ok(None)) if offline => this.notify(&data, notice::offline()),
                     Ok(Ok(None)) => this.notify(
                         &data,
                         notice::note(

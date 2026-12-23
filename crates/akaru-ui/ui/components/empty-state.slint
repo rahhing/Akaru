@@ -8,7 +8,7 @@ import { RowRule, Surfaces } from "surface.slint";
 import { Look } from "../styles.slint";
 
 export enum NoticeKind { none, loading, empty, no-match, failed, offline, setup }
-export enum NoticeAct { none, retry, downloads, servers, accounts, extensions, libraries, discover, settings }
+export enum NoticeAct { none, retry, downloads, servers, accounts, extensions, libraries, discover, settings, filters }
 
 export struct Notice {
     kind: NoticeKind,
@@ -170,4 +170,15 @@ export component RowNotice inherits Reveal {
             }
         }
     }
+}
+
+export component NoticeLine inherits RowNotice {
+    in property <Notice> notice;
+    in property <int> section-id: -1;
+
+    text: root.notice.title;
+    action: root.notice.action;
+    warning: root.notice.kind == NoticeKind.failed || root.notice.kind == NoticeKind.offline;
+    focused: root.section-id >= 0 && FocusState.is(root.section-id, Notices.row, 0);
+    pressed => { Notices.act(root.notice.act); }
 }
