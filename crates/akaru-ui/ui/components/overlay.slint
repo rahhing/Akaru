@@ -3,6 +3,11 @@ import { Overlay, Tokens } from "../generated/tokens.slint";
 import { MenuRow } from "../data.slint";
 import { IconButton } from "buttons.slint";
 import { Motion } from "motion.slint";
+import { Look } from "../styles.slint";
+
+global SheetLook {
+    out property <length> title-size: clamp(Look.section-size, 18px, 28px);
+}
 
 export component Presence inherits Rectangle {
     in property <bool> open;
@@ -25,7 +30,7 @@ export component Popout inherits Rectangle {
 
     background: Theme.paper.with-alpha(0.62);
     backdrop-blur: root.presence * 28px;
-    border-radius: root.sheet ? 24px : 20px;
+    border-radius: root.sheet ? Look.panel-corner * 1.2 : Look.panel-corner;
     border-width: 1px;
     border-color: Theme.ink.with-alpha(0.12);
     drop-shadow-blur: 48px;
@@ -49,7 +54,7 @@ export component StatusPopout inherits Rectangle {
     if state.mounted: Popout {
         presence: state.amount;
         y: -self.rise;
-        border-radius: 12px;
+        border-radius: Look.row-corner;
         accessible-role: AccessibleRole.text;
         accessible-label: root.held;
 
@@ -199,8 +204,8 @@ export component Modal inherits Rectangle {
                         Text {
                             text: root.title;
                             color: Theme.ink;
-                            font-size: 22px;
-                            font-weight: Tokens.weight-semibold;
+                            font-size: SheetLook.title-size;
+                            font-weight: Look.section-weight;
                             wrap: word-wrap;
                         }
                     }
@@ -262,8 +267,8 @@ export component Drawer inherits Rectangle {
                 Text {
                     text: root.title;
                     color: Theme.ink;
-                    font-size: 22px;
-                    font-weight: Tokens.weight-semibold;
+                    font-size: SheetLook.title-size;
+                    font-weight: Look.section-weight;
                     wrap: word-wrap;
                 }
             }

@@ -52,6 +52,7 @@ import { WatchOrderData, WatchOrderNode, WatchOrderLabel, WatchOrderPanel } from
 export { WatchOrderData, WatchOrderNode, WatchOrderLabel }
 import { HoverViewport } from "components/poster.slint";
 import { Button, Glass } from "components/buttons.slint";
+import { Controls } from "components/controls.slint";
 import { NoticeData, NoticeRow, NoticeTone, NotificationPanel, NotificationStack } from "components/notifications.slint";
 export { NoticeData, NoticeRow, NoticeTone, DiscoverControls, DiscoverShelfRow, DiscoverScheduleDay, DiscoverScheduleEntry }
 import { TopBar, WindowButtons } from "components/top-bar.slint";
@@ -1108,7 +1109,7 @@ export component AppWindow inherits Window {
             y: clamp(Tip.y + (Tip.side == 2 ? 0px : Tip.side == 3 ? -self.height : -self.height / 2), 4px, root.height - self.height - 4px) + self.rise;
             width: min(root.width - 8px, tip-text.preferred-width + 24px);
             height: 36px;
-            border-radius: self.height / 2;
+            border-radius: Controls.corner(self.height, true);
             animate x, y { duration: Motion.quick; easing: Tokens.ease-calm; }
 
             tip-text := Text {
