@@ -7,15 +7,7 @@ use slint::{ModelRc, SharedString, VecModel};
 use crate::EpisodeRow;
 
 pub fn episode_columns(width: f32) -> usize {
-    if width >= 1840.0 {
-        4
-    } else if width >= 1440.0 {
-        3
-    } else if width >= 960.0 {
-        2
-    } else {
-        1
-    }
+    if width >= 1200.0 { 2 } else { 1 }
 }
 
 pub(super) fn is_watched(card: &Card, episode: &EpisodeRef) -> bool {

@@ -1,3 +1,4 @@
+import { WatchOrderData } from "watch-order.slint";
 import { StatsSource } from "stats.slint";
 import { ActionItem, Episode, EpisodeRow, EpisodeSourceRow, HomeRail, InboxGroupRow, InboxRootRow, InboxScanRow, LibraryTile, MenuRow, Poster, SeekSegment, Slide, TitleHeader, TitlePersonRow } from "data.slint";
 import { VideoFrostRect, VideoMenuKind } from "player.slint";
@@ -95,6 +96,37 @@ export global LibraryData {
 }
 
 export global TitleData {
+    in-out property <bool> can-download;
+    in-out property <bool> can-expand;
+    in-out property <bool> expanded;
+    in-out property <int> more-requests;
+    in-out property <int> current-key: -1;
+    in-out property <string> source-name;
+    in-out property <int> tab: -1;
+    in-out property <[TitlePersonRow]> related;
+    in-out property <bool> finding-related;
+    in-out property <[EpisodeRow]> previous-episodes;
+    in-out property <bool> switching-season;
+    out property <bool> film: self.header.kind == "Movie";
+    out property <bool> series: !self.film && self.header.kind != "Manga";
+    out property <bool> has-episodes: self.series && self.episodes.length > 0;
+    out property <bool> has-details: self.header.format-line != "" || self.header.alt-title != ""
+        || self.header.studio != "" || self.header.rankings.length > 0 || self.header.genres.length > 0
+        || self.header.status != "" || self.header.synopsis != "" || self.header.season-title != ""
+        || self.header.next-line != "" || (self.film && self.episodes.length > 0);
+    out property <bool> has-trailers: self.trailers.length > 0 || self.header.trailer-url != "";
+    out property <[bool]> enabled-tabs: [self.has-episodes, WatchOrderData.enabled || self.related.length > 0,
+        self.characters.length > 0, self.has-trailers, self.has-details];
+    out property <int> active-tab: self.tab >= 0 && self.tab < 5 && self.enabled-tabs[self.tab] ? self.tab
+        : self.has-episodes ? 0 : self.has-details ? 4 : self.has-trailers ? 3
+        : self.characters.length > 0 ? 2 : self.enabled-tabs[1] ? 1 : -1;
+    callback layout-changed();
+    callback select-tab(int);
+    callback open-related(int);
+    callback toggle-saved();
+    pure callback saved(int, int) -> bool;
+    callback sources-closed();
+
     in-out property <int> revealed-episode: -1;
     in-out property <bool> source-unseen;
     in-out property <string> source-label;

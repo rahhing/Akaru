@@ -1597,7 +1597,7 @@ impl TitleController {
         data.set_message(message.into());
     }
 
-    fn cancel_stream_task(&self) {
+    pub(super) fn cancel_stream_task(&self) {
         self.streaming.confirm_transfer.set(None);
         self.streaming
             .generation

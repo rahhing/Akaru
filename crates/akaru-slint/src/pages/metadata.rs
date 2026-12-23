@@ -8,8 +8,8 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use super::Context;
 use crate::{
-    AppWindow, FieldFocus, MatchRow, MetadataData, TitleMenu, TitleMenuItem, artwork::Kind,
-    navigation::Page, pages::title::capitalized,
+    AppWindow, FieldFocus, MatchRow, MetadataData, PageKind, TitleData, TitleMenu, TitleMenuItem,
+    WatchOrderData, artwork::Kind, navigation::Page, pages::title::capitalized,
 };
 
 #[path = "quick_actions.rs"]
@@ -22,6 +22,10 @@ const REFRESH: i32 = 3;
 const RESET: i32 = 4;
 const WATCHED: i32 = 5;
 const UNWATCHED: i32 = 6;
+const ALERT: i32 = 7;
+const SEASON_DOWNLOAD: i32 = 8;
+const WATCH_ORDER: i32 = 9;
+const TITLE_ACTION: i32 = 10;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Picker {
@@ -71,6 +75,7 @@ impl MetadataUi {
 
         this.bind(ui);
         this.bind_saved(ui);
+        this.bind_title_saved(ui);
         this.sync();
         this
     }
@@ -166,6 +171,7 @@ impl MetadataUi {
     pub fn artwork(&self, url: &str, image: &Image) {
         if let Some(ui) = self.ctx.ui.upgrade() {
             let data = ui.global::<MetadataData>();
+
             if data.get_poster_key() == url {
                 data.set_poster_preview(image.clone());
             }
@@ -222,7 +228,41 @@ impl MetadataUi {
         });
         let parent = self.ctx.app.server_episode_has_parent(&key);
         let mut items = Vec::new();
-        if parent != Some(false) {
+        let data = ui.global::<TitleData>();
+        let on_title = ui.get_page() == PageKind::Title && data.get_header().id == id;
+
+        if on_title {
+            for action in data
+                .get_actions()
+                .iter()
+                .filter(|action| action.enabled && !matches!(action.key, 3 | 4))
+            {
+                items.push(item(
+                    TITLE_ACTION + action.key,
+                    action.label.as_str(),
+                    if action.key == 2 { 5 } else { 0 },
+                    false,
+                ));
+            }
+            if data.get_has_episodes() && data.get_header().playable {
+                items.push(item(SEASON_DOWNLOAD, "Download season", 0, false));
+            }
+            if ui.global::<WatchOrderData>().get_enabled() {
+                items.push(item(WATCH_ORDER, "Watch order", 0, false));
+            }
+            if data.get_can_alert() {
+                items.push(item(
+                    ALERT,
+                    if data.get_alert_on() {
+                        "Manage availability alert"
+                    } else {
+                        "Alert me when available"
+                    },
+                    0,
+                    false,
+                ));
+            }
+        } else if parent != Some(false) {
             items.push(item(
                 OPEN,
                 if parent == Some(true) {
@@ -254,7 +294,7 @@ impl MetadataUi {
         if overridden {
             items.push(item(RESET, "Restore original metadata", 4, false));
         }
-        if let Some(watch) = watch {
+        if !on_title && let Some(watch) = watch {
             items.push(item(
                 watch,
                 if watch == WATCHED {
@@ -300,10 +340,29 @@ impl MetadataUi {
         if self.pick_quick(choice) {
             return;
         }
+
         let Some(key) = self.key() else {
             return;
         };
 
+        if choice >= ALERT
+            && let Some(ui) = self.ctx.ui.upgrade()
+        {
+            let data = ui.global::<TitleData>();
+
+            if ui.get_page() != PageKind::Title
+                || self.ctx.cards.key(data.get_header().id).as_ref() != Some(&key)
+            {
+                return;
+            }
+            match choice {
+                ALERT => data.invoke_edit_alert(),
+                SEASON_DOWNLOAD => data.invoke_download_season(),
+                WATCH_ORDER => ui.global::<WatchOrderData>().invoke_launch(),
+                key => data.invoke_act(key - TITLE_ACTION),
+            }
+            return;
+        }
         match choice {
             OPEN => self.ctx.open(Page::title(key)),
             EDIT => self.edit(key),
@@ -344,6 +403,7 @@ impl MetadataUi {
                     return;
                 };
                 let data = ui.global::<MetadataData>();
+
                 if !data.get_editor_open() {
                     return;
                 }
@@ -422,6 +482,7 @@ impl MetadataUi {
                         .iter()
                         .any(|prefix| new.starts_with(prefix))
         };
+
         if !allowed(&fields.poster, &editor.fields.poster)
             || !allowed(&fields.backdrop, &editor.fields.backdrop)
         {
@@ -529,9 +590,11 @@ impl MetadataUi {
         };
         let data = ui.global::<MetadataData>();
         let mut state = self.state.borrow_mut();
+
         if picker != Picker::Match && state.editor.is_none() {
             return;
         }
+
         let providers = state
             .providers
             .iter()
@@ -573,6 +636,7 @@ impl MetadataUi {
             Picker::Details => "Pick a match from a free source. It fills in this draft without changing your artwork.".into(),
             Picker::Artwork(_) => "Pick an image from Plex when available, or search a free catalogue. Nothing is changed until you save.".into(),
         };
+
         state.active_providers = providers;
         state.picker = picker;
         data.set_match_heading(heading.into());
@@ -637,6 +701,7 @@ impl MetadataUi {
         };
         let data = ui.global::<MetadataData>();
         let url = data.get_image_url().trim().to_owned();
+
         if !web_image_url(&url) {
             data.set_match_status("Enter a complete HTTP or HTTPS image URL.".into());
             return;
@@ -655,6 +720,7 @@ impl MetadataUi {
         thumbnail: &str,
     ) {
         let Some(key) = self.key() else { return };
+
         self.preview(data, &key, kind, thumbnail);
         match kind {
             MetadataImageKind::Poster => data.set_poster(value.into()),
@@ -701,6 +767,7 @@ impl MetadataUi {
 
         let server_artwork =
             matches!(picker, Picker::Artwork(_)) && provider == MatchProvider::Server;
+
         data.set_title_search(!server_artwork);
         if query.is_empty() && !server_artwork {
             data.set_searching(false);
@@ -764,6 +831,7 @@ impl MetadataUi {
                             MetadataImageKind::Poster => data.get_poster(),
                             MetadataImageKind::Backdrop => data.get_backdrop(),
                         };
+
                         let rows = images.iter().map(|image| {
                             let url = this.preview_url(&key, kind, &image.thumbnail);
                             MatchRow {
@@ -775,6 +843,7 @@ impl MetadataUi {
                                 ..Default::default()
                             }
                         }).collect::<Vec<_>>();
+
                         data.set_match_status(if rows.is_empty() {
                             "No matching images from this source. Try another catalogue or search term."
                         } else { "" }.into());
@@ -806,16 +875,19 @@ impl MetadataUi {
         };
         let data = ui.global::<MetadataData>();
         let picker = self.state.borrow().picker;
+
         if let Picker::Artwork(kind) = picker {
             let choice = usize::try_from(index)
                 .ok()
                 .and_then(|index| self.state.borrow().images.get(index).cloned());
+
             if let Some(choice) = choice {
                 self.choose_artwork(&data, kind, &choice.value, &choice.thumbnail);
                 self.close_match();
             }
             return;
         }
+
         let (key, candidate) = {
             let state = self.state.borrow();
             let Some(candidate) = usize::try_from(index)
@@ -830,6 +902,7 @@ impl MetadataUi {
 
             (key, candidate)
         };
+
         if picker == Picker::Details {
             data.set_title(candidate.title.as_str().into());
             if let Some(title) = candidate.original_title {
@@ -853,6 +926,7 @@ impl MetadataUi {
             self.close_match();
             return;
         }
+
         let name = candidate.title.clone();
         let provider = candidate.provider;
 

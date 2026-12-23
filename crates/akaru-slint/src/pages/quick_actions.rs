@@ -94,6 +94,58 @@ fn toggle(cards: &mut CardPreferences, key: SavedCardKey, title: String) -> bool
 }
 
 impl MetadataUi {
+    pub(super) fn bind_title_saved(self: &Rc<Self>, ui: &AppWindow) {
+        let title = ui.global::<crate::TitleData>();
+        let weak = Rc::downgrade(self);
+
+        title.on_saved(move |id, _| {
+            let Some(this) = weak.upgrade() else {
+                return false;
+            };
+            let Some(key) = this.ctx.cards.key(id) else {
+                return false;
+            };
+            let saved = SavedCardKey::Title(key);
+
+            this.quick
+                .borrow()
+                .cards
+                .saved
+                .iter()
+                .any(|(key, _)| *key == saved)
+        });
+
+        let weak = Rc::downgrade(self);
+
+        title.on_toggle_saved(move || {
+            let Some(this) = weak.upgrade() else { return };
+            let Some(ui) = this.ctx.ui.upgrade() else {
+                return;
+            };
+            let header = ui.global::<crate::TitleData>().get_header();
+
+            let Some(key) = this.ctx.cards.key(header.id) else {
+                return;
+            };
+            let mut cards = this.quick.borrow().cards.clone();
+
+            let saved = toggle(
+                &mut cards,
+                SavedCardKey::Title(key),
+                header.title.to_string(),
+            );
+
+            this.persist(
+                cards,
+                if saved {
+                    "Saved in My Lists."
+                } else {
+                    "Removed from saved titles."
+                },
+            );
+        });
+    }
+
     pub(super) fn bind_saved(self: &Rc<Self>, ui: &AppWindow) {
         let weak = Rc::downgrade(self);
         ui.global::<TitleMenu>().on_show_saved(move |x, y| {
