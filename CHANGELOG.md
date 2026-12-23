@@ -42,6 +42,9 @@
   in the Schedule from hiding fewer than four releases.
 - Gave the only shelf of a Mosaic page a row of its own instead of two covers
   beside the large picture.
+- Moved Backup above the long list of shortcuts in Settings, folded the ten
+  "Jump to %" shortcuts away, and show Bar style only for a bar on the left or
+  right.
 - Made Read Aloud start sooner and speak on the graphics card, catch lines that
   were spoken wrongly and speak them again, and let readers correct how a name
   is pronounced.

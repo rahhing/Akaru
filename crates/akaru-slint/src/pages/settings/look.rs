@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use akaru_app::{
     ProfileSettings,
-    settings::{CardSize, MotionPreference, NavigationStyle},
+    settings::{CardSize, MotionPreference, NavigationPosition, NavigationStyle},
 };
 
 use super::{
@@ -27,6 +27,8 @@ const SIZES: [(&str, CardSize); 3] = [
     ("Default", CardSize::Default),
     ("Large", CardSize::Large),
 ];
+
+pub(super) const POSITION: &str = "navigation.position";
 
 type Look = Setting<ProfileSettings>;
 
@@ -91,6 +93,7 @@ const LOOK: &[Look] = &[
         },
     )
     .detail("Changes a bar on the left or right.")
+    .belongs_to(POSITION)
     .width(248.0)
     .words("sidebar dock floating look shape"),
     Look::choice(
@@ -175,11 +178,23 @@ pub(crate) fn appearance_rows(settings: &ProfileSettings) -> Vec<SettingRow> {
     let after_the_style = 1;
     let mut look = rows(LOOK, settings);
 
-    look.splice(after_the_style..after_the_style, colour_and_position_rows());
+    let position = settings.appearance.navigation_position;
+
+    look.splice(
+        after_the_style..after_the_style,
+        colour_and_position_rows(on_a_side(position)),
+    );
     look
 }
 
-fn colour_and_position_rows() -> [SettingRow; 6] {
+pub(super) fn on_a_side(position: NavigationPosition) -> bool {
+    matches!(
+        position,
+        NavigationPosition::Left | NavigationPosition::Right
+    )
+}
+
+fn colour_and_position_rows(on_a_side: bool) -> [SettingRow; 6] {
     [
         SettingRow {
             kind: SettingControl::Themes,
@@ -234,9 +249,10 @@ fn colour_and_position_rows() -> [SettingRow; 6] {
         },
         SettingRow {
             kind: SettingControl::Position,
+            checked: on_a_side,
             words: "position sidebar side rail dock menu bar navigation top left right bottom".into(),
             ..row(
-                "navigation.position",
+                POSITION,
                 "Navigation",
                 "Bar position",
                 "Let the style decide, or place the bar on any edge.",

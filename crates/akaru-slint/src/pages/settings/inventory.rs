@@ -123,6 +123,7 @@ const NEW_CONTROLS: &[&str] = &[
     "more:downloads",
     "more:books",
     "more:manga",
+    "more:shortcuts",
 ];
 
 fn inventory() -> Vec<SettingRow> {
@@ -173,8 +174,8 @@ fn inventory() -> Vec<SettingRow> {
         auto_download_rows(&Default::default(), &streaming),
         app_rows(presence),
         link_rows(&link, &roots),
-        shortcut_rows(&bindings, &state.settings),
         transfer_rows(),
+        shortcut_rows(&bindings, &state.settings),
         about_rows(),
     ] {
         arrange(&mut group, &[], true);

@@ -13,6 +13,7 @@ use akaru_app::{
     settings::NavigationPosition,
     streaming::{StreamingSource, TorrentClient, TorrentClientEndpoint},
 };
+use akaru_player::keymap::PlayerAction;
 use futures_util::{StreamExt, stream};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use tokio::task::JoinHandle;
@@ -574,6 +575,12 @@ impl SettingsHub {
         let Some(ui) = self.ctx.ui.upgrade() else {
             return;
         };
+        let previous = self.state.borrow().settings.appearance.navigation_position;
+        let on_a_side = look::on_a_side(position);
+
+        if look::on_a_side(previous) != on_a_side {
+            self.fold(&ui, look::POSITION, on_a_side);
+        }
 
         self.update(&ui, move |settings| {
             settings.appearance.navigation_position = position;
@@ -1048,7 +1055,15 @@ impl SettingsHub {
         let held = |id: &str| leaving == Some(id);
 
         let mut rows = match section(panel) {
-            SettingsPanel::Appearance => appearance_rows(&state.settings),
+            SettingsPanel::Appearance => {
+                let position = state.settings.appearance.navigation_position;
+                let mut rows = appearance_rows(&state.settings);
+
+                if !(all || look::on_a_side(position) || held(look::POSITION)) {
+                    rows.retain(|row| row.belongs_to != look::POSITION);
+                }
+                rows
+            }
             SettingsPanel::Home => home_rows(state),
             SettingsPanel::Player => {
                 let (binge, settings) = playback(state);
@@ -1093,9 +1108,9 @@ impl SettingsHub {
                 rows
             }
             SettingsPanel::Shortcuts => {
-                let mut rows = shortcut_rows(&self.bindings, &state.settings);
+                let mut rows = transfer_rows();
 
-                rows.extend(transfer_rows());
+                rows.extend(shortcut_rows(&self.bindings, &state.settings));
                 rows
             }
             SettingsPanel::About => about_rows(),
@@ -2126,17 +2141,20 @@ pub(crate) fn shortcut_rows(bindings: &[Binding], settings: &ProfileSettings) ->
         };
         let heading = if group == section { "" } else { group };
 
+        let row = button(
+            &format!("shortcut:{}", binding.id),
+            heading,
+            &binding.label,
+            "",
+            &shortcuts::display(binding.chord(&settings.shortcuts)),
+        )
+        .words("keyboard key binding shortcut hotkey");
+
         section = group;
-        rows.push(
-            button(
-                &format!("shortcut:{}", binding.id),
-                heading,
-                &binding.label,
-                "",
-                &shortcuts::display(binding.chord(&settings.shortcuts)),
-            )
-            .words("keyboard key binding shortcut hotkey"),
-        );
+        rows.push(match binding.action {
+            Action::Player(PlayerAction::SeekPercent(0)) => row.belongs_to("more:shortcuts"),
+            _ => row,
+        });
     }
 
     rows
