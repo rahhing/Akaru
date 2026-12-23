@@ -494,7 +494,7 @@ impl LinkUi {
         }
 
         let Some(link) = self.state.borrow().link.clone() else {
-            self.status("Akaru Link is starting.");
+            self.status("akaru Link is starting.");
             return;
         };
         let index = usize::try_from(index).unwrap_or(usize::MAX);
