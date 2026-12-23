@@ -180,7 +180,7 @@ fn fill_libraries(ui: &AppWindow) {
     library.set_posters(ModelRc::new(VecModel::from(posters(60))));
 }
 
-fn fill_discover(ui: &AppWindow) {
+pub(super) fn fill_discover(ui: &AppWindow) {
     ui.set_slides(ModelRc::new(VecModel::from(slides())));
     ui.set_genres(strings(&[
         "All",

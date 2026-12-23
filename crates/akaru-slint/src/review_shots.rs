@@ -49,6 +49,8 @@ mod airing_next;
 mod bare_cards;
 #[path = "review_shots/big_type.rs"]
 mod big_type;
+#[path = "review_shots/alignment.rs"]
+mod alignment;
 #[path = "review_shots/browse.rs"]
 mod browse;
 #[path = "review_shots/carousel.rs"]
