@@ -28,6 +28,7 @@ mod navigation_look;
 mod notifications;
 mod pages;
 mod picker;
+mod picture_queue;
 mod playback;
 mod playback_failure;
 mod power;

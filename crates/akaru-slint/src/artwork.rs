@@ -15,6 +15,7 @@ use crate::catalog::Catalog;
 
 const COVER_WIDTH: u32 = 500;
 const BANNER_WIDTH: u32 = 1920;
+const STILL_WIDTH: u32 = 960;
 const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_IMAGE_EDGE: u32 = 8192;
 const DISK_BUDGET: u64 = 512 * 1024 * 1024;
@@ -24,6 +25,7 @@ static DISK_WRITE: Mutex<()> = Mutex::new(());
 pub enum Kind {
     Cover,
     Banner,
+    Still,
     Square,
 }
 
@@ -66,6 +68,7 @@ impl Kind {
         match self {
             Self::Cover | Self::Square => COVER_WIDTH,
             Self::Banner => BANNER_WIDTH,
+            Self::Still => STILL_WIDTH,
         }
     }
 }

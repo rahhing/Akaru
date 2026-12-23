@@ -229,10 +229,10 @@ impl Cards {
     }
 
     fn wide_cover(&self, card: &Card) -> String {
-        let backdrop = self.banner(card);
+        let backdrop = self.art(card, card.artwork.backdrop.as_deref(), Kind::Still);
 
         if backdrop.is_empty() {
-            self.art(card, card.artwork.poster.as_deref(), Kind::Banner)
+            self.art(card, card.artwork.poster.as_deref(), Kind::Still)
         } else {
             backdrop
         }
@@ -249,12 +249,12 @@ impl Cards {
                 Availability::ServerItem { server, .. } => Some(server),
                 _ => None,
             });
-            self.artwork.server_key(path, Kind::Banner, server)
+            self.artwork.server_key(path, Kind::Still, server)
         } else {
             self.artwork.key(
                 &episode.title_key,
                 episode.thumbnail.as_deref(),
-                Kind::Banner,
+                Kind::Still,
             )
         };
         let id = self.id(&episode.title_key);
@@ -290,12 +290,12 @@ impl Cards {
                 Availability::ServerItem { server, .. } => Some(server),
                 _ => None,
             });
-            self.artwork.server_key(path, Kind::Banner, server)
+            self.artwork.server_key(path, Kind::Still, server)
         } else {
             self.artwork.key(
                 &episode.title_key,
                 episode.thumbnail.as_deref(),
-                Kind::Banner,
+                Kind::Still,
             )
         };
         let number = episode_number(&episode.reference);

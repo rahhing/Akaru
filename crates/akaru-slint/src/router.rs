@@ -978,6 +978,7 @@ impl Router {
         page: Page,
         content: Content,
     ) {
+        self.ctx.cards.artwork.prefer_new_requests();
         if *history.current() != page {
             history.replace(page.clone());
         }

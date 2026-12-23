@@ -575,6 +575,11 @@ impl LibraryController {
         });
 
         let wanted: Vec<usize> = fetch.filter(|row| !pictured.contains(row)).collect();
+
+        if !wanted.is_empty() {
+            artwork.prefer_new_requests();
+        }
+
         let mut ready = Vec::new();
 
         for row in wanted {

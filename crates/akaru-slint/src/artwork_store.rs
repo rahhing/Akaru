@@ -8,10 +8,14 @@ use std::{
 
 use akaru_app::{App, ImageFit, ImageSize, ServerId, TitleKey};
 use akaru_net::{ClientProfile, FetchError, ScopedClient};
+use parking_lot::Mutex;
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use tokio::{runtime::Handle, sync::Semaphore};
 
-use crate::artwork::{ArtworkCache, Job, Kind};
+use crate::{
+    artwork::{ArtworkCache, Job, Kind},
+    picture_queue::PictureQueue,
+};
 
 const PARALLEL_LOADS: usize = 8;
 const BYTE_BUDGET: usize = 384 * 1024 * 1024;
@@ -40,23 +44,19 @@ fn server_image_size(kind: Kind) -> ImageSize {
         Kind::Cover => (480, 720),
         Kind::Square => (480, 480),
         Kind::Banner => (1920, 1080),
+        Kind::Still => (960, 540),
     };
     ImageSize {
         width,
         height,
-        // A server-side cover crop would remove details before the shared
-        // backdrop can select a frame. Keep the whole source for banners.
-        fit: if kind == Kind::Banner {
-            ImageFit::Contain
-        } else {
-            ImageFit::Cover
+        fit: match kind {
+            Kind::Banner | Kind::Still => ImageFit::Contain,
+            Kind::Cover | Kind::Square => ImageFit::Cover,
         },
         blurred: false,
     }
 }
 
-// Briefly suppress repeated failures, not every future request after an outage.
-// Both expiry and capacity eviction follow insertion order; no full-map scan.
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 const MAX_FAILURES: usize = 1024;
 
@@ -98,10 +98,11 @@ impl FailedArtwork {
 pub struct ArtworkStore {
     app: Arc<App>,
     server_keys: RefCell<HashMap<ServerArtwork, String>>,
-    server_artwork: RefCell<HashMap<String, ServerArtwork>>,
+    server_artwork: Arc<Mutex<HashMap<String, ServerArtwork>>>,
     cache: Arc<ArtworkCache>,
     runtime: Handle,
     permits: Arc<Semaphore>,
+    queue: PictureQueue,
     images: RefCell<HashMap<String, Entry>>,
     pending: RefCell<HashSet<String>>,
     failed: RefCell<FailedArtwork>,
@@ -122,10 +123,11 @@ impl ArtworkStore {
         let store = Rc::new(Self {
             app,
             server_keys: RefCell::new(HashMap::new()),
-            server_artwork: RefCell::new(HashMap::new()),
+            server_artwork: Arc::default(),
             cache: Arc::new(ArtworkCache::new(client, directory)),
             runtime,
             permits: Arc::new(Semaphore::new(PARALLEL_LOADS)),
+            queue: PictureQueue::new(PARALLEL_LOADS),
             images: RefCell::new(HashMap::new()),
             pending: RefCell::new(HashSet::new()),
             failed: RefCell::default(),
@@ -188,9 +190,7 @@ impl ArtworkStore {
         let key = format!("server-artwork:{}", keys.len());
 
         keys.insert(artwork.clone(), key.clone());
-        self.server_artwork
-            .borrow_mut()
-            .insert(key.clone(), artwork);
+        self.server_artwork.lock().insert(key.clone(), artwork);
 
         key
     }
@@ -236,13 +236,11 @@ impl ArtworkStore {
         self.get(url).unwrap_or_default()
     }
 
-    // A next-episode card is not a hero backdrop. Reuse its authenticated
-    // handle, but request a small still without polluting the banner cache.
     pub fn preview_pixels(
         &self,
         key: &str,
     ) -> impl Future<Output = Option<SharedPixelBuffer<Rgba8Pixel>>> + Send + 'static + use<> {
-        let server = self.server_artwork.borrow().get(key).cloned();
+        let server = self.server_artwork.lock().get(key).cloned();
         let app = self.app.clone();
         let cache = self.cache.clone();
         let permits = self.permits.clone();
@@ -265,7 +263,6 @@ impl ArtworkStore {
                     image.height(),
                 ));
             }
-            // Never interpret an untrusted provider string as a local path.
             if !url.starts_with("https://") {
                 return None;
             }
@@ -281,67 +278,55 @@ impl ArtworkStore {
         }
     }
 
+    pub fn prefer_new_requests(&self) {
+        self.queue.prefer_new();
+    }
+
     pub fn request(&self, url: &str, kind: Kind) {
         if url.is_empty()
             || self.images.borrow().contains_key(url)
             || self.failed.borrow_mut().blocked(url, Instant::now())
-            || !self.pending.borrow_mut().insert(url.to_owned())
         {
             return;
         }
+        if !self.pending.borrow_mut().insert(url.to_owned()) {
+            self.queue.raise(url);
+            return;
+        }
 
-        let cache = Arc::clone(&self.cache);
-        let permits = Arc::clone(&self.permits);
-        let job = Job {
+        let start_worker = self.queue.push(Job {
             id: 0,
             kind,
             url: url.to_owned(),
-        };
+        });
 
-        let server_artwork = self.server_artwork.borrow().get(url).cloned();
+        if start_worker {
+            self.start_worker();
+        }
+    }
+
+    fn start_worker(&self) {
+        let queue = self.queue.clone();
+        let cache = Arc::clone(&self.cache);
         let app = self.app.clone();
+        let servers = Arc::clone(&self.server_artwork);
 
         self.runtime.spawn(async move {
-            let Ok(_permit) = permits.acquire_owned().await else {
-                return;
-            };
-            let url = job.url.clone();
-            // Server handles already encode their artwork kind. A card can
-            // pass a cover handle as a fallback banner; honor the handle.
-            let server_banner = server_artwork
-                .as_ref()
-                .is_some_and(|artwork| artwork.kind == Kind::Banner);
-            let pixels = match server_artwork {
-                Some(artwork) => {
-                    let size = server_image_size(artwork.kind);
-                    app.artwork(artwork.server, artwork.path, size)
-                        .await
-                        .ok()
-                        .map(|image| {
-                            SharedPixelBuffer::clone_from_slice(
-                                image.rgba(),
-                                image.width(),
-                                image.height(),
-                            )
-                        })
-                }
-                None => cache.load(job).await.map(|artwork| artwork.pixels).ok(),
-            };
+            while let Some(job) = queue.next() {
+                let url = job.url.clone();
+                let server = servers.lock().get(&url).cloned();
+                let pixels = load_pixels(&app, &cache, job, server).await;
+                let origin = Arc::clone(&cache);
 
-            if server_banner && let Some(pixels) = &pixels {
-                crate::smart_backdrop::prewarm(pixels);
+                let _queued = slint::invoke_from_event_loop(move || {
+                    if let Some(store) = Self::current_for(&origin) {
+                        store.arrived(url, pixels);
+                    }
+                });
             }
-
-            let _queued = slint::invoke_from_event_loop(move || {
-                if let Some(store) = Self::current_for(&cache) {
-                    store.arrived(url, pixels);
-                }
-            });
         });
     }
 
-    // Server handles restart at zero for each installation. A late response
-    // must not satisfy a different store's request for the same handle.
     fn current_for(cache: &Arc<ArtworkCache>) -> Option<Rc<Self>> {
         STORE
             .with(|slot| slot.borrow().upgrade())
@@ -402,6 +387,30 @@ impl ArtworkStore {
         self.clock.set(now);
         now
     }
+}
+
+async fn load_pixels(
+    app: &App,
+    cache: &ArtworkCache,
+    job: Job,
+    server: Option<ServerArtwork>,
+) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let Some(artwork) = server else {
+        return cache.load(job).await.ok().map(|artwork| artwork.pixels);
+    };
+    let kind = artwork.kind;
+
+    let image = app
+        .artwork(artwork.server, artwork.path, server_image_size(kind))
+        .await
+        .ok()?;
+    let pixels = SharedPixelBuffer::clone_from_slice(image.rgba(), image.width(), image.height());
+
+    if kind == Kind::Banner {
+        crate::smart_backdrop::prewarm(&pixels);
+    }
+
+    Some(pixels)
 }
 
 #[cfg(test)]
@@ -484,6 +493,11 @@ mod backdrop_size_tests {
         assert!(matches!(size.fit, ImageFit::Contain));
         assert_eq!((size.width, size.height), (1920, 1080));
         assert!(!size.blurred);
+
+        let still = server_image_size(Kind::Still);
+
+        assert!(matches!(still.fit, ImageFit::Contain));
+        assert!(still.width * still.height * 4 <= size.width * size.height);
 
         for kind in [Kind::Cover, Kind::Square] {
             assert!(matches!(server_image_size(kind).fit, ImageFit::Cover));

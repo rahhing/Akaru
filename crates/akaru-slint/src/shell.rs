@@ -952,7 +952,7 @@ impl Shell {
             match kind {
                 Kind::Cover => poster.cover = image.clone(),
                 Kind::Banner => poster.banner = image.clone(),
-                Kind::Square => {}
+                Kind::Still | Kind::Square => {}
             }
 
             self.trending.set_row_data(row, poster);
@@ -968,7 +968,7 @@ impl Shell {
                 match kind {
                     Kind::Cover => poster.cover = image.clone(),
                     Kind::Banner => poster.banner = image.clone(),
-                    Kind::Square => continue,
+                    Kind::Still | Kind::Square => continue,
                 }
                 shelf.model.set_row_data(row, poster);
             }
@@ -982,7 +982,7 @@ impl Shell {
                 match kind {
                     Kind::Cover => slide.cover = image.clone(),
                     Kind::Banner => slide.banner = image.clone(),
-                    Kind::Square => continue,
+                    Kind::Still | Kind::Square => continue,
                 }
                 slides.set_row_data(row, slide);
             }
@@ -1023,7 +1023,7 @@ impl Shell {
                 match kind {
                     Kind::Cover => poster.cover = image,
                     Kind::Banner => poster.banner = image,
-                    Kind::Square => {}
+                    Kind::Still | Kind::Square => {}
                 }
 
                 hover.set_poster(poster);
