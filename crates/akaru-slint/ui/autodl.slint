@@ -1,7 +1,6 @@
 import { PageLayout } from "components/page-layout.slint";
-import { PageHeading } from "pages-frame.slint";
+import { PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
-import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Tokens } from "generated/tokens.slint";
 import { FocusState, Ids } from "state.slint";
@@ -365,25 +364,28 @@ component AutoEmpty inherits RowSurface {
 export component AutoDownloaderPage inherits Rectangle {
     background: Theme.background;
 
-    ScrollView {
-        x: 0px;
-        width: parent.width - self.x;
+    PageScroll {
         y: ShellLayout.page-top;
+        width: parent.width;
         height: parent.height - self.y;
+        bottom-inset: ShellLayout.bottom-overlay;
         content-width: self.width;
+        content-height: col.preferred-height;
         horizontal-scrollbar-policy: always-off;
 
-        VerticalLayout {
+        col := VerticalLayout {
             width: parent.width;
+            height: self.preferred-height;
             alignment: start;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            padding-top: 28px;
+            padding-top: 20px;
             padding-bottom: 48px + ShellLayout.bottom-overlay;
-            spacing: 24px;
+            spacing: 0px;
 
             if AutoDownloaderData.editor == 0: PageHeading {
                 vertical-stretch: 0;
+                height: self.preferred-height;
                 title: "Auto Downloader";
                 subtitle: "Download new releases automatically with rules and scoring profiles";
 
@@ -421,6 +423,7 @@ export component AutoDownloaderPage inherits Rectangle {
 
             if AutoDownloaderData.editor != 0: PageHeading {
                 vertical-stretch: 0;
+                height: self.preferred-height;
                 title: AutoDownloaderData.editor-title;
                 subtitle: AutoDownloaderData.editor == 1 ? "Rule editor" : "Scoring profile editor";
 
@@ -461,7 +464,11 @@ export component AutoDownloaderPage inherits Rectangle {
                 }
             }
 
+            if AutoDownloaderData.editor == 0: Rectangle { height: 24px; vertical-stretch: 0; }
+
             if AutoDownloaderData.editor == 0: HorizontalLayout {
+                vertical-stretch: 0;
+                height: self.preferred-height;
                 alignment: start;
 
                 Segmented {
@@ -473,12 +480,21 @@ export component AutoDownloaderPage inherits Rectangle {
                 }
             }
 
-            if AutoDownloaderData.notice != "": Text {
-                text: AutoDownloaderData.notice;
-                color: Theme.brand-text;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
+            if AutoDownloaderData.notice != "": Rectangle {
+                height: notice-text.preferred-height + 14px;
+                vertical-stretch: 0;
+
+                notice-text := Text {
+                    y: 14px;
+                    width: parent.width;
+                    text: AutoDownloaderData.notice;
+                    color: Theme.brand-text;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                }
             }
+
+            Rectangle { height: 20px; vertical-stretch: 0; }
 
             if AutoDownloaderData.tab == 0 && AutoDownloaderData.editor == 0: VerticalLayout {
                 spacing: 10px;

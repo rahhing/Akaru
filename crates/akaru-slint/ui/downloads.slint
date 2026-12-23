@@ -1,7 +1,6 @@
 import { PageLayout } from "components/page-layout.slint";
-import { PageHeading } from "pages-frame.slint";
+import { PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
-import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Hues, Overlay, Tokens } from "generated/tokens.slint";
 import { Checkbox, Icon } from "components/basics.slint";
@@ -453,24 +452,28 @@ export component DownloadsPage inherits Rectangle {
 
     background: Theme.background;
 
-    ScrollView {
+    PageScroll {
         x: 0px;
         width: parent.width - self.x;
         y: ShellLayout.page-top;
         height: parent.height - self.y;
+        bottom-inset: ShellLayout.bottom-overlay;
         content-width: self.width;
+        content-height: col.preferred-height;
 
-        VerticalLayout {
+        col := VerticalLayout {
             width: parent.width;
+            height: self.preferred-height;
             alignment: start;
             padding-left: PageLayout.gutter(root.width);
             padding-right: PageLayout.gutter(root.width);
-            padding-top: 28px;
+            padding-top: 20px;
             padding-bottom: 48px + ShellLayout.bottom-overlay;
-            spacing: 24px;
+            spacing: 0px;
 
             PageHeading {
                 vertical-stretch: 0;
+                height: self.preferred-height;
                 title: "Downloads";
                 subtitle: DownloadsData.summary;
 
@@ -503,7 +506,11 @@ export component DownloadsPage inherits Rectangle {
                 }
             }
 
+            Rectangle { height: 24px; vertical-stretch: 0; }
+
             HorizontalLayout {
+                vertical-stretch: 0;
+                height: self.preferred-height;
                 alignment: start;
 
                 Segmented {
@@ -515,12 +522,21 @@ export component DownloadsPage inherits Rectangle {
                 }
             }
 
-            if DownloadsData.notice != "": Text {
-                text: DownloadsData.notice;
-                color: Theme.brand-text;
-                font-size: Tokens.text-sm;
-                wrap: word-wrap;
+            if DownloadsData.notice != "": Rectangle {
+                height: notice-text.preferred-height + 14px;
+                vertical-stretch: 0;
+
+                notice-text := Text {
+                    y: 14px;
+                    width: parent.width;
+                    text: DownloadsData.notice;
+                    color: Theme.brand-text;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                }
             }
+
+            Rectangle { height: 20px; vertical-stretch: 0; }
 
             if DownloadsData.tab == 3: VerticalLayout {
                 spacing: 14px;

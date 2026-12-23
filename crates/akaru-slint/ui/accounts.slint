@@ -1,7 +1,6 @@
 import { PageLayout } from "components/page-layout.slint";
-import { PageHeading } from "pages-frame.slint";
+import { PageHeading, PageScroll } from "pages-frame.slint";
 import { ShellLayout } from "settings-data.slint";
-import { ScrollView } from "std-widgets.slint";
 import { Theme } from "generated/theme.slint";
 import { Overlay, Tokens } from "generated/tokens.slint";
 import { Button, ButtonIntent, IconButton } from "components/buttons.slint";
@@ -52,33 +51,44 @@ export component AccountsPage inherits Rectangle {
 
     background: Theme.background;
 
-    ScrollView {
+    PageScroll {
         x: 0px;
         width: parent.width - self.x;
         y: root.embedded ? 0px : ShellLayout.page-top;
         height: parent.height - self.y;
+        bottom-inset: ShellLayout.bottom-overlay;
         content-width: self.width;
+        content-height: col.preferred-height;
 
-        VerticalLayout {
+        col := VerticalLayout {
+            width: parent.width;
+            height: self.preferred-height;
             padding-left: root.embedded ? 32px : PageLayout.gutter(root.width);
             padding-right: root.embedded ? 32px : PageLayout.gutter(root.width);
-            padding-top: 28px;
+            padding-top: 20px;
             padding-bottom: 48px + ShellLayout.bottom-overlay;
-            spacing: 24px;
+            spacing: 0px;
             alignment: start;
 
             PageHeading {
                 vertical-stretch: 0;
+                height: self.preferred-height;
                 title: "Profiles & accounts";
                 subtitle: "Sync watch progress and connect external trackers";
 
-                Button {
-                    text: "Media servers";
-                    size: Tokens.button-lg;
-                    intent: ButtonIntent.gray-outline;
-                    clicked => { AccountsData.open-servers(); }
+                HorizontalLayout {
+                    height: 40px;
+
+                    Button {
+                        text: "Media servers";
+                        size: Tokens.button-lg;
+                        intent: ButtonIntent.gray-outline;
+                        clicked => { AccountsData.open-servers(); }
+                    }
                 }
             }
+
+            Rectangle { height: 24px; vertical-stretch: 0; }
 
             Rectangle {
                 background: Theme.paper;
@@ -238,16 +248,26 @@ export component AccountsPage inherits Rectangle {
                 }
             }
 
-            if AccountsData.notice != "" && AccountsData.flow != 2: Text {
-                text: AccountsData.notice;
-                color: Theme.brand-text;
-                wrap: word-wrap;
-                font-size: Tokens.text-sm;
+            if AccountsData.notice != "" && AccountsData.flow != 2: Rectangle {
+                height: notice-text.preferred-height + 14px;
+                vertical-stretch: 0;
+
+                notice-text := Text {
+                    y: 14px;
+                    width: parent.width;
+                    text: AccountsData.notice;
+                    color: Theme.brand-text;
+                    wrap: word-wrap;
+                    font-size: Tokens.text-sm;
+                }
             }
 
+            Rectangle { height: 34px; vertical-stretch: 0; }
+
             VerticalLayout {
+                vertical-stretch: 0;
+                height: self.preferred-height;
                 spacing: 14px;
-                padding-top: 10px;
 
                 VerticalLayout {
                     spacing: 4px;
